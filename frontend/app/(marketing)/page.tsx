@@ -6,9 +6,9 @@ import { CtaOpen } from "@/components/marketing/cta-open";
 import { FaqList } from "@/components/marketing/faq-list";
 import { CandidateCard } from "@/components/marketing/fragments/candidate-card";
 import { CohortPanel } from "@/components/marketing/fragments/cohort-panel";
-import { HeroPreview } from "@/components/marketing/fragments/hero-search";
 import { Categories, Cities, Doors, FeaturedJobs } from "@/components/marketing/home-sections";
 import { PageHero } from "@/components/marketing/page-hero";
+import { PHOTO_PLACEMENTS } from "@/components/marketing/photography";
 import { SearchBar } from "@/components/marketing/search-bar";
 import { Steps } from "@/components/marketing/steps";
 import { TrustGrid } from "@/components/marketing/trust-grid";
@@ -25,7 +25,8 @@ export default function HomePage() {
       <PageHero
         lines={["Work for every", "corner of Bharat"]}
         lead="Find a role near you, hire from a workshop of twelve to a chain of forty stores, and bring your college's students to employers hiring now."
-        fragment={<HeroPreview />}
+        photography="home"
+        underline
       >
         <div className="mt-8">
           <SearchBar />
@@ -40,7 +41,8 @@ export default function HomePage() {
 
       <AudienceBand
         id="emp-band"
-        title="Hiring? Start in minutes, whatever your size"
+        photo={PHOTO_PLACEMENTS.home.employer}
+        title="Hiring? Start *in minutes*"
         lead="Built as much for a twelve-person workshop in Rajkot as for a chain across six states."
         points={[
           "Post roles with screening questions",
@@ -54,7 +56,8 @@ export default function HomePage() {
       />
       <AudienceBand
         id="col-band"
-        title="Colleges: a placement desk that never closes"
+        photo={PHOTO_PLACEMENTS.home.college}
+        title="Placements that *never close*"
         lead="Engineering, commerce, polytechnic, ITI or nursing: give every student a place to find work."
         points={[
           "Invite students with one referral code or roster CSV",
@@ -64,13 +67,13 @@ export default function HomePage() {
         ]}
         primary={{ href: "/signup/college/", label: "Register your college" }}
         secondary={{ href: "/colleges/", label: "How it works for colleges" }}
-        fragment={<CohortPanel />}
+        fragment={<CohortPanel compact />}
         tone="gold"
         flip
       />
 
       <TrustGrid />
-      <AppDownload />
+      <AppDownload photo={PHOTO_PLACEMENTS.home.app} />
       <FaqList items={GENERAL_FAQ} group="home-faq" />
       <CtaOpen />
     </>

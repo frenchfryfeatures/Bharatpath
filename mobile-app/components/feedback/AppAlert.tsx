@@ -77,7 +77,6 @@ export function AppAlertRoot() {
 
   const rawButtons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
   const isStacked = config.stackActions || rawButtons.length > 2;
-
   // In a vertical stack, place cancel below the other actions.
   const buttons = isStacked
     ? [

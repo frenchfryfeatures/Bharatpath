@@ -86,6 +86,7 @@ from app.modules.jobs.schemas import (
     CreateJobRequest,
     JobListItem,
     JobResponse,
+    PublicJobSummary,
     RecommendedJob,
     RecommendedJobs,
     UpdateJobRequest,
@@ -998,3 +999,34 @@ async def similar_to_applied(
         locations=[job.location for job in applied if job.location],
     )
     return await recommend(session, ctx=ctx, terms=terms, limit=limit, eligible_only=eligible_only)
+
+
+async def public_job_summaries(
+    session: AsyncSession, *, cursor: str | None, limit: int | None
+) -> Page[PublicJobSummary]:
+    size = clamp_limit(limit)
+    before, before_id = None, None
+    if cursor:
+        try:
+            decoded = decode_cursor(cursor)
+            if decoded.get("surface") != "public_jobs":
+                raise ValueError("wrong cursor surface")
+            before = datetime.fromisoformat(decoded["published_at"])
+            if before.tzinfo is None:
+                raise ValueError("timezone required")
+            if not isinstance(decoded.get("id"), str):
+                raise ValueError("job id required")
+            before_id = uuid.UUID(decoded["id"])
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValidationError(code="invalid_cursor") from exc
+    rows = await repository.public_summaries(
+        session, limit=size + 1, before=before, before_id=before_id
+    )
+    items = [PublicJobSummary.model_validate(row) for row in rows[:size]]
+    next_cursor = None
+    if len(rows) > size:
+        last = items[-1]
+        next_cursor = encode_cursor({
+            "surface": "public_jobs", "published_at": last.published_at, "id": last.id
+        })
+    return Page(items=items, next_cursor=next_cursor)

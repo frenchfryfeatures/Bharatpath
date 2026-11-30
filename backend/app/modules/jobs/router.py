@@ -43,6 +43,7 @@ from app.modules.jobs.schemas import (
     JobListItem,
     JobResponse,
     JobStatus,
+    PublicJobSummary,
     ThresholdPreviewResponse,
     UpdateJobRequest,
     WorkMode,
@@ -277,3 +278,17 @@ async def get_board_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession
     """404 for anything not on the board -- a draft, a paused or closed job, or
     no job at all look the same."""
     return await service.get_board_job(session, ctx=user, job_id=job_id)
+
+
+public_router = APIRouter()
+
+
+@public_router.get(
+    "", response_model=Page[PublicJobSummary], summary="Public published job summaries"
+)
+async def public_job_summaries(
+    session: DbSession,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
+) -> Page[PublicJobSummary]:
+    return await service.public_job_summaries(session, cursor=cursor, limit=limit)

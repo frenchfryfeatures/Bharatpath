@@ -1,4 +1,7 @@
 import { Check } from "lucide-react";
+import { AccentTitle } from "@/components/marketing/accent-title";
+
+import { FitToFrame } from "./fit-to-frame";
 
 /**
  * Capability cards: each workflow step or capability is framed in its own
@@ -41,7 +44,7 @@ export function SplitRow({
   return (
     <li
       data-reveal
-      className="group rounded-[24px] border border-line bg-paper p-4 shadow-card transition-shadow duration-200 hover:shadow-lift sm:rounded-[28px] sm:p-8 lg:p-10"
+      className="rounded-[24px] border border-line bg-paper p-4 shadow-card sm:rounded-[28px] sm:p-8 lg:p-10"
     >
       <div className="grid items-center gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-12">
         <div className={`min-w-0 lg:col-span-6 ${flip ? "lg:order-2" : ""}`}>
@@ -60,21 +63,19 @@ export function SplitRow({
             </div>
           )}
 
-          <h3 className="max-w-[24ch] text-[22px] font-semibold leading-[1.14] tracking-[-0.03em] text-ink sm:text-[30px]">
+          <h3 className="text-[22px] font-semibold leading-[1.14] tracking-[-0.03em] text-ink sm:text-[30px]">
             {title}
           </h3>
-          <p className="mt-3 max-w-[50ch] text-[15px] leading-relaxed text-body sm:mt-3.5 sm:text-[17px]">
+          <p className="mt-3 text-[15px] leading-relaxed text-body sm:mt-3.5 sm:text-[17px]">
             {body}
           </p>
 
           {points && points.length > 0 && (
-            <ul className="mt-5 grid gap-2.5 border-t border-line pt-5 sm:grid-cols-2">
+            <ul className="mt-5 flex flex-wrap gap-2 sm:mt-6">
               {points.map((pt) => (
-                <li key={pt} className="flex items-start gap-2.5 text-[14px] font-medium text-ink">
-                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-green-soft text-green">
-                    <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
-                  </span>
-                  <span className="leading-snug">{pt}</span>
+                <li key={pt} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-sand px-3 py-1.5 text-[13px] font-semibold text-ink">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-green" strokeWidth={3} aria-hidden="true" />
+                  {pt}
                 </li>
               ))}
             </ul>
@@ -82,11 +83,12 @@ export function SplitRow({
         </div>
 
         <div
-          className={`flex min-h-[240px] min-w-0 items-center justify-center rounded-[18px] border p-3.5 sm:min-h-[320px] sm:rounded-[22px] sm:p-8 lg:col-span-6 ${s} ${
+          inert
+          className={`bp-mock flex min-h-[240px] min-w-0 items-center justify-center rounded-[18px] border p-3.5 sm:h-[320px] sm:rounded-[22px] sm:p-8 lg:col-span-6 ${s} ${
             flip ? "lg:order-1" : ""
           }`}
         >
-          {fragment}
+          <FitToFrame>{fragment}</FitToFrame>
         </div>
       </div>
     </li>
@@ -108,16 +110,18 @@ export function SplitRows({
 }) {
   return (
     <section aria-labelledby={id} className="shell py-16 sm:py-24">
-      <div className="mb-10 max-w-[680px] sm:mb-14">
-        {eyebrow && (
-          <span className="mb-3 inline-flex rounded-full bg-lavender px-3.5 py-1 text-[13px] font-semibold text-purple-deep">
-            {eyebrow}
-          </span>
-        )}
-        <h2 id={id} className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] sm:text-[40px]">
-          {heading}
-        </h2>
-        {lead && <p className="mt-3.5 text-[17px] leading-relaxed text-muted">{lead}</p>}
+      <div className="mb-10 grid gap-3.5 sm:mb-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
+        <div>
+          {eyebrow && (
+            <span className="mb-3 inline-flex rounded-full bg-lavender px-3.5 py-1 text-[13px] font-semibold text-purple-deep">
+              {eyebrow}
+            </span>
+          )}
+          <h2 id={id} className="bp-h2">
+            <AccentTitle text={heading} />
+          </h2>
+        </div>
+        {lead && <p className="max-w-[58ch] text-[17px] leading-relaxed text-muted">{lead}</p>}
       </div>
       <ol className="space-y-6 sm:space-y-8">{children}</ol>
     </section>

@@ -120,7 +120,7 @@ function getEmployerTypeLabel(
   typeCode?: string,
   referenceTypes?: Array<{ code: string; label: string }>,
 ) {
-  if (!typeCode) return "—";
+  if (!typeCode) return "-";
   const fromRef = referenceTypes?.find((t) => t.code === typeCode);
   if (fromRef) return fromRef.label;
   return EMPLOYER_TYPE_MAP[typeCode] || choiceLabel(typeCode);
@@ -652,7 +652,7 @@ export function CompanyTab() {
               type="text"
               readOnly
               disabled
-              value={company.legalName || "—"}
+              value={company.legalName || "-"}
               className={lockedInputClass}
             />
             <p className="mt-1 text-[11px] text-[#718096]">Matches your PAN or registration certificate.</p>
@@ -714,7 +714,7 @@ export function CompanyTab() {
             type="text"
             readOnly
             disabled
-            value={company.address || "—"}
+            value={company.address || "-"}
             className={lockedInputClass}
           />
           <p className="mt-1 text-[11px] text-[#718096]">Official registered address verified against registration documents.</p>
@@ -746,7 +746,7 @@ export function CompanyTab() {
                 <Lock className="h-3 w-3" /> Locked
               </span>
             </div>
-            <input type="text" readOnly disabled value={company.signatoryName || "—"} className={lockedInputClass} />
+            <input type="text" readOnly disabled value={company.signatoryName || "-"} className={lockedInputClass} />
           </div>
 
           <div>
@@ -756,7 +756,7 @@ export function CompanyTab() {
                 <Lock className="h-3 w-3" /> Locked
               </span>
             </div>
-            <input type="text" readOnly disabled value={company.signatoryDesignation || "—"} className={lockedInputClass} />
+            <input type="text" readOnly disabled value={company.signatoryDesignation || "-"} className={lockedInputClass} />
           </div>
 
           <div>
@@ -766,7 +766,7 @@ export function CompanyTab() {
                 <Lock className="h-3 w-3" /> Locked
               </span>
             </div>
-            <input type="text" readOnly disabled value={company.workEmail || "—"} className={lockedInputClass} />
+            <input type="text" readOnly disabled value={company.workEmail || "-"} className={lockedInputClass} />
           </div>
 
           <div>
@@ -776,7 +776,7 @@ export function CompanyTab() {
                 <Lock className="h-3 w-3" /> Locked
               </span>
             </div>
-            <input type="text" readOnly disabled value={company.workPhone || "—"} className={lockedInputClass} />
+            <input type="text" readOnly disabled value={company.workPhone || "-"} className={lockedInputClass} />
           </div>
         </div>
       </section>

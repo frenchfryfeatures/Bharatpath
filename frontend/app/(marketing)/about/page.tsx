@@ -4,6 +4,7 @@ import { ArrowRight, Check, Database, Eye, Globe, Lock, ShieldCheck, Sparkles } 
 
 import { CtaOpen } from "@/components/marketing/cta-open";
 import { SectionHeading } from "@/components/marketing/ui";
+import { PhotoStory, PHOTO_PLACEMENTS } from "@/components/marketing/photography";
 
 export const metadata: Metadata = {
   title: "About us",
@@ -17,7 +18,7 @@ const BROKEN_TRIANGLE = [
     role: "For Candidates",
     problem: "Sending CVs into a black hole",
     detail:
-      "Skilled ITI diploma holders, nurses, commerce graduates and operators outside metro tech parks apply to dozens of listings without ever hearing if anyone read their CV — or get judged on college pedigree instead of what they can actually do.",
+      "Skilled ITI diploma holders, nurses, commerce graduates and operators outside metro tech parks apply to dozens of listings without ever hearing if anyone read their CV - or get judged on college pedigree instead of what they can actually do.",
     solution:
       "BharatPath gives every candidate a clean CV builder, a Confirm Gate before scoring, a standardized Readiness Band, and live stage tracking on every application.",
   },
@@ -43,12 +44,12 @@ const AI_PRINCIPLES = [
   {
     step: "Principle 1",
     title: "AI reads facts; deterministic code scores",
-    body: "Language models are great at reading diverse CVs across nursing, manufacturing, accounting and software — but a language model should never invent a person's score. On BharatPath, AI extracts structured facts after you confirm your CV, and versioned, deterministic rules compute the readiness profile.",
+    body: "Language models are great at reading diverse CVs across nursing, manufacturing, accounting and software - but a language model should never invent a person's score. On BharatPath, AI extracts structured facts after you confirm your CV, and versioned, deterministic rules compute the readiness profile.",
   },
   {
     step: "Principle 2",
     title: "No accent, speed or fluency penalties",
-    body: "When candidates practise voice interviews in English, Hindi, Bengali, Kannada, Marathi or Punjabi, our evaluation looks strictly at what was said and how it answered the question — never penalizing regional accents, speaking pace or filler words.",
+    body: "When candidates practise voice interviews in English, Hindi, Bengali, Kannada, Marathi or Punjabi, our evaluation looks strictly at what was said and how it answered the question - never penalizing regional accents, speaking pace or filler words.",
   },
   {
     step: "Principle 3",
@@ -61,7 +62,7 @@ const BELIEFS = [
   {
     icon: Sparkles,
     title: "Skills over surnames.",
-    body: "What someone can do should matter more than the college on their certificate or the city they grew up in. Search runs on skills, experience, readiness band and place — never on age, gender or candidate photographs.",
+    body: "What someone can do should matter more than the college on their certificate or the city they grew up in. Search runs on skills, experience, readiness band and place - never on age, gender or candidate photographs.",
     guardrail: "Enforced: Zero age, gender or photo fields on employer search",
   },
   {
@@ -85,7 +86,7 @@ const BELIEFS = [
   {
     icon: Globe,
     title: "Your language, not ours.",
-    body: "The platform speaks English, Hindi, Bengali, Kannada, Marathi and Punjabi throughout, plus Gujarati, Tamil and Telugu for core flows — including spoken interview questions.",
+    body: "The platform speaks English, Hindi, Bengali, Kannada, Marathi and Punjabi throughout, plus Gujarati, Tamil and Telugu for core flows - including spoken interview questions.",
     guardrail: "Enforced: 9 Indian locales across mobile and web",
   },
   {
@@ -104,7 +105,7 @@ export default function AboutPage() {
         <span className="inline-flex items-center gap-2 rounded-full bg-lavender px-4 py-1.5 text-[14px] font-semibold text-purple-deep">
           <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Made in India, for every corner of Bharat
         </span>
-        <h1 className="mt-5 max-w-[16ch] text-[clamp(40px,6vw,88px)] font-semibold leading-[1] tracking-[-0.045em]">
+        <h1 className="mt-5 text-[clamp(40px,6vw,88px)] font-semibold leading-[1] tracking-[-0.045em]">
           <span className="mask-line">
             <span>A fairer path</span>
           </span>
@@ -118,12 +119,19 @@ export default function AboutPage() {
           </p>
           <div className="space-y-4 text-[16px] text-body lg:col-span-5 lg:col-start-8">
             <p>
-              Hiring across India still runs on fragmented referrals, notice boards and CVs sent into silence. Most job portals were designed around metro tech parks and white-collar corporate roles — leaving the machinist in Coimbatore, the staff nurse in Nagpur and the textile exporter in Ludhiana to figure it out alone.
+              Hiring across India still runs on fragmented referrals, notice boards and CVs sent into silence. Most job portals were designed around metro tech parks and white-collar corporate roles - leaving the machinist in Coimbatore, the staff nurse in Nagpur and the textile exporter in Ludhiana to figure it out alone.
             </p>
             <p>
               We built BharatPath for them first. A candidate gets a structured CV, a verified readiness band and live visibility into every application. An employer of any size gets fast, merit-first shortlisting. A college gets a year-round placement desk for its entire batch.
             </p>
           </div>
+        </div>
+      </section>
+
+      <section className="shell pb-12" aria-label="The people and places behind our purpose">
+        <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
+          <PhotoStory name={PHOTO_PLACEMENTS.about[0]}><p className="max-w-[20ch] text-[32px] font-semibold leading-tight">Potential is everywhere. Opportunity should be, too.</p></PhotoStory>
+          <PhotoStory name={PHOTO_PLACEMENTS.about[1]}><p className="max-w-[18ch] text-[26px] font-semibold leading-tight">Built around the people who keep Bharat moving.</p></PhotoStory>
         </div>
       </section>
 
@@ -178,7 +186,7 @@ export default function AboutPage() {
       <section aria-labelledby="why-built" className="shell py-20 sm:py-28">
         <SectionHeading
           id="why-built"
-          title="Fixing the three-sided disconnect in Indian hiring"
+          title="Fixing the *three-way disconnect*"
           lead="When candidates, employers and colleges operate in silos, everyone loses time and trust. BharatPath links all three on a single verifiable spine."
         />
         <div className="grid gap-5 lg:grid-cols-3">
@@ -205,8 +213,8 @@ export default function AboutPage() {
         <div className="shell">
           <SectionHeading
             id="ethical-ai"
-            title="Responsible AI: the model reads, rules decide"
-            lead="We use AI where language understanding helps candidates across diverse trades and languages — and keep it strictly out of places where black-box decisions cause harm."
+            title="AI reads, *rules decide*"
+            lead="We use AI where language understanding helps candidates across diverse trades and languages - and keep it strictly out of places where black-box decisions cause harm."
           />
           <div className="grid gap-5 lg:grid-cols-3">
             {AI_PRINCIPLES.map((p) => (
@@ -224,8 +232,8 @@ export default function AboutPage() {
       <section aria-labelledby="beliefs" className="shell py-20 sm:py-28">
         <SectionHeading
           id="beliefs"
-          title="What we hold ourselves to"
-          lead="These are not marketing promises in a footer — they are architectural rules enforced directly by our database and platform code."
+          title="What we hold *ourselves to*"
+          lead="These are not marketing promises in a footer - they are architectural rules enforced directly by our database and platform code."
         />
         <dl className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {BELIEFS.map(({ icon: Icon, title, body, guardrail }) => (
@@ -245,7 +253,7 @@ export default function AboutPage() {
         </dl>
       </section>
 
-      <CtaOpen title="Come build your path with us" />
+      <CtaOpen title="Build your path with us" />
     </>
   );
 }

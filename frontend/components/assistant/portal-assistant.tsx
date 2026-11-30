@@ -178,7 +178,7 @@ export function PortalAssistant() {
     try {
       await applyToJob(jobId).unwrap();
       setApplied((current) => ({ ...current, [jobId]: "done" }));
-      setEntries((current) => [...current, { id: ++nextId.current, kind: "note", text: "Applied ✓ — you can track it on your Application Board." }]);
+      setEntries((current) => [...current, { id: ++nextId.current, kind: "note", text: "Applied ✓ - you can track it on your Application Board." }]);
     } catch (caught) {
       setApplied((current) => ({ ...current, [jobId]: "error" }));
       setApplyErrors((current) => ({ ...current, [jobId]: getApiErrorMessage(caught, "Could not apply to this job.") }));

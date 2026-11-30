@@ -1,5 +1,184 @@
 @import "tailwindcss";
 
+img:not(.bp-brand-logo),
+input[type="image"],
+svg[role="img"],
+.bp-marketing .bp-mock,
+.bp-marketing .bp-step-preview,
+.bp-marketing .bp-signup-ribbons {
+  filter: grayscale(1);
+}
+
+/* Closing signup section, shared across the marketing pages. */
+/* One heading treatment for the whole marketing site ("Roles open right now"). */
+.bp-marketing .bp-h2 { font-size: clamp(32px, 4vw, 58px); font-weight: 700; line-height: 1.12; letter-spacing: -.045em; text-wrap: balance; }
+.bp-marketing .bp-accent { position: relative; display: inline-block; color: var(--color-purple); }
+.bp-marketing .bp-accent > svg { position: absolute; left: 10%; bottom: -.22em; width: 80%; height: .24em; min-height: 9px; overflow: visible; }
+.bp-marketing .bp-on-dark .bp-accent { color: var(--color-gold); }
+.bp-marketing .bp-signup-panel { position: relative; isolation: isolate; display: grid; gap: 36px; overflow: hidden; border: 1px solid #e6dff5; border-radius: 34px; padding: 36px 24px; color: var(--color-ink); background: radial-gradient(60% 80% at 100% 0%, rgba(95, 77, 178, .14), transparent 62%), radial-gradient(45% 60% at 0% 100%, rgba(244, 214, 133, .18), transparent 64%), linear-gradient(135deg, #fbf9ff 0%, #f3eefb 55%, #f7f3fd 100%); box-shadow: 0 30px 70px -48px rgba(46, 38, 103, .45); }
+.bp-marketing .bp-signup-panel::before { content: ""; position: absolute; z-index: -1; inset: 0; background: radial-gradient(rgba(95, 77, 178, .09) 1px, transparent 1.4px) 0 0 / 22px 22px; -webkit-mask-image: radial-gradient(70% 70% at 30% 30%, #000, transparent 75%); mask-image: radial-gradient(70% 70% at 30% 30%, #000, transparent 75%); pointer-events: none; }
+.bp-marketing .bp-signup-copy { position: relative; z-index: 1; }
+.bp-marketing .bp-signup-badge { display: inline-flex; align-items: center; gap: 9px; border: 1px solid #ddd4f4; border-radius: 999px; background: rgba(255, 255, 255, .7); padding: 9px 16px; color: #4a3e8f; font-size: 13px; font-weight: 600; backdrop-filter: blur(8px); }
+.bp-marketing .bp-signup-copy h2 { margin-top: 20px; font-size: clamp(39px, 4.9vw, 68px); line-height: 1.04; font-weight: 700; letter-spacing: -.045em; }
+.bp-marketing .bp-signup-copy h2 > span:not(.bp-accent) { display: block; }
+.bp-marketing .bp-signup-lead { max-width: 39ch; margin-top: 30px; font-size: 17px; line-height: 1.55; color: #5f607d; }
+.bp-marketing .bp-signup-card { position: relative; z-index: 1; border: 1px solid #fff; border-radius: 26px; padding: 26px 22px; background: rgba(255, 255, 255, .92); color: var(--color-ink); box-shadow: 0 40px 80px -36px rgba(46, 38, 103, .38), 0 0 0 8px rgba(255, 255, 255, .45); backdrop-filter: blur(10px); }
+.bp-marketing .bp-signup-card h3 { font-size: 27px; line-height: 1.15; font-weight: 650; letter-spacing: -.035em; }
+.bp-marketing .bp-signup-question { margin-top: 9px; font-size: 16px; color: #5f607d; }
+.bp-marketing .bp-signup-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 22px; }
+.bp-marketing .bp-signup-option { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 92px; border: 1px solid #e5e3e9; border-radius: 15px; background: #fff; padding: 12px 4px; color: #61607b; font-size: 13px; font-weight: 500; transition: background 150ms, border-color 150ms; }
+.bp-marketing .bp-signup-option svg { width: 27px; height: 27px; }
+.bp-marketing .bp-signup-option:hover { background: #f7f2ff; border-color: #c3acee; }
+.bp-marketing .bp-signup-option.is-selected { border-color: #7635f5; background: #f1e9ff; color: #6323e2; box-shadow: inset 0 0 0 1px #7635f526; }
+.bp-marketing .bp-signup-hint { display: flex; align-items: flex-start; gap: 8px; min-height: 43px; margin: 22px 0 16px; color: #5f607d; font-size: 13px; line-height: 1.5; }
+.bp-marketing .bp-signup-hint svg { flex-shrink: 0; margin-top: 2px; }
+.bp-marketing .bp-signup-continue { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 12px; border-radius: 999px; background-color: #4a25a0; color: #fff; box-shadow: 0 12px 25px -13px #48238d80; font-size: 16px; font-weight: 600; }
+
+.bp-marketing .bp-signup-login { margin-top: 22px; text-align: center; color: #5f607d; font-size: 13px; }
+.bp-marketing .bp-signup-login a { margin-left: 4px; color: #6323e2; font-weight: 600; }
+.bp-marketing .bp-signup-login a:hover { text-decoration: underline; }
+.bp-marketing .bp-signup-art { position: absolute; z-index: 0; inset: 0; pointer-events: none; }
+.bp-marketing .bp-signup-ribbons { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (min-width: 1024px) {
+  .bp-marketing .bp-signup-panel { grid-template-columns: .95fr 1.1fr; align-items: center; gap: 48px; padding: 74px 48px; border-radius: 36px; min-height: 530px; }
+  .bp-marketing .bp-signup-card { padding: 32px 26px; border-radius: 28px; }
+
+
+
+}
+@media (min-width: 1400px) { .bp-marketing .bp-signup-option { min-height: 100px; font-size: 15px; } .bp-marketing .bp-signup-card { padding: 36px 30px; } }
+
+.bp-marketing .bp-job-filters { padding: 24px; border: 1px solid #e2d9f2; border-radius: 24px; background: linear-gradient(145deg, #fff, #fdfaff); box-shadow: 0 8px 24px -12px #50318724; }
+.bp-marketing .bp-job-filter-groups { display: grid; gap: 22px; }
+.bp-marketing .bp-job-filter-groups > :not(:last-child) { padding-bottom: 22px; border-bottom: 1px solid #eee8f6; }
+.bp-marketing .bp-job-filter-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.bp-marketing .bp-job-filter-option { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid #e8e0f2; border-radius: 11px; background: #faf8fd; color: #51516e; font-size: 12px; font-weight: 500; transition: background 150ms, border-color 150ms; }
+.bp-marketing .bp-job-filter-option:hover { border-color: #c3acf0; background: #f1eaff; }
+.bp-marketing .bp-job-filter-option.is-selected { border-color: #b69ae9; background: #eee3ff; color: #4b18ae; }
+.bp-marketing .bp-job-filter-check { display: grid; place-items: center; width: 14px; height: 14px; border: 1px solid #d4c8e5; border-radius: 4px; background: white; }
+.bp-marketing .is-selected .bp-job-filter-check { border-color: #6a36cb; background: #6a36cb; color: white; }
+.bp-marketing .bp-job-filter-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 8px; background: #eee3ff; color: #5624b8; font-size: 11px; }
+.bp-marketing .bp-job-select > button { height: 46px; border-radius: 12px; border-color: #e3dbee; background: #fff; }
+.bp-marketing .bp-job-sort > button { height: 52px; border-radius: 999px; padding-inline: 18px; }
+.bp-job-select-menu { padding: 6px; border-color: #d9caef; border-radius: 14px; font-family: "General Sans", sans-serif; box-shadow: 0 12px 35px -8px #44277633; }
+.bp-job-select-menu [role="option"] { min-height: 38px; border-radius: 9px; font-size: 13px; }
+.bp-job-select-menu [aria-selected="true"] { background: #eee4ff; color: #5420b4; }
+
+/* Homepage candidate walkthrough. */
+.bp-marketing .bp-steps-heading { margin-bottom: 30px; }
+@media (min-width: 1024px) { .bp-marketing .bp-steps-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 64px; } .bp-marketing .bp-steps-heading p { margin-top: 0; max-width: 58ch; } }
+.bp-marketing .bp-steps-heading > div > span:first-child { display: block; height: 4px; width: 92px; margin-bottom: 18px; border-radius: 99px; background: linear-gradient(90deg, #a18aff, #4b20cf); }
+.bp-marketing .bp-steps-heading p { margin-top: 16px; color: var(--color-muted); font-size: clamp(16px, 1.6vw, 20px); }
+.bp-marketing .bp-step-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; border: 1px solid #e9e5e0; border-radius: 28px; background: #fff; box-shadow: 0 6px 20px -12px #38265026; }
+.bp-marketing .bp-step-intro { margin-bottom: 24px; }
+.bp-marketing .bp-step-intro h3 { font-size: 21px; font-weight: 650; line-height: 1.2; letter-spacing: -.03em; }
+.bp-marketing .bp-step-intro > p { margin-top: 14px; font-size: 15px; line-height: 1.55; color: var(--color-muted); }
+.bp-marketing .bp-step-number { display: grid; flex-shrink: 0; place-items: center; height: 44px; width: 44px; border-radius: 14px; color: #4013b9; background: linear-gradient(135deg, #ece6ff, #dfd5ff); font-size: 26px; font-weight: 700; }
+/* Product previews are pictures of the app, not the app: never clickable,
+ * never focusable (each container also carries `inert`), and framed by an
+ * inner shadow drawn above the content so they read as an image. */
+.bp-marketing .bp-mock { position: relative; cursor: default; user-select: none; }
+.bp-marketing .bp-mock, .bp-marketing .bp-mock * { pointer-events: none; }
+.bp-marketing .bp-mock::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 4px 18px rgba(28, 19, 48, .13), inset 0 0 0 1px rgba(28, 19, 48, .05); pointer-events: none; }
+.bp-marketing .bp-step-preview { flex: 1; width: 100%; min-height: 270px; padding: 18px; border: 1px solid #e6e1f3; border-radius: 16px; background: linear-gradient(135deg, #fbfaff, #fff); box-shadow: inset 0 4px 16px rgba(57, 35, 101, .09), inset 0 0 0 1px rgba(255, 255, 255, .75); pointer-events: none; user-select: none; cursor: default; }
+.bp-marketing .bp-step-upload { display: flex; flex-direction: column; align-items: center; justify-content: center; border-style: dashed; background: #fff; text-align: center; padding-block: 28px; }
+.bp-marketing .bp-step-divider { display: flex; align-items: center; gap: 14px; width: 100%; margin: 20px 0 16px; font-size: 13px; color: var(--color-muted); }
+.bp-marketing .bp-step-divider span { height: 1px; flex: 1; background: #eeebf5; }
+.bp-marketing .bp-step-template { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 270px; min-height: 44px; border: 1px solid #e6e1f3; border-radius: 13px; padding: 8px 14px; background: #faf9fd; font-size: 13px; font-weight: 500; }
+.bp-marketing .bp-step-skill { display: inline-flex; padding: 3px 9px; background: #eae2ff; border-radius: 99px; color: #30118e; font-size: 12px; }
+.bp-marketing .bp-step-confirm { display: flex; align-items: center; justify-content: center; min-height: 40px; border: 1px solid #6c3bd8; border-radius: 14px; color: #4d1abf; font-size: 14px; font-weight: 600; }
+.bp-marketing .bp-step-company { display: grid; flex-shrink: 0; place-items: center; height: 42px; width: 42px; border-radius: 10px; background: #e6deff; color: #2b147a; font-size: 14px; font-weight: 700; }
+.bp-marketing .bp-step-status { display: grid; flex-shrink: 0; place-items: center; height: 21px; width: 21px; border-radius: 50%; }
+.bp-marketing .bp-step-status-done, .bp-marketing .bp-step-status-current { background: #5424cf; color: white; }
+.bp-marketing .bp-step-status-current span { width: 8px; height: 8px; border-radius: 50%; background: white; }
+.bp-marketing .bp-step-status-pending { border: 2px solid #d5d0e0; }
+@media (min-width: 1024px) { .bp-marketing .bp-step-intro { min-height: 125px; } }
+@media (max-width: 639px) { .bp-marketing .bp-step-card { padding: 20px; } }
+
+/* Public job listings: pastel accents and clear, consistent actions. */
+.bp-marketing .bp-jobs-surface { position: relative; isolation: isolate; }
+.bp-marketing .bp-jobs-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 28px; margin-bottom: 40px; }
+.bp-marketing .bp-jobs-heading p { margin-top: 24px; color: var(--color-muted); font-size: clamp(16px, 1.6vw, 20px); }
+.bp-marketing .bp-jobs-browse { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 10px 22px; border: 1px solid var(--color-lilac-line, #cdc4ea); border-radius: 999px; color: var(--color-purple); background: #fff; font-size: 15px; font-weight: 600; }
+.bp-marketing .bp-job-card { --job-accent: #5f4db2; --job-soft: #e0dbf4; position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; height: 100%; padding: 23px; border: 1px solid var(--color-line); border-left: 3px solid var(--job-accent); border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(10, 25, 49, .04), 0 8px 24px -16px rgba(46, 38, 103, .22); transition: transform 180ms, box-shadow 180ms; }
+.bp-marketing .bp-job-card[data-accent="gold"] { --job-accent: #efb41a; --job-soft: #ffedc6; }
+.bp-marketing .bp-job-card[data-accent="green"] { --job-accent: #0b9c5b; --job-soft: #c6eedc; }
+.bp-marketing .bp-job-card[data-accent="blue"] { --job-accent: #376cff; --job-soft: #cdddff; }
+.bp-marketing .bp-job-card::before { content: ""; position: absolute; z-index: -1; pointer-events: none; top: 0; right: 0; width: 106px; height: 82px; border-radius: 0 19px 0 100%; background: var(--job-soft); opacity: .43; }
+.bp-marketing .bp-job-card::after { content: ""; position: absolute; z-index: -1; pointer-events: none; top: 0; right: 0; width: 64px; height: 43px; border-radius: 0 19px 0 100%; background: var(--job-soft); opacity: .65; }
+.bp-marketing .bp-job-card:hover { transform: translateY(-3px); box-shadow: 0 16px 32px -18px rgba(46, 38, 103, .32); }
+.bp-marketing .bp-job-card:focus-within { outline: 2px solid #5f4db2; outline-offset: 4px; }
+.bp-marketing .bp-job-card-heading { display: flex; gap: 18px; align-items: center; min-height: 60px; }
+.bp-marketing .bp-job-card-heading > span { background: linear-gradient(135deg, var(--job-soft), color-mix(in srgb, var(--job-soft) 70%, white)); color: #11152b; font-size: 21px; border-radius: 16px; }
+.bp-marketing .bp-job-card-link { outline: none; }
+.bp-marketing .bp-job-card-link::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+.bp-marketing .bp-job-card-details { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 22px; font-size: 14px; color: var(--color-ink); }
+.bp-marketing .bp-job-card-details li { display: inline-flex; align-items: center; gap: 8px; }
+.bp-marketing .bp-job-card-details svg { height: 18px; width: 18px; flex-shrink: 0; }
+.bp-marketing .bp-job-card-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.bp-marketing .bp-job-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 12px; color: #121027; font-size: 12px; font-weight: 600; line-height: 1.2; }
+.bp-marketing .bp-job-tag-purple { background: var(--color-lavender); color: var(--color-purple-deep, #4a3e8f); }
+.bp-marketing .bp-job-tag-green { background: linear-gradient(120deg, #e0f6e7, #c9eed8); }
+.bp-marketing .bp-job-tag-gold { background: linear-gradient(120deg, #fff3de, #ffe8b5); }
+.bp-marketing .bp-job-tag-blue { background: linear-gradient(120deg, #e5edff, #d2e1ff); }
+.bp-marketing .bp-job-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 20px; margin-top: auto; }
+.bp-marketing .bp-job-apply { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 9px 18px; border-radius: 999px; color: white; background-color: var(--color-purple); font-size: 14px; font-weight: 600; }
+@media (max-width: 639px) {
+  .bp-marketing .bp-job-card { padding: 20px; }
+  .bp-marketing .bp-jobs-heading { margin-bottom: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .bp-marketing .bp-job-card { transition: none; } .bp-marketing .bp-job-card:hover { transform: none; } }
+
+/* Editorial photography, scoped to the public marketing site. */
+.bp-marketing .bp-photo-hero { position: relative; isolation: isolate; min-width: 0; padding: 10px; }
+.bp-marketing .bp-photo-hero::before { content: ""; position: absolute; z-index: -2; inset: -24px -8px -20px -24px; border-radius: 48px; background: radial-gradient(ellipse at 15% 25%, rgba(139, 111, 216, .28), transparent 65%), radial-gradient(ellipse at 90% 85%, rgba(229, 180, 87, .23), transparent 60%); filter: blur(22px); pointer-events: none; }
+.bp-marketing .bp-photo-hero::after { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid rgba(139, 111, 216, .16); border-radius: 36px; background: linear-gradient(145deg, rgba(239, 232, 255, .65), rgba(255, 255, 255, .5) 48%, rgba(250, 238, 214, .65)); box-shadow: 0 20px 55px -30px rgba(63, 42, 111, .26); pointer-events: none; }
+.bp-marketing .bp-photo-hero-main { position: relative; height: clamp(280px, 30vw, 390px); overflow: hidden; border-radius: 26px 26px 8px 8px; }
+.bp-marketing .bp-photo-shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 38%, rgba(18, 18, 18, .75)); pointer-events: none; }
+.bp-marketing .bp-photo-hero-caption { position: absolute; bottom: 24px; left: 24px; right: 24px; max-width: 15ch; color: white; font-size: clamp(24px, 2.7vw, 36px); font-weight: 600; line-height: 1.1; letter-spacing: -.025em; }
+.bp-marketing .bp-photo-hero-bottom { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.bp-marketing .bp-photo-hero-detail { position: relative; height: 150px; overflow: hidden; border-radius: 8px 8px 26px 26px; }
+.bp-marketing .bp-photo-hero-detail::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(18, 18, 18, .7)); }
+.bp-marketing .bp-photo-hero-detail span { position: absolute; z-index: 1; bottom: 15px; left: 16px; right: 12px; font-size: 14px; font-weight: 600; color: white; }
+.bp-marketing .bp-photo-story { position: relative; min-height: 380px; overflow: hidden; border-radius: 28px; }
+.bp-marketing .bp-photo-story-content { position: relative; z-index: 1; display: flex; min-height: inherit; flex-direction: column; justify-content: end; padding: 28px; color: white; }
+.bp-marketing .bp-audience-photo { position: relative; height: 210px; overflow: hidden; }
+.bp-marketing .bp-audience-visual { position: relative; }
+.bp-marketing .bp-audience-scene { position: relative; height: 340px; width: 94%; overflow: hidden; border-radius: 24px; }
+.bp-marketing .bp-audience-preview { width: 80%; max-width: 380px; margin: -190px 0 0 auto; padding: 8px; border: 4px solid var(--color-cream, #fffcf8); border-radius: 25px; box-shadow: 0 12px 32px -18px rgba(34, 24, 63, .3); }
+.bp-marketing .bp-audience-photo img, .bp-marketing .bp-industry-photo img, .bp-marketing .bp-city-photo img { transition: transform 400ms ease; }
+.bp-marketing .group:hover .bp-audience-photo img, .bp-marketing .bp-industry-photo:hover img, .bp-marketing .bp-city-photo:hover img { transform: scale(1.035); }
+.bp-marketing .bp-industry-photo { position: relative; display: flex; aspect-ratio: 4 / 5; min-height: 240px; height: 100%; align-items: end; overflow: hidden; border-radius: 20px; padding: 18px; color: white; background: #ded9e8; box-shadow: 0 6px 18px -10px rgba(28, 19, 48, .24); }
+.bp-marketing .bp-industry-photo .bp-photo-shade { background: linear-gradient(180deg, transparent 48%, rgba(15, 15, 15, .3) 67%, rgba(15, 15, 15, .88)); }
+.bp-marketing .bp-industry-photo:focus-visible { outline: 3px solid var(--color-purple, #5f4db2); outline-offset: 4px; }
+.bp-marketing .bp-industry-index { display: grid; grid-template-columns: 1fr; border-top: 1px solid var(--color-line); }
+@media (min-width: 640px) { .bp-marketing .bp-industry-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; } }
+@media (min-width: 1024px) { .bp-marketing .bp-industry-index { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 48px; } }
+.bp-marketing .bp-industry-tile { position: relative; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 18px 44px 18px 4px; border-bottom: 1px solid var(--color-line); transition: background-color 180ms ease, padding 180ms ease; }
+.bp-marketing .bp-industry-tile:hover { background: linear-gradient(90deg, var(--color-lavender), transparent 92%); padding-left: 14px; }
+.bp-marketing .bp-industry-icon { display: grid; flex: none; height: 44px; width: 44px; place-items: center; border-radius: 14px; border: 1px solid var(--color-lilac-line); background: var(--color-paper); color: var(--color-purple-deep); transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
+.bp-marketing .bp-industry-tile:hover .bp-industry-icon { background: var(--color-purple); border-color: var(--color-purple); color: white; }
+.bp-marketing .bp-industry-index-no { position: absolute; right: 6px; top: 18px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--color-faint); font-variant-numeric: tabular-nums; transition: opacity 180ms ease; }
+.bp-marketing .bp-industry-arrow { position: absolute; right: 4px; bottom: 18px; color: var(--color-purple); opacity: 0; transform: translate(-6px, 6px); transition: opacity 180ms ease, transform 180ms ease; }
+.bp-marketing .bp-industry-tile:hover .bp-industry-arrow, .bp-marketing .bp-industry-tile:focus-visible .bp-industry-arrow { opacity: 1; transform: none; }
+.bp-marketing .bp-industry-tile:focus-visible { outline: 2px solid #b4a0d9; outline-offset: 2px; border-radius: 6px; }
+.bp-marketing .bp-city-photo { position: relative; display: flex; height: 240px; align-items: end; overflow: hidden; border-radius: 24px; padding: 24px; color: white; }
+@media (max-width: 639px) {
+  .bp-marketing .bp-photo-hero { padding: 8px; }
+  .bp-marketing .bp-photo-hero::before { inset: -12px 0; filter: blur(16px); }
+  .bp-marketing .bp-photo-hero-main { height: 290px; }
+  .bp-marketing .bp-photo-hero-detail { height: 125px; }
+  .bp-marketing .bp-photo-hero-caption { left: 20px; bottom: 20px; }
+  .bp-marketing .bp-audience-photo { height: 200px; }
+  .bp-marketing .bp-audience-scene { height: 260px; width: 100%; }
+  .bp-marketing .bp-audience-preview { width: calc(100% - 16px); margin-top: -65px; padding: 5px; }
+  .bp-marketing .bp-industry-photo { min-height: 195px; padding: 14px; }
+  .bp-marketing .bp-city-photo { height: 190px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-marketing .bp-audience-photo img, .bp-marketing .bp-industry-photo img, .bp-marketing .bp-city-photo img { transition: none; }
+}
+
 .bp-assistant {
   --assistant-accent: #5f4db2;
   --assistant-soft: #f1eaf7;
@@ -429,10 +608,18 @@ body {
 }
 
 .bp-marketing :focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 3px;
-  border-radius: 8px;
+  outline: 2px solid #b4a0d9;
+  outline-offset: 2px;
 }
+
+/* Search fields use one quiet focus boundary around the complete field. */
+.bp-marketing .bp-search-field { border: 1px solid transparent; transition: border-color 150ms, background 150ms; }
+.bp-marketing .bp-search-field:focus-within { border-color: #c7b8e2; background: #faf8fd; }
+.bp-marketing form[role="search"] input:focus-visible { outline: none; box-shadow: none; }
+.bp-marketing .bp-job-select > button:focus-visible { outline: none; border-color: #a68bcc; box-shadow: 0 0 0 1px #a68bcc33; }
+.bp-marketing .bp-job-select > button[aria-expanded="true"] { border-color: #a68bcc !important; background: #faf8fd !important; box-shadow: none; }
+.bp-marketing .bp-job-card:focus-within { outline: 2px solid #b4a0d9; outline-offset: 2px; }
+.bp-marketing .bp-industry-photo:focus-visible { outline: 2px solid #b4a0d9; outline-offset: 2px; }
 
 .bp-marketing a {
   text-underline-offset: 0.2em;
@@ -464,6 +651,7 @@ body {
 @media (min-width: 1800px) { .shell { max-width: 1520px; } }
 
 .mask-line { display: block; overflow: hidden; padding-bottom: 0.06em; }
+.mask-line:has(.bp-accent > svg) { padding-bottom: 0.32em; margin-bottom: -0.26em; }
 .mask-line > span { display: block; transform: translateY(105%); animation: rise 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .mask-line:nth-child(2) > span { animation-delay: 110ms; }
 .fade-up { opacity: 0; animation: fade-up 650ms cubic-bezier(0.16, 1, 0.3, 1) 300ms forwards; }
@@ -473,18 +661,29 @@ body {
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes swap-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
 
-[data-reveal] { transition: opacity 600ms cubic-bezier(0.16, 1, 0.3, 1), transform 600ms cubic-bezier(0.16, 1, 0.3, 1); }
-.js [data-reveal]:not(.is-in) { opacity: 0; transform: translateY(14px); }
+/* Scroll reveal (reveal-on-scroll.tsx): sections and their cards fade and
+   rise in as they reach the viewport; cards follow the section a beat later. */
+.js [data-reveal] { transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1); transition-delay: var(--reveal-delay, 0ms); }
+.js [data-reveal]:not([data-in]) { opacity: 0; transform: translateY(28px); }
+.js section[data-reveal]:not([data-in]) { transform: translateY(40px); }
 
 @media (prefers-reduced-motion: reduce) {
   .mask-line > span, .fade-up, .swap-in { animation: none; transform: none; opacity: 1; }
-  .js [data-reveal]:not(.is-in) { opacity: 1; transform: none; }
+  .js [data-reveal]:not([data-in]) { opacity: 1; transform: none; }
+  .js [data-reveal] { transition: none; }
 }
 
-details.faq-item > summary { list-style: none; cursor: pointer; }
-details.faq-item > summary::-webkit-details-marker { display: none; }
-details.faq-item .plus-v { transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1); }
-details.faq-item[open] .plus-v { transform: rotate(90deg); }
+.faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.faq-item[data-open] .faq-answer { grid-template-rows: 1fr; }
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-answer { transition: none; }
+}
 
 [data-ui] { font-size: 14px; line-height: 1.45; }
 
@@ -494,4 +693,27 @@ details.faq-item[open] .plus-v { transform: rotate(90deg); }
 
 .bp-marketing .grid > * { min-width: 0; }
 .bp-marketing-end { display: none;
+}
+
+/* Buttons: on hover (or keyboard focus) the logo's saffron sweeps in from the
+   left. Text turns ink, never white: white on #ff8a26 is 2.3:1 and fails
+   WCAG, ink on it is 7.5:1. A background-image sweep, so each button keeps
+   its own resting colour underneath and needs no extra markup. */
+.bp-marketing .bp-btn, .bp-marketing .bp-signup-continue, .bp-marketing .bp-jobs-browse, .bp-marketing .bp-job-apply {
+  --bp-saffron: #ff8a26;
+  background-image: linear-gradient(var(--bp-saffron), var(--bp-saffron));
+  background-repeat: no-repeat; background-position: left center; background-size: 0% 100%;
+  transition: background-size 420ms cubic-bezier(.22, 1, .36, 1), color 220ms ease, border-color 220ms ease, box-shadow 260ms ease, transform 260ms cubic-bezier(.22, 1, .36, 1);
+}
+.bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply):is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) {
+  background-size: 100% 100%; color: var(--color-ink); border-color: var(--bp-saffron);
+  box-shadow: 0 12px 26px -12px rgba(255, 122, 20, .55); transform: translateY(-2px);
+}
+.bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply):active:not(:disabled) { transform: translateY(0) scale(.98); transition-duration: 90ms; }
+.bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply) > svg:last-child:not(:first-child) { transition: transform 260ms cubic-bezier(.22, 1, .36, 1); }
+.bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply):is(:hover, :focus-visible) > svg:last-child:not(:first-child) { transform: translateX(4px); }
+@media (prefers-reduced-motion: reduce) {
+  .bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply) { transition: color 120ms, background-size 0ms; }
+  .bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply):is(:hover, :focus-visible) { transform: none; }
+  .bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply) > svg { transform: none !important; }
 }

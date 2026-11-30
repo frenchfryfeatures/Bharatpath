@@ -27,16 +27,16 @@ export function InterviewFragment() {
 export function ReadinessProfileFragment() {
   const bands = ["Entry", "Developing", "Solid", "Strong"] as const;
   const pillars = [
+    { label: "Bharatpath Score", status: "842" },
     { label: "Confirmed CV", status: "Confirmed" },
-    { label: "Career readiness course", status: "Completed" },
-    { label: "Voice interview practice", status: "2 sessions completed" },
+    { label: "Preparation", status: "Growing every week" },
   ];
   return (
-    <div data-ui className="w-full max-w-[440px] rounded-[20px] border border-line bg-paper shadow-card p-5 text-ink">
+    <div data-ui inert className="bp-mock flex w-full max-w-[440px] flex-col rounded-[20px] border border-line bg-paper shadow-card p-5 text-ink">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[13px] font-medium text-muted">Your readiness profile</p>
-          <p className="mt-0.5 text-[18px] font-bold tracking-[-0.02em]">Single-hue band view</p>
+          <p className="mt-0.5 text-[18px] font-bold tracking-[-0.02em]">Solid and growing</p>
         </div>
         <span className="rounded-full bg-lavender px-3 py-1 text-[13px] font-semibold text-purple-deep">Solid band</span>
       </div>
@@ -72,8 +72,8 @@ export function ReadinessProfileFragment() {
         ))}
       </ul>
 
-      <p className="mt-3.5 text-[12px] text-muted">
-        Your exact Bharatpath Score stays private to you. Employers browse by readiness band and skills first.
+      <p className="mt-auto pt-3.5 text-[12px] text-muted">
+        Employers see your band on search cards, and your exact Bharatpath Score when they open your full profile.
       </p>
     </div>
   );

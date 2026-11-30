@@ -68,3 +68,15 @@ export const formatPay = (from: number, to: number) => {
 
 export const postedLabel = (days: number) =>
   days === 0 ? "Posted today" : days === 1 ? "Posted yesterday" : `Posted ${days} days ago`;
+
+
+/** Shared card shape for live public summaries and existing editorial previews. */
+export type MarketingJob = Omit<ExampleJob, "type" | "mode" | "orgSize" | "experience"> & {
+  type: string;
+  mode: string;
+  orgSize: string;
+  experience: string;
+  salaryLabel?: string;
+  publishedAt?: string;
+  isLive?: boolean;
+};

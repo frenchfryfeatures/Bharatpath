@@ -51,7 +51,7 @@ export default function GovernmentJobsPage() {
             {GOV_BULLETIN.sources.map((s) => (
               <li key={s.id}>
                 {s.homepage ? (
-                  <a href={s.homepage} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-paper px-4 text-[15px] font-medium hover:border-lilac-line hover:bg-lavender">
+                  <a href={s.homepage} target="_blank" rel="noopener noreferrer nofollow" className="bp-btn inline-flex min-h-[44px] items-center rounded-full border border-line bg-paper px-4 text-[15px] font-medium">
                     {s.name}
                   </a>
                 ) : (
