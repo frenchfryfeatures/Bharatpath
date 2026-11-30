@@ -68,6 +68,17 @@ class AuditAction(StrEnum):
     ADMIN_AUDIT_LOG_SEARCHED = "admin_audit_log_searched"
     DISPUTE_ASSIGNED = "dispute_assigned"
     DISPUTE_RESOLVED = "dispute_resolved"
+    #: Support conversations (2026-11-26). The queue, a thread opened (the
+    #: candidate's words), a reply, a close or reopen. Never the text.
+    ADMIN_SUPPORT_QUEUE_LISTED = "admin_support_queue_listed"
+    ADMIN_SUPPORT_THREAD_OPENED = "admin_support_thread_opened"
+    SUPPORT_REPLIED = "support_replied"
+    SUPPORT_THREAD_CLOSED = "support_thread_closed"
+    SUPPORT_THREAD_REOPENED = "support_thread_reopened"
+    #: Ticket triage (2026-11-27): priority or assignee changed, and an
+    #: internal note added. Never the note's words.
+    SUPPORT_THREAD_UPDATED = "support_thread_updated"
+    SUPPORT_NOTE_ADDED = "support_note_added"
 
     # Score-moving writes - invariant 3's blast radius.
     # Now that add-ons move the score (R1), writing a completion row moves a

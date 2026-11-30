@@ -123,8 +123,8 @@ def speaker(monkeypatch: pytest.MonkeyPatch) -> CountingSpeaker:
     return provider
 
 
-async def _start(client: Any, me: dict[str, Any]) -> dict[str, Any]:
-    await _checked(client, me)
+async def _start(client: Any, me: dict[str, Any], fake_s3: FakeS3) -> dict[str, Any]:
+    await _checked(client, me, fake_s3)
     await _buy(client, me)
     started = await client.post(f"{BASE}/sessions", headers=me["headers"])
     assert started.status_code == 201, started.text
@@ -138,7 +138,7 @@ async def _next(client: Any, me: dict[str, Any], session_id: str) -> Any:
 async def _sit_written_session(
     client: Any, fake: FakeS3, me: dict[str, Any]
 ) -> tuple[str, list[dict[str, Any]]]:
-    session = await _start(client, me)
+    session = await _start(client, me, fake)
     session_id = str(session["id"])
     for index in range(QUESTIONS_PER_SESSION):
         if index:
@@ -160,7 +160,7 @@ async def test_questions_are_written_one_at_a_time_following_what_was_said(
     client: Any, mint_token: Any, fake_s3: FakeS3, writer: RecordingProvider
 ) -> None:
     me = await _paying(client, mint_token)
-    session = await _start(client, me)
+    session = await _start(client, me, fake_s3)
     session_id = str(session["id"])
     assert session["question_set_code"] == "ADAPTIVE"
     [first] = session["questions"]
@@ -228,7 +228,7 @@ async def test_no_question_from_an_earlier_session_is_asked_again(
 ) -> None:
     me = await _paying(client, mint_token)
     _, first = await _sit_written_session(client, fake_s3, me)
-    second = await _start(client, me)
+    second = await _start(client, me, fake_s3)
     context = writer.contexts[-1]
     assert context.session_number == 2
     assert set(context.earlier_questions) == {q["prompt"] for q in first}
@@ -256,7 +256,7 @@ async def test_a_repeated_question_is_refused_and_written_again(
     first = await _sat_one_session(client, fake_s3, me)
     repeating = RepeatingProvider()
     monkeypatch.setattr(interview_service, "get_question_provider", lambda: repeating)
-    second = await _start(client, me)
+    second = await _start(client, me, fake_s3)
     [question] = second["questions"]
     assert repeating.calls == 2, "refused once, then written again"
     assert normalise_prompt(question["prompt"]) not in {normalise_prompt(p) for p in first}
@@ -281,7 +281,7 @@ async def test_a_question_that_cannot_be_written_spends_nothing(
     await _sat_one_session(client, fake_s3, me)
     for provider in (UnreachableProvider(), RepeatingProvider(stubborn=True)):
         monkeypatch.setattr(interview_service, "get_question_provider", lambda p=provider: p)
-        await _checked(client, me)
+        await _checked(client, me, fake_s3)
         await _buy(client, me)
         refused = await client.post(f"{BASE}/sessions", headers=me["headers"])
         assert refused.status_code == 503, refused.text
@@ -368,7 +368,7 @@ async def test_a_question_is_spoken_once_from_its_own_words_and_then_only_linked
     speaker: CountingSpeaker,
 ) -> None:
     me = await _paying(client, mint_token)
-    session = await _start(client, me)
+    session = await _start(client, me, fake_s3)
     session_id = str(session["id"])
     [first] = session["questions"]
 
@@ -410,7 +410,7 @@ async def test_without_a_voice_the_question_stays_text_and_nothing_is_stored(
         interview_service, "get_speech_provider", lambda: UnconfiguredSpeechProvider()
     )
     me = await _paying(client, mint_token)
-    session = await _start(client, me)
+    session = await _start(client, me, fake_s3)
     response = await client.get(_audio(str(session["id"]), 0), headers=me["headers"])
     assert response.status_code == 503
     assert response.json()["code"] == "interview_question_audio_unavailable"

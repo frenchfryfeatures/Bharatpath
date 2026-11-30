@@ -11,7 +11,7 @@ import type { ResumeBuilderContent } from './resumeBuilder';
 import { Platform } from 'react-native';
 import { uploadAsync, FileSystemUploadType } from 'expo-file-system/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
-import { describeDownload, saveFileToDevice } from '@/services/files/saveToDevice';
+import { describeDownload, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
 import { apiRequest, getBaseUrl } from './client';
 import { ManualResumeData } from '@/screens/onboarding/ManualResumeModal';
 import { logger } from '@/utils/logger';
@@ -574,11 +574,11 @@ function bytesToBase64(documentBytes: ArrayBuffer): string {
  * own format (PDF or Word), when there is one; the rendered PDF only for a
  * version with no uploaded file. Saved to the device, not shared.
  */
-export async function downloadResumeVersion(id: string): Promise<'saved' | 'handed-to-system'> {
+export async function downloadResumeVersion(id: string): Promise<SaveOutcome> {
   const key = encodeURIComponent(id);
   const { url, mime, filename: uploadedName } = await apiRequest<{url: string | null; mime?: string | null; filename?: string | null}>(`/candidate/resume/versions/${key}/document`);
   if (Platform.OS === 'web') {
-    if (url) { window.open(url, '_blank', 'noopener'); return 'saved'; }
+    if (url) { window.open(url, '_blank', 'noopener'); return { kind: 'handed-to-system' }; }
     const documentBytes = await apiRequest<ArrayBuffer>(`/candidate/resume/versions/${key}/render`, {
       responseType: 'arrayBuffer', headers: {Accept:'application/pdf'},
     });
@@ -586,7 +586,7 @@ export async function downloadResumeVersion(id: string): Promise<'saved' | 'hand
     const link = document.createElement('a');
     link.href = blobUrl; link.download = 'Resume.pdf'; link.click();
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    return 'saved';
+    return { kind: 'saved', where: 'Downloads' };
   }
   if (url) {
     const temp = `${FileSystem.cacheDirectory}Resume-${id}`;

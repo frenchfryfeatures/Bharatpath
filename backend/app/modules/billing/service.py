@@ -494,6 +494,7 @@ async def checkout_interview_session(
     *,
     user_id: uuid.UUID,
     acknowledge_no_score_increase: bool,
+    device_scope: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> Payment:
     """One mock interview session. `interview.service.checkout_terms` refuses
@@ -505,6 +506,7 @@ async def checkout_interview_session(
         session,
         user_id=user_id,
         acknowledge_no_score_increase=acknowledge_no_score_increase,
+        device_scope=device_scope,
         now=now,
     )
     payment = await _open_checkout(

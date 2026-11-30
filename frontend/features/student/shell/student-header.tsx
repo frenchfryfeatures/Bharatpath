@@ -69,6 +69,9 @@ function sectionFor(pathname: string): Section {
   if (pathname.startsWith("/student/subscription")) {
     return { title: "Subscription", subtitle: "Manage your plan and billing" };
   }
+  if (pathname.startsWith("/student/support")) {
+    return { title: "Support", subtitle: "Write to the BharatPath team" };
+  }
   if (pathname.startsWith("/student/interview")) {
     return { title: "Mock interview", subtitle: "Practise before it counts" };
   }

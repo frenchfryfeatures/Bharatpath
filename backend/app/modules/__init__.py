@@ -31,6 +31,7 @@ from . import (
     resume_builder,
     scoring,
     subscriptions,
+    support,
     taxonomy,
 )
 
@@ -62,4 +63,5 @@ ALL_MODULES: tuple[ModuleType, ...] = (
     resume_builder,
     taxonomy,
     education_taxonomy,
+    support,
 )

@@ -172,6 +172,7 @@ async def test_a_candidate_with_a_read_cv_gets_all_of_it_in_the_first_draft(
     cv = {
         "full_name": "Priya Sharma",
         "summary": "Four years in retail analytics.",
+        "contacts": {"phone": "+91-XXXXX-XXXXX"},
         "experience": [
             {"job_title": "Data Analyst", "company": "Reliance Retail", "start_date": "2022-07"},
             {"job_title": "Analyst Intern", "company": "Tata Consumer", "start_date": "2021"},
@@ -196,6 +197,44 @@ async def test_a_candidate_with_a_read_cv_gets_all_of_it_in_the_first_draft(
     reset = await client.post(f"{DRAFT}/reset", headers=me["headers"])
     assert reset.status_code == 200, reset.text
     assert reset.json()["content"]["projects"][0]["name"] == "Sales dashboard"
+
+
+async def test_a_legacy_masked_draft_recovers_the_candidates_phone(
+    client: Any, mint_token: Any, s3: FakeImageS3
+) -> None:
+    me = await _onboarded(client, mint_token)
+    saved = await _fill(client, me, summary="An edit to keep.")
+    legacy = saved["content"]
+    legacy["contacts"]["phone"] = "+91-XXXXX-XXXXX"
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE resume_builder_drafts SET content = CAST(:content AS jsonb) "
+                "WHERE user_id = :u"
+            ),
+            {"content": json.dumps(legacy), "u": str(me["id"])},
+        )
+
+    loaded = (await client.get(DRAFT, headers=me["headers"])).json()
+    assert loaded["content"]["contacts"]["phone"] == ANSWERS["phone"]
+    assert loaded["content"]["summary"] == "An edit to keep."
+
+    downloaded = await client.post(f"{BUILDER}/download", headers=me["headers"])
+    assert downloaded.status_code == 200, downloaded.text
+    pages = pypdf.PdfReader(io.BytesIO(downloaded.content)).pages
+    resume_text = " ".join(page.extract_text() for page in pages)
+    assert ANSWERS["phone"] in resume_text
+    assert "XXXXX" not in resume_text
+
+    pushed = await client.post(f"{BUILDER}/push", headers=me["headers"])
+    assert pushed.status_code == 200, pushed.text
+    version_id = pushed.json()["resume_version_id"]
+    _, parsed, _ = await _parsed(version_id)
+    assert parsed["structured_resume"]["data"]["contacts"]["phone"] == ANSWERS["phone"]
+
+    again = await client.post(f"{BUILDER}/push", headers=me["headers"])
+    assert again.json()["resume_version_id"] == version_id
+    assert again.json()["created"] is False
 
 
 async def test_a_newer_cv_with_no_view_is_not_replaced_by_an_older_one(
@@ -293,14 +332,29 @@ async def test_a_download_is_the_saved_draft_and_is_counted(
     assert missing.status_code == 404
     assert missing.json()["code"] == "resume_builder_draft_missing"
 
-    await _fill(client, me)
+    saved = await _fill(
+        client,
+        me,
+        experience=[
+            {
+                "job_title": "Data Analyst",
+                "company": "Reliance Retail",
+                "start_date": "2024-02-29",
+                "end_date": "2024-06",
+            }
+        ],
+    )
+    assert saved["content"]["experience"][0]["start_date"] == "2024-02-29"
     for expected in (1, 2):
         response = await client.post(f"{BUILDER}/download", headers=me["headers"])
         assert response.status_code == 200, response.text
         assert response.headers["content-type"] == "application/pdf"
         assert 'filename="Priya-Sharma-Resume.pdf"' in response.headers["content-disposition"]
         reader = pypdf.PdfReader(io.BytesIO(response.content))
-        assert "Reliance Retail" in reader.pages[0].extract_text()
+        resume_text = reader.pages[0].extract_text()
+        assert "Reliance Retail" in resume_text
+        assert "29 Feb 2024" in resume_text
+        assert "Jun 2024" in resume_text
         draft = (await client.get(DRAFT, headers=me["headers"])).json()
         assert draft["download_count"] == expected
     assert draft["first_downloaded_at"] is not None

@@ -13,6 +13,7 @@ const navigation = [
   ["Users", "/admin/users"],
   ["Organisation", "/admin/organisations"],
   ["Disputes", "/admin/disputes"],
+  ["Support", "/admin/support"],
   ["Audit trail", "/admin/audit"],
   ["Attributes", "/admin/search-filters"],
   ["Discount codes", "/admin/discount-codes"],

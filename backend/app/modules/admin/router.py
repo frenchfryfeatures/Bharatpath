@@ -92,6 +92,17 @@ from app.modules.billing.domain import DiscountStatus
 from app.modules.kyb.schemas import KybSubmissionResponse
 from app.modules.notifications import service as notifications_service
 from app.modules.notifications.schemas import SuppressRequest, SuppressResponse
+from app.modules.support import service as support_service
+from app.modules.support.domain import Priority, ThreadState, Topic
+from app.modules.support.schemas import (
+    StaffNoteRequest,
+    StaffReplyRequest,
+    StaffSupportThreadDetail,
+    StaffSupportThreadsPage,
+    StaffUpdateTicketRequest,
+    SupportAgent,
+    SupportCounts,
+)
 
 router = APIRouter()
 raiser_router = APIRouter()
@@ -844,6 +855,187 @@ async def resolve_dispute(
         dispute_id=dispute_id,
         outcome=payload.outcome,
         resolution=payload.resolution,
+        request_id=get_request_id(request),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Support conversations (2026-11-26)
+# ---------------------------------------------------------------------------
+# A candidate writes from the app or the web; staff answer here. Manual: no
+# message is answered by anything but a person. Every page of the queue and
+# every open is audited (ids only, never the words).
+@router.get(
+    "/support/threads",
+    response_model=StaffSupportThreadsPage,
+    dependencies=can("support"),
+    summary="Support conversations, newest activity first (audited)",
+)
+async def support_queue(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    state: ThreadState | None = None,
+    topic: Topic | None = None,
+    priority: Priority | None = None,
+    assignee: str | None = Query(
+        default=None,
+        max_length=36,
+        description="`me`, `none` (unassigned), or a staff member's user id",
+    ),
+    q: str | None = Query(default=None, max_length=200),
+    cursor: str | None = None,
+    limit: int | None = Limit,
+) -> StaffSupportThreadsPage:
+    """Without `state`, the conversations still in play: OPEN (the candidate
+    wrote last) and ANSWERED. `q` matches the subject or the name anywhere,
+    an email only whole, and a ticket number (`BP-000042`, `#42`, `42`)."""
+    return await support_service.staff_queue(
+        session,
+        ctx=user,
+        state=state,
+        topic=topic,
+        query=q,
+        cursor=cursor,
+        limit=limit,
+        priority=priority,
+        assignee=assignee,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/support/counts",
+    response_model=SupportCounts,
+    dependencies=can("support"),
+    summary="How many tickets wait on staff: open, unread, unassigned, mine, urgent",
+)
+async def support_counts(user: CurrentUser, session: DbSession) -> SupportCounts:
+    return await support_service.staff_counts(session, ctx=user)
+
+
+@router.get(
+    "/support/agents",
+    response_model=list[SupportAgent],
+    dependencies=can("support"),
+    summary="Staff a ticket can be assigned to",
+)
+async def support_agents(session: DbSession) -> list[SupportAgent]:
+    return await support_service.support_agents(session)
+
+
+@router.get(
+    "/support/threads/{thread_id}",
+    response_model=StaffSupportThreadDetail,
+    dependencies=can("support"),
+    summary="One conversation, every message (audited); marks it read",
+)
+async def support_thread(
+    thread_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
+) -> StaffSupportThreadDetail:
+    return await support_service.staff_open(
+        session, ctx=user, thread_id=thread_id, request_id=get_request_id(request)
+    )
+
+
+@router.post(
+    "/support/threads/{thread_id}/reply",
+    response_model=StaffSupportThreadDetail,
+    dependencies=can("support"),
+    summary="Answer the candidate (in-app and an email that there is a reply)",
+)
+async def support_reply(
+    thread_id: uuid.UUID,
+    payload: StaffReplyRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> StaffSupportThreadDetail:
+    """The candidate sees the words as from "BharatPath support", never a
+    name. `close: true` closes the conversation with this reply."""
+    return await support_service.staff_reply(
+        session,
+        ctx=user,
+        thread_id=thread_id,
+        body=payload.body,
+        close=payload.close,
+        request_id=get_request_id(request),
+    )
+
+
+@router.post(
+    "/support/threads/{thread_id}/close",
+    response_model=StaffSupportThreadDetail,
+    dependencies=can("support"),
+    summary="Close a conversation without writing",
+)
+async def support_close(
+    thread_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
+) -> StaffSupportThreadDetail:
+    """The candidate writing again reopens it."""
+    return await support_service.staff_set_closed(
+        session, ctx=user, thread_id=thread_id, closed=True, request_id=get_request_id(request)
+    )
+
+
+@router.post(
+    "/support/threads/{thread_id}/reopen",
+    response_model=StaffSupportThreadDetail,
+    dependencies=can("support"),
+    summary="Reopen a closed conversation",
+)
+async def support_reopen(
+    thread_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
+) -> StaffSupportThreadDetail:
+    return await support_service.staff_set_closed(
+        session, ctx=user, thread_id=thread_id, closed=False, request_id=get_request_id(request)
+    )
+
+
+@router.patch(
+    "/support/threads/{thread_id}",
+    response_model=StaffSupportThreadDetail,
+    dependencies=can("support"),
+    summary="Triage a ticket: priority, assign or unassign (audited)",
+)
+async def support_update(
+    thread_id: uuid.UUID,
+    payload: StaffUpdateTicketRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> StaffSupportThreadDetail:
+    """The candidate never sees priority or who owns their ticket."""
+    return await support_service.staff_update(
+        session,
+        ctx=user,
+        thread_id=thread_id,
+        priority=payload.priority,
+        assigned_to=payload.assigned_to,
+        unassign=payload.unassign,
+        request_id=get_request_id(request),
+    )
+
+
+@router.post(
+    "/support/threads/{thread_id}/notes",
+    response_model=StaffSupportThreadDetail,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=can("support"),
+    summary="Add an internal note the candidate never sees (audited)",
+)
+async def support_note(
+    thread_id: uuid.UUID,
+    payload: StaffNoteRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> StaffSupportThreadDetail:
+    return await support_service.staff_add_note(
+        session,
+        ctx=user,
+        thread_id=thread_id,
+        note=payload.note,
         request_id=get_request_id(request),
     )
 

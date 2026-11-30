@@ -72,10 +72,22 @@ import {
 import {
   applyToJob,
   applyErrorMessage,
+  classifyApplyError,
+  getJobDetail,
   isEligibilityError,
   isJobGoneError,
+  PROFILE_REVIEW_MESSAGE,
+  PROFILE_REVIEW_SUPPORT_ROUTE,
 } from '@/services/api/jobs';
+import { AppToast } from '@/components/feedback/AppToast';
 import { ApiError } from '@/services/api/client';
+import { ScreeningQuestionsSheet } from '@/components/jobs/ScreeningQuestionsSheet';
+import {
+  carryOverAnswers,
+  toSubmission,
+  type CandidateScreening,
+  type ScreeningAnswers,
+} from '@/utils/screening';
 
 // Label constants for structured job details from backend
 const JOB_TYPE_LABELS: Record<string, string> = {
@@ -203,6 +215,14 @@ export function JobDetailScreen({
   const applied = submitted || alreadyApplied || !!applicationStage && (isActiveStage(applicationStage) || applicationStage === 'HIRED');
   const [applyState, setApplyState] = useState<ApplyState>({ kind: 'idle' });
   const submittingRef = useRef(false);
+  // The screening form (2026-11-26): the questions being answered, kept
+  // apart from `job` so a refresh never swaps them without saying so.
+  const [questionsOpen, setQuestionsOpen] = useState(false);
+  const [asked, setAsked] = useState<CandidateScreening | null>(null);
+  const [answers, setAnswers] = useState<ScreeningAnswers>({});
+  const [highlight, setHighlight] = useState<string[]>([]);
+  const [serverProblems, setServerProblems] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
 
   const employerName = job.employer_name || 'Employer';
   const initials = getInitials(employerName);
@@ -218,32 +238,58 @@ export function JobDetailScreen({
     job.can_apply_externally && job.details?.application?.external_url,
   );
 
-  const handleApply = useCallback(async () => {
-    if (isExternalApply && job.details?.application?.external_url) {
-      try {
-        const canOpen = await Linking.canOpenURL(job.details.application.external_url);
-        if (canOpen) {
-          await Linking.openURL(job.details.application.external_url);
-          setPreviewOpen(false);
-        } else {
-          AppAlert.alert('External Link', 'Could not open the application link.');
-        }
-      } catch {
-        AppAlert.alert('External Link', 'Could not open the application link.');
-      }
-      return;
-    }
+  const submitApplication = useCallback(async (screening: CandidateScreening | null, answersNow: ScreeningAnswers) => {
     // A ref, not state: two taps inside one render both saw 'idle' before.
     if (submittingRef.current || applyState.kind === 'submitting' || applied) return;
     submittingRef.current = true;
     setApplyState({ kind: 'submitting' });
     try {
-      const application = await applyToJob(job.id);
+      const application = await applyToJob(job.id, screening ? toSubmission(screening, answersNow) : null);
       setSubmitted(true);
       setApplyState({ kind: 'done' });
       setPreviewOpen(false);
+      setQuestionsOpen(false);
       onApplied?.(employerName, application);
     } catch (err) {
+      const failure = classifyApplyError(err);
+      if (failure.kind === 'questions_changed') {
+        // The employer edited the questions while they were answering: show
+        // the new ones, keeping every answer that still fits.
+        try {
+          const fresh = (await getJobDetail(job.id)).screening ?? { version: '', questions: [] };
+          const carried = carryOverAnswers(screening?.questions ?? [], fresh.questions, answersNow);
+          setAsked(fresh);
+          setAnswers(carried.answers);
+          setHighlight(carried.changed);
+          setServerProblems({});
+          setNotice(fresh.questions.length
+            ? 'The employer updated these questions. Review your answers, then submit again.'
+            : 'The employer removed their questions. Submit again to apply.');
+          setPreviewOpen(false);
+          setQuestionsOpen(true);
+          setApplyState({ kind: 'idle' });
+        } catch (reload) {
+          setApplyState({ kind: 'error', message: applyErrorMessage(reload, 'We could not load the updated questions. Try again.') });
+        }
+        return;
+      }
+      if (failure.kind === 'answers_invalid') {
+        setServerProblems(failure.problems);
+        setApplyState({ kind: 'error', message: 'Some answers need another look.' });
+        return;
+      }
+      if (failure.kind === 'under_review') {
+        // Held for a review (2026-11-26): say so, and where to get help.
+        // Never "the job is closed" -- the job is open; the profile is not.
+        setPreviewOpen(false);
+        setQuestionsOpen(false);
+        setApplyState({ kind: 'error', message: PROFILE_REVIEW_MESSAGE });
+        AppToast.errorWithAction(PROFILE_REVIEW_MESSAGE, {
+          label: 'Contact support',
+          onPress: () => router.push(PROFILE_REVIEW_SUPPORT_ROUTE as never),
+        });
+        return;
+      }
       if (isJobGoneError(err)) {
         setApplyState({
           kind: 'error',
@@ -280,16 +326,42 @@ export function JobDetailScreen({
       submittingRef.current = false;
     }
   }, [
-    isExternalApply,
-    job.details?.application?.external_url,
     applyState.kind,
     applied,
     job.id,
     onApplied,
     employerName,
     onJobGone,
+    router,
     onSubscriptionRequired,
   ]);
+
+  const handleApply = useCallback(async () => {
+    if (isExternalApply && job.details?.application?.external_url) {
+      try {
+        const canOpen = await Linking.canOpenURL(job.details.application.external_url);
+        if (canOpen) {
+          await Linking.openURL(job.details.application.external_url);
+          setPreviewOpen(false);
+        } else {
+          AppAlert.alert('External Link', 'Could not open the application link.');
+        }
+      } catch {
+        AppAlert.alert('External Link', 'Could not open the application link.');
+      }
+      return;
+    }
+    if ((job.screening?.questions.length ?? 0) > 0) {
+      // The employer's questions come after the resume check; the answers
+      // are sent with the application in one request.
+      if (!asked) setAsked(job.screening ?? null);
+      setPreviewOpen(false);
+      setApplyState({ kind: 'idle' });
+      setQuestionsOpen(true);
+      return;
+    }
+    await submitApplication(null, {});
+  }, [isExternalApply, job.details?.application?.external_url, job.screening, asked, submitApplication]);
 
   return (
     <View style={styles.root}>
@@ -396,6 +468,21 @@ export function JobDetailScreen({
             )}
           </View>
           </SafeAreaView>
+      <ScreeningQuestionsSheet
+        visible={questionsOpen}
+        jobTitle={job.title}
+        companyName={employerName}
+        screening={asked}
+        answers={answers}
+        onAnswersChange={setAnswers}
+        highlight={highlight}
+        serverProblems={serverProblems}
+        notice={notice}
+        submitting={applyState.kind === 'submitting'}
+        submitError={applyState.kind === 'error' ? applyState.message : undefined}
+        onClose={() => setQuestionsOpen(false)}
+        onSubmit={() => void submitApplication(asked && asked.questions.length ? asked : null, answers)}
+      />
       <ApplyResumePreview visible={previewOpen} jobTitle={job.title} companyName={employerName} external={isExternalApply} submitting={applyState.kind === 'submitting'} submitError={applyState.kind === 'error' ? applyState.message : undefined} onClose={() => setPreviewOpen(false)} onConfirm={handleApply} onEditResume={() => { setPreviewOpen(false); router.push('/resume-details' as any); }}/>
     </View>
   );

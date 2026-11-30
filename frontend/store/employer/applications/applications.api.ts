@@ -13,8 +13,24 @@ export type EmployerApplicationStage =
   | "WITHDRAWN"
   | "EXPIRED";
 
+/** One screening question as the candidate was asked it, and their answer.
+ * Words and options are from when they applied, not the job's current ones. */
+export interface ScreeningAnswerView {
+  questionId: string;
+  question: string;
+  type: string;
+  options: string[];
+  mandatory: boolean;
+  /** Null when an optional question was skipped. */
+  answer: string | string[] | null;
+  /** For a flagged question: whether the answer was one the employer wanted. */
+  meetsKnockout: boolean | null;
+}
+
 export interface EmployerApplicationApiModel {
   id: string;
+  /** Present only on the opened application; null when the job asked none. */
+  screeningAnswers?: ScreeningAnswerView[] | null;
   jobId: string;
   jobLocation: string | null;
   candidateId: string;
@@ -67,6 +83,36 @@ interface EmployerApplicationListItemResponse
 
 interface EmployerApplicationDetailResponse extends EmployerApplicationResponse {
   history: unknown[];
+  screening_answers?: Array<{
+    question_id: string;
+    question: string;
+    type: string;
+    options: string[];
+    mandatory: boolean;
+    answer: string | string[] | null;
+    meets_knockout: boolean | null;
+  }> | null;
+}
+
+function mapScreeningAnswers(
+  response: EmployerApplicationDetailResponse,
+): ScreeningAnswerView[] | null {
+  return (
+    response.screening_answers?.map((item) => ({
+      questionId: item.question_id,
+      question: item.question,
+      type: item.type,
+      options: item.options,
+      mandatory: item.mandatory,
+      answer: item.answer,
+      meetsKnockout: item.meets_knockout,
+    })) ?? null
+  );
+}
+
+/** An opened application: the list's mapping plus its screening answers. */
+function mapEmployerApplicationDetail(response: EmployerApplicationDetailResponse) {
+  return { ...mapEmployerApplication(response), screeningAnswers: mapScreeningAnswers(response) };
 }
 
 interface EmployerApplicationPage {
@@ -183,7 +229,7 @@ export const employerApplicationsApi = baseApi.injectEndpoints({
         method: "GET",
       }),
       transformResponse: (response: EmployerApplicationDetailResponse) =>
-        mapEmployerApplication(response),
+        mapEmployerApplicationDetail(response),
       providesTags: (_result, _error, applicationId) => [
         { type: "Application", id: applicationId },
       ],
@@ -199,7 +245,7 @@ export const employerApplicationsApi = baseApi.injectEndpoints({
         body: { stage },
       }),
       transformResponse: (response: EmployerApplicationDetailResponse) =>
-        mapEmployerApplication(response),
+        mapEmployerApplicationDetail(response),
       invalidatesTags: [{ type: "Application", id: "EMPLOYER_LIST" }],
     }),
 
@@ -212,7 +258,7 @@ export const employerApplicationsApi = baseApi.injectEndpoints({
         method: "POST",
       }),
       transformResponse: (response: EmployerApplicationDetailResponse) =>
-        mapEmployerApplication(response),
+        mapEmployerApplicationDetail(response),
       invalidatesTags: [{ type: "Application", id: "EMPLOYER_LIST" }],
     }),
     scheduleEmployerInterview: builder.mutation<
@@ -224,7 +270,7 @@ export const employerApplicationsApi = baseApi.injectEndpoints({
         method: "PUT",
         body: { interview_at: interviewAt, meeting_url: meetingUrl },
       }),
-      transformResponse: (response: EmployerApplicationDetailResponse) => mapEmployerApplication(response),
+      transformResponse: (response: EmployerApplicationDetailResponse) => mapEmployerApplicationDetail(response),
       invalidatesTags: (_result, _error, { applicationId }) => [
         { type: "Application", id: applicationId },
         { type: "Application", id: "EMPLOYER_LIST" },

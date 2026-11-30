@@ -35,9 +35,16 @@ class DeviceCheckRequest(_Base):
 
     mic_ok: bool
     audio_out_ok: bool
-    network_kbps: int | None = Field(default=None, ge=0, le=10_000_000)
+    probe_id: uuid.UUID | None = None
+    upload_elapsed_ms: int | None = Field(default=None, ge=1, le=300_000)
     storage_mb: int | None = Field(default=None, ge=0, le=100_000_000)
     quiet_env_ok: bool
+
+
+class DeviceProbeResponse(_Base):
+    id: uuid.UUID
+    url: str
+    size_bytes: int
 
 
 class DeviceCheckResponse(_Base):

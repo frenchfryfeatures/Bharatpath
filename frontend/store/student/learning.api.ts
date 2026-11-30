@@ -8,7 +8,17 @@ export type CourseDetail = {
 export type LessonProgress = { lesson_id: string; position_seconds: number; completed: boolean; lessons_total: number; lessons_completed: number; percent_complete: number; course_completed: boolean };
 export type PaymentCheckout = { payment_id: string; redirect_url: string | null; status: string; amount_minor: number; list_amount_minor: number | null; currency: string };
 export type InterviewHistory = { id: string; session_number: number; state: string; created_at: string; completed_at: string | null; question_set_title: string; questions_asked: number; answers_stored: number; report_status: string };
-export type InterviewSession = { id: string; state: string; questions_total: number; questions: Array<{ index: number; prompt: string; preparation_seconds: number; answer_seconds: number }>; answers: Array<{ question_index: number; upload_state: string }> };
+export type InterviewSession = { id: string; state: string; question_set_code: string; questions_total: number; questions: Array<{ index: number; prompt: string; preparation_seconds: number; answer_seconds: number }>; answers: Array<{ question_index: number; upload_state: string }> };
+export type DeviceProbe = { id: string; url: string; size_bytes: number };
+export type DeviceCheckReadings = {
+  mic_ok: boolean;
+  audio_out_ok: boolean;
+  quiet_env_ok: boolean;
+  storage_mb: number | null;
+  probe_id?: string;
+  upload_elapsed_ms?: number;
+};
+const deviceHeaders = (scope: string) => ({ "X-Interview-Device": scope });
 export type InterviewQuestionAudio = { url: string; expires_in_seconds: number; mime: string };
 export type InterviewReport = {
   session_id: string;
@@ -34,9 +44,20 @@ export const learningApi = baseApi.injectEndpoints({
     getInterviewRecordings: builder.query<Array<{ question_index: number; prompt: string; url: string; transcript: string | null }>, string>({ query: (id) => `/candidate/interview/sessions/${id}/recordings` }),
     getInterviewReport: builder.query<InterviewReport, string>({ query: (id) => `/candidate/interview/sessions/${id}/report` }),
     getApplicationMessages: builder.query<Array<{ id: string; kind: string; body: string; scheduled_at: string | null; link: string | null; employer_name: string | null; created_at: string }>, string>({ query: (id) => `/candidate/applications/${id}/messages` }),
-    checkoutInterview: builder.mutation<PaymentCheckout, { acknowledge_no_score_increase: boolean }>({ query: (body) => ({ url: "/candidate/interview/checkout", method: "POST", body }) }),
-    checkInterviewDevice: builder.mutation<{ passed: boolean; failures: string[] }, { mic_ok: boolean; audio_out_ok: boolean; quiet_env_ok: boolean; network_kbps: number | null; storage_mb: number | null }>({ query: (body) => ({ url: "/candidate/interview/device-checks", method: "POST", body }), invalidatesTags: ["Student"] }),
-    startInterview: builder.mutation<InterviewSession, void>({ query: () => ({ url: "/candidate/interview/sessions", method: "POST" }), invalidatesTags: ["Student"] }),
+    checkoutInterview: builder.mutation<PaymentCheckout, { scope: string; acknowledge_no_score_increase: boolean }>({
+      query: ({ scope, ...body }) => ({ url: "/candidate/interview/checkout", method: "POST", headers: deviceHeaders(scope), body }),
+    }),
+    issueInterviewDeviceProbe: builder.mutation<DeviceProbe, string>({
+      query: (scope) => ({ url: "/candidate/interview/device-checks/upload", timeout: 12_000, method: "POST", headers: deviceHeaders(scope) }),
+    }),
+    checkInterviewDevice: builder.mutation<{ passed: boolean; failures: string[]; valid_until: string | null }, { scope: string; readings: DeviceCheckReadings }>({
+      query: ({ scope, readings }) => ({ url: "/candidate/interview/device-checks", timeout: 12_000, method: "POST", headers: deviceHeaders(scope), body: readings }),
+      invalidatesTags: [{ type: "Student", id: "INTERVIEW_OFFER" }],
+    }),
+    startInterview: builder.mutation<InterviewSession, string>({
+      query: (scope) => ({ url: "/candidate/interview/sessions", method: "POST", headers: deviceHeaders(scope) }),
+      invalidatesTags: ["Student"],
+    }),
     getInterviewSession: builder.query<InterviewSession, string>({ query: (id) => `/candidate/interview/sessions/${id}`, providesTags: ["Student"] }),
     getInterviewUpload: builder.mutation<{ url: string; accepted_types: string[]; max_bytes: number; max_duration_ms: number }, { id: string; index: number }>({ query: ({ id, index }) => ({ url: `/candidate/interview/sessions/${id}/answers/${index}/upload`, method: "POST" }) }),
     completeInterviewAnswer: builder.mutation<unknown, { id: string; index: number; durationMs: number }>({ query: ({ id, index, durationMs }) => ({ url: `/candidate/interview/sessions/${id}/answers/${index}/complete`, method: "POST", body: { duration_ms: durationMs } }) }),
@@ -46,4 +67,4 @@ export const learningApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useGetCourseDetailQuery, useCheckoutCourseMutation, useUpdateLessonProgressMutation, useGetInterviewHistoryQuery, useGetInterviewRecordingsQuery, useGetInterviewReportQuery, useGetApplicationMessagesQuery, useCheckoutInterviewMutation, useCheckInterviewDeviceMutation, useStartInterviewMutation, useGetInterviewSessionQuery, useGetInterviewUploadMutation, useGetInterviewQuestionAudioQuery, useCompleteInterviewAnswerMutation, useNextInterviewQuestionMutation, useCompleteInterviewMutation } = learningApi;
+export const { useGetCourseDetailQuery, useCheckoutCourseMutation, useUpdateLessonProgressMutation, useGetInterviewHistoryQuery, useGetInterviewRecordingsQuery, useGetInterviewReportQuery, useGetApplicationMessagesQuery, useCheckoutInterviewMutation, useIssueInterviewDeviceProbeMutation, useCheckInterviewDeviceMutation, useStartInterviewMutation, useGetInterviewSessionQuery, useGetInterviewUploadMutation, useGetInterviewQuestionAudioQuery, useCompleteInterviewAnswerMutation, useNextInterviewQuestionMutation, useCompleteInterviewMutation } = learningApi;

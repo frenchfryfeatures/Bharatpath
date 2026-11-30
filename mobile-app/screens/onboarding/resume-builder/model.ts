@@ -1,3 +1,5 @@
+import { parseResumeDate, resumeDatesOutOfOrder } from '@/utils/resumeDate';
+import { indianMobileError } from '@/utils/indianMobile';
 import type { ResumeBuilderContent, ResumeTemplateKey } from '@/services/api/resumeBuilder';
 export type BuilderDraft = {
   template_key: ResumeTemplateKey;
@@ -57,9 +59,9 @@ export const sections: Record<string, {
         key: 'institution', label: 'Institution', required: true
       }, { key: 'location', label: 'Location' },
       {
-        key: 'start_date', label: 'Start year or month', kind: 'date', required: true
+        key: 'start_date', label: 'Start date', kind: 'date', required: true
       }, {
-        key: 'end_date', label: 'End or expected year', kind: 'date', required: true
+        key: 'end_date', label: 'End or expected date', kind: 'date', required: true
       },
       { key: 'grade', label: 'Grade / percentage / CGPA' }, {
         key: 'description', label: 'Description', kind: 'long'
@@ -136,8 +138,8 @@ export function rowErrors(section: string, row: Row): Record<string, string> {
     const value = text(row[field.key]);
     if (field.required && !value)
       errors[field.key] = `Enter ${field.label.toLowerCase()}.`;
-    if (value && field.kind === 'date' && !/^(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(value))
-      errors[field.key] = 'Use YYYY or YYYY-MM, for example 2024 or 2024-06.';
+    if (value && field.kind === 'date' && !parseResumeDate(value))
+      errors[field.key] = 'Select a valid year, month or exact date.';
     if (typeof row[field.key] === 'string' && String(row[field.key]).length > (field.kind === 'long' ? 5000 : field.kind === 'url' ? 500 : 300))
       errors[field.key] = 'Please shorten this answer.';
   }
@@ -145,7 +147,7 @@ export function rowErrors(section: string, row: Row): Record<string, string> {
   const startKey = section === 'certifications' ? 'issue_date' : 'start_date';
   const endKey = section === 'certifications' ? 'expiry_date' : 'end_date';
   const start = text(row[startKey]), end = text(row[endKey]);
-  if (!(section === 'experience' && row.is_current) && start && end && (end.slice(0, 4) < start.slice(0, 4) || (start.length === 7 && end.length === 7 && end < start)))
+  if (!(section === 'experience' && row.is_current) && resumeDatesOutOfOrder(start, end))
     errors[endKey] = 'The ending date must not be before the starting date.';
   return errors;
 }
@@ -153,6 +155,8 @@ export function stepErrors(step: number, content: ResumeBuilderContent): string[
   if (step === 0) {
     const errors=text(content.full_name)?[]:['Enter your full name.'];
     if(content.contacts?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(content.contacts.email.trim()))errors.push('Enter a valid email address.');
+    const phoneError = indianMobileError(content.contacts?.phone);
+    if (phoneError) errors.push(phoneError);
     for(const link of content.contacts?.others||[])errors.push(...Object.values(rowErrors('contact_links',link)));
     return errors;
   }
@@ -164,4 +168,10 @@ export function finalErrors(content: ResumeBuilderContent) {
   if (!content.experience?.length && !content.education?.length && !content.skills?.length)
     errors.push('Add at least one experience entry, education entry or skill.');
   return errors;
+}
+
+export function validationMessage(errors: string[]): string {
+  const visible = errors.slice(0, 3);
+  if (errors.length > visible.length) visible.push(`And ${errors.length - visible.length} more to fix.`);
+  return visible.join('\n');
 }

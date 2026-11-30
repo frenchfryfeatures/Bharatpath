@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 
 import { ResumeBuilderStep } from "@/features/student/onboarding/components/resume-builder-step";
@@ -62,12 +63,19 @@ export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, ret
     router.replace("/student/profile/resume");
   };
 
-  if ((resumeVersionId && selectedVersion.isLoading) || draft.isLoading || !draft.data && !draft.isError) {
+  const loading = (Boolean(resumeVersionId) && selectedVersion.isLoading) || draft.isLoading || (!draft.data && !draft.isError);
+  const loadFailed = !loading && (draft.isError || Boolean(resumeVersionId && (selectedVersion.isError || selectedVersion.data?.structuredStatus !== "READY")));
+
+  useEffect(() => {
+    if (loadFailed) showErrorFeedback("Your resume details could not be loaded.");
+  }, [loadFailed]);
+
+  if (loading) {
     return <div className="grid min-h-full place-items-center text-sm text-[#5F4DB2]"><span className="inline-flex items-center gap-2"><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Loading your resume…</span></div>;
   }
 
-  if (draft.isError || (resumeVersionId && (selectedVersion.isError || selectedVersion.data?.structuredStatus !== "READY"))) {
-    return <div className="mx-auto max-w-lg p-8 text-center" role="alert"><p className="text-sm text-red-700">Your resume details could not be loaded.</p><button type="button" onClick={() => { void draft.refetch(); if (resumeVersionId) void selectedVersion.refetch(); }} className="mt-3 rounded-full bg-[#5F4DB2] px-4 py-2 text-sm font-semibold text-white">Try again</button><button type="button" onClick={() => router.replace("/student/profile#profile-reports")} className="ml-3 text-sm underline">Back to profile</button></div>;
+  if (loadFailed) {
+    return <div className="mx-auto max-w-lg p-8 text-center"><button type="button" onClick={() => { void draft.refetch(); if (resumeVersionId) void selectedVersion.refetch(); }} className="mt-3 rounded-full bg-[#5F4DB2] px-4 py-2 text-sm font-semibold text-white">Try again</button><button type="button" onClick={() => router.replace("/student/profile#profile-reports")} className="ml-3 text-sm underline">Back to profile</button></div>;
   }
 
   const selectedTemplate = templateKey ?? draft.data?.template_key ?? "classic";

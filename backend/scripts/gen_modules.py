@@ -109,6 +109,11 @@ MODULES: tuple[ModuleSpec, ...] = (
         "/candidate/resume-builder",
         "Resumes from onboarding answers in four templates. Never the score.",
     ),
+    ModuleSpec(
+        "support",
+        "/candidate/support",
+        "Conversations between a candidate and BharatPath support. Never the score.",
+    ),
 )
 
 #: What a new module is scaffolded with.

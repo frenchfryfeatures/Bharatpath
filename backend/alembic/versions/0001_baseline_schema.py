@@ -267,6 +267,11 @@ def _create_candidate_tables() -> None:
         "resume_versions",
         # 2026-10-13, also created by 0019 on a database built before it.
         "resume_builder_drafts",
+        # 2026-11-26, also created by 0029 on a database built before it.
+        "support_threads",
+        "support_messages",
+        # 2026-11-27, also created by 0031 on a database built before it.
+        "support_thread_events",
         "resume_extractions",
         "scores",
         "integrity_signals",

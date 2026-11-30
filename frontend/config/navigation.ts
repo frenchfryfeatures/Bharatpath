@@ -15,6 +15,7 @@ import {
   Tags,
   BadgePercent,
   BookOpen,
+  LifeBuoy,
 } from "lucide-react";
 
 export const employerNavigation = [
@@ -112,6 +113,12 @@ export const adminNavigation = [
     href: "/admin/disputes",
     icon: Gavel,
     badge: 3,
+  },
+  {
+    key: "support",
+    label: "Support",
+    href: "/admin/support",
+    icon: LifeBuoy,
   },
   {
     key: "audit",

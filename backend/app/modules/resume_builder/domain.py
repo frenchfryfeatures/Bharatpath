@@ -29,9 +29,12 @@ from __future__ import annotations
 
 import copy
 import re
+from calendar import monthrange
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
+
+from app.core.forms import INDIAN_MOBILE_PATTERN
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +109,19 @@ _PERSONAL_DETAIL: Final = re.compile(
     r"unmarried|religion|caste|nationality|father|mother|husband|wife|spouse)\b",
     re.IGNORECASE,
 )
-_PARTIAL_DATE: Final = re.compile(r"^(?:(19|20)\d{2})(?:-(0[1-9]|1[0-2]))?$")
+_PARTIAL_DATE: Final = re.compile(
+    r"((?:19|20)[0-9]{2})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12][0-9]|3[01]))?)?"
+)
+
+
+def _date_parts(value: str) -> tuple[str, str | None, str | None] | None:
+    match = _PARTIAL_DATE.fullmatch(value)
+    if not match:
+        return None
+    year, month, day = match.groups()
+    if month and day and int(day) > monthrange(int(year), int(month))[1]:
+        return None
+    return year, month, day
 
 
 def personal_detail_fields(doc: Mapping[str, Any]) -> list[str]:
@@ -126,8 +141,7 @@ def personal_detail_fields(doc: Mapping[str, Any]) -> list[str]:
 
 
 def malformed_date_fields(doc: Mapping[str, Any]) -> list[str]:
-    """Dates that are not `YYYY`, `YYYY-MM` or empty. A template prints a
-    month name, so a free-form date is refused rather than guessed at."""
+    """Report invalid calendar dates and ranges in the draft."""
     found: list[str] = []
     checks = (
         ("experience", ("start_date", "end_date")),
@@ -137,13 +151,17 @@ def malformed_date_fields(doc: Mapping[str, Any]) -> list[str]:
     )
     for section, keys in checks:
         for i, entry in enumerate(_dicts(doc.get(section))):
-            for key in keys:
-                value = _text(entry.get(key))
-                if value and not _PARTIAL_DATE.match(value):
-                    found.append(f"{section}[{i}].{key}")
-            start, end = _text(entry.get(keys[0])), _text(entry.get(keys[1]))
-            both = start and end and _PARTIAL_DATE.match(start) and _PARTIAL_DATE.match(end)
-            if both and end < start:
+            start, end = (_text(entry.get(key)).strip() for key in keys)
+            if section == "experience" and entry.get("is_current"):
+                end = ""
+            start_parts, end_parts = _date_parts(start), _date_parts(end)
+            if start and not start_parts:
+                found.append(f"{section}[{i}].{keys[0]}")
+            if end and not end_parts:
+                found.append(f"{section}[{i}].{keys[1]}")
+            # The less precise date sets the comparison so missing days/months stay unknown.
+            precision = min(len(start), len(end))
+            if start_parts and end_parts and end[:precision] < start[:precision]:
                 found.append(f"{section}[{i}].{keys[1]}")
     return found
 
@@ -188,6 +206,23 @@ def prefill(
     return _printable(_merged(resume=resume, answers=answers))
 
 
+def is_masked_phone(value: str) -> bool:
+    return bool(
+        re.search(r"[xX*\u2022]", value) and re.fullmatch(r"[+0-9().\s\-xX*\u2022]+", value)
+    )
+
+
+def indian_mobile(value: str) -> str:
+    compact = re.sub(r"[().\s-]", "", value)
+    if len(compact) == 12 and compact.startswith("91"):
+        compact = "+" + compact
+    elif len(compact) == 11 and compact.startswith("0"):
+        compact = compact[1:]
+    if not re.fullmatch(INDIAN_MOBILE_PATTERN, compact):
+        return ""
+    return compact if compact.startswith("+") else f"+91{compact}"
+
+
 def _merged(*, resume: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, Any]:
     """The CV, with the answers in its gaps. The name, headline and city are
     the answers' first: the candidate typed them for us, and the name is the
@@ -197,7 +232,8 @@ def _merged(*, resume: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[st
         draft[key] = _text(answers.get(key)).strip() or _text(resume.get(key)).strip()
     contacts = dict(draft.get("contacts") or {})
     for key, value in (answers.get("contacts") or {}).items():
-        if not _text(contacts.get(key)).strip():
+        existing = _text(contacts.get(key)).strip()
+        if not existing or (key == "phone" and is_masked_phone(existing)):
             contacts[key] = value
     draft["contacts"] = contacts
     for key in ("experience", "education"):
@@ -249,9 +285,9 @@ def _from_answers(*, full_name: str, email: str, details: Mapping[str, Any]) -> 
     locations. A resume goes to employers; none of those belong on one, and
     gender is exactly what masked search exists to keep out of a decision.
     """
-    current_job = (details.get("currently_employed") == "YES" or details.get("work_status") == "EXPERIENCED") and _text(
-        details.get("company_name")
-    )
+    current_job = (
+        details.get("currently_employed") == "YES" or details.get("work_status") == "EXPERIENCED"
+    ) and _text(details.get("company_name"))
     experience = (
         [
             {
@@ -286,7 +322,7 @@ def _from_answers(*, full_name: str, email: str, details: Mapping[str, Any]) -> 
         "headline": _text(details.get("headline")) or _text(details.get("job_role")),
         "location": _text(details.get("current_city")),
         "summary": "",
-        "contacts": {"email": email.strip(), "phone": _text(details.get("phone"))},
+        "contacts": {"email": email.strip(), "phone": indian_mobile(_text(details.get("phone")))},
         "experience": experience,
         "education": education,
         "skills": _strings(details.get("key_skills")),
@@ -367,12 +403,15 @@ def display_url(url: str) -> str:
 
 
 def format_date(value: str) -> str:
-    """`2024-03` -> `Mar 2024`; `2024` -> `2024`; anything else as typed."""
-    match = _PARTIAL_DATE.match(value.strip())
-    if not match:
+    """Format a date using only the detail provided."""
+    parts = _date_parts(value.strip())
+    if not parts:
         return value.strip()
-    year, _, month = value.strip().partition("-")
-    return f"{_MONTHS[int(month) - 1]} {year}" if month else year
+    year, month, day = parts
+    if not month:
+        return year
+    month_year = f"{_MONTHS[int(month) - 1]} {year}"
+    return f"{int(day)} {month_year}" if day else month_year
 
 
 #: Between two dates, as typeset: an en dash with spaces.
@@ -408,7 +447,7 @@ def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
             }
         )
     phone = _text(contacts.get("phone")).strip()
-    if phone:
+    if indian_mobile(phone):
         contact_items.append({"label": "Phone", "text": phone, "url": ""})
     location = _text(doc.get("location")).strip()
     if location:
@@ -615,5 +654,5 @@ def _year(value: object) -> str:
 
 
 def _year_of(value: str) -> int | None:
-    match = _PARTIAL_DATE.match(value.strip())
-    return int(value.strip()[:4]) if match else None
+    parts = _date_parts(value.strip())
+    return int(parts[0]) if parts else None

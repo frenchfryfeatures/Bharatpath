@@ -37,92 +37,82 @@ export function SplashScreen({ onFinish, autoPlay = true }: SplashScreenProps) {
   useEffect(() => {
     const easeOutCubic = Easing.bezier(0.16, 0.6, 0.15, 1);
 
-    // Exact timing sequence from BharatPath R_26Aug2026.dc.html:
-    // Phase 1 (t = 80ms): Logo fades in and scales from 0.82 to 1
-    // Phase 2 (t = 800ms): Wordmark slides up and fades in
-    // Phase 3 (t = 2000ms): Gold rule expands to 44px
-    // Phase 4 (t = 2480ms): Tagline slides up and fades in
-    // Phase 5 (t = 3900ms): Transition to Intro screen
-
+    // Four short reveals followed by a hold add up to about three seconds.
     const animSequence = Animated.sequence([
-      // Delay to Phase 1 (80ms)
-      Animated.delay(80),
+      Animated.delay(60),
 
       // Phase 1: Logo fade + scale
       Animated.parallel([
         Animated.timing(logoOpacity, {
           toValue: 1,
-          duration: 720,
+          duration: 490,
           easing: Easing.ease,
           useNativeDriver: true,
         }),
         Animated.timing(logoScale, {
           toValue: 1,
-          duration: 720,
+          duration: 490,
           easing: easeOutCubic,
           useNativeDriver: true,
         }),
       ]),
 
-      // Delay to Phase 2 (800ms mark)
-      Animated.delay(100),
+      Animated.delay(80),
 
       // Phase 2: Wordmark fade + slide up
       Animated.parallel([
         Animated.timing(wordmarkOpacity, {
           toValue: 1,
-          duration: 1000,
+          duration: 650,
           easing: Easing.ease,
           useNativeDriver: true,
         }),
         Animated.timing(wordmarkTranslateY, {
           toValue: 0,
-          duration: 1100,
+          duration: 730,
           easing: easeOutCubic,
           useNativeDriver: true,
         }),
       ]),
 
-      // Delay to Phase 3 (2000ms mark)
-      Animated.delay(200),
+      Animated.delay(90),
 
       // Phase 3: Saffron Rule expansion
       Animated.parallel([
         Animated.timing(ruleOpacity, {
           toValue: 1,
-          duration: 350,
+          duration: 220,
           easing: Easing.ease,
           useNativeDriver: false,
         }),
         Animated.timing(ruleWidth, {
           toValue: 44,
-          duration: 550,
+          duration: 350,
           easing: easeOutCubic,
           useNativeDriver: false,
         }),
       ]),
 
-      // Delay to Phase 4 (2480ms mark)
-      Animated.delay(130),
+      Animated.delay(100),
 
       // Phase 4: Tagline fade + slide up
       Animated.parallel([
         Animated.timing(taglineOpacity, {
           toValue: 1,
-          duration: 900,
+          duration: 650,
           easing: Easing.ease,
           useNativeDriver: true,
         }),
         Animated.timing(taglineTranslateY, {
           toValue: 0,
-          duration: 900,
+          duration: 650,
           easing: Easing.ease,
           useNativeDriver: true,
         }),
       ]),
 
-      // Hold until t = 3900ms
-      Animated.delay(520),
+      // Hold the full logo and tagline briefly.
+      Animated.delay(450),
     ]);
 
     animSequence.start(({ finished }) => {

@@ -1,24 +1,21 @@
+import { parseResumeDate, resumeDatesOutOfOrder } from "@/lib/resume/resume-date";
 import type { StructuredResume } from "@/components/resume/structured-resume";
 
 export type ReviewPath = Array<string | number>;
 export interface ReviewIssue { path: ReviewPath; message: string }
 
-const datePattern = /^(?:19|20)\d{2}(?:-(0[1-9]|1[0-2]))?$/;
 const required = (value: string, path: ReviewPath, label: string, issues: ReviewIssue[]) => {
   if (!value.trim()) issues.push({ path, message: `Enter ${label}.` });
 };
 const date = (value: string, path: ReviewPath, label: string, issues: ReviewIssue[], mandatory = true) => {
   if (!value.trim()) {
     if (mandatory) issues.push({ path, message: `Enter ${label}.` });
-  } else if (!datePattern.test(value.trim())) {
-    issues.push({ path, message: `Use YYYY or YYYY-MM for ${label}.` });
+  } else if (!parseResumeDate(value)) {
+    issues.push({ path, message: `Select a valid date for ${label}.` });
   }
 };
 const dateOrder = (start: string, end: string, path: ReviewPath, issues: ReviewIssue[]) => {
-  if (!datePattern.test(start) || !datePattern.test(end)) return;
-  const startYear = Number(start.slice(0, 4));
-  const endYear = Number(end.slice(0, 4));
-  if (endYear < startYear || (endYear === startYear && start.length === 7 && end.length === 7 && end < start)) {
+  if (resumeDatesOutOfOrder(start, end)) {
     issues.push({ path, message: "End date must follow the start date." });
   }
 };
@@ -53,7 +50,7 @@ export function validateReviewedResume(resume: StructuredResume): ReviewIssue[] 
     required(item.qualification, [...path, "qualification"], "a qualification", issues);
     required(item.institution, [...path, "institution"], "an institution", issues);
     date(item.start_date, [...path, "start_date"], "a start date", issues);
-    date(item.end_date, [...path, "end_date"], "an end date", issues);
+    date(item.end_date, [...path, "end_date"], "an end or expected date", issues);
     dateOrder(item.start_date, item.end_date, [...path, "end_date"], issues);
   });
   nonblankList(resume.skills, ["skills"], issues);

@@ -204,6 +204,7 @@ source_modules =
     app.modules.assistant
     app.modules.resume_builder
     app.modules.taxonomy
+    app.modules.support
 forbidden_modules =
     app.modules.identity.repository
     app.modules.identity.models
@@ -259,6 +260,7 @@ source_modules =
     app.modules.assistant
     app.modules.resume_builder
     app.modules.taxonomy
+    app.modules.support
 forbidden_modules =
     app.modules.resume.repository
     app.modules.resume.models

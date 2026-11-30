@@ -13,13 +13,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  AudioQuality,
-  IOSOutputFormat,
   setAudioModeAsync,
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
-import type { RecordingOptions } from 'expo-audio';
+import { VOICE_RECORDING } from './voiceRecording';
 import {
   ArrowLeft,
   ArrowCounterClockwise,
@@ -47,30 +45,6 @@ import {
 import { QuestionAudioPlayer } from '@/components/interview/QuestionAudioPlayer';
 import { StudentAudioPlayer } from '@/components/interview/StudentAudioPlayer';
 import { InterviewerThinkingAnimation } from '@/components/interview/InterviewerThinkingAnimation';
-
-const VOICE_RECORDING: RecordingOptions = {
-  extension: '.m4a',
-  sampleRate: 16000,
-  numberOfChannels: 1,
-  bitRate: 32000,
-  isMeteringEnabled: true,
-  android: {
-    extension: '.m4a',
-    outputFormat: 'mpeg4',
-    audioEncoder: 'aac',
-    sampleRate: 16000,
-  },
-  ios: {
-    extension: '.m4a',
-    sampleRate: 16000,
-    outputFormat: IOSOutputFormat.MPEG4AAC,
-    audioQuality: AudioQuality.MEDIUM,
-  },
-  web: {
-    mimeType: 'audio/webm',
-    bitsPerSecond: 32000,
-  },
-};
 
 const MIN_ANSWER_MS = 1000;
 

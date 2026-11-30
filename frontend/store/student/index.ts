@@ -28,3 +28,4 @@ export const selectJobWorkMode = (state: RootState) =>
 
 export const selectBoardFilter = (state: RootState) =>
   state.student.boardFilter;
+export * from "./support.api";

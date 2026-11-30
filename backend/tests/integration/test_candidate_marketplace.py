@@ -440,7 +440,11 @@ async def test_a_candidate_employers_cannot_see_cannot_apply(
 ) -> None:
     """Applying puts a candidate in front of an employer, so it follows the
     discovery rule. Otherwise a CV held back by a HIGH signal reaches
-    employers through the apply button -- and the refusal must not say why."""
+    employers through the apply button.
+
+    A held candidate is told their profile is under review (2026-11-26) and
+    gets one in-app notice, written although the apply rolled back -- but
+    never which rule, nor what was found."""
     employer = await _employer(client, mint_token)
     job = await _job(client, employer)
     if state == "unchecked":
@@ -450,8 +454,20 @@ async def test_a_candidate_employers_cannot_see_cannot_apply(
 
     response = await _apply(client, me, job)
     assert response.status_code == 409
-    assert response.json()["code"] == "application_unavailable"
-    assert "integrity" not in response.text.lower()
+    expected = "application_unavailable" if state == "unchecked" else "profile_under_review"
+    assert response.json()["code"] == expected
+    lowered = response.text.lower()
+    assert "integrity" not in lowered and "hidden" not in lowered and "params" not in lowered
+
+    async with sessions(_seed_url())() as session:
+        notices = await session.scalar(
+            text(
+                "SELECT count(*) FROM outbox WHERE event_type = "
+                "'applications.apply_held_for_review' AND aggregate_id = :u"
+            ),
+            {"u": str(me["id"])},
+        )
+    assert notices == (0 if state == "unchecked" else 1)
 
 
 async def test_a_smuggled_field_is_refused(client: Any, mint_token: Any) -> None:

@@ -19,11 +19,14 @@ const invalidClasses = "border-[#e02424] focus:border-[#e02424] focus:ring-[#e02
 export function SectionCard({
   number,
   title,
+  titleAside,
   description,
   children,
 }: {
   number: number;
   title: string;
+  /** Drawn beside the heading, e.g. an info button. */
+  titleAside?: ReactNode;
   description?: string;
   children: ReactNode;
 }) {
@@ -31,9 +34,18 @@ export function SectionCard({
     <section
       className={`${number === 1 ? "" : "mt-5 "}rounded-[14px] border border-[#e1e5ea] bg-white p-5 shadow-[0_4px_12px_rgba(19,26,38,0.025)] sm:p-6`}
     >
-      <SectionTitle>
-        {number}. {title}
-      </SectionTitle>
+      {titleAside ? (
+        <div className="mb-4 flex items-center gap-1.5">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#687386]">
+            {number}. {title}
+          </h2>
+          {titleAside}
+        </div>
+      ) : (
+        <SectionTitle>
+          {number}. {title}
+        </SectionTitle>
+      )}
       {description ? (
         <p className="-mt-2 mb-4 text-xs leading-[17px] text-[#7b8493]">
           {description}

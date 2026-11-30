@@ -13,7 +13,12 @@ export type AlertButton = {
 
 export type AlertOptions = {
   showCloseButton?: boolean;
+  closeButtonLabel?: string;
+  stackActions?: boolean;
   fullWidthSingleButton?: boolean;
+  onShow?: () => void;
+  /** Called when the dialog closes without a button: back, or the close button. */
+  onDismiss?: () => void;
 };
 
 export type AlertConfig = {
@@ -21,7 +26,11 @@ export type AlertConfig = {
   message?: string;
   buttons?: AlertButton[];
   showCloseButton?: boolean;
+  closeButtonLabel?: string;
+  stackActions?: boolean;
   fullWidthSingleButton?: boolean;
+  onShow?: () => void;
+  onDismiss?: () => void;
 };
 
 let listeners: ((config: AlertConfig | null) => void)[] = [];
@@ -38,7 +47,11 @@ export const AppAlert = {
         message,
         buttons,
         showCloseButton: options?.showCloseButton,
+        closeButtonLabel: options?.closeButtonLabel,
+        stackActions: options?.stackActions,
         fullWidthSingleButton: options?.fullWidthSingleButton,
+        onShow: options?.onShow,
+        onDismiss: options?.onDismiss,
       })
     );
   },
@@ -57,10 +70,15 @@ export function AppAlertRoot() {
 
   if (!config) return null;
 
-  const rawButtons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
-  const isStacked = rawButtons.length > 2;
+  const dismiss = () => {
+    setConfig(null);
+    config.onDismiss?.();
+  };
 
-  // When stacked (3+ buttons), keep action buttons first and place cancel at the bottom
+  const rawButtons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
+  const isStacked = config.stackActions || rawButtons.length > 2;
+
+  // In a vertical stack, place cancel below the other actions.
   const buttons = isStacked
     ? [
         ...rawButtons.filter((b) => b.style !== 'cancel'),
@@ -69,7 +87,7 @@ export function AppAlertRoot() {
     : rawButtons;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={() => setConfig(null)}>
+    <Modal visible transparent animationType="fade" onShow={config.onShow} onRequestClose={dismiss}>
       <View style={styles.overlay}>
         <View style={styles.dialog}>
           {config.showCloseButton ? (
@@ -77,9 +95,9 @@ export function AppAlertRoot() {
               <Text style={[styles.title, styles.titleFlex]}>{config.title}</Text>
               <Pressable
                 style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
-                onPress={() => setConfig(null)}
+                onPress={dismiss}
                 accessibilityRole="button"
-                accessibilityLabel="Close dialog"
+                accessibilityLabel={config.closeButtonLabel ?? "Close dialog"}
                 hitSlop={8}
               >
                 <X size={18} color={Colors.navy} weight="bold" />
@@ -117,6 +135,8 @@ export function AppAlertRoot() {
                   }}
                 >
                   <Text
+                    numberOfLines={config.stackActions ? 1 : undefined}
+                    adjustsFontSizeToFit={config.stackActions}
                     style={[
                       styles.buttonText,
                       isCancel

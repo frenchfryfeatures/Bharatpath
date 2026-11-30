@@ -46,6 +46,7 @@ import {
   signInWithCognito,
   verifyTotpSetupCognito,
 } from "@/lib/auth/cognito";
+import { backendBaseUrl } from "@/lib/auth/backend-auth";
 import { setStoredToken } from "@/lib/auth/token";
 import { baseApi } from "@/store/api/base-api";
 import { setUser } from "@/store/common/slices/auth.slice";
@@ -234,6 +235,33 @@ export function LoginForm() {
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError("");
+
+    const localEmail = process.env.NEXT_PUBLIC_LOCAL_DATABASE_LOGIN_EMAIL;
+    if (
+      pool === "CANDIDATE" &&
+      window.location.origin === "http://localhost:3000" &&
+      localEmail &&
+      values.email.trim().toLowerCase() === localEmail
+    ) {
+      try {
+        const url = new URL(backendBaseUrl() + "/auth/local-db/login");
+        if (url.origin !== "http://localhost:8099") {
+          throw new Error("The local Docker sign-in is unavailable.");
+        }
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: values.email, password: values.password }),
+        });
+        if (response.status === 401) throw new Error("Incorrect email or password.");
+        if (!response.ok) throw new Error("The local Docker sign-in is unavailable.");
+        const { access_token } = await response.json() as { access_token: string };
+        await completeSessionWithToken(access_token, values.email);
+      } catch (error) {
+        setServerError(error instanceof Error ? error.message : "Could not sign in.");
+      }
+      return;
+    }
 
     try {
       const result = await signInWithCognito({

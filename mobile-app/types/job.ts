@@ -1,3 +1,4 @@
+import type { CandidateScreening } from '@/utils/screening';
 /**
  * BharatPath - Job types
  *
@@ -158,6 +159,9 @@ export interface BoardJobDetail extends BoardJobSummary {
   details?: CandidateJobDetails;
   /** True when the candidate can apply externally via company site / email. */
   can_apply_externally?: boolean;
+  /** The apply form (2026-11-26): questions to ask before applying, and the
+   * version to send back with the answers. No questions: apply as before. */
+  screening?: CandidateScreening;
 }
 
 /**

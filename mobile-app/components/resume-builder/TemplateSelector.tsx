@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, ActivityIndicator, StyleSheet, useWindowDimensions } from 'react-native';
 import { Check } from 'phosphor-react-native';
+import { AppToast } from '@/components/feedback/AppToast';
 import { previewResumeDraft, type ResumeTemplateKey, type ResumeTemplateInfo, type ResumeBuilderContent } from '@/services/api/resumeBuilder';
 // These previews use the real server renderer with fictional content, never the saved draft.
 const example: ResumeBuilderContent = {
@@ -38,19 +39,22 @@ function TemplateCard({ template, selected, onSelect, version, width, renderPrev
   const [uri, setUri] = useState('');
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   useEffect(() => {
     let active = true; setError(false); void preview(template.key, version, renderPreview).then(value => {
       if (active)
         setUri(value);
     }).catch(() => {
-      if (active)
-        setError(true);
+      if (!active) return;
+      setError(true);
+      if (selectedRef.current || retry > 0) AppToast.error(`The ${template.name} template preview could not be loaded.`);
     }); return () => { active = false; };
-  }, [template.key, version, retry, renderPreview]);
+  }, [template.key, template.name, version, retry, renderPreview]);
   return <View style={{ width }}><Pressable onPress={onSelect} accessibilityRole="radio" accessibilityLabel={`${template.name} template`} accessibilityState={{ checked: selected }} style={[styles.card, selected && styles.selected]}>
     <View style={{
       width: width - 18, aspectRatio: 210 / 297, backgroundColor: '#fff'
-    }}>{uri ? <Image source={{ uri }} style={styles.image} resizeMode="contain" /> : error ? <Pressable accessibilityRole="button" accessibilityLabel={`Retry ${template.name} preview`} onPress={() => setRetry(v => v + 1)} style={styles.state}><Text style={styles.retry}>Preview unavailable. Tap to retry.</Text></Pressable> : <View style={styles.state}><ActivityIndicator color="#5F4DB2" accessibilityLabel={`Loading ${template.name} preview`} /></View>}</View>
+    }}>{uri ? <Image source={{ uri }} style={styles.image} resizeMode="contain" /> : error ? <Pressable accessibilityRole="button" accessibilityLabel={`Retry ${template.name} preview`} onPress={() => setRetry(v => v + 1)} style={styles.state}><Text style={styles.retry}>Retry preview</Text></Pressable> : <View style={styles.state}><ActivityIndicator color="#5F4DB2" accessibilityLabel={`Loading ${template.name} preview`} /></View>}</View>
     {selected && <View style={styles.check}><Check size={14} color="#fff" weight="bold" /></View>}
   </Pressable><Text style={[styles.name, selected && { color: '#5F4DB2' }]}>{template.name}</Text></View>;
 }
