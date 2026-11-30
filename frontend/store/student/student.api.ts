@@ -1,4 +1,5 @@
 import { baseApi } from "@/store/api/base-api";
+import type { CandidateScreening, ScreeningSubmission } from "@/features/jobs/screening";
 import {
   candidateDetailsWithDefaults,
   type CandidateJobDetails,
@@ -119,6 +120,7 @@ export interface JobResponse {
   eligibility: JobListing["eligibility"];
   application_id?: string | null;
   application_stage?: JobListing["applicationStage"];
+  screening?: CandidateScreening;
 }
 
 interface RecommendedJobsResponse {
@@ -290,6 +292,7 @@ export function mapJob(response: JobResponse): JobListing {
     eligibility: response.eligibility,
     applicationId: response.application_id,
     applicationStage: response.application_stage,
+    screening: response.screening,
   };
 }
 
@@ -595,14 +598,25 @@ export const studentApi = baseApi.injectEndpoints({
         { type: "Application", id: applicationId },
       ],
     }),
-    applyToStudentJob: builder.mutation<JobApplication, string>({
-      query: (jobId) => ({
-        url: "/candidate/applications",
-        method: "POST",
-        body: { job_id: jobId },
-      }),
+    /** A job id alone for a job with no questions, or the id and the
+     * answers (`toSubmission`). A repeat is safe: 200 and the same one. */
+    applyToStudentJob: builder.mutation<
+      JobApplication,
+      string | { jobId: string; screening?: ScreeningSubmission | null }
+    >({
+      query: (arg) => {
+        const { jobId, screening } = typeof arg === "string" ? { jobId: arg, screening: null } : arg;
+        return {
+          url: "/candidate/applications",
+          method: "POST",
+          body: screening ? { job_id: jobId, screening } : { job_id: jobId },
+        };
+      },
       transformResponse: mapApplication,
-      invalidatesTags: [{ type: "Application", id: "STUDENT_LIST" }],
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "Application", id: "STUDENT_LIST" },
+        { type: "Job", id: typeof arg === "string" ? arg : arg.jobId },
+      ],
     }),
     withdrawStudentApplication: builder.mutation<JobApplication, string>({
       query: (applicationId) => ({
@@ -665,8 +679,11 @@ export const studentApi = baseApi.injectEndpoints({
       transformResponse: mapQuestionnaire,
       invalidatesTags: [{ type: "Student", id: "QUESTIONNAIRE" }],
     }),
-    getInterviewOffer: builder.query<InterviewOffer, void>({
-      query: () => "/candidate/interview/offer",
+    getInterviewOffer: builder.query<InterviewOffer, string | void>({
+      query: (scope) => ({
+        url: "/candidate/interview/offer",
+        headers: scope ? { "X-Interview-Device": scope } : undefined,
+      }),
       transformResponse: (response: InterviewOfferResponse) => ({
         onSale: response.on_sale,
         priceMinor: response.price_minor,
@@ -777,6 +794,7 @@ export const {
   useGetJobsMatchingProfileQuery,
   useLazyGetStudentJobsQuery,
   useGetStudentJobQuery,
+  useLazyGetStudentJobQuery,
   useGetStudentApplicationsQuery,
   useGetStudentApplicationCountQuery,
   useLazyGetStudentApplicationsQuery,

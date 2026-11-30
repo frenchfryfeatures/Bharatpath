@@ -52,6 +52,7 @@ from app.modules.notifications.domain import (
     IST,
     KYB_REVIEWER_ROLES,
     NUDGE_TEMPLATES,
+    SUPPORT_ROLES,
     NudgeRules,
     NudgeRulesError,
     Planned,
@@ -251,6 +252,8 @@ async def _addressees(
         )
     elif audience == "KYB_REVIEWERS":
         ids = list(await identity_service.staff_ids(session, roles=KYB_REVIEWER_ROLES))
+    elif audience == "SUPPORT_AGENTS":
+        ids = list(await identity_service.staff_ids(session, roles=SUPPORT_ROLES))
     elif audience == "SUBSCRIBER":
         subscriber = _uuid(payload.get("subscriber_id"))
         if payload.get("subscriber_type") == "USER":
@@ -423,6 +426,16 @@ async def _write(
     )
 
 
+def _event_dedupe_key(
+    event: Any, plan: Planned, payload: dict[str, Any], addressee_key: str, code: str
+) -> str:
+    """One message per event, or per `plan.once_per` values when set."""
+    if not plan.once_per:
+        return f"event:{event.id}:{addressee_key}:{code}"
+    values = ":".join(str(payload.get(key)) for key in plan.once_per)
+    return f"once:{event.event_type}:{values}:{addressee_key}:{code}"
+
+
 async def dispatch_event(
     session: AsyncSession, *, event_id: uuid.UUID, now: datetime | None = None
 ) -> list[Outgoing]:
@@ -445,7 +458,7 @@ async def dispatch_event(
                     template=template,
                     category="TRANSACTIONAL",
                     values=values,
-                    dedupe_key=f"event:{event.id}:{addressee.key}:{code}",
+                    dedupe_key=_event_dedupe_key(event, plan, payload, addressee.key, code),
                     source_event_id=event.id,
                     mandatory=plan.mandatory,
                     now=now,

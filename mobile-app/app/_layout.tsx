@@ -90,6 +90,7 @@ export default function RootLayout() {
             <Stack.Screen name="you" options={TAB_SCREEN} />
             <Stack.Screen name="resume-details" />
             <Stack.Screen name="who-has-seen-me" />
+            <Stack.Screen name="support" />
             <Stack.Screen name="privacy-policy" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="streak" />

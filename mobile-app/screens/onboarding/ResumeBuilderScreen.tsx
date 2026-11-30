@@ -8,10 +8,13 @@ import { BuilderField, BuilderRepeater, BuilderScroll } from '@/components/resum
 import { TemplateSelector } from '@/components/resume-builder/TemplateSelector';
 import { useResumeBuilderDraft, type ResumeBuilderApi } from './resume-builder/useResumeBuilderDraft';
 import * as defaultApi from '@/services/api/resumeBuilder';
-import { contacts, steps, stepErrors, finalErrors, type Row } from './resume-builder/model';
+import { contacts, steps, stepErrors, finalErrors, validationMessage, type Row } from './resume-builder/model';
 import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
+import { savedMessage } from '@/services/files/saveToDevice';
+import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
+import { indianMobileError } from '@/utils/indianMobile';
 export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultApi, initialContent, initialStep = 0, startWithTemplates, templateNotice }: {
   /** Open on the template picker even when content is handed in (2026-11-23). */
   startWithTemplates?: boolean;
@@ -32,7 +35,6 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const [linksOpen, setLinksOpen] = useState(false);
   const [skill, setSkill] = useState('');
   const [operation, setOperation] = useState<'preview' | 'download' | 'submit' | 'leave' | 'next' | 'reset' | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
   const [preview, setPreview] = useState<{
     pages: string[];
     mime: string;
@@ -47,13 +49,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     const latest = builder.getLatest();
     if (latest)
       builder.update({ ...latest, content: { ...latest.content, ...values } });
-    setErrors([]);
     // Edits may invalidate a completed step, so its checkmark is removed until revalidated.
     setCompleted(previous => previous.filter(index => index !== step));
-  };
-  const handleFailure = (message: string) => {
-    setErrors([message]);
-    AppToast.error(message);
   };
   const flushAndLeave = async (action: () => void) => {
     if (leaving.current)
@@ -67,10 +64,10 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       action();
     }
     catch {
-      AppAlert.alert('Changes are not saved yet', 'Your changes are kept on this device. Retry before leaving, or come back later to restore them.', [
+      AppAlert.alert('Leave Resume Builder?', 'Your changes are kept on this device. Retry before leaving, or come back later to restore them.', [
         { text: 'Leave and keep on device', style: 'secondary', onPress: action },
         { text: 'Retry', onPress: () => void flushAndLeave(action) },
-      ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true });
+      ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true, onShow: () => AppToast.error('Your changes could not be saved.') });
     }
     finally {
       leaving.current = false;
@@ -111,7 +108,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
             await builder.discardChanges();
             onBack();
           } catch {
-            handleFailure('Your changes could not be discarded. Please try again.');
+            AppToast.error('Your changes could not be discarded. Please try again.');
           } finally {
             setOperation(null);
           }
@@ -144,7 +141,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     const latest = builder.getLatest()!;
     const validation = selecting ? [] : stepErrors(step, latest.content);
     if (validation.length) {
-      setErrors(validation);
+      Keyboard.dismiss();
+      AppToast.error(validationMessage(validation));
       return;
     }
     if (step === 3 && skill.trim())
@@ -153,7 +151,6 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     try {
       await builder.flush();
       Keyboard.dismiss();
-      setErrors([]);
       if (selecting)
         setSelecting(false);
       else {
@@ -162,7 +159,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       }
     }
     catch {
-      handleFailure('Your changes could not be saved. Check your connection and retry.');
+      AppToast.error('Your changes could not be saved. Check your connection and retry.');
     }
     finally {
       setOperation(null);
@@ -173,21 +170,27 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       return;
     if (skill.trim())
       addSkills();
+    const latest = builder.getLatest();
+    if (!latest) return;
     if (kind === 'submit') {
-      const value = builder.getLatest();
-      if (!value)
-        return;
-      const invalid = finalErrors(value.content);
+      const invalid = finalErrors(latest.content);
       if (invalid.length) {
-        setErrors(invalid);
-        const first = steps.findIndex((_, index) => stepErrors(index, value.content).length > 0);
+        Keyboard.dismiss();
+        AppToast.error(validationMessage(invalid));
+        const first = steps.findIndex((_, index) => stepErrors(index, latest.content).length > 0);
         if (first >= 0)
           setStep(first);
         return;
       }
     }
+    const phoneError = indianMobileError(latest.content.contacts?.phone);
+    if (phoneError) {
+      Keyboard.dismiss();
+      AppToast.error(phoneError);
+      if (!selecting) setStep(0);
+      return;
+    }
     setOperation(kind);
-    setErrors([]);
     Keyboard.dismiss();
     try {
       await builder.flush();
@@ -198,15 +201,17 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         const result = await api.previewResumeDraft(value.template_key, value.content);
         setPreview({ pages: result.pages, mime: result.mime });
       }
-      else if (kind === 'download')
-        await api.downloadAndShareResumePdf(value.content.full_name);
+      else if (kind === 'download') {
+        const saved = savedMessage((await api.downloadAndShareResumePdf(value.content.full_name)).outcome);
+        if (saved) AppToast.success(saved);
+      }
       else {
         const result = await api.pushResumeDraft();
         await onDone(result.resume_version_id);
       }
     }
     catch {
-      handleFailure(kind === 'preview' ? 'Your resume preview could not be opened. Check your details and connection, then try again.' : kind === 'download' ? 'Your PDF could not be downloaded. Your edits are still here; please try again.' : 'Your resume could not be finalized. Check your details and retry.');
+      AppToast.error(kind === 'preview' ? 'Your resume preview could not be opened. Check your details and connection, then try again.' : kind === 'download' ? 'Your PDF could not be downloaded. Your edits are still here; please try again.' : 'Your resume could not be finalized. Check your details and retry.');
     }
     finally {
       setOperation(null);
@@ -221,10 +226,9 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
           await api.resetResumeDraft();
           await builder.load();
           setCompleted([]);
-          setErrors([]);
         }
         catch {
-          handleFailure('Your draft could not be refreshed. Please try again.');
+          AppToast.error('Your draft could not be refreshed. Please try again.');
         }
         finally {
           setOperation(null);
@@ -237,7 +241,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   if (builder.loading)
     return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.loading}><ActivityIndicator color="#5F4DB2" /><Text style={styles.body}>Preparing your resume…</Text></View></SafeAreaView>;
   if (!draft)
-    return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.loading}><Text style={styles.error}>{builder.error}</Text><Pressable style={styles.primary} onPress={() => void builder.load()}><Text style={styles.primaryText}>Try again</Text></Pressable><Pressable style={styles.link} onPress={onBack}><Text style={styles.linkText}>Back</Text></Pressable></View></SafeAreaView>;
+    return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.loading}><Pressable style={styles.primary} onPress={() => void builder.load()}><Text style={styles.primaryText}>Try again</Text></Pressable><Pressable style={styles.link} onPress={onBack}><Text style={styles.linkText}>Back</Text></Pressable></View></SafeAreaView>;
   const templateCopy: Record<string, string> = {
     classic: 'A timeless single-column layout with clear section headings.', modern: 'A crisp layout with subtle accents and a contemporary feel.', sidebar: 'A balanced two-column layout that keeps skills and contact details in view.', minimal: 'A simple, spacious layout that puts your experience first.'
   };
@@ -247,7 +251,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={active} onPress={back} style={styles.icon}><ArrowLeft size={22} color="#0A1931" /></Pressable>
         <View style={styles.headerTitleRow}><Text style={styles.headerTitle} numberOfLines={1}>Resume Builder</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={builder.status === 'saving' ? 'Saving resume' : builder.status === 'saved' ? 'Resume saved' : builder.status === 'error' ? 'Save failed. Tap to retry' : 'Resume save status'} disabled={builder.status !== 'error' || active} onPress={() => void builder.flush().catch(() => { })} style={styles.saveStatus}>
+          <Pressable accessibilityRole="button" accessibilityLabel={builder.status === 'saving' ? 'Saving resume' : builder.status === 'saved' ? 'Resume saved' : builder.status === 'error' ? 'Save failed. Tap to retry' : 'Resume save status'} disabled={builder.status !== 'error' || active} onPress={() => void builder.flush().catch(() => AppToast.error('Your changes could not be saved. Check your connection and retry.'))} style={styles.saveStatus}>
             {builder.status === 'saving' ? <ActivityIndicator size="small" color="#5F4DB2" /> : builder.status === 'saved' ? <Check size={18} color="#1F6B45" weight="bold" /> : builder.status === 'error' ? <CloudWarning size={20} color="#993A22" /> : <Cloud size={19} color="#A8AFBC" />}
           </Pressable>
         </View>
@@ -255,7 +259,6 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         <Pressable accessibilityRole="button" accessibilityLabel="Download resume PDF" accessibilityState={{ busy: operation === 'download' && !preview }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' && !preview ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={21} color="#5F4DB2" />}</Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel and leave the resume builder" disabled={active} onPress={cancel} style={styles.icon}><X size={22} color="#0A1931" /></Pressable>
       </View>
-      {!!builder.error && <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{builder.error}</Text><Pressable accessibilityRole="button" onPress={() => void builder.flush().catch(() => { })}><Text style={styles.linkText}>Retry save</Text></Pressable></View>}
       {!!builder.recovery && <View style={styles.notice}><Text style={styles.body}>Unsaved edits from this device are available.</Text><View style={styles.inline}><Pressable onPress={builder.restore} style={styles.link}><Text style={styles.linkText}>Restore edits</Text></Pressable><Pressable onPress={builder.dismissRecovery} style={styles.link}><Text style={styles.muted}>Keep saved version</Text></Pressable></View></View>}
       {selecting ? <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.selectionContent} showsVerticalScrollIndicator={false}>
         <View style={styles.selectionIntro}><Text accessibilityRole="header" style={styles.heading}>Choose your template</Text>{!!templateNotice && <View style={styles.notice}><Text style={styles.body}>{templateNotice}</Text></View>}<Text style={styles.body}>A clear, professional layout for your story. You can change it later.</Text></View>
@@ -268,23 +271,30 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         <View style={styles.progressHeader}><Text style={styles.progressText}>Step {step + 1} of 6</Text><Pressable disabled={active} accessibilityRole="button" accessibilityLabel="Change resume template" onPress={() => setTemplateModal(true)} style={styles.templateButton}><Text style={styles.linkText}>{templateName} · Change template</Text></Pressable></View>
         <View><ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>{steps.map((label, index) => {
           const selected = step === index, done = completed.includes(index);
-          return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected, disabled: active || (!done && index > step) }} onLayout={event => { tabPositions.current[index] = event.nativeEvent.layout.x; }} disabled={active || (!done && index > step)} onPress={() => { setStep(index); setErrors([]); Keyboard.dismiss(); }} style={[styles.tab, selected && styles.tabActive]}><View style={[styles.stepNumber, (selected || done) && styles.stepNumberActive]}>{done && !selected ? <Check size={12} color="#5F4DB2" weight="bold" /> : <Text style={[styles.stepNumberText, selected && styles.activeText]}>{index + 1}</Text>}</View><Text style={[styles.tabText, selected && styles.activeText]}>{label}</Text></Pressable>;
+          return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected, disabled: active || (!done && index > step) }} onLayout={event => { tabPositions.current[index] = event.nativeEvent.layout.x; }} disabled={active || (!done && index > step)} onPress={() => { setStep(index); Keyboard.dismiss(); }} style={[styles.tab, selected && styles.tabActive]}><View style={[styles.stepNumber, (selected || done) && styles.stepNumberActive]}>{done && !selected ? <Check size={12} color="#5F4DB2" weight="bold" /> : <Text style={[styles.stepNumberText, selected && styles.activeText]}>{index + 1}</Text>}</View><Text style={[styles.tabText, selected && styles.activeText]}>{label}</Text></Pressable>;
         })}</ScrollView></View>
         <View style={[{ flex: 1 }, active && { opacity: 0.7 }]} pointerEvents={active ? 'none' : 'auto'}>
           <BuilderScroll key={step}>
             {![1, 2, 4].includes(step) && <Text accessibilityRole="header" style={styles.heading}>{steps[step]}</Text>}
-            {!!errors.length && <View accessibilityRole="alert" style={styles.validation}>{errors.map((message, index) => <Text key={index} style={styles.error}>{message}</Text>)}</View>}
-            {builder.outOfDate && step === 0 && <View style={styles.notice}><Text style={styles.body}>A newer CV is available. Keep your edits, or refresh this draft from it.</Text><View style={styles.inline}><Pressable onPress={reset} style={styles.link}><Text style={styles.linkText}>Refresh from CV</Text></Pressable><Pressable style={styles.link} onPress={() => void api.keepResumeDraft().then(() => builder.setOutOfDate(false)).catch(() => handleFailure('Could not keep the draft. Please retry.'))}><Text style={styles.linkText}>Keep my edits</Text></Pressable></View></View>}
+            {builder.outOfDate && step === 0 && <View style={styles.notice}><Text style={styles.body}>A newer CV is available. Keep your edits, or refresh this draft from it.</Text><View style={styles.inline}><Pressable onPress={reset} style={styles.link}><Text style={styles.linkText}>Refresh from CV</Text></Pressable><Pressable style={styles.link} onPress={() => void api.keepResumeDraft().then(() => builder.setOutOfDate(false)).catch(() => AppToast.error('Could not keep the draft. Please retry.'))}><Text style={styles.linkText}>Keep my edits</Text></Pressable></View></View>}
             {step === 0 && <>
               <BuilderField field={{
                 key: 'full_name', label: 'Full name', required: true
-              }} value={content.full_name} error={errors.length && !content.full_name?.trim() ? 'Enter your full name.' : undefined} onChange={value => patch({ full_name: String(value) })} />
+              }} value={content.full_name} onChange={value => patch({ full_name: String(value) })} />
               <BuilderField field={{ key: 'headline', label: 'Professional headline' }} value={content.headline} onChange={value => patch({ headline: String(value) })} />
               <BuilderField field={{ key: 'location', label: 'Location' }} value={content.location} onChange={value => patch({ location: String(value) })} />
               <BuilderField field={{
                 key: 'summary', label: 'Summary / Bio', kind: 'long'
               }} value={content.summary} onChange={value => patch({ summary: String(value) })} />
-              {contacts.slice(0, 2).map(field => <BuilderField key={field.key} field={field} value={content.contacts?.[field.key as keyof NonNullable<ResumeBuilderContent['contacts']>]} onChange={value => patch({ contacts: { ...content.contacts, [field.key]: value } })} />)}
+              <BuilderField field={contacts[0]} value={content.contacts?.email} onChange={email => patch({ contacts: { ...content.contacts, email: String(email) } })} />
+              <PhoneNumberInput
+                indianMobile
+                label="Phone number"
+                accessibilityLabel="Phone number"
+                hint=""
+                value={content.contacts?.phone ?? ''}
+                onChange={phone => patch({ contacts: { ...content.contacts, phone } })}
+              />
               <Pressable accessibilityRole="button" accessibilityState={{ expanded: linksOpen }} style={styles.secondary} onPress={() => setLinksOpen(value => !value)}><Text style={styles.linkText}>{linksOpen ? 'Hide' : 'Show'} professional & social links</Text></Pressable>
               {linksOpen && <>{contacts.slice(2).map(field => <BuilderField key={field.key} field={field} value={content.contacts?.[field.key as keyof NonNullable<ResumeBuilderContent['contacts']>]} onChange={value => patch({ contacts: { ...content.contacts, [field.key]: value } })} />)}<BuilderRepeater section="contact_links" items={(content.contacts?.others || []) as unknown as Row[]} onChange={items => patch({
                 contacts: {
@@ -314,7 +324,6 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
               <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}><ArrowsClockwise size={18} color="#5F6B80" /><Text style={styles.muted}>Reset draft from profile and CV</Text></Pressable>
             </>}
           </BuilderScroll></View></>}
-      {!!errors.length && selecting && <View style={styles.notice}><Text style={styles.error}>{errors[0]}</Text></View>}
       <View style={styles.footer}>{!selecting && step > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Previous step" disabled={active} style={styles.previous} onPress={back}><ArrowLeft size={20} color="#5F4DB2" /></Pressable>}
         <Pressable accessibilityRole="button" disabled={active} onPress={() => !selecting && step === 5 ? void output('submit') : void next()} style={[styles.primary, active && styles.disabled]}>
           {operation === 'next' || operation === 'submit' || operation === 'leave' ? <ActivityIndicator color="#fff" /> : <><Text style={styles.primaryText}>{selecting ? 'Continue with ' + templateName : step === 5 ? 'Use this resume and continue' : 'Next Step'}</Text>{(selecting || step < 5) && <ArrowRight size={20} color="#fff" />}</>}</Pressable></View>
@@ -323,7 +332,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       if (!active)
         builder.update({ ...builder.getLatest()!, template_key });
     }} /></View></ScrollView><View style={styles.footer}><Pressable accessibilityRole="button" style={styles.primary} onPress={() => setTemplateModal(false)}><Text style={styles.primaryText}>Keep {templateName}</Text></Pressable></View></SafeAreaView></Modal>
-    <Modal visible={preview !== null} animationType="slide" onRequestClose={() => setPreview(null)}><SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.modalHeader}><Text style={styles.headerTitle}>Resume preview</Text><View style={styles.inline}><Pressable accessibilityRole="button" accessibilityLabel="Download preview as PDF" accessibilityState={{ busy: operation === 'download' }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={22} color="#5F4DB2" />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={() => setPreview(null)} style={styles.icon}><X size={23} color="#0A1931" /></Pressable></View></View><>{!!errors.length && <View style={styles.notice}><Text style={styles.error}>{errors[0]}</Text></View>}<ZoomableResumePages pages={preview?.pages ?? []} mime={preview?.mime ?? "image/png"}/></></SafeAreaView></Modal>
+    <Modal visible={preview !== null} animationType="slide" onRequestClose={() => setPreview(null)}><SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.modalHeader}><Text style={styles.headerTitle}>Resume preview</Text><View style={styles.inline}><Pressable accessibilityRole="button" accessibilityLabel="Download preview as PDF" accessibilityState={{ busy: operation === 'download' }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={22} color="#5F4DB2" />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={() => setPreview(null)} style={styles.icon}><X size={23} color="#0A1931" /></Pressable></View></View><ZoomableResumePages pages={preview?.pages ?? []} mime={preview?.mime ?? "image/png"}/></SafeAreaView></Modal>
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({
@@ -365,10 +374,6 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Medium', fontSize: 11, color: '#788194'
   }, notice: {
     padding: 14, gap: 8, backgroundColor: '#F8F5FF'
-  }, error: {
-    fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: '#993A22'
-  }, validation: {
-    padding: 14, gap: 6, borderRadius: 12, backgroundColor: '#FFF0EE'
   }, link: { paddingVertical: 8 }, linkText: {
     fontFamily: 'GeneralSans-Medium', fontSize: 14, color: '#5F4DB2'
   }, inline: {

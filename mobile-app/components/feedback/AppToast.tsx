@@ -11,6 +11,13 @@ interface ToastRequest {
   message: string;
   tone: ToastTone;
   durationMs: number;
+  /** A button beside the message, such as "Contact support". */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
 }
 
 type ToastListener = (request: ToastRequest) => void;
@@ -22,7 +29,7 @@ const hostStack: ToastListener[] = [];
 let nextToastId = 1;
 
 export const AppToast = {
-  show(message: string, tone: ToastTone = 'error', durationMs = 3400) {
+  show(message: string, tone: ToastTone = 'error', durationMs = 3400, action?: ToastAction) {
     const trimmed = message.trim();
     if (!trimmed) return;
     const activeHost = hostStack[hostStack.length - 1];
@@ -32,6 +39,7 @@ export const AppToast = {
       message: trimmed,
       tone,
       durationMs,
+      action,
     });
   },
   error(message: string, durationMs = 3600) {
@@ -42,6 +50,10 @@ export const AppToast = {
   },
   info(message: string, durationMs = 3200) {
     AppToast.show(message, 'info', durationMs);
+  },
+  /** An error with something to do about it; stays up longer. */
+  errorWithAction(message: string, action: ToastAction, durationMs = 8000) {
+    AppToast.show(message, 'error', durationMs, action);
   },
 };
 
@@ -141,6 +153,20 @@ export function AppToastRoot() {
         >
           <Icon size={18} color={iconColor} weight="fill" />
           <Text style={styles.message}>{toast.message}</Text>
+          {toast.action ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const action = toast.action;
+                dismiss();
+                action?.onPress();
+              }}
+              hitSlop={8}
+              style={styles.action}
+            >
+              <Text style={styles.actionText}>{toast.action.label}</Text>
+            </Pressable>
+          ) : null}
         </Pressable>
       </Animated.View>
     </View>
@@ -183,6 +209,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#122B20',
     borderWidth: 1,
     borderColor: '#166534',
+  },
+  action: {
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  actionText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 12,
+    color: '#FFFFFF',
   },
   message: {
     flex: 1,

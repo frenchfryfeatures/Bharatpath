@@ -14,8 +14,9 @@ is; billing opens the payment and grants nothing until a verified callback.
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request, status
+from fastapi import APIRouter, Depends, Header, Path, Request, status
 
 from app.core.deps import (
     CANDIDATE,
@@ -29,7 +30,7 @@ from app.modules.billing import service as billing_service
 from app.modules.billing.schemas import CheckoutResponse
 from app.modules.interview import service
 from app.modules.interview.bank import ANSWER_SECONDS, PREPARATION_SECONDS, QUESTIONS_PER_SESSION
-from app.modules.interview.domain import DeviceReadings
+from app.modules.interview.domain import DEVICE_PROBE_BYTES, DeviceReadings
 from app.modules.interview.schemas import (
     AnswerResponse,
     AnswerSchema,
@@ -37,6 +38,7 @@ from app.modules.interview.schemas import (
     CompleteAnswerRequest,
     DeviceCheckRequest,
     DeviceCheckResponse,
+    DeviceProbeResponse,
     DimensionFeedbackSchema,
     InterviewCheckoutRequest,
     InterviewReportResponse,
@@ -55,6 +57,8 @@ router = APIRouter()
 PayingCandidate = [Depends(require_role(CANDIDATE)), Depends(require_active_subscription)]
 
 QuestionIndex = Path(ge=0, lt=QUESTIONS_PER_SESSION)
+DeviceScope = Annotated[uuid.UUID, Header(alias="X-Interview-Device")]
+OptionalDeviceScope = Annotated[uuid.UUID | None, Header(alias="X-Interview-Device")]
 
 
 def _session_response(view: service.SessionView) -> SessionResponse:
@@ -104,8 +108,10 @@ def _session_response(view: service.SessionView) -> SessionResponse:
     dependencies=PayingCandidate,
     summary="Price, the device check, and whether a session would increase the score",
 )
-async def get_offer(user: CurrentUser, session: DbSession) -> OfferResponse:
-    offer = await service.offer(session, user_id=user.user_id)
+async def get_offer(
+    user: CurrentUser, session: DbSession, device_scope: OptionalDeviceScope = None
+) -> OfferResponse:
+    offer = await service.offer(session, user_id=user.user_id, device_scope=device_scope)
     return OfferResponse(
         on_sale=offer.product is not None,
         price_minor=offer.product.price_minor if offer.product is not None else None,
@@ -123,6 +129,19 @@ async def get_offer(user: CurrentUser, session: DbSession) -> OfferResponse:
 
 
 @router.post(
+    "/device-checks/upload",
+    response_model=DeviceProbeResponse,
+    dependencies=PayingCandidate,
+    summary="Issue a fixed-size upload probe for the interview connection check",
+)
+async def issue_device_probe(user: CurrentUser, device_scope: DeviceScope) -> DeviceProbeResponse:
+    probe_id, url = await service.issue_device_probe(
+        user_id=user.user_id, device_scope=device_scope
+    )
+    return DeviceProbeResponse(id=probe_id, url=url, size_bytes=DEVICE_PROBE_BYTES)
+
+
+@router.post(
     "/device-checks",
     response_model=DeviceCheckResponse,
     status_code=status.HTTP_201_CREATED,
@@ -130,17 +149,21 @@ async def get_offer(user: CurrentUser, session: DbSession) -> OfferResponse:
     summary="Record a device check (before payment)",
 )
 async def create_device_check(
-    payload: DeviceCheckRequest, user: CurrentUser, session: DbSession
+    payload: DeviceCheckRequest, user: CurrentUser, session: DbSession,
+    device_scope: OptionalDeviceScope = None,
 ) -> DeviceCheckResponse:
     """Microphone, audio output, network, storage, quiet environment. No camera
     and no lighting. 201 whether it passed or not: a failed check is recorded."""
     row = await service.record_device_check(
         session,
         user_id=user.user_id,
+        device_scope=device_scope,
+        probe_id=payload.probe_id,
+        upload_elapsed_ms=payload.upload_elapsed_ms,
         readings=DeviceReadings(
             mic_ok=payload.mic_ok,
             audio_out_ok=payload.audio_out_ok,
-            network_kbps=payload.network_kbps,
+            network_kbps=None,
             storage_mb=payload.storage_mb,
             quiet_env_ok=payload.quiet_env_ok,
         ),
@@ -163,7 +186,8 @@ async def create_device_check(
     summary="Buy a mock interview session",
 )
 async def checkout_session(
-    payload: InterviewCheckoutRequest, user: CurrentUser, session: DbSession
+    payload: InterviewCheckoutRequest, user: CurrentUser, session: DbSession,
+    device_scope: OptionalDeviceScope = None,
 ) -> CheckoutResponse:
     """Refused before any payment exists without a passed device check (409
     `interview_device_check_required`), or, when the session cannot move the
@@ -173,6 +197,7 @@ async def checkout_session(
         session,
         user_id=user.user_id,
         acknowledge_no_score_increase=payload.acknowledge_no_score_increase,
+        device_scope=device_scope,
     )
     return CheckoutResponse.of(payment)
 
@@ -184,8 +209,10 @@ async def checkout_session(
     dependencies=PayingCandidate,
     summary="Start a session, or resume the one in progress",
 )
-async def start_session(user: CurrentUser, session: DbSession) -> SessionResponse:
-    started = await service.start_session(session, user_id=user.user_id)
+async def start_session(
+    user: CurrentUser, session: DbSession, device_scope: OptionalDeviceScope = None
+) -> SessionResponse:
+    started = await service.start_session(session, user_id=user.user_id, device_scope=device_scope)
     return _session_response(started.view)
 
 

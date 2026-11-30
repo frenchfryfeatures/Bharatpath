@@ -213,6 +213,19 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "The resume they were building, and when they downloaded it (2026-10-13). "
         "A pushed draft's PDF is a `resume_files` object and goes with that row.",
     ),
+    "support_threads": _erase(
+        "user_id", "Their conversations with support (2026-11-26): subjects and state."
+    ),
+    "support_thread_events": _erase(
+        "thread_id",
+        "Their tickets' history (2026-11-27): when each was opened, answered, "
+        "closed, triaged, and staff's internal notes about them.",
+    ),
+    "support_messages": _erase(
+        "thread_id",
+        "Their words to support, and ours to them, in their conversations. Staff "
+        "replies go too: they are part of the person's conversation.",
+    ),
     "scores": _erase(
         "user_id",
         "A score is derived entirely from a CV, and carries the model's "
@@ -436,6 +449,7 @@ EXPORT_SECTIONS: Final = (
     "resumes",
     "resume_files",
     "resume_builder",
+    "support",
     "scores",
     "applications",
     "subscriptions",

@@ -1,3 +1,4 @@
+import type { CandidateScreening } from "@/features/jobs/screening";
 import type { CandidateJobDetails } from "@/features/jobs/job-details";
 
 export type ScoreStatus = "READY" | "PENDING";
@@ -147,6 +148,9 @@ export interface JobListing {
   eligibility: JobEligibility;
   applicationId?: string | null;
   applicationStage?: ApplicationStatus | null;
+  /** The apply form's questions and version. Only the single-job endpoint
+   * (and the assistant's opened job) sends it. */
+  screening?: CandidateScreening;
 }
 
 export interface RecommendedJob extends JobListing {

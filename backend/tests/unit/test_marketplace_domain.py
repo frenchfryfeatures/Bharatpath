@@ -88,8 +88,11 @@ def test_nothing_a_candidate_reads_carries_a_threshold_or_a_score(
     assert not leaked, f"{model.__name__} exposes {sorted(leaked)}"
 
 
-def test_an_apply_request_is_a_job_id_and_nothing_else() -> None:
-    assert set(ApplyRequest.model_fields) == {"job_id"}
+def test_an_apply_request_is_a_job_id_and_its_answers_and_nothing_else() -> None:
+    """Widened 2026-11-26 by `screening` -- the change the old docstring on
+    `ScreeningQuestion` said collecting answers would be. Still nothing that
+    names a stage, a tenant or a score."""
+    assert set(ApplyRequest.model_fields) == {"job_id", "screening"}
     for smuggled in ({"tenant_id": str(uuid.uuid4())}, {"stage": "HIRED"}, {"score": 990}):
         with pytest.raises(ValidationError):
             ApplyRequest.model_validate({"job_id": str(uuid.uuid4()), **smuggled})

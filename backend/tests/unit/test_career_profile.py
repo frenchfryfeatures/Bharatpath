@@ -54,8 +54,29 @@ def test_experienced_candidate_without_current_job_needs_previous_employment():
     details = fresher().model_copy(
         update={"work_status": "EXPERIENCED", "currently_employed": "NO", "key_skills": []}
     )
-    assert set(missing_required(details)) == {"experience_years", "company_name", "job_title", "employment_start", "employment_end", "annual_salary"}
-    assert missing_required(details.model_copy(update={"experience_months": 1, "company_name": "Previous company", "job_title": "Engineer", "employment_start": "2020-01", "employment_end": "2023-01", "annual_salary": 500000})) == []
+    assert set(missing_required(details)) == {
+        "experience_years",
+        "company_name",
+        "job_title",
+        "employment_start",
+        "employment_end",
+        "annual_salary",
+    }
+    assert (
+        missing_required(
+            details.model_copy(
+                update={
+                    "experience_months": 1,
+                    "company_name": "Previous company",
+                    "job_title": "Engineer",
+                    "employment_start": "2020-01",
+                    "employment_end": "2023-01",
+                    "annual_salary": 500000,
+                }
+            )
+        )
+        == []
+    )
 
 
 def test_current_job_requires_company_title_and_start_but_not_end():
@@ -67,13 +88,26 @@ def test_current_job_requires_company_title_and_start_but_not_end():
             "key_skills": [],
         }
     )
-    assert set(missing_required(details)) == {"company_name", "job_title", "employment_start", "annual_salary"}
+    assert set(missing_required(details)) == {
+        "company_name",
+        "job_title",
+        "employment_start",
+        "annual_salary",
+    }
 
 
 def test_previous_employment_is_validated_instead_of_discarded():
     with pytest.raises(ValidationError):
-        CareerDetails(work_status="EXPERIENCED", currently_employed="NO", employment_start="not a month")
-    details = CareerDetails(work_status="EXPERIENCED", currently_employed="NO", company_name="Previous company", employment_start="2020-01", employment_end="2023-01")
+        CareerDetails(
+            work_status="EXPERIENCED", currently_employed="NO", employment_start="not a month"
+        )
+    details = CareerDetails(
+        work_status="EXPERIENCED",
+        currently_employed="NO",
+        company_name="Previous company",
+        employment_start="2020-01",
+        employment_end="2023-01",
+    )
     assert details.company_name == "Previous company"
     assert details.notice_period == "IMMEDIATE"
 
@@ -115,7 +149,16 @@ def test_authentication_secrets_are_never_profile_fields():
 def test_both_clients_receive_all_fields_once():
     fields = form_fields()
     answer_keys = CareerDetails.model_fields.keys() - {
-        "industry_id", "department_id", "role_category_id", "job_role_id", "taxonomy_others", "specialization_name", "highest_qualification_id", "course_id", "specialization_id", "education_others",
+        "industry_id",
+        "department_id",
+        "role_category_id",
+        "job_role_id",
+        "taxonomy_others",
+        "specialization_name",
+        "highest_qualification_id",
+        "course_id",
+        "specialization_id",
+        "education_others",
     }
     assert {field["key"] for field in fields} == answer_keys
     assert len(fields) == len(answer_keys)
@@ -156,7 +199,10 @@ async def test_incomplete_completion_is_rejected_before_writing(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_unemployed_experienced_candidate_completes_with_previous_job(monkeypatch):
-    monkeypatch.setattr("app.modules.education_taxonomy.service.validate_profile", AsyncMock(side_effect=lambda session, details, previous, user_id: details))
+    monkeypatch.setattr(
+        "app.modules.education_taxonomy.service.validate_profile",
+        AsyncMock(side_effect=lambda session, details, previous, user_id: details),
+    )
     ctx = context()
     row = SimpleNamespace(
         career={}, full_name="Kavya Iyer", city=None, updated_at=datetime.now(UTC)
@@ -191,8 +237,10 @@ async def test_unemployed_experienced_candidate_completes_with_previous_job(monk
             "work_status": "EXPERIENCED",
             "currently_employed": "NO",
             "experience_years": 2,
-            "company_name": "Previous company", "job_title": "Engineer",
-            "employment_start": "2020-01", "employment_end": "2023-01",
+            "company_name": "Previous company",
+            "job_title": "Engineer",
+            "employment_start": "2020-01",
+            "employment_end": "2023-01",
             "experience_months": 6,
             "annual_salary": 500000,
             "key_skills": [],
@@ -210,7 +258,10 @@ async def test_unemployed_experienced_candidate_completes_with_previous_job(monk
 
 @pytest.mark.asyncio
 async def test_owner_scoped_resume_and_revision_without_scoring(monkeypatch):
-    monkeypatch.setattr("app.modules.education_taxonomy.service.validate_profile", AsyncMock(side_effect=lambda session, details, previous, user_id: details))
+    monkeypatch.setattr(
+        "app.modules.education_taxonomy.service.validate_profile",
+        AsyncMock(side_effect=lambda session, details, previous, user_id: details),
+    )
     ctx = context()
     version_id = uuid.uuid4()
     revised_id = uuid.uuid4()

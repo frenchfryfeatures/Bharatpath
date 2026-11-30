@@ -47,6 +47,7 @@ import {
   BookOpen,
   PencilSimple,
   SlidersHorizontal,
+  Lifebuoy,
 } from 'phosphor-react-native';
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
@@ -98,6 +99,7 @@ export interface ProfileScreenProps {
   onLanguagePress?: () => void;
   onChangePasswordPress?: () => void;
   onWhoHasSeenMePress?: () => void;
+  onSupportPress?: () => void;
   onDownloadDataPress?: () => void;
   onLogoutPress?: () => void;
   onPrivacyPolicyPress?: () => void;
@@ -133,6 +135,7 @@ export function ProfileScreen({
   onLanguagePress,
   onChangePasswordPress,
   onWhoHasSeenMePress,
+  onSupportPress,
   onDownloadDataPress,
   onLogoutPress,
   onPrivacyPolicyPress,
@@ -465,6 +468,18 @@ export function ProfileScreen({
             >
               <Eye size={20} color={Colors.indigo} weight="duotone" />
               <Text style={styles.menuItemTitle}>Profile views</Text>
+              <CaretRight size={16} color="#5F6B80" weight="bold" />
+            </Pressable>
+
+            {/* Contact support (2026-11-26) */}
+            <Pressable
+              style={({ pressed }) => [styles.menuItem, pressed && styles.cardPressed]}
+              onPress={onSupportPress}
+              accessibilityRole="button"
+              accessibilityLabel="Contact support"
+            >
+              <Lifebuoy size={20} color={Colors.indigo} weight="duotone" />
+              <Text style={styles.menuItemTitle}>Contact support</Text>
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 

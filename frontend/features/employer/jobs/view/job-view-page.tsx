@@ -112,14 +112,14 @@ export function JobViewPage({ jobId }: { jobId: string }) {
                 ) : (
                   <ol className="flex list-decimal flex-col gap-3 pl-4">
                     {details.screening_questions.map((question, index) => (
-                      <li key={index} className="text-[13px] leading-5 text-[#283247]">
+                      <li key={question.id ?? index} className="text-[13px] leading-5 text-[#283247]">
                         <span className="font-semibold text-[#151b2b]">{question.question}</span>
                         <span className="mt-0.5 block text-[12px] text-[#687386]">
                           {[
                             QUESTION_TYPE_LABELS[question.type],
                             question.mandatory ? "Mandatory" : "Optional",
                             question.knockout
-                              ? `Knockout · passes on ${question.accepted_answers.join(", ")}`
+                              ? `Flags answers other than ${question.accepted_answers.join(", ")}`
                               : null,
                           ]
                             .filter(Boolean)

@@ -49,7 +49,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
-from app.core.db import set_transaction_tenant
+from app.core.db import get_session_factory, set_transaction_tenant
 from app.core.deps import EMPLOYER_OWNER, EMPLOYER_RECRUITER
 from app.core.errors import (
     AppError,
@@ -61,6 +61,7 @@ from app.core.errors import (
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.pagination import (
+    IST,
     Page,
     clamp_limit,
     decode_cursor,
@@ -80,11 +81,13 @@ from app.modules.applications.domain import (
     MESSAGEABLE_STAGES,
     STATUS_STAGES,
     UPCOMING_INTERVIEWS,
+    AskedQuestion,
     ExpiryRules,
     ExpiryRulesError,
     HireState,
     candidate_confirm,
     candidate_dispute,
+    check_screening,
     daily_series,
     employer_hire,
     employer_move,
@@ -103,6 +106,7 @@ from app.modules.applications.events import (
     APPLICATION_STAGE_CHANGED,
     APPLICATION_SUBMITTED,
     APPLICATION_WITHDRAWN,
+    APPLY_HELD_FOR_REVIEW,
     HIRE_CONFIRMED,
     HIRE_DISPUTED,
     HIRE_PROPOSED,
@@ -131,6 +135,8 @@ from app.modules.applications.schemas import (
     JobCounts,
     NeedsAttention,
     RevealCounts,
+    ScreeningAnswerView,
+    ScreeningSubmission,
     ShortlistEntry,
     ShortlistInvitation,
     ShortlistInvitationState,
@@ -138,7 +144,9 @@ from app.modules.applications.schemas import (
     UpcomingInterview,
 )
 from app.modules.discovery import service as discovery_service
+from app.modules.integrity import service as integrity_service
 from app.modules.jobs import service as jobs_service
+from app.modules.jobs.details import candidate_screening, parse_stored
 from app.modules.jobs.domain import eligibility
 from app.modules.resume import service as resume_service
 from app.modules.scoring import service as scoring_service
@@ -168,12 +176,55 @@ class ScorePendingError(ConflictError):
 
 
 class ApplicationUnavailableError(ConflictError):
-    """Deliberately says nothing about why. The two causes are a check that has
-    not run yet (seconds) and an integrity review (a human), and naming the
-    second tells someone gaming a CV that they were caught."""
+    """The integrity check on the candidate's CV has not run yet (seconds).
+    A review by a human is `ProfileUnderReviewError`."""
 
     code = "application_unavailable"
     title = "Applications are not available right now"
+
+
+class ProfileUnderReviewError(ConflictError):
+    """A HIGH integrity signal waits on a human (2026-11-26, client).
+
+    This used to be `application_unavailable` too, so that someone gaming a
+    CV would not learn they were caught. The cost of that silence fell on
+    the honest candidates a rule misread -- the app called it "this job is
+    no longer open", and they had no way to know or to ask. They are now
+    told their profile is being reviewed and pointed at support. **Still
+    never which rule, nor what was found**: no params, and the in-app
+    notice says the same words."""
+
+    code = "profile_under_review"
+    title = "Your profile is being reviewed"
+
+
+async def _require_visible(session: AsyncSession, *, candidate_id: uuid.UUID) -> None:
+    """The discovery rule, as applying and accepting an invitation apply it.
+
+    A candidate held back by a HIGH signal is told so, and gets an in-app
+    notice pointing at support. The notice is written on **its own
+    transaction**, committed before the refusal, because the caller's rolls
+    back with the 409. It is deduplicated per candidate per IST day
+    (`notifications.domain`), so retrying a dozen jobs sends one."""
+    if await discovery_service.is_candidate_visible(session, candidate_id=candidate_id):
+        return
+    if not await integrity_service.is_held_back(session, candidate_id=candidate_id):
+        raise ApplicationUnavailableError()
+    try:
+        async with get_session_factory()() as notice, notice.begin():
+            await emit(
+                notice,
+                event_type=APPLY_HELD_FOR_REVIEW,
+                aggregate_type="candidate",
+                aggregate_id=candidate_id,
+                payload={
+                    "candidate_id": str(candidate_id),
+                    "day": datetime.now(IST).date().isoformat(),
+                },
+            )
+    except Exception:  # the refusal matters more than the notice
+        logger.warning("apply_held_notice_failed", exc_info=True)
+    raise ProfileUnderReviewError()
 
 
 class BelowThresholdError(PermissionDeniedError):
@@ -182,6 +233,24 @@ class BelowThresholdError(PermissionDeniedError):
 
     code = "eligibility_below_threshold"
     title = "This employer's requirement is not met"
+
+
+class ScreeningQuestionsChangedError(ConflictError):
+    """The answers were written against questions the job no longer asks --
+    the employer edited them, or the client never fetched them. `version` is
+    the current one: re-read the job, show the candidate the questions again
+    and resend. Nothing was filed."""
+
+    code = "screening_questions_changed"
+    title = "This job's screening questions have changed"
+
+
+class ScreeningAnswersInvalidError(ValidationError):
+    """`params.problems` maps a question id to what is wrong with its answer
+    (`domain.ScreeningProblem`). Nothing was filed."""
+
+    code = "screening_answers_invalid"
+    title = "Some screening answers need attention"
 
 
 class ApplicationTransitionError(ConflictError):
@@ -279,9 +348,16 @@ async def _change_stage(
     if actor_type == "EMPLOYER":
         changes["employer_active_at"] = now
     row = await repository.save(session, application=row, stage=stage, **changes)
-    if stage=="SHORTLISTED" and actor_type=="EMPLOYER" and actor_id:
+    if stage == "SHORTLISTED" and actor_type == "EMPLOYER" and actor_id:
         from app.modules.profile_insights import service as insight_service
-        await insight_service.record_shortlist(session,candidate_id=row.candidate_id,actor_id=actor_id,tenant_id=row.tenant_id,application_id=row.id)
+
+        await insight_service.record_shortlist(
+            session,
+            candidate_id=row.candidate_id,
+            actor_id=actor_id,
+            tenant_id=row.tenant_id,
+            application_id=row.id,
+        )
     await repository.record_event(
         session,
         application_id=row.id,
@@ -353,10 +429,51 @@ async def _respond(
     return out
 
 
+def _screening(job: Any, submission: ScreeningSubmission | None) -> dict[str, Any] | None:
+    """The snapshot to store with the application, or why not.
+
+    **Checked after eligibility and the duplicate, never before.** A retry of
+    an apply that already went through returns the application whatever its
+    answers say -- the questions may have changed since, and refusing a retry
+    of something that succeeded is how a client ends up applying twice.
+    """
+    details = parse_stored(job.details)
+    current = candidate_screening(details)
+    if not current.questions:
+        if submission is not None and submission.answers:
+            raise ScreeningQuestionsChangedError(params={"version": current.version})
+        return None
+    if submission is None or submission.version != current.version:
+        raise ScreeningQuestionsChangedError(params={"version": current.version})
+    asked = [
+        AskedQuestion(
+            id=shown.id,
+            question=shown.question,
+            type=shown.type,
+            options=tuple(shown.options),
+            mandatory=shown.mandatory,
+            knockout=stored.knockout,
+            accepted_answers=tuple(stored.accepted_answers),
+        )
+        for shown, stored in zip(current.questions, details.screening_questions, strict=True)
+    ]
+    result = check_screening(asked, [(a.question_id, a.value) for a in submission.answers])
+    if result.problems:
+        raise ScreeningAnswersInvalidError(params={"problems": result.problems})
+    return {"version": current.version, "items": list(result.items)}
+
+
 async def apply(
-    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    job_id: uuid.UUID,
+    screening: ScreeningSubmission | None = None,
 ) -> tuple[ApplicationResponse, bool]:
-    """Apply to a published job. Returns the application and whether it is new."""
+    """Apply to a published job. Returns the application and whether it is new.
+
+    The answers to the job's screening questions are checked here and stored
+    in the same INSERT as the application (`_screening`)."""
     candidate_id = await jobs_service.bind_candidate(session, ctx)
 
     existing = await repository.active_for(session, job_id=job_id, candidate_id=candidate_id)
@@ -368,13 +485,18 @@ async def apply(
     score = await jobs_service.current_score(session, user_id=candidate_id)
     if score is None:
         raise ScorePendingError()
-    if not await discovery_service.is_candidate_visible(session, candidate_id=candidate_id):
-        raise ApplicationUnavailableError()
+    await _require_visible(session, candidate_id=candidate_id)
     if eligibility(min_score=job.min_score, score=score) != "ELIGIBLE":
         raise BelowThresholdError()
 
+    screening_snapshot = _screening(job, screening)
+
     new_id = await repository.insert_if_absent(
-        session, tenant_id=job.tenant_id, job_id=job.id, candidate_id=candidate_id
+        session,
+        tenant_id=job.tenant_id,
+        job_id=job.id,
+        candidate_id=candidate_id,
+        screening=screening_snapshot,
     )
     if new_id is None:
         # Lost the race to a simultaneous apply. The winner has committed --
@@ -625,8 +747,12 @@ async def _detail(
     `discovery.open_applicant`), the moves included: each shows the person
     again."""
     events = await repository.events_for(session, application_id=row.id)
+    candidate = await _applicant_profile(session, row, ctx, request_id)
     return EmployerApplicationDetail(
         **_summary(row).model_dump(),
+        # Their own words, so they follow the candidate block: hidden while
+        # an integrity review hides the person.
+        screening_answers=_answers(row) if candidate is not None else None,
         history=[
             EmployerHistoryItem(
                 kind=e.kind,
@@ -639,8 +765,15 @@ async def _detail(
             )
             for e in events
         ],
-        candidate=await _applicant_profile(session, row, ctx, request_id),
+        candidate=candidate,
     )
+
+
+def _answers(row: Any) -> list[ScreeningAnswerView] | None:
+    stored = row.screening
+    if not stored:
+        return None
+    return [ScreeningAnswerView.model_validate(item) for item in stored.get("items", [])]
 
 
 async def _name(session: AsyncSession, card: discovery_service.ApplicantCard) -> str | None:
@@ -813,10 +946,19 @@ async def open_application(
     detail = await _detail(session, row, ctx, request_id)
     if detail.candidate is not None:
         from app.modules.profile_insights import service as insight_service
-        await insight_service.record(session,ctx=ctx,candidate_id=row.candidate_id,metric="PROFILE_VIEW")
-        await insight_service.record(session,ctx=ctx,candidate_id=row.candidate_id,metric="APPLICATION_VIEW",event_id=f"{row.id}:{ctx.user_id}",application_id=row.id)
-    return detail
 
+        await insight_service.record(
+            session, ctx=ctx, candidate_id=row.candidate_id, metric="PROFILE_VIEW"
+        )
+        await insight_service.record(
+            session,
+            ctx=ctx,
+            candidate_id=row.candidate_id,
+            metric="APPLICATION_VIEW",
+            event_id=f"{row.id}:{ctx.user_id}",
+            application_id=row.id,
+        )
+    return detail
 
 
 async def move_stage(
@@ -1278,7 +1420,15 @@ async def send_message(
         },
     )
     from app.modules.profile_insights import service as insight_service
-    await insight_service.record(session,ctx=ctx,candidate_id=row.candidate_id,metric="MESSAGE_SENT",event_id=message.id,application_id=row.id)
+
+    await insight_service.record(
+        session,
+        ctx=ctx,
+        candidate_id=row.candidate_id,
+        metric="MESSAGE_SENT",
+        event_id=message.id,
+        application_id=row.id,
+    )
     logger.info("application_message_sent", application_id=str(row.id), kind=kind)
     return message
 
@@ -1469,7 +1619,14 @@ async def shortlist_candidate(
             },
         )
     from app.modules.profile_insights import service as insight_service
-    await insight_service.record(session,ctx=ctx,candidate_id=candidate_id,metric="SAVED" if job_id is None else "INVITED",event_id=f"{row.id}:{row.updated_at}")
+
+    await insight_service.record(
+        session,
+        ctx=ctx,
+        candidate_id=candidate_id,
+        metric="SAVED" if job_id is None else "INVITED",
+        event_id=f"{row.id}:{row.updated_at}",
+    )
     logger.info("candidate_shortlisted", shortlist_id=str(row.id), status=row.status)
     return _shortlist_entry(row, job_title=title), True
 
@@ -1680,8 +1837,7 @@ async def accept_invitation(
         return (await _invitations(session, ctx, [row]))[0]
     if row.status != "INVITED":
         raise ShortlistNotPendingError(params={"status": row.status})
-    if not await discovery_service.is_candidate_visible(session, candidate_id=candidate_id):
-        raise ApplicationUnavailableError()
+    await _require_visible(session, candidate_id=candidate_id)
     had = await repository.active_for(session, job_id=row.job_id, candidate_id=candidate_id)
 
     try:
@@ -1736,10 +1892,14 @@ async def decline_invitation(
     return (await _invitations(session, ctx, [row]))[0]
 
 
-async def insight_action_candidate(session,*,ctx,application_id):
-    if ctx.role not in CONTACT_ROLES:raise PermissionDeniedError()
-    row=await _theirs(session,ctx,application_id,for_update=False)
+async def insight_action_candidate(session, *, ctx, application_id):
+    if ctx.role not in CONTACT_ROLES:
+        raise PermissionDeniedError()
+    row = await _theirs(session, ctx, application_id, for_update=False)
     # _detail's disclosure uses existing integrity/visibility guards. Require that same card.
-    card=await discovery_service.open_applicant(session,ctx=ctx,application_id=row.id,candidate_id=row.candidate_id)
-    if card is None:raise ApplicationNotFoundError()
+    card = await discovery_service.open_applicant(
+        session, ctx=ctx, application_id=row.id, candidate_id=row.candidate_id
+    )
+    if card is None:
+        raise ApplicationNotFoundError()
     return row.candidate_id

@@ -7,6 +7,7 @@ import { downloadResumeVersion, listResumeVersions, previewResumeVersion } from 
 import { selectApplicationResume } from '@/utils/applicationResume';
 import { ZoomableResumePages } from '@/components/resume-builder/ZoomableResumePages';
 import { AppToast } from '@/components/feedback/AppToast';
+import { savedMessage } from '@/services/files/saveToDevice';
 
 export function ApplyResumePreview({ visible, jobTitle, companyName, external, submitting, submitError, onClose, onConfirm, onEditResume }: {
   visible: boolean; jobTitle: string; companyName: string; external?: boolean; submitting: boolean; submitError?: string;
@@ -85,7 +86,7 @@ export function ApplyResumePreview({ visible, jobTitle, companyName, external, s
         {!!(error || submitError) && <Text accessibilityRole="alert" style={styles.error}>{error || submitError}</Text>}
         {!loading && !document && <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.secondary}><Text style={styles.link}>Retry preview</Text></Pressable>}
         {!!document && <ZoomableResumePages key={document.id} pages={document.pages} truncated={document.truncated}/>}
-        {!!document && <Pressable accessibilityRole="button" disabled={downloading || busy} style={styles.download} onPress={async () => { setDownloading(true); try { const outcome = await downloadResumeVersion(document.id); if (outcome === 'saved') AppToast.success('Resume saved to your chosen folder.'); } catch { AppToast.error('The resume could not be downloaded. Please try again.'); } finally { setDownloading(false); } }}><DownloadSimple size={18} color="#5F4DB2"/><Text style={styles.link}>{downloading ? 'Downloading…' : 'Download full resume'}</Text></Pressable>}
+        {!!document && <Pressable accessibilityRole="button" disabled={downloading || busy} style={styles.download} onPress={async () => { setDownloading(true); try { const saved = savedMessage(await downloadResumeVersion(document.id)); if (saved) AppToast.success(saved); } catch { AppToast.error('The resume could not be downloaded. Please try again.'); } finally { setDownloading(false); } }}><DownloadSimple size={18} color="#5F4DB2"/><Text style={styles.link}>{downloading ? 'Downloading…' : 'Download full resume'}</Text></Pressable>}
       </View>
       <View style={styles.footer}><Pressable accessibilityRole="button" disabled={busy} onPress={onEditResume} style={styles.secondary}><Text style={styles.link}>Edit resume</Text></Pressable><Pressable accessibilityRole="button" accessibilityState={{ disabled: !document || loading || busy }} disabled={!document || loading || busy} onPress={() => void confirm()} style={[styles.primary, (!document || loading || busy) && { opacity: 0.5 }]}>{busy ? <ActivityIndicator color="#FFFFFF"/> : <Text style={styles.primaryText}>{external ? 'Continue to employer' : 'Confirm & apply'}</Text>}</Pressable></View>
     </SafeAreaView>

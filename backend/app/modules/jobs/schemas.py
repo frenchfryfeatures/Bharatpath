@@ -25,7 +25,13 @@ from pydantic import Field, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import ApplicationStage
-from app.modules.jobs.details import CandidateJobDetails, JobDetails, check_against_columns
+from app.modules.jobs.details import (
+    CandidateJobDetails,
+    CandidateScreening,
+    JobDetails,
+    check_against_columns,
+    screening_version,
+)
 
 WorkMode = Literal["ONSITE", "HYBRID", "REMOTE"]
 JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
@@ -207,6 +213,12 @@ class BoardJobDetail(BoardJobSummary):
     #: candidate may use. False for an ineligible or held-back candidate,
     #: whose copy of the posting has both withheld.
     can_apply_externally: bool = False
+    #: The questions the apply form asks, in order, and their `version`.
+    #: Empty questions: apply with the job id alone, as before. Otherwise
+    #: send `screening` with this version on `POST /candidate/applications`.
+    screening: CandidateScreening = Field(
+        default_factory=lambda: CandidateScreening(version=screening_version([]))
+    )
 
 
 class RecommendedJob(BoardJobSummary):

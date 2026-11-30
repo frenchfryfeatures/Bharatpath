@@ -384,6 +384,18 @@ _EXPORT_QUERIES: dict[str, str] = {
                synced_at
           FROM resume_builder_drafts WHERE user_id = :user_id
     """,
+    # Their conversations with support (2026-11-26), every message in order.
+    # A staff reply says SUPPORT, never which member of staff wrote it.
+    "support": """
+        SELECT 'BP-' || lpad(t.ticket_number::text, 6, '0') AS ticket,
+               t.subject, t.topic, t.state, t.created_at AS thread_created_at,
+               CASE WHEN m.author = 'USER' THEN 'YOU' ELSE 'SUPPORT' END AS author,
+               m.body, m.created_at
+          FROM support_threads t
+          JOIN support_messages m ON m.thread_id = t.id
+         WHERE t.user_id = :user_id
+         ORDER BY t.created_at, m.created_at, m.id
+    """,
     # The value, and nothing that explains it. `breakdown`,
     # `raw_model_response` and `extracted_features` are the reasoning, and the
     # client settled that the score is never explained to the candidate
@@ -394,7 +406,8 @@ _EXPORT_QUERIES: dict[str, str] = {
          ORDER BY computed_at
     """,
     "applications": """
-        SELECT a.id, j.title, a.stage, a.created_at, a.interview_at
+        SELECT a.id, j.title, a.stage, a.created_at, a.interview_at,
+               a.screening AS screening_answers
           FROM applications a JOIN jobs j ON j.id = a.job_id
          WHERE a.candidate_id = :user_id
          ORDER BY a.created_at

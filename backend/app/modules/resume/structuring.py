@@ -51,9 +51,9 @@ logger = get_logger(__name__)
 STORED_KEY: Final = "structured_resume"
 
 #: Bump when the prompt changes. Stored beside every result.
-PROMPT_VERSION: Final = "v1-2026-10-06"
+PROMPT_VERSION: Final = "v2-2026-11-26"
 #: Bump when `StructuredResume` changes shape. Stored beside every result.
-SCHEMA_VERSION: Final = "v1-2026-10-06"
+SCHEMA_VERSION: Final = "v2-2026-11-26"
 
 #: The longest text sent. Uploads are already refused above 30,000 characters;
 #: this bounds a pasted CV the same way the paste limit does.
@@ -64,8 +64,8 @@ StructuredStatus = Literal["READY", "FAILED", "UNAVAILABLE"]
 Short = Annotated[str, Field(max_length=300)]
 Url = Annotated[str, Field(max_length=500)]
 Long = Annotated[str, Field(max_length=5_000)]
-#: "YYYY-MM", "YYYY", or empty -- whatever precision the CV gives.
-PartialDate = Annotated[str, Field(max_length=7)]
+#: "YYYY-MM-DD", "YYYY-MM", "YYYY", or empty -- whatever precision the CV gives.
+PartialDate = Annotated[str, Field(max_length=10)]
 
 
 class ContactLink(ApiSchema):
@@ -176,8 +176,9 @@ INSTRUCTIONS: Final = (
     "empty string and unknown lists are empty. Keep the person's own wording "
     "for descriptions and bullet points; put each bullet of a job in "
     "`highlights`. List every job and every qualification as its own entry, "
-    "most recent first. Dates are YYYY-MM when the month is given, otherwise "
-    "YYYY, otherwise empty; `is_current` only when the resume says present or "
+    "most recent first. Use YYYY-MM-DD only when the day, month and year are "
+    "given. Otherwise use YYYY-MM, YYYY or empty, according to what is written. "
+    "`is_current` only when the resume says present or "
     "current. Contacts: write profile links as full https URLs; normalise a "
     "clearly Indian mobile number to +91 followed by ten digits, otherwise use "
     "the number as written. Put any link or handle without its own field "

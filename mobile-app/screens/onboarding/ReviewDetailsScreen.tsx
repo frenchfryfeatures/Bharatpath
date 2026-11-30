@@ -1,5 +1,6 @@
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
+import { savedMessage } from '@/services/files/saveToDevice';
 import { ZoomableResumePages } from '@/components/resume-builder/ZoomableResumePages';
 import {ResumeBuilderScreen} from './ResumeBuilderScreen';
 import {legacyResumeDocument} from '@/services/profile/resumeDocument';
@@ -408,8 +409,8 @@ export function ReviewDetailsScreen({
     setConfirmError(null);
     try {
       if (download) {
-        const outcome = await downloadResumeVersion(activeVersionId);
-        if (outcome === 'saved') AppToast.success('Resume saved to your chosen folder.');
+        const saved = savedMessage(await downloadResumeVersion(activeVersionId));
+        if (saved) AppToast.success(saved);
       }
       else setPreview(await previewResumeVersion(activeVersionId));
     } catch (failure) {

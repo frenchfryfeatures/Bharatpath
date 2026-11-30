@@ -102,8 +102,17 @@ async def apply(
     Refusals: 404 `job_not_found` (not on the board), 409 `score_pending`,
     409 `application_unavailable`, 403 `eligibility_below_threshold` -- the
     last one without any number, because the score is never explained.
+
+    A job with screening questions (`screening.questions` on the job) needs
+    `screening` with the job's `screening.version`: 409
+    `screening_questions_changed` when it is missing or stale (re-read the
+    job), 422 `screening_answers_invalid` with `params.problems` per
+    question. Retrying a request that went through is always safe: 200 and
+    the same application, never a second one.
     """
-    application, created = await service.apply(session, ctx=user, job_id=payload.job_id)
+    application, created = await service.apply(
+        session, ctx=user, job_id=payload.job_id, screening=payload.screening
+    )
     if not created:
         response.status_code = status.HTTP_200_OK
     return application

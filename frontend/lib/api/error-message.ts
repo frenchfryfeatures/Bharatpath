@@ -41,7 +41,10 @@ const CODE_MESSAGES: Record<string, string> = {
   shortlist_job_not_open:
     "This job is no longer open, so the invitation cannot be accepted.",
   application_unavailable:
-    "Your profile is currently unavailable for applications. Check your profile visibility before trying again.",
+    "Your profile is still being checked. Try again in a minute.",
+  profile_under_review:
+    "Your profile is being reviewed, so you can't apply to jobs right now. Contact support and we'll help.",
+  support_thread_not_found: "That conversation could not be found.",
   rate_limited:
     "Too many requests. Please wait a moment and try again.",
   operation_in_progress:

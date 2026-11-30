@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -29,6 +30,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -86,6 +88,13 @@ class Application(Base, UUIDPrimaryKey, TenantScoped, Timestamps):
 
     meeting_url: Mapped[str | None] = mapped_column(String(1024))
     interview_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # The screening questions as asked and the candidate's answers
+    # (2026-11-26, `domain.check_screening`), written with the row and never
+    # changed: `guard_application_screening` (0028) refuses an UPDATE of it.
+    # Null when the job asked nothing. A snapshot, not a reference to the
+    # job's questions, so editing the job never changes an answer's meaning.
+    screening: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     __table_args__ = (
         CheckConstraint(f"stage IN ({_STAGE_LIST})", name="ck_applications_stage"),

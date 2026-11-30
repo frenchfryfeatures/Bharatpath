@@ -70,11 +70,17 @@ Audience = Literal[
     "DISPUTE_RAISER",
     #: our staff who review KYB: `KYB_REVIEWER_ROLES` in the platform tenant
     "KYB_REVIEWERS",
+    #: our staff who answer support: `SUPPORT_ROLES` in the platform tenant
+    "SUPPORT_AGENTS",
 ]
 
 #: The staff a submission waiting for review is announced to. The roles
 #: holding the console's `kyb` capability; a test holds the two equal.
 KYB_REVIEWER_ROLES: Final = frozenset({"PLATFORM_ADMIN", "KYB_REVIEWER"})
+
+#: The staff a candidate's support message is announced to: the roles
+#: holding the console's `support` capability; a test holds the two equal.
+SUPPORT_ROLES: Final = frozenset({"PLATFORM_ADMIN", "SUPPORT_AGENT"})
 
 #: Variables the service resolves from identifiers in the payload.
 #: `message`, `when` and `link` belong to an employer's message to an applicant
@@ -92,6 +98,11 @@ class Planned:
     #: Sent whatever the recipient's channel preferences say. Only for a
     #: notice the law requires: the UPI pre-debit notice. Never for a nudge.
     mandatory: bool = False
+    #: Payload keys that, with the recipient and template, make a message
+    #: unique instead of the event. Empty: one message per event. Set for a
+    #: notice that many events may raise but a person should read once, such
+    #: as "your profile is under review" once a day however many jobs they try.
+    once_per: tuple[str, ...] = ()
 
 
 #: Stages a candidate hears about. VIEWED is not one: it is recorded when an
@@ -123,6 +134,9 @@ NOTIFYING_EVENTS: Final = frozenset(
         "college.invitation_sent",
         "interview.session_evaluated",
         "admin.dispute_closed",
+        "applications.apply_held_for_review",
+        "support.user_message",
+        "support.staff_replied",
     }
 )
 
@@ -234,6 +248,20 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
         return (Planned("USER", ("IN_APP_INTERVIEW_FEEDBACK_READY",)),)
     if event_type == "admin.dispute_closed":
         return (Planned("DISPUTE_RAISER", ("IN_APP_DISPUTE_ANSWERED",)),)
+    if event_type == "applications.apply_held_for_review":
+        # Never names the rule, the signal or the job (2026-11-26).
+        return (
+            Planned(
+                "CANDIDATE",
+                ("IN_APP_PROFILE_UNDER_REVIEW",),
+                once_per=("candidate_id", "day"),
+            ),
+        )
+    if event_type == "support.user_message":
+        return (Planned("SUPPORT_AGENTS", ("IN_APP_SUPPORT_MESSAGE",)),)
+    if event_type == "support.staff_replied":
+        # The words stay in the app: the email says only that there is a reply.
+        return (Planned("USER", ("EMAIL_SUPPORT_REPLIED", "IN_APP_SUPPORT_REPLIED")),)
     return ()
 
 
@@ -531,6 +559,8 @@ DestinationKind = Literal[
     "SUBSCRIPTION",
     "PROFILE",
     "STREAK",
+    #: The candidate's support conversations, or one of them (2026-11-26).
+    "SUPPORT",
     "INBOX",
 ]
 
@@ -601,4 +631,11 @@ def destination_for(
         return Destination("PROFILE")
     if template_code == "IN_APP_DAILY_REMINDER":
         return Destination("STREAK")
+    if template_code == "IN_APP_SUPPORT_REPLIED":
+        thread_id = _uuid_text(data.get("thread_id")) or (
+            _uuid_text(aggregate_id) if aggregate_type == "support_thread" else None
+        )
+        return Destination("SUPPORT", thread_id)
+    if template_code == "IN_APP_PROFILE_UNDER_REVIEW":
+        return Destination("SUPPORT")
     return Destination("INBOX")

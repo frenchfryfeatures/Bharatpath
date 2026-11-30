@@ -15,6 +15,7 @@ export type DestinationKind =
   | 'SUBSCRIPTION'
   | 'PROFILE'
   | 'STREAK'
+  | 'SUPPORT'
   | 'INBOX';
 
 export interface NotificationDestination {
@@ -24,8 +25,10 @@ export interface NotificationDestination {
 
 export type AppRoute = string | { pathname: string; params?: Record<string, string> };
 
+const PROFILE_REVIEW_ROUTE: AppRoute = { pathname: '/support', params: { new: 'PROFILE_REVIEW' } };
+
 const KINDS: ReadonlySet<string> = new Set<DestinationKind>([
-  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'INBOX',
+  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'SUPPORT', 'INBOX',
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,6 +59,8 @@ export function routeForDestination(destination: NotificationDestination): AppRo
       return '/profile-details';
     case 'STREAK':
       return '/streak';
+    case 'SUPPORT':
+      return id ? { pathname: '/support', params: { thread: id } } : '/support';
     case 'INBOX':
     default:
       return '/notifications';
@@ -83,6 +88,10 @@ export function routeForTemplate(code: string): AppRoute {
       return '/profile-details';
     case 'IN_APP_DAILY_REMINDER':
       return '/streak';
+    case 'IN_APP_SUPPORT_REPLIED':
+      return '/support';
+    case 'IN_APP_PROFILE_UNDER_REVIEW':
+      return PROFILE_REVIEW_ROUTE;
     default:
       if (code.includes('COURSE') || code.includes('LESSON')) return '/courses';
       return '/notifications';
@@ -93,6 +102,8 @@ export function routeForInboxItem(item: {
   template_code: string;
   destination?: NotificationDestination | null;
 }): AppRoute {
+  // "Your profile is being reviewed" opens a message to support on that topic.
+  if (item.template_code === 'IN_APP_PROFILE_UNDER_REVIEW') return PROFILE_REVIEW_ROUTE;
   const destination = parseDestination(item.destination);
   if (destination && destination.kind !== 'INBOX') return routeForDestination(destination);
   const fallback = routeForTemplate(item.template_code);

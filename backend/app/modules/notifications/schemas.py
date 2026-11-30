@@ -48,6 +48,7 @@ class InboxDestination(_Base):
         "SUBSCRIPTION",
         "PROFILE",
         "STREAK",
+        "SUPPORT",
         "INBOX",
     ]
     id: uuid.UUID | None = None

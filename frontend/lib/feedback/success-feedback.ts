@@ -4,11 +4,17 @@ export interface SuccessFeedbackDetail {
   id: number;
   message: string;
   kind?: "success" | "error";
+  /** A link shown beside the message, such as "Contact support". */
+  action?: { label: string; href: string };
 }
 
 let feedbackId = 0;
 
-export function showSuccessFeedback(message: string, kind: "success" | "error" = "success") {
+export function showSuccessFeedback(
+  message: string,
+  kind: "success" | "error" = "success",
+  action?: SuccessFeedbackDetail["action"],
+) {
   const trimmedMessage = message.trim();
 
   if (typeof window === "undefined" || !trimmedMessage) {
@@ -21,12 +27,13 @@ export function showSuccessFeedback(message: string, kind: "success" | "error" =
         id: ++feedbackId,
         message: trimmedMessage,
         kind,
+        action,
       },
     }),
   );
 }
 
 /** The same toast, in the error colours. */
-export function showErrorFeedback(message: string) {
-  showSuccessFeedback(message, "error");
+export function showErrorFeedback(message: string, action?: SuccessFeedbackDetail["action"]) {
+  showSuccessFeedback(message, "error", action);
 }

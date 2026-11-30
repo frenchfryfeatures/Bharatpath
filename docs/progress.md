@@ -9,6 +9,256 @@ states. Newest entries first.
 
 ---
 
+## 2026-11-27 — Support becomes tickets; why it "did not work" on mobile
+
+**Why mobile support failed.** Not the app: production
+(`bharatpath-api.duckdns.org`) has no support routes. Everything from
+2026-11-26 (module, migration 0029, screens) was still uncommitted, so the
+release build's `GET /candidate/support/threads` answered a framework 404
+(`{"detail":"Not Found"}`), which the screen showed as "We could not load
+your messages". Locally (`.env.local` → :8099) it worked. It needs 0029,
+0030 and 0031 deployed. The screen now says "Support is not available on
+this server yet" for that 404 rather than a generic failure.
+
+**Tickets** (migration `0031_support_tickets`, `backend-guide/19`):
+- `support_threads` gains `ticket_number` (identity, unique; printed
+  `BP-000042`), `priority` (LOW/NORMAL/HIGH/URGENT, staff only) and
+  `assigned_to`. Existing rows are numbered by age.
+- `support_thread_events`: append-only history (opened, each message by
+  kind, closed, reopened, priority, assignment, internal notes). App role
+  has no UPDATE/DELETE. Existing threads got their CREATED row. ERASE;
+  `erase_candidate` replaced on 0029's.
+- Candidate: `POST .../threads/{id}/close` ("my issue is solved"; 409 if
+  already closed). The thread carries `reference` and a `history` limited to
+  CREATED/CLOSED/REOPENED by `CANDIDATE_VISIBLE_EVENTS` (allow-list, in the
+  query). Never priority, assignee or notes; an integration test checks the
+  response text.
+- Staff: queue filters `priority` and `assignee` (`me`/`none`/id), search by
+  ticket number, counts `unassigned`/`mine`/`urgent`, `GET /agents`,
+  `PATCH /threads/{id}` (triage, audited `support_thread_updated`, no-op
+  writes nothing, assignee must hold `support`), `POST /threads/{id}/notes`
+  (audited `support_note_added`, never the words). Replying to an unowned
+  ticket takes it. The detail adds `history` and `other_tickets`.
+  `support.domain.SUPPORT_STAFF_ROLES` is held equal to
+  `CONSOLE_ROLES["support"]` by `tests/unit/test_support_domain.py`.
+- Mobile: ticket list with Active/Closed/All, ticket number on every row,
+  conversation shows history lines in line with messages, refreshes every
+  10 s while focused and in the foreground (list every 30 s), "My issue is
+  solved". No new native dependency (the number is selectable text, not a
+  clipboard button: `expo-clipboard` is not installed).
+- Web console `/admin/support`: owner and priority filters, ticket number and
+  owner on each row, priority and owner selectors, a History & notes pane
+  with internal notes and the candidate's other tickets.
+
+**Verified.** `test_support.py` (8) and `test_support_domain.py` pass
+against a fresh database built to 0031 (`bharatpath_support_test` on :5433,
+a scratch database), and the backfill was exercised by downgrading to 0030
+over 8 threads and upgrading again. Mobile and web type-check and lint
+clean. **Not verified in a browser or on a device** (the console needs a
+real Cognito sign-in). Local dev database `bharatpath_uat_local_20261127_app`
+is now at 0031.
+
+**Found failing and left alone** (not support): `test_erasure_plan`,
+`test_schema_guards` and `test_admin_console` fail on the
+`education_taxonomy` / `taxonomy` / `profile_insight_*` tables and routes,
+which have no disposition, baseline entry or `ROUTE_CAPABILITY`; and
+`lint-imports` reports `resume.document → scoring.domain`. Separately,
+`.test-env.sh` points at :5432 while the compose Postgres is on :5433, and
+the `bharatpath` test database is at `0028_public_job_summaries`, a revision
+from another branch.
+
+---
+
+## 2026-11-27 — Hidden-text detector revision 3: judged by rendering
+
+Asked for: a detector that checks *all* hidden text, not only white -- the
+case in hand was blue keywords on a blue sidebar, which revision 2 never
+looked at. No migration.
+
+- **The PDF pass renders the page** (`resume/hidden_text_render.py`).
+  pdfium draws it, every text object is set to invisible render mode in
+  memory (nested in forms too), it is drawn again, and each character's
+  glyph box is compared. A change of at most `MIN_VISIBLE_DIFFERENCE` (24 of
+  255 in any channel) is invisible. Reasons for a reviewer: `NEAR_WHITE_FILL`,
+  new `MATCHES_BACKGROUND` (blue on blue), `COVERED` (painted over),
+  `TRANSPARENT_FILL` (`/ca 0`), plus `INVISIBLE_RENDER_MODE`; `TINY_FONT`
+  and `OFF_PAGE` stay structural. Judged per character, so a line that runs
+  off a band onto bare page reports only the bare part.
+- **Still built to miss**: a character with no silenceable text object, no
+  glyph area, or a box off the bitmap but within the inch margin is visible;
+  clip-mode text (4-7) with anything varying in its box is visible (pdfium
+  keeps the clip on later objects, so silencing it changes nothing); the OCR
+  discriminator now drops both invisible-mode and `COVERED` findings when
+  over 90% of characters are hidden that way. Colour findings are never
+  dropped.
+- **Clip-mode headings are no longer reported**: text in mode 7 with an
+  image or colour painted through it is visible, and revisions 1-2 called it
+  invisible.
+- **The operator pass is the fallback** when pdfium cannot open or draw a
+  file; the stored analysis gains `method` (`render`, `operators`,
+  `structure` for .docx).
+- **.docx** compares a run's colour with what is behind it -- highlight, run,
+  paragraph, cell, table shading, page background, else white -- with the
+  same 24 (a test holds them equal). Shading from a style, a pattern or an
+  unresolved theme colour is never judged.
+- **`PDFIUM_LOCK`** (`resume/pdfium_lock.py`): pdfium is not thread-safe and
+  the parser and preview both run in the API's thread pool.
+- Checked against reality: the builder's four templates (a test now) and the
+  78 pages of PDF under `docs/` produce no finding; 55-100 ms a page.
+- `DETECTOR_REVISION` is "3". As with revision 2, **nothing analysed before
+  is re-checked**, and the pypdf 6.4 failure noted below is gone with it --
+  off-page is now read from pdfium's glyph boxes.
+
+---
+
+## 2026-11-26 — "Profile under review" on apply, and support conversations
+
+**Why.** A UAT candidate could not apply: a revision-1 HIDDEN_TEXT false
+positive (white text on a coloured template band) held them back, the API
+answered 409 `application_unavailable`, and the mobile app read that as
+"this job is no longer open" and went back. Nobody told them anything, and
+there was nowhere to ask. The detector fix is the entry below; this one is
+what the candidate sees, and a way to reach us.
+
+**Applying while held** (`applications.service._require_visible`):
+- 409 `profile_under_review` when a HIGH signal waits on a person;
+  `application_unavailable` now means only "the check has not run yet".
+  This reverses the old "say nothing about why" (client decision, this
+  session): still never the rule or what was found.
+- An in-app notice, `IN_APP_PROFILE_UNDER_REVIEW`, written on its own
+  transaction (the apply rolls back), once per candidate per IST day via
+  the new `Planned.once_per` dedupe.
+- Web (job page, Saathi batch) and mobile (job detail, Saathi batch) show a
+  toast with a **Contact support** action; both toasts gained an optional
+  action. Mobile `isJobGoneError` is now 404 only. The batch outcome
+  `under_review` is in both copies of `apply-batch` (held identical by the
+  test).
+
+**Support conversations** (`app/modules/support`, migration
+`0029_support_conversations`, `backend-guide/19`):
+- Candidate: `/candidate/support/threads` (list, start, open, reply). Not
+  paywalled; rate limit `support.message` 40/hour.
+- Staff: `/admin/support/*`, capability `support` (PLATFORM_ADMIN,
+  SUPPORT_AGENT = `candidate_contact`; `notifications.SUPPORT_ROLES` held
+  equal by a test). Queue pages and opens audited; replies, close and
+  reopen audited. The thread view shows live integrity signals.
+- Candidates never see which staff member wrote. Email on a reply says only
+  that there is one. Notification destination `SUPPORT` (thread id).
+- Not under RLS; ERASE in the privacy plan, `erase_candidate` replaced in
+  0029 (on 0027's), and in the export as `support`.
+- Web: `/student/support` (sidebar "Support") and `/admin/support`. Mobile:
+  `/support` route, "Contact support" row on You (not a fifth bottom tab:
+  the bar is two tabs either side of Saathi).
+- The console's own page gate (`frontend/lib/auth/route-access.ts`
+  `ADMIN_SECTIONS`) needs every new section: without `support` there, a
+  SUPPORT_AGENT was bounced to the dashboard and saw no nav entry, while the
+  API let them in. Hold it equal to `CONSOLE_ROLES["support"]`. The thread's
+  integrity warning links to the queue only for roles that can open it.
+- Browser-checked locally (2026-11-26): held apply shows the toast and
+  inline notice, Contact support opens a prefilled message, the agent sees
+  and answers it, the candidate's thread turns ANSWERED and unread.
+
+**Clean-up.** `scripts/recheck_hidden_text.py` re-runs the current detector
+over each OPEN HIDDEN_TEXT signal's file; dry run lists, `--apply
+--reviewer-email` clears the ones now below the threshold through
+`integrity.resolve_signal` (audited, noted). Local: 0 signals. **UAT and
+production not yet run**: SSH to UAT timed out, and production waits on the
+UAT list being reviewed.
+
+**Pre-existing, not from this work:** taxonomy tables missing from the
+erasure plan and taxonomy admin routes missing from `ROUTE_CAPABILITY`
+(three invariant tests); `interview -> resume.document -> scoring.domain`
+breaks the add-ons import contract; banned words in
+`data/job_taxonomy.json`; six mobile onboarding/resume-builder node tests.
+
+## 2026-11-26 — Screening questions at apply time, and Saathi batch apply
+
+No commit, push or deployment. **Migration `0028_application_screening`**
+must run on every shared database before the new API is deployed.
+
+- **Backend.** A job's screening questions now carry a stable server `id`
+  (random on write, `legacy-<n>` when read from a pre-id document) and a new
+  `LONG_ANSWER` type. `GET /candidate/jobs/{id}` carries `screening`
+  (version hash + candidate-safe questions, no knockout data). `POST
+  /candidate/applications` takes `screening`; `applications.domain.
+  check_screening` validates required, type, options and length on the
+  server; a stale version is 409 `screening_questions_changed`, a bad answer
+  422 `screening_answers_invalid` with a problem per question. The snapshot
+  goes into the new immutable `applications.screening` JSONB in the same
+  INSERT, and is in the data export. The opened employer application shows
+  `screening_answers` only when `candidate` is shown. Retries stay safe: the
+  duplicate check still runs before the answers. Knockouts are recorded
+  (`meets_knockout`), never enforced -- unchanged policy, now visible.
+- `test_an_apply_request_is_a_job_id_and_nothing_else` widened to
+  `{job_id, screening}` on purpose (the `ScreeningQuestion` docstring had
+  said this change would be needed).
+- **Employer web.** The question editor reorders questions and options, adds
+  Long text, and the section heading has an ⓘ listing what an application
+  already carries (`ApplicantProfile`, contact/CV for owners and
+  recruiters). The application drawer shows the answers as asked.
+- **Candidate web and app.** Job pages ask the questions on Apply and send
+  them with the application; jobs without questions are unchanged. Saathi
+  job cards that are eligible and not applied get a checkbox; "Apply to
+  selected jobs" runs `apply-batch.ts` / `applyBatch.ts` (one file, two
+  copies, held equal by a test) one job at a time, asking each job's
+  questions one by one in chat. Only job ids and outcomes are stored locally
+  for recovery, never answers. The model is never shown questions or answers.
+- Verified: 7 new integration and 19 unit backend tests, 163 existing
+  job/marketplace/pipeline tests, 21 shared-logic tests (both copies), web
+  and app typecheck and lint on touched files.
+- **Walked through in a browser** (web portal against a scratch database):
+  the employer editor and its ⓘ list; applying on the job page, with the
+  employer editing the questions mid-answer (409, compatible answers kept,
+  the new question flagged); a four-job Saathi batch (skip, direct apply,
+  closed job, a job whose questions changed before Submit); recovery after a
+  reload mid-batch; the employer drawer showing the wording the candidate
+  saw after a later edit, and the knockout flag. Fixed on the way: a new
+  option or question now takes the cursor; "Change" on Saathi's review
+  returns straight to the review; a required question with no answer reads
+  "Not answered yet", not "Skipped". **The mobile app was not run.**
+- **Two files on `uat` (and this branch) did not build**: `student/jobs/job-feed.tsx` and
+  `student/board/application-board.tsx` held a Windows-1252 `…` byte (0x85)
+  from commit 9e54974, so `next dev` refused the job page and the board.
+  Replaced with a UTF-8 `…`.
+
+---
+
+## 2026-11-26 — Hidden-text detector: white on a dark band is visible
+
+Asked for: stop the hidden-text pass flagging designed CVs. On UAT a real
+candidate's two-column template (white summary, job titles and headings on
+a navy sidebar) raised a HIGH `HIDDEN_TEXT` signal on 38 of 429 chunks, so
+they vanished from search and every apply answered 409
+`application_unavailable` until staff cleared it. No migration.
+
+- **Revision 1 read only the text's fill colour.** `NEAR_WHITE_FILL` now
+  also asks what is painted under the chunk (`hidden_text._Backdrop`):
+  filled paths (`re` exactly, `m`/`l`/`c` shapes by bounding box) with their
+  fill colour and CTM, images, inline images and `sh`, in paint order.
+  Near-white text is reported only when the topmost paint under its start is
+  near-white too, or nothing is painted there. White on a bare or white page
+  is still reported; invisible mode, tiny type and off-page are unchanged.
+- **Undecidable counts as dark** -- pattern/ICC fills, images, a shading
+  (it fills an untracked clip, so the whole page), curved shapes, too many
+  paints. A white paint restores a white background only when it is an
+  exact axis-aligned rectangle. A chunk is judged at its start, so one that
+  starts on a band and runs off it is not reported. All misses, by design.
+- **.docx**: a white run counts as visible on a dark `w:shd` (cell,
+  paragraph, run, table, or anywhere in the paragraph/table style chain), a
+  non-white `w:highlight`, or a dark `w:background`. Pattern shadings and
+  unresolved theme fills count as dark.
+- **`DETECTOR_REVISION` is "2".** Versions analysed under "1" are **not
+  re-checked**: their stored analysis and any signal it raised stay as they
+  are, and staff clear those by hand in the console as before. Re-running the
+  pass over live candidates is a decision, not a migration.
+- Which rules may reach HIGH is unchanged, and `raw_text` is untouched: the
+  pass still identifies and never subtracts.
+- **Found in passing, not fixed:** `test_hidden_text_is_found_and_says_why
+  [parked far to the right]` fails on HEAD with pypdf 6.4, which delivers a
+  second chunk on the same line with an identity text matrix, losing its
+  origin. CI was last green on 2026-10-26, with an older pypdf.
+
+---
 ## 2026-11-26 — /test01 layout experiment; IIT/IIM and corporate photography
 
 - **`/test01`** (`frontend/app/test01/`): a standalone, unlinked, `noindex` page
@@ -71,6 +321,8 @@ states. Newest entries first.
   focus** (`.bp-btn` in `globals.css`, added by `buttonClass`). Text turns
   ink, not white: white on that orange is 2.3:1 and fails WCAG, ink is 7.5:1.
   Big link cards (sign-up chooser, contact) keep their own hover on purpose.
+
+---
 
 ## 2026-11-23 — Web parity and verification follow-up
 

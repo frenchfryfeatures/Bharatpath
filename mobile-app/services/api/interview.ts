@@ -1,9 +1,12 @@
 import { Platform } from 'react-native';
+import { uuid } from 'expo-modules-core';
+import * as FileSystem from 'expo-file-system/legacy';
 import {
   FileSystemUploadType,
   uploadAsync,
 } from 'expo-file-system/legacy';
 import { apiRequest, ApiError, getBaseUrl } from './client';
+import type { CheckoutResponse } from './subscription';
 
 export type InterviewSessionState =
   | 'CREATED'
@@ -30,7 +33,8 @@ export interface InterviewOffer {
 export interface DeviceCheckReadings {
   mic_ok: boolean;
   audio_out_ok: boolean;
-  network_kbps: number | null;
+  probe_id?: string;
+  upload_elapsed_ms?: number;
   storage_mb: number | null;
   quiet_env_ok: boolean;
 }
@@ -122,25 +126,36 @@ export interface InterviewReport {
   }>;
 }
 
-import { CheckoutResponse } from './subscription';
+
+let deviceScope: string | undefined;
+export function resetInterviewDeviceScope() {
+  deviceScope = uuid.v4();
+}
+
+function deviceHeaders() {
+  deviceScope ??= uuid.v4();
+  return { 'X-Interview-Device': deviceScope };
+}
 
 export const getInterviewOffer = () =>
-  apiRequest<InterviewOffer>('/candidate/interview/offer');
+  apiRequest<InterviewOffer>('/candidate/interview/offer', { headers: deviceHeaders() });
 
 export const checkoutInterviewSession = (acknowledgeNoScoreIncrease: boolean = false) =>
   apiRequest<CheckoutResponse>('/candidate/interview/checkout', {
     method: 'POST',
+    headers: deviceHeaders(),
     body: { acknowledge_no_score_increase: acknowledgeNoScoreIncrease },
   });
 
 export const recordDeviceCheck = (readings: DeviceCheckReadings) =>
   apiRequest<DeviceCheckResult>('/candidate/interview/device-checks', {
     method: 'POST',
+    headers: deviceHeaders(),
     body: readings,
   });
 
 export const startInterviewSession = () =>
-  apiRequest<InterviewSession>('/candidate/interview/sessions', { method: 'POST' });
+  apiRequest<InterviewSession>('/candidate/interview/sessions', { method: 'POST', headers: deviceHeaders() });
 
 export const listInterviewSessions = () =>
   apiRequest<InterviewSessionSummary[]>('/candidate/interview/sessions');
@@ -158,6 +173,62 @@ function reachableStorageUrl(url: string): string {
   const backendHost = new URL(getBaseUrl()).hostname;
   if (backendHost === 'localhost' || backendHost === '127.0.0.1') return url;
   return url.replace('localhost', backendHost).replace('127.0.0.1', backendHost);
+}
+
+export async function testInterviewUpload() {
+  const probe = await apiRequest<{ id: string; url: string; size_bytes: number }>(
+    '/candidate/interview/device-checks/upload', { method: 'POST', headers: deviceHeaders() }
+  );
+  const url = reachableStorageUrl(probe.url);
+  const timeoutMs = 12_000;
+  let elapsed: number;
+  if (Platform.OS === 'web') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const started = performance.now();
+      const response = await fetch(url, {
+        method: 'PUT', body: new Uint8Array(probe.size_bytes), signal: controller.signal,
+      });
+      elapsed = Math.max(1, Math.ceil(performance.now() - started));
+      if (!response.ok) throw new Error('Interview storage refused the test upload.');
+    } finally {
+      clearTimeout(timer);
+    }
+  } else {
+    const cache = FileSystem.cacheDirectory;
+    if (!cache) throw new Error('The app cache is unavailable for the test upload.');
+    const uri = cache + 'interview-probe-' + probe.id;
+    try {
+      await FileSystem.writeAsStringAsync(uri, '0'.repeat(probe.size_bytes));
+      const task = FileSystem.createUploadTask(url, uri, {
+        httpMethod: 'PUT',
+        uploadType: FileSystemUploadType.BINARY_CONTENT,
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const started = performance.now();
+        const response = await Promise.race([
+          task.uploadAsync(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              void task.cancelAsync().catch(() => {});
+              reject(new Error('The test upload timed out.'));
+            }, timeoutMs);
+          }),
+        ]);
+        elapsed = Math.max(1, Math.ceil(performance.now() - started));
+        if (!response || response.status < 200 || response.status >= 300) {
+          throw new Error('Interview storage refused the test upload.');
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    } finally {
+      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    }
+  }
+  return { probe_id: probe.id, upload_elapsed_ms: elapsed, kbps: Math.floor(probe.size_bytes * 8 / elapsed) };
 }
 
 /**

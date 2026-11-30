@@ -4,69 +4,46 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  CheckCircle2,
-  CircleAlert,
   Clock3,
   HardDrive,
-  Headphones,
   Mic2,
   Play,
-  RotateCw,
   ShieldCheck,
   Sparkles,
   Wifi,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/common/loading";
 
 import { StudentAudioPlayer, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
+import { InterviewDeviceCheck } from "@/features/student/addons/interview-device-check";
+import { interviewDeviceScope } from "@/features/student/addons/interview-device-probes";
 import { useGetInterviewOfferQuery } from "@/store/student";
 import {
   useCheckoutInterviewMutation,
-  useCheckInterviewDeviceMutation,
   useGetInterviewHistoryQuery,
   useGetInterviewRecordingsQuery,
   useGetInterviewReportQuery,
   useStartInterviewMutation,
 } from "@/store/student/learning.api";
 
-const DEVICE_FAILURES: Record<string, string> = {
-  microphone_unavailable: "Microphone access was not available.",
-  audio_output_unavailable: "Confirm that you can hear audio on this device.",
-  network_too_slow: "The connection could not meet the minimum upload speed.",
-  storage_insufficient: "There is not enough available device storage.",
-  environment_too_noisy: "Confirm that you are in a quiet place.",
-};
-
-function readNetworkSpeedKbps(): number | null {
-  const connection = (
-    navigator as Navigator & { connection?: { downlink?: number } }
-  ).connection;
-  const downlinkMbps = connection?.downlink;
-
-  return typeof downlinkMbps === "number" && Number.isFinite(downlinkMbps)
-    ? Math.max(0, Math.round(downlinkMbps * 1_000))
-    : null;
-}
-
-async function readAvailableStorageMb(): Promise<number | null> {
-  if (typeof navigator.storage?.estimate !== "function") {
-    return null;
-  }
-
-  const { quota, usage } = await navigator.storage.estimate();
-  if (typeof quota !== "number" || typeof usage !== "number") {
-    return null;
-  }
-
-  return Math.max(0, Math.floor((quota - usage) / (1024 * 1024)));
-}
-
 export default function StudentInterviewPage() {
   const router = useRouter();
-  const offer = useGetInterviewOfferQuery();
+  const [scope, setScope] = useState("");
+  const [scopeError, setScopeError] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        setScope(interviewDeviceScope());
+      } catch {
+        setScopeError(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+  const offer = useGetInterviewOfferQuery(scope, { skip: !scope });
   const history = useGetInterviewHistoryQuery();
   const [selected] = useState<string | null>(null);
   const recordings = useGetInterviewRecordingsQuery(selected ?? "", {
@@ -75,22 +52,39 @@ export default function StudentInterviewPage() {
   const report = useGetInterviewReportQuery(selected ?? "", {
     skip: !selected,
   });
-  const [check, checking] = useCheckInterviewDeviceMutation();
   const [checkout, buying] = useCheckoutInterviewMutation();
   const [simulated, setSimulated] = useState<{ id: string; amountMinor: number; currency: string } | null>(null);
   const [start, starting] = useStartInterviewMutation();
-  const [audioConfirmed, setAudioConfirmed] = useState(false);
-  const [quietConfirmed, setQuietConfirmed] = useState(false);
+  const [retesting, setRetesting] = useState(false);
+  const [expiredCheck, setExpiredCheck] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
-  const [deviceFailures, setDeviceFailures] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [paymentPending, setPaymentPending] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
 
   const offerData = offer.data;
-  const hasPassedCheck =
-    Boolean(offerData?.deviceCheckPassed) ||
-    deviceFailures.length === 0 && checking.isSuccess;
+  const checkExpiry = offerData?.deviceCheckValidUntil;
+  useEffect(() => {
+    if (!checkExpiry) return;
+    const timer = setTimeout(() => setExpiredCheck(checkExpiry), Math.max(0, Date.parse(checkExpiry) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [checkExpiry]);
+  const hasPassedCheck = !retesting && checkExpiry !== expiredCheck &&
+    Boolean(offerData?.deviceCheckPassed && checkExpiry);
+
+  function retest() {
+    setRetesting(true);
+  }
+
+  function beginRetest() {
+    retest();
+    try {
+      setScope(interviewDeviceScope(true));
+    } catch {
+      setScopeError(true);
+    }
+  }
+
   const hasPurchasedSession = (offerData?.sessionsAvailable ?? 0) > 0;
   const price =
     offerData?.priceMinor == null
@@ -101,40 +95,12 @@ export default function StudentInterviewPage() {
           minimumFractionDigits: 0, maximumFractionDigits: 2,
         }).format(offerData.priceMinor / 100);
 
-  async function deviceCheck() {
-    setError(null);
-    setDeviceFailures([]);
-    let micOk = false;
-    let stream: MediaStream | null = null;
-
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micOk = stream.getAudioTracks().some((track) => track.readyState === "live");
-    } catch {
-      micOk = false;
-    } finally {
-      stream?.getTracks().forEach((track) => track.stop());
-    }
-
-    try {
-      const [networkKbps, storageMb] = await Promise.all([
-        Promise.resolve(readNetworkSpeedKbps()),
-        readAvailableStorageMb(),
-      ]);
-      const result = await check({
-        mic_ok: micOk,
-        audio_out_ok: audioConfirmed,
-        quiet_env_ok: quietConfirmed,
-        network_kbps: networkKbps,
-        storage_mb: storageMb,
-      }).unwrap();
-
-      setDeviceFailures(result.failures);
-      if (result.passed) {
-        await offer.refetch();
-      }
-    } catch (checkError) {
-      setError(checkError);
+  function handleActionError(actionError: unknown) {
+    setError(actionError);
+    if (typeof actionError === "object" && actionError && "data" in actionError &&
+        (actionError.data as { code?: string } | null)?.code === "interview_device_check_required") {
+      retest();
+      void offer.refetch();
     }
   }
 
@@ -145,6 +111,7 @@ export default function StudentInterviewPage() {
 
     try {
       const payment = await checkout({
+        scope,
         acknowledge_no_score_increase: acknowledged,
       }).unwrap();
 
@@ -160,7 +127,7 @@ export default function StudentInterviewPage() {
 
       setPaymentPending(true);
     } catch (checkoutError) {
-      setError(checkoutError);
+      handleActionError(checkoutError);
     }
   }
 
@@ -168,10 +135,10 @@ export default function StudentInterviewPage() {
     setError(null);
 
     try {
-      const session = await start().unwrap();
+      const session = await start(scope).unwrap();
       router.push(`/student/interview/${session.id}`);
     } catch (startError) {
-      setError(startError);
+      handleActionError(startError);
     }
   }
 
@@ -224,7 +191,11 @@ export default function StudentInterviewPage() {
                 </h3>
               </div>
 
-              {offer.isLoading ? (
+              {scopeError ? (
+                <p role="alert" className="text-sm text-[#993A22]">
+                  This browser could not open the device check. Enable browser storage and reload.
+                </p>
+              ) : !scope || offer.isLoading ? (
                 <div role="status" aria-label="Loading interview availability" className="flex flex-col gap-4 rounded-xl border border-[#E7E0D4] bg-[#FFFCF7] p-5">
                   <Skeleton width="62%" height={18} radius={7} />
                   <Skeleton width="90%" height={13} radius={6} />
@@ -274,111 +245,21 @@ export default function StudentInterviewPage() {
                         {starting.isLoading ? "Starting…" : "Start interview"}
                       </button>
                     </div>
+                  ) : hasPassedCheck ? (
+                    <p role="status" className="rounded-xl bg-[#E6F1EA] p-3.5 text-sm font-semibold text-[#1F6B45]">
+                      All device checks passed. You can continue to payment.
+                    </p>
                   ) : (
-                    <div className="space-y-4">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="flex gap-3 rounded-xl border border-[#E7E0D4] bg-[#FFFCF7] p-3.5">
-                          <span className="mt-0.5 text-[#5F4DB2]">
-                            <Headphones className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-[12px] font-semibold text-[#3A4761]">
-                              Audio check
-                            </p>
-                            <label className="mt-2 flex cursor-pointer items-start gap-2 text-[11px] leading-5 text-[#5F6B80]">
-                              <input
-                                type="checkbox"
-                                checked={audioConfirmed}
-                                onChange={(event) =>
-                                  setAudioConfirmed(event.target.checked)
-                                }
-                                className="mt-1 accent-[#5F4DB2]"
-                              />
-                              I can hear audio from this device
-                            </label>
-                          </div>
-                        </div>
-                        <div className="flex gap-3 rounded-xl border border-[#E7E0D4] bg-[#FFFCF7] p-3.5">
-                          <span className="mt-0.5 text-[#5F4DB2]">
-                            <Mic2 className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-[12px] font-semibold text-[#3A4761]">
-                              Quiet environment
-                            </p>
-                            <label className="mt-2 flex cursor-pointer items-start gap-2 text-[11px] leading-5 text-[#5F6B80]">
-                              <input
-                                type="checkbox"
-                                checked={quietConfirmed}
-                                onChange={(event) =>
-                                  setQuietConfirmed(event.target.checked)
-                                }
-                                className="mt-1 accent-[#5F4DB2]"
-                              />
-                              I am in a quiet place
-                            </label>
-                          </div>
-                        </div>
-                      </div>
+                    <InterviewDeviceCheck scope={scope} onPassed={() => {
+                      setRetesting(false);
+                      setError(null);
+                    }} />
+                  )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E0D4] bg-white p-3.5">
-                        <div className="min-w-0">
-                          <p className="text-[12px] font-semibold text-[#3A4761]">
-                            Check your device
-                          </p>
-                          <p className="mt-1 text-[11px] leading-5 text-[#5F6B80]">
-                            We’ll check microphone access, connection speed and
-                            available storage before checkout.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void deviceCheck()}
-                          disabled={
-                            checking.isLoading || !audioConfirmed || !quietConfirmed
-                          }
-                          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#C9BEEB] bg-white px-3.5 py-2 text-[11px] font-bold text-[#4A3E8F] transition-colors hover:bg-[#F1EAF7] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <RotateCw
-                            className={`h-3.5 w-3.5 ${checking.isLoading ? "animate-spin" : ""}`}
-                            aria-hidden="true"
-                          />
-                          {checking.isLoading ? "Checking…" : "Run device check"}
-                        </button>
-                      </div>
-
-                      {hasPassedCheck && !deviceFailures.length && (
-                        <div
-                          role="status"
-                          className="flex items-center gap-2 rounded-lg border border-[#B9D8C4] bg-[#E6F1EA] px-3.5 py-2.5 text-[12px] font-semibold text-[#1F6B45]"
-                        >
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                          Device check passed. You can continue to {hasPurchasedSession
-                            ? "your interview"
-                            : "checkout"}.
-                        </div>
-                      )}
-
-                      {deviceFailures.length > 0 && (
-                        <div
-                          role="alert"
-                          className="rounded-lg border border-[#E9D9A9] bg-[#F7EFD6] p-3.5"
-                        >
-                          <p className="flex items-center gap-2 text-[12px] font-bold text-[#7A5C0E]">
-                            <CircleAlert className="h-4 w-4" aria-hidden="true" />
-                            A few checks need attention
-                          </p>
-                          <ul className="mt-2 space-y-1 pl-6 text-[11px] leading-5 text-[#7A5C0E]">
-                            {deviceFailures.map((failure) => (
-                              <li key={failure}>
-                                {DEVICE_FAILURES[failure] ??
-                                  "This device check did not pass. Please try again."}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
+                  {!offerData?.openSessionId && hasPassedCheck && (
+                    <button type="button" onClick={beginRetest} className="mt-3 text-sm font-semibold text-[#4A3E8F] underline">
+                      Test device again
+                    </button>
                   )}
 
                   {offerData?.requiresAcknowledgement &&

@@ -66,9 +66,30 @@ Requires: `CANDIDATE` role + active subscription.
 ```json
 { "job_id": "..." }
 ```
+or, for a job with screening questions (2026-11-26):
+```json
+{
+  "job_id": "...",
+  "screening": {
+    "version": "3f9c0a1b2d4e5f60",
+    "answers": [
+      { "question_id": "c523a6703341", "value": "Yes" },
+      { "question_id": "9ab1f2e3c4d5", "value": ["Excel", "SAP"] },
+      { "question_id": "77e0d1c2b3a4", "value": null }
+    ]
+  }
+}
+```
 That's the *entire* body — no stage, no note, and definitely no score.
 Eligibility is judged against the candidate's **already-stored** score, so
 there's no field here that could smuggle a different one in.
+
+**Screening questions.** `GET /candidate/jobs/{id}` carries `screening`:
+`{version, questions: [{id, question, type, options, mandatory}]}` — never
+the knockout settings. `type` is `YES_NO` / `SINGLE_CHOICE` (one option, as
+text), `MULTIPLE_CHOICE` (a list of options), `SHORT_ANSWER` (≤300),
+`LONG_ANSWER` (≤3000) or `NUMERIC`; `null` skips an optional question. Empty
+`questions`: send `job_id` alone, as before.
 
 **What happens, in this exact order:**
 1. Already have an active (non-terminal) application to this job? → return
@@ -88,7 +109,20 @@ there's no field here that could smuggle a different one in.
 5. Meets the job's `min_score`? → else `403 eligibility_below_threshold`,
    **with no number attached** — same "never explain the score" rule as
    everywhere else.
-6. Insert the row, `SUBMITTED`.
+6. **The screening answers** (only now, so a retry of an apply that went
+   through is never refused by step 6 — see step 1). Missing or stale
+   `version` → `409 screening_questions_changed`, `params.version` the
+   current one: re-read the job, show the questions again (keep answers
+   whose question id, type and options still fit) and resend. Any answer
+   wrong → `422 screening_answers_invalid`, `params.problems` mapping a
+   question id to `required`, `not_an_option`, `expects_one`,
+   `expects_list`, `too_long`, `not_a_number`, `unknown_question` or
+   `duplicate_answer`. Nothing is filed on either.
+7. Insert the row, `SUBMITTED`, **with the answers in the same INSERT**
+   (`applications.screening`): the questions' words and options as asked,
+   each answer, and for a knockout question whether it met it — recorded,
+   never enforced. The column is immutable (`guard_application_screening`,
+   0028), so a later edit of the job never changes what an answer meant.
 
 **Response** — `201 Created` (or `200` on repeat) (`ApplicationResponse`):
 ```json
@@ -290,6 +324,11 @@ separate, audited reveal from [05](05-jobs-and-discovery-apis.md).
   ]
 }
 ```
+Plus `screening_answers`: a list of `{question_id, question, type, options,
+mandatory, answer, meets_knockout}` as the candidate was asked them, or
+`null` when the job asked none — and `null` whenever `candidate` is null (an
+integrity review hides the person, and their answers are their words).
+
 **Opening a `SUBMITTED` application silently moves it to `VIEWED`, once** —
 this is the "acting on it is viewing it" rule from §0, applied to the
 simple act of reading (so calling this GET can itself change the stage you

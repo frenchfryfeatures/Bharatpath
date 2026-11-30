@@ -100,6 +100,7 @@ export const baseApi = createApi({
     "Team",
     "Kyb",
     "Image",
+    "Support",
   ],
 
   endpoints: () => ({}),

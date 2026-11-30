@@ -84,6 +84,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("/candidate/jobs", "/candidate/recommended-jobs"),
     ),
     ("Candidate — job-search chat (`assistant`)", ("/candidate/assistant",)),
+    ("Candidate — support conversations (`support`)", ("/candidate/support",)),
     ("Candidate — applications (`applications`)", ("/candidate/applications",)),
     ("Candidate — shortlist invitations (`applications`)", ("/candidate/shortlist-invitations",)),
     ("Candidate — subscription (`subscriptions`)", ("/candidate/subscription",)),

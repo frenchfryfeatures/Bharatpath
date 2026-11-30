@@ -1,6 +1,6 @@
 /**
  * BharatPath - Device Check Route
- * Audio pre-flight diagnostics before a subscription-included interview.
+ * Audio pre-flight diagnostics before checkout or starting a mock interview.
  */
 import { useRouter } from 'expo-router';
 import { DeviceCheckScreen } from '@/screens/interview/DeviceCheckScreen';
@@ -14,7 +14,7 @@ export default function DeviceCheckRoute() {
         if (router.canGoBack()) {
           router.back();
         } else {
-          router.replace('/mock-interview' as any);
+          router.replace('/mock-interview');
         }
       }}
     />

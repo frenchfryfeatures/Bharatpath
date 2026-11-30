@@ -35,6 +35,7 @@ import {
   type CareerDetails,
 } from '@/services/api/career';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { LoadingState } from '@/components/feedback/LoadingState';
 import { ScoringScreen } from '@/screens/onboarding/ScoringScreen';
 import { PaidScoringScreen } from '@/screens/onboarding/PaidScoringScreen';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
@@ -457,7 +458,9 @@ export default function FoundationPreview() {
   }, [splashDone, authLoading, session, step]);
 
   if (step === 'splash') {
-    return <SplashScreen onFinish={() => setSplashDone(true)} />;
+    return splashDone
+      ? <LoadingState />
+      : <SplashScreen onFinish={() => setSplashDone(true)} />;
   }
 
   // 1. Initial Intro Screen with "Get started free" & "I already have an account"

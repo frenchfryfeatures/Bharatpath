@@ -8,6 +8,7 @@ import {
   type CountryCode,
 } from "libphonenumber-js";
 
+import { indianMobileDigits } from "@/lib/phone/indian-mobile";
 import { AppSelect } from "./app-select";
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -51,6 +52,7 @@ interface PhoneNumberInputProps {
   onBlur?: () => void;
   /** These forms currently publish an India-only rule from the server. */
   indiaOnly?: boolean;
+  indianMobile?: boolean;
 }
 
 /** Keeps the wire value in E.164 shape while editing the country and local digits separately. */
@@ -67,12 +69,13 @@ export function PhoneNumberInput({
   disabled,
   onBlur,
   indiaOnly = false,
+  indianMobile = false,
 }: Readonly<PhoneNumberInputProps>) {
   const [selection, setSelection] = useState(() => {
-    const initialCountry = countryFromValue(value) ?? ("IN" as CountryCode);
+    const initialCountry = indianMobile ? "IN" : countryFromValue(value) ?? "IN";
     return { value, country: initialCountry, national: nationalFromValue(value, initialCountry) };
   });
-  const country = selection.value === value
+  const country = indianMobile ? "IN" : selection.value === value
     ? selection.country
     : countryFromValue(value) ?? selection.country;
 
@@ -104,7 +107,9 @@ export function PhoneNumberInput({
             ? "border-[#E7E0D4] focus-within:border-[#5F4DB2] focus-within:ring-[#5F4DB2]/10"
             : "border-[#dfe2e8] focus-within:border-[#3566b8] focus-within:ring-[#3566b8]/10"
       } ${variant === "student" ? "rounded-[16px] border-[1.5px]" : variant === "student-compact" ? "rounded-lg border-[1.5px]" : "rounded-[10px]"}`}>
-        <AppSelect
+        {indianMobile ? (
+          <span className="flex shrink-0 items-center border-r border-[#E7E0D4] px-3 text-sm">+91</span>
+        ) : <AppSelect
           value={country}
           onChange={(next) => {
             const selected = next as CountryCode;
@@ -121,14 +126,18 @@ export function PhoneNumberInput({
           portalMenuMinWidth={320}
           disabled={disabled}
           className={`w-[104px] shrink-0 border-r ${isStudent ? "border-[#E7E0D4]" : "border-[#dfe2e8]"} [&>button]:!h-full [&>button]:!min-h-[44px] [&>button]:!rounded-none [&>button]:!border-0 [&>button]:!bg-transparent [&>button]:!px-3 [&>button]:!shadow-none [&>button]:focus-visible:!ring-0 [&>button>span]:!text-[14px]`}
-        />
+        />}
         <input
           id={id}
           type="tel"
-          inputMode="tel"
+          inputMode={indianMobile ? "numeric" : "tel"}
           autoComplete="tel-national"
           value={national}
-          onChange={(event) => emit(country, event.target.value.replace(/\D/g, "").slice(0, 15))}
+          onChange={(event) => {
+            const input = event.target.value;
+            const digits = indianMobile ? indianMobileDigits(input) : input.replace(/\D/g, "").slice(0, 15);
+            if (digits !== undefined) emit(country, digits);
+          }}
           onBlur={onBlur}
           disabled={disabled}
           aria-label={ariaLabel}

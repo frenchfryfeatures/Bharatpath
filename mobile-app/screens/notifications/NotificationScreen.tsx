@@ -49,6 +49,7 @@ import {
   UserMinus,
   Scales,
   FileText,
+  Lifebuoy,
 } from 'phosphor-react-native';
 import { Colors, Spacing, Radii } from '@/theme/tokens';
 import {
@@ -526,6 +527,12 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
       return {
         node: <UserMinus size={18} color={Colors.navy} weight="duotone" />,
         bg: navy,
+      };
+    case 'IN_APP_SUPPORT_REPLIED':
+    case 'IN_APP_PROFILE_UNDER_REVIEW':
+      return {
+        node: <Lifebuoy size={18} color={Colors.indigo} weight="duotone" />,
+        bg: indigo,
       };
     case 'IN_APP_DISPUTE_ANSWERED':
       return {

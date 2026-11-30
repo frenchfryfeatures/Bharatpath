@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,7 +68,11 @@ from app.modules.interview.domain import (
     ADAPTIVE_SET_TITLE,
     COMPLETED_STATES,
     CONTRIBUTION_VERSION,
+    DEVICE_CHECK_RULE_VERSION,
     DEVICE_CHECK_VALID_FOR,
+    DEVICE_PROBE_BYTES,
+    DEVICE_PROBE_PREFIX,
+    DEVICE_PROBE_TTL_SECONDS,
     EVALUATION_OUTCOMES,
     FAILURE_EVALUATION_INVALID,
     FAILURE_NO_SPEECH,
@@ -240,19 +244,68 @@ def _now(now: datetime | None) -> datetime:
 # ---------------------------------------------------------------------------
 # 1. The device check
 # ---------------------------------------------------------------------------
+def _probe_key(user_id: uuid.UUID, device_scope: uuid.UUID, probe_id: uuid.UUID) -> str:
+    return f"{DEVICE_PROBE_PREFIX}/{user_id}/{device_scope}/{probe_id}"
+
+
+async def issue_device_probe(
+    *, user_id: uuid.UUID, device_scope: uuid.UUID
+) -> tuple[uuid.UUID, str]:
+    probe_id = uuid.uuid4()
+    url = await storage.presign_put(
+        bucket=get_settings().s3_bucket_interview_audio,
+        key=_probe_key(user_id, device_scope, probe_id),
+        expires_in=DEVICE_PROBE_TTL_SECONDS,
+        content_length=DEVICE_PROBE_BYTES,
+    )
+    return probe_id, url
+
+
+async def probe_network_kbps(
+    *,
+    user_id: uuid.UUID,
+    device_scope: uuid.UUID | None,
+    probe_id: uuid.UUID | None,
+    elapsed_ms: int | None,
+) -> int | None:
+    if device_scope is None or probe_id is None or elapsed_ms is None:
+        return None
+    bucket = get_settings().s3_bucket_interview_audio
+    key = _probe_key(user_id, device_scope, probe_id)
+    meta = await storage.head_object(bucket=bucket, key=key)
+    if meta is None or meta["size_bytes"] != DEVICE_PROBE_BYTES:
+        return None
+    modified = meta["last_modified"]
+    if modified is None or modified < _now(None) - timedelta(seconds=DEVICE_PROBE_TTL_SECONDS):
+        return None
+    await storage.delete_object(bucket=bucket, key=key)
+    return DEVICE_PROBE_BYTES * 8 // elapsed_ms
+
+
 async def record_device_check(
     session: AsyncSession,
     *,
     user_id: uuid.UUID,
     readings: DeviceReadings,
+    device_scope: uuid.UUID | None,
+    probe_id: uuid.UUID | None,
+    upload_elapsed_ms: int | None,
     now: datetime | None = None,
 ) -> DeviceCheck:
     """Every check is kept, passed or not: it is what we tell a candidate who
     says they could not start, and a failed one is the evidence they tried."""
+    network_kbps = await probe_network_kbps(
+        user_id=user_id,
+        device_scope=device_scope,
+        probe_id=probe_id,
+        elapsed_ms=upload_elapsed_ms,
+    )
+    readings = replace(readings, network_kbps=network_kbps)
     decision = evaluate_device_check(readings)
     row = await repository.insert_device_check(
         session,
         user_id=user_id,
+        device_scope=device_scope,
         mic_ok=readings.mic_ok,
         audio_out_ok=readings.audio_out_ok,
         network_kbps=readings.network_kbps,
@@ -268,10 +321,19 @@ async def record_device_check(
 
 
 async def _fresh_passed_check(
-    session: AsyncSession, *, user_id: uuid.UUID, now: datetime
+    session: AsyncSession, *, user_id: uuid.UUID, device_scope: uuid.UUID | None, now: datetime
 ) -> DeviceCheck | None:
-    check = await repository.latest_passed_check(session, user_id=user_id)
-    if check is None or not device_check_is_fresh(checked_at=check.checked_at, now=now):
+    if device_scope is None:
+        return None
+    check = await repository.latest_device_check(
+        session, user_id=user_id, device_scope=device_scope
+    )
+    if (
+        check is None
+        or not check.passed
+        or check.rule_version != DEVICE_CHECK_RULE_VERSION
+        or not device_check_is_fresh(checked_at=check.checked_at, now=now)
+    ):
         return None
     return check
 
@@ -301,7 +363,10 @@ class Offer:
     open_session_id: uuid.UUID | None
 
 
-async def offer(session: AsyncSession, *, user_id: uuid.UUID, now: datetime | None = None) -> Offer:
+async def offer(
+    session: AsyncSession, *, user_id: uuid.UUID, device_scope: uuid.UUID | None = None,
+    now: datetime | None = None,
+) -> Offer:
     """What the purchase screen needs, **including whether to warn**. The app
     must show "this session will not increase your score" when
     `will_increase_score` is false, before the payment screen."""
@@ -312,7 +377,9 @@ async def offer(session: AsyncSession, *, user_id: uuid.UUID, now: datetime | No
     return Offer(
         product=product,
         will_increase_score=purchase_earns_points(sessions_held=held),
-        device_check=await _fresh_passed_check(session, user_id=user_id, now=now),
+        device_check=await _fresh_passed_check(
+            session, user_id=user_id, device_scope=device_scope, now=now
+        ),
         sessions_available=await repository.count_unstarted_purchases(session, user_id=user_id),
         open_session_id=open_row.id if open_row is not None else None,
     )
@@ -331,6 +398,7 @@ async def checkout_terms(
     *,
     user_id: uuid.UUID,
     acknowledge_no_score_increase: bool,
+    device_scope: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> CheckoutTerms:
     """Whether a session may be sold to this candidate right now, and on what
@@ -338,7 +406,7 @@ async def checkout_terms(
     no payment exists**, so a candidate cannot be charged for a session they
     could not record, or for points they were not told they would not get."""
     now = _now(now)
-    check = await _fresh_passed_check(session, user_id=user_id, now=now)
+    check = await _fresh_passed_check(session, user_id=user_id, device_scope=device_scope, now=now)
     if check is None:
         raise DeviceCheckRequiredError()
     product = await repository.active_product(session, code=INTERVIEW_SESSION_PRODUCT.code)
@@ -449,6 +517,7 @@ async def start_session(
     user_id: uuid.UUID,
     now: datetime | None = None,
     question_provider: QuestionProvider | None = None,
+    device_scope: uuid.UUID | None = None,
 ) -> StartedSession:
     """Consume the oldest unstarted purchase. **An open session is returned
     rather than a second started**: the client that crashed mid-interview
@@ -466,7 +535,7 @@ async def start_session(
     if existing is not None:
         return StartedSession(await _view(session, existing), created=False)
 
-    check = await _fresh_passed_check(session, user_id=user_id, now=now)
+    check = await _fresh_passed_check(session, user_id=user_id, device_scope=device_scope, now=now)
     if check is None:
         raise DeviceCheckRequiredError()
     purchase = await repository.oldest_unstarted_purchase(session, user_id=user_id)
