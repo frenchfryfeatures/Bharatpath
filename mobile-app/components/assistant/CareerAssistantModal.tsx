@@ -10,6 +10,7 @@ import {
   ScrollView,
   Platform,
   ActivityIndicator,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -263,7 +264,7 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
           behavior="padding"
           style={styles.keyboardContainer}
           keyboardVerticalOffset={keyboardOffset}
-          onLayout={({ nativeEvent: { layout: { y } } }) => {
+          onLayout={({ nativeEvent: { layout: { y } } }: LayoutChangeEvent) => {
             // Page sheets can start below the top of the screen.
             keyboardViewRef.current?.measureInWindow((_, windowY) => {
               setKeyboardOffset(Math.max(0, windowY - y));
