@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Building2, Check, Factory, HeartPulse, Rocket, Store, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { CtaOpen } from "@/components/marketing/cta-open";
 import { FaqList } from "@/components/marketing/faq-list";
-import { CandidateCard } from "@/components/marketing/fragments/candidate-card";
 import {
   PipelineFragment,
   PostJobFragment,
@@ -11,6 +10,8 @@ import {
   TeamFragment,
 } from "@/components/marketing/fragments/misc";
 import { PageHero } from "@/components/marketing/page-hero";
+import { PHOTO_PLACEMENTS } from "@/components/marketing/photography";
+import { AudienceIntro } from "@/components/marketing/audience-intro";
 import { SplitRow, SplitRows } from "@/components/marketing/split-rows";
 import { SectionHeading } from "@/components/marketing/ui";
 import { EMPLOYER_FAQ } from "@/content/faq";
@@ -22,59 +23,26 @@ export const metadata: Metadata = {
   alternates: { canonical: "/employers/" },
 };
 
-const WHO = [
-  {
-    icon: Factory,
-    name: "MSMEs, plants & workshops",
-    line: "Hire machine operators, quality inspectors, shift supervisors or an accountant who knows Tally and GST.",
-    examples: "Rajkot · Pune · Ludhiana · Coimbatore",
-  },
-  {
-    icon: Store,
-    name: "Retail, logistics & services",
-    line: "Staff stores, warehouses, service centres and regional branches city by city, in the local language.",
-    examples: "Indore · Jaipur · Lucknow · Kochi",
-  },
-  {
-    icon: Rocket,
-    name: "Startups & growing teams",
-    line: "Find interns, analysts and early hires who can do the work, evaluated on skills and readiness rather than pedigree.",
-    examples: "Bengaluru · Hyderabad · Noida · Mumbai",
-  },
-  {
-    icon: HeartPulse,
-    name: "Hospitals, clinics & schools",
-    line: "Reach staff nurses, lab technicians, teachers and front-desk coordinators outside the metro job boards.",
-    examples: "Nagpur · Patna · Bhubaneswar · Mysuru",
-  },
-  {
-    icon: Building2,
-    name: "Enterprises & multi-state chains",
-    line: "Run volume hiring and campus intake across dozens of cities with role-based permissions for your whole team.",
-    examples: "Pan-India multi-branch teams",
-  },
-];
-
 const COMPARISONS = [
   {
     topic: "Candidate CVs",
-    oldWay: "Unverified PDFs stuffed with hidden keywords and unparsed formatting.",
-    newWay: "Every candidate confirms extracted skills and history before scoring; automated checks filter out hidden-text gaming.",
+    oldWay: "Unchecked PDFs, often padded with hidden keywords.",
+    newWay: "Every candidate confirms their CV, and hidden-text tricks are flagged.",
   },
   {
-    topic: "Shortlisting speed",
-    oldWay: "Reading 200 raw resumes to find 5 people who actually meet the basics.",
-    newWay: "Filter immediately by skill, city, experience and four clear Readiness Bands (Entry, Developing, Solid, Strong) plus custom screening questions.",
+    topic: "Shortlisting",
+    oldWay: "Read 200 CVs to find the 5 who fit.",
+    newWay: "Filter by skill, city, experience and readiness band in seconds.",
   },
   {
-    topic: "Database access & pricing",
-    oldWay: "Complex per-CV unlock wallets, surprise overages, or leaked spreadsheets.",
-    newWay: "One simple period subscription gives your team search and profile opens within transparent hourly and daily fairness limits.",
+    topic: "Pricing",
+    oldWay: "Pay per CV unlocked, with surprise top-ups.",
+    newWay: "One simple plan for your whole team.",
   },
   {
-    topic: "Pipeline & offer tracking",
-    oldWay: "Stale applicants sitting in spreadsheets with no way to confirm who joined.",
-    newWay: "A single stage board with direct candidate messaging, shortlist invitations, 30-day inactivity cleanup and mutual hire confirmation.",
+    topic: "Tracking hires",
+    oldWay: "Applicants lost in spreadsheets.",
+    newWay: "One live board, from first message to confirmed hire.",
   },
 ];
 
@@ -82,7 +50,7 @@ const ONBOARDING_STEPS = [
   {
     step: "Step 1",
     title: "Create your business workspace",
-    body: "Sign up with your work email, set up your organisation's public profile and invite your recruiters or viewers — free before you pay.",
+    body: "Sign up with your work email, set up your organisation's public profile and invite your recruiters or viewers - free before you pay.",
   },
   {
     step: "Step 2",
@@ -105,119 +73,79 @@ export default function EmployersPage() {
   return (
     <>
       <PageHero
-        lines={["Hire the people", "your business needs."]}
-        lead="Whether you run a twelve-person unit in Rajkot or a chain across six states, post a role, search candidates by skill, city and readiness band, and move people from applied to hired on one board."
+        lines={["Build the team", "for what's next."]}
+        lead="From technology companies and established manufacturers to healthcare groups and national retail networks, find skilled professionals and emerging talent across India. Hire by skill, experience and readiness, with every application in one workspace."
         primary={{ href: "/signup/employer/", label: "Create business account" }}
         secondary={{ href: "/login?as=employer", label: "Employer sign in" }}
-        fragment={<CandidateCard band={2} />}
+        photography="employers"
         stage="purple"
       />
 
-      {/* Sector Playbooks */}
-      <section aria-labelledby="who-hires" className="shell pt-12 sm:pt-20">
-        <SectionHeading
-          id="who-hires"
-          title="Built for every kind of employer in Bharat"
-          lead="Most hiring in India happens in MSMEs and regional hubs. The tools here cost a small business the same few minutes they cost a national enterprise."
-        />
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {WHO.map(({ icon: Icon, name, line, examples }, i) => (
-            <div
-              key={name}
-              data-reveal
-              className={`flex flex-col justify-between rounded-[24px] p-6 sm:last:col-span-2 lg:last:col-span-1 ${
-                i === 0 ? "bg-purple text-white" : "border border-line bg-paper shadow-card"
-              }`}
-            >
-              <div>
-                <span
-                  className={`grid h-10 w-10 place-items-center rounded-xl ${
-                    i === 0 ? "bg-white/15 text-white" : "bg-lavender text-purple"
-                  }`}
-                >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <dt className="mt-4 text-[18px] font-bold leading-snug tracking-[-0.02em]">{name}</dt>
-                <dd className={`mt-2 text-[14px] leading-relaxed ${i === 0 ? "text-white/85" : "text-muted"}`}>
-                  {line}
-                </dd>
-              </div>
-              <p
-                className={`mt-5 border-t pt-3 text-[12px] font-medium ${
-                  i === 0 ? "border-white/15 text-white/85" : "border-line text-muted"
-                }`}
-              >
-                {examples}
-              </p>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {/* Who hires on BharatPath */}
+      <AudienceIntro
+        id="who-hires"
+        photo={PHOTO_PLACEMENTS.employers.intro}
+        title="Built for *Bharat's businesses*"
+        paragraphs={[
+          "Every business hires differently. Whether you run a small workshop, a growing startup or a company with branches across states, BharatPath helps you find people with the skills you need and bring them on board with confidence.",
+          "Post roles in minutes, search candidates by skill, city and experience, and follow every applicant from first look to confirmed hire, all in one place, whatever your sector or size.",
+        ]}
+        tagline="Every industry. Every size. The right people for your team."
+      />
 
       {/* Old Way vs BharatPath Way Comparison */}
       <section aria-labelledby="why-switch" className="shell py-16 sm:py-24">
         <SectionHeading
           id="why-switch"
-          title="Why hiring teams switch from traditional job boards"
+          title="Why hiring teams *switch*"
           lead="Stop paying per resume just to sort through unverified PDFs. BharatPath gives you structured signal before you open a single profile."
         />
-        <div className="grid gap-4 md:grid-cols-2">
-          {COMPARISONS.map((c) => (
-            <div key={c.topic} data-reveal className="rounded-[24px] border border-line bg-paper p-6 shadow-card sm:p-7">
-              <p className="text-[13px] font-semibold uppercase tracking-wider text-purple">{c.topic}</p>
-              <div className="mt-4 space-y-3">
-                <div className="flex items-start gap-3 rounded-2xl bg-sand p-3.5 text-[14px] text-muted">
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                  <span>
-                    <strong className="font-semibold text-body">Traditional boards: </strong>
-                    {c.oldWay}
-                  </span>
-                </div>
-                <div className="flex items-start gap-3 rounded-2xl bg-lavender p-3.5 text-[14px] text-ink">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-purple-deep" strokeWidth={3} aria-hidden="true" />
-                  <span>
-                    <strong className="font-semibold text-purple-deep">BharatPath: </strong>
-                    {c.newWay}
-                  </span>
-                </div>
+        <div className="overflow-hidden rounded-[24px] border border-line bg-paper shadow-card">
+          <div className="hidden grid-cols-[0.75fr_1fr_1fr] md:grid" aria-hidden="true">
+            <span />
+            <span className="px-6 py-4 text-[14px] font-semibold uppercase tracking-[0.08em] text-muted">Traditional job boards</span>
+            <span className="bg-lavender px-6 py-4 text-[14px] font-semibold uppercase tracking-[0.08em] text-purple">With BharatPath</span>
+          </div>
+          <dl>
+            {COMPARISONS.map((c) => (
+              <div key={c.topic} className="grid border-t border-line first:border-t-0 md:grid-cols-[0.75fr_1fr_1fr] md:first:border-t">
+                <dt className="px-5 pt-5 text-[18px] font-semibold tracking-[-0.015em] text-ink sm:px-6 md:py-6">{c.topic}</dt>
+                <dd className="flex items-start gap-3 px-5 py-3 text-[16px] leading-relaxed text-muted sm:px-6 md:py-6">
+                  <span className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-sand text-muted"><X className="h-3 w-3" strokeWidth={3} aria-hidden="true" /></span>
+                  <span><span className="sr-only">Traditional job boards: </span>{c.oldWay}</span>
+                </dd>
+                <dd className="flex items-start gap-3 bg-lavender px-5 py-4 text-[16px] font-medium leading-relaxed text-ink sm:px-6 md:py-6">
+                  <span className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-purple text-white"><Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" /></span>
+                  <span><span className="sr-only">With BharatPath: </span>{c.newWay}</span>
+                </dd>
               </div>
-            </div>
-          ))}
+            ))}
+          </dl>
         </div>
       </section>
 
-      {/* Capabilities SplitRows — zero duplicate fragments */}
+      {/* Capabilities SplitRows - zero duplicate fragments */}
       <SplitRows
         id="employer-how"
         eyebrow="Hiring Workspace"
-        heading="How hiring works on BharatPath"
+        heading="How hiring works on *BharatPath*"
         lead="From your first role post to a mutually confirmed hire, every step happens inside one structured workspace."
       >
         <SplitRow
           step="01"
           eyebrow="Structured Job Composer"
-          title="Post a role with screening questions in minutes."
-          body="Define the job title, city, work mode, monthly pay band and minimum readiness threshold. Add custom screening questions so applicants sort themselves before you open a single CV."
-          points={[
-            "Public or unlisted invite-only job postings",
-            "Custom screening questions for instant filtering",
-            "Minimum readiness band threshold with live preview",
-            "Zero age or gender fields by platform design",
-          ]}
+          title="Post a role in minutes"
+          body="Set the city, pay and readiness band, and add screening questions that sort applicants for you."
+          points={["Screening questions", "Band threshold", "Public or unlisted"]}
           fragment={<PostJobFragment />}
           stage="lavender"
         />
         <SplitRow
           step="02"
           eyebrow="Masked Discovery & Direct Shortlist"
-          title="Open verified profiles and invite directly to your shortlist."
-          body="Browse candidates by confirmed skills, city, experience and readiness band. When you open a profile, you get their phone, email and confirmed CV — and can send a Shortlist Invitation that fast-tracks accepted candidates straight to your board."
-          points={[
-            "Filter by skill, city, experience & Readiness Band",
-            "Full phone, email & confirmed CV on profile open",
-            "Save candidates or send direct Shortlist Invitations",
-            "Automated integrity checks hide manipulated CVs",
-          ]}
+          title="Find verified candidates and invite them"
+          body="Search by skill, city and readiness band, then open a profile for full contact and CV."
+          points={["Skill search", "Full profile", "Shortlist invites"]}
           fragment={<ShortlistInviteFragment />}
           stage="purple"
           flip
@@ -225,28 +153,18 @@ export default function EmployersPage() {
         <SplitRow
           step="03"
           eyebrow="Live Hiring Pipeline"
-          title="Move and message applicants on one live board."
-          body="Track every candidate across Viewed, Shortlisted, Interview and Offered. Send in-stage messages and video interview links directly from the application card, and finalize hires with two-sided confirmation."
-          points={[
-            "Clear stage progression from Viewed to Hired",
-            "Built-in candidate messaging & interview links",
-            "Two-sided hire confirmation by employer & candidate",
-            "Automatic 30-day cleanup of inactive applications",
-          ]}
+          title="Every applicant on one live board"
+          body="Move candidates from viewed to hired, and message or send interview links from the card."
+          points={["Live board", "Messaging", "Confirmed hires"]}
           fragment={<PipelineFragment />}
           stage="gold"
         />
         <SplitRow
           step="04"
           eyebrow="Role-Based Team Access"
-          title="Share the workload across your hiring team."
-          body="Invite recruiters who can post roles, search candidates and move applicants through stages, plus viewers who can inspect pipelines without making changes. The organisation owner stays in charge."
-          points={[
-            "Owner, Recruiter and read-only Viewer roles",
-            "Invite colleagues by work email in one click",
-            "Immediate access revocation when team members change",
-            "Complete audit trail across your organisation",
-          ]}
+          title="Hire together as a team"
+          body="Invite recruiters and viewers by work email, while the owner stays in charge."
+          points={["Team roles", "Instant revoke", "Audit trail"]}
           fragment={<TeamFragment />}
           stage="lavender"
           flip
@@ -258,7 +176,7 @@ export default function EmployersPage() {
         <div className="shell">
           <SectionHeading
             id="employer-steps"
-            title="From sign-up to your first shortlist in four steps"
+            title="First shortlist *in four steps*"
             lead="Set up your organisation and team for free. Activate your plan when you are ready to publish roles and open candidate profiles."
           />
           <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

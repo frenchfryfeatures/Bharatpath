@@ -92,7 +92,7 @@ function InvitationDrawer({ invitation, status, onClose, onCancel }: { invitatio
             <div className="grid gap-3 sm:grid-cols-[1.2fr_0.8fr]">
               <section className="rounded-2xl border border-[#e5e8ee] bg-gradient-to-br from-[#fafbfc] to-[#f5f7fb] p-4">
                 <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#7b8494]">Profile summary</p>
-                <div className="mt-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#edf2fa] px-2.5 py-1 text-[11px] font-semibold text-[#315c9f]">{profile?.band ? `${profile.band[0]}${profile.band.slice(1).toLowerCase()} band` : "Band unavailable"}</span><span className="text-[12px] text-[#687182]">{profile?.experience_years ?? "—"} {profile?.experience_years === 1 ? "year" : "years"} of experience</span></div>
+                <div className="mt-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#edf2fa] px-2.5 py-1 text-[11px] font-semibold text-[#315c9f]">{profile?.band ? `${profile.band[0]}${profile.band.slice(1).toLowerCase()} band` : "Band unavailable"}</span><span className="text-[12px] text-[#687182]">{profile?.experience_years ?? "-"} {profile?.experience_years === 1 ? "year" : "years"} of experience</span></div>
                 <div className="mt-4 flex items-center gap-2 text-[13px] font-medium text-[#43516a]"><MapPin className="h-4 w-4 shrink-0 text-[#6f7c91]" aria-hidden="true" /><span>{location}</span></div>
               </section>
               <section className={`rounded-2xl border p-4 ${isPending ? "border-[#dce5f3] bg-gradient-to-br from-[#f3f7fc] to-[#edf3fb]" : "border-[#e7e2f7] bg-gradient-to-br from-[#f8f6ff] to-[#f1effb]"}`}>

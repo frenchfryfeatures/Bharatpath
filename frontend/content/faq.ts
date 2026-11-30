@@ -7,11 +7,11 @@ export interface Faq {
 export const STUDENT_FAQ: Faq[] = [
   {
     q: "Does it cost anything to sign up or build a CV?",
-    a: "No. Creating an account, uploading a CV, building one with our four professional templates and downloading it as a PDF are completely free. Scoring, applying to roles and using the job-search assistant are covered by a candidate plan — or by a college seat if your institution has linked you.",
+    a: "No. Creating an account, uploading a CV, building one with our four professional templates and downloading it as a PDF are completely free. Scoring, applying to roles and using the job-search assistant are covered by a candidate plan - or by a college seat if your institution has linked you.",
   },
   {
     q: "What is the Readiness Profile and Band?",
-    a: "Your Readiness Profile reflects your confirmed CV experience, skills, education and preparation on a three-digit scale. You always check and confirm what we read from your CV before any score is generated. Employers see one of four readiness bands — Entry, Developing, Solid or Strong — rather than your raw score.",
+    a: "Your Readiness Profile reflects your confirmed CV experience, skills, education and preparation on a three-digit scale. You always check and confirm what we read from your CV before any score is generated. On search cards, employers see one of four readiness bands - Entry, Developing, Solid or Strong. When they open your full profile, they also see your Bharatpath Score.",
   },
   {
     q: "How often can I update and re-score my CV?",
@@ -23,7 +23,7 @@ export const STUDENT_FAQ: Faq[] = [
   },
   {
     q: "Who can see my phone number, email and CV?",
-    a: "Never the public search results. Employers see your name, skills, city, experience and readiness band on a search card. Your phone, email and full CV are shown only when a verified employer opens your profile — and you can see which organisations opened your profile over the last 90 days.",
+    a: "Never the public search results. Employers see your name, skills, city, experience and readiness band on a search card. Your phone, email and full CV are shown only when a verified employer opens your profile - and you can see which organisations opened your profile over the last 90 days.",
   },
   {
     q: "Which languages does BharatPath support?",
@@ -58,7 +58,7 @@ export const EMPLOYER_FAQ: Faq[] = [
   },
   {
     q: "How does BharatPath prevent fake or keyword-stuffed CVs?",
-    a: "Candidates must review and confirm extracted facts before scoring, and automated integrity checks scan uploads for hidden white-on-white text and prompt manipulation — suppressing flagged profiles for human review before they ever reach employer search.",
+    a: "Candidates must review and confirm extracted facts before scoring, and automated integrity checks scan uploads for hidden white-on-white text and prompt manipulation - suppressing flagged profiles for human review before they ever reach employer search.",
   },
   {
     q: "Can my whole hiring team collaborate?",
@@ -77,7 +77,7 @@ export const COLLEGE_FAQ: Faq[] = [
   },
   {
     q: "What are college seats and what do they cover?",
-    a: "Your college plan includes a seat allowance for the subscription period. Every linked student assigned to one of your active seats gets full candidate access — CV confirmation, readiness scoring, job applications and assistant search — without paying for an individual plan.",
+    a: "Your college plan includes a seat allowance for the subscription period. Every linked student assigned to one of your active seats gets full candidate access - CV confirmation, readiness scoring, job applications and assistant search - without paying for an individual plan.",
   },
   {
     q: "What happens if more students link than our current seat allowance?",
@@ -85,7 +85,7 @@ export const COLLEGE_FAQ: Faq[] = [
   },
   {
     q: "What can our placement desk see about our students?",
-    a: "We use a strict two-stage consent model. Linking via referral code or invitation grants Stage 1 (Roster) consent: the student is counted in your aggregate cohort funnel (linked, applied, shortlisted, interviewed, hired). Stage 2 (Individual) visibility — seeing a student by name, CV, readiness band and employer offers — happens when the student opts in to share with your college.",
+    a: "We use a strict two-stage consent model. Linking via referral code or invitation grants Stage 1 (Roster) consent: the student is counted in your aggregate cohort funnel (linked, applied, shortlisted, interviewed, hired). Stage 2 (Individual) visibility - seeing a student by name, CV, readiness band and employer offers - happens when the student opts in to share with your college.",
   },
   {
     q: "How are small cohorts handled in analytics?",

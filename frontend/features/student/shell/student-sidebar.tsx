@@ -3,13 +3,12 @@ import { BrandWordmark } from "@/components/common/brand-wordmark";
 
 
 import { LoadingImage } from "@/components/common/loading/loading-image";
-import Image from "next/image";
+import { BrandIcon } from "@/components/common/brand-icon";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeftToLine, LogOut, X } from "lucide-react";
 
-import logo from "@/assets/bharatpath-icon.png";
 import { useGetStudentProfileQuery } from "@/store/student";
 import { useGetProfileImageQuery } from "@/store/api/profile-image-api";
 import { initials } from "@/features/student/formatters";
@@ -85,13 +84,7 @@ export function StudentSidebarContent({
               aria-label="Student home"
               className="absolute inset-0 transition-opacity group-hover:opacity-0"
             >
-              <Image
-                src={logo}
-                alt=""
-                className="h-full w-full object-contain"
-                sizes="32px"
-                priority
-              />
+              <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
             {onToggleCollapse ? (
               <button
@@ -114,13 +107,7 @@ export function StudentSidebarContent({
               className="flex min-w-0 flex-1 items-center gap-2.5"
             >
               <span className="h-8 w-8 shrink-0">
-                <Image
-                  src={logo}
-                  alt=""
-                  className="h-full w-full object-contain"
-                  sizes="32px"
-                  priority
-                />
+                <BrandIcon alt="" className="h-full w-full" sizes="32px" />
               </span>
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="truncate text-[14px] leading-[17px] font-extrabold tracking-[-0.01em] text-[#0A1931]">

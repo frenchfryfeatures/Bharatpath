@@ -131,7 +131,7 @@ export function ResumeBuilderStep({
   const [resetDraft, resetState] = useResetBuilderDraftMutation();
   const [keepDraft, keepState] = useKeepBuilderDraftMutation();
   const [preview, previewState] = usePreviewBuilderMutation();
-  const [download, downloadState] = useDownloadBuilderMutation();
+  const [download] = useDownloadBuilderMutation();
   const [push, pushState] = usePushBuilderMutation();
 
   const [content, setContent] = useState<StructuredResume | null>(null);
@@ -144,6 +144,7 @@ export function ResumeBuilderStep({
   const [resetOpen, setResetOpen] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [entryTemplateSave, setEntryTemplateSave] = useState<"idle" | "saving" | "error" | "done">("idle");
   const [entryTemplateError, setEntryTemplateError] = useState("");
   const loaded = useRef(false);
@@ -154,7 +155,7 @@ export function ResumeBuilderStep({
   const snapshot = (resume: StructuredResume, key: BuilderTemplateKey) => JSON.stringify([key, resume]);
   const selectedTemplate = template;
   const dirty = content !== null && snapshot(content, selectedTemplate) !== savedSnapshot;
-  const busy = saveState.isLoading || pushState.isLoading || downloadState.isLoading || resetState.isLoading || keepState.isLoading || finalizing;
+  const busy = saveState.isLoading || pushState.isLoading || downloading || resetState.isLoading || keepState.isLoading || finalizing;
 
   const draw = async (resume: StructuredResume, key: BuilderTemplateKey) => {
     const sequence = ++previewSequence.current;
@@ -260,13 +261,14 @@ export function ResumeBuilderStep({
   const needsSave = dirty || savedSnapshot === "";
 
   const onDownload = async () => {
-    if (!validateBeforeAction()) return;
+    if (busy || !validateBeforeAction()) return;
     if (profileMode && needsSave) {
       setError("Save your changes before downloading the resume.");
       return;
     }
-    if (needsSave && !(await save())) return;
+    setDownloading(true);
     try {
+      if (needsSave && !(await save())) return;
       const file = await download().unwrap();
       const link = document.createElement("a");
       link.href = file.url;
@@ -277,6 +279,8 @@ export function ResumeBuilderStep({
       setTimeout(() => URL.revokeObjectURL(file.url), 10_000);
     } catch (failure) {
       showErrorFeedback(getApiErrorMessage(failure, "The resume could not be downloaded."));
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -368,10 +372,10 @@ export function ResumeBuilderStep({
           <p className="text-[12px] text-[#5F6B80]">{needsSave ? "Unsaved changes. Save to keep this template and your edits." : "Saved. The preview matches your draft."}</p>
         </div>
         <button type="button" onClick={() => void onSave()} disabled={busy || !needsSave} className="flex items-center gap-2 rounded-full border border-[#5F4DB2] px-4 py-2 text-sm font-semibold text-[#5F4DB2] disabled:opacity-50">
-          {saveState.isLoading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />} Save
+          {saveState.isLoading && !downloading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />} Save
         </button>
-        <button type="button" onClick={() => void onDownload()} disabled={busy} className="flex items-center gap-2 rounded-full border border-[#DDD6C7] px-4 py-2 text-sm font-semibold disabled:opacity-50">
-          {downloadState.isLoading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />} Download
+        <button type="button" onClick={() => void onDownload()} disabled={busy} aria-busy={downloading} className="flex items-center gap-2 rounded-full border border-[#DDD6C7] px-4 py-2 text-sm font-semibold disabled:opacity-50">
+          {downloading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />} Download
         </button>
         <button type="button" onClick={() => void onSubmit()} disabled={busy || (profileMode && profileSubmissionDisabled)} className="flex items-center gap-2 rounded-full bg-[#5F4DB2] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4A3E8F] disabled:cursor-not-allowed disabled:opacity-60">
           {pushState.isLoading || finalizing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />} {profileMode ? profileSubmissionLabel ?? "Update Bharatpath Score" : "Submit"}

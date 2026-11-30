@@ -11,7 +11,7 @@ const rupees = (minor: number) =>
 const day = (iso: string | null) =>
   iso
     ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-    : "—";
+    : "-";
 
 export function InvoicesTab() {
   const subscription = useGetEmployerSubscriptionQuery();

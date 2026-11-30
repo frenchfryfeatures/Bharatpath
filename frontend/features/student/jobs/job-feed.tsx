@@ -157,7 +157,7 @@ export function JobFeed() {
               className="h-px w-full"
             />
           </>
-        ) : jobs.isRefreshing ? <p role="status">Finding jobs…</p> : (
+        ) : jobs.isRefreshing ? <p role="status">Finding jobsâ€¦</p> : (
           <EmptyState
             icon={debouncedSearch.trim() || qualifiedOnly || workMode || location || skill || minSalaryMinor ? <Search size={22} /> : <BriefcaseBusiness size={22} />}
             title={debouncedSearch.trim() ? "No results found" : qualifiedOnly || workMode || location || skill || minSalaryMinor ? "No jobs match these filters" : "No jobs in your area yet"}

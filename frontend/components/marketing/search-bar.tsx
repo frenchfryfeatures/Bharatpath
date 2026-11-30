@@ -29,18 +29,18 @@ export function SearchBar() {
         }}
         className="flex flex-col gap-2 rounded-[24px] border border-line bg-paper p-2 shadow-float sm:flex-row sm:items-center sm:rounded-full"
       >
-        <label className="flex min-h-[52px] flex-1 items-center gap-3 rounded-full px-4 focus-within:bg-sand">
+        <label className="flex min-h-[52px] flex-1 items-center gap-3 rounded-full px-4 bp-search-field">
           <Search className="h-5 w-5 shrink-0 text-purple" aria-hidden="true" />
           <span className="sr-only">Job title, skill or industry</span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job title or skill" className="w-full bg-transparent text-[16px] text-ink outline-none" />
         </label>
         <span className="mx-1 hidden h-8 w-px bg-line sm:block" aria-hidden="true" />
-        <label className="flex min-h-[52px] items-center gap-3 rounded-full px-4 focus-within:bg-sand sm:w-[30%]">
+        <label className="flex min-h-[52px] items-center gap-3 rounded-full px-4 bp-search-field sm:w-[30%]">
           <MapPin className="h-5 w-5 shrink-0 text-purple" aria-hidden="true" />
           <span className="sr-only">City or state</span>
           <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="City or state" className="w-full bg-transparent text-[16px] text-ink outline-none" />
         </label>
-        <button type="submit" className="min-h-[52px] rounded-full bg-purple px-7 text-[16px] font-semibold text-white shadow-purple transition-colors hover:bg-purple-deep">
+        <button type="submit" className="bp-btn min-h-[52px] rounded-full bg-purple px-7 text-[16px] font-semibold text-white shadow-purple">
           Search jobs
         </button>
       </form>
@@ -51,7 +51,7 @@ export function SearchBar() {
             key={p}
             type="button"
             onClick={() => go(p, "")}
-            className="rounded-full border border-line bg-paper px-3.5 py-1.5 text-[14px] font-medium text-body transition-colors hover:border-lilac-line hover:bg-lavender hover:text-purple-deep"
+            className="bp-btn rounded-full border border-line bg-paper px-3.5 py-1.5 text-[14px] font-medium text-body"
           >
             {p}
           </button>

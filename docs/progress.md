@@ -9,6 +9,69 @@ states. Newest entries first.
 
 ---
 
+## 2026-11-26 — /test01 layout experiment; IIT/IIM and corporate photography
+
+- **`/test01`** (`frontend/app/test01/`): a standalone, unlinked, `noindex` page
+  that reproduces a consultancy home page's layout and type scale (Montserrat,
+  teal/lime, measured at 1568px and scaled with `cqw`). All words, photos, icons
+  and shapes are ours; the reference site's photos, client/certification logos
+  and product logos were deliberately not copied.
+- **Seven main-site placements swapped** for premium campuses and corporate
+  India, through `scripts/collect-indian-marketing-images.mjs` (same names, so no
+  page code changed): `collegeHero` IIM Ahmedabad, `collegeCollaboration` IIT
+  Kharagpur, `collegeEngineering` IIT Roorkee, `homeCollege` and `aboutLearning`
+  IIM Bangalore, `homeBusiness` a Nehru Place office meeting, `employerRetail` a
+  Hyderabad tech park. Three `test01*` entries (office, skyline, campus) serve
+  `/test01` only; its hero rotates IIT Kharagpur students and two photos the
+  BharatPath team supplied (`public/images/marketing/test01/`, no stock licence
+  record -- they are ours to vouch for, not the registry's).
+- `/test01` follow-ups: CTA text white like the reference, wordmark in brand
+  colours (`#05255C` / `#FF8A26`), lucide icons instead of the repeated logo
+  in "Our Solutions".
+  `check-marketing-photography.mjs`: PASS, 28 placements, 28 unique.
+- **Campus photos show public architecture only.** Nothing claims a partnership
+  with any IIT or IIM; keep captions that way. The superseded `.webp` files are
+  still in `public/images/marketing/india/` (that folder is untracked).
+- One Unsplash image is served from `/flagged/photo-…`, not `/photo-…`; the
+  generator's URL says so.
+
+---
+
+## 2026-11-25 — Marketing site: industry index and premium photography
+
+- **"Explore by industry" has no photographs now.** Twelve photo tiles read as
+  a photo album; it is a typographic index (icon, industry, sample roles) in
+  `home-sections.tsx`, styled by `.bp-industry-*` in `globals.css`. The twelve
+  `industry*` photos left the registry.
+- **Nine weak photos replaced** with premium, India-sourced Pexels images: the
+  dim Ahmedabad event series (home hero "Room to grow", employers hero), the
+  thumbs-up group, the CRT computer lab, a dark phone shot, a rural portrait,
+  a duplicate factory frame, schoolchildren on the home "colleges" door.
+  `docs/marketing-photography.md` records what to reject.
+- Placements are 39 (was 51); `check-marketing-photography.mjs` passes against
+  a running site. Unused older downloads still sit in `public/images/marketing/`.
+- **"Built for..." on Employers and Colleges is one photo and a general
+  introduction** (`audience-intro.tsx`), like Students, not five sector or
+  institution flip cards: no list of types is ever complete. The flip-card
+  components and CSS are gone; placements are 28 and the audit expects 28.
+- **Sections load as you scroll** (`reveal-on-scroll.tsx`): every top-level
+  section and its cards fade and rise in on first view. State is the
+  `data-in` attribute (React rewrites `className`), what is on screen at load
+  shows at once, anything scrolled past is shown, reduced motion turns it off.
+  The cleanup un-marks pending blocks: without it React's second effect run
+  in development skipped them all and they stayed hidden.
+- Employers "Why hiring teams switch" is one comparison table with short
+  lines, replacing four cards of 14px grey text in tinted boxes.
+- **Five dark photos swapped for bright ones** (India-located Pexels):
+  the About glass tower and dim library (`aboutCraft`, `aboutLearning`), the
+  near-black laptop shot (`studentInterview`, now Pexels, not Unsplash), the
+  dim reading shot (`collegeCollaboration`) and a hotel lobby passed off as
+  `technology`. Audit still 28/28.
+- **Buttons sweep to the logo's saffron (#ff8a26) on hover and keyboard
+  focus** (`.bp-btn` in `globals.css`, added by `buttonClass`). Text turns
+  ink, not white: white on that orange is 2.3:1 and fails WCAG, ink is 7.5:1.
+  Big link cards (sign-up chooser, contact) keep their own hover on purpose.
+
 ## 2026-11-23 — Web parity and verification follow-up
 
 Implementation and verification: [round report, section H](bugfix-round-2026-11-23.md#h-web-parity-follow-up-2026-11-23).

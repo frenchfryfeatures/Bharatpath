@@ -257,3 +257,23 @@ class BoardSkillOptions(ApiSchema):
     only: no count, so a rare skill says nothing about how few jobs ask."""
 
     items: list[str]
+
+
+class PublicJobSummary(_Base):
+    """Public listing fields only. No thresholds, contacts or candidate state."""
+
+    id: uuid.UUID
+    title: str
+    employer_name: str
+    employer_type: str | None = None
+    industry: str | None = None
+    location: str | None = None
+    work_mode: str | None = None
+    experience_min_months: int | None = None
+    job_type: str | None = None
+    employment_type: str | None = None
+    salary_period: str | None = None
+    salary_min_minor: int | None = None
+    salary_max_minor: int | None = None
+    skills: list[str]
+    published_at: datetime

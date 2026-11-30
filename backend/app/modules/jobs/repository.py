@@ -613,3 +613,13 @@ async def current_config(session: AsyncSession, *, key: str, now: datetime) -> C
         .limit(1)
     )
     return result.scalar_one_or_none()
+
+
+async def public_summaries(
+    session: AsyncSession, *, limit: int, before: datetime | None, before_id: uuid.UUID | None
+) -> list[dict[str, Any]]:
+    result = await session.execute(
+        text("SELECT public_job_summaries(:limit, :before, :before_id)"),
+        {"limit": limit, "before": before, "before_id": before_id},
+    )
+    return list(result.scalars().all())

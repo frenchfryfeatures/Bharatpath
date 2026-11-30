@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { AccentTitle } from "@/components/marketing/accent-title";
+
 /**
  * Shared primitives, in the student portal's language: pill buttons, tinted
  * cards, a section heading with an optional "see all" link.
@@ -16,7 +18,7 @@ const BUTTON: Record<Tone, string> = {
 };
 
 export function buttonClass(tone: Tone = "primary", size: "md" | "lg" = "md") {
-  return `inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-all duration-150 active:scale-[.98] ${
+  return `bp-btn inline-flex items-center justify-center gap-2 rounded-full font-semibold ${
     size === "lg" ? "min-h-[52px] px-6 text-[16px]" : "min-h-[44px] px-5 text-[15px]"
   } ${BUTTON[tone]}`;
 }
@@ -37,19 +39,26 @@ export function ButtonLink({ href, tone = "primary", size = "md", children, clas
   );
 }
 
-export function SectionHeading({ title, lead, action, id }: { title: string; lead?: string; action?: { href: string; label: string }; id?: string }) {
+/** Section heading. On desktop the title sits left and the lead (and any
+ *  "see all" link) sits right, so a heading never leaves the row half empty. */
+export function SectionHeading({ title, lead, action, id, underline = false }: { title: string; lead?: string; action?: { href: string; label: string }; id?: string; underline?: boolean }) {
+  const link = action && (
+    <Link href={action.href} className="shrink-0 text-[15px] font-semibold text-purple hover:text-purple-deep hover:underline">
+      {action.label} →
+    </Link>
+  );
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
-      <div className="max-w-[640px]">
-        <h2 id={id} className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[36px] 2xl:text-[42px]">
-          {title}
-        </h2>
-        {lead && <p className="mt-3 text-[16px] text-muted sm:text-[17px]">{lead}</p>}
-      </div>
-      {action && (
-        <Link href={action.href} className="shrink-0 text-[15px] font-semibold text-purple hover:text-purple-deep hover:underline">
-          {action.label} →
-        </Link>
+    <div className={`mb-8 grid gap-4 sm:mb-10 lg:items-end lg:gap-16 ${lead ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "sm:flex sm:items-end sm:justify-between"}`}>
+      <h2 id={id} className="bp-h2">
+        <AccentTitle text={title} underline={underline} />
+      </h2>
+      {lead ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+          <p className="max-w-[58ch] text-[16px] text-muted sm:text-[17px]">{lead}</p>
+          {link}
+        </div>
+      ) : (
+        link
       )}
     </div>
   );

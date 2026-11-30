@@ -119,7 +119,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <Link href="/signup/student/" className={`${buttonClass("light", "lg")} w-full`}>
                 Create free account
               </Link>
-              <Link href="/login?as=student" className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/30 text-[15px] font-semibold text-white hover:bg-white/10">
+              <Link href="/login?as=student" className="bp-btn inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/30 text-[15px] font-semibold text-white">
                 Sign in
               </Link>
             </div>

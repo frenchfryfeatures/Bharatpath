@@ -26,7 +26,7 @@ export function SiteHeader() {
   return (
     <header className={`sticky top-0 z-40 transition-[background,box-shadow] duration-200 ${scrolled || open ? "bg-cream/95 shadow-[0_1px_0_var(--color-line)] backdrop-blur-sm" : "bg-cream"}`}>
       <div className="shell flex h-[72px] items-center justify-between gap-6">
-        <Logo />
+        <Logo largeIcon />
 
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {NAV_LINKS.map((l) => (
@@ -48,7 +48,7 @@ export function SiteHeader() {
             Sign in
           </Link>
           <Link href="/signup/" className={buttonClass("primary")}>
-            Create account
+            Signup
           </Link>
         </div>
 
@@ -86,7 +86,7 @@ export function SiteHeader() {
                 Sign in
               </Link>
               <Link href="/signup/" onClick={close} className={buttonClass("primary")}>
-                Create account
+                Signup
               </Link>
             </div>
           </div>

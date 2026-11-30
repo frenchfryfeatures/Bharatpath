@@ -3,7 +3,7 @@ import { BrandWordmark } from "@/components/common/brand-wordmark";
 
 
 import { LoadingImage } from "@/components/common/loading/loading-image";
-import Image from "next/image";
+import { BrandIcon } from "@/components/common/brand-icon";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -47,7 +47,6 @@ import { Skeleton } from "@/components/common/loading";
 import { useGetCollegeOrganisationQuery } from "@/store/college/settings/settings.api";
 import { useGetEmployerDashboardQuery } from "@/store/employer/dashboard";
 import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
-import logo from "@/assets/bharatpath-icon.png";
 import { baseApi } from "@/store/api/base-api";
 import { notificationApi } from "@/store/api/notification-api";
 
@@ -272,13 +271,7 @@ export function PortalSidebar({
                 group-hover:opacity-0
               "
             >
-              <Image
-                src={logo}
-                alt=""
-                className="h-full w-full object-contain"
-                sizes="32px"
-                priority
-              />
+              <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
 
             {/* =====================================================
@@ -330,13 +323,7 @@ export function PortalSidebar({
                 cursor-pointer
               "
             >
-              <Image
-                src={logo}
-                alt=""
-                className="h-full w-full object-contain"
-                sizes="32px"
-                priority
-              />
+              <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
 
             {/* =====================================================

@@ -16,7 +16,6 @@ import { ParsingScreen } from '@/screens/onboarding/ParsingScreen';
 import { ScoringScreen } from '@/screens/onboarding/ScoringScreen';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
 import { SubscribeScreen } from '@/screens/subscription/SubscribeScreen';
-import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
 import { UploadedFileMeta, ResumeIntakePayload } from '@/screens/onboarding/ResumeIntakeScreen';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { useAuthContext } from '@/context/AuthContext';
@@ -44,7 +43,6 @@ export default function ResumeDetailsRoute() {
   // Upload/Parse state
   const [fileMeta, setFileMeta] = useState<UploadedFileMeta | undefined>();
   const [intakePayload, setIntakePayload] = useState<ResumeIntakePayload | undefined>();
-  const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
 
   // Subscription state
   const [hasSubscription, setHasSubscription] = useState<boolean | null>(null);
@@ -211,31 +209,12 @@ export default function ResumeDetailsRoute() {
     }
   };
 
-  const handlePasteSubmit = (text: string) => {
-    setIsPasteModalOpen(false);
-    const meta: UploadedFileMeta = {
-      fileName: 'Pasted_Resume.txt',
-      fileSize: `${text.length} chars`,
-    };
-    setFileMeta(meta);
-    setIntakePayload({
-      source: 'paste',
-      fileMeta: meta,
-      pastedText: text,
-    });
-    setStep('parsing');
-  };
-
-  const handleUploadNewPress = async () => {
-
+  const handleUploadNewPress = () => {
     AppAlert.alert(
       'Upload New Resume',
-      'Choose how you would like to provide your updated resume:',
-      [
-        { text: 'Choose file (PDF / DOCX)', style: 'secondary', onPress: handlePickDocument },
-        { text: 'Paste resume text', style: 'secondary', onPress: () => setIsPasteModalOpen(true) },
-        { text: 'Cancel', style: 'cancel' },
-      ]
+      'Choose a PDF or DOCX file to replace your current resume.',
+      [{ text: 'Choose file', onPress: handlePickDocument }],
+      { showCloseButton: true, closeButtonLabel: 'Cancel', fullWidthSingleButton: true },
     );
   };
 
@@ -280,7 +259,7 @@ export default function ResumeDetailsRoute() {
     );
   }
 
-  // 1. Parsing Step (After selecting a new file or pasting)
+  // 1. Parsing Step (After selecting a new file)
   if (step === 'parsing') {
     return (
       <ParsingScreen
@@ -375,65 +354,51 @@ export default function ResumeDetailsRoute() {
             <Text style={styles.secondaryButtonText}>Return to Profile</Text>
           </Pressable>
         </View>
-
-        <PasteTextModal
-          visible={isPasteModalOpen}
-          onClose={() => setIsPasteModalOpen(false)}
-          onSubmit={handlePasteSubmit}
-        />
       </SafeAreaView>
     );
   }
 
   // 4. Default: Review & Edit Details Screen
   return (
-    <>
-      <ReviewDetailsScreen
-        onBack={handleBack}
-        title="Resume Builder"
-        subtitle="The details we read from your resume. Use Edit resume to change them."
-        confirmButtonText="Update Resume"
-        requireEditToSave={true}
-        initialHasEdited={hasEdited}
-        showReadyBadge={false}
-        candidateName={candidateFullName || undefined}
-        candidateEmail={session?.email}
-        versionId={versionId}
-        versionDetails={versionDetails}
-        onUploadNewResume={handleUploadNewPress}
-        onRequireSubscription={() => {
+    <ReviewDetailsScreen
+      onBack={handleBack}
+      title="Resume Builder"
+      subtitle="The details we read from your resume. Use Edit resume to change them."
+      confirmButtonText="Update Resume"
+      requireEditToSave={true}
+      initialHasEdited={hasEdited}
+      showReadyBadge={false}
+      candidateName={candidateFullName || undefined}
+      candidateEmail={session?.email}
+      versionId={versionId}
+      versionDetails={versionDetails}
+      onUploadNewResume={handleUploadNewPress}
+      onRequireSubscription={() => {
+        setPendingPostSubscribeAction('scoring');
+        setStep('subscribe');
+      }}
+      onVersionUpdated={(newVerId, newDetails) => {
+        hasPendingDraftRef.current = true;
+        hasLoadedResume.current = true;
+        setHasEdited(true);
+        setVersionId(newVerId);
+        setVersionDetails(newDetails);
+      }}
+      onConfirm={async (_confirmedVerId, confAt, alreadyConfirmed) => {
+        hasPendingDraftRef.current = false;
+        setConfirmedAt(confAt || new Date().toISOString());
+        isReconfirmRef.current = !!alreadyConfirmed;
+
+        const hasAccess = await verifySubscription();
+        if (!hasAccess) {
           setPendingPostSubscribeAction('scoring');
           setStep('subscribe');
-        }}
-        onVersionUpdated={(newVerId, newDetails) => {
-          hasPendingDraftRef.current = true;
-          hasLoadedResume.current = true;
-          setHasEdited(true);
-          setVersionId(newVerId);
-          setVersionDetails(newDetails);
-        }}
-        onConfirm={async (_confirmedVerId, confAt, alreadyConfirmed) => {
-          hasPendingDraftRef.current = false;
-          setConfirmedAt(confAt || new Date().toISOString());
-          isReconfirmRef.current = !!alreadyConfirmed;
+          return;
+        }
 
-          const hasAccess = await verifySubscription();
-          if (!hasAccess) {
-            setPendingPostSubscribeAction('scoring');
-            setStep('subscribe');
-            return;
-          }
-
-          setStep('scoring');
-        }}
-      />
-
-      <PasteTextModal
-        visible={isPasteModalOpen}
-        onClose={() => setIsPasteModalOpen(false)}
-        onSubmit={handlePasteSubmit}
-      />
-    </>
+        setStep('scoring');
+      }}
+    />
   );
 }
 

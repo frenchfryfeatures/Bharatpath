@@ -68,10 +68,9 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     }
     catch {
       AppAlert.alert('Changes are not saved yet', 'Your changes are kept on this device. Retry before leaving, or come back later to restore them.', [
-        { text: 'Stay here', style: 'cancel' },
+        { text: 'Leave and keep on device', style: 'secondary', onPress: action },
         { text: 'Retry', onPress: () => void flushAndLeave(action) },
-        { text: 'Leave and keep on device', onPress: action },
-      ]);
+      ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true });
     }
     finally {
       leaving.current = false;
@@ -105,10 +104,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const cancel = () => {
     if (!builder.hasChanges()) { void flushAndLeave(onBack); return; }
     AppAlert.alert('Leave Resume Builder?', 'You have unsaved changes from this session. If you discard them, your updated information will be lost.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Save and exit', onPress: () => { void flushAndLeave(onBack); } },
       {
-        text: 'Discard changes', style: 'destructive', onPress: async () => {
+        text: 'Discard changes', style: 'secondary', onPress: async () => {
           setOperation('reset');
           try {
             await builder.discardChanges();
@@ -120,7 +117,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
           }
         },
       },
-    ]);
+      { text: 'Save and exit', onPress: () => { void flushAndLeave(onBack); } },
+    ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true });
   };
   const backRef = useRef(back);
   backRef.current = back;
@@ -253,8 +251,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
             {builder.status === 'saving' ? <ActivityIndicator size="small" color="#5F4DB2" /> : builder.status === 'saved' ? <Check size={18} color="#1F6B45" weight="bold" /> : builder.status === 'error' ? <CloudWarning size={20} color="#993A22" /> : <Cloud size={19} color="#A8AFBC" />}
           </Pressable>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Preview resume" disabled={active} onPress={() => void output('preview')} style={styles.icon}>{operation === 'preview' ? <ActivityIndicator color="#5F4DB2" /> : <Eye size={22} color="#5F4DB2" />}</Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Download resume PDF" disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={21} color="#5F4DB2" />}</Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Preview resume" accessibilityState={{ busy: operation === 'preview' }} disabled={active} onPress={() => void output('preview')} style={styles.icon}>{operation === 'preview' ? <ActivityIndicator color="#5F4DB2" /> : <Eye size={22} color="#5F4DB2" />}</Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Download resume PDF" accessibilityState={{ busy: operation === 'download' && !preview }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' && !preview ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={21} color="#5F4DB2" />}</Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel and leave the resume builder" disabled={active} onPress={cancel} style={styles.icon}><X size={22} color="#0A1931" /></Pressable>
       </View>
       {!!builder.error && <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{builder.error}</Text><Pressable accessibilityRole="button" onPress={() => void builder.flush().catch(() => { })}><Text style={styles.linkText}>Retry save</Text></Pressable></View>}
@@ -325,7 +323,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       if (!active)
         builder.update({ ...builder.getLatest()!, template_key });
     }} /></View></ScrollView><View style={styles.footer}><Pressable accessibilityRole="button" style={styles.primary} onPress={() => setTemplateModal(false)}><Text style={styles.primaryText}>Keep {templateName}</Text></Pressable></View></SafeAreaView></Modal>
-    <Modal visible={preview !== null} animationType="slide" onRequestClose={() => setPreview(null)}><SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.modalHeader}><Text style={styles.headerTitle}>Resume preview</Text><View style={styles.inline}><Pressable accessibilityRole="button" accessibilityLabel="Download preview as PDF" disabled={active} onPress={() => void output('download')} style={styles.icon}><DownloadSimple size={22} color="#5F4DB2" /></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={() => setPreview(null)} style={styles.icon}><X size={23} color="#0A1931" /></Pressable></View></View><>{!!errors.length && <View style={styles.notice}><Text style={styles.error}>{errors[0]}</Text></View>}<ZoomableResumePages pages={preview?.pages ?? []} mime={preview?.mime ?? "image/png"}/></></SafeAreaView></Modal>
+    <Modal visible={preview !== null} animationType="slide" onRequestClose={() => setPreview(null)}><SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.modalHeader}><Text style={styles.headerTitle}>Resume preview</Text><View style={styles.inline}><Pressable accessibilityRole="button" accessibilityLabel="Download preview as PDF" accessibilityState={{ busy: operation === 'download' }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={22} color="#5F4DB2" />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={() => setPreview(null)} style={styles.icon}><X size={23} color="#0A1931" /></Pressable></View></View><>{!!errors.length && <View style={styles.notice}><Text style={styles.error}>{errors[0]}</Text></View>}<ZoomableResumePages pages={preview?.pages ?? []} mime={preview?.mime ?? "image/png"}/></></SafeAreaView></Modal>
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({

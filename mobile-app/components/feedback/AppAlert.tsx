@@ -13,6 +13,8 @@ export type AlertButton = {
 
 export type AlertOptions = {
   showCloseButton?: boolean;
+  closeButtonLabel?: string;
+  stackActions?: boolean;
   fullWidthSingleButton?: boolean;
 };
 
@@ -21,6 +23,8 @@ export type AlertConfig = {
   message?: string;
   buttons?: AlertButton[];
   showCloseButton?: boolean;
+  closeButtonLabel?: string;
+  stackActions?: boolean;
   fullWidthSingleButton?: boolean;
 };
 
@@ -38,6 +42,8 @@ export const AppAlert = {
         message,
         buttons,
         showCloseButton: options?.showCloseButton,
+        closeButtonLabel: options?.closeButtonLabel,
+        stackActions: options?.stackActions,
         fullWidthSingleButton: options?.fullWidthSingleButton,
       })
     );
@@ -58,9 +64,9 @@ export function AppAlertRoot() {
   if (!config) return null;
 
   const rawButtons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
-  const isStacked = rawButtons.length > 2;
+  const isStacked = config.stackActions || rawButtons.length > 2;
 
-  // When stacked (3+ buttons), keep action buttons first and place cancel at the bottom
+  // In a vertical stack, place cancel below the other actions.
   const buttons = isStacked
     ? [
         ...rawButtons.filter((b) => b.style !== 'cancel'),
@@ -79,7 +85,7 @@ export function AppAlertRoot() {
                 style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
                 onPress={() => setConfig(null)}
                 accessibilityRole="button"
-                accessibilityLabel="Close dialog"
+                accessibilityLabel={config.closeButtonLabel ?? "Close dialog"}
                 hitSlop={8}
               >
                 <X size={18} color={Colors.navy} weight="bold" />
@@ -117,6 +123,8 @@ export function AppAlertRoot() {
                   }}
                 >
                   <Text
+                    numberOfLines={config.stackActions ? 1 : undefined}
+                    adjustsFontSizeToFit={config.stackActions}
                     style={[
                       styles.buttonText,
                       isCancel

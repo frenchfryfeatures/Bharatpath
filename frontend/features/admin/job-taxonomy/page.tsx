@@ -124,7 +124,7 @@ export function JobTaxonomyPage() {
         onDragStart={() => setDragId(row.id)} onDragOver={(event) => {if (canReorder) event.preventDefault();}}
         onDrop={(event) => {event.preventDefault(); if (dragId) void move(dragId, row.id); setDragId(null);}}>
         <TableCell><span className="flex items-center gap-2">{canReorder && <GripVertical aria-hidden size={15} className="text-[#8992a1]" />}<span>{row.name}</span></span></TableCell>
-        <TableCell>{row.parent_name || row.type || "—"}</TableCell><TableCell>{row.usage_count}</TableCell>
+        <TableCell>{row.parent_name || row.type || "-"}</TableCell><TableCell>{row.usage_count}</TableCell>
         <TableCell>{row.is_visible ? "Visible" : "Hidden"}{row.is_user_added && <span className="block text-xs text-[#8992a1]">User suggested</span>}</TableCell>
         <TableCell>{row.others_pending}</TableCell><TableCell>{new Date(row.updated_at).toLocaleDateString()}</TableCell>
         <TableCell><div className="flex items-center gap-2">
@@ -136,7 +136,7 @@ export function JobTaxonomyPage() {
         </div></TableCell>
       </TableRow>) : submissions.currentData?.items.map((row) => <TableRow key={row.id}>
         <TableCell>{row.raw_text}<span className="block text-xs text-[#8992a1]">{row.level}</span></TableCell>
-        <TableCell>{row.parent_labels?.join(" → ") || Object.values(row.parent_chain).map(lookup).join(" → ") || "—"}</TableCell>
+        <TableCell>{row.parent_labels?.join(" → ") || Object.values(row.parent_chain).map(lookup).join(" → ") || "-"}</TableCell>
         <TableCell>{row.user_email || row.user_id}</TableCell><TableCell>{new Date(row.created_at).toLocaleDateString()}</TableCell><TableCell>{row.count}</TableCell><TableCell>{row.status}</TableCell>
         <TableCell>{row.status === "pending" && <div className="flex flex-col items-start gap-2 text-xs text-[#5F4DB2]">
           <button disabled={busy} onClick={() => begin({level: row.level, action: "approve", submission: row})}>Add as dropdown option</button>

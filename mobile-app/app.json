@@ -86,7 +86,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "router": {}
+      "router": {},
+      "eas": {
+        "projectId": "a78f1c69-a76b-468b-8fc3-d38cc3ad179a"
+      }
     },
     "owner": "rdrishabh"
   }

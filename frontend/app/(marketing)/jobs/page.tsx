@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { AppDownload } from "@/components/marketing/app-download";
 import { JobBoard } from "@/components/marketing/job-board";
+import { PHOTO_PLACEMENTS } from "@/components/marketing/photography";
 
 export const metadata: Metadata = {
   title: "Jobs across India",
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 export default function JobsPage() {
   return (
     <>
+      <div className="bp-jobs-surface pb-10">
       <section className="shell pb-8 pt-8 sm:pt-12">
         <h1 className="text-[clamp(36px,4.6vw,64px)] font-semibold leading-[1.02] tracking-[-0.045em]">
           Jobs across <span className="text-purple">India</span>
@@ -21,7 +23,8 @@ export default function JobsPage() {
         </p>
       </section>
       <JobBoard />
-      <AppDownload />
+      </div>
+      <AppDownload photo={PHOTO_PLACEMENTS.jobs.app} />
     </>
   );
 }

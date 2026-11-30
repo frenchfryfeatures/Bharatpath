@@ -10,7 +10,7 @@ const ROWS = [
   { label: "Hired", value: 23 },
 ];
 
-export function CohortPanel() {
+export function CohortPanel({ compact = false }: { compact?: boolean }) {
   const max = ROWS[0].value;
   return (
     <div data-ui className="w-full max-w-[440px] rounded-[20px] border border-line bg-paper shadow-card p-5 text-ink">
@@ -21,10 +21,10 @@ export function CohortPanel() {
         </div>
         <span className="rounded-full bg-sand px-2.5 py-1 text-[13px] font-medium text-body">Example</span>
       </div>
-      <dl className="mt-5 space-y-3">
+      <dl className={compact ? "mt-4 grid grid-cols-2 gap-x-4 gap-y-3" : "mt-5 space-y-3"}>
         {ROWS.map((r) => (
-          <div key={r.label}>
-            <div className="flex justify-between text-[13px]">
+          <div key={r.label} className={compact && r.label === "Hired" ? "col-span-2" : undefined}>
+            <div className="flex justify-between gap-2 text-[13px]">
               <dt className="text-muted">{r.label}</dt>
               <dd className="tabular font-medium">{r.value}</dd>
             </div>

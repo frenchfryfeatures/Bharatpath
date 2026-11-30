@@ -16,11 +16,11 @@ function AppleIcon() {
   );
 }
 
-const badge = "inline-flex min-h-[54px] min-w-[172px] items-center gap-3 rounded-2xl px-4 py-2 text-left transition-all duration-150";
+const badge = "bp-btn inline-flex min-h-[54px] min-w-[172px] items-center gap-3 rounded-2xl px-4 py-2 text-left transition-all duration-150";
 
 /** Store badges drawn in our own type, not the stores' artwork, so they sit in the page. */
 export function AppBadges({ tone = "dark" }: { tone?: "dark" | "light" }) {
-  const live = tone === "dark" ? "bg-ink text-white hover:bg-purple-night" : "bg-paper text-ink hover:bg-lavender";
+  const live = tone === "dark" ? "bg-ink text-white" : "bg-paper text-ink";
   const soon = tone === "dark" ? "border border-line bg-paper text-muted" : "bg-white/15 text-white";
 
   return (
@@ -41,7 +41,7 @@ export function AppBadges({ tone = "dark" }: { tone?: "dark" | "light" }) {
           </span>
         </a>
       ) : (
-        <span className={`${badge} ${soon}`} aria-label="App Store: coming soon">
+        <span className={`${badge.replace("bp-btn ", "")} ${soon}`} aria-label="App Store: coming soon">
           <AppleIcon />
           <span className="leading-tight">
             <span className="block text-[13px]">Coming soon on the</span>

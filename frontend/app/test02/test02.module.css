@@ -1,0 +1,755 @@
+/*
+ * Every length is measured at a 1568px-wide page and written as N * var(--u),
+ * so the layout scales with the viewport exactly as the reference does.
+ * Type follows the same fluid formulas (fixed px + vw), solved from two widths.
+ */
+.page {
+  /* cqw = the page's own width, so the scrollbar is not counted (100vw counts it). */
+  container-type: inline-size;
+  --test02-primary: #887EB8;
+  --u: calc(100cqw / 1568);
+  --gutter: calc(109 * var(--u));
+  color: #3A4761;
+  background: #FFFFFF;
+  font-size: calc(16.7px + 0.107vw);
+  line-height: 1.6;
+  overflow-x: clip;
+}
+.page p {
+  margin: 0 0 calc(16 * var(--u));
+}
+.page h1,
+.page h2,
+.page h3,
+.page h4 {
+  margin: 0;
+}
+
+/* ---- Type ------------------------------------------------------------- */
+.h2 {
+  color: var(--test02-primary);
+  font-size: calc(27.16px + 1.712vw);
+  font-weight: 700;
+  line-height: 1.104;
+}
+.upper {
+  text-transform: uppercase;
+}
+.h3 {
+  color: var(--test02-primary);
+  font-size: calc(19.34px + 0.514vw);
+  font-weight: 700;
+  line-height: 1.171;
+}
+.lead {
+  font-size: calc(18.1px + 0.32vw);
+  font-style: italic;
+  line-height: 1.6;
+}
+.eyebrow {
+  color: var(--test02-primary);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
+}
+.white {
+  color: #FFFFFF;
+}
+.lime {
+  color: #BFF500;
+}
+.gold {
+  color: #F4D685;
+}
+.center {
+  text-align: center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(236 * var(--u));
+  height: calc(75 * var(--u));
+  min-height: 56px;
+  padding: 0 27px;
+  background: #BFF500;
+  color: #0A1931;
+  font-size: 13.6px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 0.2s, background-color 0.2s, color 0.2s;
+}
+/* Keep the Insights "Take a look" CTA distinct from #BFF500. */
+.insights .btn {
+  background: #F4D685;
+  color: #0A1931;
+}
+.btn:hover {
+  opacity: 0.85;
+}
+.btnTall {
+  width: calc(287 * var(--u));
+  min-width: calc(287 * var(--u));
+  height: calc(91 * var(--u));
+}
+.btnShort {
+  min-width: calc(168 * var(--u));
+  height: calc(64 * var(--u));
+  padding: 0 calc(20 * var(--u));
+}
+.cta .btn {
+  min-width: calc(168 * var(--u));
+  padding: 0 calc(20 * var(--u));
+}
+
+.grey {
+  object-fit: cover;
+  filter: grayscale(1);
+}
+.bgImage {
+  z-index: 0;
+}
+.section {
+  position: relative;
+  padding-inline: var(--gutter);
+}
+
+/* ---- Header (fixed, 80px) ------------------------------------------- */
+.header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 80px;
+  padding: 0 47px;
+  background: #FFFFFF;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #3c4043;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  line-height: 1;
+  text-decoration: none;
+}
+.brandIcon {
+  width: 48px;
+  height: 48px;
+}
+/* BharatPath's own wordmark colours, as in components/common/brand-wordmark.tsx. */
+.wordBharat {
+  color: #05255c;
+}
+.wordPath {
+  color: #ff8a26;
+}
+.brandLight .wordBharat {
+  color: #FFFFFF;
+}
+.nav {
+  display: flex;
+  gap: 31px;
+}
+.nav a {
+  position: relative;
+  color: var(--test02-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  text-decoration: none;
+}
+.nav a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 4px;
+  background: #BFF500;
+  transform: scaleX(0);
+  transition: transform 0.2s;
+}
+.nav a:hover::after,
+.nav .navActive::after {
+  transform: scaleX(1);
+}
+.nav .navActive {
+  text-decoration: underline;
+  text-decoration-color: #BFF500;
+  text-underline-offset: 2px;
+}
+
+/* ---- 1. Hero (1001) --------------------------------------------------- */
+.hero {
+  /* Grows with its text where fixed-px type outpaces the scaled layout. */
+  min-height: max(calc(80px + 792 * var(--u)), 540px);
+  padding-bottom: calc(60 * var(--u));
+  background: #F6F3FD;
+}
+.heroText {
+  position: relative;
+  z-index: 2;
+  width: calc(607 * var(--u));
+  padding-top: calc(80px + 69 * var(--u));
+}
+.heroText .lead {
+  width: calc(546 * var(--u));
+  margin: calc(66 * var(--u)) 0 calc(54 * var(--u));
+}
+.heroMedia {
+  position: absolute;
+  left: calc(789 * var(--u));
+  top: calc(80px + 45 * var(--u));
+  width: calc(779 * var(--u));
+  height: calc(687 * var(--u));
+}
+.heroCircle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(687 * var(--u));
+  height: calc(687 * var(--u));
+  border-radius: 50%;
+  overflow: hidden;
+  background: #e0dbf4;
+}
+.slide {
+  opacity: 0;
+  animation: slideshow 18s infinite;
+}
+.slide:first-child {
+  opacity: 1;
+}
+@keyframes slideshow {
+  0% {
+    opacity: 0;
+  }
+  4%,
+  33% {
+    opacity: 1;
+  }
+  37%,
+  100% {
+    opacity: 0;
+  }
+}
+.heroCutout {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- 2. Industries (271) --------------------------------------------- */
+.clients {
+  height: calc(271 * var(--u));
+  min-height: 200px;
+  padding-top: calc(38 * var(--u));
+  padding-inline: 0;
+  background: #FFFFFF;
+}
+.marquee {
+  margin-top: calc(70 * var(--u));
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, #00000000, #000000 8%, #000000 92%, #00000000);
+}
+.marqueeTrack {
+  display: flex;
+  width: max-content;
+  animation: marquee 40s linear infinite;
+}
+.marqueeItem {
+  padding: 0 calc(56 * var(--u));
+  color: #8891a0;
+  font-size: calc(18px + 0.6vw);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---- 3. Commitments (297) -------------------------------------------- */
+.credentials {
+  height: calc(297 * var(--u));
+  min-height: 240px;
+  padding-top: calc(59 * var(--u));
+  background: #FFFFFF;
+}
+.badgeRow {
+  display: flex;
+  justify-content: center;
+  gap: calc(132 * var(--u));
+  margin-top: calc(39 * var(--u));
+}
+.badge {
+  width: calc(113 * var(--u));
+  min-width: 84px;
+  height: auto;
+}
+
+/* ---- 4. Who we are (766) --------------------------------------------- */
+.who {
+  height: calc(766 * var(--u));
+  min-height: 560px;
+  background: #F6F3FD;
+}
+.nodeEdge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(346 * var(--u));
+  height: 100%;
+}
+.whoCircle {
+  position: absolute;
+  left: calc(93 * var(--u));
+  top: calc(88 * var(--u));
+  width: calc(578 * var(--u));
+  height: calc(578 * var(--u));
+  border-radius: 50%;
+  overflow: hidden;
+}
+.whoText {
+  position: absolute;
+  left: calc(790 * var(--u));
+  top: calc(88 * var(--u));
+  width: calc(669 * var(--u));
+}
+.whoText h2 {
+  margin-bottom: calc(26 * var(--u));
+}
+.whoText p {
+  width: calc(607 * var(--u));
+}
+.whoText .btn {
+  margin-top: calc(48 * var(--u));
+}
+
+/* ---- 5. Vision (351) -------------------------------------------------- */
+.vision {
+  height: calc(351 * var(--u));
+  min-height: 260px;
+  padding-top: calc(52 * var(--u));
+  background: var(--test02-primary);
+}
+.visionTitle {
+  text-wrap: balance;
+  width: calc(1102 * var(--u));
+  margin: calc(33 * var(--u)) auto 0 !important;
+  text-align: center;
+}
+
+/* ---- 6. Services (1068) ---------------------------------------------- */
+.services {
+  min-height: calc(1068 * var(--u));
+  padding-top: calc(52 * var(--u));
+  padding-bottom: calc(53 * var(--u));
+  background: #FFFFFF;
+}
+.sectionLead {
+  margin-top: calc(31 * var(--u)) !important;
+}
+.serviceGrid {
+  display: grid;
+  grid-template-columns: repeat(4, calc(298 * var(--u)));
+  column-gap: calc(73 * var(--u));
+  margin-top: calc(11 * var(--u));
+}
+.serviceGrid p {
+  width: calc(236 * var(--u));
+}
+.serviceIcon {
+  display: block;
+  width: calc(236 * var(--u));
+  height: calc(290 * var(--u));
+  margin-bottom: calc(11 * var(--u));
+}
+.serviceGrid .h3 {
+  min-height: calc(64 * var(--u));
+  margin-bottom: calc(11 * var(--u));
+}
+.services .center {
+  margin-top: calc(64 * var(--u));
+}
+
+/* ---- 7. CTA (523) ----------------------------------------------------- */
+.cta {
+  height: calc(523 * var(--u));
+  min-height: 420px;
+  overflow: hidden;
+  background: var(--test02-primary);
+}
+.ctaShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0000008C, #0000009E);
+}
+.ctaInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: calc(978 * var(--u));
+  margin: 0 auto;
+  text-align: center;
+}
+.ctaTitle {
+  line-height: 1.2;
+}
+.ctaEyebrow {
+  margin: calc(40 * var(--u)) 0 calc(44 * var(--u)) !important;
+  font-size: 17.5px;
+}
+
+/* ---- 8. Solutions (1766) --------------------------------------------- */
+.solutions {
+  min-height: calc(1766 * var(--u));
+  padding-top: calc(52 * var(--u));
+  padding-bottom: calc(53 * var(--u));
+  background: #FFFFFF;
+}
+.solutionList {
+  display: flex;
+  flex-direction: column;
+  gap: calc(92 * var(--u));
+  margin-top: calc(78 * var(--u));
+}
+.solution {
+  display: grid;
+  grid-template-columns: calc(360 * var(--u)) calc(917 * var(--u));
+  column-gap: calc(73 * var(--u));
+  align-items: start;
+}
+.solutionMark {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  height: calc(110 * var(--u));
+  color: #0A1931;
+  font-size: calc(22px + 1.5vw);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.solutionIcon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: var(--test02-primary);
+  color: #F4D685;
+}
+.solutionIcon svg {
+  width: 52%;
+  height: 52%;
+}
+.solutionTag {
+  margin-bottom: calc(16 * var(--u)) !important;
+  color: #0A1931;
+}
+.solutions .center {
+  margin-top: calc(80 * var(--u));
+}
+
+/* ---- 9. Insights (451) ------------------------------------------------ */
+.insights {
+  height: calc(451 * var(--u));
+  min-height: 360px;
+  padding-top: calc(52 * var(--u));
+  background: var(--test02-primary);
+  color: #FFFFFF;
+  text-align: center;
+}
+.insights > p {
+  width: calc(855 * var(--u));
+  margin: calc(28 * var(--u)) auto calc(40 * var(--u)) !important;
+}
+.insights .eyebrow {
+  margin-bottom: calc(30 * var(--u));
+}
+
+/* ---- 10. Closing photo (579) ----------------------------------------- */
+.closing {
+  height: calc(579 * var(--u));
+  min-height: 440px;
+  overflow: hidden;
+  background: var(--test02-primary);
+}
+.closingCircle {
+  position: absolute;
+  z-index: 1;
+  left: calc(128 * var(--u));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(48 * var(--u));
+  /* A true circle; never smaller than its fixed-px heading and button need. */
+  width: max(calc(512 * var(--u)), 380px);
+  aspect-ratio: 1;
+  padding: 0 calc(56 * var(--u));
+  border-radius: 50%;
+  background: var(--test02-primary);
+  text-align: center;
+}
+
+/* ---- 11. Footer (299) ------------------------------------------------- */
+.footer {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 48px;
+  min-height: calc(299 * var(--u));
+  padding: 48px var(--gutter);
+  background: var(--test02-primary);
+  color: #FFFFFF;
+}
+.footerNav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 36px;
+}
+.footerNav a {
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.footerNav a:hover {
+  color: #F4D685;
+}
+.footerBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.copyright {
+  margin: 0 !important;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+/* ---- Below 1100: nav wraps -------------------------------------------- */
+@media (max-width: 1100px) {
+  .nav {
+    gap: 18px;
+  }
+  .nav a {
+    font-size: 12px;
+  }
+  .brand {
+    font-size: 20px;
+  }
+}
+
+/* ---- Mobile: stack everything, stop scaling with --u ----------------- */
+@media (max-width: 767px) {
+  .page {
+    --gutter: 24px;
+  }
+  .header {
+    height: 64px;
+    padding: 0 20px;
+  }
+  .nav {
+    display: none;
+  }
+  .hero,
+  .clients,
+  .credentials,
+  .who,
+  .vision,
+  .cta,
+  .insights,
+  .closing {
+    height: auto;
+    min-height: 0;
+  }
+  .hero {
+    padding-top: 112px;
+    padding-bottom: 48px;
+  }
+  .heroText,
+  .heroText .lead,
+  .whoText,
+  .whoText p,
+  .visionTitle,
+  .ctaInner,
+  .insights > p,
+  .serviceGrid p {
+    width: auto;
+  }
+  .heroText {
+    padding-top: 0;
+  }
+  .heroText .lead {
+    margin: 24px 0 32px;
+  }
+  .heroMedia {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 779 / 687;
+    margin-top: 40px;
+  }
+  .heroCircle {
+    width: 88%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .btn {
+    height: 60px;
+    min-width: 200px;
+  }
+  .btnTall {
+    height: 70px;
+    width: auto;
+    min-width: 220px;
+  }
+  .btnShort,
+  .cta .btn {
+    height: 56px;
+    min-width: 160px;
+    padding: 0 20px;
+  }
+  .clients,
+  .credentials,
+  .vision,
+  .insights {
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+  .marquee,
+  .badgeRow {
+    margin-top: 32px;
+  }
+  .badgeRow {
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .who {
+    padding-top: 48px;
+    padding-bottom: 56px;
+  }
+  .nodeEdge {
+    display: none;
+  }
+  .whoCircle {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .whoText {
+    position: static;
+    margin-top: 40px;
+  }
+  .whoText h2 {
+    margin-bottom: 20px;
+  }
+  .whoText .btn {
+    margin-top: 24px;
+  }
+  .visionTitle {
+    margin-top: 24px !important;
+  }
+  .services,
+  .solutions {
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
+  .sectionLead {
+    margin-top: 20px !important;
+  }
+  .serviceGrid {
+    grid-template-columns: 1fr;
+    row-gap: 40px;
+  }
+  .serviceIcon {
+    width: 140px;
+    height: 172px;
+  }
+  .services .center,
+  .solutions .center {
+    margin-top: 40px;
+  }
+  .ctaInner {
+    padding: 72px 0;
+  }
+  .ctaEyebrow {
+    margin: 24px 0 28px !important;
+  }
+  .solutionList {
+    gap: 48px;
+    margin-top: 40px;
+  }
+  .solution {
+    grid-template-columns: 1fr;
+    row-gap: 16px;
+  }
+  .solutionMark {
+    height: auto;
+    gap: 12px;
+  }
+  .solutionIcon {
+    width: 48px;
+    height: 48px;
+  }
+  .insights > p {
+    margin: 20px auto 28px !important;
+  }
+  .insights .eyebrow {
+    margin-bottom: 24px;
+  }
+  .closing {
+    padding-top: 40px;
+    padding-bottom: 40px;
+  }
+  .closingCircle {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    max-width: 380px;
+    gap: 28px;
+    padding: 0 36px;
+  }
+  .footerBottom {
+    flex-direction: column;
+  }
+}

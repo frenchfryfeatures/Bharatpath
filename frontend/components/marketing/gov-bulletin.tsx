@@ -92,7 +92,7 @@ export function GovBulletin({ data }: { data: GovBulletinData }) {
   return (
     <div>
       <div className="grid gap-2 rounded-[24px] border border-line bg-paper p-2 shadow-card md:grid-cols-2 lg:grid-cols-[1fr_180px_180px_200px]">
-        <label className="flex min-h-[48px] items-center gap-3 rounded-full px-4 focus-within:bg-sand">
+        <label className="flex min-h-[48px] items-center gap-3 rounded-full px-4 bp-search-field">
           <Search className="h-5 w-5 shrink-0 text-purple" aria-hidden="true" />
           <span className="sr-only">Search notices</span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Post, department or board" className="w-full bg-transparent text-[16px] outline-none" />

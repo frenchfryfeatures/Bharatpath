@@ -46,13 +46,15 @@ const groups = [
 
 export function SiteFooter() {
   return (
-    <footer className="mt-24 bg-ink text-white sm:mt-32">
+    <footer className="mt-24 bg-purple text-white sm:mt-32">
       <div className="shell py-14 sm:py-20">
         <FooterBulletin />
 
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <Logo tone="light" />
+            <span className="inline-flex rounded-xl bg-white px-4 py-2 shadow-[0_14px_32px_-14px_rgba(20,12,60,0.55)] ring-1 ring-white/60">
+              <Logo />
+            </span>
             <p className="mt-5 max-w-[34ch] text-[16px] text-white/70">
               Jobs, hiring and campus placements for every corner of Bharat: candidates, employers and colleges on one platform.
             </p>
