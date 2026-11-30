@@ -7,7 +7,6 @@ import {
   Pressable,
   TextInput,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { X, Check, PencilLine } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
@@ -51,7 +50,7 @@ export function FixSkillModal({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
         style={styles.backdrop}
       >
         <Pressable style={styles.overlayPressable} onPress={onClose} />

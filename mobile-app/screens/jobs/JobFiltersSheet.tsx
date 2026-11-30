@@ -179,7 +179,7 @@ export function JobFiltersSheet({
     >
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <Pressable style={styles.dismissOverlay} onPress={onClose} />
 

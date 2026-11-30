@@ -25,6 +25,7 @@ import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useCursorLoadMore } from "@/lib/pagination/use-cursor-load-more";
 import { EmptyState, JobCard, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 const WORK_MODES = ["ONSITE", "HYBRID", "REMOTE"] as const;
 const JOBS_PAGE_SIZE = 10;
@@ -244,7 +245,7 @@ function JobFiltersDrawer({ onClose, onApply, ...initial }: JobFilterValues & {
           </FilterGroup>
 
           <FilterGroup icon={<MapPin size={16} />} label="Location">
-            <input value={draft.location} maxLength={100} onChange={(event) => update("location", event.target.value)} placeholder="City or area" className="w-full rounded-xl border border-[#E7E0D4] bg-white px-3.5 py-3 text-[13px] text-[#0A1931] outline-none placeholder:text-[#8891A0] focus:border-[#5F4DB2] lg:text-[14px]" />
+            <CityCombobox value={draft.location} ariaLabel="Location" onChange={(next) => update("location", next)} placeholder="Search a city" inputClassName="w-full rounded-xl border border-[#E7E0D4] bg-white px-3.5 py-3 text-[13px] text-[#0A1931] outline-none placeholder:text-[#8891A0] focus:border-[#5F4DB2] lg:text-[14px]" />
           </FilterGroup>
 
           <FilterGroup icon={<BriefcaseBusiness size={16} />} label="Work mode">

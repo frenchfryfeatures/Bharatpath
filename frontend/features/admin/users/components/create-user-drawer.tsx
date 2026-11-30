@@ -35,6 +35,7 @@ import {
   validateOptionalText,
 } from "../../shared/form";
 import type { UserSegment } from "../types";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 interface CreateUserDrawerProps {
   /** Fixes which kind of account this drawer creates. */
@@ -329,14 +330,16 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
                 </FormField>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField id="candidate-city" label="City (optional)" error={shown("city")}>
-                    <input
-                      {...a11y("candidate-city", shown("city"))}
+                    <CityCombobox
+                      id="candidate-city"
+                      invalid={Boolean(shown("city"))}
+                      describedBy={shown("city") ? "candidate-city-error" : undefined}
                       value={city}
-                      maxLength={100}
-                      onChange={(event) => { setCity(event.target.value); edited("city"); }}
+                      onChange={(next) => { setCity(next); edited("city"); }}
+                      onSelectCity={(picked) => { setStateCode(picked.state_code); touch("state"); }}
                       onBlur={() => touch("city")}
-                      placeholder="Pune"
-                      className={inputClass(Boolean(shown("city")), INPUT_HEIGHT)}
+                      placeholder="Search city, e.g. Pune"
+                      inputClassName={inputClass(Boolean(shown("city")), INPUT_HEIGHT)}
                     />
                   </FormField>
                   <div>

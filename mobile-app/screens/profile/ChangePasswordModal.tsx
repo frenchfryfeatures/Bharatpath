@@ -139,7 +139,7 @@ export function ChangePasswordModal({
     >
       <View style={styles.overlay}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.keyboardView}
         >
           <View style={styles.modalCard}>

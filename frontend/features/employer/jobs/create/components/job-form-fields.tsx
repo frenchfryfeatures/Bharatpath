@@ -4,6 +4,7 @@ import { Plus, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { Dropdown } from "@/components/ui/dropdown";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 /*
  * The composer's building blocks, in the employer portal's existing form
@@ -14,7 +15,7 @@ import { Dropdown } from "@/components/ui/dropdown";
 export const inputClasses =
   "w-full rounded-[10px] border border-[#e1e5ea] bg-white px-4 py-3 text-[14px] font-medium leading-5 text-[#151b2b] outline-none transition placeholder:text-[#7b8493] focus:border-[#2f5da8] focus:ring-2 focus:ring-[#2f5da8]/10 disabled:cursor-not-allowed disabled:bg-[#f7f8fa]";
 
-const invalidClasses = "border-[#e02424] focus:border-[#e02424] focus:ring-[#e02424]/10";
+export const invalidClasses = "border-[#e02424] focus:border-[#e02424] focus:ring-[#e02424]/10";
 
 export function SectionCard({
   number,
@@ -294,6 +295,7 @@ export function TagInput({
   max = 50,
   maxLength = 80,
   ariaLabel,
+  cities = false,
 }: {
   value: string[];
   onChange: (value: string[]) => void;
@@ -302,11 +304,13 @@ export function TagInput({
   max?: number;
   maxLength?: number;
   ariaLabel: string;
+  /** Suggest Indian cities as the user types. */
+  cities?: boolean;
 }) {
   const [draft, setDraft] = useState("");
 
-  const add = () => {
-    const next = draft.trim().replace(/,$/, "").trim();
+  const add = (picked?: string) => {
+    const next = (picked ?? draft).trim().replace(/,$/, "").trim();
     if (
       !next ||
       value.length >= max ||
@@ -322,26 +326,41 @@ export function TagInput({
   return (
     <div>
       <div className="flex gap-2">
-        <input
-          type="text"
-          value={draft}
-          maxLength={maxLength}
-          disabled={disabled || value.length >= max}
-          aria-label={ariaLabel}
-          placeholder={value.length >= max ? `Maximum ${max} added` : placeholder}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === ",") {
-              event.preventDefault();
-              add();
-            }
-          }}
-          onBlur={add}
-          className={inputClasses}
-        />
+        {cities ? (
+          <CityCombobox
+            className="min-w-0 flex-1"
+            value={draft}
+            maxLength={maxLength}
+            disabled={disabled || value.length >= max}
+            ariaLabel={ariaLabel}
+            placeholder={value.length >= max ? `Maximum ${max} added` : placeholder}
+            onChange={(next) => (next.endsWith(",") ? add(next) : setDraft(next))}
+            onSelectCity={(city) => add(city.label)}
+            onEnter={() => add()}
+            inputClassName={inputClasses}
+          />
+        ) : (
+          <input
+            type="text"
+            value={draft}
+            maxLength={maxLength}
+            disabled={disabled || value.length >= max}
+            aria-label={ariaLabel}
+            placeholder={value.length >= max ? `Maximum ${max} added` : placeholder}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === ",") {
+                event.preventDefault();
+                add();
+              }
+            }}
+            onBlur={() => add()}
+            className={inputClasses}
+          />
+        )}
         <button
           type="button"
-          onClick={add}
+          onClick={() => add()}
           disabled={disabled || !draft.trim()}
           aria-label={`Add to ${ariaLabel}`}
           className="grid w-12 shrink-0 cursor-pointer place-items-center rounded-[10px] border border-[#e1e5ea] bg-white text-[#151b2b] transition hover:bg-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-45"

@@ -1,5 +1,5 @@
 "use client";
-import { CityDatalist } from "@/features/student/components/city-datalist";
+import { CityCombobox } from "@/components/ui/city-combobox";
 import { focusFormError } from "@/lib/ui/focus-form-error";
 import { useStudentHasAccess } from "@/features/student/onboarding/use-student-access";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -346,8 +346,8 @@ export function CareerForm({
         : { ...current, [key]: "" },
     );
   };
-  const addPreferredLocation = () => {
-    const location = locationInput.trim();
+  const addPreferredLocation = (picked?: string) => {
+    const location = (picked ?? locationInput).trim();
     const locations = Array.isArray(draft.preferred_locations)
       ? draft.preferred_locations
       : [];
@@ -1028,35 +1028,27 @@ export function CareerForm({
                 ) : field.key === "preferred_locations" ? (
                   <div className="space-y-3">
                     <div className="relative">
-                      <input
+                      <CityCombobox
                         id={id}
-                        type="text"
                         value={locationInput}
-                        list="career-location-options"
-                        maxLength={100}
                         disabled={Array.isArray(value) && value.length >= 5}
-                        placeholder="Enter a work location"
-                        aria-invalid={Boolean(errors[field.key])}
-                        aria-describedby={errors[field.key] ? `${id}-error` : `${id}-hint`}
-                        className={`${fieldClass} ${modalFieldClass} ${fieldBorder(Boolean(errors[field.key]))} pr-14`}
-                        onChange={(event) => setLocationInput(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            addPreferredLocation();
-                          }
-                        }}
+                        placeholder="Search a city to add"
+                        invalid={Boolean(errors[field.key])}
+                        describedBy={errors[field.key] ? `${id}-error` : `${id}-hint`}
+                        inputClassName={`${fieldClass} ${modalFieldClass} ${fieldBorder(Boolean(errors[field.key]))} pr-14`}
+                        onChange={setLocationInput}
+                        onSelectCity={(picked) => addPreferredLocation(picked.label)}
+                        onEnter={() => addPreferredLocation()}
                       />
                       <button
                         type="button"
-                        onClick={addPreferredLocation}
+                        onClick={() => addPreferredLocation()}
                         disabled={!locationInput.trim() || (Array.isArray(value) && value.length >= 5)}
                         aria-label="Add work location"
                         className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-[#5F4DB2] hover:bg-[#F1EAF7] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Plus size={20} />
                       </button>
-                      <CityDatalist id="career-location-options" query={locationInput} />
                     </div>
                     {Array.isArray(value) && value.length > 0 && (
                       <ul className="flex flex-wrap gap-2" aria-label="Selected work locations">
@@ -1166,12 +1158,20 @@ export function CareerForm({
                       }
                     })}
                   />
+                ) : field.key === "current_city" ? (
+                  <CityCombobox
+                    id={id}
+                    value={String(value ?? "")}
+                    placeholder="Search your city, e.g. Pune"
+                    invalid={Boolean(errors[field.key])}
+                    describedBy={errors[field.key] ? `${id}-error` : undefined}
+                    inputClassName={`${fieldClass} ${modalFieldClass} ${fieldBorder(Boolean(errors[field.key]))}`}
+                    onChange={(next) => update(field.key, next)}
+                  />
                 ) : (
                   <div className="relative">
-                    {field.key === "current_city" ? <CityDatalist id="career-city-options" query={String(value ?? "")} /> : null}
                     <input
                       id={id}
-                      list={field.key === "current_city" ? "career-city-options" : undefined}
                       type={field.type === "list" ? "text" : field.type}
                       placeholder={profileFieldLabel(field.key, field.label, draft)}
                       value={field.type === "list" ? (listText[field.key] ?? (Array.isArray(value) ? value.join(", ") : "")) : String(value ?? "")}

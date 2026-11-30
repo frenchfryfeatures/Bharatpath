@@ -27,6 +27,7 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { ResumeSection, ResumeSectionItem, SectionKind } from '@/services/api/resume';
+import { CitySuggestions } from '@/components/inputs/CitySuggestions';
 
 export interface SectionEditModalProps {
   visible: boolean;
@@ -83,6 +84,7 @@ export function SectionEditModal({
   const [basicsName, setBasicsName] = useState('');
   const [basicsPhone, setBasicsPhone] = useState('');
   const [basicsCity, setBasicsCity] = useState('');
+  const [cityFocused, setCityFocused] = useState(false);
   const [basicsDetails, setBasicsDetails] = useState('');
 
   useEffect(() => {
@@ -239,7 +241,7 @@ export function SectionEditModal({
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
         >
           {/* Header */}
           <View style={styles.header}>
@@ -311,8 +313,19 @@ export function SectionEditModal({
                     style={styles.textInput}
                     value={basicsCity}
                     onChangeText={setBasicsCity}
-                    placeholder="e.g. Pune"
+                    onFocus={() => setCityFocused(true)}
+                    onBlur={() => setTimeout(() => setCityFocused(false), 200)}
+                    autoCorrect={false}
+                    placeholder="Search your city, e.g. Pune"
                     placeholderTextColor="#A0AEC0"
+                  />
+                  <CitySuggestions
+                    value={basicsCity}
+                    visible={cityFocused}
+                    onPick={(city) => {
+                      setBasicsCity(city);
+                      setCityFocused(false);
+                    }}
                   />
                 </View>
 

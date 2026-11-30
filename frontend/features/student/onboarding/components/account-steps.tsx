@@ -1,6 +1,6 @@
 "use client";
 
-import { CityDatalist } from "@/features/student/components/city-datalist";
+import { CityCombobox } from "@/components/ui/city-combobox";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { focusFormError } from "@/lib/ui/focus-form-error";
@@ -481,30 +481,26 @@ export function AccountStep({
             hint="Enter your city or town, without an address or PIN code."
             error={errors.city}
           >
-            <div className="relative">
-              <MapPin
-                className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-                aria-hidden="true"
-              />
-              <input
-                id="signup-current-city"
-                disabled={reading}
-                autoComplete="address-level2"
-                list="signup-city-options"
-                placeholder="e.g. Pune"
-                value={city}
-                maxLength={100}
-                aria-invalid={Boolean(errors.city)}
-                aria-describedby={errors.city ? "signup-current-city-error" : undefined}
-                onChange={(event) => {
-                  touched.current.add("city");
-                  setCity(event.target.value);
-                  setErrors((current) => ({ ...current, city: undefined }));
-                }}
-                className={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
-              />
-              <CityDatalist id="signup-city-options" query={city} />
-            </div>
+            <CityCombobox
+              id="signup-current-city"
+              disabled={reading}
+              leading={
+                <MapPin
+                  className="pointer-events-none absolute left-4 top-[27.5px] h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+                  aria-hidden="true"
+                />
+              }
+              placeholder="Search your city, e.g. Pune"
+              value={city}
+              invalid={Boolean(errors.city)}
+              describedBy={errors.city ? "signup-current-city-error" : undefined}
+              onChange={(next) => {
+                touched.current.add("city");
+                setCity(next);
+                setErrors((current) => ({ ...current, city: undefined }));
+              }}
+              inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
+            />
           </Field>
           <Field id="signup-work-status" loading={reading} label="Work status *" error={errors.workStatus}>
             <AppSelect
@@ -834,27 +830,24 @@ export function LocationStep({
           optional
           error={errors.city}
         >
-          <div className="relative">
-            <MapPin
-              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-              aria-hidden="true"
-            />
-            <input
-              id="signup-city"
-              autoComplete="address-level2"
-              list="signup-city-options-2"
-              placeholder="e.g. Pune"
-              value={city}
-              maxLength={100}
-              aria-invalid={Boolean(errors.city)}
-              onChange={(event) => {
-                setCity(event.target.value);
-                setErrors((current) => ({ ...current, city: undefined }));
-              }}
-              className={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
-            />
-            <CityDatalist id="signup-city-options-2" query={city} />
-          </div>
+          <CityCombobox
+            id="signup-city"
+            leading={
+              <MapPin
+                className="pointer-events-none absolute left-4 top-[27.5px] h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+                aria-hidden="true"
+              />
+            }
+            placeholder="Search your city, e.g. Pune"
+            value={city}
+            invalid={Boolean(errors.city)}
+            onChange={(next) => {
+              setCity(next);
+              setErrors((current) => ({ ...current, city: undefined }));
+            }}
+            onSelectCity={(picked) => setStateCode(picked.state_code)}
+            inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
+          />
         </Field>
 
         <div className="flex flex-col gap-1.5">

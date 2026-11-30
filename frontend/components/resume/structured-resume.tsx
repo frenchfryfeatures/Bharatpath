@@ -44,6 +44,12 @@ function SkillBadges({ skills }: { skills: string[] }) {
   return <ul className="flex flex-wrap gap-2" aria-label="Resume skills">{skills.map((skill, index) => <li key={`${skill}-${index}`} className="max-w-full break-words rounded-full border border-[#d5dfee] bg-[#eef3fb] px-3 py-1.5 text-[12px] font-medium text-[#315c9f]">{skill}</li>)}</ul>;
 }
 
+/** A language is shown as "English · Fluent": a "Name" label above it reads wrong. */
+function LanguageList({ languages, student = false }: { languages: StructuredResume["languages"]; student?: boolean }) {
+  const items = languages.filter((item) => isVisible(item?.name) || isVisible(item?.proficiency));
+  return <ul className={`space-y-2 leading-5 ${student ? "text-[14px] font-medium text-[#0A1931]" : "text-[13px] text-[#344054]"}`}>{items.map((item, index) => <li key={`${item.name}-${index}`} className="break-words">{[item.name, item.proficiency].filter(Boolean).join(" · ")}</li>)}</ul>;
+}
+
 function Value({ value, student = false }: { value: unknown; student?: boolean }): ReactNode {
   if (!isVisible(value)) return null;
   if (student && Array.isArray(value) && value.every((item) => item !== null && typeof item === "object")) return <div className="space-y-3">{value.map((item, index) => <div key={index} className="rounded-[16px] border border-[#E7E0D4] bg-[#F7F4EC] p-4"><Value value={item} student /></div>)}</div>;
@@ -68,7 +74,7 @@ export function StructuredResumeView({ resume }: { resume: StructuredResume }) {
     </section>
     {sections.filter(({ key }) => isVisible(resume[key]) && (key !== "contacts" || Object.values(resume.contacts).some(isVisible))).map(({ key, title }) => <section key={key} className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="mb-3 text-[13px] font-semibold text-[#172033]">{title}</h3>
-      {key === "skills" ? <SkillBadges skills={resume.skills} /> : <Value value={resume[key]} />}
+      {key === "skills" ? <SkillBadges skills={resume.skills} /> : key === "languages" ? <LanguageList languages={resume.languages} /> : <Value value={resume[key]} />}
     </section>)}
   </div>;
 }
@@ -89,5 +95,6 @@ export function StructuredResumeSectionView({ resume, section }: { resume: Struc
   if (section === "contacts" && !Object.values(resume.contacts).some(isVisible)) return <p className="text-[13px] text-[#5F6B80]">Nothing added yet.</p>;
   if (!isVisible(resume[section])) return <p className="text-[13px] text-[#5F6B80]">Nothing added yet.</p>;
   if (section === "skills" || section === "interests") return <div className="flex flex-wrap gap-2">{resume[section].map((item, index) => <span key={`${item}-${index}`} className="rounded-full bg-[#F7EFD6] px-3 py-2 text-[13px] font-medium text-[#0A1931]">{item}</span>)}</div>;
+  if (section === "languages") return <LanguageList languages={resume.languages} student />;
   return <Value value={resume[section]} student />;
 }

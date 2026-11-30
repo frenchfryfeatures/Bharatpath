@@ -16,7 +16,6 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -310,7 +309,7 @@ export function IndianCityDropdown({
         onRequestClose={() => setOpen(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           style={styles.overlay}
         >
           <TouchableWithoutFeedback onPress={() => setOpen(false)}>

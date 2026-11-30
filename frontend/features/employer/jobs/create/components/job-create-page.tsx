@@ -64,6 +64,7 @@ import {
   Field,
   FieldGrid,
   inputClasses,
+  invalidClasses,
   LinesInput,
   NumberInput,
   SectionCard,
@@ -84,6 +85,7 @@ import {
   usePreviewEmployerJobThresholdQuery,
   useUpdateEmployerJobMutation,
 } from "@/store/employer/jobs";
+import { CityCombobox } from "@/components/ui/city-combobox";
 import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
 import type { ApiJobStatus, JobWorkMode } from "../../types";
 
@@ -449,14 +451,15 @@ export function JobCreatePage({
             </Field>
 
             <Field label="Job location" required reserveHintSpace error={errors.location}>
-              <TextInput
+              <CityCombobox
                 value={values.location}
                 maxLength={255}
                 disabled={disabled}
                 invalid={Boolean(errors.location)}
                 ariaLabel="Job location"
-                placeholder="Kothrud, Pune"
+                placeholder="Search a city, or type an area, e.g. Kothrud, Pune"
                 onChange={(location) => setValue("location", location)}
+                inputClassName={`${inputClasses} ${errors.location ? invalidClasses : ""}`}
               />
             </Field>
 
@@ -466,7 +469,8 @@ export function JobCreatePage({
                 max={20}
                 disabled={disabled}
                 ariaLabel="Additional locations"
-                placeholder="Add a city"
+                placeholder="Search a city to add"
+                cities
                 onChange={(places) => setDetail("location", "additional_locations", places)}
               />
             </Field>

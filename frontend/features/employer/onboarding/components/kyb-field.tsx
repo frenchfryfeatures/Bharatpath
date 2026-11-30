@@ -7,6 +7,7 @@ import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import type { KybField, KybOption } from "@/store/employer/kyb";
 
 import { inputValue } from "../kyb-form";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 export const kybInputClass =
   "h-11 w-full rounded-[10px] border bg-white px-3.5 text-sm text-[#17233a] outline-none transition placeholder:text-[#a0a6b1] focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#f7f8fa]";
@@ -261,6 +262,21 @@ export function KybFieldInput({
         ariaDescribedBy={describedBy}
         inputClassName={`${kybInputClass} ${inputBorder(invalid)}`}
         indiaOnly
+      />
+    );
+  } else if (field.code === "city" && field.type === "TEXT") {
+    control = (
+      <CityCombobox
+        id={id}
+        value={value === undefined || value === null ? "" : String(value)}
+        placeholder="Search your city"
+        maxLength={field.max_length ?? 100}
+        disabled={disabled}
+        invalid={invalid}
+        describedBy={describedBy}
+        autoComplete={AUTOCOMPLETE.city}
+        onChange={(next) => onChange(inputValue(field, next))}
+        inputClassName={`${kybInputClass} ${inputBorder(invalid)}`}
       />
     );
   } else {

@@ -212,7 +212,7 @@ function InputTree({ name, value, path, onChange, issues }: {
   );
   return (
     <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-[#0A1931] lg:gap-1 lg:text-[12px]" data-resume-invalid={invalid}>
-      {resumeLabel(name)}
+      {path[0] === "languages" && name === "name" ? "Language" : resumeLabel(name)}
       {multiline.has(name) || longListItem.has(name) ? <textarea rows={longListItem.has(name) ? 2 : 4} value={String(value ?? "")} maxLength={5000} aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} onChange={(event) => onChange(path, event.target.value)} className={`${fieldClass} ${fieldBorder(false)} ${desktopFieldClass} min-h-20 resize-y font-normal lg:min-h-16`} /> : <input type={name === "email" ? "email" : "text"} value={String(value ?? "")} maxLength={urlFields.has(name) ? 500 : 300} aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} onChange={(event) => onChange(path, event.target.value)} className={`${fieldClass} ${fieldBorder(false)} ${desktopFieldClass}`} />}
       {message}
     </label>

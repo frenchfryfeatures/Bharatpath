@@ -15,6 +15,14 @@ import { type CandidateCheckout, useCancelCandidateSubscriptionMutation, useChec
 
 const money = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount / 100);
 
+/** Whole days from now until the access ends, rounded up: 0 once it has ended. */
+function daysLeft(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const end = new Date(iso).getTime();
+  if (Number.isNaN(end)) return null;
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
+}
+
 export default function CandidateSubscriptionPage() {
   const { data: subscription, isLoading: subscriptionLoading, refetch: refetchSubscription } = useGetCandidateSubscriptionQuery();
   const { data: plans = [], isLoading: plansLoading } = useGetCandidatePlansQuery();
@@ -53,6 +61,7 @@ export default function CandidateSubscriptionPage() {
         <strong className="text-[#0A1931]">{subscription?.state ?? "NONE"}</strong>
         <span className={subscription?.has_access || seated ? "font-semibold text-[#23805d]" : "text-[#5F6B80]"}>{subscription?.has_access ? "Access active" : seated ? "Access through your college seat" : "No active paid access"}</span>
         {subscription?.current_period_end ? <span className="text-[#5F6B80]">Until {new Date(subscription.current_period_end).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span> : null}
+        {subscription?.has_access && daysLeft(subscription.current_period_end) !== null ? (() => { const days = daysLeft(subscription.current_period_end) ?? 0; return <span className="rounded-full border border-[#C9BEEB] bg-[#F1EAF7] px-3 py-1 text-xs font-bold text-[#4A3E8F]">{days === 0 ? "Last day of your plan" : `${days} day${days === 1 ? "" : "s"} left`}</span>; })() : null}
         {subscription?.has_access && subscription.renews_automatically && !subscription.cancel_at ? <button type="button" disabled={cancelState.isLoading} onClick={() => setCancelOpen(true)} className="ml-auto rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50">{cancelState.isLoading ? "Cancelling…" : "Cancel renewal"}</button> : null}
       </div>}
       {subscription?.cancel_at ? <p role="status" className="mt-3 text-sm text-[#5F6B80]">Renewal cancelled. Access continues until {new Date(subscription.cancel_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.</p> : null}

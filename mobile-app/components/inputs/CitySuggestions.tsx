@@ -6,9 +6,13 @@
  * because the catalogue cannot list every place someone lives. Rendered
  * inline under the field -- not a floating dropdown -- so the keyboard and
  * the system navigation bar can never hide it.
+ *
+ * A vertical list of rows since 2026-11-30: the sideways chip row it replaced
+ * did not read as a dropdown, and people did not see they could pick from it.
  */
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { MapPin } from 'phosphor-react-native';
 import { apiRequest } from '@/services/api/client';
 
 export interface CityChoice {
@@ -65,42 +69,48 @@ export function CitySuggestions({
   };
 
   return (
-    <ScrollView
-      horizontal
-      keyboardShouldPersistTaps="handled"
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-      accessibilityLabel="City suggestions"
-    >
-      {items.map((item) => (
+    <View style={styles.list} accessibilityLabel="City suggestions">
+      {items.slice(0, 6).map((item, index) => (
         <Pressable
           key={item.key}
           onPress={() => pick(item.label)}
           accessibilityRole="button"
           accessibilityLabel={`Use ${item.label}${item.state_code ? `, ${item.state_code}` : ''}`}
-          style={({ pressed }) => [styles.chip, pressed && { opacity: 0.75 }]}
+          style={({ pressed }) => [
+            styles.row,
+            index > 0 && styles.rowBorder,
+            pressed && styles.rowPressed,
+          ]}
         >
+          <MapPin size={16} color="#5F4DB2" />
           <Text style={styles.label} numberOfLines={1}>
             {item.label}
-            {item.state_code ? <Text style={styles.state}>{`  ${item.state_code}`}</Text> : null}
           </Text>
+          {item.state_code ? <Text style={styles.state}>{item.state_code}</Text> : null}
         </Pressable>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { gap: 8, paddingTop: 8, alignItems: 'center' },
-  chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: '#F1EAF7',
+  list: {
+    marginTop: 6,
     borderWidth: 1,
-    borderColor: '#C9BEEB',
-    maxWidth: 260,
+    borderColor: '#E7E0D4',
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
   },
-  label: { fontFamily: 'GeneralSans-Semibold', fontSize: 13, lineHeight: 16, color: '#4A3E8F' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  rowBorder: { borderTopWidth: 1, borderTopColor: '#F1ECE3' },
+  rowPressed: { backgroundColor: '#F7F4FC' },
+  label: { flex: 1, fontFamily: 'GeneralSans-Medium', fontSize: 15, lineHeight: 20, color: '#0A1931' },
   state: { fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#5F6B80' },
 });

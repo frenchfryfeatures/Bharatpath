@@ -9,6 +9,37 @@ states. Newest entries first.
 
 ---
 
+## 2026-11-30 — City dropdowns that open, inputs above the keyboard, days left
+
+Frontend and mobile only; no backend change. Branch `fix/uat-city-keyboard-days-left`, off `uat`.
+
+- **The web city `<datalist>` never opened.** Its options came from
+  `GET /reference/cities`, answered *after* the keystroke, so the browser had
+  nothing to show when it decided and the list stayed shut; phones barely show
+  a datalist at all. Replaced by `components/ui/city-combobox.tsx`, a real
+  dropdown on the same endpoint (signup both steps, profile current city and
+  preferred locations, job preferences), and added where there was nothing:
+  admin invite, employer KYB city, job posting location and extra locations,
+  the job feed filter, the resume builder. `city-datalist.tsx` is gone.
+  **Still suggestions only**: any town can be typed, as `normalise_city`
+  allows. Picking a city fills the state where the form has one.
+- **Mobile `CitySuggestions` is a vertical list**, not the sideways chip row,
+  which did not read as something to pick from. Same endpoint and API; also
+  under the review screen's basics city. `IndianCityDropdown` is unchanged.
+- **Inputs stay above the keyboard on Android.** Expo SDK 54 draws
+  edge-to-edge, so the window no longer resizes for the keyboard, and every
+  `KeyboardAvoidingView` passed `undefined` (or `height`) on Android. All now
+  use `"padding"` on both platforms, as the assistant's (keyboard-controller)
+  already did; college, subscribe and subscription screens got one. **Not yet
+  tried on a device.**
+- **Days left on the plan** on the student subscription page, web and mobile.
+- **Languages read "English · Fluent"** on the web resume view, and the review
+  editor labels the field "Language", not "Name". Mobile already said Language.
+- To try the web app locally against UAT, run it on **port 3000**: UAT's CORS
+  admits `localhost:3000` and not other ports.
+
+---
+
 ## 2026-11-27 — Support becomes tickets; why it "did not work" on mobile
 
 **Why mobile support failed.** Not the app: production

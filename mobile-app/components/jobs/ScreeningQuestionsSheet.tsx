@@ -4,7 +4,7 @@
  * a required question is unanswered; the server checks the same rules again.
  */
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X } from 'phosphor-react-native';
 
@@ -62,7 +62,7 @@ export function ScreeningQuestionsSheet({
             <X size={22} color="#0A1931" />
           </Pressable>
         </View>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             <Text style={styles.lead}>The employer asks these before you apply. Your answers are sent with your application.</Text>
             {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}

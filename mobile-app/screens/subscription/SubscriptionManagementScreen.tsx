@@ -22,6 +22,7 @@ import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -72,6 +73,14 @@ function formatDate(iso: string | null | undefined): string {
     month: 'numeric',
     year: 'numeric',
   });
+}
+
+/** Whole days from now until the access ends, rounded up: 0 once it has ended. */
+function daysLeft(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const end = new Date(iso).getTime();
+  if (Number.isNaN(end)) return null;
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
 }
 
 function formatLongDate(iso: string | null | undefined): string {
@@ -256,6 +265,7 @@ export function SubscriptionManagementScreen({
           <Text style={styles.headerTitle}>Subscription</Text>
         </View>
 
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -336,6 +346,19 @@ export function SubscriptionManagementScreen({
                     </Pressable>
                   )}
                 </View>
+
+                {hasAccess && daysLeft(subscription?.current_period_end) !== null && (
+                  <View style={styles.daysLeftPill}>
+                    <Text style={styles.daysLeftText}>
+                      {(() => {
+                        const days = daysLeft(subscription?.current_period_end) ?? 0;
+                        return days === 0
+                          ? 'Last day of your plan'
+                          : `${days} day${days === 1 ? '' : 's'} left on your plan`;
+                      })()}
+                    </Text>
+                  </View>
+                )}
 
                 {isCancelled && (
                   <Text style={styles.cancelledNotice}>
@@ -462,6 +485,7 @@ export function SubscriptionManagementScreen({
             </View>
           )}
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
 
       {/* PaymentSheet Modal for Razorpay / Stub Gateway checkout */}
@@ -622,6 +646,21 @@ const styles = StyleSheet.create({
   },
   accessInactive: {
     color: '#5F6B80',
+  },
+  daysLeftPill: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#F1EAF7',
+    borderWidth: 1,
+    borderColor: '#C9BEEB',
+  },
+  daysLeftText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#4A3E8F',
   },
   periodEndText: {
     fontFamily: 'GeneralSans-Regular',

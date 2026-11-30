@@ -17,6 +17,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  KeyboardAvoidingView,
   Pressable,
   TextInput,
   ActivityIndicator,
@@ -277,6 +278,7 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -661,6 +663,7 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
             )}
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
 
       {/* Consent Modal Dialog */}

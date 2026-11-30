@@ -29,6 +29,7 @@ import {
 
 import {validateReviewedResume} from "./resume-review-validation";
 import contract from "@/lib/resume/editor-contract.json";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 type Experience = StructuredResume["experience"][number];
 type Education = StructuredResume["education"][number];
@@ -485,7 +486,7 @@ export function ResumeContentFields({content,onChange,showValidation=false}:{con
             <Section id="builder-section-about" title="About you">
               <Text label="Full name" value={content.full_name} onChange={(full_name) => patch({ full_name })} error={showValidation ? required(content.full_name, "your full name") : ""} />
               <Text label="Headline" value={content.headline} onChange={(headline) => patch({ headline })} placeholder="e.g. Data Analyst" />
-              <Text label="City" value={content.location} onChange={(location) => patch({ location })} />
+              <Text label="City" city value={content.location} onChange={(location) => patch({ location })} />
               <Text label="Summary" value={content.summary} onChange={(summary) => patch({ summary })} multiline placeholder="Two or three lines about your work." />
             </Section>
 
@@ -507,7 +508,7 @@ export function ResumeContentFields({content,onChange,showValidation=false}:{con
                   <Row><PartialDateField label="Start date" value={item.start_date} onChange={(start_date) => set({ start_date })} error={errors.start_date} />
                     <PartialDateField label="End date" value={item.is_current ? "" : item.end_date} disabled={item.is_current} onChange={(end_date) => set({ end_date })} error={errors.end_date} /></Row>
                   <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={item.is_current} onChange={(event) => set({ is_current: event.target.checked, end_date: event.target.checked ? "" : item.end_date })} /> I work here now</label>
-                  <Text label="Location" value={item.location} onChange={(location) => set({ location })} />
+                  <Text label="Location" city value={item.location} onChange={(location) => set({ location })} />
                   <Text label="Employment type" value={item.employment_type} onChange={employment_type=>set({employment_type})}/>
                   <Text label="What you did" value={item.description} onChange={(description) => set({ description })} multiline />
                   <ListText label="Highlights (one per line)" value={item.highlights} onChange={(highlights) => set({ highlights })} lines />
@@ -520,7 +521,7 @@ export function ResumeContentFields({content,onChange,showValidation=false}:{con
                 render={(item, set, errors) => (<>
                   <Row><Text label="Qualification" value={item.qualification} onChange={(qualification) => set({ qualification })} placeholder="B.Com" error={errors.qualification} /><Text label="Field of study" value={item.field_of_study} onChange={(field_of_study) => set({ field_of_study })} /></Row>
                   <Text label="Institution" value={item.institution} onChange={(institution) => set({ institution })} error={errors.institution} />
-                  <Text label="Institution city" value={item.location} onChange={(location) => set({ location })} placeholder="e.g. Mumbai" />
+                  <Text label="Institution city" city value={item.location} onChange={(location) => set({ location })} placeholder="e.g. Mumbai" />
                   <Row><PartialDateField label="Start date" value={item.start_date} onChange={(start_date) => set({ start_date })} error={errors.start_date} /><PartialDateField label="End / expected date" value={item.end_date} onChange={(end_date) => set({ end_date })} error={errors.end_date} /></Row>
                   <Text label="Grade" value={item.grade} onChange={(grade) => set({ grade })} placeholder="8.4 CGPA" />
                   <Text label="Description" value={item.description} onChange={description=>set({description})} multiline/>
@@ -571,8 +572,10 @@ export function ResumeContentFields({content,onChange,showValidation=false}:{con
  </>;
 }
 
-function Text({ label, value, onChange, multiline, placeholder, disabled, error }: {
+function Text({ label, value, onChange, multiline, placeholder, disabled, error, city }: {
   label: string; value: string; onChange: (value: string) => void; multiline?: boolean; placeholder?: string; disabled?: boolean; error?: string;
+  /** Suggest Indian cities as the user types. */
+  city?: boolean;
 }) {
   const errorId = useId();
   const toastValidation = useContext(ResumeToastValidation);
@@ -581,7 +584,9 @@ function Text({ label, value, onChange, multiline, placeholder, disabled, error 
       <span className="text-[12px] font-semibold text-[#3A4761]">{label}</span>
       {multiline
         ? <textarea className={`${input} min-h-20 resize-y ${error ? "border-red-500" : ""}`} value={value} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} data-resume-invalid={error ? "true" : undefined} onChange={(event) => onChange(event.target.value)} />
-        : <input className={`${input} disabled:bg-[#F7F4EC] ${error ? "border-red-500" : ""}`} value={value} disabled={disabled} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} data-resume-invalid={error ? "true" : undefined} onChange={(event) => onChange(event.target.value)} />}
+        : city
+          ? <CityCombobox inputClassName={`${input} w-full disabled:bg-[#F7F4EC] ${error ? "border-red-500" : ""}`} value={value} disabled={disabled} placeholder={placeholder ?? "Search a city"} invalid={Boolean(error)} describedBy={error ? errorId : undefined} onChange={onChange} />
+          : <input className={`${input} disabled:bg-[#F7F4EC] ${error ? "border-red-500" : ""}`} value={value} disabled={disabled} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} data-resume-invalid={error ? "true" : undefined} onChange={(event) => onChange(event.target.value)} />}
       {error && <span id={errorId} className={toastValidation ? "sr-only" : "text-xs text-red-700"}>{error}</span>}
     </label>
   );

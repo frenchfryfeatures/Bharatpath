@@ -18,7 +18,7 @@ import { ArrowLeft, Plus, X } from "lucide-react";
 
 import { AppSelect } from "@/components/ui/app-select";
 import { FormSkeleton } from "@/components/common/loading";
-import { CityDatalist } from "@/features/student/components/city-datalist";
+import { CityCombobox } from "@/components/ui/city-combobox";
 import { Field, fieldBorder, fieldClass, PillButton } from "@/features/student/onboarding/components/ui";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { getApiErrorMessage } from "@/lib/api/error-message";
@@ -205,8 +205,8 @@ function PreferencesEditor({
   const update = <K extends keyof JobPreferences>(key: K, value: JobPreferences[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
-  const addLocation = () => {
-    const place = locationInput.trim().replace(/\s+/g, " ");
+  const addLocation = (picked?: string) => {
+    const place = (picked ?? locationInput).trim().replace(/\s+/g, " ");
     if (!place || draft.preferred_locations.length >= MAX_CHOICES) return;
     if (!draft.preferred_locations.some((item) => item.toLowerCase() === place.toLowerCase())) {
       update("preferred_locations", [...draft.preferred_locations, place]);
@@ -283,33 +283,25 @@ function PreferencesEditor({
         hint={`Up to ${MAX_CHOICES} cities.`}
       >
         <div className="relative">
-          <input
+          <CityCombobox
             id="pref-locations"
-            type="text"
-            list="pref-location-options"
             value={locationInput}
-            maxLength={100}
             disabled={draft.preferred_locations.length >= MAX_CHOICES}
-            placeholder="Enter a city"
-            className={`${fieldClass} ${fieldBorder(false)} pr-14`}
-            onChange={(event) => setLocationInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                addLocation();
-              }
-            }}
+            placeholder="Search a city to add"
+            inputClassName={`${fieldClass} ${fieldBorder(false)} pr-14`}
+            onChange={setLocationInput}
+            onSelectCity={(picked) => addLocation(picked.label)}
+            onEnter={() => addLocation()}
           />
           <button
             type="button"
-            onClick={addLocation}
+            onClick={() => addLocation()}
             disabled={!locationInput.trim() || draft.preferred_locations.length >= MAX_CHOICES}
             aria-label="Add work location"
             className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-[#5F4DB2] hover:bg-[#F1EAF7] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus size={20} />
           </button>
-          <CityDatalist id="pref-location-options" query={locationInput} />
         </div>
         {draft.preferred_locations.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label="Selected work locations">
