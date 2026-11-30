@@ -2,8 +2,8 @@
 
 from alembic import op
 
-revision = "0028_public_job_summaries"
-down_revision = "0027_insights_privacy"
+revision = "0032_public_job_summaries"
+down_revision = "0031_support_tickets"
 branch_labels = None
 depends_on = None
 
