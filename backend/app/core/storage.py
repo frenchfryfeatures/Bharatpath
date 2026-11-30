@@ -121,7 +121,9 @@ def dispose_s3() -> None:
     _s3_presign_client = None
 
 
-async def presign_put(*, bucket: str, key: str, expires_in: int) -> str:
+async def presign_put(
+    *, bucket: str, key: str, expires_in: int, content_length: int | None = None
+) -> str:
     """A URL that authorises writing exactly this key, and nothing else.
 
     Content-Type is deliberately not bound into the signature. Binding it
@@ -134,10 +136,13 @@ async def presign_put(*, bucket: str, key: str, expires_in: int) -> str:
     (localhost in dev); the two clients point at the same store.
     """
     client = _get_presign_client()
+    params: dict[str, Any] = {"Bucket": bucket, "Key": key}
+    if content_length is not None:
+        params["ContentLength"] = content_length
     return await asyncio.to_thread(
         client.generate_presigned_url,
         "put_object",
-        Params={"Bucket": bucket, "Key": key},
+        Params=params,
         ExpiresIn=expires_in,
     )
 
@@ -169,6 +174,7 @@ async def head_object(*, bucket: str, key: str) -> dict[str, Any] | None:
         "size_bytes": int(response["ContentLength"]),
         "etag": str(response.get("ETag", "")).strip('"'),
         "content_type": response.get("ContentType"),
+        "last_modified": response.get("LastModified"),
     }
 
 

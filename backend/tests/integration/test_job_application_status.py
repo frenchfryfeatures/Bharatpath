@@ -1,4 +1,5 @@
 """Job cards report only the signed-in candidate's latest application."""
+
 from typing import Any
 
 import pytest
@@ -17,7 +18,8 @@ pytestmark = pytest.mark.integration
 
 
 async def test_job_status_is_private_and_tracks_withdraw_and_reapply(
-    client: Any, mint_token: Any,
+    client: Any,
+    mint_token: Any,
 ) -> None:
     employer = await _employer(client, mint_token)
     candidate = await _candidate(mint_token)
@@ -39,7 +41,8 @@ async def test_job_status_is_private_and_tracks_withdraw_and_reapply(
     assert hidden.json()["application_id"] is None
 
     withdrawn = await client.post(
-        f"{APPLICATIONS}/{first.json()['id']}/withdraw", headers=candidate["headers"],
+        f"{APPLICATIONS}/{first.json()['id']}/withdraw",
+        headers=candidate["headers"],
     )
     assert withdrawn.status_code == 200
     detail = await client.get(f"{BOARD}/{job['id']}", headers=candidate["headers"])

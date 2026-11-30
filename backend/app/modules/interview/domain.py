@@ -60,7 +60,10 @@ CONTRIBUTION_VERSION: Final = "interview-1"
 # ---------------------------------------------------------------------------
 # The device check
 # ---------------------------------------------------------------------------
-DEVICE_CHECK_RULE_VERSION: Final = "device-1"
+DEVICE_CHECK_RULE_VERSION: Final = "device-2"
+DEVICE_PROBE_BYTES: Final = 16 * 1024
+DEVICE_PROBE_TTL_SECONDS: Final = 300
+DEVICE_PROBE_PREFIX: Final = "device-probes"
 
 #: Opus mono at 16 kHz is 16-24 kbps. Answers upload after each one is
 #: recorded, so the link only has to carry one ~20 KB-per-30s file at a time;

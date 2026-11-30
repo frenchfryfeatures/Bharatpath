@@ -12,6 +12,7 @@ through the stub gateway's signed callbacks (`test_payments.py` helpers).
 from __future__ import annotations
 
 import os
+import uuid
 from typing import Any
 
 import pytest
@@ -34,7 +35,6 @@ OGG = b"OggS\x00\x02" + b"\x00" * 4096
 PASSING = {
     "mic_ok": True,
     "audio_out_ok": True,
-    "network_kbps": 128,
     "storage_mb": 512,
     "quiet_env_ok": True,
 }
@@ -61,12 +61,23 @@ async def _paying(client: Any, mint_token: Any) -> dict[str, Any]:
 
     me = await _candidate(mint_token)
     await _subscribe(me["id"])
+    me["headers"]["X-Interview-Device"] = str(uuid.uuid4())
     return me
 
 
-async def _checked(client: Any, me: dict[str, Any]) -> None:
-    response = await client.post(f"{BASE}/device-checks", json=PASSING, headers=me["headers"])
+async def _checked(client: Any, me: dict[str, Any], fake: FakeS3) -> None:
+    ticket = await client.post(f"{BASE}/device-checks/upload", headers=me["headers"])
+    assert ticket.status_code == 200, ticket.text
+    probe = ticket.json()
+    key = probe["url"].split("bharatpath-interview-audio/", 1)[1].split("?", 1)[0]
+    fake.objects[key] = bytes(probe["size_bytes"])
+    response = await client.post(
+        f"{BASE}/device-checks",
+        json={**PASSING, "probe_id": probe["id"], "upload_elapsed_ms": 1000},
+        headers=me["headers"],
+    )
     assert response.status_code == 201 and response.json()["passed"], response.text
+    assert key not in fake.objects
 
 
 async def _buy(client: Any, me: dict[str, Any], *, acknowledge: bool = False) -> str:
@@ -116,7 +127,7 @@ async def _answer(
 
 
 async def _full_session(client: Any, fake: FakeS3, me: dict[str, Any], **buy: Any) -> str:
-    await _checked(client, me)
+    await _checked(client, me, fake)
     await _buy(client, me, **buy)
     started = await client.post(f"{BASE}/sessions", headers=me["headers"])
     assert started.status_code == 201, started.text
@@ -141,16 +152,17 @@ async def test_the_interview_is_a_paid_tool(client: Any, mint_token: Any) -> Non
 
 
 async def test_a_session_cannot_be_bought_before_a_passed_device_check(
-    client: Any, mint_token: Any
+    client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     me = await _paying(client, mint_token)
     refused = await client.post(f"{BASE}/checkout", json={}, headers=me["headers"])
     assert refused.status_code == 409
-    assert refused.json()["code"] == "interview_device_check_required"
+    refused_code = "interview_device_check_required"
+    assert refused.json()["code"] == refused_code
 
     failed = await client.post(
         f"{BASE}/device-checks",
-        json={**PASSING, "network_kbps": 2, "quiet_env_ok": False},
+        json={**PASSING, "quiet_env_ok": False},
         headers=me["headers"],
     )
     assert failed.status_code == 201
@@ -160,15 +172,40 @@ async def test_a_session_cannot_be_bought_before_a_passed_device_check(
     assert still.json()["code"] == "interview_device_check_required"
     assert await _scalar("SELECT count(*) FROM payments WHERE user_id = :u", u=me["id"]) == 0
 
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     offer = (await client.get(f"{BASE}/offer", headers=me["headers"])).json()
     assert offer["on_sale"] and offer["device_check_passed"] and offer["will_increase_score"]
     assert offer["requires_acknowledgement"] is False and offer["sessions_available"] == 0
 
+    other_device = {**me["headers"], "X-Interview-Device": str(uuid.uuid4())}
+    for action in ("checkout", "sessions"):
+        refused = await client.post(f"{BASE}/{action}", json={}, headers=other_device)
+        assert refused.status_code == 409 and refused.json()["code"] == refused_code
 
-async def test_a_stale_device_check_does_not_start_a_session(client: Any, mint_token: Any) -> None:
+    # Neither old hard-coded readings nor IDs without a stored upload can grant a pass.
+    legacy = await client.post(
+        f"{BASE}/device-checks",
+        json={**PASSING, "network_kbps": 1000},
+        headers=other_device,
+    )
+    assert legacy.status_code == 422
+    failed_retest = await client.post(
+        f"{BASE}/device-checks",
+        json={**PASSING, "probe_id": str(uuid.uuid4()), "upload_elapsed_ms": 1},
+        headers=me["headers"],
+    )
+    assert failed_retest.status_code == 201 and not failed_retest.json()["passed"]
+    assert failed_retest.json()["failures"] == ["network_too_slow"]
+    for action in ("checkout", "sessions"):
+        refused = await client.post(f"{BASE}/{action}", json={}, headers=me["headers"])
+        assert refused.status_code == 409 and refused.json()["code"] == refused_code
+
+
+async def test_a_stale_device_check_does_not_start_a_session(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
     me = await _paying(client, mint_token)
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     await _buy(client, me)
     async with sessions(_seed_url())() as session, session.begin():
         await session.execute(
@@ -181,16 +218,18 @@ async def test_a_stale_device_check_does_not_start_a_session(client: Any, mint_t
     refused = await client.post(f"{BASE}/sessions", headers=me["headers"])
     assert refused.status_code == 409
     assert refused.json()["code"] == "interview_device_check_required"
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     assert (await client.post(f"{BASE}/sessions", headers=me["headers"])).status_code == 201
 
 
 # ===========================================================================
 # Buying: nothing without a verified callback
 # ===========================================================================
-async def test_a_session_is_bought_only_by_a_verified_payment(client: Any, mint_token: Any) -> None:
+async def test_a_session_is_bought_only_by_a_verified_payment(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
     me = await _paying(client, mint_token)
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     checkout = await client.post(f"{BASE}/checkout", json={}, headers=me["headers"])
     assert checkout.status_code == 201
     payment_id = checkout.json()["payment_id"]
@@ -238,7 +277,7 @@ async def test_answers_upload_one_at_a_time_and_an_interrupted_session_resumes(
     client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     me = await _paying(client, mint_token)
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     await _buy(client, me)
     started = await client.post(f"{BASE}/sessions", headers=me["headers"])
     body = started.json()
@@ -316,7 +355,7 @@ async def test_another_candidates_session_is_a_404(
 ) -> None:
     owner = await _paying(client, mint_token)
     other = await _paying(client, mint_token)
-    await _checked(client, owner)
+    await _checked(client, owner, fake_s3)
     await _buy(client, owner)
     session_id = (await client.post(f"{BASE}/sessions", headers=owner["headers"])).json()["id"]
     for method, suffix, body in (
@@ -363,7 +402,7 @@ async def test_the_database_holds_the_session_rules(
     client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     me = await _paying(client, mint_token)
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     await _buy(client, me)
     session_id = (await client.post(f"{BASE}/sessions", headers=me["headers"])).json()["id"]
     await _answer(client, fake_s3, me, session_id, 0)
@@ -429,7 +468,7 @@ async def test_four_sessions_move_the_score_by_sixty_and_replay_exactly(
     assert second.json()["question_set_code"] == "ADAPTIVE"
 
     # The fourth: warned, refused unacknowledged, and the acknowledgement kept.
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     offer = (await client.get(f"{BASE}/offer", headers=me["headers"])).json()
     assert offer["will_increase_score"] is False and offer["requires_acknowledgement"] is True
     unacknowledged = await client.post(f"{BASE}/checkout", json={}, headers=me["headers"])

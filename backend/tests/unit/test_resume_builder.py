@@ -162,6 +162,15 @@ def test_the_first_draft_copies_the_answers_field_by_field() -> None:
     }
 
 
+def test_a_masked_cv_number_uses_the_candidates_phone_or_stays_blank() -> None:
+    imported = {"contacts": {"phone": "+91-XXXXX-XXXXX"}}
+    for details, expected in ((CAREER, CAREER["phone"]), ({}, "")):
+        draft = domain.prefill(full_name="Priya", email="", details=details, resume=imported)
+        assert draft["contacts"]["phone"] == expected
+    assert imported["contacts"]["phone"] == "+91-XXXXX-XXXXX"
+    assert not domain.template_view(imported)["contacts"]
+
+
 def test_the_first_draft_never_carries_gender_salary_or_preferences() -> None:
     text = str(domain.prefill(full_name="P", email="", details=CAREER))
     for leaked in ("FEMALE", "900000", "1200000", "30_DAYS", "Mumbai"):
@@ -260,18 +269,24 @@ def test_a_personal_details_section_is_named_not_dropped() -> None:
     assert domain.personal_detail_fields(_doc()) == []
 
 
-def test_dates_are_a_year_or_a_year_and_month_and_run_forwards() -> None:
+def test_dates_accept_partial_or_exact_precision_and_run_forwards() -> None:
     doc = _doc(
         experience=[
             {"start_date": "2022/07"},
             {"start_date": "2023-05", "end_date": "2022-01"},
             {"start_date": "2023-13"},
+            {"start_date": "2023-02-29"},
+            {"start_date": "2024-02-29", "end_date": "2024-02-28"},
+            {"start_date": "2024-02-29", "end_date": "2024-02"},
+            {"start_date": "2024-02-29", "end_date": "2024"},
         ]
     )
     assert domain.malformed_date_fields(doc) == [
         "experience[0].start_date",
         "experience[1].end_date",
         "experience[2].start_date",
+        "experience[3].start_date",
+        "experience[4].end_date",
     ]
     assert domain.malformed_date_fields(_doc()) == []
 
@@ -290,6 +305,7 @@ def test_a_push_needs_a_name_and_something_to_score() -> None:
     [
         ("2022-07", "", True, f"Jul 2022 {DASH} Present"),
         ("2021-12", "2022-06", False, f"Dec 2021 {DASH} Jun 2022"),
+        ("2024-02-29", "2024-03", False, f"29 Feb 2024 {DASH} Mar 2024"),
         ("2018", "2021", False, f"2018 {DASH} 2021"),
         ("2020", "2020", False, "2020"),
         ("", "2021", False, "2021"),

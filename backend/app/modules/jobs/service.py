@@ -55,7 +55,13 @@ from app.core.tenant import TenantContext
 from app.modules.discovery import service as discovery_service
 from app.modules.employer import service as employer_service
 from app.modules.jobs import repository
-from app.modules.jobs.details import check_against_columns, for_candidate, parse_stored
+from app.modules.jobs.details import (
+    candidate_screening,
+    check_against_columns,
+    for_candidate,
+    parse_stored,
+    with_new_question_ids,
+)
 from app.modules.jobs.domain import (
     DEFAULT_MATCH_WEIGHTS,
     RECOMMENDATIONS_DEFAULT,
@@ -157,7 +163,7 @@ async def create_job(
     fields = payload.model_dump()
     # Stored as JSON, so dates become ISO strings and the document reads back
     # through `JobDetails` exactly as it was validated.
-    fields["details"] = payload.details.model_dump(mode="json")
+    fields["details"] = with_new_question_ids(payload.details).model_dump(mode="json")
     job = await repository.create_job(session, tenant_id=tenant_id, fields=fields)
     await emit(
         session,
@@ -280,7 +286,7 @@ async def update_job(
         raise SalaryRangeError(params={"salary_min_minor": low, "salary_max_minor": high})
 
     if payload.details is not None:
-        changes["details"] = payload.details.model_dump(mode="json")
+        changes["details"] = with_new_question_ids(payload.details).model_dump(mode="json")
     # The document and the columns beside it are checked together on the
     # merged values: an edit may change the required skills without resending
     # the details that name one of them as primary.
@@ -500,7 +506,11 @@ def _profile_terms_from_career(city: str | None, career: dict[str, Any]) -> Matc
     ]
     industries = [
         *[str(i) for i in (prefs.get("preferred_industries") or []) if isinstance(i, str)],
-        *([str(details["industry"])] if isinstance(details.get("industry"), str) and details.get("industry") else []),
+        *(
+            [str(details["industry"])]
+            if isinstance(details.get("industry"), str) and details.get("industry")
+            else []
+        ),
     ]
     work_modes = [str(m) for m in (prefs.get("work_modes") or []) if isinstance(m, str)]
     job_types = [str(t) for t in (prefs.get("job_types") or []) if isinstance(t, str)]
@@ -526,7 +536,10 @@ async def _applied_terms_for_candidate(
 ) -> tuple[MatchTerms | None, int]:
     """Build behavioral MatchTerms from the candidate's recent non-withdrawn applications."""
     job_ids = await repository.recently_applied_job_ids(
-        session, candidate_id=candidate_id, exclude_stages=NOT_A_PREFERENCE, limit=RECENT_APPLICATIONS
+        session,
+        candidate_id=candidate_id,
+        exclude_stages=NOT_A_PREFERENCE,
+        limit=RECENT_APPLICATIONS,
     )
     if not job_ids:
         return None, 0
@@ -577,7 +590,9 @@ async def search_board(
     city, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
     profile_terms = _profile_terms_from_career(city, career)
     applied_terms, applied_count = await _applied_terms_for_candidate(session, candidate_id=user_id)
-    should_rerank = keyset_after is None and (profile_terms is not None or applied_terms is not None)
+    should_rerank = keyset_after is None and (
+        profile_terms is not None or applied_terms is not None
+    )
 
     if should_rerank:
         offset = rank_offset or 0
@@ -678,7 +693,8 @@ async def get_board_job(
     may_apply = eligible and await discovery_service.is_candidate_visible(
         session, candidate_id=user_id
     )
-    details = for_candidate(parse_stored(job.details), may_apply=may_apply)
+    stored = parse_stored(job.details)
+    details = for_candidate(stored, may_apply=may_apply)
     from app.modules.applications import service as applications_service
 
     application_states = await applications_service.states_for_jobs(
@@ -689,6 +705,7 @@ async def get_board_job(
         **application_states.get(job.id, {}),
         description=job.description,
         details=details,
+        screening=candidate_screening(stored),
         can_apply_externally=bool(details.application.external_url or details.application.email),
     )
 
@@ -938,13 +955,15 @@ async def board_jobs(
     for job in jobs:
         # The same two conditions as `get_board_job`, for the same reason.
         eligible = eligibility(min_score=job.min_score, score=score) == "ELIGIBLE"
-        details = for_candidate(parse_stored(job.details), may_apply=eligible and visible)
+        stored = parse_stored(job.details)
+        details = for_candidate(stored, may_apply=eligible and visible)
         out.append(
             BoardJobDetail(
                 **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
                 **application_states.get(job.id, {}),
                 description=job.description,
                 details=details,
+                screening=candidate_screening(stored),
                 can_apply_externally=bool(
                     details.application.external_url or details.application.email
                 ),

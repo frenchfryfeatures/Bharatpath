@@ -227,6 +227,7 @@ console (`/admin/integrity/*`, listed below).
 | Method | Path | What it's for | Guide |
 |---|---|---|---|
 | GET | `/candidate/interview/offer` | Price, the device check, and whether a session would increase the score | [09](09-questionnaire-and-interview-apis.md) |
+| POST | `/candidate/interview/device-checks/upload` | Issue an interview upload probe | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/device-checks` | Record a device check (before payment) | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/checkout` | Buy a mock interview session | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/sessions` | Start a session, or resume the one in progress | [09](09-questionnaire-and-interview-apis.md) |

@@ -46,8 +46,8 @@ class DraftRequest(ApiSchema):
 class DraftResponse(ApiSchema):
     template_key: TemplateKey
     content: StructuredResume
-    #: False when nothing is stored yet and `content` is the first draft,
-    #: filled in from the onboarding answers. Saving stores it.
+    #: Whether the returned content is already stored. False for a first draft
+    #: or when a masked phone in an older draft was replaced on read.
     saved: bool
     updated_at: datetime | None = None
     first_downloaded_at: datetime | None = None

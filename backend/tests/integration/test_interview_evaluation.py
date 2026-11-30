@@ -183,7 +183,7 @@ async def test_silence_is_recorded_as_no_speech_and_keeps_its_points(
     client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     me = await _paying(client, mint_token)
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     await _buy(client, me)
     session_id = (await client.post(f"{BASE}/sessions", headers=me["headers"])).json()["id"]
     for index in range(QUESTIONS_PER_SESSION):
@@ -236,7 +236,7 @@ async def test_the_report_is_the_candidates_own_and_only_once_complete(
     client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     me = await _paying(client, mint_token)
-    await _checked(client, me)
+    await _checked(client, me, fake_s3)
     await _buy(client, me)
     open_id = (await client.post(f"{BASE}/sessions", headers=me["headers"])).json()["id"]
     open_report = await client.get(f"{BASE}/sessions/{open_id}/report", headers=me["headers"])

@@ -53,7 +53,12 @@ from app.modules.applications.models import (
 
 
 async def insert_if_absent(
-    session: AsyncSession, *, tenant_id: uuid.UUID, job_id: uuid.UUID, candidate_id: uuid.UUID
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    job_id: uuid.UUID,
+    candidate_id: uuid.UUID,
+    screening: dict[str, Any] | None = None,
 ) -> uuid.UUID | None:
     """Create a SUBMITTED application, or do nothing if one is already active.
 
@@ -71,6 +76,9 @@ async def insert_if_absent(
             job_id=job_id,
             candidate_id=candidate_id,
             stage="SUBMITTED",
+            # In the same statement as the row: an application and its
+            # answers exist together or not at all.
+            screening=screening,
         )
         .on_conflict_do_nothing()
         .returning(Application.id)
@@ -97,12 +105,16 @@ async def latest_for_jobs(
     """One latest application per job, scoped to the signed-in candidate."""
     if not job_ids:
         return []
-    return list((await session.scalars(
-        select(Application)
-        .where(Application.candidate_id == candidate_id, Application.job_id.in_(job_ids))
-        .distinct(Application.job_id)
-        .order_by(Application.job_id, Application.created_at.desc(), Application.id.desc())
-    )).all())
+    return list(
+        (
+            await session.scalars(
+                select(Application)
+                .where(Application.candidate_id == candidate_id, Application.job_id.in_(job_ids))
+                .distinct(Application.job_id)
+                .order_by(Application.job_id, Application.created_at.desc(), Application.id.desc())
+            )
+        ).all()
+    )
 
 
 async def hired_for(

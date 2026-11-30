@@ -26,6 +26,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field, field_validator
 
 from app.core.schemas import ApiSchema
+from app.modules.applications.domain import MAX_LONG_ANSWER_CHARS
 from app.modules.discovery.domain import MAX_CARD_SKILLS, MAX_EXPERIENCE_YEARS, displayable_skills
 from app.modules.discovery.schemas import Badge, ScoreBand
 from app.modules.resume.schemas import SharedResumeView
@@ -55,8 +56,40 @@ class _Base(ApiSchema):
     characters Postgres cannot store -- see `app/core/schemas.py`."""
 
 
+#: One answer: text for yes/no, single choice, short and long answers and
+#: numbers; a list of options for multiple choice; null to skip an optional
+#: question. Bounds here are only the outer limit -- `domain.check_screening`
+#: holds each type to its own.
+ScreeningAnswerValue = (
+    Annotated[str, Field(max_length=MAX_LONG_ANSWER_CHARS)]
+    | Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=10)]
+    | None
+)
+
+
+class ScreeningAnswer(_Base):
+    question_id: Annotated[str, Field(min_length=1, max_length=40)]
+    value: ScreeningAnswerValue = None
+
+
+class ScreeningSubmission(_Base):
+    """The answers to a job's screening questions, and the `version` of the
+    questions they answer (`BoardJobDetail.screening.version`)."""
+
+    version: Annotated[str, Field(min_length=1, max_length=64)]
+    answers: Annotated[list[ScreeningAnswer], Field(max_length=10)] = Field(default_factory=list)
+
+
 class ApplyRequest(_Base):
+    """A job id, and the answers to its screening questions when it asks any
+    (2026-11-26). Nothing else: the stage, the tenant and the score are never
+    the candidate's to send."""
+
     job_id: uuid.UUID
+    #: Required when the job asks questions; leave out for a job that asks
+    #: none. A retry of an apply that already went through returns the
+    #: application, whatever is sent here.
+    screening: ScreeningSubmission | None = None
 
 
 class InterviewDetails(_Base):
@@ -205,8 +238,31 @@ class EmployerApplicationListItem(EmployerApplicationSummary):
     )
 
 
+class ScreeningAnswerView(_Base):
+    """One question as the candidate was asked it, and their answer. The
+    words and options are the ones on the job **when they applied**, kept on
+    the application, so a later edit of the job never changes what an old
+    answer means."""
+
+    question_id: str
+    question: str
+    type: str
+    options: list[str] = Field(default_factory=list)
+    mandatory: bool
+    #: Null when the candidate skipped an optional question.
+    answer: str | list[str] | None = None
+    #: For a knockout question, whether the answer was one the employer
+    #: accepts. Null for an ordinary question. Recorded, never enforced.
+    meets_knockout: bool | None = None
+
+
 class EmployerApplicationDetail(EmployerApplicationSummary):
     history: list[EmployerHistoryItem]
+    screening_answers: list[ScreeningAnswerView] | None = Field(
+        default=None,
+        description="The applicant's answers to the job's screening questions. Null when "
+        "the job asked none, or while `candidate` is null.",
+    )
     candidate: ApplicantProfile | None = Field(
         default=None,
         description="The applicant in full: contact, display score and CV. Null while an "

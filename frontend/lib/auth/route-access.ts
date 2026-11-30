@@ -13,6 +13,8 @@ const ADMIN_SECTIONS: Record<string, readonly string[]> = {
   users: ["PLATFORM_ADMIN"],
   organisations: ["PLATFORM_ADMIN"],
   disputes: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
+  // Held equal to the backend capability `support` (admin.domain.CONSOLE_ROLES).
+  support: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
   audit: ["PLATFORM_ADMIN"],
   "search-filters": ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
   courses: ["PLATFORM_ADMIN"],

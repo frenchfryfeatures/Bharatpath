@@ -91,7 +91,11 @@ async def test_jobs_like_the_ones_applied_to_and_never_those(client: Any, mint_t
 
 async def test_no_applications_is_no_basis(client: Any, mint_token: Any) -> None:
     me = await _candidate(mint_token)
-    assert await _section(client, SIMILAR, me) == {"items": [], "has_basis": False, "next_offset": None}
+    assert await _section(client, SIMILAR, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
 
 
 async def test_a_withdrawn_application_is_not_a_preference(client: Any, mint_token: Any) -> None:
@@ -106,7 +110,11 @@ async def test_a_withdrawn_application_is_not_a_preference(client: Any, mint_tok
     )
     assert withdrawn.status_code == 200, withdrawn.text
 
-    assert await _section(client, SIMILAR, me) == {"items": [], "has_basis": False, "next_offset": None}
+    assert await _section(client, SIMILAR, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
 
 
 # --- jobs that fit your profile -------------------------------------------------
@@ -154,9 +162,17 @@ async def test_a_profile_with_no_skill_and_no_role_is_no_basis(
     client: Any, mint_token: Any
 ) -> None:
     me = await _candidate(mint_token)
-    assert await _section(client, PROFILE, me) == {"items": [], "has_basis": False, "next_offset": None}
+    assert await _section(client, PROFILE, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
     await _profile(client, me, preferred_locations=["Pune"])
-    assert await _section(client, PROFILE, me) == {"items": [], "has_basis": False, "next_offset": None}
+    assert await _section(client, PROFILE, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
 
 
 async def test_eligible_only_filters_and_the_threshold_never_shows(

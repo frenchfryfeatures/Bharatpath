@@ -9,6 +9,7 @@ by `scripts/verify_ocr_fallback.py`.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -85,7 +86,12 @@ class FakeS3:
         blob = self.objects.get(key)
         if blob is None:
             return None
-        return {"size_bytes": len(blob), "etag": "x", "content_type": self.content_types.get(key)}
+        return {
+            "size_bytes": len(blob),
+            "etag": "x",
+            "content_type": self.content_types.get(key),
+            "last_modified": datetime.now(UTC),
+        }
 
     async def read_head_bytes(self, *, bucket: str, key: str, count: int) -> bytes:
         return self.objects.get(key, b"")[:count]
@@ -97,7 +103,9 @@ class FakeS3:
         self.deleted.append(key)
         self.objects.pop(key, None)
 
-    async def presign_put(self, *, bucket: str, key: str, expires_in: int) -> str:
+    async def presign_put(
+        self, *, bucket: str, key: str, expires_in: int, content_length: int | None = None
+    ) -> str:
         return f"https://s3.test/{bucket}/{key}?sig=x"
 
     async def put_object(self, *, bucket: str, key: str, body: bytes, content_type: str) -> None:

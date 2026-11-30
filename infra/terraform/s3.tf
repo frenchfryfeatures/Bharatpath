@@ -148,18 +148,25 @@ resource "aws_s3_bucket_lifecycle_configuration" "exports" {
 # for as long as a dispute about the session could be raised, which is the
 # same unanswered question as B3's retention period.
 #
-# Uncomment and set `interview_audio_retention_days` once that lands. Until
-# then the honest state is "kept indefinitely, and recorded as such", not a
-# rule somebody will later mistake for a decision.
-#
-# resource "aws_s3_bucket_lifecycle_configuration" "interview_audio" {
-#   bucket = aws_s3_bucket.this["interview_audio"].id
-#
-#   rule {
-#     id     = "expire-interview-audio"
-#     status = "Enabled"
-#     filter {}
-#     expiration { days = var.interview_audio_retention_days }
-#     noncurrent_version_expiration { noncurrent_days = 7 }
-#   }
-# }
+# Add that retention rule to this resource once the policy is decided.
+# The diagnostic payloads have their own prefix and contain no recorded audio.
+resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
+  bucket = aws_s3_bucket.this["interview_audio"].id
+
+  rule {
+    id     = "expire-device-probes"
+    status = "Enabled"
+
+    filter {
+      prefix = "device-probes/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+}

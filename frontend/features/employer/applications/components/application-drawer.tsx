@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useGetEmployerApplicationQuery } from "@/store/employer/applications/applications.api";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { ResumeShowcase } from "@/features/employer/components/resume-showcase";
+import { ScreeningAnswers } from "./screening-answers";
 
 import type { EmployerApplication, ApplicationStage } from "../types";
 import { getScoreBand } from "../band";
@@ -135,6 +136,10 @@ export function ApplicationDrawer({
               currentStage={currentStage}
               currentStageLabel={currentStageLabel}
             />
+
+            {detail.currentData?.screeningAnswers?.length ? (
+              <ScreeningAnswers answers={detail.currentData.screeningAnswers} />
+            ) : null}
 
             <div>
               <h3 className="mb-1 text-sm font-semibold text-[#151b2b]">Resume</h3>

@@ -4,7 +4,9 @@ from app.modules.candidate.career import CareerDetails, employment_dates_ordered
 def test_strict_employment_ordering_on_save():
     for end, expected in [("2020-01", False), ("2020-02", False), ("2020-03", True)]:
         # model_copy represents a loaded historical profile too.
-        details = CareerDetails().model_copy(update={"employment_start": "2020-02", "employment_end": end})
+        details = CareerDetails().model_copy(
+            update={"employment_start": "2020-02", "employment_end": end}
+        )
         assert employment_dates_ordered(details) is expected
 
 

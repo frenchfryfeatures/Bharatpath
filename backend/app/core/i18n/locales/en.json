@@ -177,5 +177,9 @@
   "sms.profile_incomplete": "Your BharatPath profile is not finished. Upload your CV or type your details in the app to build it.",
   "sms.resume_ready": "Your BharatPath profile is ready to review. Open the app to check it and confirm.",
   "sms.resume_unreadable": "We could not read your uploaded file. Open BharatPath to upload it again or type your details in.",
-  "sms.team_invite": "{inviter} has invited you to join {org} on BharatPath. Check your email to accept."
+  "sms.team_invite": "{inviter} has invited you to join {org} on BharatPath. Check your email to accept.",
+  "in_app.profile_under_review": "Your profile is being reviewed, so you can't apply to jobs right now. Contact support from the app and we'll help.",
+  "in_app.support_replied": "BharatPath support replied to your message. Open Support to read it.",
+  "in_app.support_message": "A candidate wrote to support. Open the support inbox to answer.",
+  "email.support_replied": "BharatPath support replied to your message. Open Support in the app to read it and reply."
 }

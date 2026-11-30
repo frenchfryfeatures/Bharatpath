@@ -29,6 +29,7 @@ export function DropdownSelect({
   disabled = false,
   onOpen,
   searchable = false,
+  compact = false,
   selectedLabel: savedLabel,
 }: {
   value: string;
@@ -40,6 +41,7 @@ export function DropdownSelect({
   disabled?: boolean;
   onOpen?: () => void;
   searchable?: boolean;
+  compact?: boolean;
   selectedLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -65,8 +67,10 @@ export function DropdownSelect({
         onPress={handleOpen}
         accessibilityRole="button"
         accessibilityLabel={modalTitle}
+        accessibilityValue={value ? { text: selectedLabel || savedLabel || value } : undefined}
         style={({ pressed }) => [
           styles.trigger,
+          compact && styles.triggerCompact,
           invalid && styles.triggerInvalid,
           disabled && styles.triggerDisabled,
           pressed && styles.triggerPressed,
@@ -75,7 +79,7 @@ export function DropdownSelect({
         <Text
           style={[
             styles.triggerText,
-            !selectedLabel && !savedLabel && styles.triggerPlaceholder,
+            (!value || !selectedLabel) && !savedLabel && styles.triggerPlaceholder,
           ]}
           numberOfLines={1}
         >
@@ -169,6 +173,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  triggerCompact: { paddingHorizontal: 8, gap: 4 },
   triggerInvalid: {
     borderColor: '#A33A2B',
   },

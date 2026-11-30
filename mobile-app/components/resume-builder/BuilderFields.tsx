@@ -1,9 +1,12 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { DropdownSelect } from '@/components/inputs/DropdownSelect';
+import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from '@/utils/resumeDate';
+import { AppToast } from '@/components/feedback/AppToast';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Plus, PencilSimple, Trash, X } from 'phosphor-react-native';
-import { sections, rowErrors, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
+import { sections, rowErrors, validationMessage, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
 const FocusContext = createContext<(input: TextInput | null) => void>(() => { });
 export function BuilderScroll({ children }: {
   children: React.ReactNode;
@@ -44,6 +47,9 @@ export function BuilderField({ field, value, onChange, error }: {
   if (field.kind === 'boolean')
     return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(value) }} onPress={() => onChange(!value)} style={styles.checkboxRow}>
       <View style={[styles.checkbox, !!value && styles.checkboxActive]}>{!!value && <Check size={14} color="#fff" />}</View><Text style={styles.label}>{field.label}</Text></Pressable>;
+  if (field.kind === 'date') {
+    return <ResumeDateField label={field.label} required={field.required} value={display} invalid={Boolean(error)} onChange={onChange} />;
+  }
   return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
     <TextInput ref={input} accessibilityLabel={field.label} style={[styles.input, (field.kind === 'long' || field.kind === 'lines') && styles.textArea, !!error && styles.invalid]} value={list ? raw : display} onFocus={() => reveal(input.current)} onChangeText={text => {
       if (list) {
@@ -54,10 +60,42 @@ export function BuilderField({ field, value, onChange, error }: {
       }
       else
         onChange(text);
-    }} multiline={field.kind === 'long' || field.kind === 'lines'} maxLength={list ? undefined : field.kind === 'long' ? 5000 : field.kind === 'date' ? 7 : field.kind === 'url' ? 500 : 300} keyboardType={field.kind === 'email' ? 'email-address' : field.kind === 'phone' ? 'phone-pad' : 'default'} autoCapitalize={field.kind === 'email' || field.kind === 'url' ? 'none' : 'sentences'} placeholder={field.kind === 'date' ? 'YYYY or YYYY-MM' : field.kind === 'lines' ? 'One item per line' : field.kind === 'list' ? 'Separate with commas' : field.label} placeholderTextColor="#9AA1AE" />
-    {field.kind === 'date' && <Text style={styles.hint}>Use a year or month, for example 2024 or 2024-06.</Text>}
-    {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}</View>;
+    }} multiline={field.kind === 'long' || field.kind === 'lines'} maxLength={list ? undefined : field.kind === 'long' ? 5000 : field.kind === 'url' ? 500 : 300} keyboardType={field.kind === 'email' ? 'email-address' : field.kind === 'phone' ? 'phone-pad' : 'default'} autoCapitalize={field.kind === 'email' || field.kind === 'url' ? 'none' : 'sentences'} placeholder={field.kind === 'lines' ? 'One item per line' : field.kind === 'list' ? 'Separate with commas' : field.label} placeholderTextColor="#9AA1AE" />
+  </View>;
 }
+const dateYears = [{ value: '', label: 'Year' }, ...resumeDateYears.map(year => ({ value: year, label: year }))];
+const dateMonths = [{ value: '', label: 'Month' }, ...resumeDateMonths.map(month => ({ ...month, label: month.label.slice(0, 3) }))];
+
+function ResumeDateField({ label, required, value, invalid, onChange }: {
+  label: string;
+  required?: boolean;
+  value: string;
+  invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  const { year, month, day } = parseResumeDate(value) ?? { year: '', month: '', day: '' };
+  const days = [{ value: '', label: 'Day' }, ...resumeDateDays(year, month)];
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}{required ? ' *' : ''}</Text>
+      <View style={styles.dateRow}>
+        <View style={styles.datePart}>
+          <DropdownSelect value={year} options={dateYears} placeholder="Year" modalTitle={label + ': year'}
+            compact searchable invalid={invalid} onChange={next => onChange(formatResumeDate(next, month, day))} />
+        </View>
+        <View style={styles.datePart}>
+          <DropdownSelect value={month} options={dateMonths} placeholder="Month" modalTitle={label + ': month'}
+            compact disabled={!year} invalid={invalid} onChange={next => onChange(formatResumeDate(year, next, day))} />
+        </View>
+        <View style={styles.datePart}>
+          <DropdownSelect value={day} options={days} placeholder="Day" modalTitle={label + ': day'}
+            compact disabled={!month} invalid={invalid} onChange={next => onChange(formatResumeDate(year, month, next))} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const limits: Record<string, number> = {
   experience: 40, education: 20, projects: 40, certifications: 40, languages: 20, other_sections: 20, contact_links: 20
 };
@@ -87,11 +125,20 @@ export function BuilderRepeater({ section, items, onChange, primary = false }: {
         <View style={styles.modalHeader}><Text style={styles.subheading}>{editing === null ? 'Add' : 'Edit'} {config.singular}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close entry editor" onPress={close} style={styles.icon}><X size={22} color="#0A1931" /></Pressable></View>
         <BuilderScroll>{config.fields.filter(field => !(section === 'experience' && row.is_current && field.key === 'end_date')).map(field => <BuilderField key={field.key} field={field} value={row[field.key]} error={errors[field.key]} onChange={value => { setRow(previous => ({ ...previous, [field.key]: value })); setErrors(previous => ({ ...previous, [field.key]: '' })); }} />)}</BuilderScroll>
         <View style={styles.modalFooter}><Pressable onPress={close} style={styles.cancel}><Text style={styles.addText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" onPress={() => {
-          const nextErrors = rowErrors(section, row); setErrors(nextErrors); if (Object.keys(nextErrors).length)
-            return; const next = [...items]; const saved = section === 'experience' && row.is_current ? { ...row, end_date: '' } : row; if (editing === null)
-            next.push(saved);
-          else if (editing !== undefined)
-            next[editing] = saved; onChange(next); close();
+          const nextErrors = rowErrors(section, row);
+          setErrors(nextErrors);
+          const messages = Object.values(nextErrors);
+          if (messages.length) {
+            Keyboard.dismiss();
+            AppToast.error(validationMessage(messages));
+            return;
+          }
+          const next = [...items];
+          const saved = section === 'experience' && row.is_current ? { ...row, end_date: '' } : row;
+          if (editing === null) next.push(saved);
+          else if (editing !== undefined) next[editing] = saved;
+          onChange(next);
+          close();
         }} style={styles.save}><Text style={styles.saveText}>Save {config.singular}</Text></Pressable></View>
       </KeyboardAvoidingView></SafeAreaView></Modal>
   </View>;
@@ -99,13 +146,11 @@ export function BuilderRepeater({ section, items, onChange, primary = false }: {
 const styles = StyleSheet.create({
   form: {
     padding: 20, gap: 18, paddingBottom: 28
-  }, field: { gap: 7 }, label: {
+  }, field: { gap: 7 }, dateRow: { flexDirection: 'row', gap: 6 }, datePart: { flex: 1, minWidth: 0 }, label: {
     fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: '#0A1931'
   }, input: {
     minHeight: 52, borderWidth: 1, borderColor: '#DDD6C7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontFamily: 'GeneralSans-Regular', fontSize: 15, color: '#0A1931', backgroundColor: '#fff'
-  }, textArea: { minHeight: 104, textAlignVertical: 'top' }, invalid: { borderColor: '#993A22' }, error: {
-    fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#993A22', lineHeight: 19
-  }, hint: {
+  }, textArea: { minHeight: 104, textAlignVertical: 'top' }, invalid: { borderColor: '#993A22' }, hint: {
     fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: '#5F6B80'
   }, checkboxRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44

@@ -83,6 +83,7 @@ assert.equal(selectApplicationResume([]), undefined);
       '@/utils/applicationResume':{selectApplicationResume},
       '@/components/resume-builder/ZoomableResumePages': {ZoomableResumePages:'ZoomableResumePages'},
       '@/components/feedback/AppToast': {AppToast:{show:()=>{},error:()=>{},success:()=>{},info:()=>{}}},
+      '@/services/files/saveToDevice': {savedMessage:o=>o&&o.kind==='saved'?'Resume saved to '+o.where+'.':null},
       '@/services/api/resume':{listResumeVersions:async()=>versions,previewResumeVersion:async()=>({pages:['page'],truncated:false}),downloadResumeVersion:async()=>{}},
     });
     const props={visible:true,jobTitle:'Engineer',companyName:'Example',submitting:false,onClose:()=>closes++,onConfirm:async()=>submissions++,onEditResume:()=>{}};

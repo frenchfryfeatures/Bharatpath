@@ -81,6 +81,7 @@ async def insert_device_check(
     session: AsyncSession,
     *,
     user_id: uuid.UUID,
+    device_scope: uuid.UUID | None,
     mic_ok: bool,
     audio_out_ok: bool,
     network_kbps: int | None,
@@ -93,6 +94,7 @@ async def insert_device_check(
 ) -> DeviceCheck:
     row = DeviceCheck(
         user_id=user_id,
+        device_scope=device_scope,
         mic_ok=mic_ok,
         audio_out_ok=audio_out_ok,
         network_kbps=network_kbps,
@@ -108,11 +110,13 @@ async def insert_device_check(
     return row
 
 
-async def latest_passed_check(session: AsyncSession, *, user_id: uuid.UUID) -> DeviceCheck | None:
+async def latest_device_check(
+    session: AsyncSession, *, user_id: uuid.UUID, device_scope: uuid.UUID
+) -> DeviceCheck | None:
     result = await session.execute(
         select(DeviceCheck)
-        .where(DeviceCheck.user_id == user_id, DeviceCheck.passed.is_(True))
-        .order_by(DeviceCheck.checked_at.desc())
+        .where(DeviceCheck.user_id == user_id, DeviceCheck.device_scope == device_scope)
+        .order_by(DeviceCheck.checked_at.desc(), DeviceCheck.id.desc())
         .limit(1)
     )
     return result.scalar_one_or_none()

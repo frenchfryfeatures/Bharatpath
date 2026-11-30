@@ -74,6 +74,7 @@ import {
   TextInput,
 } from "./job-form-fields";
 import { JobSkillsField } from "./job-skills-field";
+import { ApplicationInfoHint } from "./application-info-hint";
 import { ScreeningQuestionsField } from "./screening-questions-field";
 import {
   useCloseEmployerJobMutation,
@@ -972,7 +973,7 @@ export function JobCreatePage({
         </SectionCard>
 
         {/* 9. SCREENING QUESTIONS */}
-        <SectionCard number={9} title="Screening questions">
+        <SectionCard number={9} title="Screening questions" titleAside={<ApplicationInfoHint />}>
           <ScreeningQuestionsField
             value={details.screening_questions}
             errors={errors}

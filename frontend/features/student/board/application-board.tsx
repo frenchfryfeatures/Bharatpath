@@ -147,7 +147,7 @@ export function ApplicationBoard() {
               className="h-px w-full"
             />
           </>
-        ) : applications.isRefreshing ? <p role="status">Updating applications…</p> : (
+        ) : applications.isRefreshing ? <p role="status">Updating applicationsâ€¦</p> : (
           <EmptyState
             icon={<ListChecks size={22} />}
             title="Nothing here yet"

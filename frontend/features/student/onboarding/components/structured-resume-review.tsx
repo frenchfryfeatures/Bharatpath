@@ -408,7 +408,23 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-[#0A1931] lg:text-[22px] lg:leading-7">{title}</h1>
           <div className="ml-auto flex shrink-0 gap-2">
-            {[{download:false,label:"Preview resume",Icon:Eye},{download:true,label:"Download resume",Icon:Download}].map(({download,label,Icon})=><button key={label} type="button" aria-label={label} title={dirty?"Save your changes before previewing or downloading":label} disabled={dirty||renderState.isLoading||previewState.isLoading} onClick={()=>void openDocument(download)} className="grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] text-[#5F4DB2] hover:bg-[#F1EAF7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] disabled:cursor-not-allowed disabled:opacity-50">{renderState.isLoading?<Loader2 size={18} className="animate-spin"/>:<Icon size={18} aria-hidden="true"/>}</button>)}
+            {[
+              { download: false, label: "Preview resume", Icon: Eye, loading: previewState.isLoading },
+              { download: true, label: "Download resume", Icon: Download, loading: renderState.isLoading },
+            ].map(({ download, label, Icon, loading }) => (
+              <button
+                key={label}
+                type="button"
+                aria-label={label}
+                aria-busy={loading}
+                title={dirty ? "Save your changes before previewing or downloading" : label}
+                disabled={dirty || renderState.isLoading || previewState.isLoading}
+                onClick={() => void openDocument(download)}
+                className="grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] text-[#5F4DB2] hover:bg-[#F1EAF7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] disabled:cursor-not-allowed disabled:opacity-50 aria-busy:opacity-100"
+              >
+                {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Icon size={18} aria-hidden="true" />}
+              </button>
+            ))}
           </div>
           {dirty && <span className="rounded-full bg-[#F7EFD6] px-3 py-1 text-[11px] font-bold text-[#85650F]">Unsaved changes</span>}
         </div>

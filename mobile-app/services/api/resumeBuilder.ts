@@ -14,7 +14,7 @@
  */
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import { saveFileToDevice } from '@/services/files/saveToDevice';
+import { saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
 import { apiRequest, getAccessToken, getBaseUrl, ApiError } from './client';
 export type {
   StructuredResumeContacts,
@@ -124,7 +124,7 @@ export async function getResumeTemplates(): Promise<ResumeTemplatesResponse> {
 
 /**
  * Fetch the current resume builder draft.
- * If saved === false, content is prefilled from CV / onboarding answers.
+ * If saved === false, the returned content still needs to be saved.
  */
 export async function getResumeDraft(): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft');
@@ -189,7 +189,7 @@ export async function pushResumeDraft(): Promise<ResumePushResponse> {
  */
 export async function downloadAndShareResumePdf(
   candidateName?: string | null,
-): Promise<{ uri: string }> {
+): Promise<{ uri: string; outcome: SaveOutcome }> {
   const token = getAccessToken();
   const baseUrl = getBaseUrl();
   const downloadUrl = `${baseUrl}/candidate/resume-builder/download`;
@@ -219,7 +219,7 @@ export async function downloadAndShareResumePdf(
     anchor.click();
     document.body.removeChild(anchor);
     window.URL.revokeObjectURL(blobUrl);
-    return { uri: blobUrl };
+    return { uri: blobUrl, outcome: { kind: 'saved', where: 'Downloads' } };
   }
 
   const arrayBuffer = await res.arrayBuffer();
@@ -240,9 +240,9 @@ export async function downloadAndShareResumePdf(
   });
 
   // Download saves; it no longer opens the share sheet on Android.
-  await saveFileToDevice(fileUri, filename, 'application/pdf');
+  const outcome = await saveFileToDevice(fileUri, filename, 'application/pdf');
 
-  return { uri: fileUri };
+  return { uri: fileUri, outcome };
 }
 
 /** Keep the edited draft when a newer CV is available. */

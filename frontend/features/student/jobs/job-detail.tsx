@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
+
 import { Avatar } from "@/components/ui/avatar";
 
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CheckCircle2, ExternalLink } from "lucide-react";
 
@@ -27,6 +30,19 @@ import { StudentJobDetailSkeleton } from "@/features/student/loading";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import type { JobListing } from "@/features/student/types";
 import { stageLabel } from "@/features/student/formatters";
+import { Modal } from "@/components/ui/modal";
+import {
+  carryOverAnswers,
+  toSubmission,
+  type CandidateScreening,
+  type ScreeningAnswers,
+} from "@/features/jobs/screening";
+import { showErrorFeedback } from "@/lib/feedback/success-feedback";
+import {
+  PROFILE_REVIEW_MESSAGE,
+  PROFILE_REVIEW_SUPPORT_HREF,
+} from "@/features/student/support/links";
+import { classifyApplyError, ScreeningForm } from "./screening-controls";
 
 export function JobDetail() {
   const params = useParams<{ id: string }>();
@@ -34,6 +50,14 @@ export function JobDetail() {
   const job = useGetStudentJobQuery(params.id);
   const applications = useGetStudentApplicationsQuery({ limit: 100 });
   const [apply, applyState] = useApplyToStudentJobMutation();
+  const [formOpen, setFormOpen] = useState(false);
+  const [answers, setAnswers] = useState<ScreeningAnswers>({});
+  const [highlight, setHighlight] = useState<string[]>([]);
+  const [serverProblems, setServerProblems] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  // The questions the candidate is answering. Kept apart from the job query
+  // so a refetch never swaps the form under them without saying so.
+  const [asked, setAsked] = useState<CandidateScreening | null>(null);
   const previousApplication = applications.data?.items.find(
     (application) =>
       application.jobId === params.id &&
@@ -73,12 +97,55 @@ export function JobDetail() {
     details.application.method === "EXTERNAL" &&
     details.application.external_url;
 
+  const questions = listing.screening?.questions ?? [];
+
   const submitApplication = async () => {
+    if (questions.length > 0 && !formOpen) {
+      // Jobs with screening questions ask them first; the application and
+      // the answers are sent together.
+      setAsked(listing.screening ?? null);
+      setNotice(null);
+      setHighlight([]);
+      setServerProblems({});
+      setFormOpen(true);
+      return;
+    }
     try {
-      await apply(listing.id).unwrap();
+      await apply(
+        asked ? { jobId: listing.id, screening: toSubmission(asked, answers) } : listing.id,
+      ).unwrap();
+      setFormOpen(false);
       router.push("/student/board");
-    } catch {
-      // Mutation state renders the backend-mapped error below.
+    } catch (error) {
+      const failure = classifyApplyError(error);
+      if (failure.kind === "questions_changed") {
+        // The employer edited the questions while they were answering: show
+        // the new ones with every answer that still fits, before sending.
+        const fresh = await job.refetch();
+        const next = fresh.data?.screening;
+        if (!next) return;
+        const carried = carryOverAnswers(asked?.questions ?? [], next.questions, answers);
+        setAsked(next);
+        setAnswers(carried.answers);
+        setHighlight(carried.changed);
+        setServerProblems({});
+        setNotice("The employer updated these questions. Review your answers, then submit again.");
+        setFormOpen(next.questions.length > 0);
+        if (next.questions.length === 0) {
+          setNotice(null);
+          setAsked(null);
+        }
+      } else if (failure.kind === "answers_invalid") {
+        setServerProblems(failure.problems);
+      } else if (failure.kind === "under_review") {
+        // Held for a review (2026-11-26): say so, and where to get help.
+        setFormOpen(false);
+        showErrorFeedback(PROFILE_REVIEW_MESSAGE, {
+          label: "Contact support",
+          href: PROFILE_REVIEW_SUPPORT_HREF,
+        });
+      }
+      // Anything else: the mutation state renders the backend-mapped error.
     }
   };
 
@@ -107,6 +174,36 @@ export function JobDetail() {
   return (
     <StudentPage>
       <StudentTopBar title={listing.title} />
+
+      <Modal
+        open={formOpen && !!asked}
+        variant="student"
+        title={`Apply to ${listing.title}`}
+        description={`${listing.employerName ?? "The employer"} asks a few questions. Your answers are sent with your application.`}
+        onClose={() => setFormOpen(false)}
+        closeDisabled={applyState.isLoading}
+      >
+        {asked ? (
+          <ScreeningForm
+            screening={asked}
+            answers={answers}
+            onAnswersChange={setAnswers}
+            highlight={highlight}
+            serverProblems={serverProblems}
+            notice={notice}
+            submitting={applyState.isLoading}
+            onSubmit={() => void submitApplication()}
+            onCancel={() => setFormOpen(false)}
+          />
+        ) : null}
+        {formOpen && applyState.error && classifyApplyError(applyState.error).kind === "failed" ? (
+          <StudentErrorState
+            variant="inline"
+            error={applyState.error}
+            fallback="Could not submit your application. Your answers are kept; try again."
+          />
+        ) : null}
+      </Modal>
 
       <JobDescriptionView
         tone="student"
@@ -156,12 +253,20 @@ export function JobDetail() {
         }
         aside={
           <>
-            {applyState.error ? (
+            {applyState.error && !formOpen && !["questions_changed", "answers_invalid"].includes(classifyApplyError(applyState.error).kind) ? (
               <StudentErrorState
                 variant="inline"
                 error={applyState.error}
                 fallback="Could not submit your application."
               />
+            ) : null}
+            {applyState.error && classifyApplyError(applyState.error).kind === "under_review" ? (
+              <Link
+                href={PROFILE_REVIEW_SUPPORT_HREF}
+                className="inline-flex w-full items-center justify-center rounded-full bg-[#5F4DB2] px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#4E3EA0]"
+              >
+                Contact support
+              </Link>
             ) : null}
             <SimilarJobs
               jobId={listing.id}

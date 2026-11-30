@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { AppToast } from '@/components/feedback/AppToast';
+import { hasPhoneMask } from '@/utils/indianMobile';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthContext } from '@/context/AuthContext';
 import { getBaseUrl } from '@/services/api/client';
@@ -10,6 +12,12 @@ export type ResumeBuilderApi = Pick<typeof service, 'getResumeDraft' | 'getResum
 };
 import { ResumeDraftQueue, type SaveState } from '@/services/storage/resumeDraftQueue';
 import type { BuilderDraft } from './model';
+function replaceMaskedPhone(content: ResumeBuilderContent, fallback: ResumeBuilderContent): ResumeBuilderContent {
+  if (!hasPhoneMask(content.contacts?.phone ?? '')) return content;
+  const phone = fallback.contacts?.phone ?? '';
+  return { ...content, contacts: { ...content.contacts, phone: hasPhoneMask(phone) ? '' : phone } };
+}
+
 export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialContent?: ResumeBuilderContent) {
   const initialDocument = useRef(initialContent);
   const { session } = useAuthContext();
@@ -19,11 +27,11 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const [templates, setTemplates] = useState<ResumeTemplateInfo[]>([]);
   const [templateVersion, setTemplateVersion] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [status, setStatus] = useState<SaveState>('idle');
   const [outOfDate, setOutOfDate] = useState(false);
   const [recovery, setRecovery] = useState<BuilderDraft | null>(null);
   const queue = useRef<ResumeDraftQueue<BuilderDraft> | null>(null);
+  const explicitSaves = useRef(0);
   const latest = useRef<BuilderDraft | null>(null);
   // The draft as this editing session found it: what Cancel goes back to.
   const opened = useRef<BuilderDraft | null>(null);
@@ -38,13 +46,13 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const load = useCallback(async () => {
     const loadId = ++generation.current;
     setLoading(true);
-    setError('');
     setRecovery(null);
     try {
       const [response, catalogue, saved] = await Promise.all([api.getResumeDraft(), api.getResumeTemplates(), AsyncStorage.getItem(key).catch(() => null)]);
       if (!mounted.current || loadId !== generation.current)
         return;
-      const initial = { template_key: response.template_key, content: initialDocument.current || response.content };
+      const content = replaceMaskedPhone(initialDocument.current ?? response.content, response.content);
+      const initial = { template_key: response.template_key, content };
       latest.current = initial;
       opened.current = { template_key: response.template_key, content: response.content };
       setDraft(initial);
@@ -55,12 +63,12 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
         try {
           const local = JSON.parse(saved);
           if (local?.content && catalogue.templates.some(t => t.key === local.template_key) && JSON.stringify(local) !== JSON.stringify(initial))
-            setRecovery(local);
+            setRecovery({ ...local, content: replaceMaskedPhone(local.content, response.content) });
         }
         catch { }
       }
       queue.current?.dispose();
-      queue.current = new ResumeDraftQueue(initial, response.saved && !initialDocument.current, async (value) => {
+      queue.current = new ResumeDraftQueue(initial, response.saved && !initialDocument.current && content === response.content, async (value) => {
         await api.saveResumeDraft(value.template_key, value.content);
         if (JSON.stringify(latest.current) === JSON.stringify(value))
           await backup(null).catch(() => { });
@@ -71,19 +79,18 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
           clearTimeout(flash.current);
         setStatus(state);
         if (state === 'saved') {
-          setError('');
           flash.current = setTimeout(() => {
             if (mounted.current)
               setStatus('idle');
           }, 1600);
         }
-        if (state === 'error')
-          setError('Your changes could not be saved. They are kept on this device. Check your connection and retry.');
+        if (state === 'error' && explicitSaves.current === 0)
+          AppToast.error('Your changes could not be saved. They are kept on this device. Check your connection and retry.');
       });
     }
     catch {
       if (mounted.current && loadId === generation.current)
-        setError('Your resume could not be loaded. Check your connection and try again.');
+        AppToast.error('Your resume could not be loaded. Check your connection and try again.');
     }
     finally {
       if (mounted.current && loadId === generation.current)
@@ -115,7 +122,14 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
     void backup(value).catch(() => { });
     queue.current?.enqueue(value);
   }, [backup]);
-  const flush = useCallback(async () => { await queue.current?.flush(); }, []);
+  const flush = useCallback(async () => {
+    explicitSaves.current++;
+    try {
+      await queue.current?.flush();
+    } finally {
+      explicitSaves.current--;
+    }
+  }, []);
   /** Edited since this session opened the builder? */
   const hasChanges = useCallback(
     () => Boolean(latest.current && opened.current && JSON.stringify(latest.current) !== JSON.stringify(opened.current)),
@@ -126,12 +140,12 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const discardChanges = useCallback(async () => {
     if (!opened.current) return;
     update(opened.current);
-    await queue.current?.flush();
+    await flush();
     await backup(null).catch(() => { });
-  }, [update, backup]);
+  }, [update, flush, backup]);
   return {
     hasChanges, discardChanges,
-    draft, templates, templateVersion, loading, error, status, recovery, load, update, flush, outOfDate, setOutOfDate,
+    draft, templates, templateVersion, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
     getLatest: () => latest.current,
     restore: () => {
       if (recovery) {

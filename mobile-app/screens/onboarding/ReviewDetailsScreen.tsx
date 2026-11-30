@@ -1,5 +1,6 @@
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
+import { savedMessage } from '@/services/files/saveToDevice';
 import { ZoomableResumePages } from '@/components/resume-builder/ZoomableResumePages';
 import {ResumeBuilderScreen} from './ResumeBuilderScreen';
 import {legacyResumeDocument} from '@/services/profile/resumeDocument';
@@ -139,7 +140,7 @@ export function ReviewDetailsScreen({
   requireEditToSave = false,
   initialHasEdited = false,
 }: ReviewDetailsScreenProps) {
-  const [documentBusy,setDocumentBusy] = useState(false);
+  const [documentAction, setDocumentAction] = useState<'preview' | 'download' | null>(null);
   const [preview,setPreview] = useState<{pages:string[];truncated:boolean}|null>(null);
   const [activeVersionId, setActiveVersionId] = useState(versionId);
   const [details, setDetails] = useState(versionDetails);
@@ -164,7 +165,7 @@ export function ReviewDetailsScreen({
   // Modals state
   const [builderOpen,setBuilderOpen] = useState(false);
   // Action status
-  const isSavingEdit = builderOpen;
+  const documentActionsDisabled = documentAction !== null || builderOpen || !activeVersionId;
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -401,18 +402,22 @@ export function ReviewDetailsScreen({
     }
   };
 
-  const openResumeDocument = async (download: boolean) => {
-    if (!activeVersionId || documentBusy) return;
-    setDocumentBusy(true); setConfirmError(null);
+  const openResumeDocument = async (action: 'preview' | 'download') => {
+    if (!activeVersionId || documentActionsDisabled) return;
+    const download = action === 'download';
+    setDocumentAction(action);
+    setConfirmError(null);
     try {
       if (download) {
-        const outcome = await downloadResumeVersion(activeVersionId);
-        if (outcome === 'saved') AppToast.success('Resume saved to your chosen folder.');
+        const saved = savedMessage(await downloadResumeVersion(activeVersionId));
+        if (saved) AppToast.success(saved);
       }
       else setPreview(await previewResumeVersion(activeVersionId));
     } catch (failure) {
       AppToast.error(errorMessage(failure, download ? 'The resume could not be downloaded. Please try again.' : 'Your resume could not be opened. Please try again.'));
-    } finally { setDocumentBusy(false); }
+    } finally {
+      setDocumentAction(null);
+    }
   };
 
   const sectionIconForKind = (kind: SectionKind) => {
@@ -461,24 +466,24 @@ export function ReviewDetailsScreen({
           {title || 'Resume Builder'}
         </Text>
         <View style={styles.headerActions}>
-          {[
-            { download: false, label: 'Preview resume', Icon: Eye },
-            { download: true, label: 'Download resume', Icon: DownloadSimple },
-          ].map(({ download, label, Icon }) => (
+          {([
+            { action: 'preview', label: 'Preview resume', Icon: Eye },
+            { action: 'download', label: 'Download resume', Icon: DownloadSimple },
+          ] as const).map(({ action, label, Icon }) => (
             <Pressable
               key={label}
               accessibilityRole="button"
               accessibilityLabel={label}
-              accessibilityState={{ disabled: documentBusy || isSavingEdit || !activeVersionId }}
-              disabled={documentBusy || isSavingEdit || !activeVersionId}
-              onPress={() => void openResumeDocument(download)}
+              accessibilityState={{ disabled: documentActionsDisabled, busy: documentAction === action }}
+              disabled={documentActionsDisabled}
+              onPress={() => void openResumeDocument(action)}
               style={({ pressed }) => [
                 styles.headerIconBtn,
-                { opacity: documentBusy || isSavingEdit || !activeVersionId ? 0.5 : 1 },
+                { opacity: documentActionsDisabled && documentAction !== action ? 0.5 : 1 },
                 pressed && styles.buttonPressed,
               ]}
             >
-              {documentBusy ? (
+              {documentAction === action ? (
                 <ActivityIndicator size="small" color={Colors.brandAccent} />
               ) : (
                 <Icon size={18} color={Colors.brandAccent} weight="bold" />

@@ -58,6 +58,7 @@ Capability = Literal[
     "candidate_contact",
     "candidate_recordings",
     "sales_leads",
+    "support",
 ]
 
 #: `capability -> the staff roles that hold it`. PLATFORM_ADMIN holds all of
@@ -124,6 +125,12 @@ CONSOLE_ROLES: Final[dict[Capability, frozenset[str]]] = {
     # already read a whole contact (`candidate_contact`); a test keeps the two
     # equal, so the list never becomes a wider door to the same numbers.
     "sales_leads": frozenset({PLATFORM_ADMIN, SUPPORT_AGENT}),
+    # 2026-11-26. Candidates' conversations with support: reading their words,
+    # answering, closing. The queue shows a whole email, so it is held by
+    # exactly the roles that read a whole contact (`candidate_contact`), and
+    # `notifications.domain.SUPPORT_ROLES` -- who hears of a new message --
+    # is held equal to it by a test.
+    "support": frozenset({PLATFORM_ADMIN, SUPPORT_AGENT}),
 }
 
 

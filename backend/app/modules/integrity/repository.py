@@ -112,6 +112,34 @@ async def signals_for_version(
     return list(result.scalars().all())
 
 
+async def has_suppressing_signal(session: AsyncSession, *, candidate_id: uuid.UUID) -> bool:
+    """A HIGH signal OPEN or CONFIRMED on the candidate: the predicate of
+    `VISIBLE_CANDIDATES_CTE`'s fourth condition, word for word."""
+    result = await session.execute(
+        select(IntegritySignal.id)
+        .where(
+            IntegritySignal.candidate_id == candidate_id,
+            IntegritySignal.severity == "HIGH",
+            IntegritySignal.state.in_(("OPEN", "CONFIRMED")),
+        )
+        .limit(1)
+    )
+    return result.first() is not None
+
+
+async def live_signal_counts(session: AsyncSession, *, candidate_id: uuid.UUID) -> dict[str, int]:
+    """OPEN or CONFIRMED signals on the candidate, by severity."""
+    result = await session.execute(
+        select(IntegritySignal.severity, func.count())
+        .where(
+            IntegritySignal.candidate_id == candidate_id,
+            IntegritySignal.state.in_(("OPEN", "CONFIRMED")),
+        )
+        .group_by(IntegritySignal.severity)
+    )
+    return {severity: int(n) for severity, n in result.all()}
+
+
 async def get_signal(session: AsyncSession, *, signal_id: uuid.UUID) -> IntegritySignal | None:
     return await session.get(IntegritySignal, signal_id)
 

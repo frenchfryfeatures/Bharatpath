@@ -201,6 +201,17 @@ ROUTE_CAPABILITY: dict[str, Any] = {
     "issue_lesson_upload": "courses",
     "confirm_lesson_upload": "courses",
     "publish_course": "courses",
+    # 2026-11-26: candidates' conversations with support.
+    "support_queue": "support",
+    "support_counts": "support",
+    "support_thread": "support",
+    "support_reply": "support",
+    "support_close": "support",
+    "support_reopen": "support",
+    # 2026-11-27: ticket triage, internal notes, and who to assign to.
+    "support_agents": "support",
+    "support_update": "support",
+    "support_note": "support",
 }
 
 

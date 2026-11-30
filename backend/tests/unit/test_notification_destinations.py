@@ -70,6 +70,12 @@ def test_destinations_follow_the_template() -> None:
         "IN_APP_PROFILE_INCOMPLETE": ({}, None, Destination("PROFILE")),
         DAILY_REMINDER_TEMPLATE: ({}, None, Destination("STREAK")),
         "IN_APP_DISPUTE_ANSWERED": ({}, None, Destination("INBOX")),
+        "IN_APP_SUPPORT_REPLIED": (
+            {"thread_id": SESSION},
+            "support_thread",
+            Destination("SUPPORT", SESSION),
+        ),
+        "IN_APP_PROFILE_UNDER_REVIEW": ({}, None, Destination("SUPPORT")),
     }
     for code, (payload, aggregate, expected) in cases.items():
         got = destination_for(code, aggregate_type=aggregate, aggregate_id=None, payload=payload)

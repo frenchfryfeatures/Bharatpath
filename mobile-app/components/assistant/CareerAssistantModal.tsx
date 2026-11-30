@@ -1,5 +1,5 @@
 import { BrandWordmark } from "@/components/BrandWordmark";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
@@ -8,10 +8,10 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -37,11 +37,14 @@ import {
 import { applyToJob, applyErrorMessage } from '@/services/api/jobs';
 import { HeartbeatThinking } from '@/components/feedback/HeartbeatThinking';
 import { TypewriterText } from '@/components/feedback/TypewriterText';
+import { hasActiveApplication, type BatchJob } from '@/utils/applyBatch';
+import { BatchStatus, BatchSummary, ScreeningChatStep, SelectionBar, useSaathiBatch, type BatchEntry } from './SaathiBatch';
 
 type ChatEntry =
   | { id: number; kind: 'user'; text: string }
   | { id: number; kind: 'note'; text: string }
-  | { id: number; kind: 'assistant'; response: AssistantReply };
+  | { id: number; kind: 'assistant'; response: AssistantReply }
+  | ({ id: number } & BatchEntry);
 
 const STARTERS = [
   {
@@ -64,13 +67,31 @@ const STARTERS = [
   },
 ];
 
-export function CareerAssistantModal({
-  visible,
-  onClose,
-}: {
+type AssistantModalProps = {
   visible: boolean;
   onClose: () => void;
-}) {
+};
+
+function AssistantModalWindow({ children, visible, onClose }: React.PropsWithChildren<AssistantModalProps>) {
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={onClose}
+      presentationStyle="pageSheet"
+    >
+      <KeyboardProvider
+        statusBarTranslucent={Platform.OS === 'android'}
+        navigationBarTranslucent={Platform.OS === 'android'}
+        preload={false}
+      >
+        {children}
+      </KeyboardProvider>
+    </Modal>
+  );
+}
+
+export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) {
   const router = useRouter();
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [draft, setDraft] = useState('');
@@ -82,7 +103,32 @@ export function CareerAssistantModal({
   const stateRef = useRef<string | undefined>(undefined);
   const historyRef = useRef<AssistantTurn[]>([]);
   const nextId = useRef(0);
+  // Jobs ticked for "Apply to selected jobs"; the batch runs in the order
+  // the jobs are shown in the chat.
+  const [selected, setSelected] = useState<string[]>([]);
+  const appendBatch = useCallback((entry: BatchEntry) => {
+    setEntries((prev) => [...prev, { id: ++nextId.current, ...entry }]);
+  }, []);
+  const batch = useSaathiBatch(appendBatch);
+  const toggleSelected = (jobId: string) =>
+    setSelected((prev) => (prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId]));
+  const applyToSelected = () => {
+    const shown: BatchJob[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind !== 'assistant') continue;
+      for (const job of [...(entry.response.jobs ?? []), ...(entry.response.job ? [entry.response.job] : [])]) {
+        if (!selected.includes(job.id) || seen.has(job.id)) continue;
+        seen.add(job.id);
+        shown.push({ id: job.id, title: job.title, employerName: job.employer_name ?? null });
+      }
+    }
+    setSelected([]);
+    void batch.start(shown);
+  };
   const scrollRef = useRef<ScrollView>(null);
+  const keyboardViewRef = useRef<View>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
 
   // Auto-scroll on conversation update
   useEffect(() => {
@@ -94,6 +140,8 @@ export function CareerAssistantModal({
   }, [entries.length, busy, error, visible]);
 
   const resetChat = () => {
+    if (batch.running) batch.cancel();
+    setSelected([]);
     setEntries([]);
     setError(null);
     setDraft('');
@@ -182,12 +230,7 @@ export function CareerAssistantModal({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
-      presentationStyle="pageSheet"
-    >
+    <AssistantModalWindow visible={visible} onClose={onClose}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
@@ -215,15 +258,24 @@ export function CareerAssistantModal({
 
         {/* Conversation List */}
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          ref={keyboardViewRef}
+          collapsable={false}
+          behavior="padding"
           style={styles.keyboardContainer}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+          keyboardVerticalOffset={keyboardOffset}
+          onLayout={({ nativeEvent: { layout: { y } } }) => {
+            // Page sheets can start below the top of the screen.
+            keyboardViewRef.current?.measureInWindow((_, windowY) => {
+              setKeyboardOffset(Math.max(0, windowY - y));
+            });
+          }}
         >
           <ScrollView
             ref={scrollRef}
             style={styles.chatScroll}
             contentContainerStyle={styles.chatContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           >
             {/* Welcome State when empty */}
             {entries.length === 0 && (
@@ -297,7 +349,12 @@ export function CareerAssistantModal({
                 );
               }
 
+              if (entry.kind === 'batch-status') return <BatchStatus key={`b-${entry.id}`} entry={entry} />;
+              if (entry.kind === 'batch-ask') return <ScreeningChatStep key={`b-${entry.id}`} entry={entry} active={batch.activeToken === entry.token} onAnswer={batch.answer} />;
+              if (entry.kind === 'batch-summary') return <BatchSummary key={`b-${entry.id}`} entry={entry} running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} />;
+              if (entry.kind === 'batch-recover') return <BatchSummary key={`b-${entry.id}`} entry={entry} recovering running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onDismiss={batch.discard} />;
               const res = entry.response;
+              const selection = { selected, onToggle: toggleSelected, disabled: batch.running };
               return (
                 <View key={`bot-${entry.id}`} style={styles.assistantMsgBlock}>
                   <View style={styles.botHeaderRow}>
@@ -325,6 +382,7 @@ export function CareerAssistantModal({
                           job={job}
                           index={idx + 1}
                           onPress={() => openJob(job.id)}
+                          selection={selection}
                         />
                       ))}
                     </View>
@@ -336,6 +394,7 @@ export function CareerAssistantModal({
                       <AssistantJobCard
                         job={res.job}
                         onPress={() => openJob(res.job!.id)}
+                        selection={selection}
                       />
                     </View>
                   )}
@@ -460,6 +519,7 @@ export function CareerAssistantModal({
 
           {/* Composer Footer */}
           <View style={styles.composerBar}>
+            <SelectionBar count={selected.length} running={batch.running} onApply={applyToSelected} onClear={() => setSelected([])} />
             <View style={styles.composerInputRow}>
               <TextInput
                 style={styles.composerInput}
@@ -480,20 +540,51 @@ export function CareerAssistantModal({
                 <ArrowUp size={18} color="#FFFFFF" weight="bold" />
               </Pressable>
             </View>
-            <View style={styles.composerFooterRow}>
-              <View style={styles.composerFooterItem}>
-                <ShieldCheck size={11} color="#8A93A3" weight="bold" />
-                <Text style={styles.composerFooterText}>You confirm applications</Text>
-              </View>
-            </View>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </Modal>
+    </AssistantModalWindow>
   );
 }
 
 function AssistantJobCard({
+  job,
+  index,
+  onPress,
+  selection,
+}: {
+  job: AssistantReplyJob;
+  index?: number;
+  onPress: () => void;
+  selection: { selected: string[]; onToggle: (jobId: string) => void; disabled: boolean };
+}) {
+  // A checkbox only where applying could succeed; the card itself still
+  // opens the job, separately from the box.
+  const selectable = job.eligibility === 'ELIGIBLE' && !hasActiveApplication(job.application_stage);
+  const checked = selection.selected.includes(job.id);
+  const card = <AssistantJobCardBody job={job} index={index} onPress={onPress} />;
+  if (!selectable) return card;
+  return (
+    <View style={[styles.selectableRow, checked && styles.selectableRowOn]}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked, disabled: selection.disabled }}
+        accessibilityLabel={`Select ${job.title}${job.employer_name ? ` at ${job.employer_name}` : ''} to apply`}
+        disabled={selection.disabled}
+        onPress={() => selection.onToggle(job.id)}
+        hitSlop={6}
+        style={[styles.selectBox, selection.disabled && { opacity: 0.5 }]}
+      >
+        <View style={[styles.selectMark, checked && styles.selectMarkOn]}>
+          {checked && <Check size={12} color="#FFFFFF" weight="bold" />}
+        </View>
+      </Pressable>
+      <View style={{ flex: 1 }}>{card}</View>
+    </View>
+  );
+}
+
+function AssistantJobCardBody({
   job,
   index,
   onPress,
@@ -597,6 +688,11 @@ function AssistantAppCard({
 }
 
 const styles = StyleSheet.create({
+  selectableRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, borderRadius: 18 },
+  selectableRowOn: { borderWidth: 2, borderColor: '#5F4DB2', padding: 2 },
+  selectBox: { width: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: '#F4EFFB', borderWidth: 1, borderColor: '#E2D8F3' },
+  selectMark: { width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: '#B8ADCF', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  selectMarkOn: { backgroundColor: '#5F4DB2', borderColor: '#5F4DB2' },
   container: {
     flex: 1,
     backgroundColor: '#FFFDF9',
@@ -1219,21 +1315,5 @@ const styles = StyleSheet.create({
   sendBtnDisabled: {
     opacity: 0.4,
     shadowOpacity: 0,
-  },
-  composerFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 4,
-  },
-  composerFooterItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  composerFooterText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 10,
-    color: '#8A93A3',
   },
 });
