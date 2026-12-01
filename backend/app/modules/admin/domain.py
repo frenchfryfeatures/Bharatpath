@@ -59,6 +59,7 @@ Capability = Literal[
     "candidate_recordings",
     "sales_leads",
     "support",
+    "analytics",
 ]
 
 #: `capability -> the staff roles that hold it`. PLATFORM_ADMIN holds all of
@@ -131,6 +132,12 @@ CONSOLE_ROLES: Final[dict[Capability, frozenset[str]]] = {
     # `notifications.domain.SUPPORT_ROLES` -- who hears of a new message --
     # is held equal to it by a test.
     "support": frozenset({PLATFORM_ADMIN, SUPPORT_AGENT}),
+    # 2026-12-01. The Analytics page: revenue, growth, the marketplace and
+    # the add-ons, platform-wide. Counts and money only -- it names nobody --
+    # but revenue is the business's own number, so it is the admin's alone.
+    # The small strips on the other pages are gated by those pages' own
+    # capabilities, not by this one.
+    "analytics": frozenset({PLATFORM_ADMIN}),
 }
 
 
@@ -364,3 +371,98 @@ def throughput_series(
     first = throughput_start(now).date()
     days = [first + timedelta(days=i) for i in range(THROUGHPUT_DAYS)]
     return [(day, intake.get(day, 0), cleared.get(day, 0)) for day in days]
+
+
+# ---------------------------------------------------------------------------
+# Analytics (2026-12-01)
+# ---------------------------------------------------------------------------
+#: The default window, in IST days ending today.
+ANALYTICS_DEFAULT_DAYS: Final = 30
+#: The longest window one request may ask for. A year and a day, so a
+#: leap year's whole year fits.
+ANALYTICS_MAX_DAYS: Final = 366
+#: Months of access each plan period buys, for monthly recurring revenue.
+#: Held equal to `subscriptions.catalogue.PERIOD_MONTHS` by a test.
+PERIOD_MONTHS: Final[dict[str, int]] = {
+    "MONTHLY": 1,
+    "QUARTERLY": 3,
+    "SEMESTER": 6,
+    "SEMI_ANNUAL": 6,
+    "ANNUAL": 12,
+}
+#: A city is listed on its own only with at least this many candidates;
+#: the rest are "Other". A city with three people in it says who they are.
+ANALYTICS_MIN_CITY_COUNT: Final = 10
+
+
+@dataclass(frozen=True)
+class AnalyticsWindow:
+    """An inclusive range of IST days, and the instants that bound it.
+
+    `start_at` is midnight IST on `start`; `end_at` is midnight IST after
+    `end`, so a query reads `>= start_at AND < end_at`. `previous` is the
+    window of the same length just before, for "compared with"."""
+
+    start: date
+    end: date
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days + 1
+
+    @property
+    def start_at(self) -> datetime:
+        return datetime.combine(self.start, time.min, IST)
+
+    @property
+    def end_at(self) -> datetime:
+        return datetime.combine(self.end + timedelta(days=1), time.min, IST)
+
+    @property
+    def previous(self) -> AnalyticsWindow:
+        return AnalyticsWindow(
+            start=self.start - timedelta(days=self.days),
+            end=self.start - timedelta(days=1),
+        )
+
+    def dates(self) -> list[date]:
+        return [self.start + timedelta(days=i) for i in range(self.days)]
+
+
+def analytics_window(start: date | None, end: date | None, *, now: datetime) -> AnalyticsWindow:
+    """The window a request asked for, or the last 30 IST days.
+
+    Refuses an end before the start, and a window longer than
+    `ANALYTICS_MAX_DAYS`, with `ValueError`. An end after today is held to
+    today: a future day has nothing in it, and would only flatten a chart."""
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    today = now.astimezone(IST).date()
+    last = min(end or today, today)
+    first = start or (last - timedelta(days=ANALYTICS_DEFAULT_DAYS - 1))
+    if first > last:
+        raise ValueError("start must be on or before end")
+    if (last - first).days + 1 > ANALYTICS_MAX_DAYS:
+        raise ValueError(f"a window is at most {ANALYTICS_MAX_DAYS} days")
+    return AnalyticsWindow(start=first, end=last)
+
+
+def change_ratio(current: float, previous: float) -> float | None:
+    """`current` against `previous` as a fraction (0.25 is up a quarter).
+    None when there is nothing to compare with: a rise from zero is not a
+    percentage."""
+    if previous == 0:
+        return None
+    return (current - previous) / previous
+
+
+def rate(part: float, whole: float) -> float | None:
+    """`part / whole`, or None when `whole` is zero -- "no data", never 0%."""
+    if whole == 0:
+        return None
+    return part / whole
+
+
+def monthly_value(price_minor: int, period: str) -> int:
+    """What one subscription on a plan is worth a month, in minor units."""
+    return price_minor // PERIOD_MONTHS[period]

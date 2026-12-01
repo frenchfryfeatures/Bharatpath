@@ -1024,6 +1024,68 @@ into the thousands the way the console's own queue might.
 
 ---
 
+## 10. Analytics — `/admin/analytics/*` (2026-12-01)
+
+The business in figures: one page for the admin, and a strip of figures
+above the list on eight other console pages. Code:
+`admin/analytics_{repository,service,schemas}.py`; frontend
+`features/admin/analytics/`.
+
+**Counts, rates, durations and money in minor units, and nothing else.**
+No name, contact, user id or score leaves these endpoints. Scores appear
+only as band counts (Growth), and the frontend draws them as bars, never a
+gauge (design-system §1). A city with fewer than ten candidates is folded
+into `OTHER` (`ANALYTICS_MIN_CITY_COUNT`), so a small town plus a band
+cannot point at one person. `tests/integration/test_admin_analytics.py`
+walks every response for personal keys.
+
+**Every load is one `ADMIN_BYPASS_SESSION_OPENED` audit row**
+(`target_type: "admin_analytics"`, metadata `{view, start, end}`), then
+reads on the read-only bypass session, like every other cross-tenant read
+(`_reveal`). Not cached: a figure is as fresh as the request.
+
+### The range
+
+Pages and most strips take `start` and `end` (ISO dates, **IST days**,
+both inclusive). Omitted: the last 30 IST days. An `end` after today is
+held to today. `start > end` or a range over 366 days is `422
+analytics_window_invalid`. Each response carries `window` with the range
+used and the **previous range of equal length**, which every `change` is
+measured against. A rate is `null` when there was nothing to divide by:
+no data, never 0%. Daily series list every day in the range, zero days
+included.
+
+### The page — capability `analytics` (PLATFORM_ADMIN only)
+
+| Endpoint | What it answers |
+|---|---|
+| `GET /admin/analytics/overview` | Ten headline KPIs with the previous range (net revenue, new payers, paying employers, hires, sign-ups by side, active candidates, applications, sign-up-to-paid, jobs with an applicant in 7 days) and platform health (outbox backlog and age, confirmed CVs with no score, open and overdue data requests). |
+| `GET /admin/analytics/growth` | Sign-ups per day by side, daily active candidates (streak check-ins), stickiness, activation funnels for candidates (signed up → scored → paid), employers (→ verified → job → paid) and colleges (→ student linked → paid), band counts, cities, app languages. |
+| `GET /admin/analytics/revenue` | Settled money per day by audience, by purpose, MRR and ARR from live plans at list price (`monthly_value`: price ÷ `PERIOD_MONTHS`), live subscribers, per-plan table, checkout success, subscription moves (started, renewed, into grace, saved from grace, lapsed, cancelled), UPI auto-debit success, discounts, 100% grants, refunds. |
+| `GET /admin/analytics/marketplace` | Jobs posted, applications and hires per day; the funnel by furthest stage reached; non-hire outcomes; liquidity (jobs with an applicant in 7 days, a hire in 60); median hours to first applicant and to the employer's first move; shortlist invitations; reveals; hire disputes per 100 hires; live jobs per paying employer; locations and work modes. |
+| `GET /admin/analytics/addons` | Per course: bought, finished, revenue. Practice interviews: bought → started → completed → feedback, and failures. Questionnaires. Resume builder drafts, downloads, pushes, templates. The CV pipeline: uploads, unreadable, too long, versions, confirmed, scored. |
+| `GET /admin/analytics/colleges` | Paying colleges, seats given and used, students linked (by code or invitation), invitation acceptance, linked students scored and hired, the largest colleges by linked students. |
+
+### The strips — each under its page's own capability
+
+| Endpoint | Capability | Where it shows | Range |
+|---|---|---|---|
+| `GET /admin/analytics/strips/pulse` | `dashboard` | Home | none: 7 days against the 7 before, and today. **Money fields are `null` unless the caller holds `analytics`.** |
+| `GET /admin/analytics/strips/kyb` | `kyb` | Approvals & flags, KYB tab | yes |
+| `GET /admin/analytics/strips/integrity` | `integrity` | Approvals & flags, integrity tab | yes. Per-rule clear rate: a rule mostly cleared is a rule misfiring. |
+| `GET /admin/analytics/strips/disputes` | `disputes` | Disputes | yes |
+| `GET /admin/analytics/strips/support` | `support` | Help requests | yes |
+| `GET /admin/analytics/strips/leads` | `sales_leads` | People, lead tabs | yes. Weekly sign-up cohorts on `_LEADS_CTE`'s stages. |
+| `GET /admin/analytics/strips/organisations` | `tenants` | Companies & colleges | none (now) |
+| `GET /admin/analytics/strips/candidates` | `candidate_drilldown` | People, All candidates | none (now) |
+| `GET /admin/analytics/strips/courses` | `courses` | Courses | yes. Per-lesson started and finished: where learners stop. |
+| `GET /admin/analytics/strips/discounts` | `discounts_read` | Discount codes | yes. Renewal rate of first purchases with a code against without. |
+
+The frontend hides a strip from a role without its capability; its role
+sets are held equal to `CONSOLE_ROLES` by hand (`features/admin/analytics/strips.tsx`).
+
+---
+
 ## Quick reference
 
 | Question | Answer |

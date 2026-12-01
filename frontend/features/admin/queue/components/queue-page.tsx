@@ -1,5 +1,6 @@
 "use client";
 
+import { IntegrityStrip, KybStrip } from "@/features/admin/analytics/strips";
 import { Check, Eye } from "lucide-react";
 import { ImageTile } from "@/features/admin/shared/image-tile";
 
@@ -296,6 +297,8 @@ export function QueuePage() {
           onChange={setTab}
         />
         {filterControls}
+
+        <div className="pt-4">{isKyb ? <KybStrip /> : <IntegrityStrip />}</div>
 
         {/* ================================================================ */}
         {/* Filters / Summary                                                */}

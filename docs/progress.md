@@ -9,6 +9,48 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-01 — Admin Analytics page, and a strip of figures on eight console pages
+
+The admin could see queues but not the business. Now there is an
+**Analytics** page (Overview group, PLATFORM_ADMIN only) and a strip of
+figures above the list on Home, Approvals & flags (KYB and flags tabs),
+Disputes, Help requests, People (lead tabs and All candidates), Companies &
+colleges (employers and institutions), Courses and Discount codes. The
+approach and the market reasoning are in the Claude Doc written before this
+work (`claude.ai/artifact/DX9hnMWGiLN5V5y3QBpvjY`).
+
+- **Backend**: `admin/analytics_{repository,service,schemas}.py`, 16 routes
+  under `/admin/analytics/*` (`backend-guide/13` §10). Six page views under
+  a new capability `analytics` (PLATFORM_ADMIN), ten strips each under the
+  capability of the page it sits on. Every load is one audit row and reads
+  on the read-only bypass session (`_reveal`). Counts, rates and money only;
+  bands, never a score; cities under 10 people fold into Other.
+- **Range**: `start`/`end` as IST dates, default the last 30 days, at most
+  366; each response carries the previous range of equal length. A rate
+  with nothing to divide by is `null` (no data), never 0% -- the overview
+  had `or 0.0` on two rates at first; a unit test now holds it.
+- **Frontend**: `features/admin/analytics/` -- hand-drawn SVG charts (no
+  chart library), palette checked with the dataviz validator, a legend with
+  values beside every multi-series chart, CSV download of each tab's
+  aggregates. Strips hide themselves from a role without the capability;
+  their role sets are held equal to `CONSOLE_ROLES` by hand.
+- **Two things that looked like bugs and were not**: `globals.css` greys
+  every `svg[role="img"]` (the site's photo look), so charts opt out with
+  an inline `filter: none`. And activation steps are *not* nested (an
+  employer may pay unverified), so those panels show each step as a share of
+  sign-ups, not "carried on" from the step before.
+
+Checked: 37 new tests pass; console invariants 39 pass, and 2 fail exactly
+as on clean UAT (taxonomy and education-taxonomy routes missing from
+`ROUTE_CAPABILITY`). Every page and strip verified in the browser against
+the local test database. Not done because UAT itself blocks it:
+`check_api_guide.py --write` stops on 12 UAT routes with no checklist
+section (public jobs, insights, taxonomies), and `check_vocabulary.py`
+fails on four job titles in `data/job_taxonomy.json` ("SAP FICO",
+"Underwriter", "Lending & Risk", "Loan Officer"). Nothing committed.
+
+---
+
 ## 2026-12-01 — Saved jobs (the bookmark works)
 
 The bookmark on the mobile job screen did nothing: no endpoint or table

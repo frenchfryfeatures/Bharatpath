@@ -11,6 +11,7 @@
  * On a narrow screen the list and the open conversation take turns.
  */
 
+import { SupportStrip } from "@/features/admin/analytics/strips";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -182,6 +183,10 @@ export function AdminSupportPage() {
         onChange={setTab}
         className="shrink-0"
       />
+
+      <div className="shrink-0">
+        <SupportStrip />
+      </div>
 
       <div className="shrink-0">
         <AdminToolbar>

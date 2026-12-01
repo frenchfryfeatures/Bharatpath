@@ -212,6 +212,24 @@ ROUTE_CAPABILITY: dict[str, Any] = {
     "support_agents": "support",
     "support_update": "support",
     "support_note": "support",
+    # 2026-12-01: the Analytics page is the admin's; each page's strip
+    # takes that page's own capability.
+    "analytics_overview": "analytics",
+    "analytics_growth": "analytics",
+    "analytics_revenue": "analytics",
+    "analytics_marketplace": "analytics",
+    "analytics_addons": "analytics",
+    "analytics_colleges": "analytics",
+    "analytics_pulse": "dashboard",
+    "analytics_kyb_strip": "kyb",
+    "analytics_integrity_strip": "integrity",
+    "analytics_dispute_strip": "disputes",
+    "analytics_support_strip": "support",
+    "analytics_leads_strip": "sales_leads",
+    "analytics_organisations_strip": "tenants",
+    "analytics_candidates_strip": "candidate_drilldown",
+    "analytics_courses_strip": "courses",
+    "analytics_discounts_strip": "discounts_read",
 }
 
 

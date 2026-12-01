@@ -9,6 +9,8 @@ const ADMIN_SECTIONS: Record<string, readonly string[]> = {
   "education-taxonomy": ["PLATFORM_ADMIN"],
   "job-taxonomy": ["PLATFORM_ADMIN"],
   dashboard: ADMIN_ROLES,
+  // Held equal to the backend capability `analytics` (admin.domain.CONSOLE_ROLES).
+  analytics: ["PLATFORM_ADMIN"],
   queue: ["PLATFORM_ADMIN", "KYB_REVIEWER", "INTEGRITY_REVIEWER"],
   users: ["PLATFORM_ADMIN"],
   organisations: ["PLATFORM_ADMIN"],

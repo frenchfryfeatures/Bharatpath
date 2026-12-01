@@ -86,6 +86,7 @@ export const collegeNavigation = [
  */
 export const adminNavigation = [
   { key: "dashboard", group: "Overview", label: "Home", href: "/admin/dashboard", icon: LayoutDashboard },
+  { key: "analytics", group: "Overview", label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
   { key: "queue", group: "Reviews", label: "Approvals & flags", href: "/admin/queue", icon: ShieldCheck },
   { key: "disputes", group: "Reviews", label: "Disputes", href: "/admin/disputes", icon: Gavel },
   { key: "support", group: "Reviews", label: "Help requests", href: "/admin/support", icon: LifeBuoy },

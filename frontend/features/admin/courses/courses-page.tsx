@@ -1,5 +1,6 @@
 "use client";
 
+import { CoursesStrip } from "@/features/admin/analytics/strips";
 import { Button } from "@/components/ui/button";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -128,6 +129,7 @@ export function CoursesPage() {
 
   return (
     <div className="min-w-0 space-y-4">
+      <CoursesStrip />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:w-[320px]">
           <SelectDropdown

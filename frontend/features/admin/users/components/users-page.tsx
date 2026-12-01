@@ -1,5 +1,6 @@
 "use client";
 
+import { CandidatesStrip, LeadsStrip, OrganisationsStrip } from "@/features/admin/analytics/strips";
 import { Button } from "@/components/ui/button";
 
 import { useEffect, useState } from "react";
@@ -161,6 +162,20 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
           </Button>
         </div>
       )}
+
+      {/* ================================================================ */}
+      {/* FIGURES ABOUT THIS LIST                                           */}
+      {/* ================================================================ */}
+
+      <div className="mb-4">
+        {isOrganisations ? (
+          <OrganisationsStrip segment={segment === "institutions" ? "institutions" : "employers"} />
+        ) : isAllCandidates ? (
+          <CandidatesStrip />
+        ) : (
+          <LeadsStrip />
+        )}
+      </div>
 
       {/* ================================================================ */}
       {/* TAB CONTENT                                                       */}
