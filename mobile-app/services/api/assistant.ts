@@ -86,6 +86,7 @@ export async function sendAssistantMessage(
   try {
     return await apiRequest<AssistantReply>('/candidate/assistant/messages', {
       method: 'POST',
+      timeoutMs: 90_000,
       body: {
         message: payload.message,
         history: payload.history ?? [],
@@ -97,6 +98,7 @@ export async function sendAssistantMessage(
       // Per doc §5: The state was edited or truncated. Drop state and resend.
       return apiRequest<AssistantReply>('/candidate/assistant/messages', {
         method: 'POST',
+        timeoutMs: 90_000,
         body: {
           message: payload.message,
           history: [],

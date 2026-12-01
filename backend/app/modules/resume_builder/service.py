@@ -22,7 +22,6 @@ Nothing here is paywalled: it happens before payment, by design.
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
 
 from fastapi import status
@@ -34,6 +33,7 @@ from app.core.tenant import TenantContext
 from app.modules.candidate import career_service
 from app.modules.candidate import service as candidate_service
 from app.modules.identity import service as identity_service
+from app.modules.resume import domain as resume_domain
 from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import StructuredResume, structured_view
 from app.modules.resume_builder import domain, rendering, repository
@@ -388,6 +388,5 @@ def _response(row: ResumeBuilderDraft) -> DraftResponse:
 
 
 def _filename(content: dict[str, Any]) -> str:
-    """`Priya-Sharma-Resume.pdf`. ASCII only: the name goes in a header."""
-    name = re.sub(r"[^A-Za-z0-9]+", "-", str(content.get("full_name") or "")).strip("-")
-    return f"{name}-Resume.pdf" if name else "Resume.pdf"
+    """`Priya_Sharma_BharatPath.pdf`, the one rule for every resume download."""
+    return resume_domain.download_filename(content.get("full_name"))

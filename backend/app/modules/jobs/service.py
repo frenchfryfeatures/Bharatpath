@@ -72,6 +72,7 @@ from app.modules.jobs.domain import (
     MatchWeightsError,
     coarse_count,
     eligibility,
+    eligibility_rank,
     is_editable,
     match_weights_from_config,
     refuse_transition,
@@ -89,6 +90,8 @@ from app.modules.jobs.schemas import (
     PublicJobSummary,
     RecommendedJob,
     RecommendedJobs,
+    SavedJob,
+    SavedJobState,
     UpdateJobRequest,
 )
 from app.modules.profile_images import service as profile_images_service
@@ -437,7 +440,12 @@ def _after(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
 
 
 def _summary(
-    job: Any, *, employer_name: str | None, score: int | None, logos: dict[uuid.UUID, str]
+    job: Any,
+    *,
+    employer_name: str | None,
+    score: int | None,
+    logos: dict[uuid.UUID, str],
+    saved: set[uuid.UUID] | frozenset[uuid.UUID] = frozenset(),
 ) -> dict[str, Any]:
     return {
         "id": job.id,
@@ -451,8 +459,11 @@ def _summary(
         "salary_min_minor": job.salary_min_minor,
         "salary_max_minor": job.salary_max_minor,
         "salary_disclosed": parse_stored(job.details).compensation.disclosed,
-        "published_at": job.published_at,
+        # A saved job that closed keeps its stamp; one never published has
+        # none, and its creation time stands in.
+        "published_at": job.published_at or job.created_at,
         "eligibility": eligibility(min_score=job.min_score, score=score),
+        "saved": job.id in saved,
     }
 
 
@@ -577,8 +588,15 @@ async def search_board(
     Job Preferences, and recently applied jobs, with eligibility against the stored score.
 
     Hard filters (query, location, work_mode, skill, min_salary_minor, eligible_only)
-    narrow the candidate pool first; the matching jobs are then ordered by
-    `domain.rerank_board_score` (Preferences + Applied Behavior + Recency).
+    narrow the candidate pool first; the matching jobs are then grouped by
+    `domain.eligibility_rank` -- jobs the candidate can apply to first -- and
+    ordered within each group by `domain.rerank_board_score` (Preferences +
+    Applied Behavior + Recency). With no profile or applications to match,
+    the score is the recency bonus alone, so a group is newest first.
+
+    A first page is always ranked (2026-11-30), so the eligible-first order
+    holds for everyone; a keyset cursor from an older client still pages
+    newest-first.
     """
     user_id = await bind_candidate(session, ctx)
     score = await current_score(session, user_id=user_id)
@@ -591,9 +609,7 @@ async def search_board(
     city, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
     profile_terms = _profile_terms_from_career(city, career)
     applied_terms, applied_count = await _applied_terms_for_candidate(session, candidate_id=user_id)
-    should_rerank = keyset_after is None and (
-        profile_terms is not None or applied_terms is not None
-    )
+    should_rerank = keyset_after is None
 
     if should_rerank:
         offset = rank_offset or 0
@@ -627,8 +643,14 @@ async def search_board(
             )
             for job in pool
         ]
-        # Stable sort: pool is already newest-first, so equal scores keep newer jobs first.
-        scored.sort(key=lambda entry: entry[0], reverse=True)
+        # Stable sort: pool is already newest-first, so equal scores keep newer
+        # jobs first. Eligible jobs come before pending and ineligible ones.
+        scored.sort(
+            key=lambda entry: (
+                eligibility_rank(min_score=entry[1].min_score, score=score),
+                -entry[0],
+            )
+        )
         ordered = [job for _, job in scored]
         page = ordered[offset : offset + page_size]
         more = len(ordered) > offset + page_size
@@ -657,10 +679,19 @@ async def search_board(
     application_states = await applications_service.states_for_jobs(
         session, ctx=ctx, job_ids=[job.id for job in page]
     )
+    saved = await repository.saved_job_ids(
+        session, candidate_id=user_id, job_ids=[job.id for job in page]
+    )
     return Page[BoardJobSummary](
         items=[
             BoardJobSummary(
-                **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
+                **_summary(
+                    job,
+                    employer_name=names.get(job.tenant_id),
+                    score=score,
+                    logos=logos,
+                    saved=saved,
+                ),
                 **application_states.get(job.id, {}),
             )
             for job in page
@@ -701,8 +732,11 @@ async def get_board_job(
     application_states = await applications_service.states_for_jobs(
         session, ctx=ctx, job_ids=[job.id]
     )
+    saved = await repository.saved_job_ids(session, candidate_id=user_id, job_ids=[job.id])
     return BoardJobDetail(
-        **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
+        **_summary(
+            job, employer_name=names.get(job.tenant_id), score=score, logos=logos, saved=saved
+        ),
         **application_states.get(job.id, {}),
         description=job.description,
         details=details,
@@ -759,6 +793,7 @@ async def recommend(
     limit: int | None = None,
     eligible_only: bool = False,
     offset: int = 0,
+    min_relevance: int = 0,
 ) -> RecommendedJobs:
     """Board jobs ranked by the job engine (`domain.score_job`) against
     `terms`, best first, `offset` into the ranking for "see more".
@@ -768,8 +803,11 @@ async def recommend(
     their career profile (assembled by `candidate.service`, which owns the
     profile). Jobs already applied to are left out of both.
 
-    `eligible_only` filters as the board's does. It never orders: see the
-    note on recommendations in `domain`.
+    `eligible_only` filters as the board's does. Jobs the candidate can apply
+    to come first, best match first within each group: see the note on
+    recommendations in `domain`. `min_relevance` drops jobs the
+    engine rates below it (the chat assistant's floor, 2026-11-30); the home
+    screen passes none.
     """
     user_id = await bind_candidate(session, ctx)
     if terms.is_empty:
@@ -782,10 +820,12 @@ async def recommend(
     if eligible_only:
         pool = [j for j in pool if eligibility(min_score=j.min_score, score=score) == "ELIGIBLE"]
     weights = await load_match_weights(session)
-    ranked = _ranked(terms, pool, weights=weights)
+    ranked = _eligible_first(
+        _ranked(terms, pool, weights=weights, min_relevance=min_relevance), score=score
+    )
     top = ranked[offset : offset + size]
     return RecommendedJobs(
-        items=await _recommended(session, top, score=score),
+        items=await _recommended(session, top, score=score, candidate_id=user_id),
         has_basis=True,
         next_offset=offset + size if len(ranked) > offset + size else None,
     )
@@ -844,18 +884,34 @@ def job_facts(job: Any) -> JobFacts:
 
 
 def _ranked(
-    terms: MatchTerms, pool: list[Any], *, weights: MatchWeights = DEFAULT_MATCH_WEIGHTS
+    terms: MatchTerms,
+    pool: list[Any],
+    *,
+    weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
+    min_relevance: int = 0,
 ) -> list[tuple[Any, tuple[str, ...], tuple[str, ...]]]:
     """`(job, matched skills, reasons)` best match first, dropping jobs that
-    share no term. The pool is newest first and the sort is stable, so equal
-    relevance keeps the newer job first."""
+    share no term or rate below `min_relevance` (0..100). The pool is newest
+    first and the sort is stable, so equal relevance keeps the newer job
+    first."""
     ranked: list[tuple[int, Any, tuple[str, ...], tuple[str, ...]]] = []
     for job in pool:
         found = score_job(terms, job_facts(job), weights=weights)
-        if found is not None:
+        if found is not None and found.relevance >= min_relevance:
             ranked.append((found.relevance, job, found.matched_skills, found.reasons))
     ranked.sort(key=lambda entry: entry[0], reverse=True)
     return [(job, matched, reasons) for _, job, matched, reasons in ranked]
+
+
+def _eligible_first(
+    ranked: list[tuple[Any, tuple[str, ...], tuple[str, ...]]], *, score: int | None
+) -> list[tuple[Any, tuple[str, ...], tuple[str, ...]]]:
+    """`ranked` regrouped so jobs the candidate can apply to come first, then
+    score-pending, then not eligible. Stable, so each group keeps its
+    best-match-first order (2026-11-30)."""
+    return sorted(
+        ranked, key=lambda entry: eligibility_rank(min_score=entry[0].min_score, score=score)
+    )
 
 
 async def _recommended(
@@ -863,13 +919,23 @@ async def _recommended(
     entries: list[tuple[Any, tuple[str, ...], tuple[str, ...]]],
     *,
     score: int | None,
+    candidate_id: uuid.UUID,
 ) -> list[RecommendedJob]:
     tenant_ids = list({job.tenant_id for job, _, _ in entries})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    saved = await repository.saved_job_ids(
+        session, candidate_id=candidate_id, job_ids=[job.id for job, _, _ in entries]
+    )
     return [
         RecommendedJob(
-            **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
+            **_summary(
+                job,
+                employer_name=names.get(job.tenant_id),
+                score=score,
+                logos=logos,
+                saved=saved,
+            ),
             matched_skills=list(matched),
             match_reasons=list(reasons),
         )
@@ -889,6 +955,7 @@ async def search_ranked(
     eligible_only: bool = False,
     offset: int = 0,
     limit: int = RECOMMENDATIONS_DEFAULT,
+    min_relevance: int = 0,
 ) -> tuple[list[RecommendedJob], bool]:
     """The chat assistant's search (2026-10-13): one page of board jobs and
     whether there is another.
@@ -896,11 +963,15 @@ async def search_ranked(
     Ranked by `domain.match` when there are terms, as recommendations are;
     newest first when there are none. The filters are the board's, and hard:
     asking for Pune is not asking for Pune first. Jobs already applied to
-    are left out. Eligibility filters as the board's does and never orders.
+    are left out. Jobs the candidate can apply to come first.
 
     Paged by offset into the ranking, not by cursor: the ranking is computed
     over a bounded pool each time, so an offset into it is as stable as the
     pool, and a chat's "show me more" never goes far.
+
+    `min_relevance` applies only when there are terms to rate against: a
+    search by place or work mode alone has nothing to be similar to, and its
+    filters are already exact.
     """
     user_id = await bind_candidate(session, ctx)
     score = await current_score(session, user_id=user_id)
@@ -916,14 +987,17 @@ async def search_ranked(
         eligible_only=eligible_only,
         pool=RECOMMENDATION_POOL,
     )
-    ranked: list[tuple[Any, tuple[str, ...], tuple[str, ...]]] = (
+    ranked: list[tuple[Any, tuple[str, ...], tuple[str, ...]]] = _eligible_first(
         [(job, (), ()) for job in pool]
         if terms.is_empty
-        else _ranked(terms, pool, weights=await load_match_weights(session))
+        else _ranked(
+            terms, pool, weights=await load_match_weights(session), min_relevance=min_relevance
+        ),
+        score=score,
     )
     page = ranked[offset : offset + limit]
     more = len(ranked) > offset + limit
-    return await _recommended(session, page, score=score), more
+    return await _recommended(session, page, score=score, candidate_id=user_id), more
 
 
 async def board_jobs(
@@ -952,6 +1026,9 @@ async def board_jobs(
     application_states = await applications_service.states_for_jobs(
         session, ctx=ctx, job_ids=job_ids
     )
+    saved = await repository.saved_job_ids(
+        session, candidate_id=user_id, job_ids=[job.id for job in jobs]
+    )
     out = []
     for job in jobs:
         # The same two conditions as `get_board_job`, for the same reason.
@@ -960,7 +1037,13 @@ async def board_jobs(
         details = for_candidate(stored, may_apply=eligible and visible)
         out.append(
             BoardJobDetail(
-                **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
+                **_summary(
+                    job,
+                    employer_name=names.get(job.tenant_id),
+                    score=score,
+                    logos=logos,
+                    saved=saved,
+                ),
                 **application_states.get(job.id, {}),
                 description=job.description,
                 details=details,
@@ -979,6 +1062,7 @@ async def similar_to_applied(
     ctx: TenantContext,
     limit: int | None = None,
     eligible_only: bool = False,
+    min_relevance: int = 0,
 ) -> RecommendedJobs:
     """Jobs like the ones the candidate recently applied to.
 
@@ -998,7 +1082,14 @@ async def similar_to_applied(
         titles=[job.title for job in applied],
         locations=[job.location for job in applied if job.location],
     )
-    return await recommend(session, ctx=ctx, terms=terms, limit=limit, eligible_only=eligible_only)
+    return await recommend(
+        session,
+        ctx=ctx,
+        terms=terms,
+        limit=limit,
+        eligible_only=eligible_only,
+        min_relevance=min_relevance,
+    )
 
 
 async def public_job_summaries(
@@ -1026,7 +1117,107 @@ async def public_job_summaries(
     next_cursor = None
     if len(rows) > size:
         last = items[-1]
-        next_cursor = encode_cursor({
-            "surface": "public_jobs", "published_at": last.published_at, "id": last.id
-        })
+        next_cursor = encode_cursor(
+            {"surface": "public_jobs", "published_at": last.published_at, "id": last.id}
+        )
     return Page(items=items, next_cursor=next_cursor)
+
+
+# ---------------------------------------------------------------------------
+# Saved jobs (2026-12-01)
+# ---------------------------------------------------------------------------
+# The candidate's bookmarks. Theirs alone: no employer is told, and nothing
+# ranks, recommends or scores on them.
+
+
+async def save_job(
+    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID
+) -> SavedJobState:
+    """Save a job on the board. Idempotent: saving it twice is one bookmark.
+
+    Only a job the candidate can open now -- published, by an organisation
+    that is not suspended -- can be saved, so a closed job's id is
+    `job_not_found` here as on its detail screen. The insert policy checks
+    the same through `job_accepts_applications`.
+    """
+    user_id = await bind_candidate(session, ctx)
+    if await repository.get_board_job(session, job_id=job_id) is None:
+        raise JobNotFoundError()
+    try:
+        saved_at = await repository.save_job(session, candidate_id=user_id, job_id=job_id)
+    except DBAPIError as exc:
+        # The policy refusing a job that closed (or whose organisation was
+        # suspended) between the read above and the insert.
+        if "row-level security" in str(exc.orig):
+            raise JobNotFoundError() from exc
+        raise
+    return SavedJobState(job_id=job_id, saved=True, saved_at=saved_at)
+
+
+async def unsave_job(
+    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID
+) -> SavedJobState:
+    """Remove a bookmark, whatever has happened to the job since. Idempotent:
+    a job that was never saved answers the same."""
+    user_id = await bind_candidate(session, ctx)
+    await repository.unsave_job(session, candidate_id=user_id, job_id=job_id)
+    return SavedJobState(job_id=job_id, saved=False)
+
+
+def _saved_cursor(saved_at: datetime, row_id: uuid.UUID) -> str:
+    return encode_cursor({"surface": "saved_jobs", "s": saved_at.isoformat(), "i": str(row_id)})
+
+
+def _saved_after(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
+    if cursor is None:
+        return None
+    payload = decode_cursor(cursor)
+    try:
+        if payload.get("surface") != "saved_jobs":
+            raise ValueError("wrong cursor surface")
+        return datetime.fromisoformat(str(payload["s"])), uuid.UUID(str(payload["i"]))
+    except (KeyError, ValueError) as exc:
+        raise ValidationError(code="invalid_cursor") from exc
+
+
+async def list_saved(
+    session: AsyncSession, *, ctx: TenantContext, cursor: str | None, limit: int | None
+) -> Page[SavedJob]:
+    """The candidate's saved jobs, most recently saved first.
+
+    A job that closed, paused or lost its organisation stays on the list
+    with `is_open: false` rather than vanishing: the candidate saved it, and
+    a bookmark that silently disappears reads as a bug. Eligibility is
+    worked out as on the board, against the stored score.
+    """
+    user_id = await bind_candidate(session, ctx)
+    page_size = clamp_limit(limit)
+    rows = await repository.list_saved(
+        session, candidate_id=user_id, after=_saved_after(cursor), limit=page_size + 1
+    )
+    page, more = rows[:page_size], len(rows) > page_size
+    score = await current_score(session, user_id=user_id)
+    tenant_ids = list({job.tenant_id for job, _, _, _ in page})
+    names = await employer_service.public_names(session, tenant_ids=tenant_ids)
+    logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    from app.modules.applications import service as applications_service
+
+    application_states = await applications_service.states_for_jobs(
+        session, ctx=ctx, job_ids=[job.id for job, _, _, _ in page]
+    )
+    items = [
+        SavedJob(
+            **{
+                **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
+                "saved": True,
+            },
+            **application_states.get(job.id, {}),
+            saved_at=saved_at,
+            is_open=is_open,
+        )
+        for job, saved_at, _, is_open in page
+    ]
+    last = page[-1] if more and page else None
+    return Page[SavedJob](
+        items=items, next_cursor=_saved_cursor(last[1], last[2]) if last else None
+    )

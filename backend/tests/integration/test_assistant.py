@@ -11,12 +11,24 @@ searches on fresh letters-only words that no other test's job can share.
 
 from __future__ import annotations
 
+import json
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
 from app.modules.assistant import service as assistant_service
-from app.modules.assistant.domain import RESULTS_PER_TURN, PlanContext
+from app.modules.assistant.domain import (
+    MATCH_THRESHOLD_CONFIG_KEY,
+    RESULTS_PER_TURN,
+    ConversationState,
+    PlanContext,
+    encode_state,
+)
+from tests.conftest import _seed_url, sessions
 from tests.integration.test_candidate_marketplace import (
     APPLICATIONS,
     _candidate,
@@ -43,6 +55,40 @@ async def _say(
 
 def _ids(body: dict[str, Any]) -> list[str]:
     return [job["id"] for job in body["jobs"]]
+
+
+def _in_view(*job_ids: str) -> str:
+    """A state with these jobs on screen, as one the server wrote. The chat
+    never lists a job not open to the candidate, so this is how a test puts
+    one in view: a state from before 2026-11-30, or one carried while the
+    candidate's score changed."""
+    return encode_state(ConversationState(in_view=tuple(uuid.UUID(i) for i in job_ids)))
+
+
+@asynccontextmanager
+async def _min_relevance(value: int) -> AsyncIterator[None]:
+    row_id = uuid.uuid4()
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "INSERT INTO config_values (id, key, value, version, effective_from) "
+                "SELECT :id, CAST(:k AS varchar), CAST(:v AS jsonb), "
+                "coalesce(max(version), 0) + 1, now() - interval '1 hour' "
+                "FROM config_values WHERE key = CAST(:k AS varchar)"
+            ),
+            {
+                "id": str(row_id),
+                "k": MATCH_THRESHOLD_CONFIG_KEY,
+                "v": json.dumps({"min_relevance": value}),
+            },
+        )
+    try:
+        yield
+    finally:
+        async with sessions(_seed_url())() as session, session.begin():
+            await session.execute(
+                text("DELETE FROM config_values WHERE id = :id"), {"id": str(row_id)}
+            )
 
 
 # --- finding jobs ---------------------------------------------------------------
@@ -157,13 +203,69 @@ async def test_a_job_not_open_to_the_candidate_gets_no_confirm_button(
     above = await _job(
         client, employer, title=f"{_word()} {_word()}", skills=[skill], min_score=me["score"] + 1
     )
-    found = await _say(client, me, f"find {skill} jobs")
-    assert _ids(found) == [above["id"]]
-
-    body = await _say(client, me, "apply 1", found["state"])
+    body = await _say(client, me, "apply 1", _in_view(above["id"]))
     assert body["apply"] is None
     assert body["job"]["eligibility"] == "BELOW_THRESHOLD"
     assert "min_score" not in body["job"]
+
+
+async def test_jobs_not_open_to_the_candidate_are_never_listed(
+    client: Any, mint_token: Any
+) -> None:
+    """2026-11-30: every list, whatever the model asked for. The stub sets
+    `only_jobs_open_to_me` false unless the message says "eligible"."""
+    me = await _candidate(mint_token)
+    assert me["score"] is not None and me["score"] < 990
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    open_job = await _job(client, employer, title=f"{_word()} {_word()}", skills=[skill])
+    await _job(
+        client, employer, title=f"{_word()} {_word()}", skills=[skill], min_score=me["score"] + 1
+    )
+
+    body = await _say(client, me, f"find {skill} jobs")
+    assert _ids(body) == [open_job["id"]]
+    assert all(card["eligibility"] == "ELIGIBLE" for card in body["jobs"])
+
+
+async def test_with_nothing_open_the_chat_says_so_and_shows_no_cards(
+    client: Any, mint_token: Any
+) -> None:
+    me = await _candidate(mint_token)
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    await _job(
+        client, employer, title=f"{_word()} {_word()}", skills=[skill], min_score=me["score"] + 1
+    )
+
+    body = await _say(client, me, f"find {skill} jobs")
+    assert body["jobs"] == [] and body["has_more"] is False
+    # The planner's words for "nothing found", never the "here are jobs" line.
+    assert body["reply"] == "Stub assistant: nothing found."
+
+
+async def test_jobs_below_the_match_threshold_are_not_shown(client: Any, mint_token: Any) -> None:
+    """A job sharing one of four asked-for skills is a weak match: shown
+    with no floor, gone with the default one."""
+    me = await _candidate(mint_token)
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    weak = await _job(
+        client,
+        employer,
+        title=f"{_word()} {_word()}",
+        skills=[skill, _word(), _word(), _word()],
+    )
+    async with _min_relevance(0):
+        shown = await _say(client, me, f"find {skill} jobs")
+    assert _ids(shown) == [weak["id"]]
+
+    hidden = await _say(client, me, f"find {skill} jobs")
+    assert hidden["jobs"] == []
+
+    async with _min_relevance(100):
+        strong = await _job(client, employer, title=f"{_word()} {_word()}", skills=[_word()])
+        assert (await _say(client, me, f"find {strong['skills'][0]} jobs"))["jobs"] == []
 
 
 async def test_a_job_that_left_the_board_leaves_the_view(client: Any, mint_token: Any) -> None:
@@ -195,7 +297,7 @@ async def test_the_planner_reads_open_to_you_never_the_score(
     me = await _candidate(mint_token)
     skill = _word()
     employer = await _employer(client, mint_token)
-    await _job(
+    hidden = await _job(
         client,
         employer,
         title=f"{_word()} {_word()}",
@@ -203,7 +305,8 @@ async def test_the_planner_reads_open_to_you_never_the_score(
         min_score=me["score"] + 1,
         description=f"Unique description {skill}.",
     )
-    found = await _say(client, me, f"find {skill} jobs")
+    # Never listed now (2026-11-30); in view the way a stale state carries it.
+    found = {"state": _in_view(hidden["id"])}
 
     seen: list[PlanContext] = []
 

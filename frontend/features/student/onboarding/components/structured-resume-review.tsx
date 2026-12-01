@@ -428,7 +428,7 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
           </div>
           {dirty && <span className="rounded-full bg-[#F7EFD6] px-3 py-1 text-[11px] font-bold text-[#85650F]">Unsaved changes</span>}
         </div>
-        <p className="text-[14px] leading-5 text-[#3A4761] lg:text-[13px]">{subtitle}</p>
+        {subtitle ? <p className="text-[14px] leading-5 text-[#3A4761] lg:text-[13px]">{subtitle}</p> : null}
       </header>
       {builderSection!==null&&typeof document!=="undefined"&&createPortal(
         <div role="dialog" aria-modal="true" aria-label="Edit resume in builder" className="fixed inset-0 z-[100] flex min-h-0 flex-col bg-[#FFFCF7] p-3 sm:p-5">

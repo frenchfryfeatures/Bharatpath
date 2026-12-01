@@ -62,6 +62,7 @@ def _tunables() -> tuple[Tunable, ...]:
     them at module scope would run before `ENVIRONMENT` is set below."""
     from app.modules.analytics import domain as analytics
     from app.modules.applications import domain as applications
+    from app.modules.assistant import domain as assistant
     from app.modules.discovery import domain as discovery
     from app.modules.engagement import domain as engagement
     from app.modules.integrity import domain as integrity
@@ -149,6 +150,13 @@ def _tunables() -> tuple[Tunable, ...]:
             note="Job engine dimension weights (2026-11-23): skills, role, "
             "experience, responsibilities, location, salary, education, "
             "industry, job type. Ours; tune by inserting version 2.",
+        ),
+        Tunable(
+            key="assistant.match_threshold",
+            document=assistant.match_threshold_document,
+            verify=assistant.match_threshold_from_config,
+            note="Saathi chat (2026-11-30): the job engine's relevance, 0-100, "
+            "a job needs to be shown. Ours; raise it to show fewer, closer jobs.",
         ),
         Tunable(
             key="kyb.require_approval",

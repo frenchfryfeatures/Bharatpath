@@ -7,7 +7,7 @@ import { ArrowLeft, BriefcaseBusiness, BookOpen, FileText, Mic2, TrendingUp } fr
 
 import { Skeleton } from "@/components/common/loading";
 import { type StructuredResume } from "@/components/resume/structured-resume";
-import { usePageHeader } from "@/components/layout/header-context";
+import { useAdminHeader } from "@/features/admin/shared/layout";
 import { ErrorState } from "@/components/ui";
 import { CandidatePageSkeleton } from "@/features/admin/users/components/candidate-page-skeleton";
 import { CandidateOnboardingDetails } from "@/features/admin/users/components/candidate-onboarding-details";
@@ -23,7 +23,7 @@ import {
   type ResumeVersion,
 } from "@/store/api/admin-api";
 
-const panel = "min-w-0 rounded-xl border border-[#e7e9ee] bg-white p-5";
+const panel = "min-w-0 rounded-xl border border-[#e5e8ee] bg-white p-5";
 const muted = "text-[12px] text-[#7b8494]";
 
 function formatDate(value: string | null | undefined) {
@@ -88,10 +88,12 @@ export default function AdminCandidatePage() {
   const courses = useGetAdminCandidateCoursesQuery(id);
   const applications = useGetAdminCandidateApplicationsQuery(id);
 
-  usePageHeader("Users", "Candidates on the platform");
+  useAdminHeader("users", "A candidate's profile, resume, score history and activity", {
+    title: summary.data?.full_name ?? "Candidate",
+  });
 
   if (summary.isLoading) return <CandidatePageSkeleton />;
-  if (summary.error || !summary.data) return <div className="pt-2"><Link href="/admin/users" className="mb-4 inline-flex items-center gap-1 text-[12px] font-semibold text-[#315c9f]"><ArrowLeft size={14} /> Candidates</Link><ErrorState error={summary.error} fallback="Student details could not be loaded." /></div>;
+  if (summary.error || !summary.data) return <div className="pt-2"><ErrorState error={summary.error} fallback="Student details could not be loaded." /></div>;
 
   const student = summary.data;
   const initials = (student.full_name ?? "Student").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -99,7 +101,9 @@ export default function AdminCandidatePage() {
   const confirmedResume = resume.data?.confirmed;
 
   return <div className="min-w-0 space-y-5 pb-6 text-[#172033]">
-    <div className="pt-2"><Link href="/admin/users" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#315c9f] hover:underline"><ArrowLeft size={14} /> Candidates</Link></div>
+    <Link href="/admin/users" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#315c9f] hover:underline">
+      <ArrowLeft size={15} aria-hidden="true" /> Back to People
+    </Link>
 
     <header className="flex flex-wrap items-center gap-3">
       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#eaf0f9] text-[16px] font-bold text-[#315c9f]">{initials}</div>
@@ -160,11 +164,11 @@ export default function AdminCandidatePage() {
     </div>
 
     {courses.isLoading ? <SectionSkeleton /> : <Section title="Courses" detail={courses.data?.length ? `${courses.data.length} available` : undefined}>
-      {courses.error ? <Empty>Course status is unavailable.</Empty> : courses.data?.length ? <div className="grid gap-3 lg:grid-cols-2">{courses.data.map((course) => <div key={course.code} className="rounded-lg border border-[#e7e9ee] p-4"><div className="flex items-start justify-between gap-2"><div><h3 className="text-[13px] font-semibold">{course.title}</h3><p className="mt-1 text-[11px] text-[#7b8494]">{course.purchased ? `${course.lessons_completed} of ${course.lessons_total} lessons complete` : "Not purchased"}</p></div><span className="text-[12px] font-bold text-[#315c9f]">{course.purchased ? `${course.percent_complete}%` : "-"}</span></div><div className="mt-3 h-1.5 rounded-full bg-[#e9edf3]"><div className="h-full rounded-full bg-[#315c9f]" style={{ width: `${course.purchased ? Math.min(100, Math.max(0, course.percent_complete)) : 0}%` }} /></div></div>)}</div> : <Empty>No courses available.</Empty>}
+      {courses.error ? <Empty>Course status is unavailable.</Empty> : courses.data?.length ? <div className="grid gap-3 lg:grid-cols-2">{courses.data.map((course) => <div key={course.code} className="rounded-lg border border-[#e5e8ee] p-4"><div className="flex items-start justify-between gap-2"><div><h3 className="text-[13px] font-semibold">{course.title}</h3><p className="mt-1 text-[11px] text-[#7b8494]">{course.purchased ? `${course.lessons_completed} of ${course.lessons_total} lessons complete` : "Not purchased"}</p></div><span className="text-[12px] font-bold text-[#315c9f]">{course.purchased ? `${course.percent_complete}%` : "-"}</span></div><div className="mt-3 h-1.5 rounded-full bg-[#e9edf3]"><div className="h-full rounded-full bg-[#315c9f]" style={{ width: `${course.purchased ? Math.min(100, Math.max(0, course.percent_complete)) : 0}%` }} /></div></div>)}</div> : <Empty>No courses available.</Empty>}
     </Section>}
 
     {applications.isLoading ? <SectionSkeleton /> : <Section title="Job applications" detail={applications.data ? `${applications.data.analytics.total} total · ${applications.data.analytics.open} open` : undefined}>
-      {applications.error ? <Empty>Applications are unavailable.</Empty> : applications.data && <><div className="flex flex-wrap gap-2">{Object.entries(applications.data.analytics.by_stage).map(([stage, count]) => <span key={stage} className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[11px] font-semibold text-[#315c9f]">{humanise(stage)} · {count}</span>)}</div><div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#7b8494]">{Object.entries(applications.data.analytics.reached).map(([stage, count]) => <span key={stage}>Reached {humanise(stage)}: <b className="text-[#172033]">{count}</b></span>)}</div>{applications.data.items.length ? <div className="mt-4 overflow-x-auto rounded-lg border border-[#e7e9ee]"><table className="w-full min-w-[620px] text-left text-[12px]"><thead className="bg-[#f8f9fb] text-[11px] text-[#7b8494]"><tr><th className="px-4 py-3 font-semibold">Job</th><th className="px-4 py-3 font-semibold">Employer</th><th className="px-4 py-3 font-semibold">Stage</th><th className="px-4 py-3 font-semibold">Applied</th></tr></thead><tbody>{applications.data.items.map((item) => <tr key={item.id} className="border-t border-[#edf0f3]"><td className="px-4 py-3 font-semibold">{item.job_title}</td><td className="px-4 py-3 text-[#687182]">{item.employer_name ?? "-"}</td><td className="px-4 py-3"><span className="whitespace-nowrap rounded-full bg-[#f0f2f5] px-2 py-1 text-[10px] font-semibold">{humanise(item.stage)}</span></td><td className="px-4 py-3 text-[#687182]">{formatDate(item.applied_at)}</td></tr>)}</tbody></table></div> : <div className="mt-4"><Empty>No jobs applied to yet.</Empty></div>}</>}
+      {applications.error ? <Empty>Applications are unavailable.</Empty> : applications.data && <><div className="flex flex-wrap gap-2">{Object.entries(applications.data.analytics.by_stage).map(([stage, count]) => <span key={stage} className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[11px] font-semibold text-[#315c9f]">{humanise(stage)} · {count}</span>)}</div><div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#7b8494]">{Object.entries(applications.data.analytics.reached).map(([stage, count]) => <span key={stage}>Reached {humanise(stage)}: <b className="text-[#172033]">{count}</b></span>)}</div>{applications.data.items.length ? <div className="mt-4 overflow-x-auto rounded-lg border border-[#e5e8ee]"><table className="w-full min-w-[620px] text-left text-[12px]"><thead className="bg-[#f8f9fb] text-[11px] text-[#7b8494]"><tr><th className="px-4 py-3 font-semibold">Job</th><th className="px-4 py-3 font-semibold">Employer</th><th className="px-4 py-3 font-semibold">Stage</th><th className="px-4 py-3 font-semibold">Applied</th></tr></thead><tbody>{applications.data.items.map((item) => <tr key={item.id} className="border-t border-[#edf0f3]"><td className="px-4 py-3 font-semibold">{item.job_title}</td><td className="px-4 py-3 text-[#687182]">{item.employer_name ?? "-"}</td><td className="px-4 py-3"><span className="whitespace-nowrap rounded-full bg-[#f0f2f5] px-2 py-1 text-[10px] font-semibold">{humanise(item.stage)}</span></td><td className="px-4 py-3 text-[#687182]">{formatDate(item.applied_at)}</td></tr>)}</tbody></table></div> : <div className="mt-4"><Empty>No jobs applied to yet.</Empty></div>}</>}
     </Section>}
   </div>;
 }

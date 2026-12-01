@@ -1,60 +1,61 @@
 "use client";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { AccountSecurityCard } from "@/components/auth/account-security-card";
+import { ProfileImageEditor } from "@/components/profile-image/profile-image-editor";
+import { ErrorState } from "@/components/ui";
+import { InsightsConfigPanel } from "@/features/admin/insights/page";
+import { AdminCard, AdminTabs, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
+import { identityDisplayLabel, useSessionIdentity } from "@/lib/auth/use-session-identity";
 
 import { useSettings } from "../hooks/use-settings";
-
-import { ErrorState } from "@/components/ui";
-
-import { SettingsTabs } from "./settings-tabs";
+import type { SettingsTab } from "../types";
 import { KybApprovalTab } from "./kyb-approval-tab";
-import { ProfileImageEditor } from "@/components/profile-image/profile-image-editor";
-import { useSessionIdentity, identityDisplayLabel } from "@/lib/auth/use-session-identity";
-import { AccountSecurityCard } from "@/components/auth/account-security-card";
 
+const TABS: readonly { key: SettingsTab; label: string }[] = [
+  { key: "approval", label: "Employer approval" },
+  { key: "insights", label: "Candidate insights" },
+  { key: "account", label: "My account" },
+];
+
+/** Settings: three tabs, the open one kept in `?tab=` (2026-11-30). */
 export function SettingsPage() {
   const { user } = useSessionIdentity();
-  usePageHeader(
-    "Settings",
-    "KYB approval mode, your profile photo and account security",
-  );
+  const [tab, setTab] = useTabParam<SettingsTab>(TABS.map((item) => item.key), "approval");
+  useAdminHeader("settings", "How employers are approved, what candidates see in Insights, and your own account");
 
-  const {
-    state,
-    isLoading,
-    error,
-    isSaving,
-    saveError,
-    canChangeKybMode,
-    setKybMode,
-    setTab,
-  } = useSettings();
+  const { state, isLoading, error, isSaving, saveError, canChangeKybMode, setKybMode } = useSettings();
 
   return (
     <div className="min-w-0">
-      <SettingsTabs
-        activeTab={state.tab}
-        onChange={setTab}
-      />
+      <AdminTabs label="Settings" tabs={TABS} active={tab} onChange={setTab} />
 
-      {error ? <ErrorState error={error} fallback="Could not read the current KYB mode." className="mt-4" /> : null}
+      {tab === "approval" && (
+        <>
+          {error ? <ErrorState error={error} fallback="Could not read how employers are approved." className="mt-4" /> : null}
+          <KybApprovalTab
+            kybMode={state.kybMode}
+            isLoading={isLoading}
+            hasError={Boolean(error)}
+            isSaving={isSaving}
+            canChange={canChangeKybMode}
+            saveError={Boolean(saveError)}
+            onModeChange={setKybMode}
+          />
+        </>
+      )}
 
-      {state.tab === "approval" ? (
-        <KybApprovalTab
-          kybMode={state.kybMode}
-          isLoading={isLoading}
-          hasError={Boolean(error)}
-          isSaving={isSaving}
-          canChange={canChangeKybMode}
-          saveError={Boolean(saveError)}
-          onModeChange={setKybMode}
-        />
-      ) : (
+      {tab === "insights" && <InsightsConfigPanel />}
+
+      {tab === "account" && (
         <div className="mt-4 flex max-w-[640px] flex-col gap-4">
-          <section className="rounded-[12px] border border-[#e5e8ee] bg-white p-5">
-            <h2 className="mb-4 text-[14px] font-semibold text-[#172033]">Admin profile</h2>
-            <ProfileImageEditor target="photo" name={identityDisplayLabel(user, "Admin")} title="Profile photo" description="Upload a JPEG, PNG or WebP image up to 5 MB." />
-          </section>
+          <AdminCard title="Your photo">
+            <ProfileImageEditor
+              target="photo"
+              name={identityDisplayLabel(user, "Admin")}
+              title="Profile photo"
+              description="Upload a JPEG, PNG or WebP image up to 5 MB."
+            />
+          </AdminCard>
           <AccountSecurityCard />
         </div>
       )}
@@ -62,5 +63,4 @@ export function SettingsPage() {
   );
 }
 
-export const AdminSettingsPage =
-  SettingsPage;
+export const AdminSettingsPage = SettingsPage;

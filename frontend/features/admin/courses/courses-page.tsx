@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   BookOpen,
@@ -15,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { useAdminHeader } from "@/features/admin/shared/layout";
 import { ErrorState, Modal, SelectDropdown } from "@/components/ui";
 import { Skeleton } from "@/components/common/loading";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
@@ -90,7 +92,7 @@ function editorError(error: unknown) {
 }
 
 export function CoursesPage() {
-  usePageHeader("Courses", "Build course modules and lessons, upload videos, and control publishing");
+  useAdminHeader("courses", "Build course modules and lessons, upload videos, and control publishing");
   const { data: courses = [], error, isLoading, isFetching, refetch } = useGetAdminCoursesQuery();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [moduleEditor, setModuleEditor] = useState<AdminCourseModule | "new" | null>(null);
@@ -136,18 +138,18 @@ export function CoursesPage() {
             className="h-10 rounded-lg text-[12px]"
           />
         </div>
-        <button
+        <Button
           type="button"
+          icon={<Plus size={15} />}
           onClick={() => { setRequestError(null); setModuleEditor("new"); }}
-          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#151b2b] px-4 text-[12px] font-semibold text-white hover:bg-[#20283d]"
         >
-          <Plus size={16} /> Add module
-        </button>
+          Add module
+        </Button>
       </div>
 
       {requestError ? <ErrorState error={requestError} fallback={editorError(requestError)} /> : null}
 
-      <section className="rounded-xl border border-[#e3e6eb] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+      <section className="rounded-xl border border-[#e5e8ee] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -225,7 +227,7 @@ function ModuleCard({ module, onEdit, onAddLesson, onEditLesson }: {
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className={`overflow-hidden rounded-xl border bg-white ${module.active ? "border-[#e3e6eb]" : "border-[#e3e6eb] opacity-65"}`}>
+    <section className={`overflow-hidden rounded-xl border bg-white ${module.active ? "border-[#e5e8ee]" : "border-[#e5e8ee] opacity-65"}`}>
       <div className="flex items-center gap-3 px-4 py-3.5">
         <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-[#687182] hover:bg-[#f5f6f8]">
           <ChevronDown size={17} className={`transition-transform ${open ? "" : "-rotate-90"}`} />
@@ -237,7 +239,7 @@ function ModuleCard({ module, onEdit, onAddLesson, onEditLesson }: {
           </div>
           <p className="mt-0.5 text-[11px] text-[#7b8494]">{module.lessons.length} lesson{module.lessons.length === 1 ? "" : "s"} · Order {module.sort_order}</p>
         </div>
-        <button type="button" onClick={onEdit} aria-label={`Edit ${module.title}`} className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-[#e2e5eb] text-[#687182] hover:bg-[#f8f9fb]"><Pencil size={14} /></button>
+        <button type="button" onClick={onEdit} aria-label={`Edit ${module.title}`} className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-[#e5e8ee] text-[#687182] hover:bg-[#f8f9fb]"><Pencil size={14} /></button>
         <button type="button" onClick={onAddLesson} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#dfe2e8] px-3 text-[11px] font-semibold text-[#344054] hover:bg-[#f8f9fb]"><Plus size={14} /> Lesson</button>
       </div>
       {open ? (
@@ -304,8 +306,8 @@ function ModuleEditor({ course, module, onClose, onError }: { course: AdminCours
         <div className="flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">
           {module ? <button type="button" onClick={toggleActive} disabled={saving} className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#a83d44] disabled:opacity-50"><CircleOff size={14} /> {module.active ? "Deactivate" : "Activate"} module</button> : <span />}
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} disabled={saving} className="h-9 cursor-pointer rounded-lg border border-[#dfe2e8] px-4 text-[12px] font-semibold text-[#344054]">Cancel</button>
-            <button type="submit" disabled={saving} className="h-9 cursor-pointer rounded-lg bg-[#151b2b] px-4 text-[12px] font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : module ? "Save changes" : "Add module"}</button>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving…" : module ? "Save changes" : "Add module"}</Button>
           </div>
         </div>
       </form>
@@ -412,8 +414,8 @@ function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId: string
         <div className="flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">
           {lesson ? <button type="button" onClick={toggleActive} disabled={saving} className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#a83d44] disabled:opacity-50"><CircleOff size={14} /> {lesson.active ? "Deactivate" : "Activate"} lesson</button> : <span />}
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} disabled={saving} className="h-9 cursor-pointer rounded-lg border border-[#dfe2e8] px-4 text-[12px] font-semibold text-[#344054] disabled:opacity-50">Cancel</button>
-            <button type="submit" disabled={saving} className="h-9 cursor-pointer rounded-lg bg-[#151b2b] px-4 text-[12px] font-semibold text-white disabled:opacity-50">{saving ? uploadProgress ?? "Saving…" : lesson ? "Save changes" : "Add lesson"}</button>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? uploadProgress ?? "Saving…" : lesson ? "Save changes" : "Add lesson"}</Button>
           </div>
         </div>
       </form>
@@ -434,8 +436,8 @@ function PublishDialog({ course, onClose, onError }: { course: AdminCourse; onCl
   return (
     <Modal open title={course.published ? "Unpublish course?" : "Publish course?"} description={course.published ? "New students will no longer be able to purchase it. Existing buyers keep access." : "The course will be available for students to purchase. It must contain at least one playable lesson."} onClose={onClose} closeDisabled={state.isLoading}>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} disabled={state.isLoading} className="h-9 cursor-pointer rounded-lg border border-[#dfe2e8] px-4 text-[12px] font-semibold text-[#344054]">Cancel</button>
-        <button type="button" onClick={confirm} disabled={state.isLoading} className={`h-9 cursor-pointer rounded-lg px-4 text-[12px] font-semibold text-white disabled:opacity-50 ${course.published ? "bg-[#b4454b]" : "bg-[#151b2b]"}`}>{state.isLoading ? "Saving…" : course.published ? "Unpublish" : "Publish"}</button>
+        <Button type="button" variant="secondary" onClick={onClose} disabled={state.isLoading}>Cancel</Button>
+        <Button type="button" onClick={confirm} disabled={state.isLoading} className={course.published ? "!bg-[#b4454b] hover:!bg-[#9e3b41]" : ""}>{state.isLoading ? "Saving…" : course.published ? "Unpublish" : "Publish"}</Button>
       </div>
     </Modal>
   );
@@ -477,7 +479,7 @@ function CourseDrawer({ title, description, onClose, closeDisabled = false, wide
         aria-describedby="course-drawer-description"
         className={`absolute right-0 top-0 flex h-full max-w-full flex-col bg-white shadow-[-20px_0_60px_-24px_rgba(0,0,0,0.5)] ${wide ? "w-[620px]" : "w-[480px]"}`}
       >
-        <header className="flex items-start justify-between gap-4 border-b border-[#e5e7eb] px-5 py-4">
+        <header className="flex items-start justify-between gap-4 border-b border-[#e5e8ee] px-5 py-4">
           <div>
             <h2 id="course-drawer-title" className="text-[18px] font-semibold text-[#172033]">{title}</h2>
             <p id="course-drawer-description" className="mt-1 text-[12px] leading-[18px] text-[#7b8494]">{description}</p>

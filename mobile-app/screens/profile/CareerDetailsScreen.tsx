@@ -1,5 +1,4 @@
 import { useLogout } from '@/hooks/useLogout';
-import { CitySuggestions } from '@/components/inputs/CitySuggestions';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
 import { formatSalaryInput } from '@/utils/salaryInput';
@@ -1227,6 +1226,31 @@ export function CareerDetailsScreen({
                           setConversationError('');
                         }}
                       />
+                    ) : currentField.key === 'current_city' ? (
+                      <IndianCityDropdown
+                        value={conversationInput}
+                        onChange={(city) => {
+                          setConversationInput(city);
+                          setConversationError('');
+                        }}
+                        placeholder="Select your city"
+                        modalTitle="Current city"
+                        invalid={!!conversationError}
+                        disabled={busy || thinking}
+                      />
+                    ) : currentField.key === 'preferred_locations' ? (
+                      <IndianCityDropdown
+                        multiple
+                        values={conversationInput.split(',').map((c) => c.trim()).filter(Boolean)}
+                        onChangeValues={(cities) => {
+                          setConversationInput(cities.join(', '));
+                          setConversationError('');
+                        }}
+                        placeholder="Select preferred Indian cities"
+                        modalTitle="Preferred work locations"
+                        invalid={!!conversationError}
+                        disabled={busy || thinking}
+                      />
                     ) : (
                       <View style={[styles.convAmountWrap, ['annual_salary', 'preferred_salary'].includes(currentField.key) && styles.convSalaryWrap, !!conversationError && styles.convTextInputError]}>
                       {['annual_salary', 'preferred_salary'].includes(currentField.key) && <Wallet size={21} color="#5F6B80" />}
@@ -1263,13 +1287,6 @@ export function CareerDetailsScreen({
                         }
                       />
                       </View>
-                    )}
-                    {(currentField.key === 'current_city' || currentField.key === 'preferred_locations') && (
-                      <CitySuggestions
-                        list={currentField.key === 'preferred_locations'}
-                        value={conversationInput}
-                        onPick={(picked) => { setConversationInput(picked); setConversationError(''); }}
-                      />
                     )}
 
                     {/* Skip button for non-required fields */}

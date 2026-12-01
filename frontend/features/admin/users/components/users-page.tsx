@@ -1,10 +1,12 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { AdminTabs, useAdminHeader } from "@/features/admin/shared/layout";
 import { useAppDispatch } from "@/store/hooks";
 import { setUserSegment } from "@/store/admin/users/slice";
 
@@ -32,8 +34,8 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
   const selectedSegment: UserSegment = isOrganisations
     ? requestedSegment === "institutions" ? "institutions" : "employers"
     : "candidates";
-  usePageHeader(
-    isOrganisations ? "Organisation" : "Users",
+  useAdminHeader(
+    isOrganisations ? "organisations" : "users",
     isOrganisations
       ? "Employers and institutions on the platform"
       : "Candidates on the platform",
@@ -88,7 +90,7 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
       {/* ORGANISATION TABS                                                */}
       {/* ================================================================ */}
 
-      {isOrganisations ? <div className="overflow-x-auto border-b border-[#e7e9ee]">
+      {isOrganisations ? <div className="overflow-x-auto border-b border-[#e5e8ee]">
         <div className="flex min-w-max items-center gap-1">
           {([
             ["employers", "Employers"],
@@ -129,42 +131,17 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
       {/* CANDIDATE TABS: signed up and not paid, and everyone else         */}
       {/* ================================================================ */}
 
-      {!isOrganisations ? <div className="overflow-x-auto border-b border-[#e7e9ee]">
-        <div className="flex min-w-max items-center gap-1" role="tablist" aria-label="Candidates">
-          <button type="button" role="tab" aria-selected={isAllCandidates}
-            onClick={() => router.replace("/admin/users?tab=all", { scroll: false })}
-            className={`shrink-0 border-b-2 px-4 py-3 text-[13px] font-semibold ${isAllCandidates ? "border-[#315c9f] text-[#172033]" : "border-transparent text-[#687182]"}`}>
-            All candidates
-          </button>
-          {LEAD_TABS.map(({ key, label }) => {
-            const active = !isAllCandidates && leadTab === key;
-            const count = leads.counts[key];
-
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => router.replace(`/admin/users?tab=${key}`, { scroll: false })}
-                className={[
-                  "relative inline-flex shrink-0 cursor-pointer items-center gap-2 px-4 py-3",
-                  "text-[13px] font-semibold transition-colors",
-                  active ? "text-[#172033]" : "text-[#687182] hover:text-[#172033]",
-                ].join(" ")}
-              >
-                {label}
-                {count !== null ? (
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${active ? "bg-[#eef0ff] text-[#385da8]" : "bg-[#f0f2f5] text-[#687182]"}`}>
-                    {count.toLocaleString("en-IN")}
-                  </span>
-                ) : null}
-                {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#315c9f]" />}
-              </button>
-            );
-          })}
-        </div>
-      </div> : null}
+      {!isOrganisations ? (
+        <AdminTabs
+          label="Candidates"
+          tabs={[
+            { key: "all", label: "All candidates" },
+            ...LEAD_TABS.map(({ key, label }) => ({ key, label, count: leads.counts[key], countTone: "total" as const })),
+          ]}
+          active={isAllCandidates ? "all" : leadTab}
+          onChange={(key) => router.replace(`/admin/users?tab=${key}`, { scroll: false })}
+        />
+      ) : null}
 
       {/* ================================================================ */}
       {/* ACCOUNT ACTIONS                                                   */}
@@ -175,18 +152,13 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
           <button
             type="button"
             onClick={() => setDrawerMode("invite")}
-            className="inline-flex h-11 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#d7dce5] bg-white px-3 text-[12px] font-semibold text-[#172033] transition-colors hover:bg-[#f7f8fa] sm:flex-none sm:px-4"
+            className="inline-flex h-[36px] shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#dfe2e8] bg-white px-3.5 text-[13px] font-semibold text-[#303747] transition-colors hover:bg-[#f8f9fb]"
           >
             Invite {segment === "candidates" ? "candidate" : segment === "employers" ? "employer" : "institution"}
           </button>
-          <button
-            type="button"
-            onClick={() => setDrawerMode("create")}
-            className="inline-flex h-11 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#151b2b] px-3 text-[12px] font-semibold text-white transition-colors hover:bg-[#20283d] sm:flex-none sm:px-4"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+          <Button type="button" icon={<Plus size={15} aria-hidden="true" />} onClick={() => setDrawerMode("create")}>
             Create {segment === "candidates" ? "candidate" : segment === "employers" ? "employer" : "institution"}
-          </button>
+          </Button>
         </div>
       )}
 

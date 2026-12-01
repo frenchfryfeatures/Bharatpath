@@ -191,7 +191,7 @@ export function ResumeDetails() {
                     <p className="mt-1 text-[12px] leading-5">{selectedVersion ? `Version from ${formatDateTime(selectedVersion.createdAt)}. ` : ""}Save this resume to use it for your profile. Its Bharatpath Score updates only when you are eligible.</p>
                   </div>
                 </div>}
-                <ReviewStep key={activeView.versionId} resumeVersionId={activeView.versionId} title="Your details" subtitle="The details we read from your resume. Use Edit resume to change them." allowSectionEdits={false} confirmLabel="Update Bharatpath Score" startOverLabel="Cancel and return to previous resume" restoreFromHistory={selectedFromHistory} onStartOver={cancelUpdate} onConfirmed={() => { showSuccessFeedback("Resume saved and Bharatpath Score update started."); setView(null); void versions.refetch(); }} />
+                <ReviewStep key={activeView.versionId} resumeVersionId={activeView.versionId} title="Your details" subtitle="" allowSectionEdits={false} confirmLabel="Update Bharatpath Score" startOverLabel="Cancel and return to previous resume" restoreFromHistory={selectedFromHistory} onStartOver={cancelUpdate} onConfirmed={() => { showSuccessFeedback("Resume saved and Bharatpath Score update started."); setView(null); void versions.refetch(); }} />
               </div>
             )}
           </main>

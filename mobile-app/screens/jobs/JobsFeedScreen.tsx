@@ -26,9 +26,6 @@ import {
   TextInput,
   ActivityIndicator,
   RefreshControl,
-  Image,
-  type StyleProp,
-  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -36,12 +33,7 @@ import {
   MapPin,
   SlidersHorizontal,
   MagnifyingGlass,
-  CaretRight,
-  CheckCircle,
-  Clock,
   Briefcase,
-  XCircle,
-  SpinnerGap,
   X,
 } from 'phosphor-react-native';
 import { Colors, Spacing } from '@/theme/tokens';
@@ -49,20 +41,12 @@ import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
 import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
+import { JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
-import { type ApplicationStage } from '@/types/application';
-import { jobApplicationStatus } from '@/utils/jobApplicationStatus';
-import type { JobCarouselLayout } from '@/utils/jobCarouselLayout';
 import { useFocusEffect } from 'expo-router';
-import { BoardJobSummary, EligibilityStatus, JobFilters } from '@/types/job';
-import {
-  formatSalaryRangePaise,
-  formatExperienceMonths,
-  workModeLabel,
-  formatPostedAgo,
-  getInitials,
-  pickFromString,
-} from '@/utils/helpers';
+import type { JobFilters } from '@/types/job';
+
+export { JobCard } from '@/components/jobs/JobCard';
 
 // Text strings extracted as constants so the JSX contains no literal
 // apostrophes (react/no-unescaped-entities).
@@ -77,10 +61,6 @@ export interface JobsFeedScreenProps {
   /** Candidate's declared city, for the header. Optional. */
   candidateCity?: string | null;
 }
-
-// Monogram background palette (deterministic from employer name).
-const MONOGRAM_BG = ['#F1EAF7', '#F7EFD6', '#E6F1EA', '#E7E0D4', '#F8E6E0'];
-const MONOGRAM_FG = ['#4A3E8F', '#7A5C0E', '#1F6B45', '#5F6B80', '#993A22'];
 
 export function JobsFeedScreen({
   activeTab = 'jobs',
@@ -364,161 +344,6 @@ export function JobsFeedScreen({
   );
 }
 
-// ─── Job Card ──────────────────────────────────────────────────
-
-interface JobCardProps {
-  job: BoardJobSummary;
-  onPress: () => void;
-  applicationStage?: ApplicationStage | null;
-  statusLoading?: boolean;
-  statusError?: boolean;
-  style?: StyleProp<ViewStyle>;
-  carouselLayout?: JobCarouselLayout;
-  /** Why the job engine ranked it here; replaces the posted date when set. */
-  matchReason?: string | null;
-}
-
-export function JobCard({ job, onPress, applicationStage, statusLoading, statusError, style, carouselLayout, matchReason }: JobCardProps) {
-  const status = jobApplicationStatus(job.eligibility, applicationStage, statusLoading, statusError);
-  const employerName = job.employer_name || 'Employer';
-  const initials = getInitials(employerName);
-  const bg = pickFromString(employerName, MONOGRAM_BG);
-  const fg = pickFromString(employerName, MONOGRAM_FG);
-
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.jobCard, style, pressed && styles.cardPressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${job.title} at ${employerName}. ${status.label}`}
-    >
-      <View style={[styles.jobCardTop, carouselLayout && { height: carouselLayout.header, flexShrink: 0 }]}>
-        <View style={[styles.badge, { backgroundColor: bg }]}>
-          {job.employer_logo_url ? (
-            <Image
-              source={{ uri: job.employer_logo_url }}
-              style={styles.badgeImage}
-              resizeMode="cover"
-            />
-          ) : (
-            <Text style={[styles.badgeText, { color: fg }]}>{initials}</Text>
-          )}
-        </View>
-        <View style={styles.jobInfo}>
-          <Text style={styles.jobTitle} numberOfLines={2} ellipsizeMode="tail">
-            {job.title}
-          </Text>
-          <Text style={styles.companyName} numberOfLines={1} ellipsizeMode="tail">
-            {employerName}
-          </Text>
-        </View>
-      </View>
-
-      <View style={[styles.jobStatusRow, carouselLayout && { height: carouselLayout.status, flexShrink: 0 }]}>
-        {applicationStage ? <View style={[styles.chipPending, applicationStage === 'HIRED' && styles.chipEligible]}><CheckCircle size={12} color={applicationStage === 'HIRED' ? Colors.green.fg : '#5F4DB2'} weight="fill"/><Text style={styles.chipPendingText} numberOfLines={carouselLayout ? 1 : undefined}>{status.label}</Text></View>
-          : status.kind === 'unknown' ? <View style={styles.chipBelow}><Text style={styles.chipBelowText} numberOfLines={carouselLayout ? 1 : undefined}>{status.label}</Text></View>
-          : <EligibilityChip eligibility={job.eligibility} singleLine={!!carouselLayout} />}
-      </View>
-
-      {carouselLayout ? <Text style={[styles.metaText, { height: carouselLayout.metadata, flexShrink: 0 }]} numberOfLines={2} ellipsizeMode="tail">
-        <Text style={styles.salaryText}>{job.salary_disclosed === false ? 'Salary not disclosed' : formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)}{job.salary_disclosed !== false && <Text style={styles.salaryPerMo}>/mo</Text>}</Text>
-        {[job.location, job.work_mode ? workModeLabel(job.work_mode) : null, job.experience_min_months != null ? job.experience_min_months === 0 ? 'Freshers welcome' : formatExperienceMonths(job.experience_min_months) : null].filter(Boolean).map(value => ` · ${value}`).join('')}
-      </Text> : <View style={styles.metaRow}>
-        <Text style={styles.salaryText}>
-          {job.salary_disclosed === false ? 'Salary not disclosed' : formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)}
-          {job.salary_disclosed !== false && <Text style={styles.salaryPerMo}>/mo</Text>}
-        </Text>
-        {job.location ? (
-          <>
-            <View style={styles.dot} />
-            <Text style={styles.metaText} numberOfLines={1}>
-              {job.location}
-            </Text>
-          </>
-        ) : null}
-        {job.work_mode ? (
-          <>
-            <View style={styles.dot} />
-            <Text style={styles.metaText}>{workModeLabel(job.work_mode)}</Text>
-          </>
-        ) : null}
-        {job.experience_min_months != null ? (
-          <>
-            <View style={styles.dot} />
-            <Text style={styles.metaText}>
-              {job.experience_min_months === 0 ? 'Freshers welcome' : formatExperienceMonths(job.experience_min_months)}
-            </Text>
-          </>
-        ) : null}
-      </View>}
-
-      {carouselLayout ? <View style={{ height: carouselLayout.skills, gap: 6, flexShrink: 0 }}>
-        {job.skills.length ? [job.skills.slice(0, 2), job.skills.slice(2, 4)].map((row, index) => row.length > 0 && <View key={index} style={styles.carouselSkillsRow}>
-          {row.map(skill => <View key={skill} style={[styles.skillChip, styles.carouselSkillChip]}><Text style={styles.skillChipText} numberOfLines={1} ellipsizeMode="tail">{skill}</Text></View>)}
-          {index === 1 && job.skills.length > 4 && <Text style={[styles.skillsMore, { flexShrink: 0 }]}>+{job.skills.length - 4}</Text>}
-        </View>) : <Text style={styles.metaText}>Skills not specified</Text>}
-      </View> : job.skills.length > 0 && (
-        <View style={styles.skillsRow}>
-          {job.skills.slice(0, 4).map((skill) => (
-            <View key={skill} style={styles.skillChip}>
-              <Text style={styles.skillChipText} numberOfLines={1}>
-                {skill}
-              </Text>
-            </View>
-          ))}
-          {job.skills.length > 4 && (
-            <Text style={styles.skillsMore}>+{job.skills.length - 4}</Text>
-          )}
-        </View>
-      )}
-
-      <View style={[styles.jobCardFooter, carouselLayout && { height: carouselLayout.footer, flexShrink: 0 }]}>
-        <Clock size={13} color="#5F6B80" weight="bold" />
-        <Text style={[styles.footerPostedText, matchReason ? { color: '#4A3E8F' } : null]} numberOfLines={carouselLayout ? 1 : undefined}>
-          {matchReason || formatPostedAgo(job.published_at)}
-        </Text>
-        <CaretRight size={13} color="#5F6B80" weight="bold" />
-      </View>
-    </Pressable>
-  );
-}
-
-// ─── Eligibility Chip ──────────────────────────────────────────
-
-interface EligibilityChipProps {
-  eligibility: EligibilityStatus;
-  singleLine?: boolean;
-}
-
-function EligibilityChip({ eligibility, singleLine }: EligibilityChipProps) {
-  switch (eligibility) {
-    case 'ELIGIBLE':
-      return (
-        <View style={styles.chipEligible}>
-          <CheckCircle size={12} color={Colors.green.fg} weight="fill" />
-          <Text style={styles.chipEligibleText} numberOfLines={singleLine ? 1 : undefined}>You can apply</Text>
-        </View>
-      );
-    case 'BELOW_THRESHOLD':
-      // Neutral grey, NOT red (R11 - never shame the score).
-      return (
-        <View style={styles.chipBelow}>
-          <XCircle size={12} color="#5F6B80" weight="bold" />
-          <Text style={styles.chipBelowText} numberOfLines={singleLine ? 1 : undefined}>Not eligible</Text>
-        </View>
-      );
-    case 'SCORE_PENDING':
-      return (
-        <View style={styles.chipPending}>
-          <SpinnerGap size={12} color="#5F6B80" weight="bold" />
-          <Text style={styles.chipPendingText} numberOfLines={singleLine ? 1 : undefined}>Bharatpath Score updating</Text>
-        </View>
-      );
-    default:
-      return null;
-  }
-}
-
 // ─── Styles ────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
@@ -622,175 +447,6 @@ const styles = StyleSheet.create({
   cardGap: {
     height: 12,
   },
-  jobCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    borderRadius: 20,
-    padding: 18,
-    gap: 16,
-  },
-  jobCardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  badge: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  badgeImage: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-  },
-  badgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 14,
-    lineHeight: 16,
-  },
-  jobInfo: {
-    flex: 1,
-    gap: 4,
-    minWidth: 0,
-  },
-  jobStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    flexWrap: 'wrap',
-  },
-  jobTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
-    lineHeight: 20,
-    letterSpacing: -0.3,
-    color: Colors.navy,
-  },
-  companyName: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 16,
-    color: '#5F6B80',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 6,
-    flexWrap: 'wrap',
-  },
-  salaryText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    lineHeight: 18,
-
-    color: Colors.navy,
-  },
-  salaryPerMo: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#5F6B80',
-    fontWeight: '400',
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#B5AC96',
-  },
-  metaText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#5F6B80',
-  },
-  skillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  carouselSkillsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  carouselSkillChip: { maxWidth: '100%', flexShrink: 1, minWidth: 0 },
-  skillChip: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: Colors.surface.tint,
-    borderWidth: 1,
-    borderColor: Colors.surface.hairline,
-  },
-  skillChipText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: Colors.text.primary,
-  },
-  skillsMore: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  jobCardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surface.hairline,
-  },
-  footerPostedText: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
-  },
-  // Eligibility chips
-  chipEligible: {
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: Colors.green.bg,
-    alignSelf: 'flex-start',
-  },
-  chipEligibleText: { fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 17, flexShrink: 1, color: '#1F6B45' },
-  chipBelow: {
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#F0EBDF',
-    alignSelf: 'flex-start',
-  },
-  chipBelowText: { fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 17, flexShrink: 1, color: '#5F6B80' },
-  chipPending: {
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#F0EBDF',
-    alignSelf: 'flex-start',
-  },
-  chipPendingText: { fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 17, flexShrink: 1, color: '#5F6B80' },
   // Empty / error states
   emptyState: {
     alignItems: 'center',
@@ -871,10 +527,6 @@ const styles = StyleSheet.create({
     color: '#5F6B80',
   },
   // Press states
-  cardPressed: {
-    transform: [{ scale: 0.99 }],
-    opacity: 0.95,
-  },
   btnPressed: {
     transform: [{ scale: 0.96 }],
     opacity: 0.9,

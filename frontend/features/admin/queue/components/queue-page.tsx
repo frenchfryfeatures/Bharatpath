@@ -6,7 +6,7 @@ import { ImageTile } from "@/features/admin/shared/image-tile";
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { AdminTabs, useAdminHeader } from "@/features/admin/shared/layout";
 import { canAccessAdminQueueTab } from "@/lib/auth/route-access";
 import { useAppDispatch } from "@/store/hooks";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
@@ -64,9 +64,9 @@ function statusTone(status: string): keyof typeof BADGE_TONES {
 }
 
 export function QueuePage() {
-  usePageHeader(
-    "KYB & Integrity queue",
-    "Review submissions and flagged accounts, then act",
+  useAdminHeader(
+    "queue",
+    "Employers waiting for approval (KYB) and candidates flagged for a closer look",
   );
 
   const {
@@ -247,7 +247,7 @@ export function QueuePage() {
               openReview(item.id);
               router.replace(`/admin/queue?tab=${tab}&review=${encodeURIComponent(item.id)}`, { scroll: false });
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e5eb] bg-white px-3 py-2 text-[11px] font-semibold text-[#172033] transition-colors hover:bg-[#f8f9fb]"
+            className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e5e8ee] bg-white px-3 py-2 text-[11px] font-semibold text-[#172033] transition-colors hover:bg-[#f8f9fb]"
           >
             <Eye size={13} aria-hidden="true" />
             Review
@@ -277,11 +277,11 @@ export function QueuePage() {
   > = [
     [
       "kyb",
-      `KYB · ${kybCount}${kybHasMore ? "+" : ""}`,
+      `Employer approvals (KYB) · ${kybCount}${kybHasMore ? "+" : ""}`,
     ],
     [
       "integrity",
-      `Integrity · ${integrityCount}${integrityHasMore ? "+" : ""}`,
+      `Flagged candidates · ${integrityCount}${integrityHasMore ? "+" : ""}`,
     ],
   ];
   const tabs = allTabs.filter(([key]) => key === "kyb" ? canViewKyb : canViewIntegrity);
@@ -289,43 +289,13 @@ export function QueuePage() {
   return (
     <>
       <div className="min-w-0 space-y-0">
+        <AdminTabs
+          label="Review queues"
+          tabs={tabs.map(([key, label]) => ({ key, label }))}
+          active={tab}
+          onChange={setTab}
+        />
         {filterControls}
-        {/* ================================================================ */}
-        {/* Tabs                                                             */}
-        {/* ================================================================ */}
-
-        <div className="border-b border-[#e7e9ee]">
-          <div className="flex items-center gap-1">
-            {tabs.map(
-              ([key, label]) => {
-                const active =
-                  tab === key;
-
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() =>
-                      setTab(key)
-                    }
-                    className={[
-                      "relative cursor-pointer px-4 py-3 text-[13px] font-semibold transition-colors",
-                      active
-                        ? "text-[#172033]"
-                        : "text-[#687182] hover:text-[#172033]",
-                    ].join(" ")}
-                  >
-                    {label}
-
-                    {active && (
-                      <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#315c9f]" />
-                    )}
-                  </button>
-                );
-              },
-            )}
-          </div>
-        </div>
 
         {/* ================================================================ */}
         {/* Filters / Summary                                                */}

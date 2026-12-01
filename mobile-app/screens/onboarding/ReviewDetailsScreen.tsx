@@ -265,8 +265,8 @@ export function ReviewDetailsScreen({
   const startEditResume = () => {
     if (isBuiltWithUs) { openBuilder(); return; }
     AppAlert.alert(
-      'Editing applies a Bharatpath template',
-      'Employers and colleges see your uploaded resume exactly as you uploaded it. Editing it here rebuilds it in a Bharatpath template, so choose a template first, then make your changes. Until you save and confirm the edited version, they keep seeing your uploaded file.',
+      'Choose a resume template',
+      'Editing rebuilds your resume in a Bharatpath template. Your uploaded file stays unchanged until you save.',
       [{ text: 'Choose template', onPress: openBuilder }],
       { showCloseButton: true, fullWidthSingleButton: true },
     );
@@ -499,22 +499,26 @@ export function ReviewDetailsScreen({
           keyboardShouldPersistTaps="handled"
         >
           {/* Subtitle & status badge */}
-          <View style={styles.titleSection}>
-            <Text style={styles.subtitle}>{subtitle || 'Nothing is scored until you confirm.'}</Text>
-            {totalUnclear > 0 ? (
-              <View style={styles.toFixBadge}>
-                <WarningCircle size={15} color="#7A5C0E" weight="bold" />
-                <Text style={styles.toFixBadgeText}>{totalUnclear} to fix</Text>
-              </View>
-            ) : showReadyBadge ? (
-              <View style={styles.allFixedBadge}>
-                <CheckCircle size={15} color="#1F6B45" weight="fill" />
-                <Text style={styles.allFixedBadgeText}>
-                  {details?.source === 'EDIT' ? 'New version' : 'Ready to review'}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+          {((subtitle ?? 'Nothing is scored until you confirm.') || totalUnclear > 0 || showReadyBadge) ? (
+            <View style={styles.titleSection}>
+              {(subtitle ?? 'Nothing is scored until you confirm.') ? (
+                <Text style={styles.subtitle}>{subtitle ?? 'Nothing is scored until you confirm.'}</Text>
+              ) : null}
+              {totalUnclear > 0 ? (
+                <View style={styles.toFixBadge}>
+                  <WarningCircle size={15} color="#7A5C0E" weight="bold" />
+                  <Text style={styles.toFixBadgeText}>{totalUnclear} to fix</Text>
+                </View>
+              ) : showReadyBadge ? (
+                <View style={styles.allFixedBadge}>
+                  <CheckCircle size={15} color="#1F6B45" weight="fill" />
+                  <Text style={styles.allFixedBadgeText}>
+                    {details?.source === 'EDIT' ? 'New version' : 'Ready to review'}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           {onUploadNewResume ? (
             <Pressable
@@ -916,11 +920,9 @@ export function ReviewDetailsScreen({
               </Text>
             )}
           </Pressable>
-          <Text style={styles.bottomSubtext}>
-            {requireEditToSave && !canSave
-              ? 'Make changes or edit sections to Update Resume'
-              : 'You can edit any of this later'}
-          </Text>
+          {!(requireEditToSave && !canSave) ? (
+            <Text style={styles.bottomSubtext}>You can edit any of this later</Text>
+          ) : null}
         </View>
 
         <Modal visible={preview!==null} animationType="slide" onRequestClose={()=>setPreview(null)}>

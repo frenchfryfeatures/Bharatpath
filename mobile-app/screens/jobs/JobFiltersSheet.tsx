@@ -24,10 +24,15 @@ import {
   Platform,
   TextInput,
   Keyboard,
-  KeyboardAvoidingView,
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+// Not React Native's own: inside a modal's separate Android window, edge to
+// edge, its padding sat a navigation bar's height too high once the keyboard
+// closed, and the bar under the sheet showed the dimmed screen behind
+// (2026-11-30). The keyboard controller measures that window itself, as the
+// Saathi chat already relies on.
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import {
   Funnel,
   MapPin,
@@ -75,7 +80,6 @@ export function JobFiltersSheet({
 }: JobFiltersSheetProps) {
   const [draft, setDraft] = useState<JobFilters>(currentFilters);
   const [skillQuery, setSkillQuery] = useState('');
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
 
   const selectedSkills = React.useMemo(
@@ -92,26 +96,19 @@ export function JobFiltersSheet({
     if (visible) {
       setDraft(currentFilters);
       setSkillQuery('');
-    } else {
-      setKeyboardHeight(0);
     }
   }, [visible, currentFilters]);
 
-  // Lift the bottom sheet cleanly above the Android soft keyboard so the SKILL
-  // input and its suggestion chips stay fully visible while typing.
+  // The KeyboardAvoidingView lifts the sheet above the keyboard on both
+  // platforms; lifting it here as well pushed it up twice, off the top of the
+  // screen (2026-11-30). This only scrolls the SKILLS input and its chips into
+  // view once the keyboard is up.
   useEffect(() => {
-    if (!visible || Platform.OS !== 'android') return;
-    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
-      setKeyboardHeight(event.endCoordinates?.height || 0);
+    if (!visible) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     });
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardHeight(0);
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
+    return () => showSub.remove();
   }, [visible]);
 
   // Skill options come from the skills live jobs ask for, so a pick always
@@ -177,18 +174,18 @@ export function JobFiltersSheet({
       transparent
       onRequestClose={onClose}
     >
+      <KeyboardProvider
+        statusBarTranslucent={Platform.OS === 'android'}
+        navigationBarTranslucent={Platform.OS === 'android'}
+        preload={false}
+      >
       <KeyboardAvoidingView
         style={styles.backdrop}
         behavior="padding"
       >
         <Pressable style={styles.dismissOverlay} onPress={onClose} />
 
-        <View
-          style={[
-            styles.sheetContainer,
-            Platform.OS === 'android' && keyboardHeight > 0 && { marginBottom: keyboardHeight },
-          ]}
-        >
+        <View style={styles.sheetContainer}>
           {/* Top Grab Handle */}
           <View style={styles.grabHandle} />
 
@@ -415,6 +412,7 @@ export function JobFiltersSheet({
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      </KeyboardProvider>
     </Modal>
   );
 }

@@ -260,7 +260,7 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
         aria-label={copy.title}
         className="absolute right-0 top-0 flex h-full w-[480px] max-w-full flex-col bg-white shadow-[-20px_0_60px_-24px_rgba(0,0,0,0.5)]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-[#e5e7eb] px-5 py-4">
+        <header className="flex items-start justify-between gap-3 border-b border-[#e5e8ee] px-5 py-4">
           <div>
             <h2 className="text-[18px] font-semibold text-[#172033]">{copy.title}</h2>
             <p className="mt-1 text-[12px] text-[#7b8494]">{copy.description}</p>
@@ -431,7 +431,7 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
             ) : null}
           </div>
 
-          <footer className="flex justify-end gap-2 border-t border-[#e5e7eb] p-4">
+          <footer className="flex justify-end gap-2 border-t border-[#e5e8ee] p-4">
             <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
               Cancel
             </Button>
@@ -478,7 +478,7 @@ function AdminPrefillFields({
   }
 
   return (
-    <div className="space-y-5 border-t border-[#e5e7eb] pt-5">
+    <div className="space-y-5 border-t border-[#e5e8ee] pt-5">
       <div>
         <h3 className="text-[14px] font-semibold text-[#26334a]">Prefill their profile</h3>
         <p className="mt-1 text-[11px] leading-5 text-[#7b8494]">

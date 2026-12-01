@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Check, CircleCheck, Clock3, LockKeyhol
 
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { CourseDetailSkeleton } from "@/features/student/courses/course-skeletons";
-import { EmptyState, MeterBar, NoteStrip, PillButton, StudentErrorState } from "@/features/student/components";
+import { EmptyState, MeterBar, NoteStrip, PillButton, StatusChip, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
 import { isStubPaymentUrl } from "@/store/api/payment.api";
 import { type CourseLesson, type PaymentCheckout, useCheckoutCourseMutation, useGetCourseDetailQuery, useUpdateLessonProgressMutation } from "@/store/student/learning.api";
@@ -118,7 +118,17 @@ export default function CoursePage() {
       </section> : null}
 
     <section className="rounded-[22px] border border-[#E7E0D4] bg-white p-5 sm:p-6">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3C7] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A4C17]"><Sparkles size={14} /> Readiness advantage</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3C7] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A4C17]"><Sparkles size={14} /> Readiness advantage</span>
+        {!data.locked ? (
+          <StatusChip
+            tone={data.completed ? "paid" : data.percent_complete > 0 || data.lessons_completed > 0 || lessons.some((lesson) => lesson.position_seconds > 0) ? "progress" : "neutral"}
+            icon={data.completed ? <CircleCheck size={12} /> : undefined}
+          >
+            {data.completed ? "Completed" : data.percent_complete > 0 || data.lessons_completed > 0 || lessons.some((lesson) => lesson.position_seconds > 0) ? "In progress" : "Not started"}
+          </StatusChip>
+        ) : null}
+      </div>
       <h2 className="mt-4 text-[23px] font-semibold tracking-[-0.03em] text-[#0A1931]">{data.title}</h2>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-[#5F6B80]"><span className="inline-flex items-center gap-2"><BookOpen size={16} /> {data.lessons_total} Lessons</span><span className="inline-flex items-center gap-2"><Clock3 size={16} /> Self-paced learning</span></div>
       {!data.locked ? <div className="mt-5"><div className="mb-2 flex justify-between gap-4 text-[12px]"><span className="font-bold text-[#0A1931]">{data.percent_complete}% completed</span><span className="text-[#5F6B80]">{data.lessons_completed} of {data.lessons_total} watched</span></div><MeterBar value={data.percent_complete} height={7} /></div> : null}

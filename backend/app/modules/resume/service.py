@@ -22,7 +22,7 @@ from app.core import storage
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
-from app.modules.resume import repository
+from app.modules.resume import domain, repository
 from app.modules.resume.domain import (
     DEFAULT_SCORING_INTERVAL,
     ScoringInterval,
@@ -882,13 +882,21 @@ async def profile_resume_file(
 ) -> dict[str, str | None]:
     """The version's original uploaded file (2026-11-23): a link that expires,
     its real type and the name it was uploaded under, so a download keeps
-    the candidate's own format. All null for a version with no file."""
+    the candidate's own format. All null for a version with no file.
+    `download_filename` is what the client saves it as
+    (`First_Last_BharatPath.<ext>`), whichever file it ends up saving."""
     url = await profile_resume_url(session, user_id=user_id, resume_version_id=resume_version_id)
-    if url is None:
-        return {"url": None, "mime": None, "filename": None}
     version = await get_version_for_profile(
         session, user_id=user_id, resume_version_id=resume_version_id
     )
+    name = version_full_name(version.parsed)
+    if url is None:
+        return {
+            "url": None,
+            "mime": None,
+            "filename": None,
+            "download_filename": domain.download_filename(name),
+        }
     assert version.resume_file_id is not None
     row = await repository.get_resume_file(
         session, resume_file_id=version.resume_file_id, user_id=user_id
@@ -901,12 +909,38 @@ async def profile_resume_file(
         is None
     ):
         logger.warning("resume_original_missing", resume_file_id=str(version.resume_file_id))
-        return {"url": None, "mime": None, "filename": None}
+        return {
+            "url": None,
+            "mime": None,
+            "filename": None,
+            "download_filename": domain.download_filename(name),
+        }
     return {
         "url": url,
-        "mime": row.mime if row else None,
-        "filename": row.original_filename if row else None,
+        "mime": row.mime,
+        "filename": row.original_filename,
+        "download_filename": domain.download_filename(name, mime=row.mime),
     }
+
+
+def version_full_name(parsed: object) -> str | None:
+    """The name on a version, for its download's file name only: the read
+    CV's (the owner's own screen), else the form's."""
+    document, _ = structured_view(parsed)
+    if document is not None and document.full_name:
+        return document.full_name
+    name = parsed.get("full_name") if isinstance(parsed, dict) else None
+    return name if isinstance(name, str) else None
+
+
+async def version_download_filename(
+    session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
+) -> str:
+    """`First_Last_BharatPath.pdf` for a rendered version."""
+    version = await get_version_for_profile(
+        session, user_id=user_id, resume_version_id=resume_version_id
+    )
+    return domain.download_filename(version_full_name(version.parsed))
 
 
 async def profile_resume_url(
@@ -990,7 +1024,8 @@ async def render_review_document(
     session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID, preview: bool
 ) -> bytes | dict[str, Any]:
     """Render exactly the reviewed version, without saving a draft or scoring."""
-    from app.modules.resume_builder import domain, rendering
+    from app.modules.resume_builder import domain as builder_domain
+    from app.modules.resume_builder import rendering
 
     version = await get_version_for_profile(
         session, user_id=user_id, resume_version_id=resume_version_id
@@ -1008,10 +1043,10 @@ async def render_review_document(
                 for index in range(1, len(chunks), 60)
             ],
         )
-    template = (parsed.get("extractor") or {}).get("template_key", domain.DEFAULT_TEMPLATE)
-    if template not in domain.TEMPLATE_KEYS:
-        template = domain.DEFAULT_TEMPLATE
-    view = domain.template_view(document.model_dump(mode="json"))
+    template = (parsed.get("extractor") or {}).get("template_key", builder_domain.DEFAULT_TEMPLATE)
+    if template not in builder_domain.TEMPLATE_KEYS:
+        template = builder_domain.DEFAULT_TEMPLATE
+    view = builder_domain.template_view(document.model_dump(mode="json"))
     if preview:
         pages, total = await rendering.preview(template, view)
         return {"pages": pages, "truncated": total > len(pages)}

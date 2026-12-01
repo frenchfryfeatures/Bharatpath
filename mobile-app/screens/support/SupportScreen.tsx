@@ -145,8 +145,9 @@ export function SupportScreen({ onBack, initialTopic, initialThreadId }: Support
 
   const back = () => (view.kind === 'list' ? onBack() : setView({ kind: 'list' }));
 
+  // SystemNavigationFrame already reserves the bottom system area.
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <StatusBar style="dark" />
       <View style={styles.header}>
         <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn} hitSlop={8}>
@@ -771,7 +772,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   solvedBtnText: { fontFamily: 'GeneralSans-Semibold', fontSize: 12, color: '#1F6B45' },
-  messages: { padding: Spacing.base, gap: 10 },
+  messages: { flexGrow: 1, justifyContent: 'flex-end', padding: Spacing.base, gap: 10 },
   eventRow: { alignItems: 'center', marginVertical: 2 },
   eventText: {
     fontFamily: 'GeneralSans-Medium',

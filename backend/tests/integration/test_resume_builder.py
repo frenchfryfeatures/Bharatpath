@@ -349,7 +349,7 @@ async def test_a_download_is_the_saved_draft_and_is_counted(
         response = await client.post(f"{BUILDER}/download", headers=me["headers"])
         assert response.status_code == 200, response.text
         assert response.headers["content-type"] == "application/pdf"
-        assert 'filename="Priya-Sharma-Resume.pdf"' in response.headers["content-disposition"]
+        assert 'filename="Priya_Sharma_BharatPath.pdf"' in response.headers["content-disposition"]
         reader = pypdf.PdfReader(io.BytesIO(response.content))
         resume_text = reader.pages[0].extract_text()
         assert "Reliance Retail" in resume_text
@@ -413,7 +413,7 @@ async def test_a_push_is_an_unconfirmed_resume_with_its_pdf_and_scores_nothing(
 
     profile = (await client.get(DETAILS, headers=me["headers"])).json()
     assert profile["resume_version_id"] == version_id
-    assert profile["resume_filename"] == "Priya-Sharma-Resume.pdf"
+    assert profile["resume_filename"] == "Priya_Sharma_BharatPath.pdf"
     assert profile["details"]["key_skills"] == ["SQL", "Power BI"]  # answers untouched
 
     versions = (await client.get(VERSIONS, headers=me["headers"])).json()
@@ -490,11 +490,11 @@ async def test_a_built_resume_is_edited_in_the_builder_and_confirmed_after_payin
     files = (await client.get(f"{API}/candidate/resume/files", headers=me["headers"])).json()
     [built] = files
     assert built["origin"] == "BUILDER"
-    assert built["filename"] == "Priya-Sharma-Resume.pdf"
+    assert built["filename"] == "Priya_Sharma_BharatPath.pdf"
     assert built["latest_version_id"] == version_id
     assert built["confirmed"] is True and built["current"] is True
     [listed] = (await client.get(VERSIONS, headers=me["headers"])).json()
-    assert listed["current"] is True and listed["filename"] == "Priya-Sharma-Resume.pdf"
+    assert listed["current"] is True and listed["filename"] == "Priya_Sharma_BharatPath.pdf"
 
 
 # ---------------------------------------------------------------------------

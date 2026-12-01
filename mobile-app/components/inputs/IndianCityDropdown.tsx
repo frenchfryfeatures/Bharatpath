@@ -1,17 +1,15 @@
 /**
  * Shared Indian City Dropdown (single-select & multi-select).
  *
- * Backed by `country-state-city` (all Indian cities & states offline, zero
- * latency) with major Indian metros prioritized when browsing and instant
- * search across city names, state names, and common aliases (e.g. Bangalore /
- * Bengaluru, Gurgaon / Gurugram).
+ * Shows major metros on open. The offline `country-state-city` catalogue is
+ * loaded when the user searches or nears the end of the initial list.
  *
  * Used uniformly across:
  *  - Job Filters (multi-select)
  *  - Job Preferences -> Preferred work locations (multi-select)
  *  - Onboarding / Profile Details -> Current city (single-select) & Preferred locations (multi-select)
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Keyboard,
@@ -23,7 +21,6 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import { City, State } from 'country-state-city';
 import { CaretDown, Check, MagnifyingGlass, MapPin, X } from 'phosphor-react-native';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import { Colors, Radii } from '@/theme/tokens';
@@ -36,37 +33,7 @@ export interface IndianCityOption {
   searchKey: string;
 }
 
-const PRIORITY_CITIES = [
-  'Bengaluru',
-  'Mumbai',
-  'New Delhi',
-  'Delhi',
-  'Noida',
-  'Gurugram',
-  'Hyderabad',
-  'Pune',
-  'Chennai',
-  'Kolkata',
-  'Ahmedabad',
-  'Jaipur',
-  'Chandigarh',
-  'Indore',
-  'Kochi',
-  'Lucknow',
-  'Surat',
-  'Nagpur',
-  'Coimbatore',
-  'Bhopal',
-  'Visakhapatnam',
-  'Vadodara',
-  'Kanpur',
-  'Patna',
-  'Thane',
-  'Navi Mumbai',
-  'Faridabad',
-  'Ghaziabad',
-  'Greater Noida',
-];
+const BROWSE_LIMIT = 80;
 
 const CITY_ALIASES: Record<string, string[]> = {
   bengaluru: ['bangalore', 'blr'],
@@ -89,64 +56,80 @@ const CITY_ALIASES: Record<string, string[]> = {
   delhi: ['new delhi', 'ncr'],
 };
 
-let cachedIndianCities: IndianCityOption[] | null = null;
-
-function getAllIndianCities(): IndianCityOption[] {
-  if (cachedIndianCities) return cachedIndianCities;
-
-  const stateMap = new Map<string, string>();
-  for (const st of State.getStatesOfCountry('IN')) {
-    stateMap.set(st.isoCode, st.name);
-  }
-
-  const seen = new Set<string>();
-  const raw: IndianCityOption[] = [];
-
-  const pushCity = (name: string, stateCode: string) => {
-    const clean = name.trim();
-    if (!clean) return;
-    const dedupeKey = `${clean.toLowerCase()}|${stateCode.toLowerCase()}`;
-    if (seen.has(dedupeKey)) return;
-    seen.add(dedupeKey);
-    const stateName = stateMap.get(stateCode) || stateCode;
-    const aliases = CITY_ALIASES[clean.toLowerCase()] || [];
-    raw.push({
-      name: clean,
-      stateName,
-      stateCode,
-      key: dedupeKey,
-      searchKey: `${clean} ${stateName} ${stateCode} ${aliases.join(' ')}`.toLowerCase(),
-    });
+function cityOption(name: string, stateCode: string, stateName: string): IndianCityOption {
+  const normalizedName = name.toLowerCase();
+  const aliases = CITY_ALIASES[normalizedName] || [];
+  return {
+    name,
+    stateName,
+    stateCode,
+    key: `${normalizedName}|${stateCode.toLowerCase()}`,
+    searchKey: `${name} ${stateName} ${stateCode} ${aliases.join(' ')}`.toLowerCase(),
   };
+}
 
-  // Ensure common modern Indian names are always present alongside library names.
-  pushCity('Bengaluru', 'KA');
-  pushCity('Gurugram', 'HR');
-  pushCity('Noida', 'UP');
-  pushCity('Greater Noida', 'UP');
-  pushCity('Navi Mumbai', 'MH');
-  pushCity('New Delhi', 'DL');
-  pushCity('Delhi', 'DL');
+const POPULAR_CITIES = ([
+  ['Bengaluru', 'KA', 'Karnataka'],
+  ['Mumbai', 'MH', 'Maharashtra'],
+  ['New Delhi', 'DL', 'Delhi'],
+  ['Delhi', 'DL', 'Delhi'],
+  ['Noida', 'UP', 'Uttar Pradesh'],
+  ['Gurugram', 'HR', 'Haryana'],
+  ['Hyderabad', 'TG', 'Telangana'],
+  ['Pune', 'MH', 'Maharashtra'],
+  ['Chennai', 'TN', 'Tamil Nadu'],
+  ['Kolkata', 'WB', 'West Bengal'],
+  ['Ahmedabad', 'GJ', 'Gujarat'],
+  ['Jaipur', 'RJ', 'Rajasthan'],
+  ['Chandigarh', 'CH', 'Chandigarh'],
+  ['Indore', 'MP', 'Madhya Pradesh'],
+  ['Lucknow', 'UP', 'Uttar Pradesh'],
+  ['Surat', 'GJ', 'Gujarat'],
+  ['Nagpur', 'MH', 'Maharashtra'],
+  ['Coimbatore', 'TN', 'Tamil Nadu'],
+  ['Bhopal', 'MP', 'Madhya Pradesh'],
+  ['Visakhapatnam', 'AP', 'Andhra Pradesh'],
+  ['Vadodara', 'GJ', 'Gujarat'],
+  ['Kanpur', 'UP', 'Uttar Pradesh'],
+  ['Patna', 'BR', 'Bihar'],
+  ['Thane', 'MH', 'Maharashtra'],
+  ['Navi Mumbai', 'MH', 'Maharashtra'],
+  ['Faridabad', 'HR', 'Haryana'],
+  ['Ghaziabad', 'UP', 'Uttar Pradesh'],
+  ['Greater Noida', 'UP', 'Uttar Pradesh'],
+] as const).map(([name, stateCode, stateName]) => cityOption(name, stateCode, stateName));
 
-  const libraryCities = City.getCitiesOfCountry('IN') || [];
-  for (const c of libraryCities) {
-    pushCity(c.name, c.stateCode);
-  }
+let cachedIndianCities: IndianCityOption[] | undefined;
+let loadingIndianCities: Promise<IndianCityOption[]> | undefined;
 
-  const priorityRank = new Map<string, number>();
-  PRIORITY_CITIES.forEach((name, idx) => priorityRank.set(name.toLowerCase(), idx));
+function loadIndianCities(): Promise<IndianCityOption[]> {
+  if (cachedIndianCities) return Promise.resolve(cachedIndianCities);
 
-  raw.sort((a, b) => {
-    const ra = priorityRank.get(a.name.toLowerCase());
-    const rb = priorityRank.get(b.name.toLowerCase());
-    if (ra !== undefined && rb !== undefined) return ra - rb;
-    if (ra !== undefined) return -1;
-    if (rb !== undefined) return 1;
-    return a.name.localeCompare(b.name);
-  });
+  // The library expands its worldwide data before filtering for India.
+  loadingIndianCities ??= import('country-state-city')
+    .then(({ City, State }) => {
+      const stateNames = new Map(State.getStatesOfCountry('IN').map((state) => [state.isoCode, state.name]));
+      const seen = new Set(POPULAR_CITIES.map((city) => city.key));
+      const remaining: IndianCityOption[] = [];
 
-  cachedIndianCities = raw;
-  return cachedIndianCities;
+      for (const city of City.getCitiesOfCountry('IN') ?? []) {
+        const name = city.name.trim();
+        if (!name) continue;
+        const option = cityOption(name, city.stateCode, stateNames.get(city.stateCode) || city.stateCode);
+        if (seen.has(option.key)) continue;
+        seen.add(option.key);
+        remaining.push(option);
+      }
+
+      remaining.sort((a, b) => a.name.localeCompare(b.name));
+      cachedIndianCities = [...POPULAR_CITIES, ...remaining];
+      return cachedIndianCities;
+    })
+    .finally(() => {
+      loadingIndianCities = undefined;
+    });
+
+  return loadingIndianCities;
 }
 
 export interface IndianCityDropdownProps {
@@ -182,25 +165,49 @@ export function IndianCityDropdown({
 }: IndianCityDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [allCities, setAllCities] = useState(cachedIndianCities);
+  const [browseMore, setBrowseMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const normalizedQuery = query.trim().toLowerCase();
+  const needsCatalogue = open && (browseMore || Boolean(normalizedQuery));
 
-  const allCities = useMemo(() => (open ? getAllIndianCities() : []), [open]);
+  useEffect(() => {
+    if (!needsCatalogue || allCities || loadFailed) return;
+
+    let active = true;
+    const frame = requestAnimationFrame(() => {
+      void loadIndianCities().then(
+        (cities) => {
+          if (active) setAllCities(cities);
+        },
+        () => {
+          if (active) setLoadFailed(true);
+        },
+      );
+    });
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [allCities, loadFailed, needsCatalogue]);
 
   const filtered = useMemo(() => {
     if (!open) return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return allCities.slice(0, 80);
+    const cities = allCities ?? POPULAR_CITIES;
+    if (!normalizedQuery) return allCities ? allCities.slice(0, BROWSE_LIMIT) : POPULAR_CITIES;
     const startsWith: IndianCityOption[] = [];
     const contains: IndianCityOption[] = [];
-    for (const item of allCities) {
-      if (item.name.toLowerCase().startsWith(q)) {
+    for (const item of cities) {
+      if (item.name.toLowerCase().startsWith(normalizedQuery)) {
         startsWith.push(item);
-      } else if (item.searchKey.includes(q)) {
+      } else if (item.searchKey.includes(normalizedQuery)) {
         contains.push(item);
       }
       if (startsWith.length + contains.length >= 120) break;
     }
-    return [...startsWith, ...contains].slice(0, 80);
-  }, [allCities, open, query]);
+    return [...startsWith, ...contains].slice(0, BROWSE_LIMIT);
+  }, [allCities, normalizedQuery, open]);
 
   const normalizedSelected = useMemo(
     () => new Set(values.map((v) => v.trim().toLowerCase())),
@@ -213,6 +220,9 @@ export function IndianCityDropdown({
     if (disabled) return;
     Keyboard.dismiss();
     setQuery('');
+    setBrowseMore(false);
+    setLoadFailed(false);
+    setAllCities(cachedIndianCities);
     setOpen(true);
   };
 
@@ -368,15 +378,30 @@ export function IndianCityDropdown({
               keyExtractor={(item) => item.key}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator
-              initialNumToRender={20}
+              initialNumToRender={12}
               maxToRenderPerBatch={20}
               windowSize={5}
+              onEndReached={!normalizedQuery && !allCities ? () => setBrowseMore(true) : undefined}
+              onEndReachedThreshold={0.5}
               contentContainerStyle={styles.listContent}
-              ListEmptyComponent={
+              ListEmptyComponent={allCities ? (
                 <View style={styles.emptyWrap}>
                   <Text style={styles.emptyText}>No matching Indian city found.</Text>
                 </View>
-              }
+              ) : null}
+              ListFooterComponent={needsCatalogue && !allCities ? (
+                <View style={styles.emptyWrap}>
+                  {loadFailed ? (
+                    <Pressable accessibilityRole="button" onPress={() => setLoadFailed(false)}>
+                      <Text style={styles.emptyText}>Couldn’t load more cities. Tap to retry.</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.emptyText} accessibilityLiveRegion="polite">
+                      Loading more cities…
+                    </Text>
+                  )}
+                </View>
+              ) : null}
               renderItem={({ item }) => {
                 const isSelected = multiple
                   ? normalizedSelected.has(item.name.toLowerCase())

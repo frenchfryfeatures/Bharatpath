@@ -174,13 +174,6 @@ export function LessonPlayerModal({
                 </Text>
               </View>
             )}
-
-            {courseCompleted && (
-              <View style={styles.courseBoostBadge}>
-                <Sparkle size={14} color="#92400E" weight="fill" />
-                <Text style={styles.courseBoostBadgeText}>+30 PTS AWARDED</Text>
-              </View>
-            )}
           </View>
 
           {/* Description */}
@@ -196,8 +189,8 @@ export function LessonPlayerModal({
                 <Text style={styles.celebrationTitle}>Course Completed!</Text>
               </View>
               <Text style={styles.celebrationBody}>
-                You have watched every lesson in this course. 30 points have been
-                added to your Bharatpath Score!
+                You have watched every lesson in this course. Your learning
+                achievement has been recorded.
               </Text>
             </View>
           )}

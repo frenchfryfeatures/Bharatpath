@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import { Avatar } from "@/components/ui/avatar";
 
 import { humanizeCode } from "@/lib/format/labels";
@@ -115,7 +117,7 @@ export function UserDrawer({
     <div data-scroll-lock-root className="fixed inset-0 z-[100]">
       <button type="button" aria-label="Close details" onClick={closeUser} className="absolute inset-0 bg-[#172033]/30" />
       <aside className="absolute right-0 top-0 flex h-full w-[520px] max-w-full flex-col bg-white shadow-[-20px_0_60px_-24px_rgba(0,0,0,0.5)]" role="dialog" aria-modal="true">
-        <header className="flex items-start justify-between border-b border-[#e5e7eb] px-5 py-4">
+        <header className="flex items-start justify-between border-b border-[#e5e8ee] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar name={title} src={isCandidate ? candidateQuery.data?.photo_url : organisationDetail?.logo_url} fit={isCandidate ? "cover" : "contain"} size="lg" />
             <div>
@@ -135,7 +137,7 @@ export function UserDrawer({
           {error ? <ErrorState error={error} fallback="The user details or action could not be completed." className="mb-4" /> : null}
           {detail ? (
             <div className="space-y-5 text-[13px]">
-              <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e7eb] p-4">
+              <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e8ee] p-4">
                 <Detail label="Status" value={humanise(detail.status)} />
                 <Detail label="Created" value={formatDate(detail.created_at)} />
                 <Detail
@@ -161,7 +163,7 @@ export function UserDrawer({
               ) : null}
 
               {isEmployer && employerQuery.data ? (
-                <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e7eb] p-4">
+                <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e8ee] p-4">
                   <Detail label="Legal name" value={employerQuery.data.legal_name ?? "Not provided"} />
                   <Detail label="KYB status" value={employerQuery.data.kyb_status ?? "Not submitted"} />
                   <Detail label="Industry" value={employerQuery.data.industry ? humanizeCode(employerQuery.data.industry) : "Not provided"} />
@@ -187,7 +189,7 @@ export function UserDrawer({
                     value={reason}
                     onChange={(event) => { setReason(event.target.value); setReasonError(undefined); }}
                     rows={3}
-                    className={`mt-2 w-full rounded-lg border px-3 py-2 text-[13px] font-normal text-[#172033] outline-none ${reasonError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e7eb] focus:border-[#315c9f]"}`}
+                    className={`mt-2 w-full rounded-lg border px-3 py-2 text-[13px] font-normal text-[#172033] outline-none ${reasonError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f]"}`}
                     placeholder="Required, 3 to 500 characters"
                   />
                   <FieldError id="suspension-reason-error" message={reasonError} />
@@ -198,7 +200,7 @@ export function UserDrawer({
         </div>
 
         {organisationDetail ? (
-          <footer className="border-t border-[#e5e7eb] p-4">
+          <footer className="border-t border-[#e5e8ee] p-4">
             <button type="button" disabled={isActing} onClick={() => void updateStatus()} className="w-full rounded-lg border border-[#c92f3f] px-4 py-3 text-[13px] font-semibold text-[#c92f3f] disabled:cursor-not-allowed disabled:opacity-50">
               {isActing ? "Saving..." : status === "SUSPENDED" ? "Reinstate organisation" : "Suspend organisation"}
             </button>
@@ -224,7 +226,7 @@ function CandidateDetails({
 
   return (
     <>
-      <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e7eb] p-4">
+      <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e8ee] p-4">
         <Detail label="Full name" value={candidate.full_name ?? "Not provided"} />
         <Detail label="Location" value={location} />
         <Detail label="Email" value={candidate.email_masked ?? "Not provided"} />
@@ -236,7 +238,7 @@ function CandidateDetails({
         />
       </section>
 
-      <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e7eb] p-4">
+      <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e8ee] p-4">
         <Detail
           label="Bharatpath Score"
           value={
@@ -271,7 +273,7 @@ function CandidateDetails({
         emptyMessage="No applications"
       />
 
-      <section className="rounded-lg border border-[#e5e7eb] p-4">
+      <section className="rounded-lg border border-[#e5e8ee] p-4">
         <h3 className="text-[12px] font-semibold text-[#172033]">
           Integrity signals
         </h3>
@@ -294,7 +296,7 @@ function CandidateDetails({
         )}
       </section>
 
-      <section className="rounded-lg border border-[#e5e7eb] p-4">
+      <section className="rounded-lg border border-[#e5e8ee] p-4">
         <h3 className="text-[12px] font-semibold text-[#172033]">
           College links
         </h3>
@@ -367,7 +369,7 @@ function CollegeDetails({
 
   return (
     <>
-      <section className="rounded-lg border border-[#e5e7eb] p-4">
+      <section className="rounded-lg border border-[#e5e8ee] p-4">
         <SectionHeading
           title="Institution"
           description="Profile and verification details"
@@ -408,7 +410,7 @@ function CollegeDetails({
         </div>
       </section>
 
-      <section className="rounded-lg border border-[#e5e7eb] p-4">
+      <section className="rounded-lg border border-[#e5e8ee] p-4">
         <SectionHeading
           title="Students and seats"
           description="Current consent and seat usage"
@@ -489,14 +491,15 @@ function CollegeDetails({
                     : `${formatCount(usedSeats)} currently used · ${formatCount(planAllowance)} allowed by the plan`)}
               </p>
             </div>
-            <button
+            <Button
               type="button"
+              size="sm"
+              className="shrink-0"
               disabled={isBusy || !allocationChanged}
               onClick={() => void onSaveSeats(requestedSeats)}
-              className="shrink-0 rounded-lg bg-[#315c9f] px-3 py-2 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSavingSeats ? "Saving..." : "Update seats"}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -507,7 +510,7 @@ function CollegeDetails({
         emptyMessage="No active team members"
       />
 
-      <section className="rounded-lg border border-[#e5e7eb] p-4">
+      <section className="rounded-lg border border-[#e5e8ee] p-4">
         <SectionHeading
           title="Student linking"
           description="Referral and roster activity"
@@ -544,7 +547,7 @@ function CollegeDetails({
         emptyMessage="No disputes"
       />
 
-      <section className="rounded-lg border border-[#e5e7eb] p-4">
+      <section className="rounded-lg border border-[#e5e8ee] p-4">
         <SectionHeading title="Suspension" />
         <div className="mt-3 grid grid-cols-2 gap-3">
           <Detail
@@ -577,7 +580,7 @@ function CountSection({
   const entries = Object.entries(values).filter(([, count]) => count > 0);
 
   return (
-    <section className="rounded-lg border border-[#e5e7eb] p-4">
+    <section className="rounded-lg border border-[#e5e8ee] p-4">
       <h3 className="text-[12px] font-semibold text-[#172033]">{title}</h3>
       {entries.length > 0 ? (
         <div className="mt-3 grid grid-cols-2 gap-3">

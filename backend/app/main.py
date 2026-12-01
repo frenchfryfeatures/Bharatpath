@@ -88,8 +88,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID", "X-Interview-Device"
         ],
         # Without this the browser hides these from JavaScript, so clients
-        # cannot read the correlation id to quote in a bug report.
-        expose_headers=["X-Request-ID"],
+        # cannot read the correlation id to quote in a bug report, or a
+        # download's file name (`First_Last_BharatPath.pdf`, 2026-11-30).
+        expose_headers=["X-Request-ID", "Content-Disposition"],
         max_age=600,  # cache the preflight, so OPTIONS is not sent every call
     )
 

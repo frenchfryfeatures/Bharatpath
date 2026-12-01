@@ -95,6 +95,7 @@ export default function RootLayout() {
             <Stack.Screen name="notifications" />
             <Stack.Screen name="streak" />
             <Stack.Screen name="job-preferences" />
+            <Stack.Screen name="saved-jobs" />
             <Stack.Screen name="addons" />
             <Stack.Screen name="courses" />
             <Stack.Screen name="course-detail" />

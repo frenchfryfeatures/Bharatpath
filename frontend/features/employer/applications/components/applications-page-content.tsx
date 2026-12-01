@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import { AlertCircle, X } from "lucide-react";
 
 import {
@@ -11,10 +10,7 @@ import {
 } from "@/features/employer/applications";
 import { useConfirmDialog } from "@/features/employer/components/use-confirm-dialog";
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
-import {
-  usePageHeader,
-  type Breadcrumb,
-} from "@/components/layout/header-context";
+import { usePageHeader } from "@/components/layout/header-context";
 
 import { useApplicationsPage } from "../hooks/use-applications-page";
 
@@ -34,8 +30,6 @@ export function ApplicationsPageContent() {
     isSearchingJobs,
     isLoadingMoreJobOptions,
     jobOptionsHaveMore,
-    selectedJobTitle,
-    isSelectedJobTitleLoading,
     hasNextPage,
     selectedApplication,
     error,
@@ -95,26 +89,9 @@ export function ApplicationsPageContent() {
       onConfirm: handleRejectApplication,
     });
 
-  // When a specific job is in focus (a stage number was clicked on the jobs
-  // table), show `Jobs > {job} > Applications`, matching the approved design.
-  // While the job's title loads, that crumb is a skeleton, never a guess.
-  const breadcrumbs = useMemo<Breadcrumb[] | undefined>(() => {
-    if (jobFilter === "all" || (!selectedJobTitle && !isSelectedJobTitleLoading)) {
-      return undefined;
-    }
-    return [
-      { label: "Jobs", href: "/employer/jobs" },
-      selectedJobTitle
-        ? { label: selectedJobTitle }
-        : { label: "Loading job", isLoading: true },
-      { label: "Applications" },
-    ];
-  }, [isSelectedJobTitleLoading, jobFilter, selectedJobTitle]);
-
   usePageHeader(
     "Applications",
     "Track applicants through your hiring pipeline",
-    { breadcrumbs },
   );
 
   return (

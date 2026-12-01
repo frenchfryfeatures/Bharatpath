@@ -1,5 +1,5 @@
 import { FieldSkeleton } from '@/components/feedback/FieldSkeleton';
-import { CitySuggestions } from '@/components/inputs/CitySuggestions';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { ResumePickerLabel } from '@/components/inputs/ResumePickerLabel';
 import React, { useState, useRef, useEffect } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
@@ -26,7 +26,6 @@ import {
   ArrowLeft,
   User,
   EnvelopeSimple,
-  MapPin,
   Lock,
   Eye,
   EyeSlash,
@@ -149,7 +148,6 @@ export function SignUpScreen({
   // Explicit input refs for clean, controlled keyboard navigation
   const fullNameRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
-  const currentCityRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const confirmPasswordRef = useRef<TextInput>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -770,61 +768,22 @@ export function SignUpScreen({
                 onLayout={(e) => onFieldLayout('currentCity', e)}
               >
                 <Text style={styles.inputLabel}>Current city *</Text>
-                <View
-                  style={[
-                    styles.inputWrapper,
-                    focusedField === 'currentCity' && styles.inputWrapperFocused,
-                  ]}
-                >
-                  <MapPin
-                    size={20}
-                    color={
-                      focusedField === 'currentCity'
-                        ? Colors.brandAccent
-                        : Colors.text.muted
-                    }
-                  />
-                  <FieldSkeleton visible={readingResume} />
-                  <TextInput
-                    ref={currentCityRef}
-                    style={styles.textInput}
-                    accessibilityLabel="Current city"
-                    placeholder="e.g. Pune"
-                    placeholderTextColor={Colors.text.muted}
+                <View>
+                  <IndianCityDropdown
                     value={currentCity}
-                    onChangeText={(text) => {
+                    onChange={(city) => {
                       typed('currentCity');
-                      setCurrentCity(text);
+                      setCurrentCity(city);
                       if (errorMsg) setErrorMsg(null);
                     }}
-                    onFocus={() => {
-                      setFocusedField('currentCity');
-                      scrollToField('currentCity');
-                    }}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      if (activeFieldKey.current === 'currentCity')
-                        activeFieldKey.current = null;
-                    }}
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                    maxLength={100}
-                    editable={!isLoading && !readingResume}
-                    blurOnSubmit={false}
-                    returnKeyType="next"
-                    onSubmitEditing={() => passwordRef.current?.focus()}
+                    placeholder="Select your city"
+                    modalTitle="Current city"
+                    disabled={isLoading || readingResume}
                   />
+                  <FieldSkeleton visible={readingResume} />
                 </View>
-                <CitySuggestions
-                  value={currentCity}
-                  visible={focusedField === 'currentCity'}
-                  onPick={(city) => {
-                    setCurrentCity(city);
-                    if (errorMsg) setErrorMsg(null);
-                  }}
-                />
                 <Text style={styles.inputHint}>
-                  Enter your city or town, without an address or PIN code.
+                  Pick the city or town you live in now.
                 </Text>
               </View>
 

@@ -276,6 +276,11 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "like their applications; deleted before the applications an accepted "
         "invitation points at.",
     ),
+    "saved_jobs": _erase(
+        "candidate_id",
+        "The jobs they bookmarked on the board (2026-12-01): what they were "
+        "looking for. Theirs alone -- no employer ever reads the table.",
+    ),
     "application_events": _erase(
         "application_id",
         "The stage history of an erased application, including an employer's "
@@ -459,6 +464,7 @@ EXPORT_SECTIONS: Final = (
     "courses",
     "messages",
     "shortlists",
+    "saved_jobs",
     "questionnaire",
     "streaks",
     "streak_days",

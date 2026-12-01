@@ -27,7 +27,7 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { ResumeSection, ResumeSectionItem, SectionKind } from '@/services/api/resume';
-import { CitySuggestions } from '@/components/inputs/CitySuggestions';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 
 export interface SectionEditModalProps {
   visible: boolean;
@@ -84,7 +84,6 @@ export function SectionEditModal({
   const [basicsName, setBasicsName] = useState('');
   const [basicsPhone, setBasicsPhone] = useState('');
   const [basicsCity, setBasicsCity] = useState('');
-  const [cityFocused, setCityFocused] = useState(false);
   const [basicsDetails, setBasicsDetails] = useState('');
 
   useEffect(() => {
@@ -309,23 +308,11 @@ export function SectionEditModal({
 
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>City</Text>
-                  <TextInput
-                    style={styles.textInput}
+                  <IndianCityDropdown
                     value={basicsCity}
-                    onChangeText={setBasicsCity}
-                    onFocus={() => setCityFocused(true)}
-                    onBlur={() => setTimeout(() => setCityFocused(false), 200)}
-                    autoCorrect={false}
-                    placeholder="Search your city, e.g. Pune"
-                    placeholderTextColor="#A0AEC0"
-                  />
-                  <CitySuggestions
-                    value={basicsCity}
-                    visible={cityFocused}
-                    onPick={(city) => {
-                      setBasicsCity(city);
-                      setCityFocused(false);
-                    }}
+                    onChange={setBasicsCity}
+                    placeholder="Select your city"
+                    modalTitle="City"
                   />
                 </View>
 

@@ -55,7 +55,7 @@ export function CodeDrawer({ code, canWrite, onClose }: CodeDrawerProps) {
         aria-modal="true"
         className="absolute right-0 top-0 flex h-full w-[520px] max-w-full flex-col bg-white shadow-[-20px_0_60px_-24px_rgba(0,0,0,0.5)]"
       >
-        <header className="flex items-start justify-between border-b border-[#e5e7eb] px-5 py-4">
+        <header className="flex items-start justify-between border-b border-[#e5e8ee] px-5 py-4">
           <div>
             <h2 className="font-mono text-[18px] font-semibold text-[#172033]">{code.code}</h2>
             <p className="mt-1 text-[12px] text-[#7b8494]">
@@ -73,7 +73,7 @@ export function CodeDrawer({ code, canWrite, onClose }: CodeDrawerProps) {
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 text-[13px]">
-          <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e7eb] p-4">
+          <section className="grid grid-cols-2 gap-3 rounded-lg border border-[#e5e8ee] p-4">
             <Detail label="Discount" value={valueLabel(code)} />
             <Detail label="Status" value={code.status.charAt(0) + code.status.slice(1).toLowerCase()} />
             <Detail label="Usage" value={`${code.usage_count} / ${code.usage_limit ?? "Unlimited"}`} />
@@ -111,7 +111,7 @@ export function CodeDrawer({ code, canWrite, onClose }: CodeDrawerProps) {
                 <ErrorState error={redemptions.error} fallback="Redemptions could not be loaded." />
               ) : null}
               {redemptions.data?.items.map((item) => (
-                <div key={item.id} className="rounded-lg border border-[#e5e7eb] p-3">
+                <div key={item.id} className="rounded-lg border border-[#e5e8ee] p-3">
                   <div className="flex justify-between gap-3">
                     <strong className="flex min-w-0 items-center gap-2 text-[#172033]">
                       {item.organisation && <Avatar name={item.organisation} src={item.logo_url} size="sm" fit="contain" />}

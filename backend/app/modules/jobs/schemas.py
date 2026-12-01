@@ -202,6 +202,9 @@ class BoardJobSummary(_Base):
         ]
         | None
     ) = None
+    #: The candidate bookmarked this job (2026-12-01). Theirs alone: no
+    #: employer is told, and nothing ranks or scores on it.
+    saved: bool = False
 
 
 class BoardJobDetail(BoardJobSummary):
@@ -289,3 +292,29 @@ class PublicJobSummary(_Base):
     salary_max_minor: int | None = None
     skills: list[str]
     published_at: datetime
+
+
+class SavedJobState(ApiSchema):
+    """The answer to saving or unsaving a job: where the bookmark now stands."""
+
+    job_id: uuid.UUID
+    saved: bool
+    #: When it was saved; null once unsaved.
+    saved_at: datetime | None = None
+
+
+class SavedJob(BoardJobSummary):
+    """A job on the candidate's saved list (2026-12-01).
+
+    Everything a board card shows, plus `is_open`. A saved job that closed,
+    paused, or whose organisation was suspended **stays on the list** with
+    `is_open: false`, so the candidate can see what happened to it; its
+    detail screen answers 404 like any job off the board. Still no
+    `min_score`.
+    """
+
+    saved: bool = True
+    saved_at: datetime
+    #: True while the job takes applications. False: show it as no longer
+    #: open, and do not link to the detail screen or offer to apply.
+    is_open: bool

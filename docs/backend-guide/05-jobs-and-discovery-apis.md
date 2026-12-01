@@ -277,6 +277,11 @@ description, location, a skill or the employer's name -- widened
 pagination (see [01-architecture.md](01-architecture.md) — cursor-based, not
 offset, because offset pagination on a growing table skips/repeats rows).
 
+**Order (2026-11-30):** jobs the candidate can apply to first, then
+score-pending, then not eligible; within each group, best fit to their
+profile, Job Preferences and recent applications, newest first on a tie.
+Treat `next_cursor` as opaque: it is a ranking offset now, not a date.
+
 **Response** — a `Page` of `BoardJobSummary`:
 ```json
 {
@@ -348,6 +353,59 @@ has, plus `description`):
 closed job, and "doesn't exist at all" are all indistinguishable from
 outside, on purpose.
 
+Every board, detail and recommended-job response also carries
+**`saved`** (bool, 2026-12-01): whether this candidate bookmarked the job.
+
+### Saved jobs — the bookmark (2026-12-01)
+
+The candidate's own wishlist, table `saved_jobs` (`jobs.models.SavedJob`,
+migration `0033_saved_jobs`). **Theirs alone**: no tenant can read the
+table, no employer is told, and nothing ranks, recommends or scores on it.
+RLS shows a row to its candidate only (bind with `jobs.service.bind_candidate`)
+and admits an insert only for a job that accepts applications. Erased with
+the person and included in the export (`saved_jobs` section).
+
+#### `PUT /candidate/jobs/{job_id}/saved` — save a job
+
+**Auth required:** `CANDIDATE` role + active subscription (saving is a
+board action, paid for like the board). No body. Idempotent: saving twice is
+one bookmark with the first `saved_at`.
+
+**Response** — `200 OK` (`SavedJobState`):
+```json
+{ "job_id": "7a1c...", "saved": true, "saved_at": "2026-12-01T10:00:00Z" }
+```
+`404 job_not_found` for a job not on the board (draft, paused, closed, an
+organisation that was suspended, no such job) — the same answer as its
+detail screen.
+
+#### `DELETE /candidate/jobs/{job_id}/saved` — remove a bookmark
+
+**Auth required:** `CANDIDATE` role only — **not paywalled**: a lapsed
+subscriber loses access, not their data. Idempotent, and works for a job
+that has since closed.
+
+**Response** — `200 OK`: `{ "job_id": "7a1c...", "saved": false, "saved_at": null }`.
+
+#### `GET /candidate/saved-jobs` — the saved list
+
+**Auth required:** `CANDIDATE` role only (not paywalled). Query: `cursor`,
+`limit` (1–100). Most recently saved first, cursor-paged, **no total**.
+
+**Response** — `200 OK` (`Page[SavedJob]`): every `BoardJobSummary` field
+(`saved` always `true`, `eligibility`, `application_stage`, never
+`min_score`), plus:
+
+| Field | Meaning |
+|---|---|
+| `saved_at` | When the candidate saved it. |
+| `is_open` | `true` while the job takes applications. A saved job that is paused, closed, or whose organisation was suspended **stays on the list** with `is_open: false` — show it as no longer open, don't link to its detail screen (that answers 404) and don't offer to apply. |
+
+A saved job that leaves the board stays readable to that candidate because
+the board policy `jobs_candidate_board` admits jobs they saved, as it
+already admits jobs they applied to. Board queries filter on `PUBLISHED`
+themselves, so it never reappears on the board.
+
 ### Home screen: recommended jobs (two sections)
 
 Like Naukri's home page: **"Jobs similar to the ones you applied for"** and
@@ -366,7 +424,9 @@ PUBLIC only), so both need what the board needs.
 board), and on `matching-profile` `offset` (0-500): the response's
 `next_offset` pages further into the same ranking (null at the end).
 
-**Response** (`RecommendedJobs`). Best match first. Each item is a
+**Response** (`RecommendedJobs`). Jobs the candidate can apply to first
+(`ELIGIBLE`, then `SCORE_PENDING`, then `BELOW_THRESHOLD`; 2026-11-30), best
+match first within each group. Each item is a
 `BoardJobSummary` plus `matched_skills`, the job's skills the candidate
 shares (in the job's spelling), for a "Matches: Python, SQL" line:
 ```json
@@ -400,7 +460,7 @@ shares (in the job's spelling), for a "Matches: Python, SQL" line:
   `REMOTE`, `SALARY_FITS`, `EDUCATION_FITS`, `INDUSTRY_MATCH`, `ENTRY_LEVEL`.
 - **What it never uses:** gender, age, current pay, or anything else about
   who someone is, and never the job's threshold. Eligibility is shown
-  exactly as on the board but plays no part in the order.
+  exactly as on the board and groups the order (above), never the number.
 - **The job engine (2026-11-23)**, `jobs/domain.py` `score_job`: each of
   nine dimensions -- skills (required, and "nice to have" at half), role
   (title words; words the skills imply count half), experience range,

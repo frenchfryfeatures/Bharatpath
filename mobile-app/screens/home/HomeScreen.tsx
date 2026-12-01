@@ -32,6 +32,7 @@ import {
 import { resolveCandidateFullName } from '@/services/profile/name';
 import { useAuthContext } from '@/context/AuthContext';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
+import type { RecommendationKind } from '@/services/api/jobs';
 import { cachedUnreadCount, getInbox, getUnreadCount, noteUnreadCount } from '@/services/api/notifications';
 
 /**
@@ -174,10 +175,18 @@ export function HomeScreen({
   );
 
   // Pull-to-refresh (2026-11-23): the parent's data (score, photo), the
-  // unread badge and both recommendation carousels. Returning to the screen
-  // already refetches each of them on its own.
+  // unread badge and both recommendation lists. Returning to the screen
+  // already refetches them.
   const [pulling, setPulling] = useState(false);
   const [carouselKey, setCarouselKey] = useState(0);
+  const [recommendationHeights, setRecommendationHeights] = useState<Record<RecommendationKind, number>>({
+    'matching-profile': 0,
+    'similar-to-applied': 0,
+  });
+  const cardHeight = Math.max(recommendationHeights['matching-profile'], recommendationHeights['similar-to-applied']);
+  const updateRecommendationHeight = useCallback((kind: RecommendationKind, height: number) => {
+    setRecommendationHeights((current) => current[kind] === height ? current : { ...current, [kind]: height });
+  }, []);
   const pullToRefresh = useCallback(async () => {
     setPulling(true);
     setCarouselKey((key) => key + 1);
@@ -376,6 +385,16 @@ export function HomeScreen({
             </View>
           </Pressable>
 
+          <RecommendedJobsSection
+            kind="matching-profile"
+            variant="home"
+            cardHeight={cardHeight}
+            onCardHeightChange={updateRecommendationHeight}
+            onJobPress={onJobPress}
+            onBrowseJobs={onAllJobsPress}
+            refreshKey={carouselKey}
+          />
+
           {/* Daily Streak - engagement points, separate from the resume score */}
           <StreakCard
             streak={streak}
@@ -514,8 +533,15 @@ export function HomeScreen({
             */}
           </View>
 
-          <RecommendedJobsSection kind="similar-to-applied" onJobPress={onJobPress} onBrowseJobs={onAllJobsPress} refreshKey={carouselKey}/>
-          <RecommendedJobsSection kind="matching-profile" onJobPress={onJobPress} onBrowseJobs={onAllJobsPress} refreshKey={carouselKey}/>
+          <RecommendedJobsSection
+            kind="similar-to-applied"
+            variant="home"
+            cardHeight={cardHeight}
+            onCardHeightChange={updateRecommendationHeight}
+            onJobPress={onJobPress}
+            onBrowseJobs={onAllJobsPress}
+            refreshKey={carouselKey}
+          />
         </ScrollView>
       </SafeAreaView>
 

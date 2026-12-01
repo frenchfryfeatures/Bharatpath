@@ -90,6 +90,7 @@ export interface ApiRequestOptions {
   token?: string;
   skipAuthRefresh?: boolean;
   responseType?: 'arrayBuffer';
+  timeoutMs?: number;
   _isRetry?: boolean;
 }
 
@@ -144,7 +145,7 @@ export async function apiRequest<T>(
   fetchOptions.signal = controller.signal;
   const timeout = setTimeout(
     () => controller.abort(),
-    options.body instanceof FormData ? 120_000 : 30_000,
+    options.timeoutMs ?? (options.body instanceof FormData ? 120_000 : 30_000),
   );
 
   if (options.body) {
@@ -175,11 +176,10 @@ export async function apiRequest<T>(
         : await fetch(url, fetchOptions);
   } catch (netErr: any) {
     const durationMs = Date.now() - startedAt;
-    logger.error(
+    logger.warn(
       'API',
       `<-- NETWORK FAILURE ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,
-      netErr,
-      { url, timedOut: controller.signal.aborted },
+      { error: netErr?.message || String(netErr), url, timedOut: controller.signal.aborted },
     );
     throw new ApiError({
       type: 'https://bharatpath.example/problems/network_error',

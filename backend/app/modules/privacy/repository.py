@@ -467,6 +467,18 @@ _EXPORT_QUERIES: dict[str, str] = {
          WHERE s.candidate_id = :user_id
          ORDER BY s.created_at
     """,
+    # The jobs they bookmarked (2026-12-01), as they saw them: title and
+    # organisation. Whatever has happened to the job since.
+    "saved_jobs": """
+        SELECT j.title AS job, coalesce(e.legal_name, t.name) AS employer,
+               s.created_at AS saved_at
+          FROM saved_jobs s
+          JOIN jobs j ON j.id = s.job_id
+          JOIN tenants t ON t.id = j.tenant_id
+          LEFT JOIN employers e ON e.tenant_id = j.tenant_id
+         WHERE s.candidate_id = :user_id
+         ORDER BY s.created_at
+    """,
     "questionnaire": """
         SELECT bank_version, answers, submitted_at
           FROM questionnaire_responses WHERE user_id = :user_id

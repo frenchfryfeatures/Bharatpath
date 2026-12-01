@@ -76,6 +76,7 @@ export type ChipTone =
   | "match"
   | "short"
   | "advanced"
+  | "progress"
   | "waiting"
   | "expiring"
   | "paid"
@@ -86,6 +87,7 @@ const CHIP_TONES: Record<ChipTone, string> = {
   match: "bg-[#E6F1EA] text-[#1F6B45]",
   short: "bg-[#F7EFD6] text-[#7A5C0E]",
   advanced: "bg-[#E6F1EA] text-[#1F6B45]",
+  progress: "bg-[#F1EAF7] text-[#4A3E8F]",
   waiting: "bg-[#F7F4EC] text-[#5F6B80]",
   expiring: "bg-[#F7EFD6] text-[#7A5C0E]",
   paid: "bg-[#E6F1EA] text-[#1F6B45]",

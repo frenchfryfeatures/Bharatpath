@@ -89,6 +89,7 @@ async def jobs_matching_profile(
     limit: int | None = None,
     eligible_only: bool = False,
     offset: int = 0,
+    min_relevance: int = 0,
 ) -> RecommendedJobs:
     """Board jobs that fit the candidate's career profile, ranked by the job
     engine; `offset` pages further into the same ranking. The profile is read
@@ -102,7 +103,13 @@ async def jobs_matching_profile(
         preferences=stored_preferences(profile.career if profile else None),
     )
     return await jobs_service.recommend(
-        session, ctx=ctx, terms=terms, limit=limit, eligible_only=eligible_only, offset=offset
+        session,
+        ctx=ctx,
+        terms=terms,
+        limit=limit,
+        eligible_only=eligible_only,
+        offset=offset,
+        min_relevance=min_relevance,
     )
 
 

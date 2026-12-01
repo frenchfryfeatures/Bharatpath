@@ -35,21 +35,27 @@ export default function CoursesPage() {
       </section>}
 
       {courses.error && !courses.data ? <StudentErrorState icon={<BookOpen size={22} />} title="Courses unavailable" error={courses.error} fallback="Could not load courses right now." />
-        : courses.data?.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{courses.data.map((course) => <Link
-          key={course.id}
-          href={`/student/courses/${course.id}`}
-          className={`flex flex-col gap-3 rounded-[22px] border border-[#E7E0D4] bg-white p-5 text-[#0A1931] ${interactiveCardClass}`}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="min-w-0 flex-1 text-[18px] font-semibold leading-6 tracking-[-0.02em] text-[#0A1931]">{course.title}</h2>
-            <StatusChip tone={course.completed ? "paid" : course.locked ? "waiting" : "advanced"} icon={course.completed ? <CircleCheck size={12} /> : course.locked ? <LockKeyhole size={12} /> : undefined}>
-              {course.completed ? "Completed" : course.locked ? priceLabel(course.priceMinor, course.currency) : "Enrolled"}
-            </StatusChip>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-[#5F6B80]"><span className="inline-flex items-center gap-1.5"><BookOpen size={15} /> {course.lessonsTotal} {course.lessonsTotal === 1 ? "lesson" : "lessons"}</span><span className="inline-flex items-center gap-1.5"><Clock3 size={15} /> Self-paced video</span></div>
-          {course.purchased ? <div className="pt-1"><div className="mb-2 flex items-center justify-between text-[12px] text-[#5F6B80]"><span className="font-semibold text-[#5F4DB2]">{course.percentComplete}% done</span><span>{course.lessonsCompleted} of {course.lessonsTotal} completed</span></div><MeterBar value={course.percentComplete} /></div> : null}
-          <div className="mt-auto flex items-center justify-between border-t border-[#F0EBDF] pt-3.5 text-[13px] font-semibold text-[#5F4DB2]"><span>{course.completed ? "Review course" : course.purchased ? (course.percentComplete ? "Continue learning" : "Start learning") : "View syllabus"}</span><ChevronRight size={17} /></div>
-        </Link>)}</div>
+        : courses.data?.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{courses.data.map((course) => {
+          const inProgress = course.purchased && !course.completed && (course.percentComplete > 0 || course.lessonsCompleted > 0);
+          return <Link
+            key={course.id}
+            href={`/student/courses/${course.id}`}
+            className={`flex flex-col gap-3 rounded-[22px] border border-[#E7E0D4] bg-white p-5 text-[#0A1931] ${interactiveCardClass}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="min-w-0 flex-1 text-[18px] font-semibold leading-6 tracking-[-0.02em] text-[#0A1931]">{course.title}</h2>
+              <StatusChip
+                tone={course.completed ? "paid" : course.locked ? "waiting" : inProgress ? "progress" : "neutral"}
+                icon={course.completed ? <CircleCheck size={12} /> : course.locked ? <LockKeyhole size={12} /> : undefined}
+              >
+                {course.completed ? "Completed" : course.locked ? priceLabel(course.priceMinor, course.currency) : inProgress ? "In progress" : "Not started"}
+              </StatusChip>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-[#5F6B80]"><span className="inline-flex items-center gap-1.5"><BookOpen size={15} /> {course.lessonsTotal} {course.lessonsTotal === 1 ? "lesson" : "lessons"}</span><span className="inline-flex items-center gap-1.5"><Clock3 size={15} /> Self-paced video</span></div>
+            {course.purchased ? <div className="pt-1"><div className="mb-2 flex items-center justify-between text-[12px] text-[#5F6B80]"><span className="font-semibold text-[#5F4DB2]">{course.percentComplete}% done</span><span>{course.lessonsCompleted} of {course.lessonsTotal} completed</span></div><MeterBar value={course.percentComplete} /></div> : null}
+            <div className="mt-auto flex items-center justify-between border-t border-[#F0EBDF] pt-3.5 text-[13px] font-semibold text-[#5F4DB2]"><span>{course.completed ? "Review course" : inProgress ? "Continue learning" : course.purchased ? "Start learning" : "View syllabus"}</span><ChevronRight size={17} /></div>
+          </Link>;
+        })}</div>
         : <EmptyState icon={<BookOpen size={22} />} title="No courses available" message="Courses will appear here when they are published." />}
     </div>
   </StudentPage>;

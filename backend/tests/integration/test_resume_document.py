@@ -88,6 +88,8 @@ async def test_preview_and_download_render_the_selected_version_without_writes(
     assert pdf.status_code == 200, pdf.text if pdf.status_code != 200 else ""
     assert pdf.headers["content-type"] == "application/pdf"
     assert "attachment" in pdf.headers["content-disposition"]
+    first, *_, last = document["full_name"].split()
+    assert f'filename="{first}_{last}_BharatPath.pdf"' in pdf.headers["content-disposition"]
     assert pdf.headers["cache-control"] == "no-store"
     rendered = " ".join(
         page.extract_text() for page in pypdf.PdfReader(io.BytesIO(pdf.content)).pages

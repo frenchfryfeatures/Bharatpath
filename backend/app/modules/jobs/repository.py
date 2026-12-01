@@ -30,6 +30,7 @@ from sqlalchemy import (
     and_,
     bindparam,
     column,
+    delete,
     exists,
     false,
     func,
@@ -43,12 +44,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
 from app.modules.applications.domain import STAGES
 from app.modules.jobs.domain import MatchTerms
-from app.modules.jobs.models import JOB_STATES, Job
+from app.modules.jobs.models import JOB_STATES, Job, SavedJob
 
 #: The fields an edit may change. `status`, `published_at` and `closed_at` are
 #: absent: they move only through `set_status`, the one path the lifecycle
@@ -205,6 +207,7 @@ async def candidate_career_snapshot(
         return None, {}
     career = row.career if isinstance(row.career, dict) else {}
     return row.city, career
+
 
 #: Every stage at zero. A stage missing from the map would leave a caller
 #: guessing whether nobody is at it or it has stopped existing.
@@ -374,12 +377,28 @@ def _matches_query(query: str) -> Any:
     return and_(*clauses) if clauses else true()
 
 
+def _employer_active() -> Any:
+    """The job's organisation is not suspended (`job_accepts_applications`:
+    published, tenant ACTIVE).
+
+    The board policy only checks the tenant on its PUBLISHED branch; the
+    applied and saved branches admit a job whatever its organisation's
+    state, so a published job of a suspended employer would come back on the
+    board for anyone who applied to or saved it. Every board query says so
+    itself, as it says `status = 'PUBLISHED'` (2026-12-01)."""
+    return func.job_accepts_applications(Job.id)
+
+
 def _listed() -> Any:
-    """Only PUBLIC jobs are searchable. PRIVATE and INVITE_ONLY jobs are
-    published but unlisted: reachable by id (a shared link, an invitation),
-    never by browsing. A row written before `details` existed is `{}` and
-    therefore public, which is what every job was then."""
-    return func.coalesce(Job.details["settings"]["visibility"].astext, "PUBLIC") == "PUBLIC"
+    """Only PUBLIC jobs of an active organisation are searchable. PRIVATE
+    and INVITE_ONLY jobs are published but unlisted: reachable by id (a
+    shared link, an invitation), never by browsing. A row written before
+    `details` existed is `{}` and therefore public, which is what every job
+    was then."""
+    return and_(
+        func.coalesce(Job.details["settings"]["visibility"].astext, "PUBLIC") == "PUBLIC",
+        _employer_active(),
+    )
 
 
 async def search_board(
@@ -460,7 +479,9 @@ async def board_skills(session: AsyncSession, *, query: str | None, limit: int) 
 
 async def get_board_job(session: AsyncSession, *, job_id: uuid.UUID) -> Job | None:
     """One published job, or None -- a draft, paused or closed job reads as absent."""
-    result = await session.execute(select(Job).where(Job.id == job_id, Job.status == "PUBLISHED"))
+    result = await session.execute(
+        select(Job).where(Job.id == job_id, Job.status == "PUBLISHED", _employer_active())
+    )
     return result.scalar_one_or_none()
 
 
@@ -469,12 +490,92 @@ async def jobs_by_id(session: AsyncSession, *, job_ids: list[uuid.UUID]) -> list
 
     For the candidate's Application Board, which must still name a job that
     closed after they applied. The policy limits this to published jobs and
-    jobs the candidate applied to.
+    jobs the candidate applied to or saved.
     """
     if not job_ids:
         return []
     result = await session.execute(select(Job).where(Job.id.in_(job_ids)))
     return list(result.scalars().all())
+
+
+# ---------------------------------------------------------------------------
+# Saved jobs (2026-12-01)
+# ---------------------------------------------------------------------------
+# Under the candidate binding: the `saved_jobs` policies show a row to its
+# candidate alone and admit an insert only for a job that accepts
+# applications, so the `candidate_id` filters below are belt and braces.
+
+
+async def save_job(
+    session: AsyncSession, *, candidate_id: uuid.UUID, job_id: uuid.UUID
+) -> datetime:
+    """Save a job, or find it already saved; returns when it was saved."""
+    stmt = (
+        pg_insert(SavedJob)
+        .values(id=uuid.uuid4(), candidate_id=candidate_id, job_id=job_id)
+        .on_conflict_do_nothing(constraint="uq_saved_jobs_candidate_job")
+    )
+    await session.execute(stmt)
+    saved_at = await session.scalar(
+        select(SavedJob.created_at).where(
+            SavedJob.candidate_id == candidate_id, SavedJob.job_id == job_id
+        )
+    )
+    assert saved_at is not None
+    return saved_at
+
+
+async def unsave_job(session: AsyncSession, *, candidate_id: uuid.UUID, job_id: uuid.UUID) -> None:
+    await session.execute(
+        delete(SavedJob).where(SavedJob.candidate_id == candidate_id, SavedJob.job_id == job_id)
+    )
+
+
+async def saved_job_ids(
+    session: AsyncSession, *, candidate_id: uuid.UUID, job_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Which of `job_ids` this candidate has saved."""
+    if not job_ids:
+        return set()
+    result = await session.execute(
+        select(SavedJob.job_id).where(
+            SavedJob.candidate_id == candidate_id, SavedJob.job_id.in_(list(job_ids))
+        )
+    )
+    return set(result.scalars().all())
+
+
+async def list_saved(
+    session: AsyncSession,
+    *,
+    candidate_id: uuid.UUID,
+    after: tuple[datetime, uuid.UUID] | None,
+    limit: int,
+) -> list[tuple[Job, datetime, uuid.UUID, bool]]:
+    """`(job, saved_at, saved row id, still open)`, most recently saved first.
+
+    Whatever the job's status: the board policy admits a saved job after it
+    closes, so the list can still name it. "Open" is
+    `job_accepts_applications` -- published, by an organisation that is not
+    suspended -- the same test the apply and save policies make.
+    """
+    still_open = func.job_accepts_applications(Job.id)
+    stmt = (
+        select(Job, SavedJob.created_at, SavedJob.id, still_open)
+        .join(SavedJob, SavedJob.job_id == Job.id)
+        .where(SavedJob.candidate_id == candidate_id)
+    )
+    if after is not None:
+        stmt = stmt.where(
+            tuple_(SavedJob.created_at, SavedJob.id)
+            < tuple_(
+                literal(after[0], SavedJob.created_at.type), literal(after[1], SavedJob.id.type)
+            )
+        )
+    result = await session.execute(
+        stmt.order_by(SavedJob.created_at.desc(), SavedJob.id.desc()).limit(limit)
+    )
+    return [(job, saved_at, row_id, bool(is_open)) for job, saved_at, row_id, is_open in result]
 
 
 # ---------------------------------------------------------------------------

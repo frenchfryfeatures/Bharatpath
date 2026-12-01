@@ -303,6 +303,8 @@ def _create_employer_tables() -> None:
         "candidate_view_events",
         # 2026-10-05, also created by 0010 on a database built before it.
         "employer_shortlists",
+        # 2026-12-01, also created by 0033 on a database built before it.
+        "saved_jobs",
     )
 
 

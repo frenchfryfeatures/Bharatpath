@@ -3,7 +3,7 @@ import { FormSkeleton, Skeleton } from "@/components/common/loading";
 export default function AdminSettingsLoading() {
   return (
     <div className="min-w-0">
-      <div className="flex h-[42px] items-center gap-1 border-b border-[#e7e9ee]">
+      <div className="flex h-[42px] items-center gap-1 border-b border-[#e5e8ee]">
         <Skeleton className="mx-4" width={86} height={12} radius={6} />
         <Skeleton className="mx-4" width={54} height={12} radius={6} />
       </div>

@@ -44,6 +44,8 @@ from app.modules.jobs.schemas import (
     JobResponse,
     JobStatus,
     PublicJobSummary,
+    SavedJob,
+    SavedJobState,
     ThresholdPreviewResponse,
     UpdateJobRequest,
     WorkMode,
@@ -278,6 +280,59 @@ async def get_board_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession
     """404 for anything not on the board -- a draft, a paused or closed job, or
     no job at all look the same."""
     return await service.get_board_job(session, ctx=user, job_id=job_id)
+
+
+# ---------------------------------------------------------------------------
+# Saved jobs (2026-12-01)
+# ---------------------------------------------------------------------------
+# Saving is a board action, so it is paid for like the board. Reading the
+# list and removing a bookmark are not: a lapsed subscriber loses access,
+# not their data -- the rule applications follow.
+Candidates = [Depends(require_role(CANDIDATE))]
+
+
+@candidate_router.put(
+    "/{job_id}/saved",
+    response_model=SavedJobState,
+    dependencies=PayingCandidate,
+    summary="Save a job",
+)
+async def save_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> SavedJobState:
+    """Bookmark a job on the board. Idempotent. 404 for a job not on the
+    board, as its detail screen answers."""
+    return await service.save_job(session, ctx=user, job_id=job_id)
+
+
+@candidate_router.delete(
+    "/{job_id}/saved",
+    response_model=SavedJobState,
+    dependencies=Candidates,
+    summary="Remove a saved job",
+)
+async def unsave_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> SavedJobState:
+    """Idempotent, and works for a job that has since closed."""
+    return await service.unsave_job(session, ctx=user, job_id=job_id)
+
+
+#: Mounted at `/candidate/saved-jobs` (see `jobs/__init__.py`).
+saved_router = APIRouter()
+
+
+@saved_router.get(
+    "",
+    response_model=Page[SavedJob],
+    dependencies=Candidates,
+    summary="The candidate's saved jobs",
+)
+async def list_saved_jobs(
+    user: CurrentUser,
+    session: DbSession,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
+) -> Page[SavedJob]:
+    """Most recently saved first. A job that has closed stays, with
+    `is_open: false`. No total, as on the board."""
+    return await service.list_saved(session, ctx=user, cursor=cursor, limit=limit)
 
 
 public_router = APIRouter()

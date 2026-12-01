@@ -13,12 +13,14 @@ Two constraints that are business rules expressed as database rules:
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     String,
@@ -27,6 +29,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -95,4 +98,34 @@ class Job(Base, UUIDPrimaryKey, TenantScoped, Timestamps):
             postgresql_where="status = 'PUBLISHED'",
         ),
         Index("ix_jobs_tenant_status", "tenant_id", "status"),
+    )
+
+
+class SavedJob(Base, UUIDPrimaryKey):
+    """A job a candidate bookmarked from the board (2026-12-01).
+
+    The candidate's own list, never an employer's: no `tenant_id`, nothing
+    an organisation can read, and no signal that reaches discovery or
+    scoring. RLS (migration 0033) shows a row to its candidate alone, lets
+    them save only a job that accepts applications, and widens the board
+    policy so a saved job that later closes keeps its title on their list.
+    Erased with the person (`privacy/domain.py`).
+    """
+
+    __tablename__ = "saved_jobs"
+
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("candidate_id", "job_id", name="uq_saved_jobs_candidate_job"),
+        Index("ix_saved_jobs_candidate_created", "candidate_id", "created_at", "id"),
+        Index("ix_saved_jobs_job_id", "job_id"),
     )

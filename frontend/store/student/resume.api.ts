@@ -337,16 +337,18 @@ export const studentResumeApi = baseApi.injectEndpoints({
       queryFn: async (id, _api, _extra, baseQuery) => {
         const key=encodeURIComponent(id);
         const original=await baseQuery(`/candidate/resume/versions/${key}/document`);
-        const file=original.data as {url?:string|null;filename?:string|null}|undefined;
+        const file=original.data as {url?:string|null;filename?:string|null;download_filename?:string|null}|undefined;
+        // First_Last_BharatPath.<ext>, whatever the uploaded file was called (2026-11-30).
+        const name=file?.download_filename||"Resume_BharatPath.pdf";
         if(!original.error&&file?.url){
           try{
             const fetched=await fetch(file.url);
-            if(fetched.ok)return {data:{url:URL.createObjectURL(await fetched.blob()),filename:file.filename||"Resume"}};
+            if(fetched.ok)return {data:{url:URL.createObjectURL(await fetched.blob()),filename:name}};
           }catch{/* bucket CORS or network: fall back to the rendered PDF */}
         }
         const result=await baseQuery({url:`/candidate/resume/versions/${key}/render`,responseHandler:(response:Response)=>response.blob()});
         if(result.error)return {error:result.error};
-        return {data:{url:URL.createObjectURL(result.data as Blob),filename:"Resume.pdf"}};
+        return {data:{url:URL.createObjectURL(result.data as Blob),filename:name.replace(/\.[^.]+$/,".pdf")}};
       },
     }),
     submitResumeDocument: builder.mutation<ResumeVersionCreated, StructuredResume>({

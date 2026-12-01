@@ -93,6 +93,20 @@ def eligibility(*, min_score: int | None, score: int | None) -> Eligibility:
     return "BELOW_THRESHOLD"
 
 
+#: Where each eligibility answer sorts in a candidate's job list: jobs they
+#: can apply to first, never-eligible last (2026-11-30).
+ELIGIBILITY_RANK: Final[dict[Eligibility, int]] = {
+    "ELIGIBLE": 0,
+    "SCORE_PENDING": 1,
+    "BELOW_THRESHOLD": 2,
+}
+
+
+def eligibility_rank(*, min_score: int | None, score: int | None) -> int:
+    """The sort group of a job for this candidate; lower comes first."""
+    return ELIGIBILITY_RANK[eligibility(min_score=min_score, score=score)]
+
+
 # ---------------------------------------------------------------------------
 # Recommendations: which board jobs resemble what a candidate wants
 # ---------------------------------------------------------------------------
@@ -108,9 +122,15 @@ def eligibility(*, min_score: int | None, score: int | None) -> Eligibility:
 # C3). `test_recommendations.py` holds the field list.
 #
 # **Never the threshold.** Eligibility is shown beside each job exactly as on
-# the board; it plays no part in the order, which would otherwise sort the
-# jobs a candidate's score clears above the ones it does not -- the gap R11
-# rules out, drawn as a list.
+# the board, as one of its three answers, never the number.
+#
+# **Jobs a candidate can apply to come first** (client-approved 2026-11-30,
+# reversing the earlier rule that eligibility never orders a list). Every
+# candidate job list -- the board, both home-screen sections, the chat -- is
+# grouped by `eligibility_rank` (ELIGIBLE, then SCORE_PENDING, then
+# BELOW_THRESHOLD) and ranked by relevance within each group. The card
+# already says which group a job is in; the order adds that the eligible
+# ones are easier to reach, and still never says by how much.
 
 #: A job must share a skill or a title word (its own, or one the candidate's
 #: skills imply) with the terms to be recommended at all. A city or an
@@ -708,8 +728,12 @@ def rerank_board_score(
     has_pref = profile_terms is not None and not profile_terms.is_empty
     has_applied = applied_terms is not None and not applied_terms.is_empty and applied_count > 0
 
-    pref_match = score_job(profile_terms, job, weights=weights) if has_pref and profile_terms else None
-    applied_match = score_job(applied_terms, job, weights=weights) if has_applied and applied_terms else None
+    pref_match = (
+        score_job(profile_terms, job, weights=weights) if has_pref and profile_terms else None
+    )
+    applied_match = (
+        score_job(applied_terms, job, weights=weights) if has_applied and applied_terms else None
+    )
 
     s_pref = float(pref_match.relevance) if pref_match else 0.0
     s_applied = float(applied_match.relevance) if applied_match else 0.0

@@ -24,7 +24,7 @@ export function ImageTile({ src, initials, className, fit = "cover" }: Readonly<
         alt=""
         onError={() => setFailedSrc(src)}
         className={`${className} shrink-0 select-none overflow-hidden ${
-          fit === "contain" ? "border border-[#e5e7eb] bg-white object-contain" : "object-cover"
+          fit === "contain" ? "border border-[#e5e8ee] bg-white object-contain" : "object-cover"
         }`}
       />
     );

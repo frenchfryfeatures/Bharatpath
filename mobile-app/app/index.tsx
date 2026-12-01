@@ -41,6 +41,7 @@ import { PaidScoringScreen } from '@/screens/onboarding/PaidScoringScreen';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
 import { NotificationPermissionScreen } from '@/screens/onboarding/NotificationPermissionScreen';
 import { ShareResultScreen } from '@/screens/onboarding/ShareResultScreen';
+import { shareBharatpathCard } from '@/services/share/shareCard';
 import {
   ResumeVersionDetailResponse,
   getResumeVersionDetails,
@@ -970,11 +971,13 @@ export default function FoundationPreview() {
           refreshScore().catch(() => undefined);
           router.replace('/home');
         }}
-        onSave={() => {
-          refreshScore().catch(() => undefined);
-          router.replace('/home');
-        }}
-        onShare={() => {
+        onShare={async (showExact, imageUri) => {
+          await shareBharatpathCard({
+            imageUri,
+            showExact,
+            score: candidateScore?.value ?? undefined,
+            band: bandLabel(candidateScore?.band) || undefined,
+          });
           refreshScore().catch(() => undefined);
           router.replace('/home');
         }}

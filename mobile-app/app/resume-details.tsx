@@ -363,7 +363,7 @@ export default function ResumeDetailsRoute() {
     <ReviewDetailsScreen
       onBack={handleBack}
       title="Resume Builder"
-      subtitle="The details we read from your resume. Use Edit resume to change them."
+      subtitle=""
       confirmButtonText="Update Resume"
       requireEditToSave={true}
       initialHasEdited={hasEdited}

@@ -14,7 +14,7 @@
  */
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import { saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
+import { attachmentName, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
 import { apiRequest, getAccessToken, getBaseUrl, ApiError } from './client';
 export type {
   StructuredResumeContacts,
@@ -194,11 +194,6 @@ export async function downloadAndShareResumePdf(
   const baseUrl = getBaseUrl();
   const downloadUrl = `${baseUrl}/candidate/resume-builder/download`;
 
-  const safeName = (candidateName || 'Candidate')
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]/g, '_');
-  const filename = `${safeName}_Resume.pdf`;
-
   const res = await fetch(downloadUrl, {
     method: 'POST',
     headers: {
@@ -208,6 +203,10 @@ export async function downloadAndShareResumePdf(
   if (!res.ok) {
     throw new Error('Failed to download resume PDF.');
   }
+  // First_Last_BharatPath.pdf: the server's name, else the same rule here.
+  const filename =
+    attachmentName(res.headers.get('Content-Disposition')) ||
+    `${resumeDownloadName(candidateName)}.pdf`;
 
   if (Platform.OS === 'web') {
     const blob = await res.blob();

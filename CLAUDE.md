@@ -529,8 +529,13 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   applications.service -> jobs.service` is already a chain).
 - **`MatchTerms` is skills, title words, places, experience, and nothing
   else.** No gender, no salary. A unit test holds the field list. Never let
-  `min_score` or eligibility order the list: jobs a score clears sorted
-  above ones it does not is the gap R11 forbids, drawn as a list.
+  `min_score` itself order or appear in a list.
+- **Jobs the candidate can apply to come first** (client-approved
+  2026-11-30, reversing "eligibility never orders"): every candidate job
+  list -- board, both sections, the chat -- is grouped by
+  `jobs.domain.eligibility_rank` (ELIGIBLE, SCORE_PENDING, BELOW_THRESHOLD),
+  relevance within each group. The board's first page is therefore always
+  ranked over the 300-job pool, profile or not.
 - The database only narrows: published, `_listed()`, shares a skill or a
   title word, not applied to, newest 300. The ranking is Python. No
   relevance number leaves the server.
@@ -583,6 +588,10 @@ and reports applications.
   `assistant.message`, 120/hour per user, fails closed.
 - Searches leave out jobs already applied to and treat place, work mode,
   salary and stated experience as hard filters, ranking by `jobs.domain.match`.
+- **Every list is ELIGIBLE jobs only, rated at least `min_relevance`**
+  (config `assistant.match_threshold`, default 20; 2026-11-30), forced in
+  `service._listing` whatever the model sets. Nothing left = the planner's polite "check back soon" line
+  (`NO_JOBS_REPLY` if it wrote none), never a reason.
 
 ## The resume builder and the sales follow-up list — 2026-10-13
 

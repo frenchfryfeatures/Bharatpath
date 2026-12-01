@@ -48,6 +48,7 @@ import {
   PencilSimple,
   SlidersHorizontal,
   Lifebuoy,
+  BookmarkSimple,
 } from 'phosphor-react-native';
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
@@ -91,6 +92,8 @@ export interface ProfileScreenProps {
   /** Opens the Job preferences screen (2026-11-23). */
   onJobPreferencesPress?: () => void;
   onResumeReviewPress?: () => void;
+  /** The candidate's bookmarked jobs (2026-12-01). */
+  onSavedJobsPress?: () => void;
   onSubscriptionPress?: () => void;
   onAttributeReportPress?: () => void;
   onInterviewReportPress?: () => void;
@@ -127,6 +130,7 @@ export function ProfileScreen({
   onAddonsPress,
   onResumeDetailsPress,
   onResumeReviewPress,
+  onSavedJobsPress,
   onSubscriptionPress,
   onAttributeReportPress,
   onInterviewReportPress,
@@ -323,6 +327,20 @@ export function ProfileScreen({
             >
               <FileText size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.menuItemTitle}>Bharatpath Builder</Text>
+              <CaretRight size={16} color="#5F6B80" weight="bold" />
+            </Pressable>
+
+            {/* Saved jobs (2026-12-01) */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.menuItem,
+                pressed && styles.cardPressed,
+              ]}
+              onPress={onSavedJobsPress}
+              accessibilityRole="button"
+            >
+              <BookmarkSimple size={20} color={Colors.navy} weight="duotone" />
+              <Text style={styles.menuItemTitle}>Saved jobs</Text>
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 

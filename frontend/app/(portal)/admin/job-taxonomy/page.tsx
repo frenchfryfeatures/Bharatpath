@@ -1,2 +1,6 @@
-import { JobTaxonomyPage } from "@/features/admin/job-taxonomy/page";
-export default function Page() { return <JobTaxonomyPage />; }
+import { redirect } from "next/navigation";
+
+// Moved into Lists & options (2026-11-30); kept so old links still work.
+export default function Page() {
+  redirect("/admin/lists?tab=job-roles");
+}

@@ -1,3 +1,19 @@
+import { StatusBadge } from "@/components/ui/status-badge";
 import { humanizeCode } from "@/lib/format/labels";
-export function RiskBadge({ risk }: { risk: string }) { const c = risk === "High" ? "bg-[#fff0f0] text-[#b43e45]" : risk === "Medium" ? "bg-[#fff5df] text-[#9a6b18]" : "bg-[#f0f2f5] text-[#687182]"; return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${c}`}>{risk}</span>; }
-export function StateBadge({ state }: { state: string }) { const c = state === "Active" || state === "Resolved" ? "bg-[#eef7f1] text-[#2f7b4b]" : state === "Flagged" || state === "New" ? "bg-[#fff0f0] text-[#b43e45]" : state.includes("KYB") ? "bg-[#eef0ff] text-[#385da8]" : "bg-[#fff5df] text-[#9a6b18]"; return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${c}`}>{humanizeCode(state)}</span>; }
+
+/** The admin console's badges, drawn by the one `StatusBadge` (2026-11-30). */
+export function RiskBadge({ risk }: { risk: string }) {
+  return <StatusBadge label={risk} tone={risk === "High" ? "danger" : risk === "Medium" ? "warning" : "muted"} />;
+}
+
+export function StateBadge({ state }: { state: string }) {
+  const tone =
+    state === "Active" || state === "Resolved"
+      ? "success"
+      : state === "Flagged" || state === "New"
+        ? "danger"
+        : state.includes("KYB")
+          ? "info"
+          : "warning";
+  return <StatusBadge label={humanizeCode(state)} tone={tone} />;
+}

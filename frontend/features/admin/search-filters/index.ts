@@ -1,1 +1,1 @@
-export { SearchFiltersPage } from "./components/search-filters-page";
+export { SearchFiltersPanel } from "./components/search-filters-page";

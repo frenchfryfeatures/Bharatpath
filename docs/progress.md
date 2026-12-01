@@ -9,6 +9,207 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-01 — Saved jobs (the bookmark works)
+
+The bookmark on the mobile job screen did nothing: no endpoint or table
+existed. Now:
+
+- **Backend.** `saved_jobs` (`jobs.models.SavedJob`; baseline list +
+  `0033_saved_jobs`, idempotent): candidate, job, `created_at`, unique pair.
+  `PUT`/`DELETE /candidate/jobs/{id}/saved`, `GET /candidate/saved-jobs`
+  (`backend-guide/05` §7). Saving is paywalled like the board; listing and
+  removing are not (a lapsed subscriber keeps their data). RLS under
+  `bind_candidate`: a candidate reads/deletes only their own rows and may
+  insert only for a job `job_accepts_applications`; **no tenant can read the
+  table**, so no employer learns who bookmarked them. `jobs_candidate_board`
+  now also admits jobs the candidate saved (as it admits jobs applied to),
+  so a saved job that closes stays listed with `is_open: false`. Every board,
+  detail and recommended-job response carries `saved`. ERASE in
+  `privacy/domain.py`, deleted by `erase_candidate` (replaced in 0033), and a
+  `saved_jobs` export section. 10 integration tests
+  (`tests/integration/test_saved_jobs.py`), RLS included.
+- **Mobile.** `services/api/savedJobs.ts`: one app-wide store, optimistic
+  toggle that reverts on failure, safe under rapid taps
+  (`tests/saved-jobs.cjs`). The job screen's bookmark uses it. Job cards have
+  no bookmark, so none was added there.
+- **The job screen keeps its old layout.** A redesign was made and then
+  reverted at the user's request; the only change to `JobDetailScreen.tsx`
+  is the bookmark button on the right of the top bar ("Job details"), using
+  `useSavedJob`. `utils/jobLocations.ts` went with the redesign.
+- **Fixes after review (same day).** (1) The widened board policy admits a
+  saved -- or applied-to -- job whatever its organisation's state, and the
+  board queries filtered only `status = 'PUBLISHED'`, so a suspended
+  employer's job came back on the board and its detail screen for anyone who
+  had saved it. `repository._employer_active()` (`job_accepts_applications`)
+  is now part of `_listed()` and `get_board_job`; test
+  `test_saving_a_job_does_not_bring_a_suspended_employer_back`. (2) The
+  mobile store outlived sign-out, so the next account on the phone saw the
+  last one's bookmarks: `forgetSavedJobs()` is called from `AuthContext`'s
+  sign-out, and the cjs test covers it.
+
+- **Saved jobs screen** (`app/saved-jobs.tsx`,
+  `screens/profile/SavedJobsScreen.tsx`), from the profile menu between
+  Bharatpath Builder and Subscription. Most recent first, paged, pull to
+  refresh, fetched again on every visit. The filled bookmark removes a job at
+  once with Undo (no Undo for a closed job, which cannot be saved again). A
+  closed job stays as "No longer open" and does not open. Unsaving anywhere
+  else takes it off the list through the store.
+- **"Not open" on every save.** The app read any 404 as `job_not_found`. The
+  real cause: the save route is not on any server the app talks to --
+  production and UAT answer 404 before auth (a known route answers 401), and
+  the local API was started before the code existed, on a database still
+  stamped `0028_public_job_summaries` (the pre-renumbering name) with no
+  `saved_jobs`. The app now says "not available yet" for a 404 without a
+  `code`, and keeps "no longer open" for `job_not_found`. **Saving works
+  only once the backend is deployed with 0033.**
+
+Verified: `tsc` clean; ruff/mypy/lint-imports clean for the files touched;
+backend tests on a fresh database (`bp_saved_jobs_test`; the upgrade path was
+checked by downgrading 0033 and re-applying it). Not yet seen on a device.
+**Already failing on this branch, not caused by this work:**
+`test_schema_guards` / `test_erasure_plan` (taxonomy and profile-insight
+tables missing from the baseline and the erasure plan),
+`test_route_authorisation` (public taxonomy routes and `/public/jobs`),
+`test_job_recommendations::test_jobs_that_fit_the_profile_best_first` (a
+role-only match no longer listed), and `check_api_guide.py --write`, which
+refuses to write while ~20 insights/taxonomy routes have no section.
+
+---
+
+## 2026-12-01 — The Bharatpath Card is shared as an image
+
+Share used to send one line of text. Now `ShareResultScreen` captures the
+card as a JPEG (`react-native-view-shot` 4.0.3, a **new native module: needs
+a new dev/EAS build**) and `services/share/shareCard.ts` hands it to the
+share sheet. iOS sends the image with the caption; Android sends the image
+alone (RN `Share` cannot attach a file there and `expo-sharing` cannot add
+text). If capture fails, as on a build without the module, the old text goes
+instead. The image is the on-screen card, so it shows the exact score only
+when the toggle is on. The onboarding share step (`app/index.tsx`) used to go
+home without sharing; it now shares too. The unused `onSave` prop is gone.
+`tsc` clean. Not yet tried on a device.
+
+---
+
+## 2026-11-30 — Activity log page removed; Discount codes tidied
+
+- **The console's Activity log page is gone** (client: it did not help
+  anyone). Removed: the sidebar item, `features/admin/audit`, the
+  `AuditTrail` timeline it alone used, the `getAdminAuditEvents` query and
+  the `audit` filter kind. `/admin/audit` redirects to the dashboard.
+- **The audit trail itself is unchanged, deliberately.** `audit_events`
+  rows back invariant 7′ (every reveal), the college and applicant read
+  audits, the admin `_reveal` and the privacy RETAIN carve-out, all held by
+  tests in `backend/tests/invariants`. The backend `GET /admin/audit-events`
+  route still exists; it has no caller in the web console now.
+- Discount codes: search, Filters and *Create code* on one row; status as
+  `StatusBadge`; *View* is a `Button`; an empty-state line; the policy
+  version footer dropped.
+- **No breadcrumbs anywhere** in the web portals: the header no longer draws
+  them and `Breadcrumb` is gone from `header-context`. The admin candidate
+  page has a *Back to People* link in their place.
+
+## 2026-11-30 — One layout for every admin page
+
+Client request: tables, tabs and headers looked different on every page.
+`features/admin/shared/layout.tsx` is now the frame every admin page is
+built from -- add a page with it, not beside it:
+
+- `useAdminHeader(key, subtitle, {trail, action})`: the title is the
+  sidebar's name, breadcrumbs are Admin › Group › Page [› detail]. The
+  candidate profile's back link became a breadcrumb.
+- `AdminTabs` (page / sub) replaces five copies of the underline bar and
+  the taxonomy pills; `useTabParam` keeps the tab in `?tab=`.
+- `AdminToolbar`: search and filters left, actions right. `AdminCard` for
+  non-table blocks. `ADMIN_STYLE`, `formatAdminDate` ("30 Nov 2026").
+- Every list is `DataTable` (now with `rowProps`, for drag-to-reorder, and
+  `hidePagination`): the job and education lists, the insights counts and
+  the skills import preview moved onto it. Errors are `ErrorState` with
+  Retry; badges are the one `StatusBadge` (a `danger` tone added); buttons
+  are `Button`. Outer borders are one grey.
+- Queue tabs read "Employer approvals (KYB)" and "Flagged candidates".
+
+## 2026-11-30 — The admin console, regrouped and renamed for management
+
+Client request: the tab names were hard to follow, and taxonomy and the
+insights settings were scattered. Front end only; no endpoint, permission or
+audit row changed.
+
+- **Sidebar: 14 flat tabs become 11 in five groups** (`config/navigation.ts`,
+  headings drawn by `portal-sidebar.tsx`): Overview (Home), Reviews
+  (Approvals & flags, Disputes, Help requests), People (People, Companies &
+  colleges), Content (Lists & options, Courses, Discount codes), Admin
+  (Activity log, Settings). Page titles match. The hard-coded badges (10, 3)
+  and the unused second list in `admin-shell.tsx` are gone.
+- **Lists & options** (`/admin/lists?tab=`) holds Job roles, Education,
+  Skills, Cities and Suggestions to review. The two "Others Submissions"
+  queues are one tab, with the waiting count. Tabs are filtered by role
+  (`route-access.ts` `LISTS_TAB_ROLES`, held to the backend: taxonomy is
+  PLATFORM_ADMIN, skills and cities `search_filters`). The two taxonomy
+  pages stay separate components -- departments carry a type and an
+  industry priority, education carries ranks and course links -- but read
+  alike: plain level names, the hierarchy in one line, plain columns.
+- **Insights is Settings → Candidate insights.** Plain names for every
+  key, each step's weight shown as its share of profile strength (the
+  backend's rule: suggestions-only steps count only when nothing else is
+  on), order moved by arrows.
+- Old paths (`/admin/search-filters`, `/admin/job-taxonomy`,
+  `/admin/education-taxonomy`, `/admin/insights`) redirect.
+
+## 2026-11-30 — Resume downloads are named First_Last_BharatPath
+
+Client request. Every resume a candidate downloads -- the uploaded file,
+the rendered review PDF and the builder's PDF, on the app and the website --
+is saved as `FirstName_LastName_BharatPath.<ext>` (`Priya_Sharma_BharatPath.pdf`),
+never the name the file was uploaded under. One rule on the server,
+`resume.domain.download_filename`: first and last word of the version's
+name, capitalised, ASCII only, `Resume_BharatPath` without one. It reaches
+clients as `download_filename` on `GET …/versions/{id}/document` and in the
+`Content-Disposition` of `…/render` and the builder download; CORS now
+exposes that header, so the website no longer falls back to `Resume.pdf`.
+A builder push stores the same name as the file's label.
+
+## 2026-11-30 — Jobs open to the candidate come first, everywhere
+
+Client-approved (via Rishabh, 2026-11-30), reversing the rule written
+2026-10-09 that eligibility never orders a list (R11). The cards already
+said which jobs were open; now the order does too, never the threshold.
+
+- `jobs.domain.eligibility_rank`: ELIGIBLE 0, SCORE_PENDING 1,
+  BELOW_THRESHOLD 2. A candidate with no score sees one group.
+- `search_board` (main Jobs tab, web and mobile) sorts by
+  `(eligibility_rank, -rerank_board_score)`. Its first page is now always
+  ranked over the 300-job pool, so candidates with no profile terms get it
+  too (newest first within a group, by the recency bonus). A keyset cursor
+  from an older client still pages newest-first.
+- `recommend` (both home sections) and `search_ranked` (Saathi) regroup the
+  relevance ranking with a stable sort, `_eligible_first`.
+- Test: `test_jobs_open_to_the_candidate_come_first` (section and board).
+
+## 2026-11-30 — Saathi lists only jobs open to you, and only close matches
+
+Client request. Branch `Rishabh/BugResolution27`.
+
+- **Ineligible jobs never appear in a chat list.** `assistant.service._listing`
+  passes `eligible_only=True` to search, profile matches and similar-to-applied,
+  whatever `only_jobs_open_to_me` the model set. A candidate with no score yet
+  sees no jobs (SCORE_PENDING is not ELIGIBLE). Filtering, not ordering, so R11
+  is unchanged; the board already offers the same filter.
+- **A similarity floor.** `min_relevance` threads through `jobs.service`
+  (`_ranked`, `recommend`, `search_ranked`, `similar_to_applied`) and
+  `career_service.jobs_matching_profile`, default 0 so the home screen is
+  untouched. The chat reads it from new config key `assistant.match_threshold`
+  (`{"min_relevance": 20}`, strict, seeded by `seed_config.py`). 20 is ours:
+  a title-only role match rates ~25, all skills but no role ~42, one of four
+  skills ~10. Not applied to place-only searches, which have no terms.
+- **Nothing to show** is the planner's `reply_if_no_results`, now prompted to
+  be warm and to invite them back as new jobs are posted (prompt v4). If the
+  model leaves it empty the fallback is `NO_JOBS_REPLY`, no longer the
+  "here are jobs" reply.
+- Tests: `test_assistant.py` (15 pass), `test_assistant_domain.py`,
+  `test_config_seed.py`. `test_job_recommendations.py::test_jobs_that_fit_the_profile_best_first`
+  fails on uat without this change too. Not checked against the live model.
+
 ## 2026-11-30 — City dropdowns that open, inputs above the keyboard, days left
 
 Frontend and mobile only; no backend change. Branch `fix/uat-city-keyboard-days-left`, off `uat`.

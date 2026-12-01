@@ -27,6 +27,7 @@ import { ErrorState } from "@/components/ui";
 import { Modal } from "@/components/ui/modal";
 import { AccountDestinationLoading } from "@/components/common/account-destination-loading";
 import { PORTAL_TYPES, PortalType } from "@/config/portal";
+import { ApiError } from "@/lib/api/errors";
 import {
   LoginFormValues,
   loginSchema,
@@ -95,6 +96,10 @@ const portalByAccountType: Record<AccountType, PortalType> = {
   ADMIN: PORTAL_TYPES.ADMIN,
 };
 
+function formatSignInError(error: unknown): string {
+  return error instanceof ApiError ? error.message : formatCognitoError(error);
+}
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -108,6 +113,7 @@ export function LoginForm() {
   const [accountType, setAccountType] = useState<AccountType>(initialAccountType);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
   const [serverError, setServerError] = useState("");
   const [authStep, setAuthStep] = useState<AuthStep>("CREDENTIALS");
   const [submittingChallenge, setSubmittingChallenge] = useState(false);
@@ -131,6 +137,7 @@ export function LoginForm() {
   const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [resetConfirmValue, setResetConfirmValue] = useState("");
   const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetCodeSent, setResetCodeSent] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -308,7 +315,7 @@ export function LoginForm() {
         return;
       }
     } catch (error) {
-      setServerError(formatCognitoError(error));
+      setServerError(formatSignInError(error));
     }
   };
 
@@ -345,7 +352,7 @@ export function LoginForm() {
         setAuthStep("TOTP_SETUP");
       }
     } catch (err) {
-      setServerError(formatCognitoError(err));
+      setServerError(formatSignInError(err));
     } finally {
       setSubmittingChallenge(false);
     }
@@ -366,7 +373,7 @@ export function LoginForm() {
         await completeSessionWithToken(result.accessToken, enteredEmail);
       }
     } catch (err) {
-      setServerError(formatCognitoError(err));
+      setServerError(formatSignInError(err));
     } finally {
       setSubmittingChallenge(false);
     }
@@ -387,7 +394,7 @@ export function LoginForm() {
         await completeSessionWithToken(result.accessToken, enteredEmail);
       }
     } catch (err) {
-      setServerError(formatCognitoError(err));
+      setServerError(formatSignInError(err));
     } finally {
       setSubmittingChallenge(false);
     }
@@ -814,15 +821,33 @@ export function LoginForm() {
             >
               Confirm new password
             </label>
-            <input
-              id="confirmNewPassword"
-              type={showNewPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="Re-enter the new password"
-              value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
-              className="h-11 w-full rounded-lg border border-[#dfe2e8] bg-white px-3 text-sm text-[#17233a] outline-none transition placeholder:text-[#a0a6b1] focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
-            />
+            <div className="relative">
+              <KeyRound
+                className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#9aa2b1]"
+                aria-hidden="true"
+              />
+              <input
+                id="confirmNewPassword"
+                type={showConfirmNewPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Re-enter the new password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="h-11 w-full rounded-lg border border-[#dfe2e8] bg-white pl-10 pr-10 text-sm text-[#17233a] outline-none transition placeholder:text-[#a0a6b1] focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
+              />
+              <button
+                type="button"
+                aria-label={showConfirmNewPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowConfirmNewPassword(!showConfirmNewPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9aa2b1] hover:text-[#4b5563]"
+              >
+                {showConfirmNewPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="flex gap-2">
@@ -1216,13 +1241,25 @@ export function LoginForm() {
               />
               <input
                 id="resetConfirmPassword"
-                type={showResetPassword ? "text" : "password"}
+                type={showResetConfirm ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Re-enter your new password"
                 value={resetConfirmValue}
                 onChange={(e) => setResetConfirmValue(e.target.value)}
-                className="h-11 w-full rounded-lg border border-[#dfe2e8] bg-white pl-10 pr-3 text-sm text-[#17233a] outline-none transition placeholder:text-[#a0a6b1] focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
+                className="h-11 w-full rounded-lg border border-[#dfe2e8] bg-white pl-10 pr-10 text-sm text-[#17233a] outline-none transition placeholder:text-[#a0a6b1] focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
               />
+              <button
+                type="button"
+                aria-label={showResetConfirm ? "Hide password" : "Show password"}
+                onClick={() => setShowResetConfirm(!showResetConfirm)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9aa2b1] hover:text-[#4b5563]"
+              >
+                {showResetConfirm ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
             </div>
           </div>
 

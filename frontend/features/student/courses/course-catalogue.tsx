@@ -69,8 +69,10 @@ export function CourseCatalogue() {
                 <div>
                   {course.completed ? (
                     <StatusChip tone="paid" icon={<CheckCircle2 size={12} />}>Completed</StatusChip>
+                  ) : course.purchased && (course.percentComplete > 0 || course.lessonsCompleted > 0) ? (
+                    <StatusChip tone="progress">In progress</StatusChip>
                   ) : course.purchased ? (
-                    <StatusChip tone="paid" icon={<CheckCircle2 size={12} />}>Purchased</StatusChip>
+                    <StatusChip tone="neutral">Not started</StatusChip>
                   ) : (
                     <StatusChip icon={<LockKeyhole size={12} />}>Locked until purchase</StatusChip>
                   )}

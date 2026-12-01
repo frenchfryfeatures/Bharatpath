@@ -7,9 +7,16 @@
  * ordinary `POST /candidate/applications`.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ArrowLeft, Check, Info, ListChecks, ArrowCounterClockwise } from 'phosphor-react-native';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowCounterClockwise,
+  Check,
+  Info,
+  ListChecks,
+} from 'phosphor-react-native';
 
 import {
   outcomeText,
@@ -43,8 +50,20 @@ import { AppToast } from '@/components/feedback/AppToast';
 import { router } from 'expo-router';
 import { ScreeningQuestionField } from '@/components/jobs/ScreeningQuestionField';
 
+export interface BatchJobCardInfo extends BatchJob {
+  location?: string | null;
+  workMode?: string | null;
+}
+
 export type BatchEntry =
-  | { kind: 'batch-status'; text: string; tone: 'progress' | 'success' | 'warning' }
+  | {
+      kind: 'batch-job';
+      stepKey: string;
+      job: BatchJobCardInfo;
+      index: number;
+      total: number;
+      status: { phase: 'applying' } | { phase: 'done'; outcome: Outcome };
+    }
   | { kind: 'batch-ask'; token: number; request: AnswerRequest; position: string }
   | { kind: 'batch-summary'; jobs: BatchJob[]; outcomes: Record<string, Outcome> }
   | { kind: 'batch-recover'; jobs: BatchJob[]; outcomes: Record<string, Outcome> };
@@ -82,12 +101,15 @@ async function loadJob(jobId: string): Promise<BatchJobState> {
   };
 }
 
-export function useSaathiBatch(append: (entry: BatchEntry) => void) {
+export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
   const [running, setRunning] = useState(false);
+  const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
+  const [settledOutcomes, setSettledOutcomes] = useState<Record<string, Outcome>>({});
   const [activeToken, setActiveToken] = useState<number | null>(null);
   const pending = useRef<{ token: number; resolve: (response: AnswerResponse) => void } | null>(null);
   const cancelled = useRef(false);
   const tokens = useRef(0);
+  const runs = useRef(0);
   const position = useRef('');
   const runningRef = useRef(false);
 
@@ -100,11 +122,13 @@ export function useSaathiBatch(append: (entry: BatchEntry) => void) {
   }, []);
 
   const start = useCallback(
-    async (jobs: BatchJob[], settled: Record<string, Outcome> = {}) => {
+    async (jobs: BatchJobCardInfo[], settled: Record<string, Outcome> = {}) => {
       if (runningRef.current || jobs.length === 0) return;
       runningRef.current = true;
       cancelled.current = false;
       setRunning(true);
+      const runId = ++runs.current;
+      const metaById = new Map<string, BatchJobCardInfo>(jobs.map((j) => [j.id, j]));
       let saved: SavedBatch = { jobs, outcomes: settled };
       await save(saved);
       const deps: BatchDeps = {
@@ -120,7 +144,7 @@ export function useSaathiBatch(append: (entry: BatchEntry) => void) {
             const token = ++tokens.current;
             pending.current = { token, resolve };
             setActiveToken(token);
-            append({ kind: 'batch-ask', token, request, position: position.current });
+            upsert({ kind: 'batch-ask', token, request, position: position.current });
           }),
       };
       let toldUnderReview = false;
@@ -129,13 +153,19 @@ export function useSaathiBatch(append: (entry: BatchEntry) => void) {
         isCancelled: () => cancelled.current,
         onStart: ({ index, total, job }) => {
           position.current = `Job ${index + 1} of ${total}`;
-          append({
-            kind: 'batch-status',
-            tone: 'progress',
-            text: `Applying to job ${index + 1} of ${total}: ${job.title}${job.employerName ? ` at ${job.employerName}` : ''}`,
+          setApplyingJobId(job.id);
+          upsert({
+            kind: 'batch-job',
+            stepKey: `${runId}:${job.id}`,
+            job: metaById.get(job.id) ?? job,
+            index,
+            total,
+            status: { phase: 'applying' },
           });
         },
-        onOutcome: ({ job }, outcome) => {
+        onOutcome: ({ index, total, job }, outcome) => {
+          setApplyingJobId((curr) => (curr === job.id ? null : curr));
+          setSettledOutcomes((prev) => ({ ...prev, [job.id]: outcome }));
           if (outcome.kind === 'under_review' && !toldUnderReview) {
             // Once per batch: every job after the first is held the same way.
             toldUnderReview = true;
@@ -144,22 +174,39 @@ export function useSaathiBatch(append: (entry: BatchEntry) => void) {
               onPress: () => router.push(PROFILE_REVIEW_SUPPORT_ROUTE as never),
             });
           }
-          append({ kind: 'batch-status', tone: outcome.kind === 'applied' ? 'success' : 'warning', text: outcomeText(job, outcome) });
+          upsert({
+            kind: 'batch-job',
+            stepKey: `${runId}:${job.id}`,
+            job: metaById.get(job.id) ?? job,
+            index,
+            total,
+            status: { phase: 'done', outcome },
+          });
           saved = { jobs, outcomes: { ...saved.outcomes, [job.id]: outcome } };
           void save(saved);
         },
       });
+      setApplyingJobId(null);
       runningRef.current = false;
       setRunning(false);
       if (cancelled.current) return;
       await save(summarize(jobs, outcomes).failed.length ? { jobs, outcomes } : null);
-      append({ kind: 'batch-summary', jobs, outcomes });
+      upsert({ kind: 'batch-summary', jobs, outcomes });
     },
-    [append],
+    [upsert],
   );
 
   const cancel = useCallback(() => {
     cancelled.current = true;
+    setApplyingJobId(null);
+    if (pending.current) answer(pending.current.token, { kind: 'skip' });
+    void save(null);
+  }, [answer]);
+
+  const reset = useCallback(() => {
+    cancelled.current = true;
+    setApplyingJobId(null);
+    setSettledOutcomes({});
     if (pending.current) answer(pending.current.token, { kind: 'skip' });
     void save(null);
   }, [answer]);
@@ -173,48 +220,156 @@ export function useSaathiBatch(append: (entry: BatchEntry) => void) {
       const saved = await load();
       if (!saved) return;
       const outcomes = await recoverBatch(saved.jobs, saved.outcomes, loadJob);
+      setSettledOutcomes((prev) => ({ ...outcomes, ...prev }));
       await save({ jobs: saved.jobs, outcomes });
-      append({ kind: 'batch-recover', jobs: saved.jobs, outcomes });
+      upsert({ kind: 'batch-recover', jobs: saved.jobs, outcomes });
     })();
-  }, [append]);
+  }, [upsert]);
 
   const discard = useCallback(() => void save(null), []);
 
-  return { running, activeToken, start, answer, cancel, discard };
+  return {
+    running,
+    applyingJobId,
+    settledOutcomes,
+    activeToken,
+    start,
+    answer,
+    cancel,
+    reset,
+    discard,
+  };
 }
 
 // ---------------------------------------------------------------------------
 // The chat's cards
 // ---------------------------------------------------------------------------
-export function SelectionBar({ count, running, onApply, onClear }: {
-  count: number; running: boolean; onApply: () => void; onClear: () => void;
+export function SelectionBar({
+  count,
+  running,
+  onApply,
+  onClear,
+}: {
+  count: number;
+  running: boolean;
+  onApply: () => void;
+  onClear: () => void;
 }) {
   if (count === 0) return null;
   return (
-    <View style={styles.selectionBar}>
-      <Text style={styles.selectionText} accessibilityLiveRegion="polite">
-        {count} {count === 1 ? 'job' : 'jobs'} selected
-      </Text>
-      <View style={styles.row}>
-        <Pressable accessibilityRole="button" onPress={onClear} disabled={running} hitSlop={8}>
-          <Text style={styles.clearText}>Clear</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Apply to ${count} selected jobs`} onPress={onApply} disabled={running} style={[styles.primary, running && styles.disabled]}>
-          <ListChecks size={14} color="#FFFFFF" weight="bold" />
-          <Text style={styles.primaryText}>Apply to selected jobs</Text>
-        </Pressable>
-      </View>
+    <View style={styles.selectionActionsRow} accessibilityLiveRegion="polite">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Clear selected jobs"
+        onPress={onClear}
+        disabled={running}
+        style={({ pressed }) => [
+          styles.clearButton,
+          pressed && styles.clearButtonPressed,
+          running && styles.disabled,
+        ]}
+      >
+        <Text style={styles.clearButtonText}>Clear</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Apply to ${count} selected jobs`}
+        onPress={onApply}
+        disabled={running}
+        style={({ pressed }) => [
+          styles.applySelectedButton,
+          pressed && styles.applySelectedPressed,
+          running && styles.disabled,
+        ]}
+      >
+        <ListChecks size={15} color="#FFFFFF" weight="bold" />
+        <Text style={styles.applySelectedText}>Apply to selected jobs</Text>
+        <View style={styles.countBadge}>
+          <Text style={styles.countBadgeText}>{count}</Text>
+        </View>
+      </Pressable>
     </View>
   );
 }
 
-export function BatchStatus({ entry }: { entry: Extract<BatchEntry, { kind: 'batch-status' }> }) {
-  const success = entry.tone === 'success';
-  const warning = entry.tone === 'warning';
+export function BatchJobStatusCard({
+  entry,
+  onOpenJob,
+}: {
+  entry: Extract<BatchEntry, { kind: 'batch-job' }>;
+  onOpenJob?: (jobId: string) => void;
+}) {
+  const { job, index, total, status } = entry;
+
+  if (status.phase === 'applying') {
+    return (
+      <Pressable
+        accessibilityLiveRegion="polite"
+        onPress={onOpenJob ? () => onOpenJob(job.id) : undefined}
+        style={({ pressed }) => [styles.applyingJobCard, pressed && onOpenJob && styles.jobCardPressed]}
+      >
+        <View style={styles.jobCardTop}>
+          <View style={styles.spinnerSlot}>
+            <ActivityIndicator size="small" color="#5F4DB2" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.jobCardTitle} numberOfLines={1}>
+              {job.title}
+            </Text>
+            <Text style={styles.jobCardSub} numberOfLines={1}>
+              {job.employerName || 'Employer'}
+              {job.location ? ` · ${job.location}` : ''}
+            </Text>
+          </View>
+          {onOpenJob ? <ArrowRight size={15} color="#5F4DB2" weight="bold" /> : null}
+        </View>
+        <View style={styles.jobMetaRow}>
+          {!!job.workMode && (
+            <View style={styles.metaBadge}>
+              <Text style={styles.metaBadgeText}>{job.workMode}</Text>
+            </View>
+          )}
+          <View style={styles.applyingBadge}>
+            <Text style={styles.applyingBadgeText}>
+              Applying ({index + 1} of {total})…
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  }
+
+  const { outcome } = status;
+  if (outcome.kind === 'applied') {
+    return (
+      <Pressable
+        accessibilityLiveRegion="polite"
+        onPress={onOpenJob ? () => onOpenJob(job.id) : undefined}
+        style={({ pressed }) => [styles.appliedCard, pressed && onOpenJob && { opacity: 0.9 }]}
+      >
+        <View style={styles.appliedSlot}>
+          <Check size={14} color="#1F6B45" weight="bold" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.appliedTitle} numberOfLines={2}>
+            Applied to {job.title}
+          </Text>
+          {!!job.employerName && (
+            <Text style={styles.appliedSub} numberOfLines={1}>
+              {job.employerName}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+    );
+  }
+
   return (
-    <View accessibilityLiveRegion="polite" style={[styles.status, success ? styles.statusSuccess : warning ? styles.statusWarning : styles.statusProgress]}>
-      {success ? <Check size={13} color="#1F7A47" weight="bold" /> : warning ? <Info size={13} color="#8A5200" weight="bold" /> : <ListChecks size={13} color="#5F4DB2" weight="bold" />}
-      <Text style={[styles.statusText, success ? { color: '#1F7A47' } : warning ? { color: '#8A5200' } : { color: '#5F4DB2' }]}>{entry.text}</Text>
+    <View accessibilityLiveRegion="polite" style={styles.warningCard}>
+      <View style={styles.warningSlot}>
+        <Info size={14} color="#8A5200" weight="bold" />
+      </View>
+      <Text style={styles.warningText}>{outcomeText(job, outcome)}</Text>
     </View>
   );
 }
@@ -369,36 +524,114 @@ function SummaryList({ title, jobs }: { title: string; jobs: BatchJob[] }) {
   );
 }
 
-export function BatchSummary({ entry, running, recovering, onRetry, onDismiss }: {
+export function BatchSummary({
+  entry,
+  running,
+  recovering,
+  onRetry,
+  onDismiss,
+  onViewJobsLeft,
+  onSuggestion,
+}: {
   entry: Extract<BatchEntry, { kind: 'batch-summary' | 'batch-recover' }>;
   running: boolean;
   recovering?: boolean;
   onRetry: (jobs: BatchJob[], outcomes: Record<string, Outcome>) => void;
   onDismiss?: () => void;
+  onViewJobsLeft?: () => void;
+  onSuggestion?: (prompt: string) => void;
 }) {
   const [used, setUsed] = useState(false);
-  const { applied, skipped, failed, notApplied } = summarize(entry.jobs, entry.outcomes);
+  const { skipped, failed, notApplied } = summarize(entry.jobs, entry.outcomes);
   const unfinished = entry.jobs.filter((job) => !entry.outcomes[job.id]);
   const resumable = recovering ? failed.length + unfinished.length > 0 : failed.length > 0;
+
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{recovering ? 'Your last batch was interrupted' : 'Done applying to your selected jobs'}</Text>
-      {recovering && <Text style={styles.cardSub}>We checked with BharatPath which applications went through.</Text>}
-      <SummaryList title={`Applied (${applied.length})`} jobs={applied} />
-      <SummaryList title={`Skipped (${skipped.length})`} jobs={skipped} />
-      <SummaryList title={`Couldn't apply (${failed.length})`} jobs={failed} />
-      <SummaryList title="Not applied" jobs={recovering ? notApplied.filter((job) => entry.outcomes[job.id]) : notApplied} />
-      {recovering && <SummaryList title="Not started" jobs={unfinished} />}
-      {resumable && !used && (
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" disabled={running} onPress={() => { setUsed(true); onRetry(entry.jobs, entry.outcomes); }} style={[styles.primary, running && styles.disabled]}>
-            <ArrowCounterClockwise size={13} color="#FFFFFF" weight="bold" />
-            <Text style={styles.primaryText}>{recovering ? 'Resume' : failed.length === 1 ? 'Retry the failed job' : 'Retry failed jobs'}</Text>
-          </Pressable>
-          {onDismiss && (
-            <Pressable accessibilityRole="button" onPress={() => { setUsed(true); onDismiss(); }} style={styles.chip}>
-              <Text style={styles.chipText}>Dismiss</Text>
+    <View style={styles.summaryBlock}>
+      {(recovering || resumable) && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>
+            {recovering ? 'Your last batch was interrupted' : 'Some applications could not be sent'}
+          </Text>
+          {recovering && (
+            <Text style={styles.cardSub}>We checked with BharatPath which applications went through.</Text>
+          )}
+          <SummaryList title={`Skipped (${skipped.length})`} jobs={skipped} />
+          <SummaryList title={`Couldn't apply (${failed.length})`} jobs={failed} />
+          <SummaryList title="Not applied" jobs={recovering ? notApplied.filter((job) => entry.outcomes[job.id]) : notApplied} />
+          {recovering && <SummaryList title="Not started" jobs={unfinished} />}
+          {resumable && !used && (
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={running}
+                onPress={() => {
+                  setUsed(true);
+                  onRetry(entry.jobs, entry.outcomes);
+                }}
+                style={[styles.primary, running && styles.disabled]}
+              >
+                <ArrowCounterClockwise size={13} color="#FFFFFF" weight="bold" />
+                <Text style={styles.primaryText}>
+                  {recovering ? 'Resume' : failed.length === 1 ? 'Retry the failed job' : 'Retry failed jobs'}
+                </Text>
+              </Pressable>
+              {onDismiss && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setUsed(true);
+                    onDismiss();
+                  }}
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>Dismiss</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+
+      {!recovering && (onViewJobsLeft || onSuggestion) && (
+        <View style={styles.suggestionsRow}>
+          {onViewJobsLeft && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={running}
+              onPress={onViewJobsLeft}
+              style={({ pressed }) => [styles.suggestionChip, pressed && styles.suggestionChipPressed]}
+            >
+              <Text style={styles.suggestionText}>View jobs left</Text>
             </Pressable>
+          )}
+          {onSuggestion && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                disabled={running}
+                onPress={() => onSuggestion('Show more jobs')}
+                style={({ pressed }) => [styles.suggestionChip, pressed && styles.suggestionChipPressed]}
+              >
+                <Text style={styles.suggestionText}>More jobs</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={running}
+                onPress={() => onSuggestion('Remote jobs')}
+                style={({ pressed }) => [styles.suggestionChip, pressed && styles.suggestionChipPressed]}
+              >
+                <Text style={styles.suggestionText}>Remote jobs</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={running}
+                onPress={() => onSuggestion('Where are my applications?')}
+                style={({ pressed }) => [styles.suggestionChip, pressed && styles.suggestionChipPressed]}
+              >
+                <Text style={styles.suggestionText}>My applications</Text>
+              </Pressable>
+            </>
           )}
         </View>
       )}
@@ -407,42 +640,284 @@ export function BatchSummary({ entry, running, recovering, onRetry, onDismiss }:
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  selectionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: '#F4EFFB', borderColor: '#E2D8F3', borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 10 },
-  selectionText: { fontSize: 12, fontWeight: '700', color: '#0A1931' },
-  clearText: { fontSize: 12, fontWeight: '600', color: '#5F6B80' },
-  primary: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#5F4DB2', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, minHeight: 38 },
-  primaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  selectionActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  clearButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#DCD4EB',
+    backgroundColor: '#F8F5FC',
+    paddingHorizontal: 18,
+    minHeight: 44,
+  },
+  clearButtonPressed: {
+    backgroundColor: '#EFE9F8',
+  },
+  clearButtonText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 13,
+    color: '#3A4761',
+  },
+  applySelectedButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#5F4DB2',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    shadowColor: '#5F4DB2',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  applySelectedPressed: {
+    backgroundColor: '#4F3E9E',
+  },
+  applySelectedText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  countBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countBadgeText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 11,
+    color: '#FFFFFF',
+  },
+  primary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#5F4DB2',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    minHeight: 38,
+  },
+  primaryText: {
+    fontFamily: 'GeneralSans-Bold',
+    color: '#FFFFFF',
+    fontSize: 12,
+  },
   disabled: { opacity: 0.5 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: '#E2D8F3', backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, minHeight: 38 },
-  chipText: { color: '#5F4DB2', fontSize: 12, fontWeight: '700' },
-  status: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, maxWidth: '94%', marginVertical: 4 },
-  statusProgress: { backgroundColor: '#F4EFFB' },
-  statusSuccess: { backgroundColor: '#E9F7EF' },
-  statusWarning: { backgroundColor: '#FFF4E5' },
-  statusText: { fontSize: 11, fontWeight: '700', flexShrink: 1 },
-  card: { borderWidth: 1, borderColor: '#E2D8F3', backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, marginVertical: 6 },
-  position: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2, color: '#5F4DB2' },
-  cardTitle: { marginTop: 3, fontSize: 14, fontWeight: '700', color: '#0A1931' },
-  cardSub: { marginTop: 3, fontSize: 12, lineHeight: 17, color: '#5F6B80' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderColor: '#E2D8F3',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 38,
+  },
+  chipText: {
+    fontFamily: 'GeneralSans-Bold',
+    color: '#5F4DB2',
+    fontSize: 12,
+  },
+  applyingJobCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#DCD4EB',
+    padding: 12,
+    gap: 8,
+  },
+  jobCardPressed: {
+    backgroundColor: '#FAF8FC',
+    borderColor: '#C9BEEB',
+  },
+  jobCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  spinnerSlot: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: '#F1EAF7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  jobCardTitle: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#0A1931',
+  },
+  jobCardSub: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 11,
+    lineHeight: 15,
+    color: '#647087',
+    marginTop: 2,
+  },
+  jobMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  metaBadge: {
+    backgroundColor: '#F7F4EC',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E7E0D4',
+  },
+  metaBadgeText: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 11,
+    lineHeight: 14,
+    color: '#526078',
+  },
+  applyingBadge: {
+    backgroundColor: '#F1EAF7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  applyingBadgeText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 10,
+    color: '#5F4DB2',
+  },
+  appliedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#ECF8F1',
+    borderWidth: 1,
+    borderColor: '#C5E4D3',
+    borderRadius: 16,
+    padding: 12,
+  },
+  appliedSlot: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: '#D4EFE0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  appliedTitle: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#145334',
+  },
+  appliedSub: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 11,
+    lineHeight: 15,
+    color: '#2E6F4E',
+    marginTop: 1,
+  },
+  warningCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFF7EB',
+    borderWidth: 1,
+    borderColor: '#F0DEC2',
+    borderRadius: 16,
+    padding: 12,
+  },
+  warningSlot: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: '#FBE8C8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  warningText: {
+    flex: 1,
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#8A5200',
+  },
+  summaryBlock: {
+    gap: 8,
+  },
+  suggestionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  suggestionChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E7E0D4',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    shadowColor: '#0A1931',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  suggestionChipPressed: {
+    backgroundColor: '#F8F5FC',
+    borderColor: '#C9BEEB',
+  },
+  suggestionText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 11,
+    lineHeight: 15,
+    color: '#5F4DB2',
+  },
+  card: {
+    borderWidth: 1,
+    borderColor: '#E2D8F3',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+  },
+  position: { fontFamily: 'GeneralSans-Bold', fontSize: 10, letterSpacing: 1.2, color: '#5F4DB2' },
+  cardTitle: { marginTop: 3, fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#0A1931' },
+  cardSub: { marginTop: 3, fontFamily: 'GeneralSans-Regular', fontSize: 12, lineHeight: 17, color: '#5F6B80' },
   transcript: { marginTop: 10, gap: 8 },
-  transcriptQ: { fontSize: 12, color: '#3A4761' },
+  transcriptQ: { fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#3A4761' },
   bubbleRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
-  bubble: { backgroundColor: '#5F4DB2', color: '#FFFFFF', fontSize: 12, borderRadius: 14, borderBottomRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
-  ended: { marginTop: 10, fontSize: 12, fontWeight: '600', color: '#5F6B80' },
+  bubble: { backgroundColor: '#5F4DB2', color: '#FFFFFF', fontFamily: 'GeneralSans-Medium', fontSize: 12, borderRadius: 14, borderBottomRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
+  ended: { marginTop: 10, fontFamily: 'GeneralSans-Semibold', fontSize: 12, color: '#5F6B80' },
   stepBody: { marginTop: 12, gap: 10 },
-  counter: { fontSize: 11, fontWeight: '600', color: '#7C8596' },
+  counter: { fontFamily: 'GeneralSans-Semibold', fontSize: 11, color: '#7C8596' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 },
-  reviewTitle: { fontSize: 13, fontWeight: '700', color: '#0A1931' },
+  reviewTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 13, color: '#0A1931' },
   reviewItem: { borderWidth: 1, borderColor: '#EEE9F3', borderRadius: 12, padding: 10 },
   reviewItemError: { borderColor: '#E9C7BF', backgroundColor: '#FFF5F2' },
   reviewHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  reviewQ: { flex: 1, fontSize: 12, color: '#3A4761' },
-  updated: { color: '#9A5B00', fontWeight: '700', fontSize: 11 },
-  change: { fontSize: 12, fontWeight: '700', color: '#5F4DB2' },
-  reviewA: { marginTop: 4, fontSize: 13, fontWeight: '600', color: '#0A1931' },
-  problem: { marginTop: 4, fontSize: 11, fontWeight: '700', color: '#B42318' },
-  skipJob: { fontSize: 12, fontWeight: '600', color: '#5F6B80', textDecorationLine: 'underline' },
-  summaryHead: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, color: '#7C8596' },
-  summaryItem: { marginTop: 2, fontSize: 12, color: '#26334B' },
+  reviewQ: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#3A4761' },
+  updated: { color: '#9A5B00', fontFamily: 'GeneralSans-Bold', fontSize: 11 },
+  change: { fontFamily: 'GeneralSans-Bold', fontSize: 12, color: '#5F4DB2' },
+  reviewA: { marginTop: 4, fontFamily: 'GeneralSans-Semibold', fontSize: 13, color: '#0A1931' },
+  problem: { marginTop: 4, fontFamily: 'GeneralSans-Bold', fontSize: 11, color: '#B42318' },
+  skipJob: { fontFamily: 'GeneralSans-Semibold', fontSize: 12, color: '#5F6B80', textDecorationLine: 'underline' },
+  summaryHead: { fontFamily: 'GeneralSans-Bold', fontSize: 10, letterSpacing: 0.8, color: '#7C8596' },
+  summaryItem: { marginTop: 2, fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#26334B' },
 });

@@ -6,7 +6,9 @@
  *   collection through MediaStore (`react-native-blob-util`). No folder
  *   picker, no permission. This is the main button.
  * - **Choose a folder** -- Android's folder picker (Storage Access
- *   Framework). The folder is remembered and offered by name next time.
+ *   Framework), every time. The choice is not remembered: offering the last
+ *   folder by name ("Save to DCIM") read as an option the app had made up
+ *   (removed 2026-11-30). A grant saved by an older version is dropped.
  *
  * Why not just the picker: since Android 11 the picker refuses the top of
  * `Download` ("Can't use this folder -- to protect your privacy"), and the
@@ -35,13 +37,14 @@ export type SaveOutcome =
   | { kind: 'handed-to-system' }
   | { kind: 'cancelled' };
 
-type Destination = 'downloads' | 'remembered' | 'choose' | 'cancel';
+type Destination = 'downloads' | 'choose' | 'cancel';
 
 function baseName(filename: string): string {
   return filename.replace(/\.[^.]+$/, '');
 }
 
-/** "content://…/tree/primary%3ADownload%2FBharatPath" -> "BharatPath". */
+/** "content://…/tree/primary%3ADownload%2FBharatPath" -> "BharatPath", for
+ * the "Resume saved to …" message. */
 export function folderLabel(directoryUri: string): string {
   const tree = directoryUri.split('/tree/')[1] ?? directoryUri;
   const decoded = decodeURIComponent(tree.split('/document/')[0]);
@@ -50,24 +53,20 @@ export function folderLabel(directoryUri: string): string {
   return last || 'your folder';
 }
 
-async function rememberedDirectory(): Promise<string | null> {
-  const remembered = await AsyncStorage.getItem(SAVE_DIRECTORY_KEY);
-  if (!remembered) return null;
+/** Drop a folder an older version of the app remembered. Best effort. */
+async function forgetRememberedDirectory(): Promise<void> {
   try {
-    // Still writable? A revoked grant or a deleted folder throws here.
-    await FileSystem.StorageAccessFramework.readDirectoryAsync(remembered);
-    return remembered;
-  } catch {
     await AsyncStorage.removeItem(SAVE_DIRECTORY_KEY);
-    return null;
+  } catch {
+    // Nothing to do: the key is never read any more.
   }
 }
 
 /**
- * The app's own dialog (`AppAlert`), buttons stacked, Downloads first. Back,
- * the close button and Cancel all cancel.
+ * The app's own dialog (`AppAlert`), buttons stacked, Downloads first. Back
+ * and the close button cancel.
  */
-function askDestination(remembered: string | null): Promise<Destination> {
+function askDestination(): Promise<Destination> {
   return new Promise((resolve) => {
     let settled = false;
     const pick = (choice: Destination) => () => {
@@ -75,16 +74,13 @@ function askDestination(remembered: string | null): Promise<Destination> {
       settled = true;
       resolve(choice);
     };
-    const buttons: AlertButton[] = [{ text: 'Save to Downloads', onPress: pick('downloads') }];
-    if (remembered) buttons.push({ text: `Save to ${folderLabel(remembered)}`, style: 'secondary', onPress: pick('remembered') });
-    buttons.push(
-      { text: remembered ? 'Choose another folder' : 'Choose a folder', style: 'secondary', onPress: pick('choose') },
-      { text: 'Cancel', style: 'cancel', onPress: pick('cancel') },
-    );
+    const buttons: AlertButton[] = [
+      { text: 'Save to Downloads', onPress: pick('downloads') },
+      { text: 'Choose a folder', style: 'secondary', onPress: pick('choose') },
+    ];
     AppAlert.alert(
       'Save your resume',
-      "Save it in your phone's Downloads folder, or choose a folder. Android does not let apps "
-        + 'use the main Download folder from the folder picker, so pick or create a folder inside it.',
+      'Save to Downloads, or pick a subfolder on your phone.',
       buttons,
       { stackActions: true, showCloseButton: true, closeButtonLabel: 'Cancel saving', onDismiss: pick('cancel') },
     );
@@ -98,7 +94,6 @@ async function chooseDirectory(): Promise<string | null> {
   // folder Android refuses.
   const permission = await SAF.requestDirectoryPermissionsAsync(null);
   if (!permission.granted) return null;
-  await AsyncStorage.setItem(SAVE_DIRECTORY_KEY, permission.directoryUri);
   return permission.directoryUri;
 }
 
@@ -121,8 +116,8 @@ async function writeIntoDownloads(localUri: string, filename: string, mimeType: 
 }
 
 async function saveOnAndroid(localUri: string, filename: string, mimeType: string): Promise<SaveOutcome> {
-  const remembered = await rememberedDirectory();
-  const choice = await askDestination(remembered);
+  void forgetRememberedDirectory();
+  const choice = await askDestination();
   if (choice === 'cancel') return { kind: 'cancelled' };
 
   if (choice === 'downloads' && Number(Platform.Version) >= ANDROID_Q) {
@@ -132,7 +127,7 @@ async function saveOnAndroid(localUri: string, filename: string, mimeType: strin
 
   // "Downloads" on Android 9 and older also lands here: the picker accepts
   // the Download folder itself on those versions.
-  const directory = choice === 'remembered' && remembered ? remembered : await chooseDirectory();
+  const directory = await chooseDirectory();
   if (!directory) return { kind: 'cancelled' };
   await writeIntoDirectory(directory, localUri, filename, mimeType);
   return { kind: 'saved', where: folderLabel(directory) };
@@ -160,6 +155,28 @@ export function savedMessage(outcome: SaveOutcome): string | null {
 }
 
 /** Extension and MIME type for a file the server sent. */
+/**
+ * `Priya_Sharma_BharatPath`, the name every resume download is saved under
+ * (2026-11-30). The server sends it (`download_filename`, or the PDF's
+ * Content-Disposition) and this is the same rule for when it does not:
+ * first and last word, capitalised, ASCII only.
+ */
+export function resumeDownloadName(fullName?: string | null): string {
+  const words = (fullName || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .match(/[A-Za-z0-9]+/g) ?? [];
+  const parts = (words.length > 1 ? [...words.slice(0, 1), ...words.slice(-1)] : words)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+  return [...(parts.length ? parts : ['Resume']), 'BharatPath'].join('_');
+}
+
+/** The file name in a Content-Disposition header, or null. */
+export function attachmentName(header: string | null | undefined): string | null {
+  const match = /filename="?([^";]+)"?/i.exec(header || '');
+  return match ? match[1].trim() : null;
+}
+
 export function describeDownload(contentType: string | undefined, fallbackName: string) {
   const type = (contentType || '').split(';')[0].trim().toLowerCase();
   if (type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {

@@ -55,14 +55,22 @@ export function StudentHome() {
         }).format(firstCourse.priceMinor / 100)
       : "₹499";
 
-  const purchasedCourses =
-    courses.data?.filter((c) => c.purchased || c.completed).length ?? 0;
+  const inProgressCourses =
+    courses.data?.filter((c) => c.purchased && !c.completed && (c.percentComplete > 0 || c.lessonsCompleted > 0)).length ?? 0;
+  const notStartedCourses =
+    courses.data?.filter((c) => c.purchased && !c.completed && c.percentComplete === 0 && c.lessonsCompleted === 0).length ?? 0;
+  const completedCourses =
+    courses.data?.filter((c) => c.completed).length ?? 0;
   const coursesSubtitle =
-    purchasedCourses > 0
-      ? `${purchasedCourses} enrolled`
-      : (courses.data?.length ?? 0) > 0
-        ? `${courses.data?.length} available`
-        : "Improve your Bharatpath Score";
+    inProgressCourses > 0
+      ? `${inProgressCourses} in progress`
+      : notStartedCourses > 0
+        ? `${notStartedCourses} not started`
+        : completedCourses > 0
+          ? `${completedCourses} completed`
+          : (courses.data?.length ?? 0) > 0
+            ? `${courses.data?.length} available`
+            : "Improve your Bharatpath Score";
 
   return (
     <StudentPage>

@@ -153,7 +153,7 @@ function QueueDrawerSkeleton({ isKyb, onClose }: { isKyb: boolean; onClose: () =
   return (
     <>
       <span role="status" className="sr-only">Loading review details</span>
-      <div className="flex shrink-0 items-start gap-3 border-b border-[#e5e7eb] px-4 py-3">
+      <div className="flex shrink-0 items-start gap-3 border-b border-[#e5e8ee] px-4 py-3">
         <Skeleton width={40} height={40} radius={12} className="shrink-0" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Skeleton width="65%" height={23} />
@@ -171,7 +171,7 @@ function QueueDrawerSkeleton({ isKyb, onClose }: { isKyb: boolean; onClose: () =
           </div>
           <div className="flex flex-col gap-3">
             <Skeleton width={150} height={14} />
-            <div className="overflow-hidden rounded-xl border border-[#e5e7eb]">
+            <div className="overflow-hidden rounded-xl border border-[#e5e8ee]">
               {Array.from({ length: isKyb ? 4 : 2 }, (_, index) => (
                 <div key={index} className="flex items-center gap-3 border-t border-[#eef0f3] px-4 py-3 first:border-t-0">
                   <Skeleton width={32} height={32} className="shrink-0" />
@@ -197,7 +197,7 @@ function QueueDrawerSkeleton({ isKyb, onClose }: { isKyb: boolean; onClose: () =
           </div>
         </div>
       </div>
-      <div className="flex shrink-0 gap-2 border-t border-[#e5e7eb] px-2 py-3" aria-hidden="true">
+      <div className="flex shrink-0 gap-2 border-t border-[#e5e8ee] px-2 py-3" aria-hidden="true">
         {Array.from({ length: isKyb ? 3 : 2 }, (_, index) => (
           <Skeleton key={index} height={43} className={index === (isKyb ? 2 : 1) ? "flex-[1.4]" : "flex-1"} />
         ))}
@@ -250,7 +250,7 @@ function IntegrityFinding({
           </p>
         </div>
       ) : (
-        <div role="note" className="flex gap-3 rounded-xl border border-[#e5e7eb] bg-[#f7f8fa] p-3.5">
+        <div role="note" className="flex gap-3 rounded-xl border border-[#e5e8ee] bg-[#f7f8fa] p-3.5">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#687182]" aria-hidden="true" />
           <p className="text-[12px] leading-[18px] text-[#5d6673]">
             {signal.state === "CLEARED"
@@ -264,7 +264,7 @@ function IntegrityFinding({
       {/* What was found */}
       <section className="flex flex-col gap-3" aria-label="What was found">
         <SectionTitle>What was found</SectionTitle>
-        <div className="rounded-xl border border-[#e5e7eb] p-4">
+        <div className="rounded-xl border border-[#e5e8ee] p-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[14px] font-semibold leading-[19px] text-[#172033]">
               {signal.rule_title ?? humanizeCode(signal.rule_id)}
@@ -303,7 +303,7 @@ function IntegrityFinding({
               return (
                 <li
                   key={index}
-                  className={`flex gap-3 rounded-[10px] border px-3.5 py-2.5 ${last ? "border-[#e5e7eb] bg-[#f7f8fa]" : "border-[#eef0f3]"}`}
+                  className={`flex gap-3 rounded-[10px] border px-3.5 py-2.5 ${last ? "border-[#e5e8ee] bg-[#f7f8fa]" : "border-[#eef0f3]"}`}
                 >
                   <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#eef0ff] text-[11px] font-bold text-[#385da8]">
                     {last ? "!" : index + 1}
@@ -320,7 +320,7 @@ function IntegrityFinding({
       <section className="flex flex-col gap-3" aria-label="Context">
         <SectionTitle>Context</SectionTitle>
         <dl className="grid grid-cols-2 gap-2 text-[12px] leading-[17px]">
-          <div className="rounded-[10px] border border-[#e5e7eb] px-3.5 py-2.5">
+          <div className="rounded-[10px] border border-[#e5e8ee] px-3.5 py-2.5">
             <dt className="text-[#7b8494]">Employers can find them</dt>
             <dd className="mt-0.5 font-semibold text-[#172033]">
               {signal.visible_to_employers === null || signal.visible_to_employers === undefined
@@ -328,14 +328,14 @@ function IntegrityFinding({
                 : signal.visible_to_employers ? "Yes" : "No"}
             </dd>
           </div>
-          <div className="rounded-[10px] border border-[#e5e7eb] px-3.5 py-2.5">
+          <div className="rounded-[10px] border border-[#e5e8ee] px-3.5 py-2.5">
             <dt className="text-[#7b8494]">Their Bharatpath Score</dt>
             <dd className="mt-0.5 font-semibold text-[#172033]">
               {signal.score ? `${signal.score.display_value} · ${humanizeCode(signal.score.band)}` : "Not scored"}
             </dd>
           </div>
           {signal.resume_version ? (
-            <div className="col-span-2 flex items-start gap-3 rounded-[10px] border border-[#e5e7eb] px-3.5 py-3">
+            <div className="col-span-2 flex items-start gap-3 rounded-[10px] border border-[#e5e8ee] px-3.5 py-3">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#f0f2f5]">
                 <FileText className="h-4 w-4 text-[#172033]" aria-hidden="true" />
               </span>
@@ -360,7 +360,7 @@ function IntegrityFinding({
         </dl>
 
         {others.length > 0 ? (
-          <div className="overflow-hidden rounded-xl border border-[#e5e7eb]">
+          <div className="overflow-hidden rounded-xl border border-[#e5e8ee]">
             <p className="bg-[#f7f8fa] px-4 py-2 text-[11px] font-semibold text-[#687182]">
               Other signals on this candidate ({others.length})
             </p>
@@ -715,7 +715,7 @@ function QueueDrawerBody() {
             HEADER
             ========================================================== */}
 
-        <div className="flex shrink-0 items-start gap-3 border-b border-[#e5e7eb] px-4 py-3">
+        <div className="flex shrink-0 items-start gap-3 border-b border-[#e5e8ee] px-4 py-3">
           {/* Avatar */}
 
           <ImageTile src={item.imageUrl} initials={item.initials} fit={item.imageFit} className={[
@@ -859,7 +859,7 @@ function QueueDrawerBody() {
                 ) : null}
               </div>
 
-              <div className="flex flex-col overflow-hidden rounded-xl border border-[#e5e7eb]">
+              <div className="flex flex-col overflow-hidden rounded-xl border border-[#e5e8ee]">
                 {verificationChecks.length === 0 ? (
                   <p className="px-4 py-3 text-[12px] text-[#7b8494]">No review evidence was supplied.</p>
                 ) : null}
@@ -971,7 +971,7 @@ function QueueDrawerBody() {
                       <div
                         key={document.code}
                         className={`overflow-hidden rounded-[10px] border ${
-                          flagged ? "border-[#f2cf93]" : "border-[#e5e7eb]"
+                          flagged ? "border-[#f2cf93]" : "border-[#e5e8ee]"
                         }`}
                       >
                         <div
@@ -1065,7 +1065,7 @@ function QueueDrawerBody() {
                     return (
                       <li
                         key={`${review.reviewed_at}-${review.decision}`}
-                        className="rounded-[10px] border border-[#e5e7eb] px-4 py-3"
+                        className="rounded-[10px] border border-[#e5e8ee] px-4 py-3"
                       >
                         <div className="flex items-center justify-between gap-3">
                           <span
@@ -1130,7 +1130,7 @@ function QueueDrawerBody() {
                 aria-label={isKyb ? "Remark to the employer" : "Decision note"}
                 aria-invalid={noteError ? true : undefined}
                 aria-describedby={noteError ? "decision-note-error" : undefined}
-                className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none transition-colors placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e7eb] focus:border-[#315c9f]"}`}
+                className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none transition-colors placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f]"}`}
               />
               {isKyb && flagCodes.length > 0 ? (
                 <span className="text-[11px] leading-[15px] text-[#9a6b18]">
@@ -1161,7 +1161,7 @@ function QueueDrawerBody() {
             <FieldError id="decision-note-error" message={noteError} />
           </div>
         ) : null}
-        <div className="flex shrink-0 gap-2 border-t border-[#e5e7eb] px-2 py-3">
+        <div className="flex shrink-0 gap-2 border-t border-[#e5e8ee] px-2 py-3">
           {/* Reject / Confirm */}
 
           <button

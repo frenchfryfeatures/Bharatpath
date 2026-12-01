@@ -1,4 +1,5 @@
 import { forgetCheckIn } from '@/hooks/useStreak';
+import { forgetSavedJobs } from '@/services/api/savedJobs';
 import { forgetUnreadCount } from '@/services/api/notifications';
 import { clearScreenCache } from '@/services/cache/screenCache';
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -316,6 +317,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearScreenCache();
       forgetUnreadCount();
       forgetCheckIn();
+      forgetSavedJobs();
       await clearAllAuthData();
     }
   }, []);

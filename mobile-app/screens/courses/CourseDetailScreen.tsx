@@ -17,7 +17,6 @@ import {
   CheckCircle,
   PlayCircle,
   Lock,
-  Sparkle,
   Clock,
   BookOpen,
   WarningCircle,
@@ -253,7 +252,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
             {course?.title || 'Certified Course'}
           </Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {course ? `${course.lessons_total} Lessons • +${course.contribution_points || 30} Bharatpath Score` : 'BharatPath Learning'}
+            {course ? `${course.lessons_total} ${course.lessons_total === 1 ? 'Lesson' : 'Lessons'} • Readiness-building course` : 'BharatPath Learning'}
           </Text>
         </View>
       </View>
@@ -268,7 +267,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
             </View>
             <Text style={styles.lockedHeadline}>Unlock to Stream All Lessons</Text>
             <Text style={styles.lockedSub}>
-              Includes HD video lessons, DAR frameworks, and +30 Bharatpath Score.
+              Purchase once to watch every lesson and save your progress.
             </Text>
             <Pressable
               style={({ pressed }) => [
@@ -400,26 +399,31 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
           <>
             {/* Course Summary & Progress Card */}
             <View style={styles.summaryCard}>
-              <View style={styles.heroBadgeRow}>
-                <View style={styles.scoreBadge}>
-                  <Sparkle size={13} color="#92400E" weight="fill" />
-                  <Text style={styles.scoreBadgeText}>+30 Bharatpath Score</Text>
-                </View>
-                {course.completed && (
+              <View style={styles.titleRow}>
+                <Text style={styles.courseTitle}>{course.title}</Text>
+                {course.completed ? (
                   <View style={styles.completedPill}>
                     <CheckCircle size={13} color={Colors.green.fg} weight="fill" />
                     <Text style={styles.completedPillText}>COMPLETED</Text>
                   </View>
-                )}
+                ) : !course.locked && (course.percent_complete > 0 || course.lessons_completed > 0 || allLessons.some((l) => l.position_seconds > 0)) ? (
+                  <View style={styles.inProgressPill}>
+                    <Text style={styles.inProgressPillText}>IN PROGRESS</Text>
+                  </View>
+                ) : !course.locked ? (
+                  <View style={styles.notStartedPill}>
+                    <Text style={styles.notStartedPillText}>NOT STARTED</Text>
+                  </View>
+                ) : null}
               </View>
-
-              <Text style={styles.courseTitle}>{course.title}</Text>
 
               {/* Course Meta Info */}
               <View style={styles.metaRow}>
                 <View style={styles.metaItem}>
                   <BookOpen size={14} color="#64748B" />
-                  <Text style={styles.metaText}>{course.lessons_total} Lessons</Text>
+                  <Text style={styles.metaText}>
+                    {course.lessons_total} {course.lessons_total === 1 ? 'Lesson' : 'Lessons'}
+                  </Text>
                 </View>
                 <View style={styles.metaDot} />
                 <View style={styles.metaItem}>
@@ -832,25 +836,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     gap: 10,
   },
-  heroBadgeRow: {
+  titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-  },
-  scoreBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-  },
-  scoreBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 11,
-    color: '#92400E',
-    letterSpacing: 0.5,
+    gap: 10,
   },
   completedPill: {
     flexDirection: 'row',
@@ -867,7 +857,32 @@ const styles = StyleSheet.create({
     color: '#166534',
     letterSpacing: 0.5,
   },
+  inProgressPill: {
+    backgroundColor: Colors.indigoSemantic.bg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.pill,
+  },
+  inProgressPillText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 10,
+    color: Colors.indigoSemantic.fg,
+    letterSpacing: 0.5,
+  },
+  notStartedPill: {
+    backgroundColor: Colors.surface.tint,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.pill,
+  },
+  notStartedPillText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 10,
+    color: Colors.text.muted,
+    letterSpacing: 0.5,
+  },
   courseTitle: {
+    flex: 1,
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 17,
     lineHeight: 22,

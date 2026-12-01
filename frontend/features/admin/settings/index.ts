@@ -1,7 +1,6 @@
 export {
   SettingsPage,
   AdminSettingsPage,
-  SettingsTabs,
   KybApprovalTab,
 } from "./components";
 

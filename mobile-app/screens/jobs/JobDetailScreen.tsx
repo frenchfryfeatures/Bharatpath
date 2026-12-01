@@ -44,6 +44,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
+  BookmarkSimple,
   CheckCircle,
   CurrencyInr,
   Clock,
@@ -61,7 +62,7 @@ import {
   Users,
   CalendarBlank,
 } from 'phosphor-react-native';
-import { Colors } from '@/theme/tokens';
+import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { BoardJobDetail, EligibilityStatus } from '@/types/job';
 import {
   formatSalaryRangePaise,
@@ -80,6 +81,7 @@ import {
   PROFILE_REVIEW_SUPPORT_ROUTE,
 } from '@/services/api/jobs';
 import { AppToast } from '@/components/feedback/AppToast';
+import { useSavedJob } from '@/services/api/savedJobs';
 import { ApiError } from '@/services/api/client';
 import { ScreeningQuestionsSheet } from '@/components/jobs/ScreeningQuestionsSheet';
 import {
@@ -151,8 +153,6 @@ const TXT_APPLIED_TITLE = "You've applied to this job";
 const TXT_APPLIED_SUB =
   "The employer will see your profile. You'll hear back on the Application Board.";
 const TXT_ELIGIBLE_TITLE = 'You can apply to this job';
-const TXT_ELIGIBLE_SUB =
-  'Review your confirmed resume, then send your application.';
 const TXT_BELOW_TITLE = 'Not eligible for this job yet';
 const TXT_BELOW_SUB =
   'Keep building your profile and check back. You can still see the details.';
@@ -162,10 +162,7 @@ const TXT_PENDING_SUB =
 const TXT_APPLIED_CTA_SUB = 'See it on your Application Board';
 const TXT_BELOW_CTA_SUB = 'There are other jobs that fit your profile';
 const TXT_PENDING_CTA_SUB = "We'll notify you";
-const TXT_APPLY_CTA_SUB = 'Preview your resume before sending';
 const TXT_EXTERNAL_CTA_SUB = 'Opens employer application in your browser';
-const TXT_PRIVACY =
-  'Review your confirmed resume before applying. Track your application and employer updates on your Application Board.';
 
 export interface JobDetailScreenProps {
   /** Full job detail from GET /candidate/jobs/{id}. */
@@ -226,6 +223,29 @@ export function JobDetailScreen({
 
   const employerName = job.employer_name || 'Employer';
   const initials = getInitials(employerName);
+  // The bookmark (saved jobs, 2026-12-01): flips at once, and goes back with
+  // a message if the server refuses.
+  const bookmark = useSavedJob(job.id, job.saved);
+  const toggleSaved = useCallback(async () => {
+    if (bookmark.pending) return;
+    const wasSaved = bookmark.saved;
+    try {
+      const now = await bookmark.toggle();
+      if (now !== wasSaved) AppToast.success(now ? 'Saved to your jobs' : 'Removed from saved jobs');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 402) {
+        AppToast.error('A membership is needed to save jobs.');
+      } else if (err instanceof ApiError && err.code === 'job_not_found') {
+        AppToast.error('This job is no longer open, so it cannot be saved.');
+      } else if (err instanceof ApiError && err.status === 404) {
+        // A 404 with no code is a route the server does not have: the API it
+        // talks to predates saved jobs. Never blame the job for that.
+        AppToast.error('Saving jobs is not available yet. Please try again later.');
+      } else {
+        AppToast.error(wasSaved ? 'Could not remove this job. Try again.' : 'Could not save this job. Try again.');
+      }
+    }
+  }, [bookmark]);
 
   const jobTypeLabel = job.details?.basics?.job_type
     ? JOB_TYPE_LABELS[job.details.basics.job_type] || job.details.basics.job_type
@@ -393,6 +413,27 @@ export function JobDetailScreen({
                 <ArrowLeft size={20} color="#0A1931" weight="bold" />
               </Pressable>
               <Text style={styles.navTitle}>Job details</Text>
+              <View style={styles.navRightActions}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.bookmarkBtn,
+                    bookmark.saved && styles.bookmarkBtnActive,
+                    pressed && styles.buttonPressed,
+                  ]}
+                  onPress={() => void toggleSaved()}
+                  disabled={bookmark.pending}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={bookmark.saved ? 'Remove from saved jobs' : 'Save this job'}
+                  accessibilityState={{ selected: bookmark.saved, busy: bookmark.pending }}
+                >
+                  <BookmarkSimple
+                    size={20}
+                    color={bookmark.saved ? '#5F4DB2' : '#0A1931'}
+                    weight={bookmark.saved ? 'fill' : 'bold'}
+                  />
+                </Pressable>
+              </View>
             </View>
 
             {/* Role & Company Header */}
@@ -443,13 +484,6 @@ export function JobDetailScreen({
           <JobDescriptionSections job={job} />
 
           <RecommendedJobsSection kind="matching-profile" limit={5} excludeJobId={job.id} heading="Recommended jobs" onJobPress={id => router.push({ pathname: '/job-detail', params: { id } } as any)} onBrowseJobs={() => router.push('/jobs' as any)} />
-
-          {/* Application information */}
-          <View style={styles.privacyNoticeBox}>
-            <CheckCircle size={17} color="#5F6B80" weight="bold" />
-            <Text style={styles.privacyNoticeText}>{TXT_PRIVACY}</Text>
-          </View>
-
         </View>
       </ScrollView>
           <SafeAreaView edges={[]} style={styles.stickyFooter}>
@@ -801,13 +835,10 @@ function EligibilityPanel({ eligibility, applied }: EligibilityPanelProps) {
     case 'ELIGIBLE':
       return (
         <View style={styles.scoreClearanceCard}>
-          <View style={styles.clearanceHeaderRow}>
-            <View style={styles.clearanceCheckCircle}>
-              <Check size={8} color="#5F4DB2" weight="bold" />
-            </View>
-            <Text style={styles.clearanceTitleText}>{TXT_ELIGIBLE_TITLE}</Text>
+          <View style={styles.eligibleTag}>
+            <CheckCircle size={15} color={Colors.green.fg} weight="fill" />
+            <Text style={styles.eligibleTagText}>{TXT_ELIGIBLE_TITLE}</Text>
           </View>
-          <Text style={styles.clearanceSubtext}>{TXT_ELIGIBLE_SUB}</Text>
         </View>
       );
     case 'BELOW_THRESHOLD':
@@ -929,26 +960,23 @@ function BottomCTA({
   }
 
   return (
-    <>
-      <Pressable
-        style={({ pressed }) => [
-          styles.applyBtn,
-          pressed && styles.buttonPressed,
-          submitting && styles.applyBtnSubmitting,
-        ]}
-        onPress={onApply}
-        disabled={submitting}
-        accessibilityRole="button"
-        accessibilityLabel="Review resume and apply"
-      >
-        {submitting ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
-        ) : (
-          <Text style={styles.applyBtnText}>Review resume & apply</Text>
-        )}
-      </Pressable>
-      <Text style={styles.applySubtext}>{TXT_APPLY_CTA_SUB}</Text>
-    </>
+    <Pressable
+      style={({ pressed }) => [
+        styles.applyBtn,
+        pressed && styles.buttonPressed,
+        submitting && styles.applyBtnSubmitting,
+      ]}
+      onPress={onApply}
+      disabled={submitting}
+      accessibilityRole="button"
+      accessibilityLabel="Review resume and apply"
+    >
+      {submitting ? (
+        <ActivityIndicator size="small" color="#FFFFFF" />
+      ) : (
+        <Text style={styles.applyBtnText}>Review resume & apply</Text>
+      )}
+    </Pressable>
   );
 }
 
@@ -972,6 +1000,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  bookmarkBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#DDD6C7',
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bookmarkBtnActive: {
+    borderColor: '#5F4DB2',
+    backgroundColor: '#F1EAF7',
   },
   navCircleBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'flex-start' },
   roleHeaderRow: { alignItems: 'flex-start', gap: 12 },
@@ -999,6 +1041,24 @@ const styles = StyleSheet.create({
     color: '#9DA9BE',
   },
   scoreClearanceCard: { paddingVertical: 10, gap: 6 },
+  eligibleTag: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.opt6,
+    paddingVertical: Spacing.opt6,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.green.bg,
+  },
+  eligibleTagText: {
+    flexShrink: 1,
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.green.fg,
+  },
   clearanceHeaderRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1081,14 +1141,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
     color: Colors.text.primary,
-  },
-  privacyNoticeBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#EEEAE3' },
-  privacyNoticeText: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 19,
-    color: '#5F6B80',
   },
   heroTagsRow: {
     flexDirection: 'row',
@@ -1314,3 +1366,4 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
 });
+

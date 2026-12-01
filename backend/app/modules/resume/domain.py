@@ -9,6 +9,7 @@ this is the layer the invariant property tests exercise directly.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 import uuid
 from dataclasses import dataclass
@@ -163,6 +164,25 @@ def clean_filename(raw: str | None) -> str | None:
         else:
             name = name[:MAX_FILENAME_CHARS].rstrip()
     return name
+
+
+#: The name every resume download is saved under (2026-11-30, client):
+#: `FirstName_LastName_BharatPath.pdf`. ASCII only, because it goes in a
+#: header and onto a phone's file system: accents are folded, other scripts
+#: dropped, and a name with nothing left is `Resume_BharatPath`.
+DOWNLOAD_SUFFIX: Final = "BharatPath"
+
+_EXTENSION_FOR_MIME: Final[dict[str, str]] = {DOCX: "docx", LEGACY_DOC: "doc"}
+
+
+def download_filename(full_name: object, *, mime: str | None = None) -> str:
+    """`Priya_Sharma_BharatPath.pdf`: the first and last words of the name,
+    each capitalised; a middle name is left out."""
+    folded = unicodedata.normalize("NFKD", full_name if isinstance(full_name, str) else "")
+    words = re.findall(r"[A-Za-z0-9]+", folded.encode("ascii", "ignore").decode())
+    parts = [w[:1].upper() + w[1:] for w in (words[:1] + words[-1:] if len(words) > 1 else words)]
+    extension = _EXTENSION_FOR_MIME.get(mime or "", "pdf")
+    return "_".join([*(parts or ["Resume"]), DOWNLOAD_SUFFIX]) + "." + extension
 
 
 #: Characters removed before anything else. C0 controls and DEL, minus the

@@ -7,7 +7,7 @@ export default function AdminUsersLoading() {
         <Skeleton width={246} height={38} radius={8} />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[#e7e9ee] bg-white">
+      <div className="overflow-hidden rounded-2xl border border-[#e5e8ee] bg-white">
         <TableSkeleton columns={6} rows={9} />
       </div>
     </div>

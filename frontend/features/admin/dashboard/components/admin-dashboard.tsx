@@ -1,6 +1,6 @@
 "use client";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { useAdminHeader } from "@/features/admin/shared/layout";
 
 import {
   DashboardMetrics,
@@ -15,9 +15,9 @@ import { useDashboard } from "../hooks/use-dashboard";
 import { CardSkeletonGrid, ListSkeleton } from "@/components/common/loading";
 
 export function AdminDashboard() {
-  usePageHeader(
-    "Operations dashboard",
-    "Monitor verification, integrity and platform activity from one place.",
+  useAdminHeader(
+    "dashboard",
+    "What needs attention today: approvals, flags and platform activity.",
   );
 
   const {

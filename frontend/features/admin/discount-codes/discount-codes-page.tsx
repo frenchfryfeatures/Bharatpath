@@ -1,13 +1,13 @@
 "use client";
 
-import { useAdminListFilters } from "@/features/admin/shared/list-filters";
-
-
 import { useState } from "react";
 import { Plus } from "lucide-react";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { Button } from "@/components/ui/button";
+import { useAdminHeader } from "@/features/admin/shared/layout";
+import { useAdminListFilters } from "@/features/admin/shared/list-filters";
 import { ErrorState } from "@/components/ui";
+import { StatusBadge, type StatusBadgeTone } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import {
   type DiscountCode,
@@ -19,16 +19,16 @@ import { CodeDrawer } from "./code-drawer";
 import { CreateCodeDrawer } from "./create-code-drawer";
 import { AUDIENCE_LABEL, formatDate, valueLabel } from "./format";
 
-const STATUS_STYLE: Record<DiscountCode["status"], string> = {
-  ACTIVE: "bg-[#eef7f1] text-[#2f7b4b]",
-  SCHEDULED: "bg-[#eef0ff] text-[#385da8]",
-  EXPIRED: "bg-[#f0f2f5] text-[#687182]",
-  EXHAUSTED: "bg-[#fff5df] text-[#9a6b18]",
-  DISABLED: "bg-[#fff0f0] text-[#b43e45]",
+const STATUS_TONE: Record<DiscountCode["status"], StatusBadgeTone> = {
+  ACTIVE: "success",
+  SCHEDULED: "info",
+  EXPIRED: "muted",
+  EXHAUSTED: "warning",
+  DISABLED: "danger",
 };
 
 export function DiscountCodesPage() {
-  usePageHeader("Discount codes", "Create promotions and investigate successful redemptions");
+  useAdminHeader("discount-codes", "Create promotions and investigate successful redemptions");
 
   const filters = useAdminListFilters("discounts");
   const [pageSize, setPageSize] = useState(10);
@@ -109,9 +109,10 @@ export function DiscountCodesPage() {
       headerClassName: "min-w-[110px]",
       cellClassName: "min-w-[110px]",
       cell: (code) => (
-        <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${STATUS_STYLE[code.status]}`}>
-          {code.status.charAt(0) + code.status.slice(1).toLowerCase()}
-        </span>
+        <StatusBadge
+          label={code.status.charAt(0) + code.status.slice(1).toLowerCase()}
+          tone={STATUS_TONE[code.status]}
+        />
       ),
     },
     {
@@ -120,34 +121,27 @@ export function DiscountCodesPage() {
       headerClassName: "min-w-[100px]",
       cellClassName: "min-w-[100px]",
       cell: (code) => (
-        <button
-          type="button"
-          onClick={() => setSelectedId(code.id)}
-          className="cursor-pointer whitespace-nowrap rounded-lg border border-[#e2e5eb] bg-white px-3 py-2 text-[11px] font-semibold text-[#172033] transition-colors hover:bg-[#f8f9fb]"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={() => setSelectedId(code.id)}>
           View
-        </button>
+        </Button>
       ),
     },
   ];
 
   return (
-    <div className="min-w-0 space-y-0">
-      {filters.controls}
-      <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-end">
-
-
-        {canWrite ? (
-          <button
+    <div className="min-w-0">
+      {filters.renderControls(
+        canWrite ? (
+          <Button
             type="button"
+            className="h-11"
+            icon={<Plus size={15} aria-hidden="true" />}
             onClick={() => setCreateOpen(true)}
-            className="inline-flex h-[38px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#151b2b] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#20283d]"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
             Create code
-          </button>
-        ) : null}
-      </div>
+          </Button>
+        ) : null,
+      )}
 
       {error ? <ErrorState error={error} fallback="Discount codes could not be loaded." className="mb-3" /> : null}
 
@@ -168,13 +162,15 @@ export function DiscountCodesPage() {
         itemLabel="codes"
         searching={filters.searching}
         emptyTitle="No discount codes found"
-        emptySubtitle=""
+        emptySubtitle={
+          filters.searching
+            ? "Try a different code or clear the filters."
+            : canWrite
+              ? "Create a code to offer a discount at checkout."
+              : "Codes appear here once a platform admin creates one."
+        }
         isLoading={isLoading || isFetching}
       />
-
-      {data?.policy_version ? (
-        <p className="pt-3 text-[11px] text-[#7b8494]">Policy version: {data.policy_version}</p>
-      ) : null}
 
       {createOpen ? <CreateCodeDrawer onClose={() => setCreateOpen(false)} /> : null}
       {selected ? (

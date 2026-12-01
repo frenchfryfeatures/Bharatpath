@@ -271,6 +271,7 @@ export default function YouRoute() {
       onAddonsPress={() => router.push('/addons' as any)}
       onResumeDetailsPress={() => router.push('/profile-details' as any)}
       onResumeReviewPress={() => router.push('/resume-details' as any)}
+      onSavedJobsPress={() => router.push('/saved-jobs' as any)}
       onSubscriptionPress={() => router.push('/subscription' as any)}
       onAttributeReportPress={() => router.push('/attribute-report' as any)}
       onInterviewReportPress={() => router.push('/interview-sessions' as any)}

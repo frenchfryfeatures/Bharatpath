@@ -1,5 +1,5 @@
 import { BrandWordmark } from "@/components/BrandWordmark";
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,9 @@ import {
   ScrollView,
   Image,
   Switch,
+  ActivityIndicator,
 } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, ShareNetwork } from 'phosphor-react-native';
@@ -32,9 +34,13 @@ export interface ShareResultScreenProps {
   candidateCity?: string;
   scoreDate?: string;
   onBack?: () => void;
-  /** Receives the toggle: the exact Bharatpath Score only when it is on. */
-  onSave?: (showExact: boolean) => void;
-  onShare?: (showExact: boolean) => void;
+  /**
+   * Receives the toggle (the exact Bharatpath Score only when it is on) and
+   * the card captured as a JPEG file, or `null` if the capture failed -- an
+   * older build without the view-shot module, say -- so the caller can fall
+   * back to sharing text.
+   */
+  onShare?: (showExact: boolean, imageUri: string | null) => void | Promise<void>;
 }
 
 export function ShareResultScreen({
@@ -46,10 +52,34 @@ export function ShareResultScreen({
   candidateCity,
   scoreDate,
   onBack,
-  onSave,
   onShare,
 }: ShareResultScreenProps) {
   const [showExact, setShowExact] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const cardRef = useRef<View>(null);
+
+  // The image is exactly what is on screen, so it says no more than the card:
+  // the band, or the exact score only when the toggle is on.
+  const handleShare = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      let imageUri: string | null = null;
+      try {
+        imageUri = await captureRef(cardRef, {
+          format: 'jpg',
+          quality: 0.95,
+          result: 'tmpfile',
+          fileName: 'bharatpath-card',
+        });
+      } catch {
+        imageUri = null;
+      }
+      await onShare?.(showExact, imageUri);
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const sanitizeField = (field?: string) => {
     if (!field) return '';
@@ -94,7 +124,10 @@ export function ShareResultScreen({
             <Text style={styles.navTitle}>Share your Bharatpath Card</Text>
           </View>
 
-          {/* Social Share Card - Solid deep indigo matching screenshot */}
+          {/* Social Share Card - captured as the shared image. The wrapper
+              paints the canvas colour so the JPEG's rounded corners are not
+              black (JPEG has no transparency). */}
+          <View ref={cardRef} collapsable={false} style={styles.captureFrame}>
           <View style={styles.shareCard}>
             {/* Top Brand Logo Row */}
             <View style={styles.brandRow}>
@@ -158,6 +191,7 @@ export function ShareResultScreen({
               </View>
             </View>
           </View>
+          </View>
 
           {/* Show Exact Number Toggle Section */}
           <Pressable
@@ -185,11 +219,19 @@ export function ShareResultScreen({
               style={({ pressed }) => [
                 styles.shareButton,
                 pressed && styles.buttonPressed,
+                sharing && styles.shareButtonBusy,
               ]}
-              onPress={() => onShare?.(showExact)}
+              onPress={handleShare}
+              disabled={sharing}
               accessibilityRole="button"
+              accessibilityLabel="Share your Bharatpath Card as an image"
+              accessibilityState={{ busy: sharing, disabled: sharing }}
             >
-              <ShareNetwork size={18} color="#FFFFFF" weight="bold" />
+              {sharing ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <ShareNetwork size={18} color="#FFFFFF" weight="bold" />
+              )}
               <Text style={styles.shareButtonText}>Share</Text>
             </Pressable>
           </View>
@@ -240,6 +282,11 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.navy, // #0A1931
     flex: 1,
+  },
+  captureFrame: {
+    // Square, so the corners outside the card's radius are cream, not
+    // transparent (a JPEG draws transparency as black).
+    backgroundColor: '#FFFCF7',
   },
   shareCard: {
     backgroundColor: '#5F4DB2', // Updated to match HTML
@@ -373,6 +420,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#5F4DB2',
     paddingVertical: 18,
     borderRadius: Radii.pill, // 999
+  },
+  shareButtonBusy: {
+    opacity: 0.7,
   },
   shareButtonText: {
     fontFamily: 'GeneralSans-Semibold',

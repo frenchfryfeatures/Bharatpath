@@ -1,5 +1,6 @@
 export type SettingsTab =
   | "approval"
+  | "insights"
   | "account";
 
 export type KybMode =

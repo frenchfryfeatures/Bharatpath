@@ -23,6 +23,13 @@ candidate confirms with a tap, which calls `POST /candidate/applications`
 like the job screen's button. A message, or a job description written to
 look like one, can at most put a confirm button on screen.
 
+**Only jobs open to the candidate, and only close matches** (2026-11-30).
+Every list the chat shows is filtered to jobs the candidate is ELIGIBLE for
+-- the board's own `eligible_only`, so it filters and never orders -- and to
+jobs the engine rates at least `min_relevance` (config
+`assistant.match_threshold`). When nothing passes, the chat says so kindly
+and invites them back when new jobs are posted; it never says why.
+
 **The conversation is not stored.** The client sends the recent turns and
 an opaque `state` back with each message. What a person types to a chat
 about their job search is theirs; keeping it would be a new store of
@@ -102,6 +109,51 @@ MAX_STATE_CHARS: Final = 4_000
 STATE_VERSION: Final = 1
 #: A plan the checks refuse goes back to the model once, with the reason.
 MAX_PLAN_ATTEMPTS: Final = 2
+
+
+# ---------------------------------------------------------------------------
+# How close a job must be to be shown (2026-11-30)
+# ---------------------------------------------------------------------------
+MATCH_THRESHOLD_CONFIG_KEY: Final = "assistant.match_threshold"
+#: The job engine's relevance (0..100, `jobs.domain.score_job`) a job needs
+#: to be shown in the chat. Ours, not the client's. Worked through the
+#: default weights for a chat search (skills, role, responsibilities): the
+#: job title matching the role asked for, and nothing else, rates about 25;
+#: every asked-for skill but not the role, about 42; one of four skills and
+#: nothing else, about 10. So 20 keeps a real match on skills or role and
+#: drops a job that merely shares a word. Tune with a config row.
+DEFAULT_MIN_RELEVANCE: Final = 20
+
+
+class MatchThresholdError(ValueError):
+    """An `assistant.match_threshold` row that is not a valid document."""
+
+
+def match_threshold_document(min_relevance: int = DEFAULT_MIN_RELEVANCE) -> dict[str, int]:
+    return {"min_relevance": min_relevance}
+
+
+def match_threshold_from_config(document: object) -> int:
+    """Strict: `{"min_relevance": <whole number 0..100>}` and nothing else.
+    A bad row raises rather than falling back, like every reader here."""
+    if not isinstance(document, dict) or set(document) != {"min_relevance"}:
+        raise MatchThresholdError("wrong_keys")
+    value = document["min_relevance"]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise MatchThresholdError("not_an_integer")
+    if not 0 <= value <= 100:
+        raise MatchThresholdError("out_of_range")
+    return value
+
+
+#: Said when a list finds nothing and the model wrote no words for that
+#: case. English only because it is the last resort; the model's own
+#: `reply_if_no_results` is in the candidate's language.
+NO_JOBS_REPLY: Final = (
+    "I couldn't find a job that's a good fit for you right now. New jobs are "
+    "posted on BharatPath every day, so please check back with me in a little "
+    "while. I'll be happy to look again!"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +363,8 @@ def parse_plan(raw: object, *, jobs_in_view: int) -> Plan:
         )
     if len(reply) > MAX_REPLY_CHARS:
         raise PlanRefusedError(f"reply was longer than {MAX_REPLY_CHARS} characters")
-    reply_if_empty = _text(raw.get("reply_if_no_results"))[:MAX_REPLY_CHARS] or reply
+    # Never `reply` in its place: "Here are jobs for you" over no cards.
+    reply_if_empty = _text(raw.get("reply_if_no_results"))[:MAX_REPLY_CHARS] or NO_JOBS_REPLY
 
     job_number = None
     if action in JOB_ACTIONS:

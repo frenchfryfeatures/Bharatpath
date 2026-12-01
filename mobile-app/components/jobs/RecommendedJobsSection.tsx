@@ -1,37 +1,286 @@
-import { readScreenCache, writeScreenCache } from '@/services/cache/screenCache';
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getRecommendedJobs, type RecommendedJob, type RecommendationKind } from '@/services/api/jobs';
-import { JobCard } from '@/screens/jobs/JobsFeedScreen';
+import { ArrowRight } from 'phosphor-react-native';
+import { JobCard } from '@/components/jobs/JobCard';
+import { getRecommendedJobs, type RecommendationKind } from '@/services/api/jobs';
+import { readScreenCache, writeScreenCache } from '@/services/cache/screenCache';
+import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { JOB_CAROUSEL_GAP, jobCarouselLayout } from '@/utils/jobCarouselLayout';
 import { matchReasonText } from '@/utils/matchReasons';
-import { jobCarouselLayout } from '@/utils/jobCarouselLayout';
 
-export function RecommendedJobsSection({ kind, onJobPress, onBrowseJobs, limit = 12, excludeJobId, heading, refreshKey = 0 }: { kind: RecommendationKind; onJobPress?: (id: string) => void; onBrowseJobs?: () => void; limit?: number; excludeJobId?: string; heading?: string; /** Bump to refetch, e.g. on the parent's pull-to-refresh. */ refreshKey?: number }) {
-  const { width, fontScale } = useWindowDimensions();
-  const [availableWidth, setAvailableWidth] = useState(width - 40);
-  const layout = jobCarouselLayout(availableWidth, fontScale);
-  // Last visit's cards first, refreshed behind them (2026-11-23).
+const ACCENT = '#4B2AC4';
+interface RecommendedJobsSectionProps {
+  kind: RecommendationKind;
+  variant?: 'home' | 'detail';
+  onJobPress?: (id: string) => void;
+  onBrowseJobs?: () => void;
+  limit?: number;
+  excludeJobId?: string;
+  heading?: string;
+  cardHeight?: number;
+  onCardHeightChange?: (kind: RecommendationKind, height: number) => void;
+  /** Bump to refetch, e.g. on the parent's pull-to-refresh. */
+  refreshKey?: number;
+}
+
+export function RecommendedJobsSection({
+  kind,
+  variant = 'detail',
+  onJobPress,
+  onBrowseJobs,
+  limit = 12,
+  excludeJobId,
+  heading,
+  cardHeight,
+  onCardHeightChange,
+  refreshKey = 0,
+}: RecommendedJobsSectionProps) {
+  const { width } = useWindowDimensions();
+  const [availableWidth, setAvailableWidth] = useState(width - 2 * Spacing.lg);
+  const onHome = variant === 'home';
+  const similar = kind === 'similar-to-applied';
+  const homeTitle = similar ? 'Similar Jobs' : 'Recommended Jobs';
+  const defaultTitle = similar
+    ? 'Similar to jobs you’ve applied for'
+    : 'Jobs relevant to your profile';
+  const title = heading ?? (onHome ? homeTitle : defaultTitle);
+  const subtitle = similar ? 'Based on jobs you’ve applied for' : 'Based on your profile';
   const cacheKey = `recommended:${kind}:${limit}:${excludeJobId ?? ''}`;
-  const [result, setResult] = useState<{ items: RecommendedJob[]; has_basis: boolean } | null>(
-    () => readScreenCache<{ items: RecommendedJob[]; has_basis: boolean }>(cacheKey) ?? null,
+
+  return (
+    <View style={[styles.section, onHome && styles.homeSection]}>
+      <View style={styles.intro} onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={[styles.title, onHome && styles.homeTitle]}>
+            {title}
+          </Text>
+          {onBrowseJobs && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View all jobs"
+              hitSlop={8}
+              onPress={onBrowseJobs}
+              style={({ pressed }) => [styles.browse, pressed && styles.pressed]}
+            >
+              <Text style={styles.link}>{onHome ? 'View all' : 'See all jobs'}</Text>
+              <ArrowRight size={15} weight="bold" color={ACCENT} />
+            </Pressable>
+          )}
+        </View>
+        {onHome && <Text style={styles.subtitle}>{subtitle}</Text>}
+      </View>
+
+      <RecommendationResults
+        key={cacheKey}
+        cacheKey={cacheKey}
+        kind={kind}
+        title={onHome ? `${title}. ${subtitle}` : title}
+        availableWidth={availableWidth}
+        cardHeight={cardHeight}
+        onCardHeightChange={onCardHeightChange}
+        limit={limit}
+        excludeJobId={excludeJobId}
+        refreshKey={refreshKey}
+        onJobPress={onJobPress}
+      />
+    </View>
   );
-  const [loading, setLoading] = useState(() => readScreenCache(cacheKey) === undefined);
+}
+
+type RecommendationResponse = Awaited<ReturnType<typeof getRecommendedJobs>>;
+
+interface RecommendationResultsProps {
+  cacheKey: string;
+  kind: RecommendationKind;
+  title: string;
+  availableWidth: number;
+  cardHeight?: number;
+  onCardHeightChange?: (kind: RecommendationKind, height: number) => void;
+  limit: number;
+  excludeJobId?: string;
+  refreshKey: number;
+  onJobPress?: (id: string) => void;
+}
+
+function RecommendationResults({
+  cacheKey,
+  kind,
+  title,
+  availableWidth,
+  cardHeight,
+  onCardHeightChange,
+  limit,
+  excludeJobId,
+  refreshKey,
+  onJobPress,
+}: RecommendationResultsProps) {
+  const [result, setResult] = useState(() => readScreenCache<RecommendationResponse>(cacheKey));
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
+
+  const tallestCard = error ? 0 : Math.max(0, ...(result?.items.map((job) => measuredHeights[job.id] ?? 0) ?? []));
+  useEffect(() => {
+    onCardHeightChange?.(kind, tallestCard);
+  }, [kind, onCardHeightChange, tallestCard]);
+
+  const measureCard = useCallback((id: string, height: number) => {
+    setMeasuredHeights((current) => current[id] === height ? current : { ...current, [id]: height });
+  }, []);
+
   useFocusEffect(useCallback(() => {
-    void revision; void refreshKey;
-    let active = true; setLoading(true); setError(false);
-    void getRecommendedJobs(kind, limit + (excludeJobId ? 1 : 0)).then(data => { if (active) { const next = { ...data, items: data.items.filter(job => job.id !== excludeJobId).slice(0, limit) }; setResult(next); writeScreenCache(cacheKey, next); } }).catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
+    // Both pull-to-refresh and retry invalidate the focused request.
+    void refreshKey;
+    void revision;
+    let active = true;
+    setLoading(true);
+    setError(false);
+    void getRecommendedJobs(kind, limit + (excludeJobId ? 1 : 0))
+      .then((data) => {
+        if (!active) return;
+        const next = { ...data, items: data.items.filter((job) => job.id !== excludeJobId).slice(0, limit) };
+        setResult(next);
+        writeScreenCache(cacheKey, next);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => { active = false; };
-  }, [kind, limit, excludeJobId, revision, refreshKey, cacheKey]));
-  const title = heading ?? (kind === 'similar-to-applied' ? 'Similar to jobs you applied for' : 'Jobs relevant to your profile');
-  return <View style={styles.section} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)}>
-    <View style={styles.header}><Text accessibilityRole="header" style={styles.title}>{title}</Text><Pressable accessibilityRole="button" onPress={onBrowseJobs} hitSlop={8}><Text style={styles.link}>See all jobs</Text></Pressable></View>
-    {loading && !result ? <ActivityIndicator color="#5F4DB2" accessibilityLabel={`Loading ${title}`}/> : error ? <View style={styles.empty}><Text style={styles.body}>We couldn’t load these recommendations.</Text><Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)}><Text style={styles.link}>Try again</Text></Pressable></View>
-      : result?.items.length ? <ScrollView horizontal style={[styles.carousel, { height: layout.height }]} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} automaticallyAdjustsScrollIndicatorInsets={false} contentInset={{ top: 0, bottom: 0, left: 0, right: 0 }} snapToInterval={layout.width + 12} decelerationRate="fast" accessibilityLabel={title}>
-        {result.items.map(job => <JobCard key={job.id} style={{ width: layout.width, height: layout.height, flexShrink: 0 }} carouselLayout={layout} job={job} applicationStage={job.application_stage} onPress={() => onJobPress?.(job.id)} matchReason={matchReasonText(job.match_reasons)}/>)}
-      </ScrollView> : <View style={styles.empty}><Text style={styles.body}>{!result?.has_basis ? kind === 'similar-to-applied' ? 'Apply for a job to see similar opportunities here.' : 'Add your skills, experience and preferences to your profile to see relevant jobs.' : 'No matching jobs right now. Check back as new roles are posted.'}</Text></View>}
-  </View>;
+  }, [cacheKey, excludeJobId, kind, limit, refreshKey, revision]));
+
+  if (loading && !result) {
+    return <ActivityIndicator color={ACCENT} accessibilityLabel={`Loading ${title}`} />;
+  }
+  if (error) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.body}>We couldn’t load these recommendations.</Text>
+        <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
+          <Text style={styles.link}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (!result?.items.length) {
+    const message = result?.has_basis
+      ? 'No matching jobs right now. Check back as new roles are posted.'
+      : kind === 'similar-to-applied'
+        ? 'Apply for a job to see similar opportunities here.'
+        : 'Add your skills, experience and preferences to your profile to see relevant jobs.';
+    return <View style={styles.empty}><Text style={styles.body}>{message}</Text></View>;
+  }
+
+  const layout = jobCarouselLayout(availableWidth, cardHeight !== undefined || result.items.length > 1);
+  return (
+    <ScrollView
+      horizontal
+      style={styles.carousel}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.rail}
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustContentInsets={false}
+      snapToInterval={layout.width + JOB_CAROUSEL_GAP}
+      decelerationRate="fast"
+      accessibilityLabel={title}
+    >
+      {result.items.map((job) => (
+        <JobCard
+          key={job.id}
+          style={[styles.carouselCard, cardHeight !== undefined && { minHeight: cardHeight }]}
+          carouselLayout={layout}
+          onContentHeightChange={onCardHeightChange ? (height) => measureCard(job.id, height) : undefined}
+          job={job}
+          applicationStage={job.application_stage}
+          onPress={() => onJobPress?.(job.id)}
+          matchReason={matchReasonText(job.match_reasons)}
+        />
+      ))}
+    </ScrollView>
+  );
 }
-const styles = StyleSheet.create({ section: { gap: 14, marginTop: 24, alignSelf: 'stretch' }, header: { gap: 8 }, title: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 24, color: '#0A1931', letterSpacing: -0.2 }, link: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 20, color: '#5F4DB2' }, carousel: { flexGrow: 0, alignSelf: 'stretch' }, rail: { gap: 12, alignItems: 'flex-start' }, empty: { padding: 18, borderWidth: 1, borderColor: '#E7E0D4', borderRadius: 16, backgroundColor: '#FFFFFF', gap: 10 }, body: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 21, color: '#5F6B80' } });
+
+const styles = StyleSheet.create({
+  section: {
+    gap: 14,
+    marginTop: 24,
+    alignSelf: 'stretch',
+  },
+  homeSection: {
+    gap: 12,
+    marginTop: 0,
+  },
+  intro: {
+    gap: 2,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  title: {
+    ...Typography.cardTitle,
+    color: Colors.navy,
+    flexShrink: 1,
+  },
+  homeTitle: {
+    ...Typography.screenTitle,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  subtitle: {
+    ...Typography.body,
+    color: Colors.text.muted,
+  },
+  browse: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 5,
+  },
+  link: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 14,
+    lineHeight: 20,
+    color: ACCENT,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
+  carousel: {
+    flexGrow: 0,
+    alignSelf: 'stretch',
+  },
+  rail: {
+    gap: JOB_CAROUSEL_GAP,
+    alignItems: 'flex-start',
+  },
+  carouselCard: {
+    flexShrink: 0,
+  },
+  empty: {
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E1DDF4',
+    borderRadius: 16,
+    backgroundColor: Colors.surface.card,
+    gap: 10,
+  },
+  body: {
+    ...Typography.caption,
+    color: Colors.text.muted,
+  },
+});

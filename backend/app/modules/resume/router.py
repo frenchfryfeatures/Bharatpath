@@ -442,7 +442,8 @@ async def resume_document(
     resume_version_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> dict[str, str | None]:
     """The original uploaded file: `url` (expires), `mime` and `filename`.
-    All null for a typed, pasted or built version."""
+    All null for a typed, pasted or built version. `download_filename` is
+    never null: `First_Last_BharatPath.<ext>`, what the client saves it as."""
     return await service.profile_resume_file(
         session, user_id=user.user_id, resume_version_id=resume_version_id
     )
@@ -471,11 +472,14 @@ async def render_review_document(
         session, user_id=user.user_id, resume_version_id=resume_version_id, preview=format == "png"
     )
     if isinstance(result, bytes):
+        filename = await service.version_download_filename(
+            session, user_id=user.user_id, resume_version_id=resume_version_id
+        )
         return Response(
             result,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": 'attachment; filename="Resume.pdf"',
+                "Content-Disposition": f'attachment; filename="{filename}"',
                 "Cache-Control": "no-store",
             },
         )

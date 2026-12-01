@@ -19,4 +19,8 @@ def get_extra_routers() -> tuple[tuple[str, APIRouter], ...]:
     """Routers for other surfaces. Employers compose jobs; candidates search them."""
     from . import router as _router
 
-    return (("/candidate/jobs", _router.candidate_router), ("/public/jobs", _router.public_router))
+    return (
+        ("/candidate/jobs", _router.candidate_router),
+        ("/candidate/saved-jobs", _router.saved_router),
+        ("/public/jobs", _router.public_router),
+    )

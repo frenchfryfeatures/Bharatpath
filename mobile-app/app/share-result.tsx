@@ -3,10 +3,8 @@
  * Displays the candidate's shareable score card with option to toggle exact score,
  * save the card, or share with external networks.
  */
-import { AppAlert } from "@/components/feedback/AppAlert";
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Share, Alert } from 'react-native';
 import { ShareResultScreen } from '@/screens/onboarding/ShareResultScreen';
 import { useAuthContext } from '@/context/AuthContext';
 import { getCandidateProfile } from '@/services/api/auth';
@@ -23,6 +21,7 @@ import {
 } from '@/services/api/resume';
 import { extractCandidateResumeInfo } from '@/services/profile/extractedResume';
 import { resolveCandidateFullName } from '@/services/profile/name';
+import { shareBharatpathCard } from '@/services/share/shareCard';
 
 export default function ShareResultRoute() {
   const router = useRouter();
@@ -116,33 +115,8 @@ export default function ShareResultRoute() {
     }
   };
 
-  // The card says the band unless the candidate turned on the exact
-  // Bharatpath Score; what leaves the phone must say no more than the card.
-  const resultText = (showExact: boolean) => {
-    const bandStr = band ? `${band} band` : 'a verified Bharatpath Score';
-    const scoreStr = showExact && scoreNum ? `${scoreNum}/${UI_SCORE_MAX} (${band ?? 'verified'})` : bandStr;
-    return `I reached ${scoreStr} on BharatPath! Verify your Bharatpath Score and get discovered by top employers.`;
-  };
-
-  const handleShare = async (showExact: boolean) => {
-    try {
-      await Share.share({ message: resultText(showExact) });
-    } catch {
-      // User cancelled share sheet
-    }
-  };
-
-  // Saving the card as an image needs a screen-capture module this build
-  // does not include. Until then Save hands the same result to the phone's
-  // own sheet ("Save to Files", "Copy", Notes...) instead of claiming a save
-  // that never happened.
-  const handleSave = async (showExact: boolean) => {
-    try {
-      await Share.share({ message: resultText(showExact), title: 'My Bharatpath Score' });
-    } catch {
-      AppAlert.alert('Could not save', 'Please try again.', [{ text: 'OK' }]);
-    }
-  };
+  const handleShare = (showExact: boolean, imageUri: string | null) =>
+    shareBharatpathCard({ imageUri, showExact, score: scoreNum, band });
 
   return (
     <ShareResultScreen
@@ -154,7 +128,6 @@ export default function ShareResultRoute() {
       candidateCity={resumeInfo.city || profileCity || undefined}
       scoreDate={resumeInfo.scoreDate}
       onBack={handleBack}
-      onSave={handleSave}
       onShare={handleShare}
     />
   );

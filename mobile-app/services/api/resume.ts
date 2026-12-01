@@ -11,7 +11,7 @@ import type { ResumeBuilderContent } from './resumeBuilder';
 import { Platform } from 'react-native';
 import { uploadAsync, FileSystemUploadType } from 'expo-file-system/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
-import { describeDownload, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
+import { describeDownload, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
 import { apiRequest, getBaseUrl } from './client';
 import { ManualResumeData } from '@/screens/onboarding/ManualResumeModal';
 import { logger } from '@/utils/logger';
@@ -576,15 +576,30 @@ function bytesToBase64(documentBytes: ArrayBuffer): string {
  */
 export async function downloadResumeVersion(id: string): Promise<SaveOutcome> {
   const key = encodeURIComponent(id);
-  const { url, mime, filename: uploadedName } = await apiRequest<{url: string | null; mime?: string | null; filename?: string | null}>(`/candidate/resume/versions/${key}/document`);
+  const { url, mime, download_filename } = await apiRequest<{url: string | null; mime?: string | null; filename?: string | null; download_filename?: string | null}>(`/candidate/resume/versions/${key}/document`);
+  // First_Last_BharatPath, whatever the candidate called the file they uploaded.
+  const downloadName = download_filename || `${resumeDownloadName()}.pdf`;
   if (Platform.OS === 'web') {
-    if (url) { window.open(url, '_blank', 'noopener'); return { kind: 'handed-to-system' }; }
+    if (url) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(String(response.status));
+        const blobUrl = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = blobUrl; link.download = downloadName; link.click();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+        return { kind: 'saved', where: 'Downloads' };
+      } catch {
+        // Storage that refuses a cross-origin read still opens in a tab.
+        window.open(url, '_blank', 'noopener'); return { kind: 'handed-to-system' };
+      }
+    }
     const documentBytes = await apiRequest<ArrayBuffer>(`/candidate/resume/versions/${key}/render`, {
       responseType: 'arrayBuffer', headers: {Accept:'application/pdf'},
     });
     const blobUrl = URL.createObjectURL(new Blob([documentBytes], {type:'application/pdf'}));
     const link = document.createElement('a');
-    link.href = blobUrl; link.download = 'Resume.pdf'; link.click();
+    link.href = blobUrl; link.download = describeDownload('application/pdf', downloadName).filename; link.click();
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     return { kind: 'saved', where: 'Downloads' };
   }
@@ -594,7 +609,7 @@ export async function downloadResumeVersion(id: string): Promise<SaveOutcome> {
     if (fetched.status !== 200) throw new Error('Your resume could not be downloaded. Please try again.');
     // The server's sniffed type wins over whatever S3 stored the object as.
     const contentType = mime || fetched.headers['Content-Type'] || fetched.headers['content-type'] || fetched.mimeType || undefined;
-    const { filename, mimeType } = describeDownload(contentType ?? undefined, (uploadedName || 'Resume').replace(/[^\w .-]+/g, '_'));
+    const { filename, mimeType } = describeDownload(contentType ?? undefined, downloadName);
     const named = `${FileSystem.cacheDirectory}${filename}`;
     await FileSystem.deleteAsync(named, { idempotent: true });
     await FileSystem.moveAsync({ from: fetched.uri, to: named });
@@ -603,7 +618,8 @@ export async function downloadResumeVersion(id: string): Promise<SaveOutcome> {
   const documentBytes = await apiRequest<ArrayBuffer>(`/candidate/resume/versions/${key}/render`, {
     responseType: 'arrayBuffer', headers: {Accept:'application/pdf'},
   });
-  const uri = `${FileSystem.cacheDirectory}Resume.pdf`;
+  const { filename } = describeDownload('application/pdf', downloadName);
+  const uri = `${FileSystem.cacheDirectory}${filename}`;
   await FileSystem.writeAsStringAsync(uri, bytesToBase64(documentBytes), {encoding: FileSystem.EncodingType.Base64});
-  return saveFileToDevice(uri, 'Resume.pdf', 'application/pdf');
+  return saveFileToDevice(uri, filename, 'application/pdf');
 }

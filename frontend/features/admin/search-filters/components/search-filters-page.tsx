@@ -9,18 +9,19 @@ import { useState } from "react";
 import {
   Pencil,
   Plus,
-  Search,
   Upload,
 } from "lucide-react";
+import { SearchInput } from "@/components/ui/search-input";
+import { AdminTabs, AdminToolbar } from "@/features/admin/shared/layout";
 
 import {
+  Button,
   ConfirmModal,
   DataTable,
   ErrorState,
   Modal,
   type ColumnDef,
 } from "@/components/ui";
-import { usePageHeader } from "@/components/layout/header-context";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useCursorPagination } from "@/lib/pagination/use-cursor-pagination";
 import {
@@ -107,14 +108,16 @@ function formPayload(
   };
 }
 
-export function SearchFiltersPage() {
-  usePageHeader(
-    "Attributes",
-    "Curate the skills and cities employers can select when searching",
-  );
-
+/**
+ * The skills or cities employers pick from in candidate search. Shown as two
+ * tabs of Lists & options (2026-11-30), each with its `kind` fixed; without
+ * one it keeps its own Skills / Cities switch.
+ */
+export function SearchFiltersPanel({ kind: fixedKind }: { readonly kind?: SearchFilterKind } = {}) {
   const dispatch = useAppDispatch();
-  const [kind, setKind] = useState<SearchFilterKind>("SKILL");
+  const [chosenKind, setKind] = useState<SearchFilterKind>(fixedKind ?? "SKILL");
+  const kind = fixedKind ?? chosenKind;
+  const noun = kind === "SKILL" ? "Skill" : "City";
   const [search, setSearch] = usePageSearch();
   const debouncedSearch = useDebouncedSearch(search);
   const filters = useAdminListFilters("attributes");
@@ -200,10 +203,10 @@ export function SearchFiltersPage() {
             featured: parsed.value.featured,
           },
         }).unwrap();
-        dispatch(showAdminFeedback("Attribute updated."));
+        dispatch(showAdminFeedback(`${noun} updated.`));
       } else {
         await createOption(parsed.value).unwrap();
-        dispatch(showAdminFeedback("Attribute created."));
+        dispatch(showAdminFeedback(`${noun} added.`));
       }
       setEditor(null);
     } catch (mutationError) {
@@ -249,7 +252,7 @@ export function SearchFiltersPage() {
       const result = await importOptions(parsed.items).unwrap();
       dispatch(
         showAdminFeedback(
-          `${result.items.length} attribute${result.items.length === 1 ? "" : "s"} imported.`,
+          `${result.items.length} ${result.items.length === 1 ? noun.toLowerCase() : kind === "SKILL" ? "skills" : "cities"} imported.`,
         ),
       );
       setImportOpen(false);
@@ -274,8 +277,8 @@ export function SearchFiltersPage() {
       dispatch(
         showAdminFeedback(
           option.active
-            ? "Attribute switched off."
-            : "Attribute reactivated.",
+            ? `${noun} switched off.`
+            : `${noun} switched back on.`,
         ),
       );
       setPendingToggle(null);
@@ -411,80 +414,63 @@ export function SearchFiltersPage() {
 
   return (
     <div className="min-w-0 space-y-4">
-      {filters.controls}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7e9ee]">
-        <div className="flex items-center gap-1">
-          {(["SKILL", "CITY"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => chooseKind(value)}
-              className={[
-                "relative px-4 py-3 text-[13px] font-semibold",
-                kind === value
-                  ? "text-[#172033]"
-                  : "text-[#687182] hover:text-[#172033]",
-              ].join(" ")}
+      {!fixedKind && (
+        <AdminTabs
+          label="Search options"
+          tabs={[{ key: "SKILL" as const, label: "Skills" }, { key: "CITY" as const, label: "Cities" }]}
+          active={kind}
+          onChange={chooseKind}
+        />
+      )}
+
+      <AdminToolbar
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Upload size={14} />}
+              onClick={() => {
+                setImportOpen(true);
+                setEditor(null);
+                setPendingToggle(null);
+                setFormError(null);
+                setRequestError(null);
+              }}
             >
-              {value === "SKILL" ? "Skills" : "Cities"}
-              {kind === value ? (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#315c9f]" />
-              ) : null}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap gap-2 pb-2">
-          <button
-            type="button"
-            onClick={() => {
-              setImportOpen(true);
-              setEditor(null);
-              setPendingToggle(null);
-              setFormError(null);
-              setRequestError(null);
-            }}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#d9dee7] bg-white px-3 text-[12px] font-semibold text-[#43516a] hover:bg-[#f7f8fa]"
-          >
-            <Upload className="h-4 w-4" />
-            Bulk import
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditor({ optionId: null, form: EMPTY_FORM });
-              setImportOpen(false);
-              setPendingToggle(null);
-              setFormError(null);
-              setRequestError(null);
-            }}
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#315c9f] px-3 text-[12px] font-semibold text-white hover:bg-[#284f89]"
-          >
-            <Plus className="h-4 w-4" />
-            Add {kind === "SKILL" ? "skill" : "city"}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex h-9 min-w-0 flex-1 basis-full items-center gap-2 rounded-lg border border-[#e2e5eb] bg-white px-3 focus-within:border-[#315c9f] sm:basis-auto">
-          <Search className="h-4 w-4 text-[#687182]" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-[12px] text-[#172033] outline-none placeholder:text-[#8a92a0]"
-          />
-        </label>
-
-      </div>
+              Import
+            </Button>
+            <Button
+              size="sm"
+              icon={<Plus size={14} />}
+              onClick={() => {
+                setEditor({ optionId: null, form: EMPTY_FORM });
+                setImportOpen(false);
+                setPendingToggle(null);
+                setFormError(null);
+                setRequestError(null);
+              }}
+            >
+              Add {kind === "SKILL" ? "skill" : "city"}
+            </Button>
+          </>
+        }
+      >
+        <SearchInput
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={() => setSearch("")}
+          placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
+          containerClassName="w-full max-w-xs"
+        />
+        {filters.controls}
+      </AdminToolbar>
 
       {error ? (
         <ErrorState
           error={error}
-          fallback="Attributes could not be loaded."
+          fallback="The list could not be loaded."
           onRetry={() => void refetch()}
         />
       ) : null}
@@ -503,7 +489,7 @@ export function SearchFiltersPage() {
           {requestError ? (
             <ErrorState
               error={requestError}
-              fallback="The attribute change could not be saved."
+              fallback="The change could not be saved."
               className="mb-4"
             />
           ) : null}
@@ -537,7 +523,7 @@ export function SearchFiltersPage() {
           {requestError ? (
             <ErrorState
               error={requestError}
-              fallback="The attributes could not be imported."
+              fallback="The file could not be imported."
               className="mb-4"
             />
           ) : null}
@@ -554,15 +540,15 @@ export function SearchFiltersPage() {
             }}
           />
           <div className="mt-4 flex justify-end gap-2">
-            <button
+            <Button
               type="button"
+              variant="secondary"
               onClick={closeActionDialog}
               disabled={isSaving}
-              className="rounded-lg border border-[#d9dee7] px-3 py-2 text-[12px] font-semibold text-[#566176] hover:bg-[#f7f8fa]"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={
                 isSaving ||
@@ -571,29 +557,16 @@ export function SearchFiltersPage() {
                 importFile.parsed.errors.length > 0
               }
               onClick={() => void saveImport()}
-              className="rounded-lg bg-[#315c9f] px-3 py-2 text-[12px] font-semibold text-white hover:bg-[#284f89] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving
                 ? "Importing..."
                 : importFile && !importFile.parsed.fileError && importFile.parsed.errors.length === 0
                   ? `Import ${importFile.parsed.items.length} row${importFile.parsed.items.length === 1 ? "" : "s"}`
                   : "Import"}
-            </button>
+            </Button>
           </div>
         </Modal>
       ) : null}
-
-      <section className="overflow-hidden rounded-xl border border-[#e2e5eb] bg-white">
-        <div className="flex items-center justify-between border-b border-[#e9ebef] px-4 py-3">
-          <div>
-            <h2 className="text-[14px] font-semibold text-[#172033]">
-              {kind === "SKILL" ? "Skill options" : "City options"}
-            </h2>
-          </div>
-          {isFetching && !isLoading ? (
-            <span className="text-[11px] text-[#7b8494]">Refreshing...</span>
-          ) : null}
-        </div>
 
         <DataTable<SearchFilterOption>
           data={currentData?.items ?? []}
@@ -601,23 +574,21 @@ export function SearchFiltersPage() {
           keyExtractor={(option) => option.id}
           isLoading={tableLoading}
           skeletonRows={10}
-          emptyTitle="No attributes match this view."
+          emptyTitle={`No ${kind === "SKILL" ? "skills" : "cities"} match this view.`}
           searching={Boolean(debouncedSearch.trim())}
-          emptySubtitle=""
+          emptySubtitle={`Add one, or import a file of ${kind === "SKILL" ? "skills" : "cities"}.`}
           paginationMode="cursor"
           pageSize={pagination.pageSize}
           itemLabel="options"
-          className="rounded-none border-0 shadow-none"
           {...paginationProps}
         />
-      </section>
 
       <ConfirmModal
         open={pendingToggle !== null}
         title={
           pendingToggle?.active
-            ? "Switch off attribute?"
-            : "Reactivate attribute?"
+            ? `Switch off this ${noun.toLowerCase()}?`
+            : `Switch this ${noun.toLowerCase()} back on?`
         }
         description={
           pendingToggle
@@ -635,7 +606,7 @@ export function SearchFiltersPage() {
         {requestError ? (
           <ErrorState
             error={requestError}
-            fallback="The attribute status could not be changed."
+            fallback="The change could not be saved."
           />
         ) : null}
       </ConfirmModal>
@@ -721,21 +692,12 @@ function FilterEditor({
         Show in the employer panel before typing
       </label>
       <div className="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-[#d9dee7] px-3 py-2 text-[12px] font-semibold text-[#566176]"
-        >
+        <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={onSave}
-          className="rounded-lg bg-[#315c9f] px-3 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
-        >
+        </Button>
+        <Button type="button" disabled={isSaving} onClick={onSave}>
           {isSaving ? "Saving..." : "Save"}
-        </button>
+        </Button>
       </div>
     </div>
   );

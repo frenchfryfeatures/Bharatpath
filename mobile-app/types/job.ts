@@ -67,6 +67,20 @@ export interface BoardJobSummary {
   eligibility: EligibilityStatus;
   /** Employer logo presigned link; null without one. */
   employer_logo_url?: string | null;
+  /** The candidate bookmarked this job (2026-12-01). Absent on older APIs. */
+  saved?: boolean;
+}
+
+/**
+ * A job on the candidate's saved list, `GET /candidate/saved-jobs`
+ * (2026-12-01). A job that closed or paused stays listed with
+ * `is_open: false`: show it as no longer open and don't open its detail
+ * screen, which answers 404.
+ */
+export interface SavedJob extends BoardJobSummary {
+  saved: true;
+  saved_at: string;
+  is_open: boolean;
 }
 
 export interface CandidateJobBasics {
@@ -137,6 +151,14 @@ export interface CandidateJobApplication {
   portfolio_required?: boolean;
 }
 
+/** How hiring will run: the employer's own words, shown as written. */
+export interface CandidateJobHiring {
+  interview_rounds?: string[];
+  timeline?: '' | 'WITHIN_1_WEEK' | 'WITHIN_2_WEEKS' | 'WITHIN_1_MONTH' | 'WITHIN_3_MONTHS' | 'FLEXIBLE';
+  priority?: 'NORMAL' | 'URGENT';
+  expected_joining_date?: string | null;
+}
+
 export interface CandidateJobDetails {
   basics?: CandidateJobBasics;
   location?: CandidateJobLocation;
@@ -146,6 +168,8 @@ export interface CandidateJobDetails {
   education?: CandidateJobEducation;
   requirements?: CandidateJobRequirements;
   application?: CandidateJobApplication;
+  hiring?: CandidateJobHiring;
+  featured?: boolean;
 }
 
 /**

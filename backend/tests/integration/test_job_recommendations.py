@@ -21,6 +21,7 @@ import pytest
 from tests.integration.test_candidate_marketplace import (
     APPLICATIONS,
     _apply,
+    _board_ids,
     _candidate,
     _employer,
     _job,
@@ -198,6 +199,30 @@ async def test_eligible_only_filters_and_the_threshold_never_shows(
 
     eligible = await _section(client, PROFILE, me, eligible_only="true")
     assert _ids(eligible, [open_job, above]) == [open_job["id"]]
+
+
+async def test_jobs_open_to_the_candidate_come_first(client: Any, mint_token: Any) -> None:
+    """Client-approved 2026-11-30. The not-eligible job is posted later and
+    matches exactly as well, so newest-first would put it on top; eligibility
+    puts it after, in both sections and on the board."""
+    me = await _candidate(mint_token)
+    assert me["score"] is not None and me["score"] < 990
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    open_job = await _job(client, employer, title=f"{_word()} {_word()}", skills=[skill])
+    above = await _job(
+        client, employer, title=f"{_word()} {_word()}", skills=[skill], min_score=me["score"] + 1
+    )
+    await _profile(client, me, key_skills=[skill])
+
+    profile = await _section(client, PROFILE, me)
+    assert _ids(profile, [open_job, above]) == [open_job["id"], above["id"]]
+
+    board = await _board_ids(client, me, skill=skill)
+    assert [i for i in board if i in {open_job["id"], above["id"]}] == [
+        open_job["id"],
+        above["id"],
+    ]
 
 
 # --- who may ask --------------------------------------------------------------

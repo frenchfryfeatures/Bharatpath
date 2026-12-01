@@ -79,9 +79,7 @@ export function ResumeTemplateDialog({
           <p className="mt-2 text-[14px] leading-6 text-[#52617B]">{step === "question" ? "Keep your current template or choose one before editing your resume. Your choice is saved when the editor opens." : "Select a template, then continue to edit your details and preview."}</p>
           {fromUpload && (
             <p role="note" className="mt-4 rounded-xl border border-[#E9D9A8] bg-[#FFF8E5] px-4 py-3 text-[13px] leading-5 text-[#5C4A12]">
-              <strong>Editing applies a Bharatpath template.</strong> Employers and colleges see your uploaded
-              resume exactly as you uploaded it. Your edited resume will use the template you choose here.
-              Until you save and confirm it, they keep seeing your uploaded file.
+              <strong>Uses a Bharatpath template.</strong> Editing rebuilds your resume in the template you pick—your uploaded file stays unchanged until you save.
             </p>
           )}
 

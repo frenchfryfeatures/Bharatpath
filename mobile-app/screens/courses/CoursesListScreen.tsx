@@ -188,9 +188,12 @@ export function CoursesListScreen({ onBack }: Props) {
 
         {/* Course Cards */}
         {courses.map((course) => {
-          const isEnrolled = course.purchased;
+          const isPurchased = course.purchased;
           const isDone = course.completed;
-          const inProgress = isEnrolled && !isDone && course.percent_complete > 0;
+          const inProgress =
+            isPurchased &&
+            !isDone &&
+            (course.percent_complete > 0 || course.lessons_completed > 0);
 
           return (
             <Pressable
@@ -208,9 +211,13 @@ export function CoursesListScreen({ onBack }: Props) {
                     <CheckCircle size={12} color={Colors.green.fg} weight="fill" />
                     <Text style={styles.completedPillText}>COMPLETED</Text>
                   </View>
-                ) : isEnrolled ? (
-                  <View style={styles.enrolledPill}>
-                    <Text style={styles.enrolledPillText}>ENROLLED</Text>
+                ) : inProgress ? (
+                  <View style={styles.inProgressPill}>
+                    <Text style={styles.inProgressPillText}>IN PROGRESS</Text>
+                  </View>
+                ) : isPurchased ? (
+                  <View style={styles.notStartedPill}>
+                    <Text style={styles.notStartedPillText}>NOT STARTED</Text>
                   </View>
                 ) : (
                   <View style={styles.pricePill}>
@@ -236,8 +243,8 @@ export function CoursesListScreen({ onBack }: Props) {
                 </View>
               </View>
 
-              {/* Progress bar if enrolled */}
-              {isEnrolled && (
+              {/* Progress bar if purchased */}
+              {isPurchased && (
                 <View style={styles.progressContainer}>
                   <View style={styles.progressHeader}>
                     <Text style={styles.progressLabel}>
@@ -263,9 +270,11 @@ export function CoursesListScreen({ onBack }: Props) {
                 <Text style={styles.ctaText}>
                   {isDone
                     ? 'Review Course'
-                    : isEnrolled
+                    : inProgress
                       ? 'Continue Learning'
-                      : 'View Syllabus'}
+                      : isPurchased
+                        ? 'Start Learning'
+                        : 'View Syllabus'}
                 </Text>
                 {course.locked ? (
                   <Lock size={14} color={Colors.brandAccent} weight="bold" />
@@ -484,17 +493,29 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.green.fg,
   },
-  enrolledPill: {
+  inProgressPill: {
+    backgroundColor: Colors.indigoSemantic.bg,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    flexShrink: 0,
+  },
+  inProgressPillText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 10,
+    color: Colors.indigoSemantic.fg,
+  },
+  notStartedPill: {
     backgroundColor: Colors.surface.tint,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: Radii.pill,
     flexShrink: 0,
   },
-  enrolledPillText: {
+  notStartedPillText: {
     fontFamily: 'GeneralSans-Bold',
     fontSize: 10,
-    color: Colors.navy,
+    color: Colors.text.muted,
   },
   pricePill: {
     backgroundColor: '#EFF6FF',
