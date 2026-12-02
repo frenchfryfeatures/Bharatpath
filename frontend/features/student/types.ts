@@ -151,6 +151,8 @@ export interface JobListing {
   /** The apply form's questions and version. Only the single-job endpoint
    * (and the assistant's opened job) sends it. */
   screening?: CandidateScreening;
+  /** The candidate bookmarked this job (2026-12-01). */
+  saved?: boolean;
 }
 
 export interface RecommendedJob extends JobListing {

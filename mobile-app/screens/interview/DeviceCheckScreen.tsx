@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'phosphor-react-native';
+import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { recordDeviceCheck, testInterviewUpload } from '@/services/api/interview';
 import type { DeviceCheckReadings } from '@/services/api/interview';
 import { discardSample, useDeviceCheckAudio, verifyStorage } from './deviceCheckAudio';
@@ -135,7 +136,7 @@ export function DeviceCheckScreen({ onBack }: { onBack?: () => void }) {
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       <View style={styles.header}>
         <Pressable accessibilityLabel="Go back" accessibilityRole="button" onPress={back} style={styles.back}>
-          <ArrowLeft size={20} color="#0A1931" weight="bold" />
+          <ArrowLeft size={18} color={Colors.navy} weight="bold" />
         </Pressable>
         <Text style={styles.title}>Device check</Text>
       </View>
@@ -188,20 +189,50 @@ function Action({ label, onPress, secondary }: { label: string; onPress: () => v
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F7F4EC' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
-  back: { padding: 10 },
-  title: { color: '#0A1931', fontSize: 19, fontWeight: '700' },
-  content: { padding: 20, gap: 12 },
-  row: { padding: 14, gap: 10, backgroundColor: '#FFFFFF', borderRadius: 12 },
-  rowHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
-  rowTitle: { color: '#0A1931', fontSize: 15, fontWeight: '700' },
-  prompt: { color: '#5F6B80', fontSize: 13, lineHeight: 19 },
-  passed: { color: '#1F6B45', fontSize: 13, fontWeight: '700' },
-  error: { color: '#993A22', fontSize: 13 },
+  safe: { flex: 1, backgroundColor: Colors.offWhite },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: Spacing.base,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.surface.border,
+  },
+  back: {
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.surface.card,
+    borderWidth: 1,
+    borderColor: Colors.surface.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontFamily: 'GeneralSans-Semibold', color: Colors.navy, fontSize: 16 },
+  content: { padding: Spacing.base, paddingBottom: 40, gap: 12 },
+  row: {
+    padding: Spacing.base,
+    gap: 10,
+    backgroundColor: Colors.surface.card,
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    borderColor: Colors.surface.border,
+  },
+  rowHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  rowTitle: { fontFamily: 'GeneralSans-Semibold', color: Colors.navy, fontSize: 15 },
+  prompt: { fontFamily: 'GeneralSans-Regular', color: '#5F6B80', fontSize: 13, lineHeight: 19 },
+  passed: { fontFamily: 'GeneralSans-Semibold', color: '#1F6B45', fontSize: 13 },
+  error: { fontFamily: 'GeneralSans-Medium', color: '#993A22', fontSize: 13 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  action: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#5F4DB2', alignSelf: 'flex-start' },
-  actionText: { color: '#FFFFFF', fontWeight: '700' },
+  action: {
+    borderRadius: Radii.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#5F4DB2',
+    alignSelf: 'flex-start',
+  },
+  actionText: { fontFamily: 'GeneralSans-Semibold', fontSize: 13, color: '#FFFFFF' },
   secondary: { backgroundColor: '#F1EAF7' },
-  secondaryText: { color: '#4A3E8F', fontWeight: '700' },
+  secondaryText: { fontFamily: 'GeneralSans-Semibold', fontSize: 13, color: '#4A3E8F' },
 });

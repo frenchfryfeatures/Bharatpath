@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-nati
 import { Play, Pause, SpeakerHigh, ArrowClockwise } from 'phosphor-react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { getInterviewQuestionAudio } from '@/services/api/interview';
+import { Radii } from '@/theme/tokens';
 
 interface QuestionAudioPlayerProps {
   sessionId: string;
@@ -35,7 +36,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
     (async () => {
       try {
         const res = await getInterviewQuestionAudio(sessionId, index);
-        if (cancelled) return;
+        if (cancelled || !res) return;
         setAudioUrl(res.url);
 
         // Configure audio mode for playback through loudspeaker
@@ -52,7 +53,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
           setBlocked(true);
         }
       } catch (err) {
-        // If voice is not configured or fails, the written prompt on screen is the source of truth
+        // The written prompt remains usable if an unexpected audio error occurs.
         console.log('[QuestionAudio] Audio unavailable for question', index, err);
       } finally {
         if (!cancelled) setLoading(false);
@@ -218,7 +219,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F7F4EC',
     borderWidth: 1,
     borderColor: '#E7E0D4',
-    borderRadius: 18,
+    borderRadius: Radii.tile,
     paddingHorizontal: 12,
     paddingVertical: 12,
     gap: 12,

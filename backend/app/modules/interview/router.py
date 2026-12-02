@@ -80,6 +80,7 @@ def _session_response(view: service.SessionView) -> SessionResponse:
                 code=q.code,
                 key=q.key or None,
                 prompt=q.prompt,
+                audio_offered=q.audio_offered,
                 preparation_seconds=PREPARATION_SECONDS,
                 answer_seconds=ANSWER_SECONDS,
                 looking_for=(

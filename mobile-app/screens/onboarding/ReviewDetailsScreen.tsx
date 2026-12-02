@@ -1371,7 +1371,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     gap: 12,
-    marginBottom: 8,
     shadowColor: '#5F4DB2',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,

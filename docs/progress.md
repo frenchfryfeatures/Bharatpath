@@ -181,6 +181,37 @@ fails on four job titles in `data/job_taxonomy.json` ("SAP FICO",
 
 ---
 
+## 2026-12-01 — Job details redesigned, mobile and web (branch `Rishabh/MobileUpdates1Dec`)
+
+Both job pages now follow the client's mockup: lavender backdrop with a
+briefcase illustration, round back and bookmark buttons, logo tile, title
+and company, chips (job type, employment type, department, urgent), an
+eligibility banner, a "Job details" card, a deadline strip, then the
+description sections. The apply button is pinned at the bottom on a soft wave.
+
+- **Mobile**: `screens/jobs/JobDetailScreen.tsx`, with the art in
+  `components/jobs/JobHeroArt.tsx`. `JobDescriptionSections` now starts with
+  the details card and deadline, so the application detail page reads the same.
+  The apply logic, screening sheet and resume preview are unchanged.
+- **Web**: `features/student/jobs/job-hero.tsx` (`JobHero`, `JobFacts`),
+  `job-hero-art.tsx` and `job-locations.ts`. `JobDescriptionView` has a new
+  optional `header` prop that replaces its header card. Only the student page
+  passes it; the employer pages are unchanged. The web bookmark is now real:
+  `setStudentJobSaved` (PUT/DELETE `/candidate/jobs/{id}/saved`, optimistic
+  patch of `getStudentJob`). The old local `savedJobIds` in the slice is still
+  there but unused by this page.
+- **Changes from the mockup**: a salary row (rupee icon), which the mockup
+  left out. Places are de-duplicated by city (`uniqueLocations`, mobile and
+  web twins, tested in `mobile-app/tests/job-locations.cjs`). "Permanent" uses
+  a handshake icon rather than a pin.
+- **Not shown**: `min_score`, a gap, or any age or gender field. A banner the
+  candidate cannot pass is neutral, never red.
+- **Verified**: tsc and eslint on both apps, plus the mobile `saved-jobs`,
+  `job-locations` and `job-application-flow` tests. **Not checked by eye** on
+  either app: the web preview needs a real sign-in.
+
+---
+
 ## 2026-12-01 — Saved jobs (the bookmark works)
 
 The bookmark on the mobile job screen did nothing: no endpoint or table
@@ -234,6 +265,16 @@ existed. Now:
   `saved_jobs`. The app now says "not available yet" for a 404 without a
   `code`, and keeps "no longer open" for `job_not_found`. **Saving works
   only once the backend is deployed with 0033.**
+- **UAT deployed** (2026-12-01, `35b4c48`). UAT's database was stamped
+  `0028_public_job_summaries`, a revision that no longer exists after the
+  renumbering, so a plain deploy would have failed in `migrate` and kept the
+  API down. Fixed by backing up
+  (`/opt/bharatpath/backups/uat_before_0033_202612010930.dump` on the host),
+  re-stamping `0027_insights_privacy` and dropping `public_job_summaries`
+  (0032 recreates it), then `ship.sh 13.235.1.169`: 0028 -> 0033 applied,
+  API healthy, 19 users / 28 jobs unchanged. **Production has not been
+  checked or deployed; it may carry the same stale stamp.** The local
+  databases (`bharatpath`, `bharatpath_uat_copy`) were fixed the same way.
 
 Verified: `tsc` clean; ruff/mypy/lint-imports clean for the files touched;
 backend tests on a fresh database (`bp_saved_jobs_test`; the upgrade path was

@@ -128,6 +128,10 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     );
   }, [session]);
 
+  const questionAudioOffered = current != null && (
+    current.audio_offered ?? (session?.question_set_code === 'ADAPTIVE' && current.key == null)
+  );
+
   const savedCount = useMemo(() => {
     if (!session) return 0;
     return session.questions.filter((q) => {
@@ -314,12 +318,13 @@ export function InterviewSessionScreen({ sessionId }: Props) {
               {/* Question text */}
               <Text style={styles.questionPrompt}>{formatQuestionPrompt(current.prompt)}</Text>
 
-              {/* Question Audio with auto-fetch and autoplay */}
-              <QuestionAudioPlayer
-                key={`${sessionId}-${current.index}`}
-                sessionId={sessionId}
-                index={current.index}
-              />
+              {questionAudioOffered && (
+                <QuestionAudioPlayer
+                  key={`${sessionId}-${current.index}`}
+                  sessionId={sessionId}
+                  index={current.index}
+                />
+              )}
 
               {/* Status chips */}
               <View style={styles.chipRow}>
@@ -514,9 +519,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E7E0D4',
@@ -557,10 +562,10 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#EBE5D8',
+    borderColor: '#E7E0D4',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -617,7 +622,7 @@ const styles = StyleSheet.create({
   recordingBox: {
     marginTop: 20,
     backgroundColor: '#F7F4EC',
-    borderRadius: 18,
+    borderRadius: Radii.tile,
     paddingHorizontal: 16,
     paddingVertical: 24,
     alignItems: 'center',
@@ -812,8 +817,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDF2F0',
     borderWidth: 1,
     borderColor: '#F8D7D2',
-    padding: 12,
-    borderRadius: 12,
+    padding: 14,
+    borderRadius: Radii.card,
   },
   errorText: {
     flex: 1,

@@ -91,6 +91,7 @@ export interface ApiRequestOptions {
   skipAuthRefresh?: boolean;
   responseType?: 'arrayBuffer';
   timeoutMs?: number;
+  expectedProblems?: readonly Pick<ProblemDetails, 'status' | 'code'>[];
   _isRetry?: boolean;
 }
 
@@ -239,10 +240,15 @@ export async function apiRequest<T>(
   const durationMs = Date.now() - startedAt;
 
   if (!response.ok) {
+    const isExpectedProblem = isJson && options.expectedProblems?.some(
+      ({ status, code }) => status === response.status && code === data?.code
+    );
     const isExpectedBusinessState =
       response.status === 402 ||
       (response.status === 404 && cleanEndpoint.includes('/profile/photo'));
-    if (isExpectedBusinessState) {
+    if (isExpectedProblem) {
+      logger.info('API', `<-- HTTP ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`);
+    } else if (isExpectedBusinessState) {
       logger.warn(
         'API',
         `<-- HTTP ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,

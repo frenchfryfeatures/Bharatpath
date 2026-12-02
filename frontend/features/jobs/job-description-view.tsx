@@ -110,6 +110,12 @@ export interface JobDescriptionViewProps {
   footerMeta?: ReactNode;
   /** The right-hand column. Omit for a single column. */
   aside?: ReactNode;
+  /**
+   * Replaces the header card (the student job page draws its own, 2026-12-01).
+   * `badges`, `actions` and `footerMeta` belong to the header card and are
+   * ignored with it.
+   */
+  header?: ReactNode;
 }
 
 export function JobDescriptionView({
@@ -120,6 +126,7 @@ export function JobDescriptionView({
   actions,
   footerMeta,
   aside,
+  header,
 }: JobDescriptionViewProps) {
   const t = TONES[tone];
 
@@ -132,14 +139,16 @@ export function JobDescriptionView({
       }
     >
       <div className="flex min-w-0 flex-col gap-4">
-        <JobHeaderCard
-          job={job}
-          t={t}
-          salaryText={salaryText}
-          badges={badges}
-          actions={actions}
-          footerMeta={footerMeta}
-        />
+        {header ?? (
+          <JobHeaderCard
+            job={job}
+            t={t}
+            salaryText={salaryText}
+            badges={badges}
+            actions={actions}
+            footerMeta={footerMeta}
+          />
+        )}
         <JobHighlights job={job} t={t} />
         <JobDescriptionCard job={job} t={t} />
       </div>

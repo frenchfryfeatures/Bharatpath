@@ -26,7 +26,7 @@ assert.equal(geometry.systemNavigationLayout(20, 48).contentHeight, 0);
 
 const metrics={insets:{top:47,bottom:34,left:0,right:0},frame:{x:0,y:0,width:390,height:844}};
 let effects=[],appState,visibility;const calls=[];
-const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),createContext:()=>({Provider:'WindowMetrics'}),useContext:()=>metrics,useMemo:fn=>fn(),useEffect:fn=>effects.push(fn)};
+const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),createContext:()=>({Provider:'WindowMetrics'}),useContext:()=>metrics,useMemo:fn=>fn(),useEffect:fn=>effects.push(fn),useRef:current=>({current})};
 const safe={useSafeAreaInsets:()=>metrics.insets,useSafeAreaFrame:()=>metrics.frame,SafeAreaFrameContext:{Provider:'Frame'},SafeAreaInsetsContext:{Provider:'Insets'},SafeAreaProvider:'SafeAreaProvider'};
 const native={Platform:{OS:'android'},View:'View',Modal:'Modal',StyleSheet:{create:styles=>styles},AppState:{addEventListener:(_,fn)=>{appState=fn;return {remove:()=>calls.push('remove-app-state')}}}};
 const nav={setButtonStyleAsync:async style=>calls.push(['buttons',style]),setVisibilityAsync:async state=>calls.push(['visibility',state]),addVisibilityListener:fn=>{visibility=fn;return {remove:()=>calls.push('remove-visibility')}}};
@@ -50,15 +50,42 @@ assert.ok(calls.some(([kind,value])=>kind==='visibility'&&value==='visible'));
 const before=calls.length;appState('active');visibility({visibility:'hidden'});assert.ok(calls.length>before);
 cleanup();assert.ok(calls.includes('remove-app-state')&&calls.includes('remove-visibility'));
 
-const {AppModal}=load('components/layout/AppModal.tsx',{
-  react:{__esModule:true,default:React,...React},'react-native':native,'react-native-safe-area-context':safe,
+const dialogBarCalls = [];
+const modalImports = {
+  react:{__esModule:true,default:React,...React},'react-native':{...native,findNodeHandle:view=>view?.tag ?? null},'react-native-safe-area-context':safe,
+  expo:{requireOptionalNativeModule(name) {
+    assert.equal(name, 'BharatPathModalNavigationBar');
+    return {applyAsync:async (...args)=>dialogBarCalls.push(args)};
+  }},
   './SystemNavigationFrame':{SystemNavigationFrame:'ProtectedFrame',useSystemWindowMetrics:()=>metrics},
   '@/components/feedback/AppToast':{AppToastRoot:'AppToastRoot'},
-});
-const modal=AppModal({visible:true,transparent:true,children:'dialog'});
+  '@/utils/logger':{logger:{warn:()=>{}}},
+};
+const {AppModal}=load('components/layout/AppModal.tsx',modalImports);
+let shownEvent;
+const onShow = event=>{shownEvent=event};
+const modal=AppModal({visible:true,transparent:true,children:'dialog',onShow});
 assert.equal(modal.props.navigationBarTranslucent,true);assert.equal(modal.props.statusBarTranslucent,true);
 assert.equal(find(modal,node=>node.type==='SafeAreaProvider').props.initialMetrics.insets.bottom,34,'Native windows must receive the original inset, not the root-consumed zero');
 assert.equal(find(modal,node=>node.type==='ProtectedFrame').props.transparent,true);
+const showEvent = {nativeEvent:{}};
+modal.props.ref.current = {tag:42};
+modal.props.onShow(showEvent);
+assert.deepEqual(dialogBarCalls, [[42, true]], 'Style the Android dialog window using its native view tag');
+assert.equal(shownEvent,showEvent,'Preserve the caller’s onShow callback');
+const darkModal = AppModal({visible:true,systemBarTone:'dark'});
+darkModal.props.ref.current = {tag:43};
+darkModal.props.onShow(showEvent);
+assert.deepEqual(dialogBarCalls.at(-1), [43, false], 'Each dialog keeps its own bar appearance');
+const fallbackModal = load('components/layout/AppModal.tsx',{
+  ...modalImports,expo:{requireOptionalNativeModule:()=>null},
+}).AppModal({visible:true,onShow});
+assert.equal(fallbackModal.props.onShow,onShow,'Older Android builds still open popups');
+const iosModal = load('components/layout/AppModal.tsx',{
+  ...modalImports,'react-native':{...native,Platform:{OS:'ios'}},
+  expo:{requireOptionalNativeModule:()=>assert.fail('Android module requested on iOS')},
+}).AppModal({visible:true,onShow});
+assert.equal(iosModal.props.onShow,onShow);
 
 // Prevent future sheets, dropdowns or dialogs from bypassing protection.
 let protectedWindows=0;

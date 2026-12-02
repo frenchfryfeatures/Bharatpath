@@ -624,7 +624,7 @@ function ClosedCard({
             {tag}
           </Text>
         </View>
-      <Text style={styles.closedReasonText}>{reason}</Text>
+      {reason ? <Text style={styles.closedReasonText}>{reason}</Text> : null}
     </Pressable>
   );
 }
@@ -674,15 +674,15 @@ function formatInterviewShort(iso: string): string {
   return `${date}, ${time}`;
 }
 
-/** The one-line reason shown under a closed card. */
-function closedReason(app: ApplicationResponse): string {
+/** The one-line reason shown under a closed card (omitted when redundant with the stage pill). */
+function closedReason(app: ApplicationResponse): string | null {
   switch (app.stage) {
     case 'HIRED':
       return 'You accepted this offer.';
     case 'REJECTED':
       return 'The employer did not select you for this role.';
     case 'WITHDRAWN':
-      return 'You withdrew this application.';
+      return null;
     case 'EXPIRED':
       return 'Closed with no response from the employer.';
     default:
