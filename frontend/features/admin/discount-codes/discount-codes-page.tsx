@@ -1,5 +1,6 @@
 "use client";
 
+import { DiscountsStrip } from "@/features/admin/analytics/strips";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 
@@ -130,6 +131,9 @@ export function DiscountCodesPage() {
 
   return (
     <div className="min-w-0">
+      <div className="mb-4">
+        <DiscountsStrip />
+      </div>
       {filters.renderControls(
         canWrite ? (
           <Button

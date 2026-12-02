@@ -1,5 +1,6 @@
 "use client";
 
+import { PulseStrip } from "@/features/admin/analytics/strips";
 import { useAdminHeader } from "@/features/admin/shared/layout";
 
 import {
@@ -35,6 +36,8 @@ export function AdminDashboard() {
       {/* ================================================================ */}
 
       {isLoading ? <CardSkeletonGrid count={4} /> : <DashboardMetrics metrics={metrics} />}
+
+      <PulseStrip />
 
       {/* ================================================================ */}
       {/* Main content                                                     */}

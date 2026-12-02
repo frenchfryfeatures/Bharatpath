@@ -28,7 +28,28 @@ from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.core.deps import CurrentUser, DbSession, get_request_id, require_role
 from app.core.listing import SortOrder
-from app.modules.admin import service
+from app.modules.admin import analytics_depth_service, analytics_service, service
+from app.modules.admin.analytics_schemas import (
+    AddonsAnalytics,
+    AnalyticsOverview,
+    CandidatesStrip,
+    CollegeAnalytics,
+    CoursesStrip,
+    DiscountsStrip,
+    DisputeStrip,
+    EmployersAnalytics,
+    EmployerTable,
+    GrowthAnalytics,
+    IntegrityStrip,
+    KybStrip,
+    LeadsStrip,
+    MarketplaceAnalytics,
+    OrganisationsStrip,
+    PeopleAnalytics,
+    PulseStrip,
+    RevenueAnalytics,
+    SupportStrip,
+)
 from app.modules.admin.domain import CONSOLE_ROLES, DISPUTE_RAISER_ROLES, Capability, LeadStage
 from app.modules.admin.schemas import (
     AccountFormsResponse,
@@ -130,6 +151,9 @@ DisputeSort = Literal["created_at", "resolved_at"]
 DiscountCodeSort = Literal["created_at", "code", "valid_until"]
 RedemptionSort = Literal["redeemed_at", "amount_minor"]
 FilterOptionSort = Literal["key", "label", "created_at"]
+EmployerTableSort = Literal[
+    "signed_up", "name", "live_jobs", "applications", "reveals", "hires", "last_active"
+]
 
 Order = Query(default=None, description="`asc` or `desc`; each sort has its own default")
 #: Every list has one search box, `q` (2026-10-22). On a list of people it is
@@ -159,6 +183,403 @@ async def dashboard(request: Request, user: CurrentUser, session: DbSession) -> 
     null for a role that cannot open that queue. `oldest_waiting` and
     `throughput` are drawn from the queues shown. Days are IST."""
     return await service.dashboard(session, ctx=user, request_id=get_request_id(request))
+
+
+# ---------------------------------------------------------------------------
+# Analytics (2026-12-01)
+# ---------------------------------------------------------------------------
+# The Analytics page is `analytics` (PLATFORM_ADMIN). Each strip on another
+# page takes that page's own capability, so a role sees figures about the
+# work it already does and nothing more. Every load writes one audit row.
+# `start` / `end` are IST days, both included; without them, the last 30
+# days. A window is at most 366 days; an end after today is held to today.
+AnalyticsStart = Query(default=None, description="First IST day (default: 29 days before end)")
+AnalyticsEnd = Query(default=None, description="Last IST day (default: today)")
+
+
+@router.get(
+    "/analytics/overview",
+    response_model=AnalyticsOverview,
+    dependencies=can("analytics"),
+    summary="Headline figures against the previous window, and platform health (audited)",
+)
+async def analytics_overview(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> AnalyticsOverview:
+    return await analytics_service.overview(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/growth",
+    response_model=GrowthAnalytics,
+    dependencies=can("analytics"),
+    summary="Sign-ups, activation, daily active candidates, bands and cities (audited)",
+)
+async def analytics_growth(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> GrowthAnalytics:
+    return await analytics_service.growth(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/revenue",
+    response_model=RevenueAnalytics,
+    dependencies=can("analytics"),
+    summary="Revenue, recurring revenue, checkouts, renewals and mandate debits (audited)",
+)
+async def analytics_revenue(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> RevenueAnalytics:
+    return await analytics_service.revenue(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/marketplace",
+    response_model=MarketplaceAnalytics,
+    dependencies=can("analytics"),
+    summary="Jobs, applications, the hiring funnel, liquidity and reveals (audited)",
+)
+async def analytics_marketplace(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> MarketplaceAnalytics:
+    return await analytics_service.marketplace(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/addons",
+    response_model=AddonsAnalytics,
+    dependencies=can("analytics"),
+    summary="Courses, interviews, the questionnaire, the builder and the resume pipeline (audited)",
+)
+async def analytics_addons(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> AddonsAnalytics:
+    return await analytics_service.addons(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/colleges",
+    response_model=CollegeAnalytics,
+    dependencies=can("analytics"),
+    summary="Paying colleges, seats, links, invitations and placements (audited)",
+)
+async def analytics_colleges(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> CollegeAnalytics:
+    return await analytics_service.colleges(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+def _people_segment(
+    work_status: str | None = Query(default=None, max_length=40),
+    state: str | None = Query(default=None, max_length=10, description="A state code"),
+    band: str | None = Query(default=None, max_length=40),
+    college_linked: bool | None = Query(default=None),
+) -> analytics_depth_service.PeopleFilter:
+    """A segment of the People tab. Values are matched exactly, never
+    searched: an unknown one is an empty segment, not an error."""
+    return analytics_depth_service.PeopleFilter(
+        work_status=work_status, state=state, band=band, college_linked=college_linked
+    )
+
+
+def _employer_segment(
+    employer_type: str | None = Query(default=None, max_length=40),
+    industry: str | None = Query(default=None, max_length=80),
+    size: str | None = Query(default=None, max_length=40),
+    state: str | None = Query(default=None, max_length=10, description="A state code"),
+    kyb_status: str | None = Query(default=None, max_length=40),
+) -> analytics_depth_service.EmployerFilter:
+    return analytics_depth_service.EmployerFilter(
+        employer_type=employer_type,
+        industry=industry,
+        size=size,
+        state=state,
+        kyb_status=kyb_status,
+    )
+
+
+@router.get(
+    "/analytics/people",
+    response_model=PeopleAnalytics,
+    dependencies=can("analytics"),
+    summary="Candidates in depth: journey, profile, field, wants, places and bands (audited)",
+)
+async def analytics_people(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    segment: analytics_depth_service.PeopleFilter = Depends(_people_segment),
+) -> PeopleAnalytics:
+    return await analytics_depth_service.people(
+        session,
+        ctx=user,
+        start=start,
+        end=end,
+        segment=segment,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/analytics/employers",
+    response_model=EmployersAnalytics,
+    dependencies=can("analytics"),
+    summary="Employers in depth: journey, who they are and the jobs they post (audited)",
+)
+async def analytics_employers(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    segment: analytics_depth_service.EmployerFilter = Depends(_employer_segment),
+) -> EmployersAnalytics:
+    return await analytics_depth_service.employers(
+        session,
+        ctx=user,
+        start=start,
+        end=end,
+        segment=segment,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/analytics/employers/table",
+    response_model=EmployerTable,
+    dependencies=can("analytics"),
+    summary="One row per employer organisation with its figures for the window (audited)",
+)
+async def analytics_employer_table(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    sort: EmployerTableSort = "signed_up",
+    order: SortOrder = "desc",
+    q: str | None = Query(
+        default=None, max_length=100, description="Part of the organisation's name"
+    ),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
+    segment: analytics_depth_service.EmployerFilter = Depends(_employer_segment),
+) -> EmployerTable:
+    return await analytics_depth_service.employer_table(
+        session,
+        ctx=user,
+        start=start,
+        end=end,
+        sort=sort,
+        order=order,
+        q=q,
+        limit=limit,
+        offset=offset,
+        segment=segment,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/analytics/strips/pulse",
+    response_model=PulseStrip,
+    dependencies=can("dashboard"),
+    summary="Home: this week against last, and today's payments for the admin (audited)",
+)
+async def analytics_pulse(request: Request, user: CurrentUser, session: DbSession) -> PulseStrip:
+    return await analytics_service.pulse(session, ctx=user, request_id=get_request_id(request))
+
+
+@router.get(
+    "/analytics/strips/kyb",
+    response_model=KybStrip,
+    dependencies=can("kyb"),
+    summary="Approvals: KYB decisions and time to decide (audited)",
+)
+async def analytics_kyb_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> KybStrip:
+    return await analytics_service.kyb_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/integrity",
+    response_model=IntegrityStrip,
+    dependencies=can("integrity"),
+    summary="Flags: signals raised and resolved, and the clear rate per rule (audited)",
+)
+async def analytics_integrity_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> IntegrityStrip:
+    return await analytics_service.integrity_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/disputes",
+    response_model=DisputeStrip,
+    dependencies=can("disputes"),
+    summary="Disputes: opened, closed, time to close, per 100 hires (audited)",
+)
+async def analytics_dispute_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> DisputeStrip:
+    return await analytics_service.dispute_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/support",
+    response_model=SupportStrip,
+    dependencies=can("support"),
+    summary="Help requests: volume, first reply and time to close (audited)",
+)
+async def analytics_support_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> SupportStrip:
+    return await analytics_service.support_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/leads",
+    response_model=LeadsStrip,
+    dependencies=can("sales_leads"),
+    summary="Sales follow-up: weekly sign-up cohorts by where they are now (audited)",
+)
+async def analytics_leads_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> LeadsStrip:
+    return await analytics_service.leads_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/organisations",
+    response_model=OrganisationsStrip,
+    dependencies=can("tenants"),
+    summary="Companies & colleges: paying, quiet, renewals due, seats (audited)",
+)
+async def analytics_organisations_strip(
+    request: Request, user: CurrentUser, session: DbSession
+) -> OrganisationsStrip:
+    return await analytics_service.organisations_strip(
+        session, ctx=user, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/candidates",
+    response_model=CandidatesStrip,
+    dependencies=can("candidate_drilldown"),
+    summary="People: active, scored, with access, held back (audited)",
+)
+async def analytics_candidates_strip(
+    request: Request, user: CurrentUser, session: DbSession
+) -> CandidatesStrip:
+    return await analytics_service.candidates_strip(
+        session, ctx=user, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/courses",
+    response_model=CoursesStrip,
+    dependencies=can("courses"),
+    summary="Courses: purchases, starts, completions and drop-off by lesson (audited)",
+)
+async def analytics_courses_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> CoursesStrip:
+    return await analytics_service.courses_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/analytics/strips/discounts",
+    response_model=DiscountsStrip,
+    dependencies=can("discounts_read"),
+    summary="Discount codes: given away, net revenue, and whether code payers pay again (audited)",
+)
+async def analytics_discounts_strip(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> DiscountsStrip:
+    return await analytics_service.discounts_strip(
+        session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
 
 
 # ---------------------------------------------------------------------------

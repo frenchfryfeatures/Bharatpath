@@ -1,5 +1,6 @@
 "use client";
 
+import { DisputeStrip } from "@/features/admin/analytics/strips";
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -65,6 +66,9 @@ export function DisputesPage() {
   return (
     <>
       <div className="min-w-0 space-y-0">
+        <div className="mb-4 pt-4">
+          <DisputeStrip />
+        </div>
         {filterControls}
         {/* ============================================================
             TABS
