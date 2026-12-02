@@ -45,6 +45,7 @@ import {
 } from 'phosphor-react-native';
 
 import { Colors, Spacing } from '@/theme/tokens';
+import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { ApiError } from '@/services/api/client';
 import {
@@ -497,8 +498,10 @@ function Conversation({ id }: { id: string }) {
   };
 
   const markSolved = () => {
-    Alert.alert('Mark this ticket solved?', 'It will move to Closed. If you write again, it reopens.', [
-      { text: 'Not yet', style: 'cancel' },
+    const title = 'Mark this ticket solved?';
+    const message = 'It will move to Closed. If you write again, it reopens.';
+    const buttons = [
+      { text: 'Not yet', style: 'cancel' as const },
       {
         text: 'Mark solved',
         onPress: async () => {
@@ -514,7 +517,13 @@ function Conversation({ id }: { id: string }) {
           }
         },
       },
-    ]);
+    ];
+
+    if (Platform.OS === 'android') {
+      AppAlert.alert(title, message, buttons, { cancelable: false });
+    } else {
+      Alert.alert(title, message, buttons);
+    }
   };
 
   if (!thread) {

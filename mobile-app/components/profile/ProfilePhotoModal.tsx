@@ -13,6 +13,7 @@
  * The photo uploaded here appears identically on web and vice-versa.
  */
 import React, { useState } from 'react';
+import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
@@ -23,6 +24,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  type AlertButton,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -43,6 +45,15 @@ import {
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+function showPhotoAlert(title: string, message: string, buttons?: (AlertButton & { text: string })[]) {
+  if (Platform.OS === 'android') {
+    AppAlert.alert(title, message, buttons, { cancelable: false });
+  } else {
+    // The iOS native alert presents above the already open photo sheet.
+    Alert.alert(title, message, buttons);
+  }
+}
 
 interface ProfilePhotoModalProps {
   visible: boolean;
@@ -146,7 +157,7 @@ export function ProfilePhotoModal({
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
+        showPhotoAlert(
           'Camera Permission',
           'Camera access is required to take a profile photo. Please enable camera access in your device settings.',
         );
@@ -174,7 +185,7 @@ export function ProfilePhotoModal({
       const { status } =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
+        showPhotoAlert(
           'Photo Library Permission',
           'Photo library access is required to select a profile photo. Please enable photo access in your device settings.',
         );
@@ -197,7 +208,7 @@ export function ProfilePhotoModal({
   };
 
   const handleRemovePhoto = () => {
-    Alert.alert(
+    showPhotoAlert(
       'Remove Photo',
       'Are you sure you want to remove your profile photo? Your account will show initials instead.',
       [

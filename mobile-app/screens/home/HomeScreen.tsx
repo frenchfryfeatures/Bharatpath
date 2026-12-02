@@ -845,7 +845,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: Radii.card,
     padding: 10,
     overflow: 'hidden',
     flexDirection: 'column',

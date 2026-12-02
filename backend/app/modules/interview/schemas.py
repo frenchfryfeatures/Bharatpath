@@ -91,6 +91,9 @@ class QuestionSchema(_Base):
         "None for a question written for this candidate, which is already in their language."
     )
     prompt: str
+    audio_offered: bool = Field(
+        description="Whether this question is eligible for interviewer audio."
+    )
     preparation_seconds: int
     answer_seconds: int
     looking_for: str | None = Field(

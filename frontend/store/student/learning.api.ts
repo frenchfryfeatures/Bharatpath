@@ -8,7 +8,21 @@ export type CourseDetail = {
 export type LessonProgress = { lesson_id: string; position_seconds: number; completed: boolean; lessons_total: number; lessons_completed: number; percent_complete: number; course_completed: boolean };
 export type PaymentCheckout = { payment_id: string; redirect_url: string | null; status: string; amount_minor: number; list_amount_minor: number | null; currency: string };
 export type InterviewHistory = { id: string; session_number: number; state: string; created_at: string; completed_at: string | null; question_set_title: string; questions_asked: number; answers_stored: number; report_status: string };
-export type InterviewSession = { id: string; state: string; question_set_code: string; questions_total: number; questions: Array<{ index: number; prompt: string; preparation_seconds: number; answer_seconds: number }>; answers: Array<{ question_index: number; upload_state: string }> };
+export type InterviewSession = {
+  id: string;
+  state: string;
+  question_set_code: string;
+  questions_total: number;
+  questions: Array<{
+    index: number;
+    key?: string | null;
+    audio_offered?: boolean;
+    prompt: string;
+    preparation_seconds: number;
+    answer_seconds: number;
+  }>;
+  answers: Array<{ question_index: number; upload_state: string }>;
+};
 export type DeviceProbe = { id: string; url: string; size_bytes: number };
 export type DeviceCheckReadings = {
   mic_ok: boolean;

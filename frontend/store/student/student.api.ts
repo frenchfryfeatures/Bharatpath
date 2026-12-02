@@ -121,6 +121,7 @@ export interface JobResponse {
   application_id?: string | null;
   application_stage?: JobListing["applicationStage"];
   screening?: CandidateScreening;
+  saved?: boolean;
 }
 
 interface RecommendedJobsResponse {
@@ -293,6 +294,7 @@ export function mapJob(response: JobResponse): JobListing {
     applicationId: response.application_id,
     applicationStage: response.application_stage,
     screening: response.screening,
+    saved: response.saved ?? false,
   };
 }
 
@@ -561,6 +563,32 @@ export const studentApi = baseApi.injectEndpoints({
         { type: "Application", id: "STUDENT_LIST" },
       ],
     }),
+    /**
+     * The bookmark (2026-12-01): `PUT`/`DELETE /candidate/jobs/{id}/saved`.
+     * Optimistic: the job's cached `saved` flips at once and is put back if
+     * the request fails. Saving needs a subscription; removing never does.
+     */
+    setStudentJobSaved: builder.mutation<
+      { job_id: string; saved: boolean; saved_at: string | null },
+      { jobId: string; saved: boolean }
+    >({
+      query: ({ jobId, saved }) => ({
+        url: `/candidate/jobs/${jobId}/saved`,
+        method: saved ? "PUT" : "DELETE",
+      }),
+      async onQueryStarted({ jobId, saved }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          studentApi.util.updateQueryData("getStudentJob", jobId, (draft) => {
+            draft.saved = saved;
+          }),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patch.undo();
+        }
+      },
+    }),
     getStudentApplications: builder.query<
       Page<JobApplication>,
       { cursor?: string; limit?: number; status?: "ACTIVE" | "CLOSED" } | void
@@ -800,6 +828,7 @@ export const {
   useLazyGetStudentApplicationsQuery,
   useGetStudentApplicationQuery,
   useApplyToStudentJobMutation,
+  useSetStudentJobSavedMutation,
   useWithdrawStudentApplicationMutation,
   useConfirmStudentHireMutation,
   useDisputeStudentHireMutation,

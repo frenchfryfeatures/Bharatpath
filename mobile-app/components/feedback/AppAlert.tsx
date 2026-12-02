@@ -16,6 +16,8 @@ export type AlertOptions = {
   closeButtonLabel?: string;
   stackActions?: boolean;
   fullWidthSingleButton?: boolean;
+  /** Allow closing the dialog with the system Back action. Defaults to true. */
+  cancelable?: boolean;
   onShow?: () => void;
   /** Called when the dialog closes without a button: back, or the close button. */
   onDismiss?: () => void;
@@ -29,6 +31,7 @@ export type AlertConfig = {
   closeButtonLabel?: string;
   stackActions?: boolean;
   fullWidthSingleButton?: boolean;
+  cancelable?: boolean;
   onShow?: () => void;
   onDismiss?: () => void;
 };
@@ -50,6 +53,7 @@ export const AppAlert = {
         closeButtonLabel: options?.closeButtonLabel,
         stackActions: options?.stackActions,
         fullWidthSingleButton: options?.fullWidthSingleButton,
+        cancelable: options?.cancelable,
         onShow: options?.onShow,
         onDismiss: options?.onDismiss,
       })
@@ -74,6 +78,9 @@ export function AppAlertRoot() {
     setConfig(null);
     config.onDismiss?.();
   };
+  const requestClose = () => {
+    if (config.cancelable !== false) dismiss();
+  };
 
   const rawButtons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
   const isStacked = config.stackActions || rawButtons.length > 2;
@@ -86,7 +93,7 @@ export function AppAlertRoot() {
     : rawButtons;
 
   return (
-    <Modal visible transparent animationType="fade" onShow={config.onShow} onRequestClose={dismiss}>
+    <Modal visible transparent animationType="fade" onShow={config.onShow} onRequestClose={requestClose}>
       <View style={styles.overlay}>
         <View style={styles.dialog}>
           {config.showCloseButton ? (

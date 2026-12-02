@@ -51,7 +51,8 @@ export interface DeviceCheckResult {
 export interface InterviewQuestion {
   index: number;
   code: string;
-  key: string;
+  key?: string | null;
+  audio_offered?: boolean;
   prompt: string;
   preparation_seconds: number;
   answer_seconds: number;
@@ -299,11 +300,27 @@ export interface InterviewQuestionAudio {
   mime: string;
 }
 
-/** The link is a plain presigned mp3 and needs no auth header. */
-export const getInterviewQuestionAudio = (sessionId: string, questionIndex: number) =>
-  apiRequest<InterviewQuestionAudio>(
-    `/candidate/interview/sessions/${sessionId}/questions/${questionIndex}/audio`
-  );
+const QUESTION_AUDIO_FALLBACK_PROBLEMS = [
+  { status: 409, code: 'interview_question_audio_not_offered' },
+  { status: 503, code: 'interview_question_audio_unavailable' },
+] as const;
+
+/** The presigned audio link needs no auth header. */
+export async function getInterviewQuestionAudio(sessionId: string, questionIndex: number) {
+  try {
+    return await apiRequest<InterviewQuestionAudio>(
+      `/candidate/interview/sessions/${sessionId}/questions/${questionIndex}/audio`,
+      { expectedProblems: QUESTION_AUDIO_FALLBACK_PROBLEMS }
+    );
+  } catch (caught) {
+    if (caught instanceof ApiError && QUESTION_AUDIO_FALLBACK_PROBLEMS.some(
+      ({ status, code }) => status === caught.status && code === caught.code
+    )) {
+      return null;
+    }
+    throw caught;
+  }
+}
 
 export const completeInterviewSession = (sessionId: string) =>
   apiRequest<InterviewSession>(`/candidate/interview/sessions/${sessionId}/complete`, {

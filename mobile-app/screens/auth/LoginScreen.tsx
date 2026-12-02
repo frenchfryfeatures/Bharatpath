@@ -321,13 +321,6 @@ export function LoginScreen({
               </Pressable>
             </View>
 
-            {/* Security / Backend Info Box */}
-            <View style={styles.infoCard}>
-              <Text style={styles.infoTitle}>Secure Identity Protection</Text>
-              <Text style={styles.infoText}>
-                Your authentication is protected by AWS Cognito and verified server-side. Passwords are never transmitted to our application servers in plain text.
-              </Text>
-            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -520,25 +513,5 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: Colors.brandAccent,
-  },
-  infoCard: {
-    backgroundColor: Colors.surface.tint,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    borderRadius: Radii.card,
-    padding: Spacing.base,
-    gap: Spacing.xs,
-    marginTop: Spacing.base,
-  },
-  infoTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    color: Colors.navy,
-  },
-  infoText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.text.muted,
   },
 });

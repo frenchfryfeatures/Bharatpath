@@ -470,8 +470,15 @@ async def _questions_of(session: AsyncSession, row: InterviewSession) -> Questio
     after each answer for a written one. A session from before then has no
     rows and asked its bank set.
     """
-    stored = await repository.questions_for(session, session_id=row.id)
-    if row.question_set_code != ADAPTIVE_SET_CODE:
+    stored = {
+        q.question_index: InterviewQuestion(
+            q.code, q.key or "", q.prompt, q.looking_for, audio_offered=q.source == SOURCE_MODEL
+        )
+        for q in await repository.questions_for(session, session_id=row.id)
+    }
+    if row.question_set_code == ADAPTIVE_SET_CODE:
+        questions = tuple(stored.values())
+    else:
         # Fixed-bank sessions always have six questions. Some older fixtures
         # persisted only the answered questions; returning that partial list
         # leaves old clients retrying next-question forever. Preserve stored
@@ -479,22 +486,7 @@ async def _questions_of(session: AsyncSession, row: InterviewSession) -> Questio
         bank = bank_questions_for(
             question_set_code=row.question_set_code, session_number=row.session_number
         )
-        by_index = {q.question_index: q for q in stored}
-        questions = tuple(
-            InterviewQuestion(
-                by_index[i].code, by_index[i].key or "", by_index[i].prompt,
-                by_index[i].looking_for,
-            ) if i in by_index else question
-            for i, question in enumerate(bank)
-        )
-    elif not stored:
-        questions = bank_questions_for(
-            question_set_code=row.question_set_code, session_number=row.session_number
-        )
-    else:
-        questions = tuple(
-            InterviewQuestion(q.code, q.key or "", q.prompt, q.looking_for) for q in stored
-        )
+        questions = tuple(stored.get(i, question) for i, question in enumerate(bank))
     return QuestionSet(row.question_set_code, question_set_title(row.question_set_code), questions)
 
 

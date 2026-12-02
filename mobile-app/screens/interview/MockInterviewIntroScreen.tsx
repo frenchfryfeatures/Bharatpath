@@ -19,13 +19,12 @@ import {
   Microphone,
   ShieldCheck,
   WarningCircle,
-  Sparkle,
   ArrowRight,
   ChartBar,
   Lightning,
   Lock,
 } from 'phosphor-react-native';
-import { Radii, Spacing } from '@/theme/tokens';
+import { Colors, Radii, Spacing } from '@/theme/tokens';
 import {
   InterviewOffer,
   checkoutInterviewSession,
@@ -214,13 +213,6 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
               <>
                 {/* Hero Card */}
                 <View style={styles.heroCard}>
-                  <View style={styles.heroBadgeRow}>
-                    <View style={styles.heroBadge}>
-                      <Sparkle size={13} color="#92400E" weight="fill" />
-                      <Text style={styles.heroBadgeText}>AI PRACTICE INTERVIEW</Text>
-                    </View>
-                  </View>
-
                   <Text style={styles.heroTitle}>Practise Before It Counts</Text>
                   <Text style={styles.heroSubtitle}>
                     Answer 6 adaptive questions with real-time speech evaluation, instant feedback, and candidate Bharatpath Score calibration.
@@ -449,12 +441,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.surface.card,
     borderWidth: 1,
-    borderColor: '#E7E0D4',
+    borderColor: Colors.surface.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -483,7 +475,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FEE2E2',
-    borderRadius: 16,
+    borderRadius: Radii.card,
     padding: 20,
     alignItems: 'center',
     gap: 10,
@@ -509,7 +501,7 @@ const styles = StyleSheet.create({
   // In-Progress Session Banner
   openSessionCard: {
     backgroundColor: '#F8F6FF',
-    borderRadius: 18,
+    borderRadius: Radii.card,
     borderWidth: 1,
     borderColor: '#5F4DB2',
     padding: 18,
@@ -561,27 +553,9 @@ const styles = StyleSheet.create({
   // Hero Card
   heroCard: {
     backgroundColor: '#0A1931',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     padding: 20,
     gap: 10,
-  },
-  heroBadgeRow: {
-    flexDirection: 'row',
-  },
-  heroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-  },
-  heroBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: '#92400E',
   },
   heroTitle: {
     fontFamily: 'GeneralSans-Semibold',
@@ -598,9 +572,9 @@ const styles = StyleSheet.create({
   // Features Section
   featuresSection: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: Radii.card,
     borderWidth: 1,
-    borderColor: '#EAE4D7',
+    borderColor: Colors.surface.border,
     padding: 18,
     gap: 14,
   },
@@ -618,7 +592,7 @@ const styles = StyleSheet.create({
   featureIconContainer: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: Radii.iconWellLg,
     backgroundColor: '#F4F0FF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -644,7 +618,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
-    borderRadius: 16,
+    borderRadius: Radii.card,
     padding: 16,
   },
   ackRow: {
@@ -671,7 +645,7 @@ const styles = StyleSheet.create({
   // Pricing Card
   pricingCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     borderWidth: 1,
     borderColor: '#5F4DB2',
     padding: 20,
@@ -730,9 +704,9 @@ const styles = StyleSheet.create({
   // Session Ready Card
   sessionReadyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     borderWidth: 1,
-    borderColor: '#EAE4D7',
+    borderColor: Colors.surface.border,
     padding: 20,
     gap: 12,
   },

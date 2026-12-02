@@ -371,6 +371,7 @@ async def test_a_question_is_spoken_once_from_its_own_words_and_then_only_linked
     session = await _start(client, me, fake_s3)
     session_id = str(session["id"])
     [first] = session["questions"]
+    assert first["audio_offered"] is True
 
     heard = await client.get(_audio(session_id, 0), headers=me["headers"])
     assert heard.status_code == 200, heard.text

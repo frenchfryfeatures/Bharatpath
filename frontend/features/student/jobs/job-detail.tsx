@@ -6,30 +6,30 @@ import { Avatar } from "@/components/ui/avatar";
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, ExternalLink } from "lucide-react";
+import { ArrowRight, CheckCircle2, ExternalLink } from "lucide-react";
 
 import {
   useApplyToStudentJobMutation,
   useGetStudentApplicationsQuery,
   useGetStudentJobQuery,
   useGetStudentJobsQuery,
+  useSetStudentJobSavedMutation,
 } from "@/store/student";
 import {
   candidateDetailsWithDefaults,
   JobDescriptionView,
 } from "@/features/jobs";
 import { formatSalary } from "@/features/student/formatters";
+import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import {
   interactiveCardClass,
   PillButton,
-  StatusChip,
   StudentCard,
   StudentErrorState,
 } from "@/features/student/components";
 import { StudentJobDetailSkeleton } from "@/features/student/loading";
-import { StudentPage, StudentTopBar } from "@/features/student/shell";
+import { StudentPage } from "@/features/student/shell";
 import type { JobListing } from "@/features/student/types";
-import { stageLabel } from "@/features/student/formatters";
 import { Modal } from "@/components/ui/modal";
 import {
   carryOverAnswers,
@@ -43,6 +43,8 @@ import {
   PROFILE_REVIEW_SUPPORT_HREF,
 } from "@/features/student/support/links";
 import { classifyApplyError, ScreeningForm } from "./screening-controls";
+import { JobFooterWave } from "./job-hero-art";
+import { JobFacts, JobHero } from "./job-hero";
 
 export function JobDetail() {
   const params = useParams<{ id: string }>();
@@ -50,6 +52,7 @@ export function JobDetail() {
   const job = useGetStudentJobQuery(params.id);
   const applications = useGetStudentApplicationsQuery({ limit: 100 });
   const [apply, applyState] = useApplyToStudentJobMutation();
+  const [setSaved, saveState] = useSetStudentJobSavedMutation();
   const [formOpen, setFormOpen] = useState(false);
   const [answers, setAnswers] = useState<ScreeningAnswers>({});
   const [highlight, setHighlight] = useState<string[]>([]);
@@ -92,6 +95,7 @@ export function JobDetail() {
   const listing = job.data;
   const details = listing.details ?? candidateDetailsWithDefaults({});
   const eligible = listing.eligibility === "ELIGIBLE";
+  const canSubmitApplication = eligible && !applyState.isLoading && !applications.isLoading;
   const external =
     listing.canApplyExternally &&
     details.application.method === "EXTERNAL" &&
@@ -149,31 +153,87 @@ export function JobDetail() {
     }
   };
 
+  // The bookmark (saved jobs, 2026-12-01): flips at once and goes back,
+  // with a message, if the server refuses.
+  const saved = listing.saved ?? false;
+  const toggleSaved = async () => {
+    if (saveState.isLoading) return;
+    try {
+      await setSaved({ jobId: listing.id, saved: !saved }).unwrap();
+      showSuccessFeedback(saved ? "Removed from saved jobs" : "Saved to your jobs");
+    } catch (error) {
+      const status = (error as { status?: unknown } | null)?.status;
+      const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
+      showErrorFeedback(
+        status === 402
+          ? "A membership is needed to save jobs."
+          : code === "job_not_found"
+            ? "This job is no longer open, so it cannot be saved."
+            : status === 404
+              ? "Saving jobs is not available yet. Please try again later."
+              : saved
+                ? "Could not remove this job. Try again."
+                : "Could not save this job. Try again.",
+      );
+    }
+  };
+
+  const ctaClass =
+    "inline-flex min-h-[60px] w-full items-center justify-center gap-3 rounded-full px-6 py-4 text-[18px] font-semibold leading-6 transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60";
+  const primaryCta = `${ctaClass} bg-[#5F4DB2] text-white shadow-[0_6px_14px_rgba(95,77,178,0.25)] hover:bg-[#4A3E8F]`;
   const applyButton = applied ? (
-    <PillButton
-      variant="secondary"
-      className="min-w-[180px] !py-3"
+    <button
+      type="button"
+      className={`${ctaClass} bg-[#1F6B45] text-white hover:bg-[#185638]`}
       onClick={() => router.push("/student/board")}
     >
-      Applied · see my board
-    </PillButton>
+      <CheckCircle2 size={20} aria-hidden="true" />
+      View application
+    </button>
+  ) : listing.eligibility === "BELOW_THRESHOLD" ? (
+    <button
+      type="button"
+      className={`${ctaClass} border border-[#E7E0D4] bg-white text-[17px] text-[#0A1931] hover:bg-[#FBF8F2]`}
+      onClick={() => router.push("/student/jobs")}
+    >
+      Keep looking
+    </button>
+  ) : listing.eligibility === "SCORE_PENDING" ? (
+    <button type="button" disabled className={`${ctaClass} border border-[#E7E0D4] bg-white text-[15px] text-[#5F6B80]`}>
+      Bharatpath Score being prepared
+    </button>
+  ) : external ? (
+    <a
+      href={details.application.external_url}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className={primaryCta}
+    >
+      Apply on company site
+      <ExternalLink size={20} aria-hidden="true" />
+    </a>
   ) : (
-    <PillButton
-      className="min-w-[140px] !py-3"
-      disabled={!eligible || applyState.isLoading || applications.isLoading}
+    <button
+      type="button"
+      className={primaryCta}
+      disabled={!canSubmitApplication}
       onClick={() => void submitApplication()}
     >
       {applications.isLoading
         ? "Checking applications…"
         : applyState.isLoading
           ? "Applying…"
-          : "Apply now"}
-    </PillButton>
+          : (
+            <>
+              Apply now
+              <ArrowRight size={22} strokeWidth={2.4} aria-hidden="true" />
+            </>
+          )}
+    </button>
   );
 
   return (
     <StudentPage>
-      <StudentTopBar title={listing.title} />
 
       <Modal
         open={formOpen && !!asked}
@@ -222,34 +282,22 @@ export function JobDetail() {
           details,
           postedAt: listing.publishedAt,
         }}
-        badges={
-          <StatusChip
-            tone={eligible ? "match" : "waiting"}
-            icon={eligible ? <CheckCircle2 size={12} /> : undefined}
-          >
-            {applicationStage ? applicationStage === "SUBMITTED" ? "Applied" : stageLabel(applicationStage) : eligible
-              ? "Eligible to apply"
-              : listing.eligibility === "SCORE_PENDING"
-                ? "Bharatpath Score pending"
-                : "Not eligible"}
-          </StatusChip>
-        }
-        actions={
-          external ? (
-            <>
-              <a
-                href={details.application.external_url}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-full bg-[#5F4DB2] px-4 py-3 text-[15px] font-semibold leading-5 text-white transition-all hover:bg-[#4A3E8F] active:scale-[.98]"
-              >
-                Apply on company site
-                <ExternalLink size={15} aria-hidden="true" />
-              </a>
-            </>
-          ) : (
-            applyButton
-          )
+        header={
+          <>
+            <JobHero
+              listing={listing}
+              details={details}
+              applied={applied}
+              applicationStage={applicationStage}
+              saved={saved}
+              savePending={saveState.isLoading}
+              onBack={() => router.push("/student/jobs")}
+              onToggleSaved={() => void toggleSaved()}
+              onApply={canSubmitApplication && !external ? () => void submitApplication() : undefined}
+              onViewApplication={() => router.push("/student/board")}
+            />
+            <JobFacts listing={listing} details={details} />
+          </>
         }
         aside={
           <>
@@ -275,6 +323,27 @@ export function JobDetail() {
           </>
         }
       />
+
+      {/* The apply button stays put, on a soft wave. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-8 bg-[#F1EDFB] px-4 pb-4 pt-2">
+        <JobFooterWave />
+        <div className="mx-auto flex max-w-[560px] flex-col gap-2">
+          {applyButton}
+          {applied || listing.eligibility !== "ELIGIBLE" || external ? (
+          <p className="text-center text-[13px] leading-[18px] text-[#5F6B80]">
+            {applied
+              ? "See it on your Application Board"
+              : listing.eligibility === "BELOW_THRESHOLD"
+                ? "There are other jobs that fit your profile"
+                : listing.eligibility === "SCORE_PENDING"
+                  ? "We'll let you know when it's ready"
+                  : external
+                    ? "Opens the employer's application in a new tab"
+                    : null}
+          </p>
+          ) : null}
+        </div>
+      </div>
     </StudentPage>
   );
 }

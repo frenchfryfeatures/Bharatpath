@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
   rowIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: Radii.iconWellLg,
     backgroundColor: '#F2EFFB',
     alignItems: 'center',
     justifyContent: 'center',

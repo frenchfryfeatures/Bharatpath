@@ -35,34 +35,42 @@ import {
   ScrollView,
   RefreshControl,
   Pressable,
-  Platform,
   ActivityIndicator,
   Image,
   Linking,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
+  ArrowRight,
   BookmarkSimple,
+  Buildings,
+  CaretRight,
+  ChartBar,
   CheckCircle,
   CurrencyInr,
   Clock,
+  Handshake,
+  Laptop,
+  Lightning,
   MapPin,
-  Check,
+  Paperclip,
+  Star,
   XCircle,
   SpinnerGap,
   Briefcase,
-  Wrench,
   Bell,
   ArrowSquareOut,
   GraduationCap,
   Gift,
   Translate,
-  Users,
   CalendarBlank,
 } from 'phosphor-react-native';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Colors, Radii } from '@/theme/tokens';
+import { JobBriefcaseArt, JobFooterWave, JobHeroBackdrop } from '@/components/jobs/JobHeroArt';
+import { uniqueLocations } from '@/utils/jobLocations';
 import { BoardJobDetail, EligibilityStatus } from '@/types/job';
 import {
   formatSalaryRangePaise,
@@ -147,6 +155,45 @@ function formatDeadline(dateStr?: string | null): string {
   }
 }
 
+const SALARY_PERIOD: Record<string, string> = {
+  HOURLY: 'per hour',
+  DAILY: 'per day',
+  MONTHLY: 'per month',
+  ANNUAL: 'per year',
+};
+
+const SALARY_TYPE: Record<string, string> = {
+  FIXED: 'Fixed',
+  FIXED_PLUS_VARIABLE: 'Fixed + variable',
+  PERFORMANCE_BASED: 'Performance-based',
+};
+
+const HIRING_TIMELINE: Record<string, string> = {
+  WITHIN_1_WEEK: 'Within 1 week',
+  WITHIN_2_WEEKS: 'Within 2 weeks',
+  WITHIN_1_MONTH: 'Within 1 month',
+  WITHIN_3_MONTHS: 'Within 3 months',
+  FLEXIBLE: 'Flexible',
+};
+
+// The screen's palette (2026-12-01 mockup).
+const NAVY = Colors.navy;
+const MUTED = '#5F6B80';
+const ICON = '#4A3E8F';
+const LAVENDER = '#ECE7FA';
+/** How far the lavender shapes reach below the safe area. */
+const HERO_BACKDROP_HEIGHT = 300;
+
+/** "Freshers welcome", "2 yrs - 5 yrs experience", or nothing. */
+function experienceLabel(job: BoardJobDetail): string | null {
+  if (job.experience_min_months == null) return null;
+  const max = job.details?.compensation?.experience_max_months;
+  if (job.experience_min_months === 0 && !max) return 'Freshers welcome';
+  return [formatExperienceMonths(job.experience_min_months), max ? formatExperienceMonths(max) : null]
+    .filter(Boolean)
+    .join(' – ') + ' experience';
+}
+
 // Text strings extracted as constants so the JSX contains no literal
 // apostrophes (react/no-unescaped-entities).
 const TXT_APPLIED_TITLE = "You've applied to this job";
@@ -202,6 +249,8 @@ export function JobDetailScreen({
   onRefresh,
 }: JobDetailScreenProps) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   // Local eligibility can flip to BELOW_THRESHOLD if the apply returns 403.
@@ -253,6 +302,9 @@ export function JobDetailScreen({
   const employmentTypeLabel = job.details?.basics?.employment_type
     ? EMPLOYMENT_TYPE_LABELS[job.details.basics.employment_type] || job.details.basics.employment_type
     : null;
+
+  const department = job.details?.basics?.department?.trim() || null;
+  const urgent = job.details?.hiring?.priority === 'URGENT';
 
   const isExternalApply = Boolean(
     job.can_apply_externally && job.details?.application?.external_url,
@@ -383,6 +435,10 @@ export function JobDetailScreen({
     await submitApplication(null, {});
   }, [isExternalApply, job.details?.application?.external_url, job.screening, asked, submitApplication]);
 
+  // An application that is no longer active (withdrawn, rejected, expired)
+  // still has a page worth opening; an active one is the banner itself.
+  const pastApplication = !!applicationStage && !applied;
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
@@ -392,116 +448,142 @@ export function JobDetailScreen({
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5F4DB2" colors={['#5F4DB2']} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={Colors.brandAccent}
+              colors={[Colors.brandAccent]}
+              progressViewOffset={insets.top + 48}
+            />
           ) : undefined
         }
       >
-        {/* Role and company overview */}
-        <View style={styles.navyHero}>
-          <SafeAreaView edges={['top']} style={styles.heroSafeArea}>
-            {/* Top Bar Actions */}
-            <View style={styles.topNavRow}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.navCircleBtn,
-                  pressed && styles.buttonPressed,
-                ]}
-                onPress={onBack}
-                accessibilityRole="button"
-                accessibilityLabel="Back to jobs"
-              >
-                <ArrowLeft size={20} color="#0A1931" weight="bold" />
-              </Pressable>
-              <Text style={styles.navTitle}>Job details</Text>
-              <View style={styles.navRightActions}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.bookmarkBtn,
-                    bookmark.saved && styles.bookmarkBtnActive,
-                    pressed && styles.buttonPressed,
-                  ]}
-                  onPress={() => void toggleSaved()}
-                  disabled={bookmark.pending}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={bookmark.saved ? 'Remove from saved jobs' : 'Save this job'}
-                  accessibilityState={{ selected: bookmark.saved, busy: bookmark.pending }}
-                >
-                  <BookmarkSimple
-                    size={20}
-                    color={bookmark.saved ? '#5F4DB2' : '#0A1931'}
-                    weight={bookmark.saved ? 'fill' : 'bold'}
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Role & Company Header */}
-            <View style={styles.roleHeaderRow}>
-              <View style={styles.companyBadge}>
-                {job.employer_logo_url && !logoFailed ? (
-                  <Image source={{ uri: job.employer_logo_url }} accessibilityLabel={`${employerName} logo`} resizeMode="contain" onError={() => setLogoFailed(true)} style={{ width: 48, height: 48, borderRadius: 10, backgroundColor: '#FFFFFF' }} />
-                ) : <Text style={styles.companyBadgeText}>{initials}</Text>}
-              </View>
-              <View style={styles.roleInfo}>
-                <Text style={styles.roleTitleText}>{job.title}</Text>
-                <View style={styles.companySubRow}>
-                  <Text style={styles.companyNameText}>{employerName}</Text>
-                </View>
-                {jobTypeLabel || employmentTypeLabel || job.details?.basics?.department ? (
-                  <View style={styles.heroTagsRow}>
-                    {jobTypeLabel ? (
-                      <View style={styles.heroTag}>
-                        <Text style={styles.heroTagText}>{jobTypeLabel}</Text>
-                      </View>
-                    ) : null}
-                    {employmentTypeLabel ? (
-                      <View style={styles.heroTag}>
-                        <Text style={styles.heroTagText}>{employmentTypeLabel}</Text>
-                      </View>
-                    ) : null}
-                    {job.details?.basics?.department ? (
-                      <View style={styles.heroTag}>
-                        <Text style={styles.heroTagText}>
-                          {job.details.basics.department}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Eligibility panel - varies by eligibility */}
-            <EligibilityPanel eligibility={eligibility} applied={applied} />
-            {!!applicationStage && <Pressable accessibilityRole="button" onPress={onViewApplication}><Text style={styles.applicationLink}>{applicationStage === 'SUBMITTED' ? 'Applied' : stageLabel(applicationStage)} · View application</Text></Pressable>}
-          </SafeAreaView>
+        <JobHeroBackdrop width={width} height={insets.top + HERO_BACKDROP_HEIGHT} />
+        <View style={[styles.briefcase, { top: insets.top + 48 }]}>
+          <JobBriefcaseArt size={Math.min(140, width * 0.34)} />
         </View>
 
-        {/* Job details */}
-        <View style={styles.detailsBody}>
-          <Text accessibilityRole="header" style={styles.detailsHeading}>Job details</Text>
-          <JobDescriptionSections job={job} />
-
-          <RecommendedJobsSection kind="matching-profile" limit={5} excludeJobId={job.id} heading="Recommended jobs" onJobPress={id => router.push({ pathname: '/job-detail', params: { id } } as any)} onBrowseJobs={() => router.push('/jobs' as any)} />
-        </View>
-      </ScrollView>
-          <SafeAreaView edges={[]} style={styles.stickyFooter}>
-          <View style={styles.bottomCtaContainer}>
-            <BottomCTA
-              eligibility={eligibility}
-              applied={applied}
-              applyState={applyState}
-              isExternal={isExternalApply}
-              onApply={() => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
-              onBack={onBack}
-              onViewApplication={onViewApplication}
-            />
-            {applyState.kind === 'error' && (
-              <Text style={styles.applyErrorText}>{applyState.message}</Text>
+        {/* Who is hiring, for what */}
+        <View style={[styles.hero, { paddingTop: insets.top + 62 }]}>
+          <View style={styles.logoTile}>
+            {job.employer_logo_url && !logoFailed ? (
+              <Image
+                source={{ uri: job.employer_logo_url }}
+                accessibilityLabel={`${employerName} logo`}
+                resizeMode="contain"
+                onError={() => setLogoFailed(true)}
+                style={styles.logoImage}
+              />
+            ) : (
+              <Text style={styles.logoInitials}>{initials}</Text>
             )}
           </View>
-          </SafeAreaView>
+          <Text accessibilityRole="header" style={styles.title}>{job.title}</Text>
+          <Text style={styles.company}>{employerName}</Text>
+
+          {jobTypeLabel || employmentTypeLabel || department || urgent ? (
+            <View style={styles.chipRow}>
+              {jobTypeLabel ? (
+                <View style={styles.chip}>
+                  <Briefcase size={14} color={Colors.brandAccent} weight="fill" />
+                  <Text style={styles.chipText}>{jobTypeLabel}</Text>
+                </View>
+              ) : null}
+              {employmentTypeLabel ? (
+                <View style={styles.chip}>
+                  <Handshake size={14} color={Colors.brandAccent} weight="fill" />
+                  <Text style={styles.chipText}>{employmentTypeLabel}</Text>
+                </View>
+              ) : null}
+              {department ? (
+                <View style={styles.chip}>
+                  <Buildings size={14} color={Colors.brandAccent} weight="duotone" />
+                  <Text style={styles.chipText}>{department}</Text>
+                </View>
+              ) : null}
+              {urgent ? (
+                <View style={[styles.chip, styles.chipUrgent]}>
+                  <Lightning size={14} color={Colors.amber.fg} weight="fill" />
+                  <Text style={[styles.chipText, { color: Colors.amber.fg }]}>Hiring urgently</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.content}>
+          <EligibilityBanner
+            eligibility={eligibility}
+            applied={applied}
+            stage={applicationStage ?? null}
+            onApply={isExternalApply || eligibility !== 'ELIGIBLE' ? undefined : () => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
+            onViewApplication={onViewApplication}
+          />
+          {pastApplication ? (
+            <Pressable accessibilityRole="button" onPress={onViewApplication} hitSlop={6}>
+              <Text style={styles.applicationLink}>
+                {stageLabel(applicationStage as ApplicationStage)}: view your application
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <JobDescriptionSections job={job} />
+
+          <View style={styles.recommended}>
+            <RecommendedJobsSection kind="matching-profile" limit={5} excludeJobId={job.id} heading="Recommended jobs" onJobPress={id => router.push({ pathname: '/job-detail', params: { id } } as any)} onBrowseJobs={() => router.push('/jobs' as any)} />
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Back and bookmark float over the backdrop and stay put */}
+      <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <Pressable
+          style={({ pressed }) => [styles.roundBtn, pressed && styles.buttonPressed]}
+          onPress={onBack}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Back to jobs"
+        >
+          <ArrowLeft size={20} color={Colors.navy} weight="bold" />
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [
+            styles.roundBtn,
+            bookmark.saved && styles.roundBtnActive,
+            pressed && styles.buttonPressed,
+          ]}
+          onPress={() => void toggleSaved()}
+          disabled={bookmark.pending}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={bookmark.saved ? 'Remove from saved jobs' : 'Save this job'}
+          accessibilityState={{ selected: bookmark.saved, busy: bookmark.pending }}
+        >
+          <BookmarkSimple
+            size={20}
+            color={bookmark.saved ? Colors.brandAccent : Colors.navy}
+            weight={bookmark.saved ? 'fill' : 'bold'}
+          />
+        </Pressable>
+      </View>
+
+      <View style={styles.stickyFooter}>
+        <JobFooterWave width={width} />
+        <View style={styles.bottomCtaContainer}>
+          <BottomCTA
+            eligibility={eligibility}
+            applied={applied}
+            applyState={applyState}
+            isExternal={isExternalApply}
+            onApply={() => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
+            onBack={onBack}
+            onViewApplication={onViewApplication}
+          />
+          {applyState.kind === 'error' && (
+            <Text style={styles.applyErrorText}>{applyState.message}</Text>
+          )}
+        </View>
+      </View>
       <ScreeningQuestionsSheet
         visible={questionsOpen}
         jobTitle={job.title}
@@ -522,348 +604,389 @@ export function JobDetailScreen({
   );
 }
 
-// ─── Job description (shared, 2026-11-23) ─────────────────────────
+// ─── Job description (shared, 2026-11-23; redesigned 2026-12-01) ──
 /**
- * Everything the employer wrote about the job: facts, highlights,
- * responsibilities, skills, qualifications, education, requirements and
- * benefits. Shown on the job screen and, under "Withdraw application", on
- * the application detail, so both read exactly the same.
+ * Everything the employer wrote about the job: the "Job details" card
+ * (work type, experience, openings, places, pay, industry), the deadline,
+ * then the role, skills, qualifications, education, requirements, hiring
+ * process and benefits. Shown on the job screen and, under "Withdraw
+ * application", on the application detail, so both read exactly the same.
+ *
+ * Never shows `min_score`, a gap, or anything about age or gender: the
+ * candidate projection carries none of them (invariant 5, R11).
  */
 export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
-  const isSalaryDisclosed =
-    job.salary_disclosed !== false &&
-    job.details?.compensation?.disclosed !== false;
+  const details = job.details;
 
-
-  const jobTypeLabel = job.details?.basics?.job_type
-    ? JOB_TYPE_LABELS[job.details.basics.job_type] || job.details.basics.job_type
-    : null;
-
-  const employmentTypeLabel = job.details?.basics?.employment_type
-    ? EMPLOYMENT_TYPE_LABELS[job.details.basics.employment_type] || job.details.basics.employment_type
-    : null;
-
+  const primarySkill = details?.skills?.primary?.trim() || null;
+  const skillYears = new Map(
+    (details?.skills?.experience ?? []).map((e) => [e.skill.toLowerCase(), e.years]),
+  );
+  const mustHave = job.skills;
   const preferredSkills = [
-    ...(job.details?.content?.nice_to_have_skills || []),
-    ...(job.details?.skills?.preferred || []),
-    ...(job.details?.skills?.tools || []),
+    ...(details?.content?.nice_to_have_skills || []),
+    ...(details?.skills?.preferred || []),
+    ...(details?.skills?.tools || []),
   ].filter(
-    (s, idx, arr) => Boolean(s) && arr.indexOf(s) === idx && !job.skills.includes(s),
+    (s, idx, arr) =>
+      Boolean(s) &&
+      arr.findIndex((o) => o.toLowerCase() === s.toLowerCase()) === idx &&
+      !mustHave.some((m) => m.toLowerCase() === s.toLowerCase()),
   );
 
-  const responsibilities = job.details?.content?.responsibilities || [];
-  const reqQualifications = job.details?.content?.required_qualifications || [];
-  const prefQualifications = job.details?.content?.preferred_qualifications || [];
-  const benefits = job.details?.content?.benefits || [];
-  const eduMinimum = job.details?.education?.minimum
-    ? EDUCATION_LABELS[job.details.education.minimum] || job.details.education.minimum
+  const responsibilities = details?.content?.responsibilities || [];
+  const reqQualifications = details?.content?.required_qualifications || [];
+  const prefQualifications = details?.content?.preferred_qualifications || [];
+  const benefits = details?.content?.benefits || [];
+
+  const eduMinimum = details?.education?.minimum
+    ? EDUCATION_LABELS[details.education.minimum] || details.education.minimum
     : null;
-  const ugInfo = job.details?.education?.ug_qualification
-    ? `${job.details.education.ug_qualification}${
-        job.details.education.ug_specialization
-          ? ` (${job.details.education.ug_specialization})`
-          : ''
-      }`
-    : null;
-  const pgInfo = job.details?.education?.pg_qualification
-    ? `${job.details.education.pg_qualification}${
-        job.details.education.pg_specialization
-          ? ` (${job.details.education.pg_specialization})`
-          : ''
-      }`
-    : null;
-  const certs = job.details?.education?.certifications || [];
+  const withSpecialisation = (q?: string, sp?: string) =>
+    q ? `${q}${sp ? ` (${sp})` : ''}` : null;
+  const ugInfo = withSpecialisation(details?.education?.ug_qualification, details?.education?.ug_specialization);
+  const pgInfo = withSpecialisation(details?.education?.pg_qualification, details?.education?.pg_specialization);
+  const certs = details?.education?.certifications || [];
   const hasEducation = Boolean(eduMinimum || ugInfo || pgInfo || certs.length > 0);
 
-  const noticePeriod = job.details?.requirements?.notice_period
-    ? NOTICE_PERIOD_LABELS[job.details.requirements.notice_period] ||
-      job.details.requirements.notice_period
+  const noticePeriod = details?.requirements?.notice_period
+    ? NOTICE_PERIOD_LABELS[details.requirements.notice_period] || details.requirements.notice_period
     : null;
-  const relocation = job.details?.requirements?.relocation
-    ? RELOCATION_LABELS[job.details.requirements.relocation] ||
-      job.details.requirements.relocation
+  const relocation = details?.requirements?.relocation
+    ? RELOCATION_LABELS[details.requirements.relocation] || details.requirements.relocation
     : null;
-  const languages = job.details?.requirements?.languages || [];
-  const workAuth = job.details?.requirements?.work_authorization || null;
-  const hasRequirements = Boolean(
-    noticePeriod || relocation || languages.length > 0 || workAuth,
-  );
+  const languages = details?.requirements?.languages || [];
+  const workAuth = details?.requirements?.work_authorization || null;
+  const relocationHelp = details?.location?.relocation_assistance === true;
+  const hasRequirements = Boolean(noticePeriod || relocation || languages.length > 0 || workAuth || relocationHelp);
 
-  const deadline = formatDeadline(job.details?.application?.deadline);
+  const rounds = details?.hiring?.interview_rounds || [];
+  const timeline = details?.hiring?.timeline ? HIRING_TIMELINE[details.hiring.timeline] : null;
+  const joining = formatDeadline(details?.hiring?.expected_joining_date);
+  const extraDocs = [
+    details?.application?.cover_letter_required ? 'a cover letter' : null,
+    details?.application?.portfolio_required ? 'a portfolio' : null,
+  ].filter(Boolean) as string[];
+  const hasHiring = rounds.length > 0 || Boolean(timeline || joining) || extraDocs.length > 0;
+
+  const deadline = formatDeadline(details?.application?.deadline);
 
   return (
-    <>
-      <View style={styles.metricsRow}>
-        <View style={styles.metricCard}>
-          <Briefcase size={18} color="#5F6B80" />
-          <Text style={styles.metricValueSans}>{jobTypeLabel || 'Employment'}{employmentTypeLabel ? ' · ' + employmentTypeLabel : ''}{job.work_mode ? ' · ' + workModeLabel(job.work_mode) : ''}</Text>
-        </View>
-        {job.experience_min_months != null && <View style={styles.metricCard}>
-          <Clock size={18} color="#5F6B80" />
-          <Text style={styles.metricValueSans}>{job.experience_min_months === 0 && !job.details?.compensation?.experience_max_months ? 'Freshers welcome' : [formatExperienceMonths(job.experience_min_months), job.details?.compensation?.experience_max_months ? formatExperienceMonths(job.details.compensation.experience_max_months) : null].filter(Boolean).join(' – ') + ' experience'}</Text>
-        </View>}
-        {job.details?.basics?.openings ? <View style={styles.metricCard}>
-          <Users size={18} color="#5F6B80" /><Text style={styles.metricValueSans}>{job.details.basics.openings} {job.details.basics.openings === 1 ? 'opening' : 'openings'}</Text>
-        </View> : null}
-        {job.location && <View style={styles.metricCard}>
-          <MapPin size={18} color="#5F6B80" /><Text style={styles.metricValueSans}>{[job.location, ...(job.details?.location?.additional_locations || [])].join(' · ')}</Text>
-        </View>}
-        <View style={styles.metricCard}>
-          <CurrencyInr size={18} color="#5F6B80" />
-          <Text style={styles.metricValueSans}>{isSalaryDisclosed ? formatSalaryRangePaise(job.salary_min_minor,job.salary_max_minor) + ' / month' : 'Salary not disclosed'}{isSalaryDisclosed && job.details?.compensation?.negotiable ? ' · Negotiable' : ''}</Text>
-        </View>
-      </View>
+    <View style={styles.sections}>
+      <JobDetailsCard job={job} />
 
-      {/* APPLICATION DEADLINE (if set) */}
       {deadline ? (
-        <View style={styles.deadlineContainer}>
-          <CalendarBlank size={16} color="#5F4DB2" weight="bold" />
+        <View style={styles.deadlineStrip} accessible accessibilityLabel={`Application deadline: ${deadline}`}>
+          <CalendarBlank size={20} color={Colors.brandAccent} weight="duotone" />
           <Text style={styles.deadlineText}>
-            Application deadline:{' '}
-            <Text style={styles.deadlineBold}>{deadline}</Text>
+            Application deadline: <Text style={styles.deadlineBold}>{deadline}</Text>
           </Text>
         </View>
       ) : null}
 
-      {/* WHAT YOU WOULD DO */}
       {job.description ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Job highlights</Text>
-          <Text style={styles.bodyDescription}>{job.description}</Text>
-        </View>
+        <Section title="About the role">
+          <Text style={styles.bodyText}>{job.description}</Text>
+        </Section>
       ) : null}
 
-      {/* KEY RESPONSIBILITIES */}
       {responsibilities.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Key responsibilities</Text>
-          <View style={styles.bulletList}>
-            {responsibilities.map((resp, idx) => (
-              <View key={idx} style={styles.bulletRow}>
-                <View style={styles.bulletDot} />
-                <Text style={styles.bulletText}>{resp}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
+        <Section title="What you'll do">
+          <BulletList items={responsibilities} />
+        </Section>
       ) : null}
 
-      {/* SKILLS THEY ASKED FOR */}
-      {job.skills.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <View style={styles.skillsEyebrowRow}>
-            <Text style={styles.sectionEyebrow}>Must-have skills</Text>
-          </View>
-          <View style={styles.skillsChipsWrap}>
-            {job.skills.map((skill) => (
-              <View key={skill} style={styles.skillChip}>
-                <Wrench size={11} color="#5F6B80" weight="bold" />
-                <Text style={styles.skillChipText}>{skill}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {/* PREFERRED & NICE-TO-HAVE SKILLS */}
-      {preferredSkills.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <View style={styles.skillsEyebrowRow}>
-            <Text style={styles.sectionEyebrow}>Additional skills</Text>
-          </View>
-          <View style={styles.skillsChipsWrap}>
-            {preferredSkills.map((skill) => (
-              <View key={skill} style={styles.skillChipSecondary}>
-                <Wrench size={11} color="#5F4DB2" weight="bold" />
-                <Text style={styles.skillChipSecondaryText}>{skill}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {/* REQUIRED QUALIFICATIONS */}
-      {reqQualifications.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Required qualifications</Text>
-          <View style={styles.bulletList}>
-            {reqQualifications.map((item, idx) => (
-              <View key={idx} style={styles.bulletRow}>
-                <View style={styles.bulletDot} />
-                <Text style={styles.bulletText}>{item}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {/* PREFERRED QUALIFICATIONS */}
-      {prefQualifications.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Preferred qualifications</Text>
-          <View style={styles.bulletList}>
-            {prefQualifications.map((item, idx) => (
-              <View key={idx} style={styles.bulletRow}>
-                <View style={styles.bulletDot} />
-                <Text style={styles.bulletText}>{item}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {/* EDUCATION & CERTIFICATIONS */}
-      {hasEducation ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Education and certifications</Text>
-          <View style={styles.cardBlock}>
-            {eduMinimum ? (
-              <View style={styles.factRow}>
-                <GraduationCap size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Minimum Education:</Text>
-                <Text style={styles.factValue}>{eduMinimum}</Text>
-              </View>
-            ) : null}
-            {ugInfo ? (
-              <View style={styles.factRow}>
-                <GraduationCap size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Undergraduate:</Text>
-                <Text style={styles.factValue}>{ugInfo}</Text>
-              </View>
-            ) : null}
-            {pgInfo ? (
-              <View style={styles.factRow}>
-                <GraduationCap size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Postgraduate:</Text>
-                <Text style={styles.factValue}>{pgInfo}</Text>
-              </View>
-            ) : null}
-            {certs.length > 0 ? (
-              <View style={styles.certRow}>
-                <Text style={styles.factLabel}>Certifications:</Text>
-                <View style={styles.skillsChipsWrap}>
-                  {certs.map((c) => (
-                    <View key={c} style={styles.certChip}>
-                      <Text style={styles.certChipText}>{c}</Text>
+      {mustHave.length > 0 || preferredSkills.length > 0 ? (
+        <Section title="Skills">
+          {mustHave.length > 0 ? (
+            <View style={styles.group}>
+              <Text style={styles.subheading}>Must have</Text>
+              <View style={styles.chipWrap}>
+                {mustHave.map((skill) => {
+                  const isPrimary = primarySkill?.toLowerCase() === skill.toLowerCase();
+                  const years = skillYears.get(skill.toLowerCase());
+                  return (
+                    <View key={skill} style={[styles.skillChip, isPrimary && styles.skillChipPrimary]}>
+                      {isPrimary ? <Star size={12} color="#FFFFFF" weight="fill" /> : null}
+                      <Text style={[styles.skillChipText, isPrimary && styles.skillChipPrimaryText]}>
+                        {skill}
+                        {years ? `, ${years}+ ${years === 1 ? 'yr' : 'yrs'}` : ''}
+                      </Text>
                     </View>
-                  ))}
-                </View>
+                  );
+                })}
               </View>
-            ) : null}
-          </View>
-        </View>
+            </View>
+          ) : null}
+          {preferredSkills.length > 0 ? (
+            <View style={styles.group}>
+              <Text style={styles.subheading}>Good to have</Text>
+              <View style={styles.chipWrap}>
+                {preferredSkills.map((skill) => (
+                  <View key={skill} style={styles.skillChipOutline}>
+                    <Text style={styles.skillChipOutlineText}>{skill}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </Section>
       ) : null}
 
-      {/* CANDIDATE REQUIREMENTS */}
+      {reqQualifications.length > 0 || prefQualifications.length > 0 ? (
+        <Section title="Qualifications">
+          {reqQualifications.length > 0 ? (
+            <View style={styles.group}>
+              <Text style={styles.subheading}>Required</Text>
+              <BulletList items={reqQualifications} />
+            </View>
+          ) : null}
+          {prefQualifications.length > 0 ? (
+            <View style={styles.group}>
+              <Text style={styles.subheading}>Preferred</Text>
+              <BulletList items={prefQualifications} muted />
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {hasEducation ? (
+        <Section title="Education">
+          <View style={styles.pairList}>
+            {eduMinimum ? <Pair icon={<GraduationCap size={18} color={ICON} />} label="Minimum" value={eduMinimum} /> : null}
+            {ugInfo ? <Pair icon={<GraduationCap size={18} color={ICON} />} label="Undergraduate" value={ugInfo} /> : null}
+            {pgInfo ? <Pair icon={<GraduationCap size={18} color={ICON} />} label="Postgraduate" value={pgInfo} /> : null}
+          </View>
+          {certs.length > 0 ? (
+            <View style={styles.group}>
+              <Text style={styles.subheading}>Certifications</Text>
+              <View style={styles.chipWrap}>
+                {certs.map((c) => (
+                  <View key={c} style={styles.skillChipOutline}>
+                    <Text style={styles.skillChipOutlineText}>{c}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
+
       {hasRequirements ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Candidate requirements</Text>
-          <View style={styles.cardBlock}>
-            {noticePeriod ? (
-              <View style={styles.factRow}>
-                <Clock size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Notice Period:</Text>
-                <Text style={styles.factValue}>{noticePeriod}</Text>
-              </View>
-            ) : null}
-            {languages.length > 0 ? (
-              <View style={styles.factRow}>
-                <Translate size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Languages:</Text>
-                <Text style={styles.factValue}>{languages.join(', ')}</Text>
-              </View>
-            ) : null}
-            {relocation ? (
-              <View style={styles.factRow}>
-                <MapPin size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Relocation:</Text>
-                <Text style={styles.factValue}>{relocation}</Text>
-              </View>
-            ) : null}
-            {workAuth ? (
-              <View style={styles.factRow}>
-                <Briefcase size={16} color="#5F6B80" weight="duotone" />
-                <Text style={styles.factLabel}>Work Authorization:</Text>
-                <Text style={styles.factValue}>{workAuth}</Text>
-              </View>
-            ) : null}
+        <Section title="Before you apply">
+          <View style={styles.pairList}>
+            {noticePeriod ? <Pair icon={<Clock size={18} color={ICON} />} label="Notice period" value={noticePeriod} /> : null}
+            {languages.length > 0 ? <Pair icon={<Translate size={18} color={ICON} />} label="Languages" value={languages.join(', ')} /> : null}
+            {relocation ? <Pair icon={<MapPin size={18} color={ICON} />} label="Relocation" value={relocation + (relocationHelp ? ', with assistance' : '')} /> : null}
+            {!relocation && relocationHelp ? <Pair icon={<MapPin size={18} color={ICON} />} label="Relocation" value="Assistance offered" /> : null}
+            {workAuth ? <Pair icon={<Briefcase size={18} color={ICON} />} label="Work authorisation" value={workAuth} /> : null}
           </View>
-        </View>
+        </Section>
       ) : null}
 
-      {/* BENEFITS & PERKS */}
+      {hasHiring ? (
+        <Section title="How hiring works">
+          {timeline || joining ? (
+            <View style={styles.pairList}>
+              {timeline ? <Pair icon={<Clock size={18} color={ICON} />} label="Timeline" value={timeline} /> : null}
+              {joining ? <Pair icon={<CalendarBlank size={18} color={ICON} />} label="Expected joining" value={joining} /> : null}
+            </View>
+          ) : null}
+          {rounds.length > 0 ? (
+            <View>
+              {rounds.map((round, idx) => (
+                <View key={`${idx}-${round}`} style={styles.roundRow}>
+                  <View style={styles.roundRail}>
+                    <View style={styles.roundDot}>
+                      <Text style={styles.roundNumber}>{idx + 1}</Text>
+                    </View>
+                    {idx < rounds.length - 1 ? <View style={styles.roundLine} /> : null}
+                  </View>
+                  <Text style={styles.roundText}>{round}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {extraDocs.length > 0 ? (
+            <View style={styles.docsNote}>
+              <Paperclip size={16} color={MUTED} weight="bold" />
+              <Text style={styles.docsNoteText}>The employer also asks for {extraDocs.join(' and ')}.</Text>
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
+
       {benefits.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionEyebrow}>Benefits</Text>
-          <View style={styles.skillsChipsWrap}>
+        <Section title="Benefits">
+          <View style={styles.chipWrap}>
             {benefits.map((benefit, idx) => (
               <View key={idx} style={styles.benefitChip}>
-                <Gift size={13} color="#1F6B45" weight="duotone" />
+                <Gift size={14} color={Colors.green.fg} weight="duotone" />
                 <Text style={styles.benefitChipText}>{benefit}</Text>
               </View>
             ))}
           </View>
-        </View>
+        </Section>
       ) : null}
-    </>
+    </View>
   );
 }
 
-// ─── Eligibility Panel (top, below the overview) ─────────────────
+/** The "Job details" card: the facts a candidate scans first. */
+function JobDetailsCard({ job }: { job: BoardJobDetail }) {
+  const details = job.details;
+  const jobType = details?.basics?.job_type
+    ? JOB_TYPE_LABELS[details.basics.job_type] || details.basics.job_type
+    : null;
+  const employmentType = details?.basics?.employment_type
+    ? EMPLOYMENT_TYPE_LABELS[details.basics.employment_type] || details.basics.employment_type
+    : null;
+  const typeLine = [jobType, employmentType, job.work_mode ? workModeLabel(job.work_mode) : null]
+    .filter(Boolean)
+    .join(' · ');
+  const experience = experienceLabel(job);
+  const openings = details?.basics?.openings ?? null;
+  const places = uniqueLocations(job);
+  const isSalaryDisclosed = job.salary_disclosed !== false && details?.compensation?.disclosed !== false;
+  const salary = isSalaryDisclosed
+    ? [
+        `${formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)} ${SALARY_PERIOD[details?.compensation?.period || 'MONTHLY'] ?? 'per month'}`,
+        details?.compensation?.salary_type ? SALARY_TYPE[details.compensation.salary_type] : null,
+        details?.compensation?.negotiable ? 'Negotiable' : null,
+      ].filter(Boolean).join(' · ')
+    : 'Salary not disclosed';
+  const field = [details?.basics?.category, details?.basics?.industry]
+    .map((part) => part?.trim())
+    .filter((part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx)
+    .join(' / ');
 
-interface EligibilityPanelProps {
-  eligibility: EligibilityStatus;
-  applied: boolean;
+  return (
+    <View style={styles.detailsCard}>
+      <View style={styles.detailsHead}>
+        <Briefcase size={24} color={Colors.brandAccent} weight="duotone" />
+        <Text accessibilityRole="header" style={styles.detailsTitle}>Job details</Text>
+      </View>
+      {typeLine ? <DetailRow icon={<Laptop size={20} color={ICON} />} text={typeLine} /> : null}
+      {experience ? <DetailRow icon={<Clock size={20} color={ICON} />} text={experience} /> : null}
+      {openings ? <DetailRow icon={<Star size={20} color={ICON} />} text={`${openings} ${openings === 1 ? 'opening' : 'openings'}`} /> : null}
+      {places.length > 0 ? <DetailRow icon={<MapPin size={20} color={ICON} />} text={places.join(' · ')} /> : null}
+      <DetailRow icon={<CurrencyInr size={20} color={ICON} />} text={salary} />
+      {field ? <DetailRow icon={<ChartBar size={20} color={ICON} />} text={field} /> : null}
+    </View>
+  );
 }
 
-function EligibilityPanel({ eligibility, applied }: EligibilityPanelProps) {
-  if (applied) {
-    return (
-      <View style={styles.scoreClearanceCard}>
-        <View style={styles.clearanceHeaderRow}>
-          <View style={styles.clearanceCheckCircle}>
-            <Check size={8} color="#5F4DB2" weight="bold" />
-          </View>
-          <Text style={styles.clearanceTitleText}>{TXT_APPLIED_TITLE}</Text>
+function DetailRow({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <View style={styles.detailRow}>
+      <View style={styles.detailIcon}>{icon}</View>
+      <Text style={styles.detailText}>{text}</Text>
+    </View>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function Pair({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <View style={styles.pair}>
+      {icon}
+      <Text style={styles.pairText}>
+        <Text style={styles.pairLabel}>{label}  </Text>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function BulletList({ items, muted }: { items: string[]; muted?: boolean }) {
+  return (
+    <View style={styles.bulletList}>
+      {items.map((item, idx) => (
+        <View key={idx} style={styles.bulletRow}>
+          <View style={[styles.bulletDot, muted && styles.bulletDotMuted]} />
+          <Text style={styles.bulletText}>{item}</Text>
         </View>
-        <Text style={styles.clearanceSubtext}>{TXT_APPLIED_SUB}</Text>
-      </View>
+      ))}
+    </View>
+  );
+}
+
+// ─── Eligibility banner (below the chips) ────────────────────────
+
+function EligibilityBanner({
+  eligibility,
+  applied,
+  stage,
+  onApply,
+  onViewApplication,
+}: {
+  eligibility: EligibilityStatus;
+  applied: boolean;
+  stage: ApplicationStage | null;
+  onApply?: () => void;
+  onViewApplication?: () => void;
+}) {
+  if (applied) {
+    const title = stage && stage !== 'SUBMITTED' ? `Application: ${stageLabel(stage)}` : TXT_APPLIED_TITLE;
+    return (
+      <Pressable
+        onPress={onViewApplication}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. View application`}
+        style={({ pressed }) => [styles.banner, styles.bannerApplied, pressed && styles.buttonPressed]}
+      >
+        <CheckCircle size={22} color={Colors.brandAccent} weight="fill" />
+        <View style={styles.bannerBody}>
+          <Text style={[styles.bannerTitle, { color: '#4A3E8F' }]}>{title}</Text>
+          <Text style={styles.bannerSub}>{TXT_APPLIED_SUB}</Text>
+        </View>
+        <CaretRight size={18} color="#4A3E8F" weight="bold" />
+      </Pressable>
     );
   }
 
   switch (eligibility) {
     case 'ELIGIBLE':
       return (
-        <View style={styles.scoreClearanceCard}>
-          <View style={styles.eligibleTag}>
-            <CheckCircle size={15} color={Colors.green.fg} weight="fill" />
-            <Text style={styles.eligibleTagText}>{TXT_ELIGIBLE_TITLE}</Text>
-          </View>
-        </View>
+        <Pressable
+          onPress={onApply}
+          disabled={!onApply}
+          accessibilityRole={onApply ? 'button' : undefined}
+          accessibilityLabel={onApply ? `${TXT_ELIGIBLE_TITLE}. Review resume and apply` : TXT_ELIGIBLE_TITLE}
+          style={({ pressed }) => [styles.banner, styles.bannerEligible, pressed && onApply && styles.buttonPressed]}
+        >
+          <CheckCircle size={22} color={Colors.green.fg} weight="fill" />
+          <Text style={[styles.bannerTitle, styles.bannerBody, { color: Colors.green.fg }]}>{TXT_ELIGIBLE_TITLE}</Text>
+          {onApply ? <CaretRight size={18} color={NAVY} weight="bold" /> : null}
+        </Pressable>
       );
     case 'BELOW_THRESHOLD':
       // Neutral, not red (R11 - never shame the score).
       return (
-        <View style={styles.scoreClearanceCard}>
-          <View style={styles.clearanceHeaderRow}>
-            <View style={styles.clearanceCheckCircle}>
-              <XCircle size={10} color="#9DA9BE" weight="bold" />
-            </View>
-            <Text style={styles.clearanceTitleText}>{TXT_BELOW_TITLE}</Text>
+        <View style={[styles.banner, styles.bannerNeutral]}>
+          <XCircle size={26} color={MUTED} weight="fill" />
+          <View style={styles.bannerBody}>
+            <Text style={styles.bannerTitle}>{TXT_BELOW_TITLE}</Text>
+            <Text style={styles.bannerSub}>{TXT_BELOW_SUB}</Text>
           </View>
-          <Text style={styles.clearanceSubtext}>{TXT_BELOW_SUB}</Text>
         </View>
       );
     case 'SCORE_PENDING':
       return (
-        <View style={styles.scoreClearanceCard}>
-          <View style={styles.clearanceHeaderRow}>
-            <View style={styles.clearanceCheckCircle}>
-              <SpinnerGap size={10} color="#9DA9BE" weight="bold" />
-            </View>
-            <Text style={styles.clearanceTitleText}>{TXT_PENDING_TITLE}</Text>
+        <View style={[styles.banner, styles.bannerNeutral]}>
+          <SpinnerGap size={26} color={MUTED} weight="bold" />
+          <View style={styles.bannerBody}>
+            <Text style={styles.bannerTitle}>{TXT_PENDING_TITLE}</Text>
+            <Text style={styles.bannerSub}>{TXT_PENDING_SUB}</Text>
           </View>
-          <Text style={styles.clearanceSubtext}>{TXT_PENDING_SUB}</Text>
         </View>
       );
     default:
@@ -895,8 +1018,8 @@ function BottomCTA({
   if (applied) {
     return (
       <>
-        <Pressable accessibilityRole="button" onPress={onViewApplication} style={styles.appliedBtn}>
-          <CheckCircle size={18} color="#FFFFFF" weight="fill" />
+        <Pressable accessibilityRole="button" onPress={onViewApplication} style={({ pressed }) => [styles.appliedBtn, pressed && styles.buttonPressed]}>
+          <CheckCircle size={20} color="#FFFFFF" weight="fill" />
           <Text style={styles.applyBtnText}>View application</Text>
         </Pressable>
         <Text style={styles.applySubtext}>{TXT_APPLIED_CTA_SUB}</Text>
@@ -908,10 +1031,7 @@ function BottomCTA({
     return (
       <>
         <Pressable
-          style={({ pressed }) => [
-            styles.keepLookingBtn,
-            pressed && styles.buttonPressed,
-          ]}
+          style={({ pressed }) => [styles.keepLookingBtn, pressed && styles.buttonPressed]}
           onPress={onBack}
           accessibilityRole="button"
         >
@@ -926,10 +1046,8 @@ function BottomCTA({
     return (
       <>
         <View style={styles.disabledBtn}>
-          <Bell size={17} color="#9DA9BE" weight="bold" />
-          <Text style={styles.disabledBtnText}>
-            Bharatpath Score being prepared
-          </Text>
+          <Bell size={18} color="#9DA9BE" weight="bold" />
+          <Text style={styles.disabledBtnText}>Bharatpath Score being prepared</Text>
         </View>
         <Text style={styles.applySubtext}>{TXT_PENDING_CTA_SUB}</Text>
       </>
@@ -943,16 +1061,13 @@ function BottomCTA({
     return (
       <>
         <Pressable
-          style={({ pressed }) => [
-            styles.applyBtn,
-            pressed && styles.buttonPressed,
-          ]}
+          style={({ pressed }) => [styles.applyBtn, pressed && styles.buttonPressed]}
           onPress={onApply}
           accessibilityRole="button"
           accessibilityLabel="Review resume before applying on company site"
         >
           <Text style={styles.applyBtnText}>Apply on company site</Text>
-          <ArrowSquareOut size={16} color="#FFFFFF" weight="bold" />
+          <ArrowSquareOut size={20} color="#FFFFFF" weight="bold" />
         </Pressable>
         <Text style={styles.applySubtext}>{TXT_EXTERNAL_CTA_SUB}</Text>
       </>
@@ -974,7 +1089,10 @@ function BottomCTA({
       {submitting ? (
         <ActivityIndicator size="small" color="#FFFFFF" />
       ) : (
-        <Text style={styles.applyBtnText}>Review resume & apply</Text>
+        <>
+          <Text style={styles.applyBtnText}>Review resume & apply</Text>
+          <ArrowRight size={19} color="#FFFFFF" weight="bold" />
+        </>
       )}
     </Pressable>
   );
@@ -983,387 +1101,243 @@ function BottomCTA({
 // ─── Styles ────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  detailsHeading: { fontFamily: 'GeneralSans-Semibold', fontSize: 17, lineHeight: 23, color: '#0A1931' },
-  root: { flex: 1, backgroundColor: '#FFFFFF' },
-  scrollContent: {
-    flexGrow: 1,
-  },
-  navyHero: { backgroundColor: '#FFFFFF', paddingBottom: 24 },
-  heroSafeArea: { paddingHorizontal: 20, gap: 20 },
-  topNavRow: {
+  root: { flex: 1, backgroundColor: Colors.offWhite },
+  scrollContent: { flexGrow: 1, paddingBottom: 28 },
+  briefcase: { position: 'absolute', right: 10 },
+
+  // Back and bookmark
+  topBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
+    paddingHorizontal: 20,
   },
-  navRightActions: {
-    flexDirection: 'row',
+  roundBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
-    gap: 10,
-  },
-  bookmarkBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#DDD6C7',
-    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#5F4DB2',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  roundBtnActive: { backgroundColor: LAVENDER },
+
+  // Hero
+  hero: { paddingHorizontal: 20, paddingBottom: 18, gap: 4 },
+  logoTile: {
+    width: 52,
+    height: 52,
+    borderRadius: 15,
+    backgroundColor: '#ECE7FA',
     alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginBottom: 10,
   },
-  bookmarkBtnActive: {
-    borderColor: '#5F4DB2',
-    backgroundColor: '#F1EAF7',
-  },
-  navCircleBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'flex-start' },
-  roleHeaderRow: { alignItems: 'flex-start', gap: 12 },
-  companyBadge: {
-    width: 48, height: 48, borderRadius: 14, backgroundColor: '#F1EAF7', justifyContent: 'center', alignItems: 'center',
-  },
-  companyBadgeText: {
-    fontFamily: 'GeneralSans-Semibold', fontSize: 17, lineHeight: 22, color: '#5F4DB2',
-  },
-  roleInfo: { width: '100%', gap: 6 },
-  roleTitleText: { fontFamily: 'GeneralSans-Semibold', fontSize: 24, lineHeight: 30, letterSpacing: -0.3, color: '#0A1931' },
-  companySubRow: {
+  logoImage: { width: 52, height: 52, backgroundColor: '#FFFFFF' },
+  logoInitials: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 24, color: '#4A3E8F' },
+  title: { fontFamily: 'GeneralSans-Semibold', fontSize: 22, lineHeight: 28, letterSpacing: -0.3, color: NAVY },
+  company: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: MUTED },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flexWrap: 'wrap',
-  },
-  companyNameText: {
-    fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: '#5F6B80',
-  },
-  verifiedLabelText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 16,
-    color: '#9DA9BE',
-  },
-  scoreClearanceCard: { paddingVertical: 10, gap: 6 },
-  eligibleTag: {
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.opt6,
-    paddingVertical: Spacing.opt6,
-    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
     borderRadius: Radii.pill,
-    backgroundColor: Colors.green.bg,
+    backgroundColor: '#EFEBFA',
   },
-  eligibleTagText: {
-    flexShrink: 1,
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    lineHeight: 20,
-    color: Colors.green.fg,
-  },
-  clearanceHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  clearanceCheckCircle: {
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    backgroundColor: '#FFFCF7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  clearanceTitleText: {
-    flex: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: '#4A3E8F',
-  },
-  clearanceSubtext: {
-    fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: '#5F6B80',
-  },
-  detailsBody: { paddingHorizontal: 20, paddingBottom: 24, gap: 20, borderTopWidth: 1, borderTopColor: '#E7E0D4', paddingTop: 20 },
-  metricsRow: { gap: 14 },
-  metricCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  metricCardWide: {
-    flexBasis: '100%',
-  },
-  metricLabel: {
-    fontFamily: Platform.select({
-      ios: 'SpaceMono-Bold',
-      android: 'SpaceMono-Bold',
-      default: 'monospace',
-    }),
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: 1.2,
-    color: '#5F6B80',
-    fontWeight: '700',
-  },
-  metricValueMono: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
-    lineHeight: 21,
-    color: Colors.navy,
+  chipUrgent: { backgroundColor: Colors.amber.bg },
+  chipText: { fontFamily: 'GeneralSans-Medium', fontSize: 12.5, lineHeight: 16, color: '#4A3E8F' },
 
-  },
-  metricValueSans: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 21, color: '#0A1931' },
-  sectionBlock: { gap: 12, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#EEEAE3' },
-  sectionEyebrow: {
-    fontFamily: 'GeneralSans-Semibold', fontSize: 15, lineHeight: 21, letterSpacing: 0, color: '#0A1931',
-  },
-  bodyDescription: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 15,
-    lineHeight: 23,
-    color: Colors.text.primary,
-  },
-  skillsEyebrowRow: {
+  content: { paddingHorizontal: 16, gap: 12 },
+  applicationLink: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent, marginTop: -6, paddingHorizontal: 4 },
+  recommended: { paddingTop: 8 },
+
+  // Eligibility banner
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
   },
-  skillsChipsWrap: {
+  bannerEligible: { backgroundColor: '#EAF5EE', borderWidth: 1, borderColor: 'rgba(31, 107, 69, 0.08)' },
+  bannerApplied: { backgroundColor: LAVENDER },
+  bannerNeutral: { backgroundColor: Colors.surface.tint, borderWidth: 1, borderColor: Colors.surface.hairline, alignItems: 'flex-start' },
+  bannerBody: { flex: 1, gap: 2 },
+  bannerTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 15, lineHeight: 20, color: NAVY },
+  bannerSub: { fontFamily: 'GeneralSans-Regular', fontSize: 12.5, lineHeight: 18, color: MUTED },
+
+  // The description, shared with the application detail
+  sections: { gap: 12 },
+  detailsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#EFEBF7',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 6,
+    shadowColor: '#5F4DB2',
+    shadowOpacity: 0.07,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  detailsHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  detailsTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 17, lineHeight: 22, color: NAVY },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  detailIcon: { width: 22, alignItems: 'center' },
+  detailText: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: NAVY },
+  deadlineStrip: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: Radii.pill,
+    backgroundColor: '#EEEAFB',
   },
+  deadlineText: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: '#5F4DB2' },
+  deadlineBold: { fontFamily: 'GeneralSans-Semibold', color: '#4A3E8F' },
+
+  section: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#EFEBF7',
+    padding: 16,
+    gap: 10,
+  },
+  sectionTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: NAVY },
+  subheading: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 18, color: MUTED },
+  bodyText: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 21, color: Colors.text.primary },
+  group: { gap: 8 },
+
+  bulletList: { gap: 10 },
+  bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  bulletDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.brandAccent, marginTop: 8 },
+  bulletDotMuted: { backgroundColor: '#B8AFE0' },
+  bulletText: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 21, color: Colors.text.primary },
+
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   skillChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
+    gap: 5,
+    paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: Colors.surface.tint,
-    borderWidth: 1,
-    borderColor: Colors.surface.hairline,
+    borderRadius: Radii.pill,
+    backgroundColor: '#F4F1FC',
   },
-  skillChipText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    lineHeight: 16,
-    color: Colors.text.primary,
-  },
-  heroTagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
-  },
-  heroTag: { paddingVertical: 2, paddingRight: 8 },
-  heroTagText: { fontFamily: 'GeneralSans-Regular', fontSize: 12, lineHeight: 18, color: '#5F6B80' },
-  metricSubLabel: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 11,
-    lineHeight: 14,
-    color: '#5F6B80',
-    marginTop: 2,
-  },
-  bulletList: {
-    gap: 10,
-  },
-  bulletRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  bulletDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#5F4DB2',
-    marginTop: 8,
-  },
-  bulletText: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 14,
-    lineHeight: 21,
-    color: Colors.text.primary,
-  },
-  skillChipSecondary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
+  skillChipText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: NAVY },
+  skillChipPrimary: { backgroundColor: Colors.brandAccent },
+  skillChipPrimaryText: { color: '#FFFFFF' },
+  skillChipOutline: {
+    paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: '#EFEBFA',
+    borderRadius: Radii.pill,
     borderWidth: 1,
-    borderColor: 'rgba(95, 77, 178, 0.2)',
+    borderColor: '#DED7F3',
   },
-  skillChipSecondaryText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    lineHeight: 16,
-    color: '#5F4DB2',
-  },
-  cardBlock: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-  },
-  factRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  factLabel: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#5F6B80',
-  },
-  factValue: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.navy,
-  },
-  certRow: {
-    gap: 8,
-  },
-  certChip: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: Colors.surface.tint,
-    borderWidth: 1,
-    borderColor: Colors.surface.hairline,
-  },
-  certChipText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: Colors.navy,
-  },
+  skillChipOutlineText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: Colors.text.primary },
+
+  pairList: { gap: 10 },
+  pair: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  pairText: { flex: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: NAVY },
+  pairLabel: { fontFamily: 'GeneralSans-Regular', color: MUTED },
+
+  roundRow: { flexDirection: 'row', gap: 12 },
+  roundRail: { alignItems: 'center', width: 26 },
+  roundDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: LAVENDER, alignItems: 'center', justifyContent: 'center' },
+  roundNumber: { fontFamily: 'GeneralSans-Semibold', fontSize: 12, lineHeight: 16, color: '#4A3E8F' },
+  roundLine: { flex: 1, width: 2, minHeight: 12, backgroundColor: LAVENDER },
+  roundText: { flex: 1, paddingTop: 3, paddingBottom: 14, fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: NAVY },
+  docsNote: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  docsNoteText: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: MUTED },
+
   benefitChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: '#E6F1EA',
-    borderWidth: 1,
-    borderColor: 'rgba(31, 107, 69, 0.2)',
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.green.bg,
   },
-  benefitChipText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    lineHeight: 16,
-    color: '#1F6B45',
+  benefitChipText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: Colors.green.fg },
+
+  // Footer: the apply button stays put, on a soft wave
+  stickyFooter: {
+    backgroundColor: '#F1EDFB',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
   },
-  deadlineContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#EFEBFA',
-    borderWidth: 1,
-    borderColor: 'rgba(95, 77, 178, 0.2)',
-  },
-  deadlineText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#5F4DB2',
-  },
-  deadlineBold: {
-    fontFamily: 'GeneralSans-Bold',
-    color: '#5F4DB2',
-  },
-  stickyFooter: { backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E7E0D4', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
-  navTitle: { flex: 1, marginLeft: 12, fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 24, color: '#0A1931' },
-  applicationLink: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: '#5F4DB2' },
-  bottomCtaContainer: {
-    gap: 8,
-    paddingTop: 8,
-  },
+  bottomCtaContainer: { gap: 8 },
   applyBtn: {
-    backgroundColor: '#5F4DB2',
-    borderRadius: 999,
-    paddingVertical: 18,
+    backgroundColor: Colors.brandAccent,
+    borderRadius: Radii.pill,
+    minHeight: 52,
+    paddingVertical: 14,
     paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 12,
+    shadowColor: '#5F4DB2',
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
-  applyBtnSubmitting: {
-    opacity: 0.7,
-  },
-  applyBtnText: {
-    flexShrink: 1,
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
-    lineHeight: 20,
-    color: '#FFFFFF',
-    textAlign: 'center',
-  },
+  applyBtnSubmitting: { opacity: 0.7 },
+  applyBtnText: { flexShrink: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 21, color: '#FFFFFF', textAlign: 'center' },
   appliedBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#1F6B45',
-    borderRadius: 999,
-    paddingVertical: 18,
+    backgroundColor: Colors.green.fg,
+    borderRadius: Radii.pill,
+    minHeight: 52,
+    paddingVertical: 14,
   },
   keepLookingBtn: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: Colors.surface.borderSecondary,
-    borderRadius: 999,
-    paddingVertical: 18,
+    borderRadius: Radii.pill,
+    minHeight: 52,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  keepLookingBtnText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
-    lineHeight: 20,
-    color: Colors.navy,
-  },
+  keepLookingBtnText: { fontFamily: 'GeneralSans-Semibold', fontSize: 15, lineHeight: 20, color: NAVY },
   disabledBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#F0EBDF',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: Colors.surface.hairline,
-    borderRadius: 999,
-    paddingVertical: 18,
+    borderRadius: Radii.pill,
+    minHeight: 52,
+    paddingVertical: 14,
   },
-  disabledBtnText: {
-    flexShrink: 1,
-    textAlign: 'center',
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 15,
-    lineHeight: 20,
-    color: '#5F6B80',
-  },
-  applySubtext: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#5F6B80',
-    textAlign: 'center',
-  },
-  applyErrorText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.red.fg,
-    textAlign: 'center',
-  },
-  buttonPressed: {
-    transform: [{ scale: 0.98 }],
-    opacity: 0.9,
-  },
+  disabledBtnText: { flexShrink: 1, textAlign: 'center', fontFamily: 'GeneralSans-Semibold', fontSize: 15, lineHeight: 20, color: MUTED },
+  applySubtext: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 18, color: MUTED, textAlign: 'center' },
+  applyErrorText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 18, color: Colors.red.fg, textAlign: 'center' },
+  buttonPressed: { transform: [{ scale: 0.98 }], opacity: 0.92 },
 });
-

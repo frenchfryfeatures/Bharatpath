@@ -85,17 +85,17 @@ function ReadQuestionAloud({ prompt, autoPlay }: { prompt: string; autoPlay: boo
   );
 }
 
-function QuestionAudio({ sessionId, index, prompt, fixedQuestion, autoPlay }: {
+function QuestionAudio({ sessionId, index, prompt, audioOffered, autoPlay }: {
   sessionId: string;
   index: number;
   prompt: string;
-  fixedQuestion: boolean;
+  audioOffered: boolean;
   autoPlay: boolean;
 }) {
-  const audio = useGetInterviewQuestionAudioQuery({ id: sessionId, index }, { skip: fixedQuestion });
+  const audio = useGetInterviewQuestionAudioQuery({ id: sessionId, index }, { skip: !audioOffered });
   const [playbackFailed, setPlaybackFailed] = useState(false);
-  if (audio.isLoading) return <p className="mt-3 flex items-center gap-2 text-[12px] text-[#5F6B80]"><LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />Loading audio…</p>;
-  if (!audio.data?.url || playbackFailed) return <ReadQuestionAloud prompt={prompt} autoPlay={autoPlay} />;
+  if (audioOffered && audio.isLoading) return <p className="mt-3 flex items-center gap-2 text-[12px] text-[#5F6B80]"><LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />Loading audio…</p>;
+  if (!audioOffered || !audio.data?.url || playbackFailed) return <ReadQuestionAloud prompt={prompt} autoPlay={autoPlay} />;
   return <StudentAudioPlayer src={audio.data.url} autoPlay={autoPlay} label="the question" heading="Interviewer audio" className="mt-4" onPlaybackError={() => setPlaybackFailed(true)} />;
 }
 
@@ -319,7 +319,8 @@ export default function InterviewSessionPage() {
         <h2 className="text-[20px] font-semibold leading-[28px] text-[#0A1931] sm:text-[22px] sm:leading-[30px]">{current.prompt}</h2>
         {!recording && !openingMic && (
           <QuestionAudio key={`${id}-${current.index}`} sessionId={id} index={current.index}
-            prompt={current.prompt} fixedQuestion={session.data.question_set_code !== "ADAPTIVE"}
+            prompt={current.prompt}
+            audioOffered={current.audio_offered ?? (session.data.question_set_code === "ADAPTIVE" && current.key == null)}
             autoPlay={!clip} />
         )}
         <div className="mt-4 flex flex-wrap gap-2">
