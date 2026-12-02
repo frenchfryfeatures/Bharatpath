@@ -18,14 +18,15 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 
-import { ADMIN_STYLE } from "@/features/admin/shared/layout";
+import { CircleAlert, Minus, TrendingDown, TrendingUp } from "lucide-react";
 
 import { formatChange, formatDay } from "./format";
+import { CARD, Chip } from "./ui";
 
 export const SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a"] as const;
-const INK = "#172033";
-const MUTED = "#687182";
-const GRID = "#eef0f3";
+const INK = "#18181b";
+const MUTED = "#71717a";
+const GRID = "#efeff1";
 
 /* ------------------------------------------------------------------------ */
 /* Cards and tiles                                                          */
@@ -45,11 +46,17 @@ export function ChartCard({
   readonly className?: string;
 }) {
   return (
-    <section className={`${ADMIN_STYLE.card} flex flex-col gap-4 p-5 ${className}`}>
+    <section className={`${CARD} flex flex-col gap-4 p-5 sm:p-6 ${className}`}>
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[14px] font-semibold text-[#172033]">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-[12px] leading-[17px] text-[#687182]">{subtitle}</p>}
+          <h3 className="text-[16px] font-medium leading-6 tracking-[-0.01em] text-[#18181b]">
+            {title}
+          </h3>
+          {subtitle && (
+            <p className="mt-0.5 text-[13px] leading-[19px] text-[#71717a]">
+              {subtitle}
+            </p>
+          )}
         </div>
         {action}
       </header>
@@ -76,51 +83,85 @@ export function KpiTile({
   const text = formatChange(change);
   const up = (change ?? 0) > 0;
   const good = invert ? !up : up;
+  // A change is shown only when there is one; with nothing before, the tile
+  // stays quiet -- the page says what figures are compared with.
+  const comparison =
+    change === undefined || change === null ? null : text && change !== 0 ? (
+      <Chip tone={good ? "good" : "bad"} icon={up ? TrendingUp : TrendingDown}>
+        {text}
+      </Chip>
+    ) : (
+      <Chip tone="neutral" icon={Minus}>
+        Same
+      </Chip>
+    );
   return (
-    <div className={`${ADMIN_STYLE.card} flex min-h-[112px] flex-col gap-1 p-4`}>
-      <span className="text-[12px] font-medium text-[#687182]">{label}</span>
-      <span className="whitespace-nowrap text-[24px] font-bold leading-8 text-[#172033] tabular-nums">{value}</span>
-      <div className="mt-auto flex flex-wrap items-center gap-2">
-        {text && change !== 0 ? (
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-              good ? "bg-[#e6f6ec] text-[#1f7a45]" : "bg-[#fdeeee] text-[#b43e45]"
-            }`}
-          >
-            {up ? "▲" : "▼"} {text}
-          </span>
-        ) : text === null && change !== undefined ? (
-          <span className="rounded-full bg-[#f0f2f5] px-2 py-0.5 text-[11px] font-semibold text-[#687182]">
-            new
-          </span>
-        ) : null}
-        {hint && <span className="text-[11px] text-[#8a92a3]">{hint}</span>}
+    <div className={`${CARD} flex min-h-[116px] flex-col p-5`}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[13px] leading-5 text-[#52525b]">{label}</span>
+        {comparison}
       </div>
+      <span className="mt-2 whitespace-nowrap text-[28px] font-medium leading-9 tracking-[-0.02em] text-[#18181b] tabular-nums">
+        {value}
+      </span>
+      {hint && (
+        <span className="mt-auto pt-1 text-[12px] text-[#a1a1aa]">{hint}</span>
+      )}
     </div>
   );
 }
 
-/** A row of small figures, for the strips on the other pages. */
+export interface StatItem {
+  readonly label: string;
+  readonly value: string;
+  readonly hint?: string;
+  /** Worth a look (a queue growing, a failure today): the value turns amber. */
+  readonly tone?: "default" | "warn";
+}
+
+/**
+ * Figures side by side in the grey panel, split by hairlines (the strips,
+ * and the head of every drill-down page). Sized by its container: a narrow
+ * card wraps to fewer, wider cells, and a short last row stretches to fill.
+ */
 export function StatRow({
   items,
+  size = "md",
 }: {
-  readonly items: readonly { label: string; value: string; hint?: string; tone?: "default" | "warn" }[];
+  readonly items: readonly StatItem[];
+  readonly size?: "md" | "lg";
 }) {
   return (
-    // Sized by the card it sits in, not the window: a half-width card gets
-    // fewer, wider columns instead of six truncated ones.
-    <dl className="grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-x-4 gap-y-3">
+    <dl className="flex flex-wrap gap-px overflow-hidden rounded-xl border border-[#ededf0] bg-[#ededf0]">
       {items.map((item) => (
-        <div key={item.label} className="min-w-0">
-          <dt className="text-[11.5px] font-medium leading-4 text-[#687182]">
+        <div
+          key={item.label}
+          className={`min-w-0 bg-[#fafafa] ${size === "lg" ? "flex-[1_1_180px] px-5 py-4" : "flex-[1_1_150px] px-4 py-3.5"}`}
+        >
+          <dt
+            className="truncate text-[12.5px] leading-5 text-[#71717a]"
+            title={item.label}
+          >
             {item.label}
           </dt>
           <dd
-            className={`whitespace-nowrap text-[18px] font-semibold tabular-nums ${item.tone === "warn" ? "text-[#b4530a]" : "text-[#172033]"}`}
+            className={`mt-1 flex items-center gap-1.5 whitespace-nowrap font-medium tabular-nums tracking-[-0.01em] ${
+              size === "lg" ? "text-[24px] leading-8" : "text-[20px] leading-7"
+            } ${item.tone === "warn" ? "text-[#8a5a12]" : "text-[#18181b]"}`}
           >
             {item.value}
+            {item.tone === "warn" && (
+              <CircleAlert
+                className="h-3.5 w-3.5 text-[#b07a1f]"
+                aria-label="Worth a look"
+              />
+            )}
           </dd>
-          {item.hint && <dd className="text-[11px] text-[#8a92a3]">{item.hint}</dd>}
+          {item.hint && (
+            <dd className="truncate text-[12px] leading-4 text-[#a1a1aa]">
+              {item.hint}
+            </dd>
+          )}
         </div>
       ))}
     </dl>
@@ -165,18 +206,32 @@ export function TrendChart({
   const pad = { left: 48, right: 12, top: 12, bottom: 26 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const max = niceMax(Math.max(0, ...data.flatMap((d) => series.map((s) => d.values[s.key] ?? 0))));
-  const x = (i: number) => pad.left + (data.length <= 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+  const max = niceMax(
+    Math.max(
+      0,
+      ...data.flatMap((d) => series.map((s) => d.values[s.key] ?? 0)),
+    ),
+  );
+  const x = (i: number) =>
+    pad.left + (data.length <= 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
   const y = (v: number) => pad.top + plotH - (v / max) * plotH;
   const ticks = [0, max / 2, max];
   const labelEvery = Math.max(1, Math.ceil(data.length / 7));
-  const totals = series.map((s) => data.reduce((sum, d) => sum + (d.values[s.key] ?? 0), 0));
+  const totals = series.map((s) =>
+    data.reduce((sum, d) => sum + (d.values[s.key] ?? 0), 0),
+  );
 
   if (data.length === 0) return <EmptyChart />;
   return (
     <div className="flex flex-col gap-3">
       {series.length > 1 && (
-        <Legend items={series.map((s, i) => ({ label: s.label, value: format(totals[i]), color: SERIES_COLORS[i] }))} />
+        <Legend
+          items={series.map((s, i) => ({
+            label: s.label,
+            value: format(totals[i]),
+            color: SERIES_COLORS[i],
+          }))}
+        />
       )}
       <div className="relative">
         <svg
@@ -191,19 +246,38 @@ export function TrendChart({
         >
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke={GRID} />
-              <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill={MUTED}>
+              <line
+                x1={pad.left}
+                x2={width - pad.right}
+                y1={y(t)}
+                y2={y(t)}
+                stroke={GRID}
+              />
+              <text
+                x={pad.left - 8}
+                y={y(t) + 4}
+                textAnchor="end"
+                fontSize="11"
+                fill={MUTED}
+              >
                 {format(t)}
               </text>
             </g>
           ))}
           {data.map((d, i) =>
-            (i % labelEvery === 0 && data.length - 1 - i >= labelEvery / 2) || i === data.length - 1 ? (
+            (i % labelEvery === 0 && data.length - 1 - i >= labelEvery / 2) ||
+            i === data.length - 1 ? (
               <text
                 key={d.date}
                 x={x(i)}
                 y={height - 8}
-                textAnchor={i === 0 && data.length > 1 ? "start" : i === data.length - 1 && data.length > 1 ? "end" : "middle"}
+                textAnchor={
+                  i === 0 && data.length > 1
+                    ? "start"
+                    : i === data.length - 1 && data.length > 1
+                      ? "end"
+                      : "middle"
+                }
                 fontSize="11"
                 fill={MUTED}
               >
@@ -212,12 +286,24 @@ export function TrendChart({
             ) : null,
           )}
           {hover !== null && (
-            <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + plotH} stroke="#c9ced8" strokeDasharray="3 3" />
+            <line
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={pad.top}
+              y2={pad.top + plotH}
+              stroke="#d4d4d8"
+              strokeDasharray="3 3"
+            />
           )}
           {series.map((s, si) => (
             <path
               key={s.key}
-              d={data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(d.values[s.key] ?? 0)}`).join(" ")}
+              d={data
+                .map(
+                  (d, i) =>
+                    `${i === 0 ? "M" : "L"}${x(i)} ${y(d.values[s.key] ?? 0)}`,
+                )
+                .join(" ")}
               fill="none"
               stroke={SERIES_COLORS[si]}
               strokeWidth={2}
@@ -251,15 +337,23 @@ export function TrendChart({
         </svg>
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-1 z-10 min-w-[140px] rounded-lg border border-[#e5e8ee] bg-white px-3 py-2 text-[12px] shadow-md"
-            style={{ left: `${(x(hover) / width) * 100}%`, transform: `translateX(${hover > data.length / 2 ? "-105%" : "5%"})` }}
+            className="pointer-events-none absolute top-1 z-10 min-w-[140px] rounded-lg border border-[#e7e7ea] bg-white px-3 py-2 text-[12px] shadow-md"
+            style={{
+              left: `${(x(hover) / width) * 100}%`,
+              transform: `translateX(${hover > data.length / 2 ? "-105%" : "5%"})`,
+            }}
           >
-            <div className="mb-1 font-semibold text-[#172033]">{formatDay(data[hover].date)}</div>
+            <div className="mb-1 font-semibold text-[#18181b]">
+              {formatDay(data[hover].date)}
+            </div>
             {series.map((s, si) => (
               <div key={s.key} className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full" style={{ background: SERIES_COLORS[si] }} />
-                <span className="text-[#687182]">{s.label}</span>
-                <span className="ml-auto font-semibold tabular-nums text-[#172033]">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: SERIES_COLORS[si] }}
+                />
+                <span className="text-[#71717a]">{s.label}</span>
+                <span className="ml-auto font-semibold tabular-nums text-[#18181b]">
                   {format(data[hover].values[s.key] ?? 0)}
                 </span>
               </div>
@@ -271,14 +365,26 @@ export function TrendChart({
   );
 }
 
-function Legend({ items }: { readonly items: readonly { label: string; value: string; color: string }[] }) {
+function Legend({
+  items,
+}: {
+  readonly items: readonly { label: string; value: string; color: string }[];
+}) {
   return (
-    <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
+    <ul className="flex flex-wrap gap-2 text-[12.5px]">
       {items.map((item) => (
-        <li key={item.label} className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm" style={{ background: item.color }} />
-          <span className="text-[#687182]">{item.label}</span>
-          <span className="font-semibold tabular-nums text-[#172033]">{item.value}</span>
+        <li
+          key={item.label}
+          className="flex items-center gap-1.5 rounded-full bg-[#f2f2f4] px-2.5 py-1"
+        >
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ background: item.color }}
+          />
+          <span className="text-[#71717a]">{item.label}</span>
+          <span className="font-medium tabular-nums text-[#18181b]">
+            {item.value}
+          </span>
         </li>
       ))}
     </ul>
@@ -296,7 +402,12 @@ export function BarList({
   empty = "Nothing in this range",
   max: fixedMax,
 }: {
-  readonly items: readonly { key: string; label: string; value: number; detail?: string }[];
+  readonly items: readonly {
+    key: string;
+    label: string;
+    value: number;
+    detail?: string;
+  }[];
   readonly format: (value: number) => string;
   readonly empty?: string;
   readonly max?: number;
@@ -306,13 +417,23 @@ export function BarList({
   return (
     <ul className="flex flex-col gap-2.5">
       {items.map((item) => (
-        <li key={item.key} className="group" title={`${item.label}: ${format(item.value)}${item.detail ? ` · ${item.detail}` : ""}`}>
+        <li
+          key={item.key}
+          className="group"
+          title={`${item.label}: ${format(item.value)}${item.detail ? ` · ${item.detail}` : ""}`}
+        >
           <div className="mb-1 flex items-baseline gap-2 text-[12.5px]">
-            <span className="min-w-0 flex-1 truncate text-[#344054]">{item.label}</span>
-            {item.detail && <span className="text-[11px] text-[#8a92a3]">{item.detail}</span>}
-            <span className="font-semibold tabular-nums text-[#172033]">{format(item.value)}</span>
+            <span className="min-w-0 flex-1 truncate text-[#3f3f46]">
+              {item.label}
+            </span>
+            {item.detail && (
+              <span className="text-[11px] text-[#a1a1aa]">{item.detail}</span>
+            )}
+            <span className="font-semibold tabular-nums text-[#18181b]">
+              {format(item.value)}
+            </span>
           </div>
-          <div className="h-2 rounded-full bg-[#f2f4f7]">
+          <div className="h-2 rounded-full bg-[#f0f0f2]">
             <div
               className="h-2 rounded-full bg-[#2a78d6] transition-[width] group-hover:bg-[#1c5cab]"
               style={{ width: `${Math.max(1.5, (item.value / max) * 100)}%` }}
@@ -346,20 +467,26 @@ export function Funnel({
   return (
     <ol className="flex flex-col gap-1.5">
       {stages.map((stage, i) => {
-        const prev = i === 0 ? null : basis === "first" ? first : stages[i - 1].value;
+        const prev =
+          i === 0 ? null : basis === "first" ? first : stages[i - 1].value;
         const carried = prev ? stage.value / prev : null;
         return (
-          <li key={stage.key} title={`${stage.label}: ${stage.value.toLocaleString("en-IN")}`}>
+          <li
+            key={stage.key}
+            title={`${stage.label}: ${stage.value.toLocaleString("en-IN")}`}
+          >
             {carried !== null && (
-              <div className="py-0.5 pl-1 text-[11px] text-[#8a92a3]">
+              <div className="py-0.5 pl-1 text-[11px] text-[#a1a1aa]">
                 {basis === "first"
                   ? `${Math.round(carried * 100)}% of ${stages[0].label.toLowerCase()}`
                   : `↓ ${Math.round(carried * 100)}% carried on`}
               </div>
             )}
             <div className="flex items-center gap-3">
-              <span className="w-24 shrink-0 text-[12.5px] text-[#344054]">{stage.label}</span>
-              <div className="h-7 flex-1 rounded-md bg-[#f5f6f8]">
+              <span className="w-24 shrink-0 text-[12.5px] text-[#3f3f46]">
+                {stage.label}
+              </span>
+              <div className="h-7 flex-1 rounded-md bg-[#f2f2f4]">
                 <div
                   className="flex h-7 items-center rounded-md px-2 text-[12px] font-semibold text-white"
                   style={{
@@ -367,11 +494,13 @@ export function Funnel({
                     background: i === stages.length - 1 ? "#1c5cab" : "#2a78d6",
                   }}
                 >
-                  {stage.value / first > 0.12 ? stage.value.toLocaleString("en-IN") : ""}
+                  {stage.value / first > 0.12
+                    ? stage.value.toLocaleString("en-IN")
+                    : ""}
                 </div>
               </div>
               {stage.value / first <= 0.12 && (
-                <span className="w-12 text-right text-[12px] font-semibold tabular-nums text-[#172033]">
+                <span className="w-12 text-right text-[12px] font-semibold tabular-nums text-[#18181b]">
                   {stage.value.toLocaleString("en-IN")}
                 </span>
               )}
@@ -389,7 +518,11 @@ export function FigureTable({
   rows,
   empty = "Nothing in this range",
 }: {
-  readonly columns: readonly { key: string; label: string; align?: "left" | "right" }[];
+  readonly columns: readonly {
+    key: string;
+    label: string;
+    align?: "left" | "right";
+  }[];
   readonly rows: readonly Record<string, ReactNode>[];
   readonly empty?: string;
 }) {
@@ -399,9 +532,12 @@ export function FigureTable({
     <div className="overflow-x-auto">
       <table className="w-full min-w-[320px] text-[12.5px]">
         <thead>
-          <tr className="border-b border-[#eef0f3] text-[11.5px] text-[#687182]">
+          <tr className="border-b border-[#ededf0] text-[11.5px] text-[#71717a]">
             {columns.map((c) => (
-              <th key={c.key} className={`px-2 py-2 font-medium ${c.align === "right" ? "text-right" : "text-left"}`}>
+              <th
+                key={c.key}
+                className={`whitespace-nowrap px-2 py-2 font-medium ${c.align === "right" ? "text-right" : "text-left"}`}
+              >
                 {c.label}
               </th>
             ))}
@@ -409,11 +545,14 @@ export function FigureTable({
         </thead>
         <tbody>
           {body.map((row, i) => (
-            <tr key={i} className="border-b border-[#f4f5f7] last:border-0 hover:bg-[#fafbfc]">
+            <tr
+              key={i}
+              className="border-b border-[#f2f2f4] last:border-0 hover:bg-[#fafafa]"
+            >
               {columns.map((c) => (
                 <td
                   key={c.key}
-                  className={`px-2 py-2 text-[#172033] ${c.align === "right" ? "text-right tabular-nums" : "text-left"}`}
+                  className={`px-2 py-2 text-[#18181b] ${c.align === "right" ? "text-right tabular-nums" : "text-left"}`}
                 >
                   {row[c.key]}
                 </td>
@@ -426,16 +565,25 @@ export function FigureTable({
   );
 }
 
-export function EmptyChart({ text = "No data in this range" }: { readonly text?: string }) {
+export function EmptyChart({
+  text = "No data in this range",
+}: {
+  readonly text?: string;
+}) {
   return (
-    <div className="grid min-h-[96px] place-items-center rounded-lg bg-[#fafbfc] text-[12.5px] text-[#8a92a3]">
+    <div className="grid min-h-[96px] place-items-center rounded-xl border border-[#ededf0] bg-[#fafafa] px-4 text-center text-[13px] text-[#71717a]">
       {text}
     </div>
   );
 }
 
 export function ChartSkeleton({ height = 220 }: { readonly height?: number }) {
-  return <div className="animate-pulse rounded-xl border border-[#eef0f3] bg-[#f6f7f9]" style={{ height }} />;
+  return (
+    <div
+      className="animate-pulse rounded-2xl border border-[#ededf0] bg-[#f4f4f5]"
+      style={{ height }}
+    />
+  );
 }
 
 export { INK as CHART_INK };

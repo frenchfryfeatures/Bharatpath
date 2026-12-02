@@ -17,7 +17,9 @@ const DEFAULT_DAYS = 30;
 
 /** Today in India, as YYYY-MM-DD. */
 export function istToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+    new Date(),
+  );
 }
 
 function minusDays(iso: string, days: number): string {
@@ -35,7 +37,9 @@ export interface RangeState {
   readonly setCustom: (from: string, to: string) => void;
 }
 
-export function useAnalyticsRange(fallbackDays: number = DEFAULT_DAYS): RangeState {
+export function useAnalyticsRange(
+  fallbackDays: number = DEFAULT_DAYS,
+): RangeState {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -43,11 +47,18 @@ export function useAnalyticsRange(fallbackDays: number = DEFAULT_DAYS): RangeSta
   const to = params.get("until");
   const daysParam = Number(params.get("period"));
   const custom = Boolean(from && to);
-  const days = custom ? null : PRESETS.includes(daysParam as (typeof PRESETS)[number]) ? daysParam : fallbackDays;
+  const days = custom
+    ? null
+    : PRESETS.includes(daysParam as (typeof PRESETS)[number])
+      ? daysParam
+      : fallbackDays;
   const today = istToday();
 
   const range = useMemo<AnalyticsRange>(
-    () => (custom ? { start: from!, end: to! } : { start: minusDays(today, (days ?? fallbackDays) - 1), end: today }),
+    () =>
+      custom
+        ? { start: from!, end: to! }
+        : { start: minusDays(today, (days ?? fallbackDays) - 1), end: today },
     [custom, from, to, today, days, fallbackDays],
   );
 
@@ -80,20 +91,32 @@ export function useAnalyticsRange(fallbackDays: number = DEFAULT_DAYS): RangeSta
   };
 }
 
-export function RangePicker({ state, compact = false }: { readonly state: RangeState; readonly compact?: boolean }) {
+export function RangePicker({
+  state,
+  compact = false,
+}: {
+  readonly state: RangeState;
+  readonly compact?: boolean;
+}) {
   const today = istToday();
   const presets = compact ? ([7, 30, 90] as const) : PRESETS;
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Date range">
-      <div className="inline-flex rounded-lg border border-[#dfe2e8] bg-white p-0.5">
+    <div
+      className="flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Date range"
+    >
+      <div className="inline-flex rounded-full bg-[#f2f2f4] p-0.5">
         {presets.map((n) => (
           <button
             key={n}
             type="button"
             onClick={() => state.setDays(n)}
             aria-pressed={state.days === n}
-            className={`rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-              state.days === n ? "bg-[#eef0ff] text-[#385da8]" : "text-[#687182] hover:text-[#172033]"
+            className={`rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#18181b] ${
+              state.days === n
+                ? "bg-white text-[#18181b] shadow-[0_1px_2px_rgba(24,24,27,0.08)] ring-1 ring-[#e7e7ea]"
+                : "text-[#71717a] hover:text-[#18181b]"
             }`}
           >
             {n === 365 ? "1 year" : `${n} days`}
@@ -101,14 +124,17 @@ export function RangePicker({ state, compact = false }: { readonly state: RangeS
         ))}
       </div>
       {!compact && (
-        <div className="flex items-center gap-1.5 text-[12.5px] text-[#687182]">
+        <div className="flex items-center gap-1.5 text-[12.5px] text-[#71717a]">
           <input
             type="date"
             aria-label="From"
             value={state.from}
             max={state.to || today}
-            onChange={(e) => e.target.value && state.setCustom(e.target.value, state.to || today)}
-            className="h-9 rounded-lg border border-[#dfe2e8] bg-white px-2 text-[12.5px] text-[#172033]"
+            onChange={(e) =>
+              e.target.value &&
+              state.setCustom(e.target.value, state.to || today)
+            }
+            className="h-9 rounded-full border border-[#e7e7ea] bg-white px-3 text-[12.5px] text-[#18181b] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#18181b]"
           />
           <span>to</span>
           <input
@@ -117,8 +143,10 @@ export function RangePicker({ state, compact = false }: { readonly state: RangeS
             value={state.to}
             min={state.from}
             max={today}
-            onChange={(e) => e.target.value && state.setCustom(state.from, e.target.value)}
-            className="h-9 rounded-lg border border-[#dfe2e8] bg-white px-2 text-[12.5px] text-[#172033]"
+            onChange={(e) =>
+              e.target.value && state.setCustom(state.from, e.target.value)
+            }
+            className="h-9 rounded-full border border-[#e7e7ea] bg-white px-3 text-[12.5px] text-[#18181b] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#18181b]"
           />
         </div>
       )}
@@ -128,7 +156,8 @@ export function RangePicker({ state, compact = false }: { readonly state: RangeS
 
 /** "Last 30 days" or "1 Nov – 30 Nov 2026" for a subtitle. */
 export function describeRange(state: RangeState): string {
-  if (state.days) return state.days === 365 ? "Last 12 months" : `Last ${state.days} days`;
+  if (state.days)
+    return state.days === 365 ? "Last 12 months" : `Last ${state.days} days`;
   const f = new Date(`${state.from}T00:00:00`);
   const t = new Date(`${state.to}T00:00:00`);
   const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };

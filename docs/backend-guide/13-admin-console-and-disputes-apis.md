@@ -1061,10 +1061,13 @@ included.
 |---|---|
 | `GET /admin/analytics/overview` | Ten headline KPIs with the previous range (net revenue, new payers, paying employers, hires, sign-ups by side, active candidates, applications, sign-up-to-paid, jobs with an applicant in 7 days) and platform health (outbox backlog and age, confirmed CVs with no score, open and overdue data requests). |
 | `GET /admin/analytics/growth` | Sign-ups per day by side, daily active candidates (streak check-ins), stickiness, activation funnels for candidates (signed up → scored → paid), employers (→ verified → job → paid) and colleges (→ student linked → paid), band counts, cities, app languages. |
-| `GET /admin/analytics/revenue` | Settled money per day by audience, by purpose, MRR and ARR from live plans at list price (`monthly_value`: price ÷ `PERIOD_MONTHS`), live subscribers, per-plan table, checkout success, subscription moves (started, renewed, into grace, saved from grace, lapsed, cancelled), UPI auto-debit success, discounts, 100% grants, refunds. |
+| `GET /admin/analytics/revenue` | Settled money per day by audience (gross counts a payment settled in the range whether or not it was later refunded; refunds come off once, as `refunds_minor`, and net is gross less refunds), by purpose, MRR and ARR from live plans at list price (`monthly_value`: price ÷ `PERIOD_MONTHS`), live subscribers, per-plan table, checkout success, subscription moves (started, renewed, into grace, saved from grace, lapsed, cancelled), UPI auto-debit success, discounts, 100% grants, refunds. |
 | `GET /admin/analytics/marketplace` | Jobs posted, applications and hires per day; the funnel by furthest stage reached; non-hire outcomes; liquidity (jobs with an applicant in 7 days, a hire in 60); median hours to first applicant and to the employer's first move; shortlist invitations; reveals; hire disputes per 100 hires; live jobs per paying employer; locations and work modes. |
 | `GET /admin/analytics/addons` | Per course: bought, finished, revenue. Practice interviews: bought → started → completed → feedback, and failures. Questionnaires. Resume builder drafts, downloads, pushes, templates. The CV pipeline: uploads, unreadable, too long, versions, confirmed, scored. |
 | `GET /admin/analytics/colleges` | Paying colleges, seats given and used, students linked (by code or invitation), invitation acceptance, linked students scored and hired, the largest colleges by linked students. |
+| `GET /admin/analytics/people` | Candidates in depth. KPIs (sign-ups, opened the app, applied, hired, with the previous range; accounts, profile complete, scored, with access, ever applied, now). The journey of the range's sign-ups (→ profile complete → CV confirmed → scored → paid or seat → applied → hired) with median days to first score and first application. Every active account's work status, experience band, employment, education level, course type, how long ago the course ended, courses, specialisations, industry, department, role, skills, expected pay band and its median by experience, notice period, work modes, job types, roles and industries wanted, relocation, state, city, preferred locations, app language; bands overall and by experience and education. |
+| `GET /admin/analytics/employers` | Employers in depth. KPIs (sign-ups, jobs published, employers who hired, who opened a profile; organisations, verified, paying, with a live job). The journey of the range's sign-ups (→ KYB sent → verified → first job → paid → first profile opened → first hire) with median days to verified and first job. Every organisation's type, industry, size, state and city (from its newest approved KYB), verification, status, team size and roles. The mix of jobs first published in the range: job and employment type, work mode, minimum education, experience asked, offered pay band, pay shown, openings, apply method, screening, priority, timeline, listing, minimum band, locations, industries. |
+| `GET /admin/analytics/employers/table` | One row per employer organisation: name, type, industry, size, place, verification, status, live plan, live jobs, and for the range jobs published, applications, profiles opened, hires, disputes; last active. `sort` (`signed_up` default, `name`, `live_jobs`, `applications`, `reveals`, `hires`, `last_active`), `order`, `q` (part of the name), `limit` ≤ 200, `offset`; `has_more`. Pages by offset, not a cursor: these are aggregates, re-read each page. The audit row says whether it was searched, never what for. |
 
 ### The strips — each under its page's own capability
 
@@ -1083,6 +1086,80 @@ included.
 
 The frontend hides a strip from a role without its capability; its role
 sets are held equal to `CONSOLE_ROLES` by hand (`features/admin/analytics/strips.tsx`).
+
+### People and Employers: bands and floors (2026-12-01)
+
+`admin/analytics_depth_repository.py` groups each dimension by its stored
+value; `analytics_depth_service.py` bands it with `admin.domain`
+(`experience_band`, `pay_band`, `offered_pay_band`, `graduation_recency`,
+`team_size`, `openings_band`) and floors it:
+
+- **Free text** (skills, courses, specialisations, taxonomy names, cities,
+  roles and industries wanted, job locations) is named only when 10 or more
+  share it (`ANALYTICS_MIN_GROUP`); the rest is one `OTHER` row.
+- **A closed vocabulary** (work status, notice period, a band, a job type) is
+  a count over the whole population and is not folded, like Growth's bands.
+- **A median** over fewer than 10 values is `null`; a band split for a
+  segment under 10 is left out.
+- **Never gender, never age, never a score.** `career.details.gender` is not
+  read; the passing year only as how long ago a course ended; scores only as
+  bands. A unit test walks the three response models for personal fields.
+- Pay is INR a year in lakh bands. A job's range is its midpoint, annualised
+  with `PERIODS_PER_YEAR` (held equal to `jobs.domain._PERIODS_PER_YEAR`: a
+  blank period is per month). An expectation in US dollars is its own row.
+
+### Phase 2 and 3, segments, and the strips' drill-down pages (2026-12-02)
+
+**Segments.** `/admin/analytics/people` takes `work_status`, `state` (a
+state code), `band` and `college_linked`; `/employers` and
+`/employers/table` take `employer_type`, `industry`, `size`, `state` and
+`kyb_status`. Each value is matched exactly and bound, never spliced
+(`PeopleFilter` / `EmployerFilter` in the repository); an unknown value is
+an empty segment, not an error. A segment narrows every figure on the tab,
+the journey and the movement figures included. The audit row records
+`segmented: true|false`, never the values.
+
+**New sections on People.** *What employers do with profiles*, from the
+candidates' own `profile_insight_days` counters: per metric the times, the
+people reached and the median per person (null under 10); the employer's
+search keyword is deliberately not read, and a test holds it out.
+*CVs, flags and requests*: CV sources, how reading uploads went and why it
+failed (`parse_error_code`), integrity flags by severity and how many are
+hidden now, privacy and help requests per 1,000. *Return after signing up*:
+twelve weekly sign-up groups, the share who opened the app in weeks 1, 2,
+4 and 8 after their own sign-up day; a cell is null until that week has
+finished for 10 or more of the group. *Supply and demand*: candidates by
+city and by skill against live jobs, matched case-blind on free text both
+sides (approximate by nature); the candidate count is null under 10 and a
+place or skill nobody hires for and under 10 have is not named.
+
+**New sections on Employers**, all for jobs or events in the range: what
+happened to the jobs (no applicant in the first week, of those a week old;
+median time to first applicant and applicants per job; led to a hire;
+closed without one) and applicants by band; how quickly employers act
+(first action, the median hours each stage move took from the one before,
+how applications ended and the expired share, messages by kind); search
+and the shortlist (people opened per organisation, per paying employer,
+unusual-viewing alerts, saved, invited, acceptance); subscriptions (paying
+by plan, renewing on their own, started, renewed, lapsed, cancelled, paying
+and did nothing); trust (hire disputes per 100 hires, suspended, KYB
+send-back and rejection rates, median time to a decision).
+
+**Strips now carry `daily`**: every ranged strip (`kyb`, `integrity`,
+`disputes`, `support`, `leads`, `courses`, `discounts`) returns one
+`DayValues` per day of its window, the series in
+`analytics_repository.STRIP_DAILY`. The console uses them on each strip's
+drill-down page: `/admin/queue/analytics?tab=kyb|integrity`,
+`/admin/disputes/analytics`, `/admin/support/analytics`,
+`/admin/users/analytics?view=candidates|leads`,
+`/admin/organisations/analytics?segment=employers|institutions`,
+`/admin/courses/analytics`, `/admin/discount-codes/analytics`. Each page
+sits under its section, so whoever may open the section may open its
+figures; no new route.
+
+**Not built: what employers search for.** Logging search terms would be new
+data about employers' behaviour with no retention rule; it waits for a
+client decision.
 
 ---
 

@@ -165,6 +165,10 @@ def _read(
     )
 
 
+def _daily_keys(strip: str) -> tuple[str, ...]:
+    return tuple(key for key, *_ in repo.STRIP_DAILY[strip])
+
+
 def _range_meta(window: AnalyticsWindow) -> dict[str, str]:
     return {"start": window.start.isoformat(), "end": window.end.isoformat()}
 
@@ -536,8 +540,10 @@ async def kyb_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "kyb", request_id, **_range_meta(window)) as reader:
         row = await repo.kyb_strip(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "kyb", s=window.start_at, e=window.end_at)
     return KybStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("kyb")),
         submitted=row["submitted"],
         decided=row["decided"],
         approved=row["approved"],
@@ -563,8 +569,10 @@ async def integrity_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "integrity", request_id, **_range_meta(window)) as reader:
         row = await repo.integrity_strip(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "integrity", s=window.start_at, e=window.end_at)
     return IntegrityStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("integrity")),
         raised=row["raised"],
         by_severity={"HIGH": row["high"], "MEDIUM": row["medium"], "LOW": row["low"]},
         resolved=row["resolved"],
@@ -596,9 +604,11 @@ async def dispute_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "disputes", request_id, **_range_meta(window)) as reader:
         row = await repo.dispute_strip(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "disputes", s=window.start_at, e=window.end_at)
     hires = int(row["hires"])
     return DisputeStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("disputes")),
         opened=row["opened"],
         closed=row["closed"],
         by_kind=_breakdowns(row["by_kind"]),
@@ -623,10 +633,12 @@ async def support_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "support", request_id, **_range_meta(window)) as reader:
         row = await repo.support_strip(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "support", s=window.start_at, e=window.end_at)
         active = await repo.active_in_window(reader, start=window.start, end=window.end)
     opened = int(row["opened"])
     return SupportStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("support")),
         opened=opened,
         closed=row["closed"],
         reopened=row["reopened"],
@@ -651,11 +663,13 @@ async def leads_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "leads", request_id, **_range_meta(window)) as reader:
         rows = await repo.lead_cohorts(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "leads", s=window.start_at, e=window.end_at)
     cohorts = [LeadCohort(**dict(r)) for r in rows]
     signed = sum(c.signed_up for c in cohorts)
     converted = sum(c.paid + c.college_seat for c in cohorts)
     return LeadsStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("leads")),
         cohorts=cohorts,
         conversion=_float(rate(converted, signed)),
     )
@@ -704,8 +718,10 @@ async def courses_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "courses", request_id, **_range_meta(window)) as reader:
         rows = await repo.course_strip(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "courses", s=window.start_at, e=window.end_at)
     return CoursesStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("courses")),
         courses=[
             CourseStripRow(
                 code=r["code"],
@@ -734,8 +750,10 @@ async def discounts_strip(
     window = _window(start, end, now)
     async with _read(session, ctx, "discounts", request_id, **_range_meta(window)) as reader:
         row = await repo.discount_strip(reader, s=window.start_at, e=window.end_at)
+        daily = await repo.strip_daily(reader, "discounts", s=window.start_at, e=window.end_at)
     return DiscountsStrip(
         window=_window_out(window, now),
+        daily=_series(window, daily, _daily_keys("discounts")),
         redemptions=row["redemptions"],
         discount_minor=int(row["discount_minor"]),
         net_revenue_minor=int(row["net_minor"]),

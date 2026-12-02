@@ -39,6 +39,15 @@ _AUDIENCE = (
 )
 _PAYMENT_TENANT = "LEFT JOIN tenants t ON p.subscriber_type = 'TENANT' AND t.id = p.subscriber_id"
 
+#: A payment whose money arrived. A refund moves SUCCEEDED to REFUNDED, so
+#: gross counts both and the refund is taken off once, as `refunds_minor`;
+#: counting SUCCEEDED alone would take it off twice.
+_SETTLED = "status IN ('SUCCEEDED', 'REFUNDED')"
+
+#: The candidates discovery hides: a HIGH signal that is OPEN or CONFIRMED
+#: (`discovery.repository`). Only CLEARED restores them.
+_HELD_BACK = "severity = 'HIGH' AND state IN ('OPEN', 'CONFIRMED')"
+
 #: A subscription that grants access right now.
 _LIVE_SUB = "s.state IN ('ACTIVE', 'GRACE') AND s.current_period_end > now()"
 
@@ -102,7 +111,7 @@ async def headline(reader: AsyncSession, *, s: datetime, e: datetime) -> RowMapp
         f"""
         SELECT
           (SELECT coalesce(sum(amount_minor), 0) FROM payments
-            WHERE status = 'SUCCEEDED' AND {_in("settled_at")}) AS gross_minor,
+            WHERE {_SETTLED} AND {_in("settled_at")}) AS gross_minor,
           (SELECT coalesce(sum(amount_minor), 0) FROM payments
             WHERE status = 'REFUNDED' AND {_in("updated_at")}) AS refunds_minor,
           (SELECT count(*) FROM (
@@ -287,7 +296,7 @@ async def revenue_daily(reader: AsyncSession, *, s: datetime, e: datetime) -> li
         f"""
         SELECT {_day("p.settled_at")} AS day, {_AUDIENCE} AS key, sum(p.amount_minor) AS n
           FROM payments p {_PAYMENT_TENANT}
-         WHERE p.status = 'SUCCEEDED' AND {_in("p.settled_at")}
+         WHERE p.{_SETTLED} AND {_in("p.settled_at")}
          GROUP BY 1, 2
         """,
         s=s,
@@ -301,7 +310,7 @@ async def revenue_breakdowns(reader: AsyncSession, *, s: datetime, e: datetime) 
         f"""
         WITH paid AS (
             SELECT p.*, {_AUDIENCE} AS audience FROM payments p {_PAYMENT_TENANT}
-             WHERE p.status = 'SUCCEEDED' AND {_in("p.settled_at")}
+             WHERE p.{_SETTLED} AND {_in("p.settled_at")}
         )
         SELECT
           coalesce((SELECT sum(amount_minor) FROM paid), 0) AS gross_minor,
@@ -330,7 +339,7 @@ async def gross_revenue(reader: AsyncSession, *, s: datetime, e: datetime) -> in
     row = await _one(
         reader,
         f"""SELECT coalesce(sum(amount_minor), 0) AS n FROM payments
-             WHERE status = 'SUCCEEDED' AND {_in("settled_at")}""",
+             WHERE {_SETTLED} AND {_in("settled_at")}""",
         s=s,
         e=e,
     )
@@ -797,7 +806,7 @@ async def integrity_strip(reader: AsyncSession, *, s: datetime, e: datetime) -> 
                     ORDER BY extract(epoch FROM resolved_at - created_at) / 3600)
              FROM integrity_signals WHERE {_in("resolved_at")}) AS median_hours,
           (SELECT count(DISTINCT candidate_id) FROM integrity_signals
-            WHERE severity = 'HIGH' AND state = 'OPEN') AS held_back,
+            WHERE {_HELD_BACK}) AS held_back,
           coalesce((SELECT jsonb_agg(jsonb_build_object(
                         'rule_id', rule_id, 'raised', raised, 'cleared', cleared,
                         'confirmed', confirmed) ORDER BY raised DESC, rule_id)
@@ -942,7 +951,7 @@ async def candidates_strip(reader: AsyncSession) -> RowMapping:
                           WHERE a.candidate_id = c.id AND a.released_at IS NULL))
             AS with_access,
           (SELECT count(DISTINCT candidate_id) FROM integrity_signals
-            WHERE severity = 'HIGH' AND state = 'OPEN') AS held_back,
+            WHERE {_HELD_BACK}) AS held_back,
           (SELECT count(*) FROM c WHERE created_at >= now() - interval '7 days')
             AS signed_up_7
         """,
@@ -1037,3 +1046,57 @@ async def discount_strip(reader: AsyncSession, *, s: datetime, e: datetime) -> R
         s=s,
         e=e,
     )
+
+
+# ---------------------------------------------------------------------------
+# Day by day, for the strips' drill-down pages (2026-12-02)
+# ---------------------------------------------------------------------------
+#: strip -> (key, table, the instant it counts by, an extra condition).
+#: Each line is one series on that strip's page, counted per IST day.
+STRIP_DAILY: dict[str, tuple[tuple[str, str, str, str], ...]] = {
+    "kyb": (
+        ("submitted", "kyb_submissions", "submitted_at", "true"),
+        ("approved", "kyb_reviews", "reviewed_at", "decision = 'APPROVED'"),
+        ("sent_back", "kyb_reviews", "reviewed_at", "decision = 'MORE_INFO_REQUIRED'"),
+        ("rejected", "kyb_reviews", "reviewed_at", "decision = 'REJECTED'"),
+    ),
+    "integrity": (
+        ("raised", "integrity_signals", "created_at", "true"),
+        ("high", "integrity_signals", "created_at", "severity = 'HIGH'"),
+        ("resolved", "integrity_signals", "resolved_at", "true"),
+    ),
+    "disputes": (
+        ("opened", "disputes", "created_at", "true"),
+        ("closed", "disputes", "resolved_at", "true"),
+    ),
+    "support": (
+        ("opened", "support_threads", "created_at", "true"),
+        ("closed", "support_threads", "closed_at", "true"),
+    ),
+    "leads": (
+        ("signed_up", "users", "created_at", "pool = 'CANDIDATE'"),
+        (
+            "paid",
+            "payments",
+            "settled_at",
+            "status = 'SUCCEEDED' AND subscriber_type = 'USER'"
+            " AND purpose IN ('SUBSCRIPTION', 'MANDATE_DEBIT')",
+        ),
+    ),
+    "courses": (
+        ("purchases", "course_purchases", "purchased_at", "true"),
+        ("completions", "course_completions", "completed_at", "true"),
+    ),
+    "discounts": (("redemptions", "discount_redemptions", "redeemed_at", "true"),),
+}
+
+
+async def strip_daily(
+    reader: AsyncSession, strip: str, *, s: datetime, e: datetime
+) -> list[RowMapping]:
+    parts = [
+        f"SELECT {_day(col)} AS day, '{key}' AS key, count(*) AS n"
+        f" FROM {table} WHERE {cond} AND {_in(col)} GROUP BY 1"
+        for key, table, col, cond in STRIP_DAILY[strip]
+    ]
+    return await _rows(reader, "\nUNION ALL\n".join(parts), s=s, e=e)

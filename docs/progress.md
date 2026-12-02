@@ -9,6 +9,136 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-02 — Analytics: checked every endpoint, two figures fixed
+
+All 19 analytics endpoints answered 200 over six windows (default, 7 days,
+1 day, an empty 2020 month, a range ending in the future, a year); bad
+windows are 422 `analytics_window_invalid`. Daily series were summed against
+their totals (revenue, sign-ups, applications, jobs, hires, every strip) and
+all agree; every status literal the queries filter on was checked against
+the live CHECK constraints. The employer table sorts, pages and escapes `%`
+and `_` correctly.
+
+Two figures were wrong, both fixed with a test that failed first:
+
+- **"Hidden from employers" left out CONFIRMED signals.** The candidates and
+  integrity strips counted HIGH signals in OPEN only; discovery hides OPEN
+  *or* CONFIRMED (only CLEARED restores). Now one constant, `_HELD_BACK`,
+  shared with the People tab, which already had it right.
+- **Net revenue would have taken a refund off twice.** Gross summed
+  SUCCEEDED only, and a refund moves a payment to REFUNDED, so its money
+  left gross *and* was subtracted as a refund. Gross now counts
+  SUCCEEDED and REFUNDED by `settled_at` (`_SETTLED`). No refund flow exists
+  yet (`billing.domain`), so no live figure was wrong today; it would have
+  been the day refunds ship.
+
+Not this branch's, found on the way (all arrived with the `uat` merges): the
+vocabulary check fails on `data/job_taxonomy.json` (FICO, Underwriter,
+Lending, Loan); 11 invariant tests fail on the taxonomy, education-taxonomy,
+public-jobs and profile-insights routes and tables; `lint-imports` reports
+`resume.document -> scoring.domain` breaking invariant 4′; mypy reports 107
+errors in `profile_insights`, `jobs`, `applications` and others. None is in
+an analytics file.
+
+Same-named figures that differ on purpose: the overview's sign-up-to-paid
+counts settled payments; the leads strip's conversion is the follow-up
+list's stage (any subscription row, or a college seat).
+
+---
+
+## 2026-12-02 — Analytics: restyled after the client's reference
+
+Frontend only. `features/admin/analytics/ui.tsx` holds the look in one
+place: warm neutral cards (`CARD`), a grey inner panel, label/value pills
+(`MetaPill`), tinted status chips that always carry words (`Chip`), a dark
+"View details" button (`PrimaryLink`). Strips show their period as a pill and
+a segmented 7d/30d/90d control; drill-down pages open with a pill back link
+and the range; section headings are two-tone sentences. No figure, query or
+rule changed; bands are still never drawn as a gauge.
+
+## 2026-12-02 — Analytics: Phases 2 and 3, drill-down pages, and a calmer look
+
+The rest of the People and Employers approach, and the client's three asks
+on the analytics UI: no inline "Week by week" folds, a page to drill into
+instead, and a look that is no longer "very poor".
+
+- **Every strip has a "View details" page** under its own section
+  (`/admin/<section>/analytics`), carrying the strip's range. The page has
+  the strip's figures, the day-by-day chart (strips now return `daily`) and
+  what the strip used to fold away: the rule table, disputes by kind, help
+  topics, the weekly sign-up table with a funnel, one table of courses with
+  the lesson drop-off of the one picked (the repeated "Test course" blocks
+  are gone; idle courses are one line), most used codes. People and
+  Companies & colleges also carry the in-depth tabs. Home's strip links to
+  Analytics.
+- **Phase 2/3 figures** (`backend-guide/13` §10, "Phase 2 and 3"):
+  candidate visibility from `profile_insight_days`, CV and parse quality,
+  flags, privacy and help per 1,000, weekly return cohorts, supply against
+  demand by city and skill; for employers, job outcomes and applicant
+  bands, pace through the stages, search and the shortlist, subscription
+  health, trust. Segment filters on both tabs and the employer table.
+- **Floors**: free text and medians as before; a cohort cell needs 10 people
+  whose week has finished; supply rows print "Under 10" rather than a count.
+  The employer search keyword in `profile_insight_days` is not read, and
+  search-term logging is not built: it needs a client decision.
+- **The look**: strips have a sentence-case title with a caption, figures in
+  one divided row, range pills and the details button; KPI tiles drop the
+  "new" chips (nothing is said when there is nothing to compare);
+  Prettier applied to the analytics files.
+
+Checked: analytics unit and integration tests pass, mypy clean for the
+admin analytics modules, ruff clean, age check passes; vocabulary still
+fails only on the UAT job taxonomy. Every drill-down page, both segment
+bars and the new sections were checked in the browser against the local
+database. No route was added, so `ROUTE_CAPABILITY` is unchanged. Nothing
+committed.
+
+---
+
+## 2026-12-02 — Analytics: People and Employers tabs in depth (Phase 1)
+
+Two new tabs on the admin Analytics page, built to Phase 1 of the approach
+doc (`claude.ai/artifact/2k7j5XfGYnb4KMKwAut8sw`). **People**: KPIs, the
+journey of the range's sign-ups with median days to score and to first
+application, who candidates are (work status, experience, education, how
+long ago the course ended, courses), their field and skills, what they want
+(expected pay and its median by experience, notice, modes, types, roles,
+relocation), where they are, and bands overall and by experience and
+education. **Employers**: KPIs, the journey to first hire, who they are
+(type, industry, size, state and city from approved KYB, team), the mix of
+jobs published in the range, and a sortable, searchable employer table.
+
+- **Backend**: `admin/analytics_depth_{repository,service}.py`, three routes
+  (`/admin/analytics/people`, `/employers`, `/employers/table`), capability
+  `analytics`, one `_reveal` audit row each. Dimensions are grouped by the
+  stored value in SQL and banded in Python by `admin.domain`, so band edges
+  live once and are unit-tested. `backend-guide/13` §10.
+- **Floors, and one deliberate departure from the doc**: the doc said every
+  cell under 10 folds. Free text does (skills, courses, cities, roles); a
+  closed vocabulary (work status, notice period, a band) is a count over the
+  whole population and is shown as is, as the Growth tab already shows
+  bands. Medians and band splits need 10. Gender is not read.
+- **Two data findings**: a job's blank pay period is per month (the board's
+  rule, `jobs.domain._PERIODS_PER_YEAR`, now held equal by a test), and
+  "open to relocation" exists only for candidates who saved the preferences
+  tab -- everyone else is not given, not "no".
+- **Frontend**: `features/admin/analytics/depth-tabs.tsx`; shared pieces
+  moved to `parts.tsx`. "Not given" is left off the bars (it was 96% of
+  every bar while profiles are mostly empty) and stated under them.
+- **The employer table pages by offset**, not the console's keyset cursor:
+  each row is a set of aggregates over the range. `test_admin_list_sorts`
+  holds its sort list equal to the router's in a test of its own.
+
+Checked: unit 63 pass, `test_admin_analytics` 29 pass, every admin route is
+in `ROUTE_CAPABILITY`; the console invariants still fail only on the
+taxonomy routes, as on UAT. Both tabs verified in the browser against the
+local database (sort, search, bands). Not done: the table rows do not link
+to an organisation (the console has no deep link to one yet);
+`check_api_guide.py --write` and `check_vocabulary.py` still blocked by UAT
+as before. Nothing committed.
+
+---
+
 ## 2026-12-01 — Admin Analytics page, and a strip of figures on eight console pages
 
 The admin could see queues but not the business. Now there is an

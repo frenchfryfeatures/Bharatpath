@@ -66,7 +66,7 @@ export function DisputesPage() {
   return (
     <>
       <div className="min-w-0 space-y-0">
-        <div className="mb-4">
+        <div className="mb-4 pt-4">
           <DisputeStrip />
         </div>
         {filterControls}

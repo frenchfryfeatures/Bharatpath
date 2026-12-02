@@ -466,3 +466,194 @@ def rate(part: float, whole: float) -> float | None:
 def monthly_value(price_minor: int, period: str) -> int:
     """What one subscription on a plan is worth a month, in minor units."""
     return price_minor // PERIOD_MONTHS[period]
+
+
+# ---------------------------------------------------------------------------
+# Analytics: People and Employers in depth (2026-12-01)
+# ---------------------------------------------------------------------------
+#: Free text (a skill, a course, a role, a city) is named only when at least
+#: this many people or organisations share it; the rest fold into OTHER.
+#: A median is shown only over at least this many values. Same floor as the
+#: cities, for the same reason.
+ANALYTICS_MIN_GROUP: Final = ANALYTICS_MIN_CITY_COUNT
+
+#: Natural orders for banded dimensions. A key not listed sorts after them.
+EXPERIENCE_BANDS: Final = ("FRESHER", "LT_1", "1_3", "3_5", "5_10", "10_PLUS", "NOT_GIVEN")
+#: Expected or offered pay, INR a year, in lakh (1 lakh = 100,000 rupees).
+PAY_BANDS: Final = (
+    "LT_3L",
+    "3_6L",
+    "6_10L",
+    "10_15L",
+    "15_25L",
+    "25L_PLUS",
+    "OTHER_CURRENCY",
+    "PERIOD_NOT_GIVEN",
+    "NOT_GIVEN",
+)
+#: Upper edge (exclusive) of each pay band, in rupees a year.
+PAY_BAND_EDGES: Final[tuple[tuple[str, int], ...]] = (
+    ("LT_3L", 300_000),
+    ("3_6L", 600_000),
+    ("6_10L", 1_000_000),
+    ("10_15L", 1_500_000),
+    ("15_25L", 2_500_000),
+)
+NOTICE_PERIODS: Final = (
+    "IMMEDIATE",
+    "15_DAYS",
+    "30_DAYS",
+    "60_DAYS",
+    "90_DAYS",
+    "MORE_THAN_90_DAYS",
+    "NOT_WORKING",
+    "ANY",
+    "NOT_GIVEN",
+)
+#: When the candidate finished (or will finish) their highest course,
+#: against the current IST year. Recency of a course, never an age.
+GRADUATION_RECENCY: Final = (
+    "THIS_YEAR_OR_LATER",
+    "LAST_2_YEARS",
+    "3_5_YEARS_AGO",
+    "OVER_5_YEARS_AGO",
+    "NOT_GIVEN",
+)
+EDUCATION_ORDER: Final = (
+    "NONE",
+    "CLASS_10",
+    "CLASS_12",
+    "DIPLOMA",
+    "GRADUATE",
+    "POST_GRADUATE",
+    "DOCTORATE",
+    "OTHER",
+    "NOT_GIVEN",
+)
+TEAM_SIZES: Final = ("1", "2_3", "4_10", "11_PLUS")
+OPENINGS_BANDS: Final = ("1", "2_5", "6_20", "21_PLUS", "NOT_GIVEN")
+JOB_EXPERIENCE_BANDS: Final = ("ANY", "LT_1", "1_3", "3_5", "5_10", "10_PLUS")
+
+
+def experience_band(*, work_status: str, months: int) -> str:
+    """A candidate's declared experience as a band. A fresher is FRESHER
+    whatever else was typed; nothing declared is NOT_GIVEN, never 0."""
+    if work_status == "FRESHER":
+        return "FRESHER"
+    if months <= 0:
+        return "NOT_GIVEN"
+    return months_band(months)
+
+
+def months_band(months: int) -> str:
+    years = months / 12
+    if years < 1:
+        return "LT_1"
+    if years < 3:
+        return "1_3"
+    if years < 5:
+        return "3_5"
+    if years < 10:
+        return "5_10"
+    return "10_PLUS"
+
+
+def pay_band(rupees_a_year: float | None) -> str:
+    if rupees_a_year is None or rupees_a_year <= 0:
+        return "NOT_GIVEN"
+    for band, edge in PAY_BAND_EDGES:
+        if rupees_a_year < edge:
+            return band
+    return "25L_PLUS"
+
+
+def graduation_recency(year: int | None, *, this_year: int) -> str:
+    if year is None:
+        return "NOT_GIVEN"
+    if year >= this_year:
+        return "THIS_YEAR_OR_LATER"
+    gap = this_year - year
+    if gap <= 2:
+        return "LAST_2_YEARS"
+    if gap <= 5:
+        return "3_5_YEARS_AGO"
+    return "OVER_5_YEARS_AGO"
+
+
+def team_size(members: int) -> str:
+    if members <= 1:
+        return "1"
+    if members <= 3:
+        return "2_3"
+    if members <= 10:
+        return "4_10"
+    return "11_PLUS"
+
+
+def openings_band(openings: int | None) -> str:
+    if openings is None or openings <= 0:
+        return "NOT_GIVEN"
+    if openings == 1:
+        return "1"
+    if openings <= 5:
+        return "2_5"
+    if openings <= 20:
+        return "6_20"
+    return "21_PLUS"
+
+
+def ordered(counts: dict[str, int], order: tuple[str, ...]) -> list[tuple[str, int]]:
+    """Keys in their natural order, zeros dropped, unknown keys after."""
+    known = [(k, counts[k]) for k in order if counts.get(k)]
+    rest = sorted(((k, n) for k, n in counts.items() if k not in order and n), key=lambda x: x[0])
+    return known + rest
+
+
+def fold_small(
+    rows: list[tuple[str, int]], *, limit: int, minimum: int = ANALYTICS_MIN_GROUP
+) -> list[tuple[str, int]]:
+    """The largest groups at or above `minimum`, at most `limit`, largest
+    first; everything else is one OTHER row. Free text under the floor is
+    never named: a skill three people list says who they are."""
+    named: list[tuple[str, int]] = []
+    other = 0
+    for key, n in sorted(rows, key=lambda r: (-r[1], r[0])):
+        if n >= minimum and len(named) < limit and key != "OTHER":
+            named.append((key, n))
+        else:
+            other += n
+    if other:
+        named.append(("OTHER", other))
+    return named
+
+
+def median(values: list[float], *, minimum: int = ANALYTICS_MIN_GROUP) -> float | None:
+    """The median, or None under `minimum` values: a median of four is one
+    of the four people."""
+    if len(values) < minimum:
+        return None
+    ordered_values = sorted(values)
+    mid = len(ordered_values) // 2
+    if len(ordered_values) % 2:
+        return float(ordered_values[mid])
+    return (ordered_values[mid - 1] + ordered_values[mid]) / 2
+
+
+#: Pay periods a year, to put a posted range beside a yearly expectation.
+#: Held equal to `jobs.domain._PERIODS_PER_YEAR` by a test: a blank period
+#: is the composer's default, per month.
+PERIODS_PER_YEAR: Final[dict[str, float]] = {
+    "HOURLY": 2080.0,
+    "DAILY": 260.0,
+    "MONTHLY": 12.0,
+    "ANNUAL": 1.0,
+    "": 12.0,
+}
+
+
+def offered_pay_band(period: str, midpoint_rupees: float) -> str:
+    """A posted range's midpoint, a year, as a pay band."""
+    per_year = PERIODS_PER_YEAR.get(period)
+    if per_year is None:
+        return "PERIOD_NOT_GIVEN"
+    return pay_band(midpoint_rupees * per_year)

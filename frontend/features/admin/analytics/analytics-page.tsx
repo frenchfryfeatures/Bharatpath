@@ -2,7 +2,7 @@
 
 /**
  * The Analytics page (2026-12-01): the business, platform-wide, for the
- * admin (backend capability `analytics`, PLATFORM_ADMIN). Six tabs, one
+ * admin (backend capability `analytics`, PLATFORM_ADMIN). Eight tabs, one
  * range control above them, every figure compared with the range just
  * before it where that means something.
  *
@@ -11,12 +11,13 @@
  * CSV, aggregates only.
  */
 
-import { useMemo, type ReactNode } from "react";
-import { Download } from "lucide-react";
+import { useMemo } from "react";
 
-import { ErrorState } from "@/components/ui";
-import { Button } from "@/components/ui/button";
-import { AdminTabs, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
+import {
+  AdminTabs,
+  useAdminHeader,
+  useTabParam,
+} from "@/features/admin/shared/layout";
 import {
   type AddonsAnalytics,
   type AnalyticsOverview,
@@ -36,7 +37,6 @@ import {
 import {
   BarList,
   ChartCard,
-  ChartSkeleton,
   FigureTable,
   Funnel,
   KpiTile,
@@ -44,6 +44,7 @@ import {
   TrendChart,
 } from "./charts";
 import { downloadCsv } from "./csv";
+import { EmployersTab, PeopleTab } from "./depth-tabs";
 import {
   formatAverage,
   formatCount,
@@ -52,13 +53,30 @@ import {
   formatRate,
   labelFor,
 } from "./format";
-import { describeRange, RangePicker, useAnalyticsRange, type RangeState } from "./range";
+import { ExportButton, Failed, Grid, kpiValue, Loading } from "./parts";
+import {
+  describeRange,
+  RangePicker,
+  useAnalyticsRange,
+  type RangeState,
+} from "./range";
 
-const TABS = ["overview", "growth", "revenue", "marketplace", "addons", "colleges"] as const;
+const TABS = [
+  "overview",
+  "people",
+  "employers",
+  "growth",
+  "revenue",
+  "marketplace",
+  "addons",
+  "colleges",
+] as const;
 type Tab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: "Overview",
+  people: "People",
+  employers: "Employers",
   growth: "Growth",
   revenue: "Revenue",
   marketplace: "Marketplace",
@@ -67,7 +85,10 @@ const TAB_LABELS: Record<Tab, string> = {
 };
 
 export function AnalyticsPage() {
-  useAdminHeader("analytics", "How the business is doing: growth, revenue, hiring and add-ons");
+  useAdminHeader(
+    "analytics",
+    "How the business is doing: growth, revenue, hiring and add-ons",
+  );
   const [tab, setTab] = useTabParam(TABS, "overview");
   const range = useAnalyticsRange();
 
@@ -81,11 +102,14 @@ export function AnalyticsPage() {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <RangePicker state={range} />
-        <span className="text-[12px] text-[#8a92a3]">
-          {describeRange(range)} · days in IST · compared with the same length before
+        <span className="text-[12px] text-[#a1a1aa]">
+          {describeRange(range)} · days in IST · compared with the same length
+          before
         </span>
       </div>
       {tab === "overview" && <OverviewTab range={range} />}
+      {tab === "people" && <PeopleTab range={range} />}
+      {tab === "employers" && <EmployersTab range={range} />}
       {tab === "growth" && <GrowthTab range={range} />}
       {tab === "revenue" && <RevenueTab range={range} />}
       {tab === "marketplace" && <MarketplaceTab range={range} />}
@@ -99,48 +123,16 @@ export function AnalyticsPage() {
 /* Shared bits                                                              */
 /* ------------------------------------------------------------------------ */
 
-function Loading() {
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <ChartSkeleton height={120} />
-      <ChartSkeleton height={120} />
-      <ChartSkeleton />
-      <ChartSkeleton />
-    </div>
-  );
-}
-
-function Failed({ error, retry }: { readonly error: unknown; readonly retry: () => void }) {
-  return (
-    <ErrorState
-      error={error}
-      title="Analytics could not be loaded"
-      fallback="Try again in a moment."
-      variant="block"
-      onRetry={retry}
-    />
-  );
-}
-
-function ExportButton({ onClick }: { readonly onClick: () => void }) {
-  return (
-    <Button variant="outline" size="sm" onClick={onClick} icon={<Download className="h-3.5 w-3.5" />}>
-      Download CSV
-    </Button>
-  );
-}
-
-function Grid({ children, cols = 2 }: { readonly children: ReactNode; readonly cols?: 2 | 3 }) {
-  return <div className={`grid gap-4 ${cols === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>{children}</div>;
-}
-
 const money = (v: number) => formatMoney(v, { compact: true });
 
 /* ------------------------------------------------------------------------ */
 /* Overview                                                                 */
 /* ------------------------------------------------------------------------ */
 
-const KPI_LABELS: Record<string, { label: string; hint?: string; invert?: boolean }> = {
+const KPI_LABELS: Record<
+  string,
+  { label: string; hint?: string; invert?: boolean }
+> = {
   net_revenue: { label: "Net revenue", hint: "after refunds" },
   new_payers: { label: "New paying customers" },
   paying_employers: { label: "Paying employers", hint: "right now" },
@@ -149,26 +141,17 @@ const KPI_LABELS: Record<string, { label: string; hint?: string; invert?: boolea
   active_candidates: { label: "Active candidates", hint: "opened the app" },
   applications: { label: "Applications" },
   hires: { label: "Hires" },
-  candidate_conversion: { label: "Sign-up to paid", hint: "candidates who signed up in range" },
+  candidate_conversion: {
+    label: "Sign-up to paid",
+    hint: "candidates who signed up in range",
+  },
   job_applicant_rate: { label: "Jobs with an applicant in 7 days" },
 };
 
-function kpiValue(kpi: Kpi): string {
-  if (kpi.value === null) return "—";
-  switch (kpi.unit) {
-    case "money_minor":
-      return formatMoney(kpi.value, { compact: true });
-    case "ratio":
-      return formatRate(kpi.value);
-    case "hours":
-      return formatHours(kpi.value);
-    default:
-      return formatCount(kpi.value);
-  }
-}
-
 function OverviewTab({ range }: { readonly range: RangeState }) {
-  const { data, isLoading, error, refetch } = useGetAnalyticsOverviewQuery(range.range);
+  const { data, isLoading, error, refetch } = useGetAnalyticsOverviewQuery(
+    range.range,
+  );
   if (isLoading) return <Loading />;
   if (error || !data) return <Failed error={error} retry={refetch} />;
   return <Overview data={data} />;
@@ -228,11 +211,20 @@ function Overview({ data }: { readonly data: AnalyticsOverview }) {
             },
             {
               label: "Oldest waiting",
-              value: h.outbox_oldest_minutes === null ? "—" : formatHours(h.outbox_oldest_minutes / 60),
+              value:
+                h.outbox_oldest_minutes === null
+                  ? "—"
+                  : formatHours(h.outbox_oldest_minutes / 60),
               tone: (h.outbox_oldest_minutes ?? 0) > 10 ? "warn" : "default",
             },
-            { label: "Confirmed CVs without a score", value: formatCount(h.scores_pending) },
-            { label: "Data requests open", value: formatCount(h.privacy_requests_open) },
+            {
+              label: "Confirmed CVs without a score",
+              value: formatCount(h.scores_pending),
+            },
+            {
+              label: "Data requests open",
+              value: formatCount(h.privacy_requests_open),
+            },
             {
               label: "Data requests overdue",
               value: formatCount(h.privacy_requests_overdue),
@@ -250,7 +242,9 @@ function Overview({ data }: { readonly data: AnalyticsOverview }) {
 /* ------------------------------------------------------------------------ */
 
 function GrowthTab({ range }: { readonly range: RangeState }) {
-  const { data, isLoading, error, refetch } = useGetAnalyticsGrowthQuery(range.range);
+  const { data, isLoading, error, refetch } = useGetAnalyticsGrowthQuery(
+    range.range,
+  );
   if (isLoading) return <Loading />;
   if (error || !data) return <Failed error={error} retry={refetch} />;
   return <Growth data={data} />;
@@ -261,8 +255,14 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label="Active candidates in range" value={formatCount(data.active_in_window)} />
-        <KpiTile label="Average active a day" value={formatAverage(data.average_daily_active)} />
+        <KpiTile
+          label="Active candidates in range"
+          value={formatCount(data.active_in_window)}
+        />
+        <KpiTile
+          label="Average active a day"
+          value={formatAverage(data.average_daily_active)}
+        />
         <KpiTile
           label="Stickiness"
           value={formatRate(data.stickiness)}
@@ -270,7 +270,11 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
         />
         <KpiTile
           label="New sign-ups, all sides"
-          value={formatCount(a.candidates_signed_up + a.employers_signed_up + a.colleges_signed_up)}
+          value={formatCount(
+            a.candidates_signed_up +
+              a.employers_signed_up +
+              a.colleges_signed_up,
+          )}
         />
       </div>
       <ChartCard
@@ -281,7 +285,13 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
             onClick={() =>
               downloadCsv(
                 `signups-${data.window.start}-${data.window.end}.csv`,
-                ["date", "candidates", "employers", "colleges", "active_candidates"],
+                [
+                  "date",
+                  "candidates",
+                  "employers",
+                  "colleges",
+                  "active_candidates",
+                ],
                 data.signups.map((d, i) => [
                   d.date,
                   d.values.candidate,
@@ -305,7 +315,10 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
           ariaLabel="Sign-ups per day by side"
         />
       </ChartCard>
-      <ChartCard title="Candidates who opened the app, per day" subtitle="From daily streak check-ins">
+      <ChartCard
+        title="Candidates who opened the app, per day"
+        subtitle="From daily streak check-ins"
+      >
         <TrendChart
           data={data.daily_active}
           series={[{ key: "active", label: "Active" }]}
@@ -314,7 +327,10 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
         />
       </ChartCard>
       <Grid cols={3}>
-        <ChartCard title="Candidates: first steps" subtitle="Of those who signed up in range, how many have since reached each step">
+        <ChartCard
+          title="Candidates: first steps"
+          subtitle="Of those who signed up in range, how many have since reached each step"
+        >
           <Funnel
             basis="first"
             stages={[
@@ -324,7 +340,10 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
             ]}
           />
         </ChartCard>
-        <ChartCard title="Employers: first steps" subtitle="Of those who signed up in range, how many have since reached each step">
+        <ChartCard
+          title="Employers: first steps"
+          subtitle="Of those who signed up in range, how many have since reached each step"
+        >
           <Funnel
             basis="first"
             stages={[
@@ -335,35 +354,60 @@ function Growth({ data }: { readonly data: GrowthAnalytics }) {
             ]}
           />
         </ChartCard>
-        <ChartCard title="Colleges: first steps" subtitle="Of those who signed up in range, how many have since reached each step">
+        <ChartCard
+          title="Colleges: first steps"
+          subtitle="Of those who signed up in range, how many have since reached each step"
+        >
           <Funnel
             basis="first"
             stages={[
               { key: "s", label: "Signed up", value: a.colleges_signed_up },
-              { key: "l", label: "Linked a student", value: a.colleges_with_students },
+              {
+                key: "l",
+                label: "Linked a student",
+                value: a.colleges_with_students,
+              },
               { key: "p", label: "Paid", value: a.colleges_paid },
             ]}
           />
         </ChartCard>
       </Grid>
       <Grid cols={3}>
-        <ChartCard title="Candidates by score band" subtitle="Everyone with a score, today. Bands only.">
+        <ChartCard
+          title="Candidates by score band"
+          subtitle="Everyone with a score, today. Bands only."
+        >
           <BarList
-            items={data.bands.map((b) => ({ key: b.key, label: labelFor(b.key), value: b.count }))}
+            items={data.bands.map((b) => ({
+              key: b.key,
+              label: labelFor(b.key),
+              value: b.count,
+            }))}
             format={formatCount}
             empty="No scored candidates yet"
           />
         </ChartCard>
-        <ChartCard title="Candidates by city" subtitle="Cities under 10 people are grouped as Other">
+        <ChartCard
+          title="Candidates by city"
+          subtitle="Cities under 10 people are grouped as Other"
+        >
           <BarList
-            items={data.cities.map((c) => ({ key: c.key, label: c.key === "OTHER" ? "Other" : c.key, value: c.count }))}
+            items={data.cities.map((c) => ({
+              key: c.key,
+              label: c.key === "OTHER" ? "Other" : c.key,
+              value: c.count,
+            }))}
             format={formatCount}
             empty="No cities given yet"
           />
         </ChartCard>
         <ChartCard title="Candidates by app language">
           <BarList
-            items={data.locales.map((l) => ({ key: l.key, label: LOCALE_NAMES[l.key] ?? l.key, value: l.count }))}
+            items={data.locales.map((l) => ({
+              key: l.key,
+              label: LOCALE_NAMES[l.key] ?? l.key,
+              value: l.count,
+            }))}
             format={formatCount}
           />
         </ChartCard>
@@ -391,26 +435,50 @@ const LOCALE_NAMES: Record<string, string> = {
 const PLAN_ROWS = 12;
 
 function RevenueTab({ range }: { readonly range: RangeState }) {
-  const { data, isLoading, error, refetch } = useGetAnalyticsRevenueQuery(range.range);
+  const { data, isLoading, error, refetch } = useGetAnalyticsRevenueQuery(
+    range.range,
+  );
   if (isLoading) return <Loading />;
   if (error || !data) return <Failed error={error} retry={refetch} />;
   return <Revenue data={data} />;
 }
 
 function Revenue({ data }: { readonly data: RevenueAnalytics }) {
-  const change = data.previous_gross_minor ? (data.gross_minor - data.previous_gross_minor) / data.previous_gross_minor : null;
+  const change = data.previous_gross_minor
+    ? (data.gross_minor - data.previous_gross_minor) / data.previous_gross_minor
+    : null;
   const subs = data.active_subscribers;
-  const plans = [...data.plans].sort((a, b) => b.monthly_value_minor - a.monthly_value_minor);
+  const plans = [...data.plans].sort(
+    (a, b) => b.monthly_value_minor - a.monthly_value_minor,
+  );
   const topPlans = plans.slice(0, PLAN_ROWS);
   const otherPlans = plans.slice(PLAN_ROWS);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <KpiTile label="Revenue in range" value={formatMoney(data.gross_minor, { compact: true })} change={change} />
-        <KpiTile label="Monthly recurring revenue" value={formatMoney(data.mrr_minor, { compact: true })} hint="live plans, list price" />
-        <KpiTile label="Annual run rate" value={formatMoney(data.arr_minor, { compact: true })} />
-        <KpiTile label="Revenue per paying customer" value={formatMoney(data.revenue_per_payer_minor, { compact: true })} />
-        <KpiTile label="Checkout success" value={formatRate(data.checkout.success_rate)} hint={`${formatCount(data.checkout.failed)} failed`} />
+        <KpiTile
+          label="Revenue in range"
+          value={formatMoney(data.gross_minor, { compact: true })}
+          change={change}
+        />
+        <KpiTile
+          label="Monthly recurring revenue"
+          value={formatMoney(data.mrr_minor, { compact: true })}
+          hint="live plans, list price"
+        />
+        <KpiTile
+          label="Annual run rate"
+          value={formatMoney(data.arr_minor, { compact: true })}
+        />
+        <KpiTile
+          label="Revenue per paying customer"
+          value={formatMoney(data.revenue_per_payer_minor, { compact: true })}
+        />
+        <KpiTile
+          label="Checkout success"
+          value={formatRate(data.checkout.success_rate)}
+          hint={`${formatCount(data.checkout.failed)} failed`}
+        />
       </div>
       <ChartCard
         title="Money received per day"
@@ -421,7 +489,12 @@ function Revenue({ data }: { readonly data: RevenueAnalytics }) {
               downloadCsv(
                 `revenue-${data.window.start}-${data.window.end}.csv`,
                 ["date", "candidates_inr", "employers_inr", "colleges_inr"],
-                data.daily.map((d) => [d.date, d.values.CANDIDATE / 100, d.values.EMPLOYER / 100, d.values.COLLEGE / 100]),
+                data.daily.map((d) => [
+                  d.date,
+                  d.values.CANDIDATE / 100,
+                  d.values.EMPLOYER / 100,
+                  d.values.COLLEGE / 100,
+                ]),
               )
             }
           />
@@ -463,37 +536,77 @@ function Revenue({ data }: { readonly data: RevenueAnalytics }) {
           <StatRow
             items={[
               { label: "Discount codes", value: money(data.discounts_minor) },
-              { label: "Free (100%) grants", value: formatCount(data.complimentary_grants) },
-              { label: "Refunds", value: money(data.refunds_minor), tone: data.refunds_minor > 0 ? "warn" : "default" },
+              {
+                label: "Free (100%) grants",
+                value: formatCount(data.complimentary_grants),
+              },
+              {
+                label: "Refunds",
+                value: money(data.refunds_minor),
+                tone: data.refunds_minor > 0 ? "warn" : "default",
+              },
             ]}
           />
         </ChartCard>
       </Grid>
       <Grid>
-        <ChartCard title="Subscriptions in range" subtitle="Grace is the window after a renewal fails">
+        <ChartCard
+          title="Subscriptions in range"
+          subtitle="Grace is the window after a renewal fails"
+        >
           <StatRow
             items={[
               { label: "Started", value: formatCount(data.moves.started) },
               { label: "Renewed", value: formatCount(data.moves.renewed) },
-              { label: "Into grace", value: formatCount(data.moves.entered_grace), tone: data.moves.entered_grace ? "warn" : "default" },
-              { label: "Saved from grace", value: formatCount(data.moves.recovered_from_grace) },
-              { label: "Lapsed", value: formatCount(data.moves.lapsed), tone: data.moves.lapsed ? "warn" : "default" },
+              {
+                label: "Into grace",
+                value: formatCount(data.moves.entered_grace),
+                tone: data.moves.entered_grace ? "warn" : "default",
+              },
+              {
+                label: "Saved from grace",
+                value: formatCount(data.moves.recovered_from_grace),
+              },
+              {
+                label: "Lapsed",
+                value: formatCount(data.moves.lapsed),
+                tone: data.moves.lapsed ? "warn" : "default",
+              },
               { label: "Cancelled", value: formatCount(data.moves.cancelled) },
             ]}
           />
         </ChartCard>
-        <ChartCard title="Auto-renewal debits (UPI)" subtitle="A failed debit is a customer lost who meant to stay">
+        <ChartCard
+          title="Auto-renewal debits (UPI)"
+          subtitle="A failed debit is a customer lost who meant to stay"
+        >
           <StatRow
             items={[
-              { label: "Requested", value: formatCount(data.mandates.debits_requested) },
-              { label: "Succeeded", value: formatCount(data.mandates.succeeded) },
-              { label: "Failed", value: formatCount(data.mandates.failed), tone: data.mandates.failed ? "warn" : "default" },
-              { label: "Success rate", value: formatRate(data.mandates.success_rate) },
+              {
+                label: "Requested",
+                value: formatCount(data.mandates.debits_requested),
+              },
+              {
+                label: "Succeeded",
+                value: formatCount(data.mandates.succeeded),
+              },
+              {
+                label: "Failed",
+                value: formatCount(data.mandates.failed),
+                tone: data.mandates.failed ? "warn" : "default",
+              },
+              {
+                label: "Success rate",
+                value: formatRate(data.mandates.success_rate),
+              },
             ]}
           />
         </ChartCard>
       </Grid>
-      <ChartCard title="Live plans" subtitle="The most valuable plans: what each is worth a month at list price">
+      <ChartCard
+        title="Live plans"
+        subtitle="The most valuable plans: what each is worth a month at list price"
+      >
         <FigureTable
           columns={[
             { key: "plan", label: "Plan" },
@@ -512,10 +625,16 @@ function Revenue({ data }: { readonly data: RevenueAnalytics }) {
           empty="No live subscriptions"
         />
         {otherPlans.length > 0 && (
-          <p className="text-[12px] text-[#687182]">
+          <p className="text-[12px] text-[#71717a]">
             {formatCount(otherPlans.length)} more plans with{" "}
-            {formatCount(otherPlans.reduce((t, p) => t + p.active_subscribers, 0))} subscribers, worth{" "}
-            {formatMoney(otherPlans.reduce((t, p) => t + p.monthly_value_minor, 0))} a month.
+            {formatCount(
+              otherPlans.reduce((t, p) => t + p.active_subscribers, 0),
+            )}{" "}
+            subscribers, worth{" "}
+            {formatMoney(
+              otherPlans.reduce((t, p) => t + p.monthly_value_minor, 0),
+            )}{" "}
+            a month.
           </p>
         )}
       </ChartCard>
@@ -528,7 +647,9 @@ function Revenue({ data }: { readonly data: RevenueAnalytics }) {
 /* ------------------------------------------------------------------------ */
 
 function MarketplaceTab({ range }: { readonly range: RangeState }) {
-  const { data, isLoading, error, refetch } = useGetAnalyticsMarketplaceQuery(range.range);
+  const { data, isLoading, error, refetch } = useGetAnalyticsMarketplaceQuery(
+    range.range,
+  );
   if (isLoading) return <Loading />;
   if (error || !data) return <Failed error={error} retry={refetch} />;
   return <Marketplace data={data} />;
@@ -539,11 +660,33 @@ function Marketplace({ data }: { readonly data: MarketplaceAnalytics }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <KpiTile label="Jobs with an applicant in 7 days" value={formatRate(liq.applicant_rate)} hint={`of ${formatCount(liq.jobs_published)} posted`} />
-        <KpiTile label="Jobs with a hire in 60 days" value={formatRate(liq.hire_rate)} />
-        <KpiTile label="Time to first applicant" value={formatHours(data.median_hours_to_first_application)} hint="median" />
-        <KpiTile label="Employer's first response" value={formatHours(data.median_hours_to_first_employer_action)} hint="median" />
-        <KpiTile label="Hire disputes per 100 hires" value={data.disputes_per_100_hires === null ? "—" : data.disputes_per_100_hires.toFixed(1)} />
+        <KpiTile
+          label="Jobs with an applicant in 7 days"
+          value={formatRate(liq.applicant_rate)}
+          hint={`of ${formatCount(liq.jobs_published)} posted`}
+        />
+        <KpiTile
+          label="Jobs with a hire in 60 days"
+          value={formatRate(liq.hire_rate)}
+        />
+        <KpiTile
+          label="Time to first applicant"
+          value={formatHours(data.median_hours_to_first_application)}
+          hint="median"
+        />
+        <KpiTile
+          label="Employer's first response"
+          value={formatHours(data.median_hours_to_first_employer_action)}
+          hint="median"
+        />
+        <KpiTile
+          label="Hire disputes per 100 hires"
+          value={
+            data.disputes_per_100_hires === null
+              ? "—"
+              : data.disputes_per_100_hires.toFixed(1)
+          }
+        />
       </div>
       <ChartCard
         title="Jobs, applications and hires per day"
@@ -553,7 +696,12 @@ function Marketplace({ data }: { readonly data: MarketplaceAnalytics }) {
               downloadCsv(
                 `marketplace-${data.window.start}-${data.window.end}.csv`,
                 ["date", "jobs_published", "applications", "hires"],
-                data.daily.map((d) => [d.date, d.values.jobs_published, d.values.applications, d.values.hires]),
+                data.daily.map((d) => [
+                  d.date,
+                  d.values.jobs_published,
+                  d.values.applications,
+                  d.values.hires,
+                ]),
               )
             }
           />
@@ -571,45 +719,103 @@ function Marketplace({ data }: { readonly data: MarketplaceAnalytics }) {
         />
       </ChartCard>
       <Grid>
-        <ChartCard title="Hiring funnel" subtitle="Applications made in range, by the furthest step each reached">
-          <Funnel stages={data.funnel.map((s) => ({ key: s.key, label: labelFor(s.key), value: s.count }))} />
-          <p className="text-[12px] text-[#687182]">
+        <ChartCard
+          title="Hiring funnel"
+          subtitle="Applications made in range, by the furthest step each reached"
+        >
+          <Funnel
+            stages={data.funnel.map((s) => ({
+              key: s.key,
+              label: labelFor(s.key),
+              value: s.count,
+            }))}
+          />
+          <p className="text-[12px] text-[#71717a]">
             Ended without a hire:{" "}
-            {data.outcomes.map((o) => `${labelFor(o.key)} ${formatCount(o.count)}`).join(" · ")}
+            {data.outcomes
+              .map((o) => `${labelFor(o.key)} ${formatCount(o.count)}`)
+              .join(" · ")}
           </p>
         </ChartCard>
         <div className="flex flex-col gap-4">
           <ChartCard title="Employers">
             <StatRow
               items={[
-                { label: "Paying now", value: formatCount(data.paying_employers) },
+                {
+                  label: "Paying now",
+                  value: formatCount(data.paying_employers),
+                },
                 { label: "Live jobs", value: formatCount(data.live_jobs) },
-                { label: "Live jobs per payer", value: data.jobs_per_paying_employer === null ? "—" : data.jobs_per_paying_employer.toFixed(1) },
-                { label: "Candidates revealed", value: formatCount(data.candidates_revealed) },
-                { label: "Employers revealing", value: formatCount(data.revealing_employers) },
+                {
+                  label: "Live jobs per payer",
+                  value:
+                    data.jobs_per_paying_employer === null
+                      ? "—"
+                      : data.jobs_per_paying_employer.toFixed(1),
+                },
+                {
+                  label: "Candidates revealed",
+                  value: formatCount(data.candidates_revealed),
+                },
+                {
+                  label: "Employers revealing",
+                  value: formatCount(data.revealing_employers),
+                },
                 { label: "Hires", value: formatCount(data.hires) },
               ]}
             />
           </ChartCard>
-          <ChartCard title="Shortlist invitations" subtitle="Employers inviting a candidate to apply">
+          <ChartCard
+            title="Shortlist invitations"
+            subtitle="Employers inviting a candidate to apply"
+          >
             <StatRow
               items={[
                 { label: "Saved", value: formatCount(data.shortlists.saved) },
-                { label: "Invited", value: formatCount(data.shortlists.invited) },
-                { label: "Accepted", value: formatCount(data.shortlists.accepted) },
-                { label: "Declined", value: formatCount(data.shortlists.declined) },
-                { label: "Acceptance", value: formatRate(data.shortlists.acceptance_rate) },
+                {
+                  label: "Invited",
+                  value: formatCount(data.shortlists.invited),
+                },
+                {
+                  label: "Accepted",
+                  value: formatCount(data.shortlists.accepted),
+                },
+                {
+                  label: "Declined",
+                  value: formatCount(data.shortlists.declined),
+                },
+                {
+                  label: "Acceptance",
+                  value: formatRate(data.shortlists.acceptance_rate),
+                },
               ]}
             />
           </ChartCard>
         </div>
       </Grid>
       <Grid>
-        <ChartCard title="Where jobs were posted" subtitle="Top 10 locations in range">
-          <BarList items={data.job_locations.map((l) => ({ key: l.key, label: l.key, value: l.count }))} format={formatCount} />
+        <ChartCard
+          title="Where jobs were posted"
+          subtitle="Top 10 locations in range"
+        >
+          <BarList
+            items={data.job_locations.map((l) => ({
+              key: l.key,
+              label: l.key,
+              value: l.count,
+            }))}
+            format={formatCount}
+          />
         </ChartCard>
         <ChartCard title="How jobs are worked">
-          <BarList items={data.work_modes.map((l) => ({ key: l.key, label: labelFor(l.key), value: l.count }))} format={formatCount} />
+          <BarList
+            items={data.work_modes.map((l) => ({
+              key: l.key,
+              label: labelFor(l.key),
+              value: l.count,
+            }))}
+            format={formatCount}
+          />
         </ChartCard>
       </Grid>
     </div>
@@ -621,7 +827,9 @@ function Marketplace({ data }: { readonly data: MarketplaceAnalytics }) {
 /* ------------------------------------------------------------------------ */
 
 function AddonsTab({ range }: { readonly range: RangeState }) {
-  const { data, isLoading, error, refetch } = useGetAnalyticsAddonsQuery(range.range);
+  const { data, isLoading, error, refetch } = useGetAnalyticsAddonsQuery(
+    range.range,
+  );
   if (isLoading) return <Loading />;
   if (error || !data) return <Failed error={error} retry={refetch} />;
   return <Addons data={data} />;
@@ -630,18 +838,33 @@ function AddonsTab({ range }: { readonly range: RangeState }) {
 function Addons({ data }: { readonly data: AddonsAnalytics }) {
   const iv = data.interviews;
   const r = data.resumes;
-  const courseRevenue = data.courses.reduce((sum, c) => sum + c.revenue_minor, 0);
+  const courseRevenue = data.courses.reduce(
+    (sum, c) => sum + c.revenue_minor,
+    0,
+  );
   const activeCourses = [...data.courses]
     .filter((c) => c.purchases > 0 || c.completions > 0)
-    .sort((a, b) => b.revenue_minor - a.revenue_minor || b.purchases - a.purchases);
+    .sort(
+      (a, b) => b.revenue_minor - a.revenue_minor || b.purchases - a.purchases,
+    );
   const quietCourses = data.courses.length - activeCourses.length;
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiTile label="Course revenue" value={money(courseRevenue)} />
-        <KpiTile label="Practice interview revenue" value={money(iv.revenue_minor)} />
-        <KpiTile label="CVs confirmed" value={formatCount(r.versions_confirmed)} hint={`${formatRate(r.confirm_rate)} of versions`} />
-        <KpiTile label="Questionnaires submitted" value={formatCount(data.questionnaires_submitted)} />
+        <KpiTile
+          label="Practice interview revenue"
+          value={money(iv.revenue_minor)}
+        />
+        <KpiTile
+          label="CVs confirmed"
+          value={formatCount(r.versions_confirmed)}
+          hint={`${formatRate(r.confirm_rate)} of versions`}
+        />
+        <KpiTile
+          label="Questionnaires submitted"
+          value={formatCount(data.questionnaires_submitted)}
+        />
       </div>
       <ChartCard
         title="Courses"
@@ -650,8 +873,22 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
             onClick={() =>
               downloadCsv(
                 `courses-${data.window.start}-${data.window.end}.csv`,
-                ["code", "title", "purchases", "completions", "completion_rate", "revenue_inr"],
-                data.courses.map((c) => [c.code, c.title, c.purchases, c.completions, c.completion_rate, c.revenue_minor / 100]),
+                [
+                  "code",
+                  "title",
+                  "purchases",
+                  "completions",
+                  "completion_rate",
+                  "revenue_inr",
+                ],
+                data.courses.map((c) => [
+                  c.code,
+                  c.title,
+                  c.purchases,
+                  c.completions,
+                  c.completion_rate,
+                  c.revenue_minor / 100,
+                ]),
               )
             }
           />
@@ -675,14 +912,18 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
           empty="No course was bought in this range"
         />
         {quietCourses > 0 && (
-          <p className="text-[12px] text-[#687182]">
-            {formatCount(quietCourses)} more {quietCourses === 1 ? "course" : "courses"} had no purchases or completions in
-            this range.
+          <p className="text-[12px] text-[#71717a]">
+            {formatCount(quietCourses)} more{" "}
+            {quietCourses === 1 ? "course" : "courses"} had no purchases or
+            completions in this range.
           </p>
         )}
       </ChartCard>
       <Grid>
-        <ChartCard title="Practice interviews" subtitle="Feedback only; never moves a score beyond its fixed points">
+        <ChartCard
+          title="Practice interviews"
+          subtitle="Feedback only; never moves a score beyond its fixed points"
+        >
           <Funnel
             stages={[
               { key: "b", label: "Bought", value: iv.purchased },
@@ -692,7 +933,9 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
             ]}
           />
           {iv.evaluation_failed > 0 && (
-            <p className="text-[12px] text-[#b4530a]">{formatCount(iv.evaluation_failed)} evaluations failed</p>
+            <p className="text-[12px] text-[#b4530a]">
+              {formatCount(iv.evaluation_failed)} evaluations failed
+            </p>
           )}
         </ChartCard>
         <ChartCard
@@ -709,8 +952,15 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
               },
               { label: "Refused as too long", value: formatCount(r.too_long) },
               { label: "CV versions", value: formatCount(r.versions_created) },
-              { label: "Confirmed", value: formatCount(r.versions_confirmed), hint: `${formatRate(r.confirm_rate)} of versions` },
-              { label: "Scores computed", value: formatCount(r.scores_computed) },
+              {
+                label: "Confirmed",
+                value: formatCount(r.versions_confirmed),
+                hint: `${formatRate(r.confirm_rate)} of versions`,
+              },
+              {
+                label: "Scores computed",
+                value: formatCount(r.scores_computed),
+              },
             ]}
           />
         </ChartCard>
@@ -719,16 +969,32 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
         <ChartCard title="Resume builder">
           <StatRow
             items={[
-              { label: "Drafts started", value: formatCount(data.builder.drafts_started) },
-              { label: "First downloads", value: formatCount(data.builder.downloaded) },
-              { label: "Downloads", value: formatCount(data.builder.downloads) },
-              { label: "Made their resume", value: formatCount(data.builder.pushed) },
+              {
+                label: "Drafts started",
+                value: formatCount(data.builder.drafts_started),
+              },
+              {
+                label: "First downloads",
+                value: formatCount(data.builder.downloaded),
+              },
+              {
+                label: "Downloads",
+                value: formatCount(data.builder.downloads),
+              },
+              {
+                label: "Made their resume",
+                value: formatCount(data.builder.pushed),
+              },
             ]}
           />
         </ChartCard>
         <ChartCard title="Templates chosen" subtitle="Drafts started in range">
           <BarList
-            items={data.builder.templates.map((t) => ({ key: t.key, label: labelFor(t.key), value: t.count }))}
+            items={data.builder.templates.map((t) => ({
+              key: t.key,
+              label: labelFor(t.key),
+              value: t.count,
+            }))}
             format={formatCount}
           />
         </ChartCard>
@@ -741,8 +1007,10 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
 /* Colleges                                                                 */
 /* ------------------------------------------------------------------------ */
 
-function CollegesTab({ range }: { readonly range: RangeState }) {
-  const { data, isLoading, error, refetch } = useGetAnalyticsCollegesQuery(range.range);
+export function CollegesTab({ range }: { readonly range: RangeState }) {
+  const { data, isLoading, error, refetch } = useGetAnalyticsCollegesQuery(
+    range.range,
+  );
   if (isLoading) return <Loading />;
   if (error || !data) return <Failed error={error} retry={refetch} />;
   return <Colleges data={data} />;
@@ -755,28 +1023,63 @@ function Colleges({ data }: { readonly data: CollegeAnalytics }) {
         name: c.name,
         linked: formatCount(c.students_linked),
         seats: `${formatCount(c.seats_used)} / ${formatCount(c.seats_allocated)}`,
-        use: formatRate(c.seats_allocated ? c.seats_used / c.seats_allocated : null),
+        use: formatRate(
+          c.seats_allocated ? c.seats_used / c.seats_allocated : null,
+        ),
       })),
     [data.colleges],
   );
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <KpiTile label="Paying colleges" value={formatCount(data.paying_colleges)} />
-        <KpiTile label="Seats in use" value={formatRate(data.seat_utilisation)} hint={`${formatCount(data.seats_used)} of ${formatCount(data.seats_allocated)}`} />
-        <KpiTile label="Linked students" value={formatCount(data.students_linked_now)} hint="right now" />
-        <KpiTile label="Linked and scored" value={formatCount(data.students_scored)} />
-        <KpiTile label="Linked students hired" value={formatCount(data.hires_of_linked_students)} hint="in range" />
+        <KpiTile
+          label="Paying colleges"
+          value={formatCount(data.paying_colleges)}
+        />
+        <KpiTile
+          label="Seats in use"
+          value={formatRate(data.seat_utilisation)}
+          hint={`${formatCount(data.seats_used)} of ${formatCount(data.seats_allocated)}`}
+        />
+        <KpiTile
+          label="Linked students"
+          value={formatCount(data.students_linked_now)}
+          hint="right now"
+        />
+        <KpiTile
+          label="Linked and scored"
+          value={formatCount(data.students_scored)}
+        />
+        <KpiTile
+          label="Linked students hired"
+          value={formatCount(data.hires_of_linked_students)}
+          hint="in range"
+        />
       </div>
       <Grid>
         <ChartCard title="How students linked, in range">
           <StatRow
             items={[
-              { label: "By college code", value: formatCount(data.linked_by_code) },
-              { label: "By invitation", value: formatCount(data.linked_by_invitation) },
-              { label: "Invitations sent", value: formatCount(data.invitations_sent) },
-              { label: "Accepted", value: formatCount(data.invitations_accepted) },
-              { label: "Acceptance", value: formatRate(data.invitation_acceptance) },
+              {
+                label: "By college code",
+                value: formatCount(data.linked_by_code),
+              },
+              {
+                label: "By invitation",
+                value: formatCount(data.linked_by_invitation),
+              },
+              {
+                label: "Invitations sent",
+                value: formatCount(data.invitations_sent),
+              },
+              {
+                label: "Accepted",
+                value: formatCount(data.invitations_accepted),
+              },
+              {
+                label: "Acceptance",
+                value: formatRate(data.invitation_acceptance),
+              },
             ]}
           />
         </ChartCard>

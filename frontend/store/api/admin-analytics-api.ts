@@ -29,7 +29,11 @@ export type Kpi = {
 };
 
 export type DayValues = { date: string; values: Record<string, number> };
-export type Breakdown = { key: string; count: number; amount_minor?: number | null };
+export type Breakdown = {
+  key: string;
+  count: number;
+  amount_minor?: number | null;
+};
 
 export type AnalyticsOverview = {
   window: AnalyticsWindow;
@@ -87,7 +91,13 @@ export type RevenueAnalytics = {
     active_subscribers: number;
     monthly_value_minor: number;
   }[];
-  checkout: { started: number; succeeded: number; failed: number; pending: number; success_rate: number | null };
+  checkout: {
+    started: number;
+    succeeded: number;
+    failed: number;
+    pending: number;
+    success_rate: number | null;
+  };
   moves: {
     started: number;
     renewed: number;
@@ -96,7 +106,12 @@ export type RevenueAnalytics = {
     lapsed: number;
     cancelled: number;
   };
-  mandates: { debits_requested: number; succeeded: number; failed: number; success_rate: number | null };
+  mandates: {
+    debits_requested: number;
+    succeeded: number;
+    failed: number;
+    success_rate: number | null;
+  };
   revenue_per_payer_minor: number | null;
 };
 
@@ -114,7 +129,13 @@ export type MarketplaceAnalytics = {
   };
   median_hours_to_first_application: number | null;
   median_hours_to_first_employer_action: number | null;
-  shortlists: { saved: number; invited: number; accepted: number; declined: number; acceptance_rate: number | null };
+  shortlists: {
+    saved: number;
+    invited: number;
+    accepted: number;
+    declined: number;
+    acceptance_rate: number | null;
+  };
   candidates_revealed: number;
   revealing_employers: number;
   hires: number;
@@ -146,7 +167,13 @@ export type AddonsAnalytics = {
     revenue_minor: number;
   };
   questionnaires_submitted: number;
-  builder: { drafts_started: number; downloaded: number; downloads: number; pushed: number; templates: Breakdown[] };
+  builder: {
+    drafts_started: number;
+    downloaded: number;
+    downloads: number;
+    pushed: number;
+    templates: Breakdown[];
+  };
   resumes: {
     uploads: number;
     parse_failed: number;
@@ -172,7 +199,13 @@ export type CollegeAnalytics = {
   students_linked_now: number;
   students_scored: number;
   hires_of_linked_students: number;
-  colleges: { tenant_id: string; name: string; seats_allocated: number; seats_used: number; students_linked: number }[];
+  colleges: {
+    tenant_id: string;
+    name: string;
+    seats_allocated: number;
+    seats_used: number;
+    students_linked: number;
+  }[];
 };
 
 export type PulseStrip = {
@@ -191,6 +224,8 @@ export type PulseStrip = {
 
 export type KybStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   submitted: number;
   decided: number;
   approved: number;
@@ -204,16 +239,26 @@ export type KybStrip = {
 
 export type IntegrityStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   raised: number;
   by_severity: Record<string, number>;
   resolved: number;
   median_hours_to_resolve: number | null;
   held_back_now: number;
-  rules: { rule_id: string; raised: number; cleared: number; confirmed: number; clear_rate: number | null }[];
+  rules: {
+    rule_id: string;
+    raised: number;
+    cleared: number;
+    confirmed: number;
+    clear_rate: number | null;
+  }[];
 };
 
 export type DisputeStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   opened: number;
   closed: number;
   by_kind: Breakdown[];
@@ -226,6 +271,8 @@ export type DisputeStrip = {
 
 export type SupportStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   opened: number;
   closed: number;
   reopened: number;
@@ -238,6 +285,8 @@ export type SupportStrip = {
 
 export type LeadsStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   cohorts: {
     week_start: string;
     signed_up: number;
@@ -269,6 +318,8 @@ export type CandidatesStrip = {
 
 export type CoursesStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   courses: {
     code: string;
     title: string;
@@ -276,12 +327,20 @@ export type CoursesStrip = {
     learners_started: number;
     completions: number;
     revenue_minor: number;
-    lessons: { lesson_id: string; title: string; module_title: string; started: number; completed: number }[];
+    lessons: {
+      lesson_id: string;
+      title: string;
+      module_title: string;
+      started: number;
+      completed: number;
+    }[];
   }[];
 };
 
 export type DiscountsStrip = {
   window: AnalyticsWindow;
+  /** Day by day, for the drill-down page. */
+  daily: DayValues[];
   redemptions: number;
   discount_minor: number;
   net_revenue_minor: number;
@@ -291,32 +350,318 @@ export type DiscountsStrip = {
   top_codes: Breakdown[];
 };
 
+/* People and Employers in depth (2026-12-01). Free text under the floor of
+   10 is one OTHER row; a median over fewer than 10 values is null. */
+export type FunnelStep = { key: string; count: number };
+export type MedianRow = {
+  key: string;
+  count: number;
+  median_minor: number | null;
+};
+export type BandSplit = { key: string; total: number; bands: Breakdown[] };
+
+export type PeopleAnalytics = {
+  window: AnalyticsWindow;
+  kpis: Kpi[];
+  journey: FunnelStep[];
+  median_days_to_score: number | null;
+  median_days_to_first_application: number | null;
+  profile: {
+    work_status: Breakdown[];
+    currently_employed: Breakdown[];
+    experience: Breakdown[];
+    education: Breakdown[];
+    course_type: Breakdown[];
+    graduation_recency: Breakdown[];
+    courses: Breakdown[];
+    specializations: Breakdown[];
+  };
+  work: {
+    industries: Breakdown[];
+    departments: Breakdown[];
+    role_categories: Breakdown[];
+    job_roles: Breakdown[];
+    skills: Breakdown[];
+  };
+  wants: {
+    expected_pay: Breakdown[];
+    pay_by_experience: MedianRow[];
+    notice_period: Breakdown[];
+    work_modes: Breakdown[];
+    job_types: Breakdown[];
+    preferred_roles: Breakdown[];
+    preferred_industries: Breakdown[];
+    open_to_relocation: Breakdown[];
+  };
+  places: {
+    states: Breakdown[];
+    cities: Breakdown[];
+    preferred_locations: Breakdown[];
+    locales: Breakdown[];
+  };
+  bands: {
+    overall: Breakdown[];
+    by_experience: BandSplit[];
+    by_education: BandSplit[];
+  };
+  visibility: {
+    rows: {
+      key: string;
+      total: number;
+      reached: number;
+      median_per_person: number | null;
+    }[];
+    viewed_rate: number | null;
+  };
+  quality: {
+    cv_sources: Breakdown[];
+    parses: Breakdown[];
+    parse_failures: Breakdown[];
+    signals: Breakdown[];
+    held_back: number;
+    privacy_requests: Breakdown[];
+    privacy_per_1000: number | null;
+    support_topics: Breakdown[];
+    support_per_1000: number | null;
+  };
+  retention: RetentionCohort[];
+  supply_demand: { cities: SupplyDemandRow[]; skills: SupplyDemandRow[] };
+};
+
+export type RetentionCohort = {
+  week_start: string;
+  size: number;
+  returned: Record<string, number | null>;
+};
+export type SupplyDemandRow = {
+  key: string;
+  candidates: number | null;
+  live_jobs: number;
+};
+export type HoursRow = {
+  key: string;
+  count: number;
+  median_hours: number | null;
+};
+
+export type EmployersAnalytics = {
+  window: AnalyticsWindow;
+  kpis: Kpi[];
+  journey: FunnelStep[];
+  median_days_to_verify: number | null;
+  median_days_to_first_job: number | null;
+  profile: {
+    employer_types: Breakdown[];
+    industries: Breakdown[];
+    sizes: Breakdown[];
+    states: Breakdown[];
+    cities: Breakdown[];
+    kyb_status: Breakdown[];
+    status: Breakdown[];
+    team_sizes: Breakdown[];
+    team_roles: Breakdown[];
+  };
+  jobs: {
+    published: number;
+    job_types: Breakdown[];
+    employment_types: Breakdown[];
+    work_modes: Breakdown[];
+    education_minimum: Breakdown[];
+    experience: Breakdown[];
+    offered_pay: Breakdown[];
+    salary_disclosed_rate: number | null;
+    openings: Breakdown[];
+    application_method: Breakdown[];
+    screening: Breakdown[];
+    priority: Breakdown[];
+    timeline: Breakdown[];
+    visibility: Breakdown[];
+    with_minimum_score_rate: number | null;
+    locations: Breakdown[];
+    industries: Breakdown[];
+  };
+  outcomes: {
+    published: number;
+    week_old: number;
+    none_in_first_week: number;
+    with_hire: number;
+    closed_without_hire: number;
+    median_applicants_per_job: number | null;
+    median_hours_to_first_applicant: number | null;
+    applicant_bands: Breakdown[];
+  };
+  responsiveness: {
+    median_hours_to_first_action: number | null;
+    steps: HoursRow[];
+    endings: Breakdown[];
+    expired_rate: number | null;
+    messages: Breakdown[];
+  };
+  discovery: {
+    reveals: number;
+    revealing: number;
+    paying: number;
+    reveals_per_paying: number | null;
+    anomaly_flags: number;
+    saved: number;
+    invited: number;
+    accepted: number;
+    declined: number;
+    acceptance_rate: number | null;
+  };
+  subscriptions: {
+    paying: number;
+    by_plan: Breakdown[];
+    auto_renew_rate: number | null;
+    started: number;
+    renewed: number;
+    lapsed: number;
+    cancelled: number;
+    quiet: number;
+  };
+  trust: {
+    disputes: Breakdown[];
+    hires: number;
+    disputes_per_100_hires: number | null;
+    suspended: number;
+    decisions: Breakdown[];
+    send_back_rate: number | null;
+    rejection_rate: number | null;
+    median_hours_to_review: number | null;
+  };
+};
+
+/** A segment of the People tab; every value matched exactly. */
+export type PeopleSegment = {
+  work_status?: string;
+  state?: string;
+  band?: string;
+  college_linked?: boolean;
+};
+
+/** A segment of the Employers tab. */
+export type EmployerSegment = {
+  employer_type?: string;
+  industry?: string;
+  size?: string;
+  state?: string;
+  kyb_status?: string;
+};
+
+export type EmployerTableSort =
+  | "signed_up"
+  | "name"
+  | "live_jobs"
+  | "applications"
+  | "reveals"
+  | "hires"
+  | "last_active";
+
+export type EmployerTableRow = {
+  tenant_id: string;
+  name: string;
+  employer_type: string | null;
+  industry: string | null;
+  size: string | null;
+  state: string | null;
+  city: string | null;
+  kyb_status: string;
+  status: string;
+  signed_up_at: string;
+  live_jobs: number;
+  jobs_published: number;
+  applications: number;
+  reveals: number;
+  hires: number;
+  disputes: number;
+  plan_code: string | null;
+  last_active_at: string | null;
+};
+
+export type EmployerTable = {
+  window: AnalyticsWindow;
+  rows: EmployerTableRow[];
+  has_more: boolean;
+};
+
+export type EmployerTableArgs = AnalyticsRange &
+  EmployerSegment & {
+    sort: EmployerTableSort;
+    order: "asc" | "desc";
+    q?: string;
+    limit: number;
+    offset: number;
+  };
+
 const TAG = { type: "Admin", id: "ANALYTICS" } as const;
 
 function ranged(path: string) {
   return {
-    query: (range: AnalyticsRange | void) => ({ url: `/admin/analytics/${path}`, params: range ?? {} }),
+    query: (range: AnalyticsRange | void) => ({
+      url: `/admin/analytics/${path}`,
+      params: range ?? {},
+    }),
     providesTags: [TAG],
   };
 }
 
 export const adminAnalyticsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getAnalyticsOverview: builder.query<AnalyticsOverview, AnalyticsRange | void>(ranged("overview")),
-    getAnalyticsGrowth: builder.query<GrowthAnalytics, AnalyticsRange | void>(ranged("growth")),
-    getAnalyticsRevenue: builder.query<RevenueAnalytics, AnalyticsRange | void>(ranged("revenue")),
-    getAnalyticsMarketplace: builder.query<MarketplaceAnalytics, AnalyticsRange | void>(ranged("marketplace")),
-    getAnalyticsAddons: builder.query<AddonsAnalytics, AnalyticsRange | void>(ranged("addons")),
-    getAnalyticsColleges: builder.query<CollegeAnalytics, AnalyticsRange | void>(ranged("colleges")),
+    getAnalyticsOverview: builder.query<
+      AnalyticsOverview,
+      AnalyticsRange | void
+    >(ranged("overview")),
+    getAnalyticsGrowth: builder.query<GrowthAnalytics, AnalyticsRange | void>(
+      ranged("growth"),
+    ),
+    getAnalyticsRevenue: builder.query<RevenueAnalytics, AnalyticsRange | void>(
+      ranged("revenue"),
+    ),
+    getAnalyticsMarketplace: builder.query<
+      MarketplaceAnalytics,
+      AnalyticsRange | void
+    >(ranged("marketplace")),
+    getAnalyticsAddons: builder.query<AddonsAnalytics, AnalyticsRange | void>(
+      ranged("addons"),
+    ),
+    getAnalyticsColleges: builder.query<
+      CollegeAnalytics,
+      AnalyticsRange | void
+    >(ranged("colleges")),
+    getAnalyticsPeople: builder.query<
+      PeopleAnalytics,
+      (AnalyticsRange & PeopleSegment) | void
+    >(ranged("people")),
+    getAnalyticsEmployers: builder.query<
+      EmployersAnalytics,
+      (AnalyticsRange & EmployerSegment) | void
+    >(ranged("employers")),
+    getAnalyticsEmployerTable: builder.query<EmployerTable, EmployerTableArgs>({
+      query: (args) => ({
+        url: "/admin/analytics/employers/table",
+        params: args,
+      }),
+      providesTags: [TAG],
+    }),
     getPulseStrip: builder.query<PulseStrip, void>({
       query: () => "/admin/analytics/strips/pulse",
       providesTags: [TAG],
     }),
-    getKybStrip: builder.query<KybStrip, AnalyticsRange | void>(ranged("strips/kyb")),
-    getIntegrityStrip: builder.query<IntegrityStrip, AnalyticsRange | void>(ranged("strips/integrity")),
-    getDisputeStrip: builder.query<DisputeStrip, AnalyticsRange | void>(ranged("strips/disputes")),
-    getSupportStrip: builder.query<SupportStrip, AnalyticsRange | void>(ranged("strips/support")),
-    getLeadsStrip: builder.query<LeadsStrip, AnalyticsRange | void>(ranged("strips/leads")),
+    getKybStrip: builder.query<KybStrip, AnalyticsRange | void>(
+      ranged("strips/kyb"),
+    ),
+    getIntegrityStrip: builder.query<IntegrityStrip, AnalyticsRange | void>(
+      ranged("strips/integrity"),
+    ),
+    getDisputeStrip: builder.query<DisputeStrip, AnalyticsRange | void>(
+      ranged("strips/disputes"),
+    ),
+    getSupportStrip: builder.query<SupportStrip, AnalyticsRange | void>(
+      ranged("strips/support"),
+    ),
+    getLeadsStrip: builder.query<LeadsStrip, AnalyticsRange | void>(
+      ranged("strips/leads"),
+    ),
     getOrganisationsStrip: builder.query<OrganisationsStrip, void>({
       query: () => "/admin/analytics/strips/organisations",
       providesTags: [TAG],
@@ -325,8 +670,12 @@ export const adminAnalyticsApi = baseApi.injectEndpoints({
       query: () => "/admin/analytics/strips/candidates",
       providesTags: [TAG],
     }),
-    getCoursesStrip: builder.query<CoursesStrip, AnalyticsRange | void>(ranged("strips/courses")),
-    getDiscountsStrip: builder.query<DiscountsStrip, AnalyticsRange | void>(ranged("strips/discounts")),
+    getCoursesStrip: builder.query<CoursesStrip, AnalyticsRange | void>(
+      ranged("strips/courses"),
+    ),
+    getDiscountsStrip: builder.query<DiscountsStrip, AnalyticsRange | void>(
+      ranged("strips/discounts"),
+    ),
   }),
 });
 
@@ -337,6 +686,9 @@ export const {
   useGetAnalyticsMarketplaceQuery,
   useGetAnalyticsAddonsQuery,
   useGetAnalyticsCollegesQuery,
+  useGetAnalyticsPeopleQuery,
+  useGetAnalyticsEmployersQuery,
+  useGetAnalyticsEmployerTableQuery,
   useGetPulseStripQuery,
   useGetKybStripQuery,
   useGetIntegrityStripQuery,

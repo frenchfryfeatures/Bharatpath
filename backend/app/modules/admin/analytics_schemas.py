@@ -313,6 +313,8 @@ class PulseStrip(_Base):
 
 class KybStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     submitted: int
     decided: int
     approved: int
@@ -336,6 +338,8 @@ class RuleRow(_Base):
 
 class IntegrityStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     raised: int
     by_severity: dict[str, int]
     resolved: int
@@ -346,6 +350,8 @@ class IntegrityStrip(_Base):
 
 class DisputeStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     opened: int
     closed: int
     by_kind: list[Breakdown]
@@ -358,6 +364,8 @@ class DisputeStrip(_Base):
 
 class SupportStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     opened: int
     closed: int
     reopened: int
@@ -382,6 +390,8 @@ class LeadCohort(_Base):
 
 class LeadsStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     cohorts: list[LeadCohort]
     #: Of everyone who signed up in the window, the share now paid or seated.
     conversion: float | None
@@ -427,11 +437,15 @@ class CourseStripRow(_Base):
 
 class CoursesStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     courses: list[CourseStripRow]
 
 
 class DiscountsStrip(_Base):
     window: Window
+    #: Day by day, for the strip's drill-down page.
+    daily: list[DayValues] = []
     redemptions: int
     discount_minor: int
     net_revenue_minor: int
@@ -440,3 +454,297 @@ class DiscountsStrip(_Base):
     repeat_rate_with_code: float | None
     repeat_rate_without_code: float | None
     top_codes: list[Breakdown] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# People and Employers in depth (2026-12-01)
+# ---------------------------------------------------------------------------
+# Every list is `Breakdown` rows: a code (or a folded free-text value) and a
+# count. Free text under `ANALYTICS_MIN_GROUP` is one OTHER row; a median
+# over fewer than that many values is null. No gender, no age, no score.
+class FunnelStep(_Base):
+    key: str
+    count: int
+
+
+class MedianRow(_Base):
+    """A median over one group, null under the floor. Money in minor units."""
+
+    key: str
+    count: int
+    median_minor: int | None
+
+
+class BandSplit(_Base):
+    """How one segment's scored candidates fall across the bands. A
+    segment under the floor is left out, so a band cell never names a
+    handful of people."""
+
+    key: str
+    total: int
+    bands: list[Breakdown]
+
+
+class PeopleProfile(_Base):
+    work_status: list[Breakdown]
+    currently_employed: list[Breakdown]
+    experience: list[Breakdown]
+    education: list[Breakdown]
+    course_type: list[Breakdown]
+    graduation_recency: list[Breakdown]
+    courses: list[Breakdown]
+    specializations: list[Breakdown]
+
+
+class PeopleField(_Base):
+    industries: list[Breakdown]
+    departments: list[Breakdown]
+    role_categories: list[Breakdown]
+    job_roles: list[Breakdown]
+    skills: list[Breakdown]
+
+
+class PeopleWants(_Base):
+    expected_pay: list[Breakdown]
+    pay_by_experience: list[MedianRow]
+    notice_period: list[Breakdown]
+    work_modes: list[Breakdown]
+    job_types: list[Breakdown]
+    preferred_roles: list[Breakdown]
+    preferred_industries: list[Breakdown]
+    open_to_relocation: list[Breakdown]
+
+
+class PeoplePlaces(_Base):
+    states: list[Breakdown]
+    cities: list[Breakdown]
+    preferred_locations: list[Breakdown]
+    locales: list[Breakdown]
+
+
+class PeopleBands(_Base):
+    overall: list[Breakdown]
+    by_experience: list[BandSplit]
+    by_education: list[BandSplit]
+
+
+class VisibilityRow(_Base):
+    """One thing employers did with candidates' profiles in the window: how
+    often, to how many people, and the median per person reached (null
+    under the floor)."""
+
+    key: str
+    total: int
+    reached: int
+    median_per_person: float | None
+
+
+class PeopleVisibility(_Base):
+    rows: list[VisibilityRow]
+    #: Share of the segment whose profile an employer opened in the window.
+    viewed_rate: float | None
+
+
+class PeopleQuality(_Base):
+    """CVs and the asks people make of us, in the window. Counts only."""
+
+    cv_sources: list[Breakdown]
+    parses: list[Breakdown]
+    parse_failures: list[Breakdown]
+    signals: list[Breakdown]
+    #: Candidates a HIGH signal keeps from employers now.
+    held_back: int
+    privacy_requests: list[Breakdown]
+    privacy_per_1000: float | None
+    support_topics: list[Breakdown]
+    support_per_1000: float | None
+
+
+class RetentionCohort(_Base):
+    """Candidates who signed up in one IST week, and the share who opened
+    the app in each measured week after their own signup day. Null where
+    the week has not finished for enough of them, or the cohort is under
+    the floor."""
+
+    week_start: date_
+    size: int
+    #: Keyed by week number as text ("1", "2", "4", "8").
+    returned: dict[str, float | None]
+
+
+class SupplyDemandRow(_Base):
+    """Candidates against live jobs for one city or skill. The candidate
+    count is null under the floor."""
+
+    key: str
+    candidates: int | None
+    live_jobs: int
+
+
+class SupplyDemand(_Base):
+    cities: list[SupplyDemandRow]
+    skills: list[SupplyDemandRow]
+
+
+class PeopleAnalytics(_Base):
+    window: Window
+    kpis: list[Kpi]
+    #: Of candidates who signed up in the window, how many reached each step.
+    journey: list[FunnelStep]
+    median_days_to_score: float | None
+    median_days_to_first_application: float | None
+    profile: PeopleProfile
+    work: PeopleField
+    wants: PeopleWants
+    places: PeoplePlaces
+    bands: PeopleBands
+    visibility: PeopleVisibility
+    quality: PeopleQuality
+    retention: list[RetentionCohort]
+    supply_demand: SupplyDemand
+
+
+class EmployerProfile(_Base):
+    employer_types: list[Breakdown]
+    industries: list[Breakdown]
+    sizes: list[Breakdown]
+    states: list[Breakdown]
+    cities: list[Breakdown]
+    kyb_status: list[Breakdown]
+    status: list[Breakdown]
+    team_sizes: list[Breakdown]
+    team_roles: list[Breakdown]
+
+
+class JobMix(_Base):
+    """Jobs first published in the window."""
+
+    published: int
+    job_types: list[Breakdown]
+    employment_types: list[Breakdown]
+    work_modes: list[Breakdown]
+    education_minimum: list[Breakdown]
+    experience: list[Breakdown]
+    offered_pay: list[Breakdown]
+    salary_disclosed_rate: float | None
+    openings: list[Breakdown]
+    application_method: list[Breakdown]
+    screening: list[Breakdown]
+    priority: list[Breakdown]
+    timeline: list[Breakdown]
+    visibility: list[Breakdown]
+    with_minimum_score_rate: float | None
+    locations: list[Breakdown]
+    industries: list[Breakdown]
+
+
+class HoursRow(_Base):
+    """A median in hours over one group, null under the floor."""
+
+    key: str
+    count: int
+    median_hours: float | None
+
+
+class JobOutcomes(_Base):
+    """What became of the jobs first published in the window."""
+
+    published: int
+    #: Of those at least a week old, how many had no applicant in their first week.
+    week_old: int
+    none_in_first_week: int
+    with_hire: int
+    closed_without_hire: int
+    median_applicants_per_job: float | None
+    median_hours_to_first_applicant: float | None
+    applicant_bands: list[Breakdown]
+
+
+class Responsiveness(_Base):
+    median_hours_to_first_action: float | None
+    steps: list[HoursRow]
+    endings: list[Breakdown]
+    expired_rate: float | None
+    messages: list[Breakdown]
+
+
+class DiscoveryUse(_Base):
+    reveals: int
+    revealing: int
+    paying: int
+    reveals_per_paying: float | None
+    anomaly_flags: int
+    saved: int
+    invited: int
+    accepted: int
+    declined: int
+    acceptance_rate: float | None
+
+
+class SubscriptionHealth(_Base):
+    paying: int
+    by_plan: list[Breakdown]
+    auto_renew_rate: float | None
+    started: int
+    renewed: int
+    lapsed: int
+    cancelled: int
+    #: Paying now, with no job, reveal or pipeline move in the window.
+    quiet: int
+
+
+class Trust(_Base):
+    disputes: list[Breakdown]
+    hires: int
+    disputes_per_100_hires: float | None
+    suspended: int
+    decisions: list[Breakdown]
+    send_back_rate: float | None
+    rejection_rate: float | None
+    median_hours_to_review: float | None
+
+
+class EmployersAnalytics(_Base):
+    window: Window
+    kpis: list[Kpi]
+    journey: list[FunnelStep]
+    median_days_to_verify: float | None
+    median_days_to_first_job: float | None
+    profile: EmployerProfile
+    jobs: JobMix
+    outcomes: JobOutcomes
+    responsiveness: Responsiveness
+    discovery: DiscoveryUse
+    subscriptions: SubscriptionHealth
+    trust: Trust
+
+
+class EmployerTableRow(_Base):
+    """One employer organisation. Named, as every console list names one;
+    counts for the window, nothing about a candidate."""
+
+    tenant_id: str
+    name: str
+    employer_type: str | None
+    industry: str | None
+    size: str | None
+    state: str | None
+    city: str | None
+    kyb_status: str
+    status: str
+    signed_up_at: datetime
+    live_jobs: int
+    jobs_published: int
+    applications: int
+    reveals: int
+    hires: int
+    disputes: int
+    plan_code: str | None
+    last_active_at: datetime | None
+
+
+class EmployerTable(_Base):
+    window: Window
+    rows: list[EmployerTableRow]
+    #: There are more rows after this page (`offset + limit`).
+    has_more: bool

@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.core.deps import CurrentUser, DbSession, get_request_id, require_role
 from app.core.listing import SortOrder
-from app.modules.admin import analytics_service, service
+from app.modules.admin import analytics_depth_service, analytics_service, service
 from app.modules.admin.analytics_schemas import (
     AddonsAnalytics,
     AnalyticsOverview,
@@ -37,12 +37,15 @@ from app.modules.admin.analytics_schemas import (
     CoursesStrip,
     DiscountsStrip,
     DisputeStrip,
+    EmployersAnalytics,
+    EmployerTable,
     GrowthAnalytics,
     IntegrityStrip,
     KybStrip,
     LeadsStrip,
     MarketplaceAnalytics,
     OrganisationsStrip,
+    PeopleAnalytics,
     PulseStrip,
     RevenueAnalytics,
     SupportStrip,
@@ -148,6 +151,9 @@ DisputeSort = Literal["created_at", "resolved_at"]
 DiscountCodeSort = Literal["created_at", "code", "valid_until"]
 RedemptionSort = Literal["redeemed_at", "amount_minor"]
 FilterOptionSort = Literal["key", "label", "created_at"]
+EmployerTableSort = Literal[
+    "signed_up", "name", "live_jobs", "applications", "reveals", "hires", "last_active"
+]
 
 Order = Query(default=None, description="`asc` or `desc`; each sort has its own default")
 #: Every list has one search box, `q` (2026-10-22). On a list of people it is
@@ -296,6 +302,119 @@ async def analytics_colleges(
 ) -> CollegeAnalytics:
     return await analytics_service.colleges(
         session, ctx=user, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+def _people_segment(
+    work_status: str | None = Query(default=None, max_length=40),
+    state: str | None = Query(default=None, max_length=10, description="A state code"),
+    band: str | None = Query(default=None, max_length=40),
+    college_linked: bool | None = Query(default=None),
+) -> analytics_depth_service.PeopleFilter:
+    """A segment of the People tab. Values are matched exactly, never
+    searched: an unknown one is an empty segment, not an error."""
+    return analytics_depth_service.PeopleFilter(
+        work_status=work_status, state=state, band=band, college_linked=college_linked
+    )
+
+
+def _employer_segment(
+    employer_type: str | None = Query(default=None, max_length=40),
+    industry: str | None = Query(default=None, max_length=80),
+    size: str | None = Query(default=None, max_length=40),
+    state: str | None = Query(default=None, max_length=10, description="A state code"),
+    kyb_status: str | None = Query(default=None, max_length=40),
+) -> analytics_depth_service.EmployerFilter:
+    return analytics_depth_service.EmployerFilter(
+        employer_type=employer_type,
+        industry=industry,
+        size=size,
+        state=state,
+        kyb_status=kyb_status,
+    )
+
+
+@router.get(
+    "/analytics/people",
+    response_model=PeopleAnalytics,
+    dependencies=can("analytics"),
+    summary="Candidates in depth: journey, profile, field, wants, places and bands (audited)",
+)
+async def analytics_people(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    segment: analytics_depth_service.PeopleFilter = Depends(_people_segment),
+) -> PeopleAnalytics:
+    return await analytics_depth_service.people(
+        session,
+        ctx=user,
+        start=start,
+        end=end,
+        segment=segment,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/analytics/employers",
+    response_model=EmployersAnalytics,
+    dependencies=can("analytics"),
+    summary="Employers in depth: journey, who they are and the jobs they post (audited)",
+)
+async def analytics_employers(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    segment: analytics_depth_service.EmployerFilter = Depends(_employer_segment),
+) -> EmployersAnalytics:
+    return await analytics_depth_service.employers(
+        session,
+        ctx=user,
+        start=start,
+        end=end,
+        segment=segment,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/analytics/employers/table",
+    response_model=EmployerTable,
+    dependencies=can("analytics"),
+    summary="One row per employer organisation with its figures for the window (audited)",
+)
+async def analytics_employer_table(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    sort: EmployerTableSort = "signed_up",
+    order: SortOrder = "desc",
+    q: str | None = Query(
+        default=None, max_length=100, description="Part of the organisation's name"
+    ),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
+    segment: analytics_depth_service.EmployerFilter = Depends(_employer_segment),
+) -> EmployerTable:
+    return await analytics_depth_service.employer_table(
+        session,
+        ctx=user,
+        start=start,
+        end=end,
+        sort=sort,
+        order=order,
+        q=q,
+        limit=limit,
+        offset=offset,
+        segment=segment,
+        request_id=get_request_id(request),
     )
 
 

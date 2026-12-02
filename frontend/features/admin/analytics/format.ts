@@ -7,7 +7,10 @@ export function formatCount(value: number | null | undefined): string {
 }
 
 /** ₹ from minor units. Large amounts in lakh / crore, as Indian finance reads them. */
-export function formatMoney(minor: number | null | undefined, { compact = false } = {}): string {
+export function formatMoney(
+  minor: number | null | undefined,
+  { compact = false } = {},
+): string {
   if (minor === null || minor === undefined) return "—";
   const rupees = minor / 100;
   if (compact) {
@@ -23,7 +26,9 @@ export function formatMoney(minor: number | null | undefined, { compact = false 
 /** An average of counts: one decimal under 10 (0.4 a day is not 0), whole above. */
 export function formatAverage(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
-  return value < 10 ? value.toLocaleString("en-IN", { maximumFractionDigits: 1 }) : formatCount(value);
+  return value < 10
+    ? value.toLocaleString("en-IN", { maximumFractionDigits: 1 })
+    : formatCount(value);
 }
 
 export function formatRate(value: number | null | undefined): string {
@@ -55,7 +60,20 @@ export function formatChange(change: number | null | undefined): string | null {
 /** "1 Dec" from an ISO date, read as a calendar day (no timezone shift). */
 export function formatDay(iso: string): string {
   const [, month, day] = iso.split("-").map(Number);
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
   return `${day} ${months.at(month - 1) ?? ""}`;
 }
 
@@ -92,6 +110,97 @@ const LABELS: Record<string, string> = {
   SEMESTER: "Semester",
   SEMI_ANNUAL: "Half-yearly",
   ANNUAL: "Annual",
+  // People and Employers in depth
+  FRESHER: "Fresher",
+  EXPERIENCED: "Experienced",
+  YES: "Yes",
+  NO: "No",
+  LT_1: "Under 1 year",
+  "1_3": "1–3 years",
+  "3_5": "3–5 years",
+  "5_10": "5–10 years",
+  "10_PLUS": "10+ years",
+  ANY: "Any",
+  NONE: "None required",
+  CLASS_10: "Class 10",
+  CLASS_12: "Class 12",
+  DIPLOMA: "Diploma",
+  GRADUATE: "Graduate",
+  POST_GRADUATE: "Post-graduate",
+  DOCTORATE: "Doctorate",
+  FULL_TIME: "Full-time",
+  PART_TIME: "Part-time",
+  DISTANCE: "Distance",
+  ONLINE: "Online",
+  CONTRACT: "Contract",
+  INTERNSHIP: "Internship",
+  FREELANCE: "Freelance",
+  PERMANENT: "Permanent",
+  TEMPORARY: "Temporary",
+  FIXED_TERM: "Fixed term",
+  APPRENTICESHIP: "Apprenticeship",
+  THIS_YEAR_OR_LATER: "This year or still studying",
+  LAST_2_YEARS: "In the last 2 years",
+  "3_5_YEARS_AGO": "3–5 years ago",
+  OVER_5_YEARS_AGO: "Over 5 years ago",
+  LT_3L: "Under ₹3 L",
+  "3_6L": "₹3–6 L",
+  "6_10L": "₹6–10 L",
+  "10_15L": "₹10–15 L",
+  "15_25L": "₹15–25 L",
+  "25L_PLUS": "₹25 L+",
+  OTHER_CURRENCY: "In US dollars",
+  PERIOD_NOT_GIVEN: "Pay period unclear",
+  IMMEDIATE: "Immediate",
+  "15_DAYS": "15 days",
+  "30_DAYS": "30 days",
+  "60_DAYS": "60 days",
+  "90_DAYS": "90 days",
+  MORE_THAN_90_DAYS: "Over 90 days",
+  NOT_WORKING: "Not working",
+  "1": "1",
+  "2_3": "2–3",
+  "4_10": "4–10",
+  "11_PLUS": "11+",
+  "2_5": "2–5",
+  "6_20": "6–20",
+  "21_PLUS": "21+",
+  BHARATPATH: "On BharatPath",
+  EXTERNAL: "External link or email",
+  KNOCKOUT: "With knock-out questions",
+  QUESTIONS: "Questions, no knock-out",
+  NORMAL: "Normal",
+  URGENT: "Urgent",
+  WITHIN_1_WEEK: "Within 1 week",
+  WITHIN_2_WEEKS: "Within 2 weeks",
+  WITHIN_1_MONTH: "Within 1 month",
+  WITHIN_3_MONTHS: "Within 3 months",
+  FLEXIBLE: "Flexible",
+  PUBLIC: "Public",
+  PRIVATE: "Unlisted",
+  INVITE_ONLY: "Unlisted, invite only",
+  EMPLOYER_OWNER: "Owners",
+  EMPLOYER_RECRUITER: "Recruiters",
+  EMPLOYER_VIEWER: "Viewers",
+  DRAFT: "Not submitted",
+  SUBMITTED: "Submitted",
+  UNDER_REVIEW: "Under review",
+  MORE_INFO_REQUIRED: "Sent back",
+  APPROVED: "Verified",
+  ACTIVE: "Active",
+  SUSPENDED: "Suspended",
+  PRIVATE_LIMITED: "Private limited",
+  STAFFING_AGENCY: "Staffing agency",
+  IT_SOFTWARE: "IT and software",
+  en: "English",
+  hi: "Hindi",
+  bn: "Bengali",
+  kn: "Kannada",
+  mr: "Marathi",
+  pa: "Punjabi",
+  gu: "Gujarati",
+  ta: "Tamil",
+  te: "Telugu",
 };
 
 export function labelFor(key: string): string {
