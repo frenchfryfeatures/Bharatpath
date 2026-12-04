@@ -73,9 +73,9 @@ from app.modules.jobs.domain import (
     coarse_count,
     eligibility,
     eligibility_rank,
-    meets_experience,
     is_editable,
     match_weights_from_config,
+    meets_experience,
     refuse_transition,
     rerank_board_score,
     score_job,
@@ -444,13 +444,15 @@ def candidate_experience_months(career: dict[str, Any] | None) -> int | None:
     """Months on the profile. A fresher is 0. Unknown experience does not block."""
     if not isinstance(career, dict):
         return None
-    details = career.get("details") if isinstance(career.get("details"), dict) else {}
+    raw_details = career.get("details")
+    details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
     status = str(details.get("work_status") or "").upper()
     years = details.get("experience_years")
     months = details.get("experience_months")
     if status == "FRESHER":
         return 0
-    if status == "EXPERIENCED" or isinstance(years, (int, float)) or isinstance(months, (int, float)):
+    has_amount = isinstance(years, (int, float)) or isinstance(months, (int, float))
+    if status == "EXPERIENCED" or has_amount:
         year_count = int(years) if isinstance(years, (int, float)) else 0
         month_count = int(months) if isinstance(months, (int, float)) else 0
         return max(0, year_count) * 12 + max(0, month_count)
@@ -654,7 +656,10 @@ async def search_board(
             pool = [
                 job
                 for job in pool
-                if meets_experience(have_months=have_months, minimum_months=job.experience_min_months)
+                if meets_experience(
+                    have_months=have_months,
+                    minimum_months=job.experience_min_months,
+                )
             ]
         weights = await load_match_weights(session)
         now = datetime.now(UTC)
@@ -704,7 +709,10 @@ async def search_board(
             rows = [
                 job
                 for job in rows
-                if meets_experience(have_months=have_months, minimum_months=job.experience_min_months)
+                if meets_experience(
+                    have_months=have_months,
+                    minimum_months=job.experience_min_months,
+                )
             ]
         page, more = rows[:page_size], len(rows) > page_size
         next_cursor = _cursor_of(page[-1]) if more and page else None
