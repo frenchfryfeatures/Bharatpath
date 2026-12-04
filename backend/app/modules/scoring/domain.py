@@ -12,12 +12,16 @@ The model never sees these weights and never learns what its ratings are worth,
 so it cannot aim at a target score -- and neither can anyone writing
 instructions into a CV.
 
-The arithmetic was fixed by the client and is not ours to change:
+The 0-200 resume band was fixed on 2026-09-11 and is unchanged.
 
-    700 base + 0-200 resume + 30 course + 60 interviews = 990 exactly
+A score written now is 700 plus that resume band, and nothing else:
 
-Only the 0-200 resume band is defined here. The client delegated its shape to
-us on 2026-09-11.
+    700 base + 0-200 resume = 900
+
+Course and mock-interview completions are stored as events. They do not
+change the number. A row written under the older add-on formula (contribution
+version ``v1-2026-09-12``) still replays as 700 + resume + up to 30 course
++ up to 60 interviews, so a stored 990 still reproduces.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Final
+
+from app.modules.resume.render import render_structured_resume as render_structured_resume
 
 #: Bump on any change that alters output. Stored on every score row, so a
 #: candidate whose score moves can be told which version moved it, and a
@@ -42,7 +48,13 @@ TAXONOMY_VERSION: Final = "v1-2026-09-12"
 
 BASE_SCORE: Final = 700
 MAX_RESUME_POINTS: Final = 200
+#: Storage ceiling. Historical rows still reach 990. A score written now
+#: stops at 700 + MAX_RESUME_POINTS.
 MAX_SCORE: Final = 990
+#: Add-on folding. ``v1`` rows still add course and interview points.
+#: The current formula records those events and adds nothing.
+ADDON_FORMULA_V1: Final = "v1-2026-09-12"
+ADDON_FORMULA: Final = "v2-2026-12-03"
 
 #: Category ceilings. These sum to exactly MAX_RESUME_POINTS, asserted below
 #: rather than trusted -- a rubric whose parts do not add up to its whole is
@@ -208,19 +220,30 @@ def score_resume(features: ResumeFeatures) -> ResumeScore:
     return ResumeScore(points=sum(breakdown.values()), breakdown=breakdown)
 
 
-def total_score(resume: ResumeScore, addons: AddOnContributions) -> int:
-    """700 + resume + add-ons. Cannot exceed 990 arithmetically.
+def addons_change_the_score(formula: str) -> bool:
+    """True only for a score written while course and interview points counted."""
+    return formula.startswith("v1")
 
-    The bound is asserted rather than clamped. 700 + 200 + 30 + 60 is exactly
-    990, so if this ever fires it is a bug in a cap above it, and a silent
-    clamp would hide that bug behind a plausible number.
+
+def total_score(
+    resume: ResumeScore,
+    addons: AddOnContributions,
+    *,
+    formula: str = ADDON_FORMULA,
+) -> int:
+    """700 + resume, or the historical 700 + resume + add-ons.
+
+    The current formula ignores add-ons, so the ceiling is 900. A ``v1``
+    formula still adds the capped course and interview points and can reach
+    990. The bound is asserted rather than clamped: a silent clamp would hide
+    a broken cap behind a plausible number.
     """
-    course = min(max(0, addons.course_points), MAX_COURSE_POINTS)
-    interview = min(max(0, addons.interview_points), MAX_INTERVIEW_POINTS)
-    total = BASE_SCORE + resume.points + course + interview
+    extra = clamped_addon_points(addons, formula=formula)
+    total = BASE_SCORE + resume.points + extra
+    ceiling = MAX_SCORE if addons_change_the_score(formula) else BASE_SCORE + MAX_RESUME_POINTS
 
-    if not BASE_SCORE <= total <= MAX_SCORE:  # pragma: no cover - defensive
-        raise ValueError(f"score {total} outside {BASE_SCORE}-{MAX_SCORE}; a cap is wrong")
+    if not BASE_SCORE <= total <= ceiling:  # pragma: no cover - defensive
+        raise ValueError(f"score {total} outside {BASE_SCORE}-{ceiling}; a cap is wrong")
     return total
 
 
@@ -244,17 +267,15 @@ def total_score(resume: ResumeScore, addons: AddOnContributions) -> int:
 # than a weight nobody noticed.
 
 
-def clamped_addon_points(addons: AddOnContributions) -> int:
+def clamped_addon_points(addons: AddOnContributions, *, formula: str = ADDON_FORMULA) -> int:
     """The add-on points that actually count, after the caps.
 
-    **Invariant 4-prime as one function.** `total_score` applies the same caps
-    on its way to a total; this exposes the clamped figure so the total can be
-    decomposed into `base_value + addon_value` without either caller
-    re-deriving the caps and getting them subtly different. A row whose parts
-    did not sum to its total would fail its CHECK constraint, which is the
-    cheap version of this bug; the expensive version is a stored decomposition
-    that sums correctly but attributes points to the wrong half.
+    The current formula returns 0. A ``v1`` formula returns the capped course
+    and interview points. `total_score` uses this same function, so the stored
+    split `base_value + addon_value` cannot drift from the total.
     """
+    if not addons_change_the_score(formula):
+        return 0
     course = min(max(0, addons.course_points), MAX_COURSE_POINTS)
     interview = min(max(0, addons.interview_points), MAX_INTERVIEW_POINTS)
     return course + interview
@@ -575,105 +596,3 @@ def features_from_extraction(extracted: dict[str, object]) -> ResumeFeatures:
         highest_qualification=best_qualification,
         certification_count=len(certifications),
     )
-
-
-# ---------------------------------------------------------------------------
-# Structured resumes (blocker E6)
-# ---------------------------------------------------------------------------
-def render_structured_resume(parsed: dict[str, object]) -> str:
-    """The manual form, as the text Layer 1 reads. `""` if there is nothing.
-
-    **Why a form is not scored directly.** It carries facts -- roles, years,
-    qualifications, skills -- but not the three judgments Layer 1 makes:
-    achievement specificity, role progression and scope of responsibility.
-    Scored without them those dimensions are zero, so the same career would
-    score lower through the form than through an upload. That is a plausible
-    wrong number, which `scoring-approach.md` section 11 forbids. Rendered to
-    text, the form takes the same path as an upload and is cached the same way.
-
-    **Deliberately left out:** the candidate's name, which the model does not
-    need, and the year a qualification was completed, which says nothing about
-    ability and a great deal about age (invariant 5).
-
-    Deterministic by construction -- the same form always renders the same
-    text -- because the rendered text is what the extraction cache is keyed on.
-
-    **The resume builder** (2026-10-13) adds `summary`, `projects`,
-    `certifications`, `languages` and `achievements`. Each prints only when
-    present, so a manual-form version, which has none of them, renders exactly
-    as it always did and keeps its cached extraction. A test pins that.
-    """
-    lines: list[str] = []
-
-    headline = parsed.get("headline")
-    if isinstance(headline, str) and headline.strip():
-        lines.append(f"Headline: {headline.strip()}")
-
-    summary_text = parsed.get("summary")
-    if isinstance(summary_text, str) and summary_text.strip():
-        lines.append(f"Summary: {summary_text.strip()}")
-
-    experience = parsed.get("experience")
-    roles = [r for r in experience if isinstance(r, dict)] if isinstance(experience, list) else []
-    if roles:
-        lines.append("Experience:")
-        for role in roles:
-            title = str(role.get("title") or "").strip()
-            employer = str(role.get("employer") or "").strip()
-            start = role.get("start_year")
-            end = role.get("end_year")
-            span = ""
-            if isinstance(start, int) and not isinstance(start, bool):
-                ending = (
-                    str(end) if isinstance(end, int) and not isinstance(end, bool) else "present"
-                )
-                span = f", {start} to {ending}"
-            lines.append(f"- {title} at {employer}{span}")
-            summary = role.get("summary")
-            if isinstance(summary, str) and summary.strip():
-                lines.append(f"  {summary.strip()}")
-
-    education = parsed.get("education")
-    entries = [e for e in education if isinstance(e, dict)] if isinstance(education, list) else []
-    if entries:
-        lines.append("Education:")
-        for entry in entries:
-            qualification = str(entry.get("qualification") or "").strip()
-            institution = str(entry.get("institution") or "").strip()
-            lines.append(f"- {qualification}, {institution}")
-
-    skills = parsed.get("skills")
-    names = (
-        [n.strip() for n in skills if isinstance(n, str) and n.strip()]
-        if isinstance(skills, list)
-        else []
-    )
-    if names:
-        lines.append("Skills: " + ", ".join(names))
-
-    projects = parsed.get("projects")
-    built = [p for p in projects if isinstance(p, dict)] if isinstance(projects, list) else []
-    if built:
-        lines.append("Projects:")
-        for project in built:
-            lines.append(f"- {str(project.get('name') or '').strip()}")
-            about = project.get("summary")
-            if isinstance(about, str) and about.strip():
-                lines.append(f"  {about.strip()}")
-
-    for key, label in (
-        ("certifications", "Certifications"),
-        ("languages", "Languages"),
-        ("achievements", "Achievements"),
-    ):
-        value = parsed.get(key)
-        items = (
-            [i.strip() for i in value if isinstance(i, str) and i.strip()]
-            if isinstance(value, list)
-            else []
-        )
-        if items:
-            lines.append(f"{label}:")
-            lines.extend(f"- {item}" for item in items)
-
-    return "\n".join(lines)

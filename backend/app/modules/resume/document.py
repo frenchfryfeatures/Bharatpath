@@ -21,7 +21,7 @@ def document_payload(document: StructuredResume) -> dict[str, Any]:
             title="Please check the highlighted resume fields.",
             params={"fields": invalid},
         )
-    from app.modules.scoring.domain import render_structured_resume
+    from app.modules.resume.render import render_structured_resume
 
     fields = domain.scoring_fields(data)
     return {

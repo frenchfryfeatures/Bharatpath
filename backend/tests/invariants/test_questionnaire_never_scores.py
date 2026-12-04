@@ -1,8 +1,9 @@
 """The questionnaire is worth zero points, and the interview never says what
 it is worth.
 
-The arithmetic is 700 + 200 resume + 30 course + 60 interviews = 990 exactly
-(R10). There is no room in it for the questionnaire, so:
+A score written now is 700 plus the resume only. Course and interview
+events are stored and do not change that number, and there is no room in
+it for the questionnaire, so:
 
   * its events route to no task at all, and certainly not a scoring one;
   * scoring folds in no questionnaire kind of add-on;

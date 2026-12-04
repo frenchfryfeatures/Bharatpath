@@ -3,7 +3,7 @@
 | # | Invariant |
 |---|---|
 | 1 | A score is reproducible from the stored extraction chain |
-| 2 | Scale is 700-990; the base is not a floor; stored == displayed |
+| 2 | A new score is 700-900; stored history still fits 700-990 |
 | 3 | A score is not human-editable, directly or indirectly |
 | 4' | Add-on contributions are bounded and versioned |
 
@@ -20,6 +20,7 @@ import itertools
 import pytest
 
 from app.modules.scoring.domain import (
+    ADDON_FORMULA_V1,
     BASE_SCORE,
     CATEGORY_CAPS,
     MAX_COURSE_POINTS,
@@ -102,7 +103,8 @@ def test_the_categories_sum_to_the_resume_band() -> None:
 
 
 def test_the_scale_closes_exactly() -> None:
-    """700 + 200 + 30 + 60 = 990, so the ceiling needs no clamp."""
+    """A score written now closes at 900. The historical formula still closes at 990."""
+    assert BASE_SCORE + MAX_RESUME_POINTS == 900
     assert BASE_SCORE + MAX_RESUME_POINTS + MAX_COURSE_POINTS + MAX_INTERVIEW_POINTS == MAX_SCORE
 
 
@@ -133,7 +135,7 @@ def test_an_empty_resume_scores_the_base_and_nothing_more() -> None:
     assert total_score(score_resume(ResumeFeatures()), AddOnContributions()) == BASE_SCORE
 
 
-def test_the_strongest_possible_candidate_reaches_exactly_990() -> None:
+def test_the_strongest_resume_reaches_900_and_a_v1_row_still_reaches_990() -> None:
     best = ResumeFeatures(
         total_experience_months=300,
         highest_seniority="executive",
@@ -148,7 +150,8 @@ def test_the_strongest_possible_candidate_reaches_exactly_990() -> None:
     resume = score_resume(best)
     assert resume.points == MAX_RESUME_POINTS
     addons = AddOnContributions(course_points=30, interview_points=60)
-    assert total_score(resume, addons) == MAX_SCORE
+    assert total_score(resume, addons) == BASE_SCORE + MAX_RESUME_POINTS
+    assert total_score(resume, addons, formula=ADDON_FORMULA_V1) == MAX_SCORE
 
 
 # --- invariant 1: reproducible --------------------------------------------
@@ -187,8 +190,10 @@ def test_no_add_on_combination_escapes_the_ceiling(course: int, interview: int) 
             certification_count=5,
         )
     )
-    total = total_score(best, AddOnContributions(course_points=course, interview_points=interview))
-    assert BASE_SCORE <= total <= MAX_SCORE
+    requested = AddOnContributions(course_points=course, interview_points=interview)
+    assert total_score(best, requested) == BASE_SCORE + best.points
+    historical = total_score(best, requested, formula=ADDON_FORMULA_V1)
+    assert BASE_SCORE <= historical <= MAX_SCORE
 
 
 def test_add_ons_can_never_reduce_a_score() -> None:
