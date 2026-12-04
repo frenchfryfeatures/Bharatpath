@@ -36,7 +36,54 @@ def parse_resume(self: Any, resume_file_id: str) -> dict[str, Any]:
     so it is recorded and left alone. Retrying it would burn Textract pages
     and leave the candidate waiting for an outcome that cannot change.
     """
-    return run_async(_parse(resume_file_id))
+    from app.tasks.retry_policy import retry_or_raise
+
+    try:
+        return run_async(_parse(resume_file_id))
+    except ScanStillPendingError as exc:
+        retry_or_raise(self, exc, also=(ScanStillPendingError,))
+        # Never scanned in time: the file was not read, and the candidate is
+        # asked to upload again rather than left waiting.
+        logger.error("parse_gave_up_scan_pending", resume_file_id=resume_file_id)
+        run_async(_mark_unavailable(resume_file_id))
+        raise
+    except Exception as exc:
+        # A transient fault (storage, Textract, the database) is retried with
+        # backoff (BP-35). Out of attempts, or not transient, the upload is
+        # marked FAILED so the candidate is told to try again rather than
+        # waiting on a QUEUED nothing will move.
+        retry_or_raise(self, exc)
+        logger.error("parse_gave_up", resume_file_id=resume_file_id, error=type(exc).__name__)
+        run_async(_mark_unavailable(resume_file_id))
+        raise
+
+
+class ScanStillPendingError(Exception):
+    """The malware scanner has not reported on this file yet. Retryable."""
+
+
+#: The `parse_error_code` of an upload the worker could not finish because
+#: something of ours kept failing -- not the document's fault, so the client
+#: invites a retry rather than a different file.
+PARSE_UNAVAILABLE = "resume_parse_unavailable"
+
+
+async def _mark_unavailable(resume_file_id: str) -> None:
+    import uuid
+
+    from app.core.db import get_session_factory
+    from app.modules.resume import repository
+
+    try:
+        async with get_session_factory()() as session, session.begin():
+            file_id = uuid.UUID(resume_file_id)
+            if await repository.latest_version_for_file(session, resume_file_id=file_id):
+                return  # an earlier attempt finished after all
+            await repository.set_parse_status(
+                session, resume_file_id=file_id, status="FAILED", error_code=PARSE_UNAVAILABLE
+            )
+    except Exception:  # the database may be what is down
+        logger.exception("parse_status_not_recorded", resume_file_id=resume_file_id)
 
 
 async def _parse(resume_file_id: str) -> dict[str, Any]:
@@ -50,7 +97,7 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
     from app.modules.resume.events import MODULE
     from app.modules.resume.models import ResumeFile
     from app.modules.resume.parser import get_resume_parser
-    from app.modules.resume.scanner import may_process
+    from app.modules.resume.scanner import get_document_scanner, may_process
     from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
     from app.modules.resume.structuring import structure_resume
     from app.settings import get_settings
@@ -75,10 +122,18 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
             await repository.set_parse_status(session, resume_file_id=file_id, status="DONE")
             return {"status": "already_parsed", "resume_version_id": str(existing.id)}
 
-        # The scan gate. Today no scanner is wired and this passes PENDING
-        # through; when GuardDuty lands, an infected file stops here without
-        # this line changing.
-        if not may_process(row.scan_status):
+        # The scan gate. With no scanner configured PENDING passes (the
+        # documented exposure). With one, only CLEAN does (BP-36): a file
+        # still PENDING is asked about again, and if GuardDuty has not tagged
+        # it yet the task retries with backoff instead of reading it.
+        if settings.resume_scan_enabled and row.scan_status == "PENDING":
+            row.scan_status = await get_document_scanner(settings).scan(
+                bucket=settings.s3_bucket_resumes, key=row.s3_key
+            )
+            await session.flush()
+            if row.scan_status == "PENDING":
+                raise ScanStillPendingError(resume_file_id)
+        if not may_process(row.scan_status, scanning_enabled=settings.resume_scan_enabled):
             logger.warning(
                 "parse_blocked_by_scan", resume_file_id=resume_file_id, scan=row.scan_status
             )

@@ -83,10 +83,15 @@ export function useApplications(): UseApplicationsResult {
       setHasReachedEnd(!page.next_cursor);
     } catch (err) {
       if (token !== loadTokenRef.current) return; // stale
-      setApplications([]);
-      nextCursorRef.current = null;
-      setHasReachedEnd(true);
-      setError(errorMessage(err, 'Could not load your applications.'));
+      // BP-32: a failed refresh keeps the board already on screen (and its
+      // cursor); clearing it told the candidate they had no applications.
+      if (!hasDataRef.current) {
+        nextCursorRef.current = null;
+        setHasReachedEnd(true);
+      }
+      setError(hasDataRef.current
+        ? 'Could not refresh your applications. Pull to retry.'
+        : errorMessage(err, 'Could not load your applications.'));
     } finally {
       if (token === loadTokenRef.current) setLoading(false);
     }
@@ -116,7 +121,9 @@ export function useApplications(): UseApplicationsResult {
     if (loadingMore || hasReachedEnd || loading) return;
     const cursor = nextCursorRef.current;
     if (!cursor) return;
-    const token = ++loadTokenRef.current;
+    // A page belongs to the generation that started it; it never bumps the
+    // generation itself, or it would orphan a refresh in flight (BP-04).
+    const token = loadTokenRef.current;
     setLoadingMore(true);
     try {
       const page = await listMyApplications({ cursor, limit: 50 });

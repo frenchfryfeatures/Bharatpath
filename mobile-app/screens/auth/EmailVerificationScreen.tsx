@@ -155,7 +155,7 @@ export function EmailVerificationScreen({
             {errorMsg ? (
               <View style={styles.errorContainer}>
                 <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
-                <Text style={styles.errorText}>{errorMsg}</Text>
+                <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -187,6 +187,7 @@ export function EmailVerificationScreen({
 
               {/* Master TextInput: overlays code boxes with full dimensions, opacity 0.01 & zIndex 10 for direct native touch response */}
               <TextInput
+                    accessibilityLabel="6-digit verification code"
                 ref={inputRef}
                 style={styles.hiddenInput}
                 value={code}

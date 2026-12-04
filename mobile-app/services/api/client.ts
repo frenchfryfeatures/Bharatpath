@@ -1,7 +1,15 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { fetch as expoFetch } from 'expo/fetch';
-import { logger, sanitizeForLog } from '@/utils/logger';
+import { logger } from '@/utils/logger';
+
+/** The problem's stable `code`, the one part of an error body a log keeps. */
+function problemCode(data: unknown): string | undefined {
+  if (data && typeof data === 'object' && typeof (data as { code?: unknown }).code === 'string') {
+    return (data as { code: string }).code;
+  }
+  return undefined;
+}
 import { httpErrorMessage, validationErrorMessage } from './errorMessages';
 
 export interface ProblemDetails {
@@ -101,6 +109,8 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  // Logs name the route, never its query: a search box's text travels there.
+  const logEndpoint = cleanEndpoint.split('?')[0];
   const url = `${baseUrl}${cleanEndpoint}`;
 
   // 1. Proactive freshness check: if using global session token and refresh is enabled,
@@ -122,9 +132,10 @@ export async function apiRequest<T>(
   const headers: Record<string, string> = {
     'Accept': 'application/json',
     'X-Request-ID': requestId,
-    'Cache-Control': 'no-cache, no-store, must-revalidate',
-    'Pragma': 'no-cache',
-    'Expires': '0',
+    // No Cache-Control / Pragma / Expires request headers: the server's CORS
+    // list does not allow them, so on Expo web every preflight failed with
+    // "Disallowed CORS headers" before sign-in reached the API (BP-31).
+    // `cache: 'no-store'` below already keeps responses out of the cache.
     ...options.headers,
   };
 
@@ -160,12 +171,13 @@ export async function apiRequest<T>(
   try {
     logger.info(
       'API',
-      `--> ${method} ${cleanEndpoint} [${requestId}]`,
+      `--> ${method} ${logEndpoint} [${requestId}]`,
       {
-        url,
+        // Metadata only: no body, no query string (it can hold a search a
+        // person typed), never the response (BP-03).
         hasAuth: Boolean(token),
         isRetry: Boolean(options._isRetry),
-        body: options.body ? sanitizeForLog(options.body) : undefined,
+        hasBody: Boolean(options.body),
       },
     );
     response =
@@ -179,7 +191,7 @@ export async function apiRequest<T>(
     const durationMs = Date.now() - startedAt;
     logger.warn(
       'API',
-      `<-- NETWORK FAILURE ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,
+      `<-- NETWORK FAILURE ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`,
       { error: netErr?.message || String(netErr), url, timedOut: controller.signal.aborted },
     );
     throw new ApiError({
@@ -197,11 +209,11 @@ export async function apiRequest<T>(
   // 2. Reactive 401 handling: If server returns 401 Unauthorized (e.g. invalid/expired token),
   // silently refresh via Cognito refresh token and retry the request once.
   if (response.status === 401 && !options._isRetry && !options.skipAuthRefresh && tokenRefreshHandler) {
-    logger.warn('API', `401 Unauthorized on ${method} ${cleanEndpoint} [${requestId}] — attempting token refresh & retry`);
+    logger.warn('API', `401 Unauthorized on ${method} ${logEndpoint} [${requestId}] — attempting token refresh & retry`);
     try {
       const renewedToken = await tokenRefreshHandler(true);
       if (renewedToken) {
-        logger.info('API', `Token refreshed successfully. Retrying ${method} ${cleanEndpoint}`);
+        logger.info('API', `Token refreshed successfully. Retrying ${method} ${logEndpoint}`);
         return await apiRequest<T>(endpoint, {
           ...options,
           token: renewedToken,
@@ -209,7 +221,7 @@ export async function apiRequest<T>(
         });
       }
     } catch (refreshErr) {
-      logger.error('API', `Reactive 401 token refresh failed on ${cleanEndpoint}`, refreshErr);
+      logger.error('API', `Reactive 401 token refresh failed on ${logEndpoint}`, refreshErr);
     }
   }
 
@@ -225,7 +237,7 @@ export async function apiRequest<T>(
     const durationMs = Date.now() - startedAt;
     logger.error(
       'API',
-      `<-- UNREADABLE RESPONSE ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,
+      `<-- UNREADABLE RESPONSE ${response.status} ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`,
       parseErr,
       { contentType },
     );
@@ -247,26 +259,25 @@ export async function apiRequest<T>(
       response.status === 402 ||
       (response.status === 404 && cleanEndpoint.includes('/profile/photo'));
     if (isExpectedProblem) {
-      logger.info('API', `<-- HTTP ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`);
+      logger.info('API', `<-- HTTP ${response.status} ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`);
     } else if (isExpectedBusinessState) {
       logger.warn(
         'API',
-        `<-- HTTP ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,
+        `<-- HTTP ${response.status} ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`,
         {
           status: response.status,
-          contentType,
-          response: sanitizeForLog(data),
+          code: problemCode(data),
         },
       );
     } else {
       logger.error(
         'API',
-        `<-- HTTP ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,
+        `<-- HTTP ${response.status} ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`,
         undefined,
         {
           status: response.status,
           contentType,
-          response: sanitizeForLog(data),
+          code: problemCode(data),
         },
       );
     }
@@ -298,8 +309,7 @@ export async function apiRequest<T>(
 
   logger.info(
     'API',
-    `<-- HTTP ${response.status} ${method} ${cleanEndpoint} [${requestId}] (${durationMs}ms)`,
-    sanitizeForLog(data),
+    `<-- HTTP ${response.status} ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`,
   );
 
   return data as T;

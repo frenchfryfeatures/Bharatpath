@@ -42,7 +42,9 @@ router = APIRouter()
 
 
 @router.post("/resume-preview", summary="Read a resume into a transient signup draft")
-async def resume_preview(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+async def resume_preview(
+    request: Request, session: DbSession, file: UploadFile = File(...)
+) -> dict[str, Any]:
     from app.core import ratelimit
     from app.modules.resume import onboarding_service
     from app.modules.resume.service import UploadRejectedError
@@ -52,7 +54,7 @@ async def resume_preview(request: Request, file: UploadFile = File(...)) -> dict
     await file.close()
     if len(content) > get_settings().resume_max_upload_bytes:
         raise UploadRejectedError(code="upload_too_large")
-    return await onboarding_service.preview(content)
+    return await onboarding_service.preview(content, session)
 
 
 async def otp_start(payload: OtpStartRequest, request: Request) -> OtpStartResponse:

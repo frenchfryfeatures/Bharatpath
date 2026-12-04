@@ -145,6 +145,10 @@ class Settings(BaseSettings):
     # than silently passing every file, so this cannot be enabled by accident
     # and left doing nothing.
     resume_scan_enabled: bool = False
+    #: How long the in-request intake (`/candidate/resume/intake`) waits for
+    #: the scanner's verdict before refusing as `resume_scan_pending`. The
+    #: asynchronous upload path does not wait here; its parse task retries.
+    resume_scan_wait_seconds: float = 20.0
 
     # -- textract fallback -------------------------------------------------
     # Local libraries first, Textract only when they come back empty or fail.

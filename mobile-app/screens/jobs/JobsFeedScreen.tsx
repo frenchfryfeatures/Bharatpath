@@ -43,7 +43,7 @@ import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
 import { JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import type { JobFilters } from '@/types/job';
 
 export { JobCard } from '@/components/jobs/JobCard';
@@ -84,7 +84,9 @@ export function JobsFeedScreen({
     reset,
     reload,
     refreshSilently,
+    membershipRequired,
   } = useJobs();
+  const router = useRouter();
   const applications = useJobApplications();
   const reloadApplications = applications.reload;
   const latestReload = useRef(refreshSilently);
@@ -147,6 +149,15 @@ export function JobsFeedScreen({
     [applications.byJob, jobs],
   );
 
+  // Jobs applied to during this visit are still hidden here, so a loaded
+  // page can come to nothing on screen. Fetch on instead of calling that an
+  // empty board: the list is empty, so no scroll would ever ask.
+  useEffect(() => {
+    if (visibleJobs.length === 0 && jobs.length > 0 && !hasReachedEnd && !loadingMore && !error) {
+      void loadMore();
+    }
+  }, [visibleJobs.length, jobs.length, hasReachedEnd, loadingMore, error, loadMore]);
+
   const renderFooter = () => {
     if (loadingMore) {
       return (
@@ -165,20 +176,48 @@ export function JobsFeedScreen({
     return null;
   };
 
+  // BP-05: a failed refresh keeps the jobs already shown and says so here.
+  const renderRefreshBanner = () => {
+    if (!error || visibleJobs.length === 0) return null;
+    return (
+      <View style={styles.refreshBanner} accessibilityRole="alert">
+        <Text style={styles.refreshBannerText}>{error}</Text>
+        <Pressable
+          onPress={membershipRequired ? () => router.push('/subscription' as any) : reload}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={styles.refreshBannerAction}>{membershipRequired ? 'View membership' : 'Retry'}</Text>
+        </Pressable>
+      </View>
+    );
+  };
+
   const renderEmpty = () => {
     if (loading || searching) return null; // nothing to judge "no results" on yet
-    if (error) {
+    // More pages exist: what is loaded was all hidden, and the next is coming.
+    if (!error && !hasReachedEnd && jobs.length > 0) {
       return (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>{error}</Text>
+          <ActivityIndicator size="small" color={Colors.brandAccent} />
+        </View>
+      );
+    }
+    if (error) {
+      // BP-40: a membership refusal is not a network fault; retrying cannot
+      // fix it, so the action leads to the membership screen instead.
+      return (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle} accessibilityRole="alert">{error}</Text>
           <Pressable
             style={({ pressed }) => [
               styles.retryBtn,
               pressed && styles.btnPressed,
             ]}
-            onPress={reload}
+            onPress={membershipRequired ? () => router.push('/subscription' as any) : reload}
+            accessibilityRole="button"
           >
-            <Text style={styles.retryBtnText}>Try again</Text>
+            <Text style={styles.retryBtnText}>{membershipRequired ? 'View membership' : 'Try again'}</Text>
           </Pressable>
         </View>
       );
@@ -302,6 +341,7 @@ export function JobsFeedScreen({
             visibleJobs.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={styles.cardGap} />}
+          ListHeaderComponent={renderRefreshBanner}
           ListFooterComponent={renderFooter}
           ListEmptyComponent={renderEmpty}
           onEndReached={() => loadMore()}
@@ -347,6 +387,21 @@ export function JobsFeedScreen({
 // ─── Styles ────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  refreshBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFF4E5',
+    borderWidth: 1,
+    borderColor: '#E8C27A',
+  },
+  refreshBannerText: { flex: 1, color: '#6B4A12', fontSize: 13 },
+  refreshBannerAction: { color: '#6B4A12', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
   root: {
     flex: 1,
     backgroundColor: Colors.offWhite,

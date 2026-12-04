@@ -121,13 +121,13 @@
           },
           "issue_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "Issue Date",
             "type": "string"
           },
           "expiry_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "Expiry Date",
             "type": "string"
           },
@@ -269,13 +269,13 @@
           },
           "start_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "Start Date",
             "type": "string"
           },
           "end_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "End Date",
             "type": "string"
           },
@@ -324,13 +324,13 @@
           },
           "start_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "Start Date",
             "type": "string"
           },
           "end_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "End Date",
             "type": "string"
           },
@@ -446,13 +446,13 @@
           },
           "start_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "Start Date",
             "type": "string"
           },
           "end_date": {
             "default": "",
-            "maxLength": 7,
+            "maxLength": 10,
             "title": "End Date",
             "type": "string"
           }

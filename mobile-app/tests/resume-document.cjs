@@ -1,7 +1,26 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');const ts=require('typescript');
-function load(relative){const file=path.resolve(__dirname,relative);const source=fs.readFileSync(file,'utf8');const context={exports:{},require:name=>require(path.resolve(path.dirname(file),name))};vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,context);return context.exports;}
+// Loads TypeScript sources the way Metro does: the `@/` alias is the app's
+// root and a relative or aliased import of a .ts file is transpiled in turn
+// (BP-17: the old loader handed '@/...' to Node, which resolved it beside the file).
+const ROOT=path.resolve(__dirname,'..');const cache=new Map();
+function resolveTs(from,name){
+ const base=name.startsWith('@/')?path.join(ROOT,name.slice(2)):name.startsWith('.')?path.resolve(path.dirname(from),name):null;
+ if(!base)return null;
+ for(const candidate of [base,base+'.ts',base+'.tsx',path.join(base,'index.ts')])if(fs.existsSync(candidate)&&fs.statSync(candidate).isFile())return candidate;
+ return null;
+}
+function loadFile(file){
+ if(cache.has(file))return cache.get(file).exports;
+ if(file.endsWith('.json')){const value=require(file);cache.set(file,{exports:value});return value;}
+ const module={exports:{}};cache.set(file,module);
+ const source=fs.readFileSync(file,'utf8');
+ const context={module,exports:module.exports,require:name=>{const found=resolveTs(file,name);return found?loadFile(found):require(name);}};
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,context);
+ return context.module.exports===module.exports?context.exports:context.module.exports;
+}
+function load(relative){return loadFile(path.resolve(__dirname,relative));}
 const {normaliseResumeDocument,legacyResumeDocument}=load('../services/profile/resumeDocument.ts');
 const {sections,contacts}=load('../screens/onboarding/resume-builder/model.ts');
 const contract=require('../services/profile/resume-editor-contract.json');

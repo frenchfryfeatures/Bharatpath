@@ -1,21 +1,19 @@
-"""The security-scan hook that sits between an upload and any processing.
+"""The security-scan gate between an upload and any processing.
 
-**This is a seam, not a scanner.** `NullDocumentScanner` performs no malware
-detection whatsoever. It exists so the call site, the `scan_status` column and
-the refusal path are all real and exercised now, rather than being
-retrofitted around working code later -- retrofitting a gate is how a gate ends
-up with something already past it.
+Two scanners, chosen by `resume_scan_enabled`:
 
-Real scanning is infrastructure: **GuardDuty Malware Protection for S3** is the
-intended implementation -- it scans on object-create and tags the object, so
-this module becomes a tag read rather than a byte scan, and no CV is ever
-streamed through the application for AV.
+* **`NullDocumentScanner`** (off, the default) performs no malware detection
+  and says so: it records `PENDING`, never `CLEAN`, and parsing proceeds --
+  the documented exposure in docs/malware-scanning.md.
+* **`GuardDutyTagScanner`** (on, BP-36, 2026-12-02) reads the tag GuardDuty
+  Malware Protection for S3 writes after scanning an object on create
+  (`infra/terraform/guardduty.tf`). No CV is ever streamed through the
+  application for AV. With it on, **only `CLEAN` is parsed**; a file not yet
+  tagged stays PENDING and the parse task retries until it is.
 
-**Owed before launch.** Tracked in docs/progress.md. Until then
-`resume_scan_enabled` defaults to off, and the status recorded is `PENDING` --
-not `CLEAN`. Recording `CLEAN` from a scanner that scans nothing would be a
-lie told to every later reader of that column, including whoever decides it is
-safe to parse.
+Recording `CLEAN` from a scanner that scans nothing would be a lie told to
+every later reader of that column, including whoever decides it is safe to
+parse.
 """
 
 from __future__ import annotations
@@ -29,10 +27,23 @@ logger = get_logger(__name__)
 
 ScanStatus = Literal["PENDING", "CLEAN", "INFECTED", "FAILED"]
 
-#: Statuses that permit parsing to proceed. PENDING is included only because
-#: no real scanner is wired yet; when one is, remove it here and the gate
-#: tightens everywhere at once.
+#: Statuses that permit parsing while **no scanner is configured**
+#: (`resume_scan_enabled` off): nothing has looked at the file, PENDING says
+#: so honestly, and parsing proceeds -- the documented exposure in
+#: docs/malware-scanning.md.
 PROCESSABLE: Final[frozenset[str]] = frozenset({"CLEAN", "PENDING"})
+
+#: With a scanner configured, only a file it found clean is ever parsed
+#: (BP-36). PENDING then means "not scanned *yet*": the parse task waits and
+#: retries instead of reading untrusted bytes.
+PROCESSABLE_WHEN_SCANNING: Final[frozenset[str]] = frozenset({"CLEAN"})
+
+
+def may_process(status: str, *, scanning_enabled: bool | None = None) -> bool:
+    if scanning_enabled is None:
+        scanning_enabled = get_settings().resume_scan_enabled
+    allowed = PROCESSABLE_WHEN_SCANNING if scanning_enabled else PROCESSABLE
+    return status in allowed
 
 
 @runtime_checkable
@@ -58,16 +69,43 @@ class NullDocumentScanner:
         return "PENDING"
 
 
+#: The tag GuardDuty Malware Protection for S3 writes on every object it
+#: scans, and its values.
+GUARDDUTY_TAG: Final = "GuardDutyMalwareScanStatus"
+_GUARDDUTY_RESULT: Final[dict[str, ScanStatus]] = {
+    "NO_THREATS_FOUND": "CLEAN",
+    "THREATS_FOUND": "INFECTED",
+    "UNSUPPORTED": "FAILED",
+    "ACCESS_DENIED": "FAILED",
+    "FAILED": "FAILED",
+}
+
+
+def scan_status_from_tags(tags: dict[str, str]) -> ScanStatus:
+    """No tag yet means GuardDuty has not finished: the scan is asynchronous."""
+    return _GUARDDUTY_RESULT.get(tags.get(GUARDDUTY_TAG, ""), "PENDING")
+
+
+class GuardDutyTagScanner:
+    """Reads the tag GuardDuty wrote on object-create. Scans nothing itself,
+    so no CV is streamed through the application for antivirus
+    (docs/malware-scanning.md §3). Needs `s3:GetObjectTagging`."""
+
+    name = "guardduty-s3"
+
+    async def scan(self, *, bucket: str, key: str) -> ScanStatus:
+        from app.core import storage
+
+        status = scan_status_from_tags(await storage.get_object_tags(bucket=bucket, key=key))
+        if status != "CLEAN":
+            logger.info("document_scan_result", bucket=bucket, key=key, status=status)
+        return status
+
+
 def get_document_scanner(settings: Settings | None = None) -> DocumentScanner:
-    """The single place a scanner is chosen. GuardDuty switches here."""
+    """The single place a scanner is chosen (BP-36: switching scanning on
+    used to raise NotImplementedError)."""
     settings = settings or get_settings()
     if not settings.resume_scan_enabled:
         return NullDocumentScanner()
-    raise NotImplementedError(
-        "resume_scan_enabled is on but no scanner is implemented. "
-        "Wire GuardDuty Malware Protection for S3 before enabling this."
-    )
-
-
-def may_process(status: str) -> bool:
-    return status in PROCESSABLE
+    return GuardDutyTagScanner()

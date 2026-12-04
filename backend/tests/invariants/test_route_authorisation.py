@@ -48,6 +48,13 @@ PUBLIC: dict[tuple[str, str], str] = {
         "about who uses the platform. Read-only and rate-limited per IP."
     ),
     ("GET", "/api/v1/health/ready"): "Readiness probe. Touches no data.",
+    ("GET", "/api/v1/public/jobs"): (
+        "The marketing site's job listing (0032), shown before anyone signs "
+        "in. PublicJobSummary carries what the employer published for the "
+        "board -- title, employer, place, pay, skills -- and no threshold, "
+        "contact, applicant or candidate state. Read-only, paged, and under "
+        "the per-IP global limit."
+    ),
     ("POST", "/api/v1/billing/callbacks/{provider}"): (
         "Called server-to-server by the payment gateway, which holds no user "
         "token. Authenticated instead by an HMAC signature over the raw body, "

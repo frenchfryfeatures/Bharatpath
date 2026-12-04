@@ -60,8 +60,16 @@ def test_a_city_carrying_a_pin_code_is_never_kept() -> None:
     assert draft_from(answer(current_city="Pune 411001")).current_city == ""
 
 
-def test_a_phone_with_spaces_is_left_blank() -> None:
+def test_a_phone_with_spaces_is_kept_without_them() -> None:
+    """Spaces and hyphens are formatting, stripped by the rule since
+    2026-11-19 (6f0b17a), so the number survives."""
     draft = draft_from(answer(phone="+91 98765 43210"))
+    assert draft.phone == "+919876543210"
+
+
+def test_a_phone_the_rule_refuses_is_left_blank() -> None:
+    """No country code is not a number the rule accepts; only it is lost."""
+    draft = draft_from(answer(phone="98765 43210"))
     assert draft.phone == ""
     assert draft.current_city == "Bengaluru"
 

@@ -1,3 +1,5 @@
+# ruff: noqa: F811 - `made` is a pytest fixture imported from the search-filter tests
+
 """The board's search box, the skill filter's options and the public city
 list (2026-11-23).
 
@@ -13,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from tests.integration.test_admin_console import _staff
 from tests.integration.test_candidate_marketplace import (
     API,
     _board_ids,
@@ -21,6 +24,7 @@ from tests.integration.test_candidate_marketplace import (
     _job,
     _move,
 )
+from tests.integration.test_search_filters import _add, made  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
 
@@ -94,10 +98,19 @@ async def test_a_chosen_skill_option_filters_the_board(client: Any, mint_token: 
     assert job["id"] in found and other["id"] not in found
 
 
-async def test_the_city_list_is_public_and_matches_old_names(client: Any) -> None:
-    response = await client.get(f"{API}/reference/cities", params={"q": "bombay"})
+async def test_the_city_list_is_public_and_matches_old_names(
+    client: Any, mint_token: Any, made: list[str]
+) -> None:
+    # Its own city: the starter catalogue comes from a seed script, which a
+    # freshly migrated database (as in CI) never runs.
+    word = _word()
+    await _add(
+        client, await _staff(mint_token), made,
+        kind="CITY", label=f"{word}pur", aliases=[f"{word}abad"], state_code="MH",
+    )  # fmt: skip
+    response = await client.get(f"{API}/reference/cities", params={"q": f"{word}abad"})
     assert response.status_code == 200, response.text
     labels = [item["label"] for item in response.json()["items"]]
-    assert "Mumbai" in labels
+    assert labels == [f"{word}pur"]
     empty = await client.get(f"{API}/reference/cities", params={"q": ""})
     assert empty.json() == {"items": []}

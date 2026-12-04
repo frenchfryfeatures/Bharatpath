@@ -217,6 +217,12 @@ export interface JobBoardQuery {
   min_salary_minor?: number;
   /** When true, only return jobs the candidate is `ELIGIBLE` for. */
   eligible_only?: boolean;
+  /**
+   * When true, the server leaves out jobs this candidate already applied to,
+   * before paging. The jobs tab hides them anyway, so without it a page of
+   * applied jobs reads as an empty board.
+   */
+  exclude_applied?: boolean;
   /** Keyset cursor from a previous page's `next_cursor`. */
   cursor?: string;
   /** Page size, 1–100. Backend default is 50. */

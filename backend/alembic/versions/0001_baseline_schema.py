@@ -92,6 +92,21 @@ RLS_EXEMPT: dict[str, str] = {
         "resolved membership, and every read and write filters on tenant_id "
         "(2026-10-09)."
     ),
+    "profile_insight_events": (
+        "Not exempt from RLS: migration 0026 gives it its own policy, which "
+        "admits the row's tenant OR the candidate it is about (through "
+        "current_candidate_id()). The standard tenant-only policy is wrong "
+        "here because a candidate binds no tenant and must still read the "
+        "activity recorded about them on their insights screen."
+    ),
+    "profile_insight_receipts": (
+        "Not exempt from RLS: migration 0026 gives it the same candidate-or-"
+        "tenant policy as profile_insight_events, written in one place for "
+        "both tables. A receipt is issued and redeemed under the searching "
+        "employer's tenant, and the service also filters on actor_id and "
+        "tenant_id; adding the standard policy beside 0026's would only "
+        "duplicate it."
+    ),
 }
 
 
@@ -356,6 +371,27 @@ def _create_platform_tables() -> None:
         # 2026-10-09, also created by 0015 on a database built before it.
         "user_photos",
         "organisation_logos",
+        # 2026-11: the job and education taxonomies (0023, 0025) and profile
+        # insights (0026). Those revisions create them only when missing and
+        # add their checks, functions, grants and policies, so a fresh
+        # database built here ends the same as an upgraded one.
+        "industries",
+        "departments",
+        "role_categories",
+        "job_roles",
+        "industry_department_priority",
+        "other_submissions",
+        "taxonomy_revision",
+        "qualifications",
+        "education_courses",
+        "specializations",
+        "course_specializations",
+        "education_other_submissions",
+        "profile_insight_events",
+        "profile_insight_receipts",
+        "profile_insight_days",
+        "profile_insight_rollup",
+        "profile_insight_anonymous_totals",
     )
 
 

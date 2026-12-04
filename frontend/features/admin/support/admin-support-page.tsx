@@ -347,7 +347,13 @@ function ThreadRow({ row, active, onOpen }: { row: StaffSupportThreadRow; active
 function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const role = useAppSelector((state) => state.auth.user?.backendRole);
   const canReviewIntegrity = canAccessAdminQueueTab(role, "integrity");
-  const thread = useGetStaffSupportThreadQuery(id);
+  // BP-23: the open conversation refreshes too, so a student's reply shows
+  // while staff are reading it, not only after the queue moved.
+  const thread = useGetStaffSupportThreadQuery(id, {
+    pollingInterval: 15_000,
+    skipPollingIfUnfocused: true,
+    refetchOnFocus: true,
+  });
   const [reply, replying] = useReplyStaffSupportMutation();
   const [setClosed, closing] = useSetStaffSupportClosedMutation();
   const [update, updating] = useUpdateStaffSupportTicketMutation();
@@ -407,6 +413,19 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
     }
   };
 
+  // BP-33: close/reopen reports its outcome like a reply does, and a failure
+  // stays on screen so staff can try again.
+  const toggleClosed = async () => {
+    setError("");
+    const closed = data.state !== "CLOSED";
+    try {
+      await setClosed({ id, closed }).unwrap();
+      showSuccessFeedback(closed ? "Conversation closed." : "Conversation reopened.");
+    } catch (failure) {
+      setError(getApiErrorMessage(failure, closed ? "Could not close the conversation." : "Could not reopen the conversation."));
+    }
+  };
+
   const notes = data.history.filter((h) => h.kind === "NOTE").length;
   const high = data.live_integrity_signals.HIGH ?? 0;
   const otherSignals = Object.entries(data.live_integrity_signals).filter(([key]) => key !== "HIGH");
@@ -450,7 +469,7 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
           variant="secondary"
           size="sm"
           disabled={closing.isLoading}
-          onClick={() => void setClosed({ id, closed: data.state !== "CLOSED" })}
+          onClick={() => void toggleClosed()}
         >
           {data.state === "CLOSED" ? "Reopen" : "Close ticket"}
         </Button>

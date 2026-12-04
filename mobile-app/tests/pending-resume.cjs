@@ -48,5 +48,20 @@ loaded._compile(compiled, filename);
   assert.equal(await getPendingResume(), null);
   assert.ok(!files.has(second.file.fileUri));
   assert.ok(files.has('file:///picker/resume.pdf'), 'The original picker file is never deleted');
+  // BP-01: an unclaimed or someone else's pending file is never handed to
+  // the account signing in -- it is deleted instead.
+  const { claimPendingResume } = loaded.exports;
+  files.add('file:///picker/resume.pdf');
+  const unclaimed = await keepPendingResume({ fileName: 'resume.pdf', fileUri: 'file:///picker/resume.pdf', fileSize: '1 KB' });
+  assert.equal(await claimPendingResume('student-b@example.com'), null, 'An unclaimed file is not handed to another account');
+  assert.equal(await getPendingResume(), null);
+  assert.ok(!files.has(unclaimed.file.fileUri), 'The unclaimed private copy is deleted');
+  const owned = await keepPendingResume({ fileName: 'resume.pdf', fileUri: 'file:///picker/resume.pdf', fileSize: '1 KB' });
+  await updatePendingResume({ email: 'student-a@example.com' });
+  assert.equal(await claimPendingResume('student-b@example.com'), null, "Student A's file is not handed to student B");
+  assert.ok(!files.has(owned.file.fileUri));
+  await keepPendingResume({ fileName: 'resume.pdf', fileUri: 'file:///picker/resume.pdf', fileSize: '1 KB' });
+  await updatePendingResume({ email: 'student-a@example.com' });
+  assert.equal((await claimPendingResume('Student-A@example.com')).email, 'student-a@example.com', 'The owner gets their own file back');
   console.log('Pending resume persistence and cleanup checks passed.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

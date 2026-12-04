@@ -67,9 +67,10 @@ export function JobCard({ job, href }: { job: MarketingJob; href?: string }) {
       </div>
       <div className="bp-job-card-footer">
         <span className="inline-flex items-center gap-2 text-[12px] text-ink sm:text-[13px]">
-          <Clock className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />{postedLabel(job.postedDaysAgo)}
+          <Clock className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />{job.isLive ? postedLabel(job.postedDaysAgo) : "Example listing"}
         </span>
-        <span className="bp-job-apply">Apply <ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+        {/* BP-25: an example row cannot take an application, so it never says Apply. */}
+        <span className="bp-job-apply">{job.isLive ? "Apply" : "Preview"} <ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
       </div>
     </article>
   );

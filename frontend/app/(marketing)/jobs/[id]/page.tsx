@@ -5,7 +5,7 @@ import { ArrowLeft, Briefcase, Building2, Clock, Factory, IndianRupee, Info, Lap
 
 import { JobCard, OrgMark } from "@/components/marketing/fragments/job-row";
 import { buttonClass, Chip } from "@/components/marketing/ui";
-import { EXAMPLE_JOBS, formatPay, postedLabel } from "@/content/jobs";
+import { EXAMPLE_JOBS, formatPay } from "@/content/jobs";
 
 export const dynamicParams = false;
 
@@ -58,7 +58,8 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                   <Chip tone="lavender">{job.type}</Chip>
                   {job.mode !== "On-site" && <Chip tone="green">{job.mode}</Chip>}
                   <Chip tone={job.orgSize === "MSME" ? "gold" : "sand"}>{job.orgSize}</Chip>
-                  <Chip tone="white">{postedLabel(job.postedDaysAgo)}</Chip>
+                  {/* BP-25: an example has no real posting date. */}
+                  <Chip tone="white">Example listing</Chip>
                 </div>
               </div>
             </div>

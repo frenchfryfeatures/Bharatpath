@@ -9,6 +9,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getCurrentSession } from '@/services/api/auth';
+import { LEGACY_STORAGE_KEY, STORAGE_KEY } from '@/services/storage/saathiBatch';
+
+export { forgetSaathiBatch } from '@/services/storage/saathiBatch';
 import {
   ArrowLeft,
   ArrowRight,
@@ -68,24 +72,44 @@ export type BatchEntry =
   | { kind: 'batch-summary'; jobs: BatchJob[]; outcomes: Record<string, Outcome> }
   | { kind: 'batch-recover'; jobs: BatchJob[]; outcomes: Record<string, Outcome> };
 
-/** Job ids, titles and outcomes only -- never an answer. */
-const STORAGE_KEY = 'bp.saathi.applyBatch.v1';
+/**
+ * Job ids, titles and outcomes only -- never an answer -- and whose they are
+ * (BP-02). The key is one per installation, so a batch carries its owner and
+ * is read back only by that account: student B on a shared phone used to be
+ * shown student A's interrupted batch, A's applications marked as B's.
+ */
 type SavedBatch = { jobs: BatchJob[]; outcomes: Record<string, Outcome> };
+type StoredBatch = SavedBatch & { owner: string };
 
-async function save(batch: SavedBatch | null) {
+async function currentUserId(): Promise<string | null> {
+  return (await getCurrentSession())?.userId ?? null;
+}
+
+async function save(batch: SavedBatch | null, owner: string | null) {
   try {
-    if (batch) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(batch));
-    else await AsyncStorage.removeItem(STORAGE_KEY);
+    // A batch still running when its account signed out must not write
+    // itself back for whoever signs in next.
+    if (batch && owner && owner === (await currentUserId())) {
+      const stored: StoredBatch = { ...batch, owner };
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    } else if (!batch) {
+      await AsyncStorage.removeItem(STORAGE_KEY);
+    }
   } catch {
     // The batch still runs; it just cannot be recovered after a restart.
   }
 }
 
-async function load(): Promise<SavedBatch | null> {
+async function load(owner: string | null): Promise<SavedBatch | null> {
   try {
+    await AsyncStorage.removeItem(LEGACY_STORAGE_KEY); // unowned: never trusted
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SavedBatch) : null;
-    return parsed && Array.isArray(parsed.jobs) && parsed.jobs.length ? parsed : null;
+    const parsed = raw ? (JSON.parse(raw) as StoredBatch) : null;
+    if (!parsed || !owner || parsed.owner !== owner) {
+      if (parsed) await AsyncStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return Array.isArray(parsed.jobs) && parsed.jobs.length ? { jobs: parsed.jobs, outcomes: parsed.outcomes ?? {} } : null;
   } catch {
     return null;
   }
@@ -128,9 +152,10 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
       cancelled.current = false;
       setRunning(true);
       const runId = ++runs.current;
+      const owner = await currentUserId();
       const metaById = new Map<string, BatchJobCardInfo>(jobs.map((j) => [j.id, j]));
       let saved: SavedBatch = { jobs, outcomes: settled };
-      await save(saved);
+      await save(saved, owner);
       const deps: BatchDeps = {
         loadJob,
         apply: async (jobId, submission) => {
@@ -183,14 +208,14 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
             status: { phase: 'done', outcome },
           });
           saved = { jobs, outcomes: { ...saved.outcomes, [job.id]: outcome } };
-          void save(saved);
+          void save(saved, owner);
         },
       });
       setApplyingJobId(null);
       runningRef.current = false;
       setRunning(false);
       if (cancelled.current) return;
-      await save(summarize(jobs, outcomes).failed.length ? { jobs, outcomes } : null);
+      await save(summarize(jobs, outcomes).failed.length ? { jobs, outcomes } : null, owner);
       upsert({ kind: 'batch-summary', jobs, outcomes });
     },
     [upsert],
@@ -200,7 +225,7 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
     cancelled.current = true;
     setApplyingJobId(null);
     if (pending.current) answer(pending.current.token, { kind: 'skip' });
-    void save(null);
+    void save(null, null);
   }, [answer]);
 
   const reset = useCallback(() => {
@@ -208,8 +233,16 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
     setApplyingJobId(null);
     setSettledOutcomes({});
     if (pending.current) answer(pending.current.token, { kind: 'skip' });
-    void save(null);
+    void save(null, null);
   }, [answer]);
+
+  // Leaving the chat (a sign-out included) stops a running batch: its next
+  // apply must not go out under whoever is signed in by then.
+  useEffect(() => () => {
+    cancelled.current = true;
+    if (pending.current) pending.current.resolve({ kind: 'skip' });
+    pending.current = null;
+  }, []);
 
   // An interrupted batch: check with the server before offering to resume.
   const recovered = useRef(false);
@@ -217,16 +250,17 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
     if (recovered.current) return;
     recovered.current = true;
     void (async () => {
-      const saved = await load();
+      const owner = await currentUserId();
+      const saved = await load(owner);
       if (!saved) return;
       const outcomes = await recoverBatch(saved.jobs, saved.outcomes, loadJob);
       setSettledOutcomes((prev) => ({ ...outcomes, ...prev }));
-      await save({ jobs: saved.jobs, outcomes });
+      await save({ jobs: saved.jobs, outcomes }, owner);
       upsert({ kind: 'batch-recover', jobs: saved.jobs, outcomes });
     })();
   }, [upsert]);
 
-  const discard = useCallback(() => void save(null), []);
+  const discard = useCallback(() => void save(null, null), []);
 
   return {
     running,

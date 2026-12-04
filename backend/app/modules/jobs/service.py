@@ -583,6 +583,7 @@ async def search_board(
     eligible_only: bool = False,
     cursor: str | None = None,
     limit: int | None = None,
+    exclude_applied: bool = False,
 ) -> Page[BoardJobSummary]:
     """Published jobs from every employer, re-ranked by the candidate's profile,
     Job Preferences, and recently applied jobs, with eligibility against the stored score.
@@ -624,6 +625,7 @@ async def search_board(
             eligible_only=eligible_only,
             after=None,
             limit=RECOMMENDATION_POOL,
+            exclude_applied_by=user_id if exclude_applied else None,
         )
         weights = await load_match_weights(session)
         now = datetime.now(UTC)
@@ -667,6 +669,7 @@ async def search_board(
             eligible_only=eligible_only,
             after=keyset_after,
             limit=page_size + 1,
+            exclude_applied_by=user_id if exclude_applied else None,
         )
         page, more = rows[:page_size], len(rows) > page_size
         next_cursor = _cursor_of(page[-1]) if more and page else None

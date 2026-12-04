@@ -129,18 +129,14 @@ const groups = [
   { key: 'preferences', title: 'Headline and preferences' },
 ];
 
-function conversationalFieldVisible(field, details, mode = 'conversation') {
-  if (!fieldVisible(field, details)) return false;
-  if (mode === 'conversation') {
-    return field.section === 'preferences' || fieldRequired(field, details);
-  }
-  return true;
+// Mirrors CareerDetailsScreen (2026-11-19 onwards): the conversation asks
+// every visible field, optional ones included, and an optional one the
+// candidate skipped is not asked again. It used to ask only required ones.
+function conversationalFieldVisible(field, details) {
+  return fieldVisible(field, details);
 }
 
-function isFieldUnanswered(field, details, history, mode = 'conversation') {
-  if (mode === 'conversation' && field.section !== 'preferences' && !fieldRequired(field, details)) {
-    return false;
-  }
+function isFieldUnanswered(field, details, history) {
   const value = details[field.key];
   const skipped = history.some(
     (item) => item.key === field.key && item.answer === 'Skipped for now',
@@ -193,7 +189,7 @@ assert.equal(
 );
 
 // 4. Test: Pre-filled resume data skips filled fields and advances directly to Education
-console.log('Testing: Extracted resume data advances directly to Education (skipping industry/dept)...');
+console.log('Testing: Extracted resume data is not asked again...');
 const draftWithResume = {
   work_status: 'EXPERIENCED',
   currently_employed: 'YES',
@@ -205,36 +201,34 @@ const draftWithResume = {
   highest_qualification: '',
 };
 
-// Verify industry and department are NOT in conversationalFieldVisible
+// What the resume filled is never asked again; the conversation opens at the
+// first employment question it left empty.
 const visibleConvEmployment = mockFields.filter(
-  (f) => f.section === 'employment' && conversationalFieldVisible(f, draftWithResume, 'conversation'),
+  (f) => f.section === 'employment' && conversationalFieldVisible(f, draftWithResume),
 );
-assert.ok(
-  !visibleConvEmployment.some((f) => f.key === 'industry'),
-  'industry must be skipped in conversational mode',
-);
-assert.ok(
-  !visibleConvEmployment.some((f) => f.key === 'department'),
-  'department must be skipped in conversational mode',
-);
-assert.ok(
-  !visibleConvEmployment.some((f) => f.key === 'annual_salary'),
-  'annual_salary must be skipped in conversational mode for employment',
-);
-
-// Verify step 1 (employment) has no unanswered required fields
+for (const key of ['work_status', 'currently_employed', 'experience_years', 'company_name']) {
+  const field = visibleConvEmployment.find((f) => f.key === key);
+  assert.ok(field && !isFieldUnanswered(field, draftWithResume, []), `${key} came from the resume`);
+}
 const firstOpenEmployment = visibleConvEmployment.findIndex((f) =>
   isFieldUnanswered(f, draftWithResume, []),
 );
 assert.equal(
-  firstOpenEmployment,
-  -1,
-  'All required employment fields are satisfied from resume, step 1 should have firstOpen = -1',
+  visibleConvEmployment[firstOpenEmployment].key,
+  'annual_salary',
+  'the first question is the first thing the resume did not say',
+);
+// Skipping the optional ones moves the conversation on to Education.
+const skippedOptional = ['industry', 'department'].map((key) => ({ key, answer: 'Skipped for now' }));
+assert.equal(
+  visibleConvEmployment.some((f) => f.key !== 'annual_salary' && isFieldUnanswered(f, draftWithResume, skippedOptional)),
+  false,
+  'an optional question the candidate skipped is not asked again',
 );
 
 // Verify step 2 (education) opens with highest_qualification
 const visibleConvEducation = mockFields.filter(
-  (f) => f.section === 'education' && conversationalFieldVisible(f, draftWithResume, 'conversation'),
+  (f) => f.section === 'education' && conversationalFieldVisible(f, draftWithResume),
 );
 const firstOpenEducation = visibleConvEducation.findIndex((f) =>
   isFieldUnanswered(f, draftWithResume, []),
@@ -250,8 +244,8 @@ assert.equal(
   'Conversational mode must ask for Education details directly (highest_qualification)',
 );
 
-// 5. Test: Currently employed NO hides industry, department, role_category, company_name in manual mode as well
-console.log('Testing: currently_employed NO hides industry and department...');
+// 5. Test: Currently employed NO still asks about the last job
+console.log('Testing: currently_employed NO asks about the last job...');
 const draftUnemployed = {
   work_status: 'EXPERIENCED',
   currently_employed: 'NO',
@@ -260,18 +254,14 @@ const draftUnemployed = {
 const visibleForUnemployed = mockFields.filter(
   (f) => f.section === 'employment' && fieldVisible(f, draftUnemployed),
 );
-assert.ok(
-  !visibleForUnemployed.some((f) => f.key === 'industry'),
-  'industry must NOT be visible when candidate is not currently employed',
-);
-assert.ok(
-  !visibleForUnemployed.some((f) => f.key === 'department'),
-  'department must NOT be visible when candidate is not currently employed',
-);
-assert.ok(
-  !visibleForUnemployed.some((f) => f.key === 'company_name'),
-  'company_name must NOT be visible when candidate is not currently employed',
-);
+// Between jobs, an experienced candidate describes their last job (backend
+// onboarding_policy: history fields are visible "when EXPERIENCED").
+for (const key of ['company_name', 'industry', 'department']) {
+  assert.ok(
+    visibleForUnemployed.some((f) => f.key === key),
+    `${key} of the last job is asked of someone between jobs`,
+  );
+}
 
 // 6. Test: Fresher skips employment fields and advances
 console.log('Testing: Fresher skips experience questions...');

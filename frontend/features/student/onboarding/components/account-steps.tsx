@@ -146,7 +146,7 @@ export function AccountStep({
   const basicDetails = (): CareerDetails => ({
     ...resumeDetails,
     phone,
-    current_city: city.split(/\s+/).join(" ").trim(),
+    current_city: foldApostrophes(city).split(/\s+/).join(" ").trim(),
     work_status: workStatus,
     ...(workStatus === "FRESHER"
       ? { experience_years: 0, experience_months: 0, currently_employed: "NO" }
@@ -180,7 +180,7 @@ export function AccountStep({
       session,
       signedUpEmail,
       referralCode.trim().toUpperCase(),
-      fullName.trim(),
+      foldApostrophes(fullName).trim(),
       basicDetails(),
     );
   });
@@ -193,7 +193,7 @@ export function AccountStep({
       const problem = nameError(fullName);
       setErrors({ fullName: problem });
       if (problem) { focusFormError(); return; }
-      const normalized = fullName.split(/\s+/).join(" ").trim();
+      const normalized = foldApostrophes(fullName).split(/\s+/).join(" ").trim();
       setDetailsError(undefined);
       void saveName(normalized)
         .unwrap()
@@ -739,10 +739,14 @@ export function AccountStep({
  * About you - name (asked at sign-up, blockers E13) and declared location.
  * ---------------------------------------------------------------------- */
 const NAME_PATTERN = /^[\p{L}\p{M} .'-]+$/u;
+/** Phone keyboards type a curly apostrophe; the API folds it to ' (BP-19). */
+function foldApostrophes(value: string): string {
+  return value.replace(/[\u2018\u2019\u02BC]/g, "'");
+}
 const HAS_LETTER = /\p{L}/u;
 
 function nameError(value: string): string | undefined {
-  const name = value.split(/\s+/).join(" ").trim();
+  const name = foldApostrophes(value).split(/\s+/).join(" ").trim();
   if (!name) return "Enter your name.";
   if (name.length > 200) return "Use 200 characters or fewer.";
   if (!NAME_PATTERN.test(name) || !HAS_LETTER.test(name)) {
@@ -752,7 +756,7 @@ function nameError(value: string): string | undefined {
 }
 
 function cityError(value: string, required = false): string | undefined {
-  const city = value.split(/\s+/).join(" ").trim();
+  const city = foldApostrophes(value).split(/\s+/).join(" ").trim();
   if (!city) return required ? "Enter your current city." : undefined;
   if (city.length > 100) return "Use 100 characters or fewer.";
   if (!NAME_PATTERN.test(city) || !HAS_LETTER.test(city)) {
@@ -792,7 +796,7 @@ export function LocationStep({
     if (nextErrors.city) { focusFormError(); return; }
 
     try {
-      const trimmedCity = city.split(/\s+/).join(" ").trim();
+      const trimmedCity = foldApostrophes(city).split(/\s+/).join(" ").trim();
       if (trimmedCity || stateCode || initial.city || initial.stateCode) {
         await saveLocation({
           city: trimmedCity || null,

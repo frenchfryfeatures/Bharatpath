@@ -9,6 +9,198 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-04 — English only for now: language choice hidden
+
+The student apps focus on English only for now (owner's request in review).
+
+- **Mobile:** the "Pick your language" step (added back by BP-22) is skipped
+  and the profile's Language row is hidden. One switch,
+  `LANGUAGE_CHOICE_ENABLED` in `mobile-app/services/storage/locale.ts`;
+  while off, a choice saved on a device is not written to the account.
+- **Web:** the Language card is removed from the student profile. Sign-up
+  never showed a picker (`intro-steps.tsx` is imported nowhere).
+- **Unchanged:** backend locales and bundles; new accounts default to `en`.
+  The public site still says nine languages.
+
+Mobile typecheck and 34/34 tests, web typecheck pass. Get started → sign-up
+checked in the browser build; the profile screens (signed in) were not.
+
+---
+
+## 2026-12-02 — Design: external jobs from company career sites (not built)
+
+`docs/external-jobs.md`. Companies' own career sites, read nightly through
+their hiring systems' JSON (Greenhouse, Lever, Ashby, Workday, …) or the
+pages' JSON-LD, into a separate `external_jobs` table, never `jobs` (no
+tenant, no KYB, no stated salary, no applications). Apply-out link only.
+JobSpy (job-board scraping) was looked at and not adopted: board terms forbid
+it and it extracts recruiters' emails. Seven decisions (§13) are the
+client's, legal sign-off first. Nothing in code yet.
+
+---
+
+## 2026-12-02 — Student release audit (27 Nov): P0–P3 resolved, branch `BackendBugResolution`
+
+The audit PDF's register, checked against `uat` (37 true, BP-23 and BP-42
+partly, BP-21 already fixed, BP-37 not applicable), then fixed. Committed on
+2026-12-04 for the merge into `uat`. CI then found one more `uat` failure the
+local runs missed: the public city list test needed the seeded catalogue, which
+a fresh database lacks. It now creates its own city.
+
+**Backend**
+- **BP-38** `other_submissions` / `education_other_submissions` are ERASE,
+  in the export (`taxonomy_submissions`), and deleted by `erase_candidate`
+  (migration `0034_erase_taxonomy_submissions`, patched onto 0033's). Ten
+  taxonomy catalogue tables classified NOT_PERSONAL.
+- **BP-30** `storage.delete_object` deletes every version and delete marker
+  of the key (versioned buckets kept the "deleted" CV). IAM gains
+  `DeleteObjectVersion`, `ListBucketVersions`, `GetObjectTagging`; profile
+  images expire noncurrent versions after a day. **Resumes are not given a
+  lifecycle rule**: invariant 1 replays from them.
+- **BP-35** `resume.parse`, `score_resume`, `evaluate_session` retry
+  transient faults (`app/tasks/retry_policy.py`: network, DB, botocore,
+  `OpenAIUnavailableError` timeouts/429/5xx, 30 s doubling to 10 min). A
+  parse that gives up is FAILED `resume_parse_unavailable`, not PENDING
+  forever.
+- **BP-36** GuardDuty scanning behind `var.resume_malware_scan` -- see
+  `malware-scanning.md` §0. Off everywhere.
+- **BP-19** names and cities fold `‘ ’ ʼ` to `'` (API, web, mobile).
+
+**Mobile** BP-01/02 (pending resume and Saathi batch are owner-checked and
+cleared on sign-out), BP-03/28 (no PII or tokens in logs; release builds
+log nothing verbose), BP-04/05/40 (job pagination generations; a failed
+refresh keeps the list; a 402 leads to membership), BP-06/07/39 (uploaded
+lessons play; real player position is reported; checkout errors show),
+BP-08/09 (a timed stop keeps the clip; "saved" and "next question failed"
+are separate), BP-10/11 (push registration is owner-bound and honest),
+BP-12/13/16/20 (labels, contrast, reduced motion, field-level errors),
+BP-14/32 (college and applications keep data and say when a load failed),
+BP-15 (Android back inside support, drafts protected), BP-22 (language step
+after Get started, all nine locales, written to the account's `locale`),
+BP-24 (tokens in SecureStore), BP-31, BP-41 (home price from the offer),
+BP-42 (notification copy matches what is sent).
+
+**Web** BP-23 (open support threads poll, student and staff), BP-25 (sample
+rows say Preview, no fake dates), BP-26 (consent refusal vs load failure on
+a college student), BP-27 (screening answers kept, errors shown), BP-33
+(close/reopen reports and can be retried).
+
+**Tooling** BP-17: `npm test` runs every `tests/*.cjs` (34/34 pass; five
+stale tests aligned with the server's current rules, one alias loader
+fixed), `npm run ci`, and `.github/workflows/mobile-ci.yml`. BP-18: `npm run
+dev` is `scripts/dev.cjs`, which works on Windows. `career-contract` web test
+aligned with the server's notice-period rule.
+
+**Not fixed in code, by nature**: BP-29 (no live payment gateway -- D3, the
+client's choice), BP-34 (load and failover testing needs an environment and
+a plan, not a patch). Native build smoke in CI needs EAS credentials; CI
+runs `expo export` instead.
+
+**Backend suite, 2026-12-03:** 3,894 passed, 21 failed, 3 deselected
+(serial, about 7 minutes). All 21 fail identically on a clean checkout of
+`7838a04` (uat), so none come from this branch: 11 invariant tests (schema
+guards, admin console, masked card, route authorisation, vocabulary,
+export), 6 integration (admin candidate page, interview replay, job
+recommendations, masked search, two resume builder) and 4 unit (career
+profile, career prefill, resume document contract). The pre-existing
+failures listed in the entry below are unchanged.
+
+**The 21 uat failures, fixed (2026-12-03).** Every one was a feature merged
+without its guard or its test catching up; no invariant was relaxed.
+
+- *Schema guards (3).* The job and education taxonomies and profile insights
+  (0023, 0025, 0026) were never added to the baseline, so a fresh database
+  and an upgraded one were built differently. All 17 tables are now in
+  `_create_platform_tables`; the revisions already create only when missing.
+  `profile_insight_events` / `_receipts` carry `tenant_id` under 0026's own
+  candidate-or-tenant policy, now written into `RLS_EXEMPT` with that reason.
+- *Admin console (2).* The taxonomy admin routes checked `PLATFORM_ADMIN` by
+  hand. They now use a console capability, `taxonomy` (admin only), and
+  their endpoints are in `ROUTE_CAPABILITY`.
+- *Route authorisation (1).* The taxonomy and education option lists
+  answered anyone; they are read only on signed-in profile screens, so both
+  routers now require a user. `/public/jobs` is the marketing board by
+  design and is in `PUBLIC` with its reason.
+- *Export (1).* The two admin catalogue CSV exports are named in
+  `REFERENCE_EXPORTS`; for them the test checks that no candidate or
+  applicant schema is reachable, instead of refusing every file.
+- *Vocabulary (1).* Four catalogue names broke invariant 6. The seed now says
+  SAP FI/CO Consultant, Insurance Risk Assessor, Credit & Risk and Retail
+  Credit Officer, and `0035_taxonomy_neutral_names` renames the existing rows
+  in place by their seeded ids, because the deploy re-runs the seeder and
+  would otherwise add the new names beside the old. Tested on a database
+  built from uat: renamed, and the seeder then inserted nothing.
+- *Masked card (3).* `impression_receipt` (profile insights) is a random,
+  15-minute, per-recruiter token that names nobody; it is now in the agreed
+  field list with that reason.
+- *Stale tests (10).* Profile saves stopped writing CVs on 2026-11-18
+  (14bb50b), phones lose spaces since 2026-11-19, freshers have no job role,
+  the interview needs `X-Interview-Device` since 0030, profile answers given
+  as names land in `taxonomy_others` / `education_others`, the builder's
+  profile needs notice period and specialization, and the resume editor
+  contracts were regenerated after dates widened to `YYYY-MM-DD`. CLAUDE.md
+  still said completing a profile creates a MANUAL version; corrected.
+- *Follow-ons.* Requiring sign-in on the option lists broke 13 calls in
+  `test_job_taxonomy.py` / `test_education_taxonomy.py`, which now send the
+  staff headers. `tests/conftest.py` sets dummy AWS keys (setdefault):
+  presigning is local signing, but on a reused local database an admin list
+  walking every candidate presigned earlier runs' photos and raised
+  `NoCredentialsError` on a machine with no AWS profile.
+
+**Education prefill: cosine matching, and nothing under Others (2026-12-03).**
+A CV's qualification, course and specialization were matched to the
+catalogue by exact name, so "Bachelor of Technology" found nothing, became
+Others, and the course and specialization under it were filled with the
+CV's text.
+
+- `education_taxonomy/matching.py` (pure): cosine similarity over word and
+  character-trigram counts, after spelled-out degrees become short forms
+  ("Bachelor of Technology" -> btech), level words become the catalogue's
+  (HSC -> 12th) and subject abbreviations expand (CSE, IT, ECE, AI & ML). A
+  match needs 0.55 and a 0.05 lead over the runner-up; a tie is no answer.
+  A course phrase is also read before its separator and, for a degree code
+  only, as its first word, with the rest as a specialization guess.
+- `service.match_education` runs on both drafts: the signed-in prefill and
+  the sign-up `/auth/resume-preview` (which now takes a DB session to read
+  the catalogue). A degree with no level written finds the level from the
+  course's parent. **A qualification that matches nothing stays as its
+  text (Others) and course and specialization are left empty**; a course
+  that matches nothing leaves the specialization empty.
+- Prefill keeps the candidate's own education whole if they had any,
+  rather than mixing it with the CV's (a course under another parent).
+- Typed answers are unchanged: `validate_profile` still matches by exact
+  name, so a deliberate Others is never re-mapped.
+- Tests: `tests/unit/test_education_matching.py` (against the seed CSV) and
+  `tests/integration/test_education_prefill.py` (drafts saved through the
+  real route).
+
+
+**The jobs tab said "No jobs in your area yet" beside a full home screen**
+**(2026-12-03).** The board ranks jobs the candidate can apply to and that
+match their profile first -- exactly the ones they have applied to -- and
+the app hides applied jobs after the page arrives. A first page of 20
+applied jobs therefore showed nothing, the empty state ignored that more
+pages existed, and an empty list never scrolls to ask for one. The
+recommendation sections leave applied jobs out in SQL, so they still had
+jobs to show.
+
+- `GET /candidate/jobs?exclude_applied=true` leaves them out before the pool
+  and the page (`repository.search_board(exclude_applied_by=)`). Default
+  off: the web board and older apps are unchanged.
+- The app always sends it; if jobs applied to during the visit still empty
+  the screen, it fetches the next page and shows a spinner, not the empty
+  state, until the board is exhausted.
+
+
+**Suite after both (2026-12-03, local):** 3,917 passed, 1 failed -- the
+`test_profile_images` fake-jpeg case, a Windows asyncio `WinError 995` in
+teardown; the file passed three runs in a row on its own.
+
+**BP-36 in UAT: not applied.** This checkout has no Terraform, AWS CLI, AWS
+credentials or `uat.tfvars`. The steps are in `docs/malware-scanning.md` §0.1.
+
+---
+
 ## 2026-12-02 — Analytics: checked every endpoint, two figures fixed
 
 All 19 analytics endpoints answered 200 over six windows (default, 7 days,

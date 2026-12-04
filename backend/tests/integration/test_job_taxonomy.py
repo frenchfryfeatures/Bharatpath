@@ -67,7 +67,9 @@ async def test_others_approve_visible_relinks_users_and_preserves_newer_answers(
     assert approved.status_code == 200, approved.text
     option_id = approved.json()["option_id"]
     public = await client.get(
-        f"{PUBLIC}/departments", params={"industry_id": industry["id"], "q": custom}
+        f"{PUBLIC}/departments",
+        headers=staff["headers"],
+        params={"industry_id": industry["id"], "q": custom},
     )
     assert public.status_code == 200, public.text
     assert [r["id"] for r in public.json()["items"]] == [option_id]
@@ -153,7 +155,9 @@ async def test_duplicate_parent_scope_version_hidden_values_and_delete_protectio
         json={"name": name, "parent_id": department["id"], "version": 1},
     )
     assert stale.status_code == 409
-    public = await client.get(f"{PUBLIC}/categories", params={"department_id": department["id"]})
+    public = await client.get(
+        f"{PUBLIC}/categories", headers=staff["headers"], params={"department_id": department["id"]}
+    )
     assert category["id"] not in [row["id"] for row in public.json()["items"]]
     retained = await client.put(
         CAREER,
@@ -184,7 +188,11 @@ async def test_every_industry_shows_all_departments_priorities_and_rbac(client, 
     )
     assert priority.status_code == 200, priority.text
     public = (
-        await client.get(f"{PUBLIC}/departments", params={"industry_id": industry["id"]})
+        await client.get(
+            f"{PUBLIC}/departments",
+            headers=staff["headers"],
+            params={"industry_id": industry["id"]},
+        )
     ).json()["items"]
     assert [row["id"] for row in public[:2]] == [second["id"], first["id"]]
     assert len(public) > 2
@@ -255,7 +263,9 @@ async def test_merge_reject_import_export_and_child_visibility(client, mint_toke
         "department_id"
     ] == department["id"]
     # Parent visibility governs the role read as well as categories.
-    before = await client.get(f"{PUBLIC}/roles", params={"category_id": category["id"]})
+    before = await client.get(
+        f"{PUBLIC}/roles", headers=staff["headers"], params={"category_id": category["id"]}
+    )
     assert before.status_code == 200 and role["id"] in [r["id"] for r in before.json()["items"]]
     hide = await client.put(
         f"{ADMIN}/department/{department['id']}",
@@ -263,7 +273,9 @@ async def test_merge_reject_import_export_and_child_visibility(client, mint_toke
         json={"name": department["name"], "version": 1, "is_visible": False},
     )
     assert hide.status_code == 200, hide.text
-    after = await client.get(f"{PUBLIC}/roles", params={"category_id": category["id"]})
+    after = await client.get(
+        f"{PUBLIC}/roles", headers=staff["headers"], params={"category_id": category["id"]}
+    )
     assert after.status_code == 200 and after.json()["items"] == []
     custom2 = f"Reject {uuid.uuid4().hex}"
     await client.put(

@@ -298,6 +298,20 @@ async def test_an_erasure_destroys_the_person_and_keeps_the_carve_out(
             k=key,
         )
 
+    # What they typed as "Other" in the job and education pickers (BP-38).
+    submissions = (
+        ("other_submissions", "industry"),
+        ("education_other_submissions", "qualification"),
+    )
+    for table, level in submissions:
+        await _exec(
+            f"INSERT INTO {table} (id, level, context_key, raw_text, normalized_text, user_id) "
+            "VALUES (gen_random_uuid(), :level, 'ctx', 'Ravi Erase Widgets', "
+            "'ravi erase widgets', :u)",
+            u=uid,
+            level=level,
+        )
+
     employer = await _employer()
     await _application(employer, me["id"], outcome="INTERVIEW")
     await _exec(
@@ -385,6 +399,8 @@ async def test_an_erasure_destroys_the_person_and_keeps_the_carve_out(
     # One score from `_candidate`, two added above.
     assert record["manifest"]["scores"] == 3 and record["manifest"]["applications"] == 1
     assert record["manifest"]["users"] == 1
+    assert record["manifest"]["other_submissions"] == 1
+    assert record["manifest"]["education_other_submissions"] == 1
     assert (
         await _scalar(
             "SELECT count(*) FROM audit_events WHERE action = 'dsr_completed' AND target_id = :i",

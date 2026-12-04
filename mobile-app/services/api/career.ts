@@ -287,7 +287,8 @@ export function cleanCareerDetailsForApi(raw: CareerDetails): CareerDetails {
   details.specialization = String(details.specialization || details.specialization_name || "").trim();
 
   // 13. Current city: must strictly follow backend city rules (letters, spaces, . ' -)
-  const city = String(details.current_city || '').trim().replace(/\s+/g, ' ');
+  // A phone keyboard's curly apostrophe is the same city (BP-19).
+  const city = String(details.current_city || '').replace(/[‘’ʼ]/g, "'").trim().replace(/\s+/g, ' ');
   if (city && (city.length > 100 || !/\p{L}/u.test(city) || !/^[\p{L}\p{M} .'-]+$/u.test(city))) throw new Error('Enter your city name using letters, spaces, dots, apostrophes, or hyphens.');
   cleaned.current_city = city;
 

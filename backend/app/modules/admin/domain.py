@@ -53,6 +53,7 @@ Capability = Literal[
     "discounts_read",
     "dashboard",
     "search_filters",
+    "taxonomy",
     "courses",
     "candidate_resume",
     "candidate_contact",
@@ -106,6 +107,11 @@ CONSOLE_ROLES: Final[dict[Capability, frozenset[str]]] = {
     # them too (client, 2026-09-24): an option is a suggestion that names
     # nobody and prices nothing, and every change is audited.
     "search_filters": frozenset({PLATFORM_ADMIN, SUPPORT_AGENT}),
+    # 2026-11. The job and education catalogues candidates pick from, and the
+    # "Other" answers waiting to be approved or merged into them. Resolving
+    # one rewrites every profile that typed it, so the admin's alone, as the
+    # routes have required since they were added.
+    "taxonomy": frozenset({PLATFORM_ADMIN}),
     # 2026-09-29. What the course teaches, and when it goes on sale. A lesson
     # counts toward a score once watched, so building the course is the
     # admin's alone, as the price of anything is.

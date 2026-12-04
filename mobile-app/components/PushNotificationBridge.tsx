@@ -5,6 +5,7 @@ import { useAuthContext } from '@/context/AuthContext';
 import {
   openInitialPushResponse,
   subscribeToPushEvents,
+  setPushOwner,
   syncPushDevice,
   type PushOpen,
 } from '@/services/notifications/device';
@@ -26,6 +27,7 @@ export function PushNotificationBridge() {
   const initialChecked = useRef(false);
 
   useEffect(() => {
+    setPushOwner(userId ?? null);
     if (!userId) return;
     const open = ({ notificationId, destination }: PushOpen) => {
       if (notificationId) markNotificationRead(notificationId).catch(() => undefined);

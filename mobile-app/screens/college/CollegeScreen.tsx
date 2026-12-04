@@ -93,29 +93,37 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
 
   // Load links and invitations
   const loadedOnce = useRef(false);
+  // BP-14: each list remembers whether its own request failed. A failure used
+  // to read as "no college linked yet" / "nothing waiting", which told a
+  // linked student they had lost the link. Known data stays on screen.
+  const [linksFailed, setLinksFailed] = useState(false);
+  const [invitesFailed, setInvitesFailed] = useState(false);
   const loadData = useCallback(async () => {
     // Spinners only before anything has loaded; refetches swap data in place.
     if (!loadedOnce.current) setLoading(true);
     setError(null);
-    try {
-      const [linksData, invitesData] = await Promise.all([
-        getStudentCollegeLinks().catch((err) => {
-          console.warn('Failed to load college links:', err);
-          return [] as CollegeLinkResponse[];
-        }),
-        getCollegeInvitations().catch((err) => {
-          console.warn('Failed to load college invitations:', err);
-          return [] as CandidateInvitationResponse[];
-        }),
-      ]);
-      setLinks(linksData || []);
-      setInvitations(invitesData || []);
-      loadedOnce.current = true;
-    } catch (err) {
-      setError('Could not load college information.');
-    } finally {
-      setLoading(false);
+    const [linksResult, invitesResult] = await Promise.allSettled([
+      getStudentCollegeLinks(),
+      getCollegeInvitations(),
+    ]);
+    if (linksResult.status === 'fulfilled') {
+      setLinks(linksResult.value || []);
+      setLinksFailed(false);
+    } else {
+      console.warn('Failed to load college links');
+      setLinksFailed(true);
     }
+    if (invitesResult.status === 'fulfilled') {
+      setInvitations(invitesResult.value || []);
+      setInvitesFailed(false);
+    } else {
+      console.warn('Failed to load college invitations');
+      setInvitesFailed(true);
+    }
+    if (linksResult.status === 'fulfilled' || invitesResult.status === 'fulfilled') {
+      loadedOnce.current = true;
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -423,6 +431,19 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
               <View style={styles.centerLoading}>
                 <ActivityIndicator size="small" color="#5F4DB2" />
               </View>
+            ) : invitesFailed && inviteCount === 0 ? (
+              <View style={styles.emptyNoticeBox} accessibilityRole="alert">
+                <Text style={styles.emptyNoticeText}>
+                  Could not load your invitations. Check your connection and try again.
+                </Text>
+                <Pressable
+                  onPress={() => void loadData()}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text style={[styles.emptyNoticeText, { fontWeight: '700', textDecorationLine: 'underline', marginTop: 6 }]}>Try again</Text>
+                </Pressable>
+              </View>
             ) : inviteCount === 0 ? (
               <View style={styles.emptyNoticeBox}>
                 <Text style={styles.emptyNoticeText}>
@@ -518,6 +539,19 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
             {loading ? (
               <View style={styles.centerLoading}>
                 <ActivityIndicator size="small" color="#5F4DB2" />
+              </View>
+            ) : linksFailed && colleges.length === 0 ? (
+              <View style={styles.emptyNoticeBox} accessibilityRole="alert">
+                <Text style={styles.emptyNoticeText}>
+                  Could not load your linked colleges. Check your connection and try again.
+                </Text>
+                <Pressable
+                  onPress={() => void loadData()}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text style={[styles.emptyNoticeText, { fontWeight: '700', textDecorationLine: 'underline', marginTop: 6 }]}>Try again</Text>
+                </Pressable>
               </View>
             ) : colleges.length === 0 ? (
               <View style={styles.emptyDashedCard}>

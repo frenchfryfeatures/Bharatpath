@@ -451,6 +451,8 @@ async def test_four_sessions_move_the_score_by_sixty_and_replay_exactly(
     from tests.integration.test_candidate_marketplace import _candidate as scored_candidate
 
     me = await scored_candidate(mint_token)
+    # Sessions are scoped to one device since 0030, as `_paying` sets it.
+    me["headers"]["X-Interview-Device"] = str(uuid.uuid4())
     async with sessions(APP_URL)() as session:
         before = await scoring_service.get_latest(session, user_id=me["id"])
     assert before is not None and before.addon_value == 0

@@ -134,6 +134,23 @@ ROUTE_CAPABILITY: dict[str, Any] = {
     "insights_config": "insights_config",
     "set_insights_config": "insights_config",
     "insights_volumes": "insights_config",
+    # 2026-11: the job taxonomy (/admin/taxonomy) and the education taxonomy
+    # (/admin/education-taxonomy). FastAPI names both routers' endpoints the
+    # same, so one entry covers the pair.
+    "others": "taxonomy",
+    "resolve": "taxonomy",
+    "priorities": "taxonomy",
+    "save_priorities": "taxonomy",
+    "export_options": "taxonomy",
+    "import_options": "taxonomy",
+    "options": "taxonomy",
+    "reorder": "taxonomy",
+    "create": "taxonomy",
+    "update": "taxonomy",
+    "delete": "taxonomy",
+    "links": "taxonomy",
+    "change_links": "taxonomy",
+    "revision": "taxonomy",
     "list_kyb_submissions": "kyb",
     "open_kyb_submission": "kyb",
     "decide_kyb": "kyb",

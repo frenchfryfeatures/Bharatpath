@@ -142,10 +142,12 @@ async def test_jobs_that_fit_the_profile_best_first(client: Any, mint_token: Any
 
     me = await _candidate(mint_token)
     assert (await _apply(client, me, applied)).status_code == 201
+    # Experienced: a fresher's job_role is cleared by the career rules
+    # (2026-11-19), and the role word is the third tier asserted below.
     await _profile(
         client,
         me,
-        work_status="FRESHER",
+        work_status="EXPERIENCED",
         key_skills=[skill.upper()],
         job_role=role,
         preferred_locations=["Pune"],

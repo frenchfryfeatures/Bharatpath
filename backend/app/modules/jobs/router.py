@@ -227,6 +227,10 @@ async def search_board(
     skill: Annotated[str | None, Query(max_length=300)] = None,
     min_salary_minor: Annotated[int | None, Query(ge=0, description="Paise")] = None,
     eligible_only: bool = False,
+    exclude_applied: Annotated[
+        bool,
+        Query(description="Leave out jobs this candidate already applied to"),
+    ] = False,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
     limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
 ) -> Page[BoardJobSummary]:
@@ -248,6 +252,7 @@ async def search_board(
         eligible_only=eligible_only,
         cursor=cursor,
         limit=limit,
+        exclude_applied=exclude_applied,
     )
 
 

@@ -170,3 +170,28 @@ resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
     }
   }
 }
+
+# Profile photos and logos (BP-30). A photo is never scored, so invariant 1
+# does not need its old versions; a replaced or erased photo's history goes a
+# day later. The API already deletes every version when it removes one
+# (`storage.delete_object`); this is the floor underneath that, as the export
+# rule is. Not applied to `resumes`: those old versions are what makes a
+# score replayable.
+resource "aws_s3_bucket_lifecycle_configuration" "profile_images" {
+  bucket = aws_s3_bucket.this["profile_images"].id
+
+  rule {
+    id     = "expire-replaced-images"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+}

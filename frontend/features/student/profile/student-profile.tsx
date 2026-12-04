@@ -19,7 +19,6 @@ import {
   KeyRound,
   ClipboardList,
   GraduationCap,
-  Languages,
   Mic2,
   type LucideIcon,
 } from "lucide-react";
@@ -191,12 +190,6 @@ export function StudentProfile() {
                   detail="12 short questions about how you work"
                   tone="blue"
                   onClick={() => openReportsPage("/student/attribute")}
-                />
-                <ProfileAction
-                  icon={Languages}
-                  title="Language"
-                  detail="English"
-                  tone="gold"
                 />
               </div>
             </section>

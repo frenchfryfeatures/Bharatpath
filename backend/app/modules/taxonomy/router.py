@@ -7,18 +7,22 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import text
 
-from app.core.deps import PLATFORM_ADMIN, DbSession, require_role
+from app.core.deps import DbSession, current_user, require_role
 from app.core.tenant import TenantContext
+from app.modules.admin.domain import CONSOLE_ROLES
 
 from . import service
 from .schemas import Level, OptionWrite, Priorities, Reorder, Resolve
 
-router = APIRouter(tags=["Job taxonomy"])
+# Signed-in callers only: the options are picked on profile screens after
+# sign-up, and nothing before an account reads them.
+router = APIRouter(tags=["Job taxonomy"], dependencies=[Depends(current_user)])
 admin_router = APIRouter(tags=["Admin job taxonomy"])
 
 
 async def admin_context(
-    session: DbSession, ctx: Annotated[TenantContext, Depends(require_role(PLATFORM_ADMIN))]
+    session: DbSession,
+    ctx: Annotated[TenantContext, Depends(require_role(*CONSOLE_ROLES["taxonomy"]))],
 ) -> Any:
     await session.execute(
         text("SELECT set_config('app.taxonomy_actor', :actor, true)"), {"actor": str(ctx.user_id)}
