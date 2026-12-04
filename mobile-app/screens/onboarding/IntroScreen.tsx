@@ -45,7 +45,7 @@ export function IntroScreen({ onGetStarted, onAlreadyHaveAccount }: IntroScreenP
             ]}
             onPress={onGetStarted}
           >
-            <Text style={styles.primaryButtonText}>Get started free</Text>
+            <Text style={styles.primaryButtonText}>Get started</Text>
           </Pressable>
 
           <Pressable

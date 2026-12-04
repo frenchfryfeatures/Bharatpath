@@ -65,7 +65,7 @@ function filtersToQuery(
 ): JobBoardQuery {
   // The jobs tab never shows a job already applied to (those live on the
   // Applications board), so the server leaves them out before paging.
-  const query: JobBoardQuery = { limit: 20, exclude_applied: true };
+  const query: JobBoardQuery = { limit: 20, exclude_applied: !search.trim() };
   if (search.trim()) query.q = search.trim();
   if (filters.eligible_only) query.eligible_only = true;
   if (filters.location.trim()) query.location = filters.location.trim();

@@ -322,7 +322,7 @@ export function LoginScreen({
             <View style={styles.switchRow}>
               <Text style={styles.switchText}>Don't have an account?</Text>
               <Pressable onPress={onNavigateToSignUp} hitSlop={8} disabled={isLoading}>
-                <Text style={styles.switchLink}>Get started free</Text>
+                <Text style={styles.switchLink}>Get started</Text>
               </Pressable>
             </View>
 

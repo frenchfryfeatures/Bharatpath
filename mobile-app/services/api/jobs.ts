@@ -135,6 +135,8 @@ export function applyErrorMessage(error: unknown, fallback: string): string {
     switch (error.code) {
       case 'eligibility_below_threshold':
         return 'Your Bharatpath Score does not meet this employer’s requirement.';
+      case 'experience_requirement':
+        return 'This role asks for more experience than your profile shows.';
       case 'score_pending':
         return 'Your Bharatpath Score is still being calculated. Try again shortly.';
       case 'application_unavailable':
@@ -163,7 +165,7 @@ export function classifyApplyError(error: unknown): ApplyFailure {
     }
     if (error.code === 'profile_under_review') return { kind: 'under_review' };
     if (error.status === 404 || error.code === 'job_not_found') return { kind: 'closed' };
-    if (['eligibility_below_threshold', 'score_pending', 'application_unavailable'].includes(error.code)) {
+    if (['eligibility_below_threshold', 'experience_requirement', 'score_pending', 'application_unavailable'].includes(error.code)) {
       return { kind: 'not_eligible' };
     }
     // Status 0 is the network or a timeout: the request may have gone

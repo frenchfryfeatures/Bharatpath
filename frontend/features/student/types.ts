@@ -146,6 +146,7 @@ export interface JobListing {
   canApplyExternally: boolean;
   publishedAt: string;
   eligibility: JobEligibility;
+  experienceMet?: boolean;
   applicationId?: string | null;
   applicationStage?: ApplicationStatus | null;
   /** The apply form's questions and version. Only the single-job endpoint

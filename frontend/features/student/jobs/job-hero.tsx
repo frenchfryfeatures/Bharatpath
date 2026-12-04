@@ -140,6 +140,7 @@ export function JobHero({
         <div className="mt-5">
           <EligibilityBanner
             eligibility={listing.eligibility}
+            experienceMet={listing.experienceMet}
             applied={applied}
             stage={applicationStage ?? null}
             onApply={onApply}
@@ -229,12 +230,14 @@ export function JobFacts({
 
 function EligibilityBanner({
   eligibility,
+  experienceMet,
   applied,
   stage,
   onApply,
   onViewApplication,
 }: {
   eligibility: JobListing["eligibility"];
+  experienceMet?: boolean;
   applied: boolean;
   stage: ApplicationStatus | null;
   onApply?: () => void;
@@ -259,6 +262,17 @@ function EligibilityBanner({
         </span>
         <ChevronRight size={20} strokeWidth={2.6} className="shrink-0 text-[#4A3E8F]" aria-hidden="true" />
       </button>
+    );
+  }
+  if (experienceMet === false) {
+    return (
+      <div className={`${base} items-start border border-[#E7E0D4] bg-[#F7F4EC]`}>
+        <XCircle size={24} className="mt-0.5 shrink-0 text-[#5F6B80]" aria-hidden="true" />
+        <span className="flex flex-col">
+          <span className="text-[17px] font-semibold leading-6 text-[#0A1931]">Needs more experience</span>
+          <span className="text-[13px] leading-5 text-[#5F6B80]">This role asks for more experience than your profile shows.</span>
+        </span>
+      </div>
     );
   }
   if (eligibility === "ELIGIBLE") {

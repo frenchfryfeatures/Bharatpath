@@ -118,6 +118,7 @@ export interface JobResponse {
   can_apply_externally?: boolean;
   published_at: string;
   eligibility: JobListing["eligibility"];
+  experience_met?: boolean;
   application_id?: string | null;
   application_stage?: JobListing["applicationStage"];
   screening?: CandidateScreening;
@@ -291,6 +292,7 @@ export function mapJob(response: JobResponse): JobListing {
     canApplyExternally: response.can_apply_externally ?? false,
     publishedAt: response.published_at,
     eligibility: response.eligibility,
+    experienceMet: response.experience_met,
     applicationId: response.application_id,
     applicationStage: response.application_stage,
     screening: response.screening,

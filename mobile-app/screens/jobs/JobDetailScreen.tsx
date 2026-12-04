@@ -514,6 +514,7 @@ export function JobDetailScreen({
         <View style={styles.content}>
           <EligibilityBanner
             eligibility={eligibility}
+            experienceMet={job.experience_met !== false}
             applied={applied}
             stage={applicationStage ?? null}
             onApply={isExternalApply || eligibility !== 'ELIGIBLE' ? undefined : () => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
@@ -572,6 +573,7 @@ export function JobDetailScreen({
         <View style={styles.bottomCtaContainer}>
           <BottomCTA
             eligibility={eligibility}
+            experienceMet={job.experience_met !== false}
             applied={applied}
             applyState={applyState}
             isExternal={isExternalApply}
@@ -923,12 +925,14 @@ function BulletList({ items, muted }: { items: string[]; muted?: boolean }) {
 
 function EligibilityBanner({
   eligibility,
+  experienceMet = true,
   applied,
   stage,
   onApply,
   onViewApplication,
 }: {
   eligibility: EligibilityStatus;
+  experienceMet?: boolean;
   applied: boolean;
   stage: ApplicationStage | null;
   onApply?: () => void;
@@ -950,6 +954,18 @@ function EligibilityBanner({
         </View>
         <CaretRight size={18} color="#4A3E8F" weight="bold" />
       </Pressable>
+    );
+  }
+
+  if (!experienceMet) {
+    return (
+      <View style={[styles.banner, styles.bannerNeutral]}>
+        <XCircle size={26} color={MUTED} weight="fill" />
+        <View style={styles.bannerBody}>
+          <Text style={styles.bannerTitle}>Needs more experience</Text>
+          <Text style={styles.bannerSub}>This role asks for more experience than your profile shows.</Text>
+        </View>
+      </View>
     );
   }
 
@@ -1008,13 +1024,14 @@ interface BottomCTAProps {
 
 function BottomCTA({
   eligibility,
+  experienceMet = true,
   applied,
   applyState,
   isExternal,
   onApply,
   onBack,
   onViewApplication,
-}: BottomCTAProps) {
+}: BottomCTAProps & { experienceMet?: boolean }) {
   if (applied) {
     return (
       <>
@@ -1023,6 +1040,20 @@ function BottomCTA({
           <Text style={styles.applyBtnText}>View application</Text>
         </Pressable>
         <Text style={styles.applySubtext}>{TXT_APPLIED_CTA_SUB}</Text>
+      </>
+    );
+  }
+
+  if (!experienceMet) {
+    return (
+      <>
+        <Pressable
+          style={({ pressed }) => [styles.keepLookingBtn, pressed && styles.buttonPressed]}
+          onPress={onBack}
+          accessibilityRole="button"
+        >
+          <Text style={styles.keepLookingBtnText}>Needs more experience</Text>
+        </Pressable>
       </>
     );
   }

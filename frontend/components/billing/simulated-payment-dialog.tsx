@@ -78,8 +78,8 @@ export function SimulatedPaymentDialog({
             <div className="payment-success-ring grid h-24 w-24 place-items-center rounded-full bg-[#dcfce7] text-[#16845b]">
               <Check className="payment-success-check" size={50} strokeWidth={3} />
             </div>
-            <h2 id="simulated-payment-title" className="mt-7 text-2xl font-semibold text-[#0A1931]">Payment successful</h2>
-            <p className="mt-2 text-sm text-[#5F6B80]">{money(amountMinor, currency)} paid successfully</p>
+            <h2 id="simulated-payment-title" className="mt-7 text-2xl font-semibold text-[#0A1931]">Test payment recorded</h2>
+            <p className="mt-2 text-sm text-[#5F6B80]">No money was charged. This checkout is a development simulation.</p>
           </div>
         ) : (
           <div>

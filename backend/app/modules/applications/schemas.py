@@ -122,6 +122,8 @@ class ApplicationResponse(_Base):
     interview: InterviewDetails | None = None
     created_at: datetime
     updated_at: datetime
+    #: True when this response is an application that already existed.
+    repeated: bool = False
 
 
 class CandidateHistoryItem(_Base):

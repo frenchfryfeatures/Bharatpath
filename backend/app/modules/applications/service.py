@@ -227,6 +227,13 @@ async def _require_visible(session: AsyncSession, *, candidate_id: uuid.UUID) ->
     raise ProfileUnderReviewError()
 
 
+class ExperienceRequirementError(PermissionDeniedError):
+    """The role asks for more experience than the profile states."""
+
+    code = "experience_requirement"
+    title = "This role asks for more experience than your profile shows"
+
+
 class BelowThresholdError(PermissionDeniedError):
     """`eligibility.below_threshold` in every locale. No params, ever: a
     number here is the explanation the client ruled out."""
@@ -488,6 +495,14 @@ async def apply(
     await _require_visible(session, candidate_id=candidate_id)
     if eligibility(min_score=job.min_score, score=score) != "ELIGIBLE":
         raise BelowThresholdError()
+    _, career = await jobs_service.repository.candidate_career_snapshot(
+        session, candidate_id=candidate_id
+    )
+    if not jobs_service.meets_experience(
+        have_months=jobs_service.candidate_experience_months(career),
+        minimum_months=job.experience_min_months,
+    ):
+        raise ExperienceRequirementError()
 
     screening_snapshot = _screening(job, screening)
 

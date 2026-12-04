@@ -93,6 +93,19 @@ def eligibility(*, min_score: int | None, score: int | None) -> Eligibility:
     return "BELOW_THRESHOLD"
 
 
+def meets_experience(*, have_months: int | None, minimum_months: int | None) -> bool:
+    """Whether the profile meets a job's experience ask.
+
+    No minimum, or an unknown profile, does not block. A fresher is 0 months.
+    This is separate from `eligibility`, which stays score-only.
+    """
+    if minimum_months is None or minimum_months <= 0:
+        return True
+    if have_months is None:
+        return True
+    return have_months >= minimum_months
+
+
 #: Where each eligibility answer sorts in a candidate's job list: jobs they
 #: can apply to first, never-eligible last (2026-11-30).
 ELIGIBILITY_RANK: Final[dict[Eligibility, int]] = {

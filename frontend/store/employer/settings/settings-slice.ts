@@ -211,28 +211,8 @@ const settingsSlice = createSlice({
     },
 
     completeCreditPurchase(state) {
-      const pack = state.creditPacks.find(
-        (item) => item.id === state.selectedCreditPackId,
-      );
-
-      if (!pack) return;
-
-      state.creditBalance += pack.credits;
-
-      state.invoices.unshift({
-        id: `i${Date.now()}`,
-        description: `${pack.credits}-credit pack`,
-        date: new Intl.DateTimeFormat("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }).format(new Date()),
-        amount: pack.price,
-        status: "Paid",
-      });
-
+      // Credits are not sold from local state. A tap must not invent a paid invoice.
       state.checkoutModalOpen = false;
-      state.toast = `${pack.credits} credits added.`;
     },
 
     clearToast(state) {

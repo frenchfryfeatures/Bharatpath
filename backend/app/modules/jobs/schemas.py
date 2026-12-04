@@ -187,6 +187,8 @@ class BoardJobSummary(_Base):
     salary_disclosed: bool = True
     published_at: datetime
     eligibility: EligibilityStatus
+    #: False when the role asks for more experience than the profile shows.
+    experience_met: bool = True
     application_id: uuid.UUID | None = None
     application_stage: (
         Literal[

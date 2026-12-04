@@ -56,8 +56,9 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
     stage ?? (job.application_id ? 'SUBMITTED' : null),
     statusLoading,
     statusError,
+    job.experience_met,
   );
-  const canApply = status.kind === 'eligibility' && job.eligibility === 'ELIGIBLE';
+  const canApply = status.kind === 'eligibility' && job.eligibility === 'ELIGIBLE' && job.experience_met !== false;
   const positive = canApply || stage === 'HIRED';
   const statusIcons = {
     application: CheckCircle,
