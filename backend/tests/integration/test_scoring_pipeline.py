@@ -222,7 +222,8 @@ async def test_the_components_always_sum_to_the_total(
     result = await _score(candidate, AddOnContributions(course_points=30, interview_points=40))
 
     assert result.base_value + result.addon_value == result.raw_value
-    assert result.addon_value == 70
+    assert result.addon_value == 0
+    assert result.raw_value == result.base_value
 
 
 async def test_add_on_caps_hold_end_to_end(
@@ -233,9 +234,9 @@ async def test_add_on_caps_hold_end_to_end(
     await _confirmed_resume(candidate)
     result = await _score(candidate, AddOnContributions(course_points=500, interview_points=500))
 
-    assert result.addon_value == 90
+    assert result.addon_value == 0
     assert result.base_value + result.addon_value == result.raw_value
-    assert result.raw_value <= 990
+    assert result.raw_value <= 900
 
 
 async def test_a_score_is_within_the_scale(
@@ -276,7 +277,7 @@ async def test_the_model_is_called_once_per_distinct_cv(
 
     assert stub_extractor.calls == 1, "the cached extraction was not reused"
     assert second.base_value == first.base_value, "the resume-derived part drifted"
-    assert second.raw_value == first.raw_value + 30
+    assert second.raw_value == first.raw_value
 
 
 async def test_two_candidates_with_identical_text_share_one_extraction(
@@ -375,7 +376,7 @@ async def test_replay_reproduces_a_score_that_carries_add_ons(
         replayed = await service.replay(session, score_id=original.score_id)
 
     assert replayed.raw_value == original.raw_value
-    assert replayed.addon_value == 70
+    assert replayed.addon_value == 0
 
 
 async def test_replay_never_calls_the_model(

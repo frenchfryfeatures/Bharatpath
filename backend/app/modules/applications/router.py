@@ -115,6 +115,7 @@ async def apply(
     )
     if not created:
         response.status_code = status.HTTP_200_OK
+        application = application.model_copy(update={"repeated": True})
     return application
 
 

@@ -94,7 +94,8 @@ export function JobDetail() {
 
   const listing = job.data;
   const details = listing.details ?? candidateDetailsWithDefaults({});
-  const eligible = listing.eligibility === "ELIGIBLE";
+  const experienceMet = listing.experienceMet !== false;
+  const eligible = listing.eligibility === "ELIGIBLE" && experienceMet;
   const canSubmitApplication = eligible && !applyState.isLoading && !applications.isLoading;
   const external =
     listing.canApplyExternally &&
@@ -189,6 +190,14 @@ export function JobDetail() {
     >
       <CheckCircle2 size={20} aria-hidden="true" />
       View application
+    </button>
+  ) : !experienceMet ? (
+    <button
+      type="button"
+      className={`${ctaClass} border border-[#E7E0D4] bg-white text-[17px] text-[#0A1931] hover:bg-[#FBF8F2]`}
+      onClick={() => router.push("/student/jobs")}
+    >
+      Needs more experience
     </button>
   ) : listing.eligibility === "BELOW_THRESHOLD" ? (
     <button

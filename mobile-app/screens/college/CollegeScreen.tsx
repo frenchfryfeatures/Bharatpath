@@ -275,7 +275,7 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
 
   const consentTitle =
     pending?.kind === 'link'
-      ? 'Link this college?'
+      ? `Check code ${pending.code}?`
       : pending?.kind === 'accept'
         ? `Accept invitation from ${pending.college}?`
         : pending

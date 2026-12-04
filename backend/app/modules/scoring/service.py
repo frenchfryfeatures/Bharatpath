@@ -29,6 +29,8 @@ from app.modules.resume import service as resume_service
 from app.modules.resume.structured_text import render_structured_resume
 from app.modules.scoring import repository
 from app.modules.scoring.domain import (
+    ADDON_FORMULA,
+    ADDON_FORMULA_V1,
     RUBRIC_VERSION,
     TAXONOMY_VERSION,
     AddOnContributions,
@@ -57,9 +59,10 @@ logger = get_logger(__name__)
 #: number somebody has to remember to bump.
 ALGORITHM_VERSION: str = f"{TAXONOMY_VERSION}+{RUBRIC_VERSION}"
 
-#: Versions the add-on folding rule. Separate from the rubric because "a
-#: course is worth 30" can change without any weight changing.
-CONTRIBUTION_VERSION: str = "v1-2026-09-12"
+#: Versions the add-on folding rule. Separate from the resume rubric.
+#: v2 records course and interview events and does not add them to the score.
+#: v1 rows still replay with the points they stored.
+CONTRIBUTION_VERSION: str = ADDON_FORMULA
 
 
 class ScoreNotFoundError(NotFoundError):
@@ -277,10 +280,9 @@ async def addons_for(session: AsyncSession, *, user_id: uuid.UUID) -> AddOnContr
     its id and the points frozen on it, which is what `replay` reads back.
 
     **Every completed interview session is listed, including a fourth**, at
-    the +20 it recorded. The +60 cap is applied by `total_score` and
-    `clamped_addon_points`, here and on replay, and nowhere else -- so the
-    stored events say exactly what was completed, and the stored value says
-    what counted.
+    the +20 it recorded. A score written now stores those events and adds
+    none of the points. A v1 row still replays the capped total from the
+    events stored on it.
     """
     courses = await courses_service.contributions_for(session, user_id=user_id)
     interviews = await interview_service.contributions_for(session, user_id=user_id)
@@ -382,7 +384,8 @@ async def replay(session: AsyncSession, *, score_id: uuid.UUID) -> ScoreResult:
         interview_points=_points_of_kind(events, "interview"),
         events=events,
     )
-    recomputed = total_score(resume_score, addons)
+    formula = str(row.contribution_version or ADDON_FORMULA_V1)
+    recomputed = total_score(resume_score, addons, formula=formula)
 
     if recomputed != row.raw_value or dict(resume_score.breakdown) != dict(row.breakdown or {}):
         logger.error(

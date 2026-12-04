@@ -35,7 +35,7 @@ export function classifyApplyError(error: unknown): ApplyFailure {
   }
   if (code === "profile_under_review") return { kind: "under_review" };
   if (code === "job_not_found" || status === 404) return { kind: "closed" };
-  if (code === "eligibility_below_threshold" || code === "score_pending" || code === "application_unavailable") {
+  if (code === "eligibility_below_threshold" || code === "experience_requirement" || code === "score_pending" || code === "application_unavailable") {
     return { kind: "not_eligible" };
   }
   // No status is a network failure or a timeout: the request may or may not

@@ -75,6 +75,7 @@ from app.modules.jobs.domain import (
     eligibility_rank,
     is_editable,
     match_weights_from_config,
+    meets_experience,
     refuse_transition,
     rerank_board_score,
     score_job,
@@ -439,6 +440,25 @@ def _after(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
         raise ValidationError(code="invalid_cursor") from exc
 
 
+def candidate_experience_months(career: dict[str, Any] | None) -> int | None:
+    """Months on the profile. A fresher is 0. Unknown experience does not block."""
+    if not isinstance(career, dict):
+        return None
+    raw_details = career.get("details")
+    details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
+    status = str(details.get("work_status") or "").upper()
+    years = details.get("experience_years")
+    months = details.get("experience_months")
+    if status == "FRESHER":
+        return 0
+    has_amount = isinstance(years, (int, float)) or isinstance(months, (int, float))
+    if status == "EXPERIENCED" or has_amount:
+        year_count = int(years) if isinstance(years, (int, float)) else 0
+        month_count = int(months) if isinstance(months, (int, float)) else 0
+        return max(0, year_count) * 12 + max(0, month_count)
+    return None
+
+
 def _summary(
     job: Any,
     *,
@@ -446,6 +466,7 @@ def _summary(
     score: int | None,
     logos: dict[uuid.UUID, str],
     saved: set[uuid.UUID] | frozenset[uuid.UUID] = frozenset(),
+    experience_months: int | None = None,
 ) -> dict[str, Any]:
     return {
         "id": job.id,
@@ -463,6 +484,9 @@ def _summary(
         # none, and its creation time stands in.
         "published_at": job.published_at or job.created_at,
         "eligibility": eligibility(min_score=job.min_score, score=score),
+        "experience_met": meets_experience(
+            have_months=experience_months, minimum_months=job.experience_min_months
+        ),
         "saved": job.id in saved,
     }
 
@@ -479,7 +503,8 @@ def _rank_offset(cursor: str | None) -> int | None:
 
 def _profile_terms_from_career(city: str | None, career: dict[str, Any]) -> MatchTerms | None:
     """Build MatchTerms from `candidate_profiles.career` (details + preferences)."""
-    raw_details, raw_prefs = career.get("details"), career.get("preferences")
+    raw_details = career.get("details")
+    raw_prefs = career.get("preferences")
     details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
     prefs: dict[str, Any] = raw_prefs if isinstance(raw_prefs, dict) else {}
     if not details and not prefs:
@@ -609,6 +634,7 @@ async def search_board(
 
     # Load personalization signals (profile + Job Preferences + recent applications).
     city, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    have_months = candidate_experience_months(career)
     profile_terms = _profile_terms_from_career(city, career)
     applied_terms, applied_count = await _applied_terms_for_candidate(session, candidate_id=user_id)
     should_rerank = keyset_after is None
@@ -628,6 +654,15 @@ async def search_board(
             limit=RECOMMENDATION_POOL,
             exclude_applied_by=user_id if exclude_applied else None,
         )
+        if eligible_only:
+            pool = [
+                job
+                for job in pool
+                if meets_experience(
+                    have_months=have_months,
+                    minimum_months=job.experience_min_months,
+                )
+            ]
         weights = await load_match_weights(session)
         now = datetime.now(UTC)
         scored = [
@@ -672,6 +707,15 @@ async def search_board(
             limit=page_size + 1,
             exclude_applied_by=user_id if exclude_applied else None,
         )
+        if eligible_only:
+            rows = [
+                job
+                for job in rows
+                if meets_experience(
+                    have_months=have_months,
+                    minimum_months=job.experience_min_months,
+                )
+            ]
         page, more = rows[:page_size], len(rows) > page_size
         next_cursor = _cursor_of(page[-1]) if more and page else None
 
@@ -695,6 +739,7 @@ async def search_board(
                     score=score,
                     logos=logos,
                     saved=saved,
+                    experience_months=have_months,
                 ),
                 **application_states.get(job.id, {}),
             )
@@ -725,9 +770,13 @@ async def get_board_job(
     logos = await profile_images_service.logo_urls(session, tenant_ids=[job.tenant_id])
     # The two conditions `apply` checks, so the employer's own link is never
     # a way round them.
+    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    have_months = candidate_experience_months(career)
     eligible = eligibility(min_score=job.min_score, score=score) == "ELIGIBLE"
-    may_apply = eligible and await discovery_service.is_candidate_visible(
-        session, candidate_id=user_id
+    may_apply = (
+        eligible
+        and meets_experience(have_months=have_months, minimum_months=job.experience_min_months)
+        and await discovery_service.is_candidate_visible(session, candidate_id=user_id)
     )
     stored = parse_stored(job.details)
     details = for_candidate(stored, may_apply=may_apply)
@@ -739,7 +788,12 @@ async def get_board_job(
     saved = await repository.saved_job_ids(session, candidate_id=user_id, job_ids=[job.id])
     return BoardJobDetail(
         **_summary(
-            job, employer_name=names.get(job.tenant_id), score=score, logos=logos, saved=saved
+            job,
+            employer_name=names.get(job.tenant_id),
+            score=score,
+            logos=logos,
+            saved=saved,
+            experience_months=have_months,
         ),
         **application_states.get(job.id, {}),
         description=job.description,
@@ -931,6 +985,8 @@ async def _recommended(
     saved = await repository.saved_job_ids(
         session, candidate_id=candidate_id, job_ids=[job.id for job, _, _ in entries]
     )
+    _, career = await repository.candidate_career_snapshot(session, candidate_id=candidate_id)
+    have_months = candidate_experience_months(career)
     return [
         RecommendedJob(
             **_summary(
@@ -939,6 +995,7 @@ async def _recommended(
                 score=score,
                 logos=logos,
                 saved=saved,
+                experience_months=have_months,
             ),
             matched_skills=list(matched),
             match_reasons=list(reasons),
@@ -1024,6 +1081,8 @@ async def board_jobs(
     tenant_ids = list({job.tenant_id for job in jobs})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    have_months = candidate_experience_months(career)
     visible = await discovery_service.is_candidate_visible(session, candidate_id=user_id)
     from app.modules.applications import service as applications_service
 
@@ -1037,8 +1096,11 @@ async def board_jobs(
     for job in jobs:
         # The same two conditions as `get_board_job`, for the same reason.
         eligible = eligibility(min_score=job.min_score, score=score) == "ELIGIBLE"
+        experience_ok = meets_experience(
+            have_months=have_months, minimum_months=job.experience_min_months
+        )
         stored = parse_stored(job.details)
-        details = for_candidate(stored, may_apply=eligible and visible)
+        details = for_candidate(stored, may_apply=eligible and experience_ok and visible)
         out.append(
             BoardJobDetail(
                 **_summary(
@@ -1047,6 +1109,7 @@ async def board_jobs(
                     score=score,
                     logos=logos,
                     saved=saved,
+                    experience_months=have_months,
                 ),
                 **application_states.get(job.id, {}),
                 description=job.description,

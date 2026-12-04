@@ -49,7 +49,7 @@ export function WelcomeStep({ onStart }: { onStart: () => void }) {
 
       <div className="flex max-w-[420px] flex-col gap-2.5">
         <PillButton onClick={onStart} className="w-full py-[18px]">
-          Get started free
+          Get started
         </PillButton>
         <Link
           href="/login"

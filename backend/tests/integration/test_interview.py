@@ -80,7 +80,7 @@ async def _checked(client: Any, me: dict[str, Any], fake: FakeS3) -> None:
     assert key not in fake.objects
 
 
-async def _buy(client: Any, me: dict[str, Any], *, acknowledge: bool = False) -> str:
+async def _buy(client: Any, me: dict[str, Any], *, acknowledge: bool = True) -> str:
     checkout = await client.post(
         f"{BASE}/checkout",
         json={"acknowledge_no_score_increase": acknowledge},
@@ -174,8 +174,9 @@ async def test_a_session_cannot_be_bought_before_a_passed_device_check(
 
     await _checked(client, me, fake_s3)
     offer = (await client.get(f"{BASE}/offer", headers=me["headers"])).json()
-    assert offer["on_sale"] and offer["device_check_passed"] and offer["will_increase_score"]
-    assert offer["requires_acknowledgement"] is False and offer["sessions_available"] == 0
+    assert offer["on_sale"] and offer["device_check_passed"]
+    assert offer["will_increase_score"] is False and offer["requires_acknowledgement"] is True
+    assert offer["sessions_available"] == 0
 
     other_device = {**me["headers"], "X-Interview-Device": str(uuid.uuid4())}
     for action in ("checkout", "sessions"):
@@ -230,7 +231,11 @@ async def test_a_session_is_bought_only_by_a_verified_payment(
 ) -> None:
     me = await _paying(client, mint_token)
     await _checked(client, me, fake_s3)
-    checkout = await client.post(f"{BASE}/checkout", json={}, headers=me["headers"])
+    checkout = await client.post(
+        f"{BASE}/checkout",
+        json={"acknowledge_no_score_increase": True},
+        headers=me["headers"],
+    )
     assert checkout.status_code == 201
     payment_id = checkout.json()["payment_id"]
     payment = await client.get(f"{API}/billing/payments/{payment_id}", headers=me["headers"])
@@ -262,7 +267,7 @@ async def test_a_session_is_bought_only_by_a_verified_payment(
     )
     notices = await _scalar(
         "SELECT count(*) FROM interview_checkout_notices "
-        "WHERE payment_id = :p AND will_increase_score",
+        "WHERE payment_id = :p AND NOT will_increase_score AND acknowledged_no_increase",
         p=payment_id,
     )
     assert notices == 1
@@ -444,7 +449,7 @@ async def test_the_database_holds_the_session_rules(
     )
 
 
-async def test_four_sessions_move_the_score_by_sixty_and_replay_exactly(
+async def test_four_sessions_leave_the_score_unchanged_and_replay_exactly(
     client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     """Invariant 4', verified end to end."""
@@ -458,12 +463,13 @@ async def test_four_sessions_move_the_score_by_sixty_and_replay_exactly(
     assert before is not None and before.addon_value == 0
 
     session_ids: list[str] = []
-    for number in range(1, 4):
+    for _number in range(1, 4):
         session_ids.append(await _full_session(client, fake_s3, me))
         async with sessions(APP_URL)() as session, session.begin():
             result = await scoring_service.rescore_for_addons(session, user_id=me["id"])
         assert result is not None
-        assert result.addon_value == 20 * number
+        assert result.addon_value == 0
+        assert result.raw_value == before.raw_value
         assert result.base_value == before.base_value
 
     second = await client.get(f"{BASE}/sessions/{session_ids[1]}", headers=me["headers"])
@@ -483,14 +489,14 @@ async def test_four_sessions_move_the_score_by_sixty_and_replay_exactly(
             "WHERE user_id = :u AND NOT will_increase_score AND acknowledged_no_increase",
             u=me["id"],
         )
-        == 1
+        == 4
     )
 
     async with sessions(APP_URL)() as session, session.begin():
         fourth = await scoring_service.rescore_for_addons(session, user_id=me["id"])
     assert fourth is not None, "a new completion is a new contributing event"
-    assert fourth.addon_value == 60, "the cap holds: four sessions, +60"
-    assert fourth.raw_value == min(before.base_value + 60, 990)
+    assert fourth.addon_value == 0
+    assert fourth.raw_value == before.raw_value
 
     async with sessions(APP_URL)() as session, session.begin():
         assert await scoring_service.rescore_for_addons(session, user_id=me["id"]) is None

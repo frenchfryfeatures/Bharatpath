@@ -65,6 +65,8 @@ export interface BoardJobSummary {
   published_at: string;
   /** Eligibility of the signed-in candidate for this job. */
   eligibility: EligibilityStatus;
+  /** False when the role asks for more experience than the profile shows. */
+  experience_met?: boolean;
   /** Employer logo presigned link; null without one. */
   employer_logo_url?: string | null;
   /** The candidate bookmarked this job (2026-12-01). Absent on older APIs. */

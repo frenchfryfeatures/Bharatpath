@@ -145,9 +145,10 @@ from app.modules.applications.schemas import (
 )
 from app.modules.discovery import service as discovery_service
 from app.modules.integrity import service as integrity_service
+from app.modules.jobs import repository as jobs_repository
 from app.modules.jobs import service as jobs_service
 from app.modules.jobs.details import candidate_screening, parse_stored
-from app.modules.jobs.domain import eligibility
+from app.modules.jobs.domain import eligibility, meets_experience
 from app.modules.resume import service as resume_service
 from app.modules.scoring import service as scoring_service
 from app.modules.scoring.domain import display_value
@@ -225,6 +226,13 @@ async def _require_visible(session: AsyncSession, *, candidate_id: uuid.UUID) ->
     except Exception:  # the refusal matters more than the notice
         logger.warning("apply_held_notice_failed", exc_info=True)
     raise ProfileUnderReviewError()
+
+
+class ExperienceRequirementError(PermissionDeniedError):
+    """The role asks for more experience than the profile states."""
+
+    code = "experience_requirement"
+    title = "This role asks for more experience than your profile shows"
 
 
 class BelowThresholdError(PermissionDeniedError):
@@ -488,6 +496,12 @@ async def apply(
     await _require_visible(session, candidate_id=candidate_id)
     if eligibility(min_score=job.min_score, score=score) != "ELIGIBLE":
         raise BelowThresholdError()
+    _, career = await jobs_repository.candidate_career_snapshot(session, candidate_id=candidate_id)
+    if not meets_experience(
+        have_months=jobs_service.candidate_experience_months(career),
+        minimum_months=job.experience_min_months,
+    ):
+        raise ExperienceRequirementError()
 
     screening_snapshot = _screening(job, screening)
 

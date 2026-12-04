@@ -81,6 +81,8 @@ export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing;
           <StatusChip tone={job.applicationStage === "HIRED" ? "match" : "waiting"} icon={<CheckCircle2 size={12} />}>
             {job.applicationStage === "SUBMITTED" ? "Applied" : applicationStageLabel(job.applicationStage)}
           </StatusChip>
+        ) : job.experienceMet === false ? (
+          <StatusChip tone="waiting">Needs more experience</StatusChip>
         ) : job.eligibility === "ELIGIBLE" ? (
           <StatusChip tone="match" icon={<CheckCircle2 size={12} />}>
             Eligible

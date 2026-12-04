@@ -75,7 +75,7 @@ export function CollegeProfile() {
         </h2>
 
         <p className="text-[12px] font-normal leading-[17px] text-[#64748b]">
-          Shown to employers alongside your students&apos; verified scores.
+          Shown with your students when they share their profile with employers.
         </p>
       </div>
 

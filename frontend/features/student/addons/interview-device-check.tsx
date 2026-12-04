@@ -125,7 +125,7 @@ export function InterviewDeviceCheck({ scope, onPassed }: { scope: string; onPas
             <div className="flex justify-between gap-3">
               <span className="font-semibold text-[#0A1931]">{title}</span>
               <span className={index < step ? "text-[#1F6B45]" : "text-[#5F6B80]"}>
-                {index < step ? "Passed" + (summary[index] ? " · " + summary[index] : "") : index > step ? "Pending" : busy ? "Testing…" : error ? "Retry needed" : "Ready"}
+                {index < step ? "Passed" + (summary[index] ? " · " + summary[index] : "") : index > step ? "Pending" : busy ? "Testing…" : error ? "Retry needed" : "Not tested"}
               </span>
             </div>
             {index === step && (

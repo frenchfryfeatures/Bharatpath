@@ -53,7 +53,7 @@ def matches(condition: str, details: Any) -> bool:
     if condition == "ALWAYS":
         return True
     if condition == "EMPLOYMENT_CHOSEN":
-        return details.currently_employed in {"YES", "NO"}
+        return bool(details.currently_employed in {"YES", "NO"})
     if condition == "EMPLOYED":
         return bool(details.currently_employed == "YES")
     if condition == "EXPERIENCED":

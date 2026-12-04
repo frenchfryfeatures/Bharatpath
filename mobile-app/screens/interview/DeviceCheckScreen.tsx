@@ -147,7 +147,7 @@ export function DeviceCheckScreen({ onBack }: { onBack?: () => void }) {
             <View style={styles.rowHeader}>
               <Text style={styles.rowTitle}>{title}</Text>
               <Text style={index < step ? styles.passed : styles.prompt}>
-                {index < step ? 'Passed' + (summary[index] ? ' · ' + summary[index] : '') : index > step ? 'Pending' : busy ? 'Testing…' : error ? 'Retry needed' : 'Ready'}
+                {index < step ? 'Passed' + (summary[index] ? ' · ' + summary[index] : '') : index > step ? 'Pending' : busy ? 'Testing…' : error ? 'Retry needed' : 'Not tested'}
               </Text>
             </View>
             {index === step && (

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.modules.applications.domain import STAGES, TERMINAL_STAGES, withdrawal
 from app.modules.applications.schemas import ApplicationResponse, ApplyRequest
-from app.modules.jobs.domain import eligibility
+from app.modules.jobs.domain import eligibility, meets_experience
 from app.modules.jobs.schemas import BoardJobDetail, BoardJobSummary
 
 
@@ -29,6 +29,22 @@ from app.modules.jobs.schemas import BoardJobDetail, BoardJobSummary
 )
 def test_eligibility(min_score: int | None, score: int | None, expected: str) -> None:
     assert eligibility(min_score=min_score, score=score) == expected
+
+
+@pytest.mark.parametrize(
+    ("have", "minimum", "expected"),
+    [
+        (None, None, True),
+        (0, None, True),
+        (0, 0, True),
+        (None, 12, True),
+        (0, 12, False),
+        (12, 12, True),
+        (11, 12, False),
+    ],
+)
+def test_meets_experience(have: int | None, minimum: int | None, expected: bool) -> None:
+    assert meets_experience(have_months=have, minimum_months=minimum) is expected
 
 
 def test_a_threshold_is_met_exactly_when_the_score_reaches_it() -> None:
