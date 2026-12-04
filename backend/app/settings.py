@@ -83,6 +83,8 @@ class Settings(BaseSettings):
         "http://localhost:3001",  # college console, dev
         "http://localhost:3002",  # admin console, dev
         "http://localhost:5173",  # Vite default
+        "http://localhost:8081",  # Expo web, the mobile app in a browser
+        "http://127.0.0.1:8081",
     ]
 
     # -- aws ---------------------------------------------------------------
