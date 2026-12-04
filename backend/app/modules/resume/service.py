@@ -611,12 +611,13 @@ async def edit_version(
     if previous.source == "BUILDER":
         raise BuiltVersionEditError()
 
+    replacement: dict[str, Any]
     if payload.structured_resume is not None:
         from app.modules.resume.document import document_payload
 
         replacement = document_payload(payload.structured_resume)
     elif payload.structured is not None:
-        replacement: dict[str, Any] = {
+        replacement = {
             "full_name": payload.structured.full_name,
             "headline": payload.structured.headline,
             "experience": [e.model_dump() for e in payload.structured.experience],

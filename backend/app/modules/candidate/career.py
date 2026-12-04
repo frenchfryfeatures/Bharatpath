@@ -69,7 +69,10 @@ class CareerDetails(ApiSchema):
     highest_qualification_id: uuid.UUID | None = None
     course_id: uuid.UUID | None = None
     specialization_id: uuid.UUID | None = None
-    education_others: dict[Literal["highest_qualification", "course", "specialization"], Annotated[str, Field(max_length=160)]] = Field(default_factory=dict)
+    education_others: dict[
+        Literal["highest_qualification", "course", "specialization"],
+        Annotated[str, Field(max_length=160)],
+    ] = Field(default_factory=dict)
     highest_qualification: Text = ""
     course: Text = ""
     course_type: Literal["", "FULL_TIME", "PART_TIME", "DISTANCE", "ONLINE"] = ""
@@ -95,7 +98,12 @@ class CareerDetails(ApiSchema):
             value["specialization"] = value["specialization_name"]
         value["specialization_name"] = ""
         if value.get("work_status") == "FRESHER":
-            return {**value, **INACTIVE_EMPLOYMENT_DEFAULTS, "currently_employed": "NO", "notice_period": "IMMEDIATE"}
+            return {
+                **value,
+                **INACTIVE_EMPLOYMENT_DEFAULTS,
+                "currently_employed": "NO",
+                "notice_period": "IMMEDIATE",
+            }
         if value.get("currently_employed") == "NO":
             return {**value, "notice_period": "IMMEDIATE"}
         if value.get("currently_employed") == "YES":
@@ -348,4 +356,7 @@ def form_fields() -> list[dict[str, Any]]:
 
 def employment_dates_ordered(details: CareerDetails) -> bool:
     """Apply strict ordering on save without invalidating historical profile reads."""
-    return not (details.employment_start and details.employment_end) or details.employment_end > details.employment_start
+    return (
+        not (details.employment_start and details.employment_end)
+        or details.employment_end > details.employment_start
+    )

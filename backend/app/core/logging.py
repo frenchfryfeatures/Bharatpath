@@ -90,8 +90,18 @@ def configure_logging(*, debug: bool = False) -> None:
     # DEBUG=true should mean *our* debug output, not every HTTP hop boto3 makes
     # to S3/SQS. Without this, one resume preview prints dozens of botocore lines.
     for noisy in (
-        "botocore", "boto3", "s3transfer", "urllib3", "aiobotocore", "kombu", "asyncio",
-        "httpcore", "httpx", "openai", "multipart", "watchfiles",
+        "botocore",
+        "boto3",
+        "s3transfer",
+        "urllib3",
+        "aiobotocore",
+        "kombu",
+        "asyncio",
+        "httpcore",
+        "httpx",
+        "openai",
+        "multipart",
+        "watchfiles",
     ):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     structlog.configure(

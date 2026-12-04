@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 
@@ -24,37 +24,45 @@ employer_router = APIRouter(
 
 
 @router.get("")
-async def overview(user: CurrentUser, session: DbSession, days: Literal["7", "30"] = "30"):
+async def overview(
+    user: CurrentUser, session: DbSession, days: Literal["7", "30"] = "30"
+) -> dict[str, Any]:
     return await service.overview(session, user, int(days))
 
 
 @router.get("/applications")
 async def applications(
     user: CurrentUser, session: DbSession, offset: int = Query(0, ge=0, le=100000)
-):
+) -> dict[str, Any]:
     return await service.application_page(session, user, offset)
 
 
 @employer_router.post("/impressions")
-async def impressions(payload: ImpressionRequest, user: CurrentUser, session: DbSession):
+async def impressions(
+    payload: ImpressionRequest, user: CurrentUser, session: DbSession
+) -> dict[str, int]:
     return await service.impressions(session, user, payload.receipts)
 
 
 @employer_router.post("/actions")
-async def action(payload: RecruiterAction, user: CurrentUser, session: DbSession):
+async def action(
+    payload: RecruiterAction, user: CurrentUser, session: DbSession
+) -> dict[str, bool]:
     return await service.recruiter_action(session, user, payload)
 
 
 @admin_router.get("/config")
-async def insights_config(user: CurrentUser, session: DbSession):
+async def insights_config(user: CurrentUser, session: DbSession) -> dict[str, Any]:
     return await service.configuration(session)
 
 
 @admin_router.put("/config")
-async def set_insights_config(payload: ConfigRequest, user: CurrentUser, session: DbSession):
+async def set_insights_config(
+    payload: ConfigRequest, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
     return await service.configure(session, user, payload)
 
 
 @admin_router.get("/volumes")
-async def insights_volumes(user: CurrentUser, session: DbSession):
+async def insights_volumes(user: CurrentUser, session: DbSession) -> dict[str, Any]:
     return await service.event_volumes(session, user)

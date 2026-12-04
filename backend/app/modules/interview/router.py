@@ -150,7 +150,9 @@ async def issue_device_probe(user: CurrentUser, device_scope: DeviceScope) -> De
     summary="Record a device check (before payment)",
 )
 async def create_device_check(
-    payload: DeviceCheckRequest, user: CurrentUser, session: DbSession,
+    payload: DeviceCheckRequest,
+    user: CurrentUser,
+    session: DbSession,
     device_scope: OptionalDeviceScope = None,
 ) -> DeviceCheckResponse:
     """Microphone, audio output, network, storage, quiet environment. No camera
@@ -187,7 +189,9 @@ async def create_device_check(
     summary="Buy a mock interview session",
 )
 async def checkout_session(
-    payload: InterviewCheckoutRequest, user: CurrentUser, session: DbSession,
+    payload: InterviewCheckoutRequest,
+    user: CurrentUser,
+    session: DbSession,
     device_scope: OptionalDeviceScope = None,
 ) -> CheckoutResponse:
     """Refused before any payment exists without a passed device check (409

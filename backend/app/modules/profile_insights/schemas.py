@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
@@ -18,7 +18,7 @@ class StrengthRule(ApiSchema):
 
     @field_validator("label", "benefit", mode="before")
     @classmethod
-    def trim_text(cls, value):
+    def trim_text(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
 
 
@@ -29,7 +29,7 @@ class ConfigRequest(ApiSchema):
     rules: list[StrengthRule] = Field(max_length=30)
 
     @model_validator(mode="after")
-    def valid_rules(self):
+    def valid_rules(self) -> Self:
         if set(self.metrics) != {"views", "search", "actions", "applications", "strength"}:
             raise ValueError("Unknown metric switches")
         keys = [rule.key for rule in self.rules]
