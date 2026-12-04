@@ -34,6 +34,8 @@ import { useAuthContext } from '@/context/AuthContext';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
 import type { RecommendationKind } from '@/services/api/jobs';
 import { cachedUnreadCount, getInbox, getUnreadCount, noteUnreadCount } from '@/services/api/notifications';
+import { getInterviewOffer } from '@/services/api/interview';
+import { formatMinor } from '@/services/api/subscription';
 
 /**
  * PARTLY MOCK. `score` and `bandName` are real when the caller has read
@@ -127,6 +129,18 @@ export function HomeScreen({
     candidateFullName || candidateName || emailName || null,
   );
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(() => (cachedUnreadCount() ?? 0) > 0);
+  // BP-41: the card shows the price the checkout will charge, read from the
+  // offer, never a number typed into the screen. Unknown = no badge.
+  const [interviewPriceMinor, setInterviewPriceMinor] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getInterviewOffer()
+      .then((offer) => {
+        if (!cancelled) setInterviewPriceMinor(offer.on_sale ? offer.price_minor : null);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const seed = candidateFullName || candidateName || emailName;
@@ -485,9 +499,11 @@ export function HomeScreen({
                     source={require('../../assets/icons/card-mock.png')}
                     style={styles.featureImage}
                   />
-                  <View style={styles.priceBadge}>
-                    <Text style={styles.priceBadgeText}>₹299</Text>
-                  </View>
+                  {interviewPriceMinor != null && (
+                    <View style={styles.priceBadge}>
+                      <Text style={styles.priceBadgeText}>{formatMinor(interviewPriceMinor)}</Text>
+                    </View>
+                  )}
                 </View>
                 <View style={styles.featureInfo}>
                   <Text style={styles.featureTitle} numberOfLines={1}>

@@ -2,11 +2,13 @@
 
 import uuid
 from pathlib import Path
+
 import pytest
+
+from app.modules.education_taxonomy.seed import load_csv, seed
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import _staff
 from tests.integration.test_candidate_marketplace import _candidate
-from app.modules.education_taxonomy.seed import seed, load_csv
 
 pytestmark = pytest.mark.integration
 ADMIN = "/api/v1/admin/education-taxonomy"
@@ -75,7 +77,11 @@ async def test_shared_rename_visibility_and_detach_preserve_saved_values(client,
     )
     assert update.status_code == 200, update.text
     for course in [c1, c2]:
-        response = await client.get(f"{PUBLIC}/specializations", params={"course_id": course["id"]})
+        response = await client.get(
+            f"{PUBLIC}/specializations",
+            headers=staff["headers"],
+            params={"course_id": course["id"]},
+        )
         assert response.status_code == 200, response.text
         assert response.json()["items"][0]["name"] == renamed
     retained = await save(client, candidate, details)
@@ -86,7 +92,9 @@ async def test_shared_rename_visibility_and_detach_preserve_saved_values(client,
     assert deleted.status_code == 409
     await links(client, staff, [c1["id"]], [spec["id"]], "detach")
     assert not (
-        await client.get(f"{PUBLIC}/specializations", params={"course_id": c1["id"]})
+        await client.get(
+            f"{PUBLIC}/specializations", headers=staff["headers"], params={"course_id": c1["id"]}
+        )
     ).json()["items"]
     assert (await save(client, candidate, details))["specialization_id"] == spec["id"]
     hidden = await client.put(
@@ -96,7 +104,9 @@ async def test_shared_rename_visibility_and_detach_preserve_saved_values(client,
     )
     assert hidden.status_code == 200, hidden.text
     assert not (
-        await client.get(f"{PUBLIC}/specializations", params={"course_id": c2["id"]})
+        await client.get(
+            f"{PUBLIC}/specializations", headers=staff["headers"], params={"course_id": c2["id"]}
+        )
     ).json()["items"]
     newcomer = await _candidate(mint_token, scored=False, subscribed=False)
     forbidden = await client.put(
@@ -144,7 +154,9 @@ async def test_others_approval_relinks_users_and_is_visible(client, mint_token):
     assert approved.status_code == 200, approved.text
     spec_id = approved.json()["option_id"]
     public = await client.get(
-        f"{PUBLIC}/specializations", params={"course_id": course["id"], "q": name}
+        f"{PUBLIC}/specializations",
+        headers=staff["headers"],
+        params={"course_id": course["id"], "q": name},
     )
     assert public.status_code == 200 and public.json()["items"][0]["id"] == spec_id
     for candidate in candidates:
@@ -199,7 +211,11 @@ async def test_duplicates_cascade_rank_na_and_permissions(client, mint_token):
     )
     assert details["specialization_id"] == na["id"]
     assert (
-        await client.get(f"{PUBLIC}/specializations", params={"course_id": course["id"]})
+        await client.get(
+            f"{PUBLIC}/specializations",
+            headers=staff["headers"],
+            params={"course_id": course["id"]},
+        )
     ).json()["items"][0]["is_not_applicable"]
     invalid = await client.put(
         CAREER,
@@ -212,12 +228,15 @@ async def test_duplicates_cascade_rank_na_and_permissions(client, mint_token):
     assert (
         await client.get(f"{ADMIN}/qualification", headers=support["headers"])
     ).status_code == 403
-    public = await client.get(f"{PUBLIC}/qualifications", params={"q": q["name"]})
+    public = await client.get(
+        f"{PUBLIC}/qualifications", headers=staff["headers"], params={"q": q["name"]}
+    )
     assert public.json()["items"][0]["level_rank"] == 7
 
 
 async def test_csv_seed_idempotence_and_shared_na(client):
-    from sqlalchemy import select, func
+    from sqlalchemy import func, select
+
     from app.modules.education_taxonomy.models import Specialization
 
     rows = load_csv(Path(__file__).parents[2] / "data/education_taxonomy.csv")
@@ -237,6 +256,7 @@ async def test_csv_seed_idempotence_and_shared_na(client):
 async def test_transfer_round_trip_and_stale_edits(client, mint_token):
     import csv
     import io
+
     from app.modules.education_taxonomy.transfer import HEADERS
 
     staff = await _staff(mint_token)
@@ -293,11 +313,14 @@ async def test_transfer_round_trip_and_stale_edits(client, mint_token):
         files={"file": ("invalid.csv", stream.getvalue().encode())},
     )
     assert failed.status_code == 409, failed.text
-    assert not (await client.get(f"{PUBLIC}/qualifications", params={"q": unique})).json()["items"]
+    assert not (
+        await client.get(f"{PUBLIC}/qualifications", headers=staff["headers"], params={"q": unique})
+    ).json()["items"]
 
 
 async def test_others_merge_reject_and_submission_limit(client, mint_token):
     from sqlalchemy import insert
+
     from app.modules.education_taxonomy.models import OtherSubmission
 
     staff = await _staff(mint_token)
@@ -334,7 +357,11 @@ async def test_others_merge_reject_and_submission_limit(client, mint_token):
         if action == "merge":
             assert details["specialization_id"] == target["id"]
             assert (
-                await client.get(f"{PUBLIC}/specializations", params={"course_id": course["id"]})
+                await client.get(
+                    f"{PUBLIC}/specializations",
+                    headers=staff["headers"],
+                    params={"course_id": course["id"]},
+                )
             ).json()["items"][0]["id"] == target["id"]
         else:
             assert details["specialization"] == name

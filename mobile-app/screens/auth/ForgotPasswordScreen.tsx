@@ -230,7 +230,7 @@ export function ForgotPasswordScreen({
                 {errorMsg ? (
                   <View style={styles.errorContainer}>
                     <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
-                    <Text style={styles.errorText}>{errorMsg}</Text>
+                    <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
                   </View>
                 ) : null}
 
@@ -249,6 +249,7 @@ export function ForgotPasswordScreen({
                       color={focusedField === 'email' ? Colors.brandAccent : Colors.text.muted}
                     />
                     <TextInput
+                    accessibilityLabel="Email Address"
                       ref={emailRef}
                       style={styles.textInput}
                       placeholder="name@example.com"
@@ -318,7 +319,7 @@ export function ForgotPasswordScreen({
                 {errorMsg ? (
                   <View style={styles.errorContainer}>
                     <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
-                    <Text style={styles.errorText}>{errorMsg}</Text>
+                    <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
                   </View>
                 ) : null}
 
@@ -351,6 +352,7 @@ export function ForgotPasswordScreen({
 
                     {/* Hidden Input for Code */}
                     <TextInput
+                    accessibilityLabel="Verification Code"
                       ref={codeInputRef}
                       style={styles.hiddenInput}
                       value={code}
@@ -399,6 +401,7 @@ export function ForgotPasswordScreen({
                       color={focusedField === 'newPassword' ? Colors.brandAccent : Colors.text.muted}
                     />
                     <TextInput
+                    accessibilityLabel="New Password"
                       ref={passwordRef}
                       style={styles.textInput}
                       placeholder="At least 8 characters"
@@ -419,6 +422,8 @@ export function ForgotPasswordScreen({
                     />
                     <Pressable
                       onPress={() => setShowPassword(!showPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                       hitSlop={10}
                       style={styles.eyeButton}
                     >
@@ -450,6 +455,7 @@ export function ForgotPasswordScreen({
                       color={focusedField === 'confirmPassword' ? Colors.brandAccent : Colors.text.muted}
                     />
                     <TextInput
+                    accessibilityLabel="Confirm New Password"
                       ref={confirmPasswordRef}
                       style={styles.textInput}
                       placeholder="Re-enter your new password"
@@ -470,6 +476,8 @@ export function ForgotPasswordScreen({
                     />
                     <Pressable
                       onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
                       hitSlop={10}
                       style={styles.eyeButton}
                     >

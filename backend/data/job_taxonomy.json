@@ -63,7 +63,7 @@
           "name": "Enterprise Applications",
           "roles": [
             "SAP ABAP Consultant",
-            "SAP FICO Consultant",
+            "SAP FI/CO Consultant",
             "SAP Basis Consultant",
             "Salesforce Developer",
             "ServiceNow Developer",
@@ -568,16 +568,16 @@
           "name": "Insurance",
           "roles": [
             "Insurance Advisor",
-            "Underwriter",
+            "Insurance Risk Assessor",
             "Claims Executive",
             "Actuary",
             "Agency Manager"
           ]
         },
         {
-          "name": "Lending & Risk",
+          "name": "Credit & Risk",
           "roles": [
-            "Loan Officer",
+            "Retail Credit Officer",
             "Credit Risk Analyst",
             "Collections Manager",
             "Fraud Analyst",

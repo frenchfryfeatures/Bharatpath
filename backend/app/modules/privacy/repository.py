@@ -479,6 +479,16 @@ _EXPORT_QUERIES: dict[str, str] = {
          WHERE s.candidate_id = :user_id
          ORDER BY s.created_at
     """,
+    # What they typed as "Other" in the job and education pickers, and what
+    # staff did with it (BP-38).
+    "taxonomy_submissions": """
+        SELECT 'job' AS catalogue, level, raw_text AS text, status, created_at
+          FROM other_submissions WHERE user_id = :user_id
+        UNION ALL
+        SELECT 'education' AS catalogue, level, raw_text AS text, status, created_at
+          FROM education_other_submissions WHERE user_id = :user_id
+         ORDER BY created_at
+    """,
     "questionnaire": """
         SELECT bank_version, answers, submitted_at
           FROM questionnaire_responses WHERE user_id = :user_id

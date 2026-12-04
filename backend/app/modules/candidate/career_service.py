@@ -120,14 +120,26 @@ async def save_details(
     old = await get_details(session, ctx=ctx)
     from app.modules.taxonomy.service import validate_profile
 
-    if (payload.details.starting_year and payload.details.passing_year
-            and payload.details.passing_year > payload.details.starting_year + EDUCATION_MAX_YEARS):
-        raise ValidationError(code="education_years_invalid", title="Graduation must be within seven years of the starting year.", params={"fields": ["passing_year"]})
+    if (
+        payload.details.starting_year
+        and payload.details.passing_year
+        and payload.details.passing_year > payload.details.starting_year + EDUCATION_MAX_YEARS
+    ):
+        raise ValidationError(
+            code="education_years_invalid",
+            title="Graduation must be within seven years of the starting year.",
+            params={"fields": ["passing_year"]},
+        )
     if not employment_dates_ordered(payload.details):
-        raise ValidationError(code="employment_dates_invalid", title="The ending month must be after the starting month.", params={"fields": ["employment_end"]})
+        raise ValidationError(
+            code="employment_dates_invalid",
+            title="The ending month must be after the starting month.",
+            params={"fields": ["employment_end"]},
+        )
     await validate_profile(session, payload.details, old.details, ctx.user_id)
     from app.modules.education_taxonomy.domain import missing_custom_fields
     from app.modules.education_taxonomy.service import validate_profile as validate_education
+
     await validate_education(session, payload.details, old.details, ctx.user_id)
     missing = missing_required(payload.details) if payload.complete else []
     if payload.complete:
@@ -204,6 +216,17 @@ async def attach_resume(
 #: holder is and how to reach them.
 CV_NEVER_SUPPLIES: tuple[str, ...] = ("phone",)
 
+#: The education answers, which move together.
+EDUCATION_CHAIN: tuple[str, ...] = (
+    "highest_qualification",
+    "highest_qualification_id",
+    "course",
+    "course_id",
+    "specialization",
+    "specialization_id",
+    "education_others",
+)
+
 
 async def prefill(
     session: AsyncSession, *, ctx: TenantContext, resume_version_id: uuid.UUID
@@ -235,6 +258,9 @@ async def prefill(
     # CV's name as the account's name (which employers see on cards) and its
     # phone as the contact number. The name is asked at sign-up and the phone
     # is the candidate's own; both stay as the candidate entered them.
+    from app.modules.education_taxonomy.service import match_education
+
+    details = await match_education(session, details)
     extracted = details.model_dump()
     for identity_field in CV_NEVER_SUPPLIES:
         extracted[identity_field] = ""
@@ -246,6 +272,12 @@ async def prefill(
             if value not in ("", None, [], 0)
         }
     )
+    # Education is one chain, so it is kept or replaced whole: a candidate's
+    # own qualification beside the CV's course would be a course under the
+    # wrong parent, which `validate_profile` refuses.
+    previous = old.details.model_dump()
+    if any(previous.get(key) for key in EDUCATION_CHAIN):
+        extracted.update({key: previous.get(key) for key in EDUCATION_CHAIN})
     if extracted["work_status"] == "FRESHER":
         extracted.update(experience_years=0, experience_months=0)
     result = await save_details(

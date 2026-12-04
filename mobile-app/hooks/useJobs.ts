@@ -31,8 +31,12 @@ export interface UseJobsResult {
   loadingMore: boolean;
   /** True when `next_cursor` is null - no more pages. */
   hasReachedEnd: boolean;
-  /** Error message from the last failed load, or null. */
+  /** Error message from the last failed load, or null. When `jobs` is not
+   *  empty it is a failed *refresh*: the last good results are still shown. */
   error: string | null;
+  /** The board answered 402: the candidate needs a membership, and the
+   *  screen offers one instead of a retry that cannot succeed (BP-40). */
+  membershipRequired: boolean;
   /** Load the next page, if one exists. No-op at the end. */
   loadMore: () => void;
   /** Re-run the search from page 1 with the given text. */
@@ -59,7 +63,9 @@ function filtersToQuery(
   filters: JobFilters,
   cursor?: string,
 ): JobBoardQuery {
-  const query: JobBoardQuery = { limit: 20 };
+  // The jobs tab never shows a job already applied to (those live on the
+  // Applications board), so the server leaves them out before paging.
+  const query: JobBoardQuery = { limit: 20, exclude_applied: true };
   if (search.trim()) query.q = search.trim();
   if (filters.eligible_only) query.eligible_only = true;
   if (filters.location.trim()) query.location = filters.location.trim();
@@ -83,6 +89,14 @@ function filtersEqual(a: JobFilters, b: JobFilters): boolean {
 
 function hasActiveFiltersImpl(filters: JobFilters): boolean {
   return !filtersEqual(filters, DEFAULT_JOB_FILTERS);
+}
+
+function isMembershipError(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'subscription_required' || error.status === 402);
+}
+
+function queryKey(search: string, filters: JobFilters): string {
+  return JSON.stringify(filtersToQuery(search, filters));
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -117,12 +131,24 @@ export function useJobs(): UseJobsResult {
   const nextCursorRef = useRef<string | null>(cachedFirstPage?.next ?? null);
   // The opening load refreshes cached data quietly (no dimming).
   const openingLoad = useRef(Boolean(cachedFirstPage));
-  // A token to ignore stale responses when search/filters change mid-flight.
-  const loadTokenRef = useRef(0);
+  // Which first-page request is current. Bumped only by a new first page,
+  // so a stale page-2 response can never be mistaken for the current search
+  // (BP-04). A page request carries the generation it was made in.
+  const generationRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+  // The query whose results `jobs` holds, so a failed refresh of the same
+  // query keeps them (BP-05) while a failed new search does not pretend the
+  // old results answer it.
+  const shownQueryRef = useRef<string | null>(cachedFirstPage ? queryKey('', DEFAULT_JOB_FILTERS) : null);
+  const [membershipRequired, setMembershipRequired] = useState(false);
 
   const loadFirstPage = useCallback(
     async (searchText: string, currentFilters: JobFilters, silent = false) => {
-      const token = ++loadTokenRef.current;
+      const generation = ++generationRef.current;
+      // A new search owns its own pagination: whatever page an older search
+      // was fetching is abandoned, and its spinner with it (BP-04).
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
       // The full loading state is for the first page only. After that a new
       // search keeps the current results visible and marks them `searching`,
       // so the screen never blanks while someone types. `silent` (a refetch
@@ -130,13 +156,16 @@ export function useJobs(): UseJobsResult {
       if (!hasLoadedOnce.current) setLoading(true);
       else if (!silent) setSearching(true);
       setError(null);
+      const key = queryKey(searchText, currentFilters);
       try {
         const page = await searchJobs(
           filtersToQuery(searchText, currentFilters),
         );
-        if (token !== loadTokenRef.current) return; // stale
+        if (generation !== generationRef.current) return; // stale
         hasLoadedOnce.current = true;
+        setMembershipRequired(false);
         setJobs(page.items);
+        shownQueryRef.current = key;
         nextCursorRef.current = page.next_cursor;
         // Only the default view is cached: it is what the screen opens with.
         if (!searchText.trim() && filtersEqual(currentFilters, DEFAULT_JOB_FILTERS)) {
@@ -144,13 +173,22 @@ export function useJobs(): UseJobsResult {
         }
         setHasReachedEnd(!page.next_cursor);
       } catch (err) {
-        if (token !== loadTokenRef.current) return; // stale
+        if (generation !== generationRef.current) return; // stale
+        const gated = isMembershipError(err);
+        setMembershipRequired(gated);
+        if (!gated && shownQueryRef.current === key) {
+          // A failed refresh of what is on screen: keep it, and say the
+          // refresh failed (BP-05). Paging carries on from where it was.
+          setError(errorMessage(err, 'Could not refresh jobs. Pull to retry.'));
+          return;
+        }
         setJobs([]);
+        shownQueryRef.current = null;
         nextCursorRef.current = null;
         setHasReachedEnd(true);
         setError(errorMessage(err, 'Could not load jobs. Pull to retry.'));
       } finally {
-        if (token === loadTokenRef.current) {
+        if (generation === generationRef.current) {
           setLoading(false);
           setSearching(false);
         }
@@ -173,24 +211,30 @@ export function useJobs(): UseJobsResult {
   }, [search, filters]);
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || hasReachedEnd || loading) return;
+    if (loadingMoreRef.current || hasReachedEnd || loading) return;
     const cursor = nextCursorRef.current;
     if (!cursor) return;
-    const token = ++loadTokenRef.current;
+    const generation = generationRef.current;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const page = await searchJobs(filtersToQuery(search, filters, cursor));
-      if (token !== loadTokenRef.current) return; // stale
+      if (generation !== generationRef.current) return; // an older search's page
       setJobs((prev) => [...prev, ...page.items]);
       nextCursorRef.current = page.next_cursor;
       setHasReachedEnd(!page.next_cursor);
     } catch (err) {
-      if (token !== loadTokenRef.current) return; // stale
+      if (generation !== generationRef.current) return; // stale
       setError(errorMessage(err, 'Could not load more jobs.'));
     } finally {
-      if (token === loadTokenRef.current) setLoadingMore(false);
+      // Only the page request of the current search clears its own spinner;
+      // a newer search has already reset it.
+      if (generation === generationRef.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
-  }, [loadingMore, hasReachedEnd, loading, search, filters]);
+  }, [hasReachedEnd, loading, search, filters]);
 
   const setSearch = useCallback((q: string) => {
     setSearchState(q);
@@ -220,6 +264,7 @@ export function useJobs(): UseJobsResult {
     loadingMore,
     hasReachedEnd,
     error,
+    membershipRequired,
     loadMore,
     setSearch,
     search,

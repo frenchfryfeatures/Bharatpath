@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { Brain, QuestionMark, Sparkle } from 'phosphor-react-native';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 interface InterviewerThinkingAnimationProps {
   questionNumber?: number;
@@ -15,8 +16,17 @@ export function InterviewerThinkingAnimation({
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rippleAnim = useRef(new Animated.Value(1)).current;
   const rippleOpacity = useRef(new Animated.Value(0.45)).current;
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reduceMotion) {
+      // A still badge and the words: no pulse, ripple or morph (BP-16).
+      morphAnim.setValue(0);
+      pulseAnim.setValue(1);
+      rippleAnim.setValue(1);
+      rippleOpacity.setValue(0);
+      return;
+    }
     // 1. Continuous pulse animation for core
     const pulseLoop = Animated.loop(
       Animated.sequence([
@@ -86,7 +96,7 @@ export function InterviewerThinkingAnimation({
       rippleLoop.stop();
       morphLoop.stop();
     };
-  }, [morphAnim, pulseAnim, rippleAnim, rippleOpacity]);
+  }, [morphAnim, pulseAnim, rippleAnim, rippleOpacity, reduceMotion]);
 
   // Thinking icon animations
   const thinkingOpacity = morphAnim.interpolate({
@@ -113,7 +123,7 @@ export function InterviewerThinkingAnimation({
   });
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessibilityRole="progressbar" accessibilityLabel={stage === 'saving' ? 'Saving your answer' : 'Preparing the next question'}>
       {/* Significantly enlarged animated emblem */}
       <View style={styles.emblemContainer}>
         {/* Expanding Ripple Ring */}

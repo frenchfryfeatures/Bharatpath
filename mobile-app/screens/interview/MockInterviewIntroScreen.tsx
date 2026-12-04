@@ -150,7 +150,8 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
 
   const hasPurchasedSessions = (offer?.sessions_available ?? 0) > 0;
   const hasOpenSession = Boolean(offer?.open_session_id);
-  const priceDisplay = formatMinor(offer?.price_minor ?? 34900);
+  // BP-41: never a made-up price while the offer is unknown.
+  const priceDisplay = offer?.price_minor != null ? formatMinor(offer.price_minor) : '—';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

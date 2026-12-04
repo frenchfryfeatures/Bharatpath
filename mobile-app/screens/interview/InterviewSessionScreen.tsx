@@ -70,6 +70,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const startedAt = useRef(0);
   const stopping = useRef(false);
+  const stoppedByUser = useRef(false);
 
   useEffect(() => {
     let loop: Animated.CompositeAnimation | null = null;
@@ -161,6 +162,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
         shouldPlayInBackground: false,
       });
       await recorder.prepareToRecordAsync(VOICE_RECORDING);
+      stoppedByUser.current = false;
       startedAt.current = Date.now();
       recorder.record({ forDuration: Math.ceil(maxDurationMs / 1000) });
     } catch (caught) {
@@ -171,6 +173,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   const stop = useCallback(async () => {
     if (stopping.current || !recorderState.isRecording) return;
     stopping.current = true;
+    stoppedByUser.current = true;
     try {
       const elapsed = Date.now() - startedAt.current;
       await recorder.stop();
@@ -190,6 +193,30 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     } finally {
       stopping.current = false;
     }
+  }, [maxDurationMs, recorder, recorderState.isRecording]);
+
+  // BP-08: `record({ forDuration })` stops natively at the limit, sometimes
+  // before `durationMillis` reaches it, so the effect below never fires and
+  // `stop()` returns early (not recording). Catch the fall from recording to
+  // not-recording that nobody asked for, and keep the clip it produced.
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    const was = wasRecording.current;
+    wasRecording.current = recorderState.isRecording;
+    if (!was || recorderState.isRecording) return;
+    if (stopping.current || stoppedByUser.current) {
+      stoppedByUser.current = false; // stop() already kept the clip
+      return;
+    }
+    const uri = recorder.uri || recorder.getStatus().url;
+    if (!uri) {
+      setError('The recording stopped and no audio was saved. Please record again.');
+      return;
+    }
+    const elapsed = Date.now() - startedAt.current;
+    void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+    setDurationMs(Math.min(elapsed, maxDurationMs));
+    setClipUri(uri);
   }, [maxDurationMs, recorder, recorderState.isRecording]);
 
   // Auto-stop when max duration reached
@@ -228,22 +255,30 @@ export function InterviewSessionScreen({ sessionId }: Props) {
       await putInterviewAudio(ticket, clipUri, mimeType);
 
       await completeInterviewAnswer(sessionId, current.index, durationMs);
-      setClipUri(null);
-      setDurationMs(0);
+    } catch (cause) {
+      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
+      setBusy(false);
+      return;
+    }
 
-      // If more questions are expected, request the next question from AI
+    // BP-09: the answer is stored from here on. Whatever happens next is
+    // about the next question, never a reason to record this one again.
+    setClipUri(null);
+    setDurationMs(0);
+    let nextError: string | null = null;
+    try {
       if (current.index + 1 < totalQuestions) {
         setSaveStage('preparing');
         await getNextInterviewQuestion(sessionId);
       }
-
-      // Refresh session state to show next question or finish
-      await fetchSession();
     } catch (cause) {
-      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
-    } finally {
-      setBusy(false);
+      nextError = `Your answer is saved. ${interviewErrorMessage(cause, 'The next question could not be loaded.')} Tap below to try again.`;
     }
+    // Refresh so a stored answer is shown as stored even when the next
+    // question failed: the screen then offers "get next question".
+    await fetchSession();
+    if (nextError) setError(nextError);
+    setBusy(false);
   };
 
   // Complete interview session

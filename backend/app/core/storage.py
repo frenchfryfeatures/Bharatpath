@@ -229,11 +229,59 @@ async def read_whole_object(*, bucket: str, key: str) -> bytes:
 
 
 async def delete_object(*, bucket: str, key: str) -> None:
-    """Remove an object. Used to clean up an upload that failed validation, so
-    a rejected file does not sit in a bucket accruing storage and obligations
-    under DPDP."""
+    """Remove an object **and every earlier version of it**.
+
+    Used to clean up an upload that failed validation, to drop a replaced
+    photo, and by erasure. Every bucket is versioned (invariant 1, so a later
+    overwrite never loses the bytes a score was computed from), and on a
+    versioned bucket a plain DELETE only lays a delete marker over the object:
+    every prior version stays, one `GetObjectVersion` away. An erased person's
+    CV surviving that way is not an erasure (BP-30), so a delete here removes
+    each version of exactly this key, delete markers included.
+
+    Needs `s3:ListBucketVersions` and `s3:DeleteObjectVersion`. A deployment
+    whose role predates them falls back to the plain delete and logs
+    `s3_version_purge_unavailable` -- loudly, because that object's history
+    is still in the bucket.
+    """
     client = get_s3_client()
-    await asyncio.to_thread(client.delete_object, Bucket=bucket, Key=key)
+    await asyncio.to_thread(_purge_versions, client, bucket, key)
+
+
+def _purge_versions(client: Any, bucket: str, key: str) -> None:
+    try:
+        targets: list[dict[str, str]] = []
+        paginator = client.get_paginator("list_object_versions")
+        for page in paginator.paginate(Bucket=bucket, Prefix=key):
+            for entry in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]:
+                # A prefix also matches `key.extra`; only this key is ours.
+                if entry.get("Key") == key:
+                    targets.append({"Key": key, "VersionId": str(entry["VersionId"])})
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") not in ("AccessDenied", "NotImplemented"):
+            raise
+        logger.error("s3_version_purge_unavailable", bucket=bucket, key=key)
+        client.delete_object(Bucket=bucket, Key=key)
+        return
+    if not targets:
+        client.delete_object(Bucket=bucket, Key=key)  # nothing there: idempotent
+        return
+    for start in range(0, len(targets), 1000):
+        result = client.delete_objects(
+            Bucket=bucket, Delete={"Objects": targets[start : start + 1000], "Quiet": True}
+        )
+        errors = result.get("Errors") or []
+        if errors:
+            codes = sorted({str(e.get("Code")) for e in errors})
+            raise RuntimeError(f"could not delete every version of an object: {codes}")
+
+
+async def get_object_tags(*, bucket: str, key: str) -> dict[str, str]:
+    """An object's tags as a plain dict. Read by the malware-scan gate, which
+    looks for the tag GuardDuty writes after scanning (BP-36)."""
+    client = get_s3_client()
+    result = await asyncio.to_thread(client.get_object_tagging, Bucket=bucket, Key=key)
+    return {str(t["Key"]): str(t["Value"]) for t in result.get("TagSet", [])}
 
 
 async def put_object(*, bucket: str, key: str, body: bytes, content_type: str) -> None:

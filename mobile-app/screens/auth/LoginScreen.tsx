@@ -90,9 +90,9 @@ export function LoginScreen({
   };
 
   const handleSubmit = async () => {
-    logger.step('LoginScreen', 'Sign-in button pressed', { email: email.trim().toLowerCase() });
+    logger.step('LoginScreen', 'Sign-in button pressed');
     if (!validate()) {
-      logger.warn('LoginScreen', 'Client-side validation failed', { email: email.trim().toLowerCase() });
+      logger.warn('LoginScreen', 'Client-side validation failed');
       return;
     }
 
@@ -110,7 +110,7 @@ export function LoginScreen({
         onSubmit(result);
       }
     } catch (err: any) {
-      logger.error('LoginScreen', 'Sign-in failed', err, { email: email.trim().toLowerCase() });
+      logger.error('LoginScreen', 'Sign-in failed', err);
       if (err instanceof ApiError) {
         if (err.code === 'account_inactive') {
           setErrorMsg('This account is suspended or has been deleted.');
@@ -188,7 +188,7 @@ export function LoginScreen({
             {errorMsg ? (
               <View style={styles.errorContainer}>
                 <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
-                <Text style={styles.errorText}>{errorMsg}</Text>
+                <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -210,6 +210,7 @@ export function LoginScreen({
                     color={focusedField === 'email' ? Colors.brandAccent : Colors.text.muted}
                   />
                   <TextInput
+                    accessibilityLabel="Email Address"
                     ref={emailRef}
                     style={styles.textInput}
                     placeholder="you@example.com"
@@ -240,6 +241,7 @@ export function LoginScreen({
                   <Text style={styles.inputLabel}>Password</Text>
                   <Pressable
                     onPress={() => onForgotPassword?.(email.trim().toLowerCase())}
+                    accessibilityRole="button"
                     hitSlop={8}
                     disabled={isLoading}
                   >
@@ -259,6 +261,7 @@ export function LoginScreen({
                     color={focusedField === 'password' ? Colors.brandAccent : Colors.text.muted}
                   />
                   <TextInput
+                    accessibilityLabel="Password"
                     ref={passwordRef}
                     style={styles.textInput}
                     placeholder="Enter your password"
@@ -282,6 +285,8 @@ export function LoginScreen({
                   />
                   <Pressable
                     onPress={() => setShowPassword(!showPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                     hitSlop={8}
                     style={styles.eyeButton}
                   >

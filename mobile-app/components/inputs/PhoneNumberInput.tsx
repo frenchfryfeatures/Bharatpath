@@ -259,7 +259,7 @@ export function PhoneNumberInput({
             onBlur?.();
           }}
           placeholder={placeholder}
-          placeholderTextColor="#9AA1AE"
+          placeholderTextColor="#6B7385"
           keyboardType={indianMobile ? "number-pad" : "phone-pad"}
           editable={!disabled}
           autoFocus={autoFocus}
@@ -412,7 +412,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E7E0D4',
+    // >= 3:1 against white, so the field's edge is visible (BP-13).
+    borderColor: '#8E8676',
     borderRadius: 16,
     height: 52,
     minHeight: 52,

@@ -189,7 +189,12 @@ export function NotificationScreen({
     setPermissionError(null);
     try {
       const result = await enablePushNotifications();
-      if (result.status === 'granted') {
+      if (result.status === 'granted' && result.remotePushAvailable && !result.registered) {
+        // The phone allowed notifications but this device could not be
+        // registered for them: say so, rather than showing them as on (BP-11).
+        setPermissionGranted(true);
+        setPermissionError('Notifications are allowed on this phone, but we could not set up delivery. Check your connection and try again.');
+      } else if (result.status === 'granted') {
         setIsEnabled(true);
         setPermissionGranted(true);
         setAccountPushDisabled(false);
@@ -296,13 +301,13 @@ export function NotificationScreen({
             <View style={styles.onboardingCard}>
               <Text style={styles.onboardingTitle}>Can we message you?</Text>
               <Text style={styles.onboardingSubtitle}>
-                Only these three things. Nothing else, ever.
+                About your job search only. Never marketing.
               </Text>
               <View style={styles.onboardingPoints}>
                 <View style={styles.onboardingPoint}>
                   <Eye size={16} color={Colors.indigo} weight="duotone" />
                   <Text style={styles.onboardingPointText}>
-                    An employer opened your profile
+                    An employer invited or messaged you
                   </Text>
                 </View>
                 <View style={styles.onboardingPoint}>
@@ -318,7 +323,7 @@ export function NotificationScreen({
                 <View style={styles.onboardingPoint}>
                   <Target size={16} color={Colors.navy} weight="duotone" />
                   <Text style={styles.onboardingPointText}>
-                    A job you nearly qualify for opened
+                    Interview feedback, support replies and payments
                   </Text>
                 </View>
               </View>
@@ -384,9 +389,9 @@ export function NotificationScreen({
               />
               <Text style={styles.centerTitle}>No notifications yet</Text>
               <Text style={styles.centerBody}>
-                When an employer views your profile, your application moves
-                forward, or your interview feedback is ready, it will show up
-                here.
+                When an employer invites or messages you, your application
+                moves forward, or your interview feedback is ready, it will
+                show up here.
               </Text>
             </View>
           ) : (

@@ -51,6 +51,10 @@ CARD_FIELDS = {
     "badges",
     "city",
     "state_code",
+    # Profile insights (0026): an opaque, random, 15-minute token the page
+    # hands back when the card is actually on screen. It holds nothing about
+    # the candidate; see tests/invariants/test_masked_candidate.py.
+    "impression_receipt",
 }
 ROLE = EXTRACTED["roles"][0]
 PHONE_IN_CV = "+91 98765 43210"

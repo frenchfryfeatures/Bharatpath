@@ -276,6 +276,18 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "like their applications; deleted before the applications an accepted "
         "invitation points at.",
     ),
+    "other_submissions": _erase(
+        "user_id",
+        "An industry, department, role category or job role they typed as "
+        "'Other' (0023), in their own words, waiting for staff. Theirs: deleted, "
+        "and in the export (BP-38). An option staff approved from it is the "
+        "catalogue's and stays -- it names nobody.",
+    ),
+    "education_other_submissions": _erase(
+        "user_id",
+        "A qualification, course or specialisation they typed as 'Other' (0025). "
+        "Same reasoning as other_submissions.",
+    ),
     "saved_jobs": _erase(
         "candidate_id",
         "The jobs they bookmarked on the board (2026-12-01): what they were "
@@ -371,6 +383,17 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         link="candidate_id",
     ),
     # -- not the candidate's ---------------------------------------------
+    # -- the job and education catalogues (0023, 0025) -------------------
+    "industries": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "departments": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "role_categories": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "job_roles": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "industry_department_priority": _not_personal("Ordering of the job taxonomy."),
+    "taxonomy_revision": _not_personal("A counter the catalogue bumps on every change."),
+    "qualifications": _not_personal("The education taxonomy: reference data."),
+    "education_courses": _not_personal("The education taxonomy: reference data."),
+    "specializations": _not_personal("The education taxonomy: reference data."),
+    "course_specializations": _not_personal("Which specialisations a course offers."),
     "tenants": _not_personal("An organisation."),
     "discount_codes": _not_personal(
         "A code staff created. Names the member of staff who made it, never a payer."
@@ -465,6 +488,7 @@ EXPORT_SECTIONS: Final = (
     "messages",
     "shortlists",
     "saved_jobs",
+    "taxonomy_submissions",
     "questionnaire",
     "streaks",
     "streak_days",

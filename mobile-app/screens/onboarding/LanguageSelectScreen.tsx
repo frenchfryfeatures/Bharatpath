@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { getSavedLocale } from '@/services/storage/locale';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { CaretRight } from 'phosphor-react-native';
+import { CaretRight, CheckCircle } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 
 export interface LanguageOption {
@@ -12,11 +13,18 @@ export interface LanguageOption {
   isDevanagari?: boolean;
 }
 
+// Every language the server speaks in (backend `LocaleCode`). The old list
+// ended in a "5 more languages" row that led nowhere (BP-22).
 const LANGUAGES: LanguageOption[] = [
   { id: 'en', label: 'English' },
   { id: 'hi', label: 'हिंदी', sublabel: 'Hindi', isDevanagari: true },
   { id: 'mr', label: 'मराठी', sublabel: 'Marathi', isDevanagari: true },
-  { id: 'more', label: '5 more languages' },
+  { id: 'bn', label: 'বাংলা', sublabel: 'Bengali' },
+  { id: 'pa', label: 'ਪੰਜਾਬੀ', sublabel: 'Punjabi' },
+  { id: 'kn', label: 'ಕನ್ನಡ', sublabel: 'Kannada' },
+  { id: 'gu', label: 'ગુજરાતી', sublabel: 'Gujarati' },
+  { id: 'ta', label: 'தமிழ்', sublabel: 'Tamil' },
+  { id: 'te', label: 'తెలుగు', sublabel: 'Telugu' },
 ];
 
 interface LanguageSelectScreenProps {
@@ -25,6 +33,10 @@ interface LanguageSelectScreenProps {
 }
 
 export function LanguageSelectScreen({ onSelectLanguage }: LanguageSelectScreenProps) {
+  const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => {
+    getSavedLocale().then(setSelected).catch(() => undefined);
+  }, []);
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style="dark" animated />
@@ -46,7 +58,9 @@ export function LanguageSelectScreen({ onSelectLanguage }: LanguageSelectScreenP
         {/* Screen Title & Subtitle */}
         <View style={styles.titleSection}>
           <Text style={styles.title}>Pick your language</Text>
-          <Text style={styles.subtitle}>Change it any time from your profile.</Text>
+          <Text style={styles.subtitle}>
+            We use it for your messages and for interview questions read aloud. The app's screens are in English for now.
+          </Text>
         </View>
 
         {/* Language Cards */}
@@ -58,7 +72,13 @@ export function LanguageSelectScreen({ onSelectLanguage }: LanguageSelectScreenP
                 styles.languageCard,
                 pressed && styles.cardPressed,
               ]}
-              onPress={() => onSelectLanguage && onSelectLanguage(lang.id)}
+              onPress={() => {
+                setSelected(lang.id);
+                onSelectLanguage?.(lang.id);
+              }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: selected === lang.id }}
+              accessibilityLabel={lang.sublabel ? `${lang.label}, ${lang.sublabel}` : lang.label}
             >
               <View style={styles.labelContainer}>
                 <Text
@@ -74,7 +94,11 @@ export function LanguageSelectScreen({ onSelectLanguage }: LanguageSelectScreenP
                 ) : null}
               </View>
 
-              <CaretRight size={18} color="#5F6B80" weight="bold" />
+              {selected === lang.id ? (
+                <CheckCircle size={20} color={Colors.brandAccent} weight="fill" />
+              ) : (
+                <CaretRight size={18} color="#5F6B80" weight="bold" />
+              )}
             </Pressable>
           ))}
         </View>

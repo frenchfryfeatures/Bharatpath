@@ -250,8 +250,10 @@ async def test_unemployed_experienced_candidate_completes_with_previous_job(monk
         AsyncMock(), ctx=ctx, payload=CareerSaveRequest(details=details, complete=True)
     )
     assert result.completed
-    assert create_version.call_args.kwargs["payload"].experience[0].employer == "Previous company"
-    assert create_version.call_args.kwargs["payload"].skills == []
+    # Profile saves never create or rewrite a CV (14bb50b, 2026-11-18): the
+    # previous job is kept on the profile, and no MANUAL version is written.
+    create_version.assert_not_awaited()
+    assert result.resume_version_id is None
     assert row.career["details"]["company_name"] == "Previous company"
     assert row.career["details"]["employment_start"] == "2020-01"
 
@@ -298,13 +300,12 @@ async def test_owner_scoped_resume_and_revision_without_scoring(monkeypatch):
         ),
     )
     version_read.assert_awaited_once_with(ANY, user_id=ctx.user_id, resume_version_id=version_id)
-    assert result.resume_version_id == revised_id
+    # The owner's CV is linked as it is; the profile's answers (gender and
+    # salary included) are never written into it (14bb50b, 2026-11-18).
+    assert result.resume_version_id == version_id
     assert result.resume_file_id == file_id
     assert result.completed
-    text = revise.call_args.kwargs["payload"].text
-    assert "PREFER_NOT_TO_SAY" not in text
-    assert "salary" not in text.lower()
-    assert "Python" in text
+    revise.assert_not_awaited()
 
 
 def test_pdf_preview_is_local_and_bounded():

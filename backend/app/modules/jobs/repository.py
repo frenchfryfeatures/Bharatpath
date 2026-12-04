@@ -413,11 +413,16 @@ async def search_board(
     eligible_only: bool,
     after: tuple[datetime, uuid.UUID] | None,
     limit: int,
+    exclude_applied_by: uuid.UUID | None = None,
 ) -> list[Job]:
     """A page of published jobs, newest first, keyset-paginated.
 
     `eligible_only` with no score returns nothing: a candidate without a score
     can apply to nothing yet, so there is nothing eligible to show.
+
+    `exclude_applied_by` leaves out jobs that candidate applied to, before the
+    limit, as `recommendation_pool` does. A client that hides applied jobs
+    itself would otherwise get pages it shows nothing of (2026-12-03).
 
     Substring matching is enough for a board this size and is honest about
     what it is. The indexed search is for candidates, which is the
@@ -444,6 +449,12 @@ async def search_board(
             stmt = stmt.where(false())
         else:
             stmt = stmt.where(or_(Job.min_score.is_(None), Job.min_score <= eligible_at_score))
+    if exclude_applied_by is not None:
+        applied = select(_applications.c.job_id).where(
+            _applications.c.candidate_id == exclude_applied_by,
+            _applications.c.job_id == Job.id,
+        )
+        stmt = stmt.where(~applied.exists())
     if after is not None:
         stmt = stmt.where(
             tuple_(Job.published_at, Job.id)

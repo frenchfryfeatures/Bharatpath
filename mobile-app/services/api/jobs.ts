@@ -36,6 +36,7 @@ function buildJobQuery(opts?: JobBoardQuery): string {
   if (opts?.min_salary_minor != null)
     params.set('min_salary_minor', String(opts.min_salary_minor));
   if (opts?.eligible_only) params.set('eligible_only', 'true');
+  if (opts?.exclude_applied) params.set('exclude_applied', 'true');
   if (opts?.cursor) params.set('cursor', opts.cursor);
   if (opts?.limit != null) params.set('limit', String(opts.limit));
   const qs = params.toString();

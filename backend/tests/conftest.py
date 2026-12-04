@@ -47,6 +47,13 @@ os.environ["INTERVIEW_QUESTION_PROVIDER"] = "stub"
 os.environ["ASSISTANT_PROVIDER"] = "stub"
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["SARVAM_API_KEY"] = ""
+# Presigning a URL is local signing, never a request, but botocore still
+# refuses without some credential. A reused test database holds photo rows
+# from earlier runs, and an admin list that walks every candidate presigns
+# them: with no AWS profile on the machine that was a NoCredentialsError,
+# order-dependent and absent in CI's fresh database. Dummy keys are enough.
+os.environ.setdefault("AWS_ACCESS_KEY_ID", "testing")
+os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")
 
 # Complete `Base.metadata` for every test, not just the ones that happen to
 # build the app. A test that imports one module's models alone cannot resolve

@@ -3,7 +3,9 @@ import { forgetSavedJobs } from '@/services/api/savedJobs';
 import { forgetUnreadCount } from '@/services/api/notifications';
 import { clearScreenCache } from '@/services/cache/screenCache';
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { forgetSaathiBatch } from "@/services/storage/saathiBatch";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { syncSavedLocale } from '@/services/storage/locale';
 import {
   AuthSession,
   CandidateProfileResponse,
@@ -107,6 +109,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
   }, []);
+
+  // BP-22: a language picked before sign-up reaches the account once there
+  // is a session; it stays pending on the device until that succeeds.
+  const sessionUserId = session?.userId;
+  useEffect(() => {
+    if (!sessionUserId) return;
+    syncSavedLocale().catch(() => undefined);
+  }, [sessionUserId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -309,6 +319,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Local state is cleared whatever the network did: a sign-out that
       // fails half-way must not leave this account's data for the next one.
       await AsyncStorage.getAllKeys().then(keys=>AsyncStorage.multiRemove(keys.filter(key=>key.startsWith('profile-insights:')))).catch(()=>{});
+      // An interrupted Saathi batch belongs to this account alone (BP-02).
+      await forgetSaathiBatch();
       setSession(null);
       setProfile(null);
       setCandidateFullName(null);

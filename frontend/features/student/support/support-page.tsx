@@ -290,7 +290,12 @@ function NewConversation({
 }
 
 function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
-  const thread = useGetSupportThreadQuery(id);
+  // BP-23: an open conversation picks up support's reply on its own.
+  const thread = useGetSupportThreadQuery(id, {
+    pollingInterval: 15_000,
+    skipPollingIfUnfocused: true,
+    refetchOnFocus: true,
+  });
   const [post, posting] = usePostSupportMessageMutation();
   const [reply, setReply] = useState("");
   const [error, setError] = useState("");

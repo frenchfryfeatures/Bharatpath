@@ -382,6 +382,17 @@ npm run dev
 npx expo start
 ```
 
+`npm run dev` works the same on Windows, macOS and Linux (it sets `EXPO_NO_TELEMETRY` itself); pass Expo flags after `--`, e.g. `npm run dev -- --web`.
+
+### Checks
+
+```bash
+npm run ci        # typecheck, lint, then every test in tests/
+npm test          # every test in tests/ only
+```
+
+CI runs `npm run ci` on every change under `mobile-app/` (`.github/workflows/mobile-ci.yml`).
+
 ### Platform-Specific Execution
 
 Once the Metro bundler is running in your terminal, press the corresponding key:

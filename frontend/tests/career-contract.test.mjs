@@ -32,7 +32,10 @@ for (const [client, api, visible, required] of [
     assert.equal(saved.notice_period, "IMMEDIATE");
     assert.equal(api[visible]({ key: "employment_end" }, details), true);
     assert.equal(api[required]({ key: "employment_end" }, details), true);
-    assert.equal(api[visible]({ key: "notice_period" }, details), false);
+    // Server rule (onboarding_policy): notice period is shown once employment
+    // is chosen, either answer, and required only of someone employed.
+    assert.equal(api[visible]({ key: "notice_period" }, details), true);
+    assert.equal(api[required]({ key: "notice_period" }, details), false);
     assert.equal(api[required]({ key: "notice_period" }, { ...details, currently_employed: "YES" }), true);
   });
 }

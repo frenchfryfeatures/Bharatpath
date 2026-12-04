@@ -13,7 +13,8 @@ import {ProfileInsightsSummary} from "./ProfileInsightsScreen";
  * computing" and is the honest state while the scoring worker runs.
  *
  * Sections:
- * - MY INFORMATION (Profile details, Attribute report, Interview report, Language)
+ * - MY INFORMATION (Profile details, Attribute report, Interview report;
+ *   Language only when LANGUAGE_CHOICE_ENABLED)
  * - PRIVACY AND DATA (Who has seen me, Download data, Privacy Policy, Logout)
  * - Sticky bottom tab bar with "You" tab active
  */
@@ -52,6 +53,7 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
+import { LANGUAGE_CHOICE_ENABLED } from '@/services/storage/locale';
 
 export interface ProfileScreenProps {
   /** Candidate's full name from `candidate_profiles.full_name`. */
@@ -437,20 +439,22 @@ export function ProfileScreen({
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 
-            {/* Language */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.menuItem,
-                pressed && styles.cardPressed,
-              ]}
-              onPress={onLanguagePress}
-              accessibilityRole="button"
-            >
-              <Translate size={20} color={Colors.navy} weight="duotone" />
-              <Text style={styles.menuItemTitle}>Language</Text>
-              <Text style={styles.menuItemSubText}>English</Text>
-              <CaretRight size={16} color="#5F6B80" weight="bold" />
-            </Pressable>
+            {/* Language: hidden while the app is English only */}
+            {LANGUAGE_CHOICE_ENABLED ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.menuItem,
+                  pressed && styles.cardPressed,
+                ]}
+                onPress={onLanguagePress}
+                accessibilityRole="button"
+              >
+                <Translate size={20} color={Colors.navy} weight="duotone" />
+                <Text style={styles.menuItemTitle}>Language</Text>
+                <Text style={styles.menuItemSubText}>English</Text>
+                <CaretRight size={16} color="#5F6B80" weight="bold" />
+              </Pressable>
+            ) : null}
           </View>
 
           {/* Section: PRIVACY AND DATA */}

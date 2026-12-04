@@ -631,9 +631,10 @@ PDF download, and "push" to make it their resume. **No model is called.**
   forward and the PDF would no longer match. `save_details` skips the
   reviewed-facts revision for `BUILDER`, and `career_service.attach_resume`
   links the profile without touching the answers.
-- Completing the profile still creates the automatic MANUAL version. Both
-  apps' current onboarding depends on it; remove it only when they have
-  moved to the builder step.
+- **Saving the profile never creates or rewrites a CV** (since 2026-11-18,
+  14bb50b). Completing it with no resume leaves `resume_version_id` null;
+  linking an owned resume links it as it is. CVs come from upload, paste
+  or the builder's push only.
 - **The draft is never synced into, and never syncs out except by push**
   (2026-10-22). `synced_at` records when it last caught up (first save,
   refill, push, `POST /draft/keep`, never autosave); a CV *read from text*

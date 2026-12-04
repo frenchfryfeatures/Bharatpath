@@ -20,6 +20,12 @@ MAX_CITY_LENGTH: Final = 100
 _CITY_PUNCTUATION: Final = frozenset(" .'-")
 MAX_NAME_LENGTH: Final = 200
 
+#: Phone keyboards type a curly apostrophe (U+2019) and some send the left
+#: quote or the modifier letter; "D\u2019Souza" (curly) is the same name as "D'Souza"
+#: and was refused (release audit BP-19, 2026-12-02). Folded to `'` before
+#: the alphabet is checked, so what is stored is one spelling.
+_APOSTROPHES: Final = str.maketrans({"\u2018": "'", "\u2019": "'", "\u02bc": "'"})
+
 
 def normalise_full_name(value: str) -> str:
     """A person's name, whitespace collapsed. Raises `ValueError` on anything else.
@@ -33,7 +39,7 @@ def normalise_full_name(value: str) -> str:
     spaces and `. ' -` -- so "S. Ramaswamy", "D'Souza" and "राहुल शर्मा" are
     names and a phone number or an email address is not.
     """
-    name = " ".join(value.split())
+    name = " ".join(value.translate(_APOSTROPHES).split())
     if not name:
         raise ValueError("name is empty")
     if len(name) > MAX_NAME_LENGTH:
@@ -66,7 +72,7 @@ def normalise_city(value: str) -> str:
     A city, not an address. No street, no locality, no PIN code: next to a band
     and a skill list, a PIN code narrows a masked card to a handful of people.
     """
-    city = " ".join(value.split())
+    city = " ".join(value.translate(_APOSTROPHES).split())
     if not city:
         raise ValueError("city is empty")
     if len(city) > MAX_CITY_LENGTH:

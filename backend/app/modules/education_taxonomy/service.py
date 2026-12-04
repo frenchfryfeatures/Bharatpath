@@ -14,6 +14,7 @@ from app.core.errors import ConflictError, NotFoundError, RateLimitedError, Vali
 from app.core.logging import get_logger
 from app.core.tenant import TenantContext
 
+from . import matching
 from . import repository as repo
 from .domain import LEVELS, PARENTS, PROFILE_KEYS, clean_name, normalize, slug_for
 from .models import Course, CourseSpecialization, OtherSubmission, Specialization
@@ -423,6 +424,100 @@ async def submit_other(
     session.add(row)
     await session.flush()
     return row
+
+
+_EDUCATION_FIELDS = (
+    "highest_qualification",
+    "highest_qualification_id",
+    "course",
+    "course_id",
+    "specialization",
+    "specialization_id",
+)
+
+
+async def match_education(session: AsyncSession, details: Any) -> Any:
+    """A CV's education text as catalogue choices, for an onboarding draft.
+
+    Read off a CV, the qualification, course and specialization are text
+    ("Bachelor of Technology in CSE"). Each is mapped to the option it most
+    resembles by cosine similarity (`matching`), not by exact name, and a
+    CV that names only its degree still finds its level: "B.Tech" as the
+    qualification is the course B.Tech / B.E., under Graduation (Bachelors).
+
+    **Nothing is guessed beneath an Others** (2026-12-03). A qualification
+    that matches no option stays as its text, which `validate_profile` then
+    records as Others, and the course and specialization are left empty for
+    the person to fill: under a free-text qualification there is no list to
+    match a course against, and text the CV put there was being shown as an
+    answer. The same holds one level down for a course that matches nothing.
+
+    A draft that already carries a choice (an id) is returned unchanged.
+    """
+    if any(getattr(details, field, None) for field in _EDUCATION_FIELDS if field.endswith("_id")):
+        return details
+    q_text = (details.highest_qualification or "").strip()
+    c_text = (details.course or "").strip()
+    s_text = (details.specialization or "").strip()
+    if not (q_text or c_text):
+        return details
+
+    qualifications = (await session.scalars(repo.option_query("qualification"))).all()
+    qualification = (
+        matching.best_match(q_text, [(row.name, row) for row in qualifications]) if q_text else None
+    )
+    course = None
+    guess = ""
+    if qualification is not None:
+        if c_text:
+            courses = (
+                await session.scalars(repo.option_query("course", parent=qualification.id))
+            ).all()
+            course, guess = matching.match_course(c_text, [(row.name, row) for row in courses])
+    else:
+        # The level is rarely written out; the degree usually is.
+        courses = (await session.scalars(repo.option_query("course"))).all()
+        for text in (c_text, q_text):
+            if text:
+                course, guess = matching.match_course(text, [(row.name, row) for row in courses])
+                if course is not None:
+                    break
+        if course is not None:
+            qualification = next(
+                (row for row in qualifications if row.id == course.qualification_id), None
+            )
+            if qualification is None:
+                course = None
+
+    update: dict[str, Any] = {
+        field: None if field.endswith("_id") else "" for field in _EDUCATION_FIELDS
+    }
+    update["education_others"] = {
+        key: value
+        for key, value in (details.education_others or {}).items()
+        if key not in PROFILE_KEYS.values()
+    }
+    if qualification is None:
+        update["highest_qualification"] = q_text or c_text
+        return details.model_copy(update=update)
+    update.update(
+        highest_qualification=qualification.name, highest_qualification_id=qualification.id
+    )
+    if course is None:
+        update["course"] = c_text
+        return details.model_copy(update=update)
+    update.update(course=course.name, course_id=course.id)
+    source = s_text or guess
+    if source:
+        specializations = (
+            await session.scalars(repo.option_query("specialization", parent=course.id))
+        ).all()
+        specialization = matching.best_match(source, [(row.name, row) for row in specializations])
+        if specialization is not None:
+            update.update(specialization=specialization.name, specialization_id=specialization.id)
+        elif s_text:
+            update["specialization"] = s_text  # the CV's own words, as Others
+    return details.model_copy(update=update)
 
 
 async def validate_profile(session: AsyncSession, details: Any, previous: Any, user_id: Any) -> Any:

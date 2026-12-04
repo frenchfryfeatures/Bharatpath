@@ -38,7 +38,25 @@ def score_resume(self: Any, user_id: str, resume_version_id: str) -> dict[str, A
     unavailable will succeed on the next attempt, and the candidate is waiting
     on a number rather than on a document.
     """
-    return run_async(_score(user_id, resume_version_id))
+    from app.modules.scoring.extractor import ExtractionError
+    from app.tasks.retry_policy import retry_or_raise
+
+    try:
+        return run_async(_score(user_id, resume_version_id))
+    except Exception as exc:
+        # The model rate-limited or timed out, or the database blinked: try
+        # again with backoff (BP-35). `ExtractionError` is retried too -- the
+        # comment below always said it was, and nothing did. **No score is
+        # ever invented**: out of attempts, the score stays pending and the
+        # error is logged for a person, as before.
+        retry_or_raise(self, exc, also=(ExtractionError,))
+        logger.error(
+            "score_gave_up",
+            user_id=user_id,
+            resume_version_id=resume_version_id,
+            error=type(exc).__name__,
+        )
+        raise
 
 
 async def _score(user_id: str, resume_version_id: str) -> dict[str, Any]:

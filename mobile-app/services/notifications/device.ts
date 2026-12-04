@@ -22,6 +22,19 @@ let cachedModule: NotificationsModule | null | undefined;
 let configured = false;
 const PUSH_TOKEN_KEY = '@bharatpath:push_token';
 const PUSH_REGISTERED_AT_KEY = '@bharatpath:push_registered_at';
+/** Which account the cached registration was made for (BP-10). */
+const PUSH_OWNER_KEY = '@bharatpath:push_owner';
+
+let pushOwner: string | null = null;
+/**
+ * The signed-in account, set by `PushNotificationBridge`. A registration is
+ * reused only for the account it was made for: after an offline sign-out the
+ * token and its "registered at" time used to survive, so the next account on
+ * the phone was told it was registered and never was.
+ */
+export function setPushOwner(userId: string | null): void {
+  pushOwner = userId;
+}
 const PUSH_REREGISTER_MS = 24 * 60 * 60 * 1000;
 
 /** True in the Expo Go sandbox, false in a development or production build. */
@@ -73,7 +86,12 @@ export function configureNotificationPresentation(): void {
 }
 
 export type NotificationPermissionResult =
-  | { status: 'granted'; remotePushAvailable: boolean }
+  /**
+   * `registered`: this phone is set up to receive pushes for the account.
+   * Only `enablePushNotifications` reports it; the OS permission alone says
+   * nothing about delivery (BP-11).
+   */
+  | { status: 'granted'; remotePushAvailable: boolean; registered?: boolean }
   | { status: 'denied'; canAskAgain: boolean }
   /** No notification capability on this runtime (web, or the module is absent). */
   | { status: 'unsupported'; reason: 'web' | 'runtime' };
@@ -112,11 +130,21 @@ export async function syncPushDevice(): Promise<boolean> {
     // is over a day old (2026-11-23). Sign-out clears both keys, so another
     // account on the same phone still registers.
     const registeredAt = Number(await AsyncStorage.getItem(PUSH_REGISTERED_AT_KEY)) || 0;
-    if (previous === token && Date.now() - registeredAt < PUSH_REREGISTER_MS) return true;
+    const registeredFor = await AsyncStorage.getItem(PUSH_OWNER_KEY);
+    if (
+      previous === token &&
+      registeredFor !== null &&
+      registeredFor === pushOwner &&
+      Date.now() - registeredAt < PUSH_REREGISTER_MS
+    ) return true;
+    // Registering a token another account held moves it to this one on the
+    // server (`register_push_device` upserts on the token).
     await registerPushDevice(token, Platform.OS as 'android' | 'ios');
     if (previous && previous !== token) await unregisterPushDevice(previous).catch(() => undefined);
     await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
     await AsyncStorage.setItem(PUSH_REGISTERED_AT_KEY, String(Date.now()));
+    if (pushOwner) await AsyncStorage.setItem(PUSH_OWNER_KEY, pushOwner);
+    else await AsyncStorage.removeItem(PUSH_OWNER_KEY);
     return true;
   } catch (error) {
     console.warn('[Notifications] Failed to fetch or register Expo push token:', error);
@@ -125,11 +153,17 @@ export async function syncPushDevice(): Promise<boolean> {
 }
 
 export async function unregisterCurrentPushDevice(): Promise<void> {
+  // Forget the registration before asking the server, so an offline
+  // sign-out still leaves the next account to register this phone afresh
+  // (which moves the token to it). Only the token itself waits for a
+  // successful request (BP-10).
+  await AsyncStorage.removeItem(PUSH_REGISTERED_AT_KEY);
+  await AsyncStorage.removeItem(PUSH_OWNER_KEY);
+  pushOwner = null;
   const token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
   if (!token) return;
   await unregisterPushDevice(token);
   await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
-  await AsyncStorage.removeItem(PUSH_REGISTERED_AT_KEY);
 }
 
 async function ensureAndroidChannel(Notifications: NotificationsModule): Promise<void> {
@@ -187,12 +221,13 @@ export async function enablePushNotifications(): Promise<NotificationPermissionR
   } catch (error) {
     console.warn('[Notifications] Failed to update push preference on server:', error);
   }
+  let registered = false;
   try {
-    await syncPushDevice();
+    registered = await syncPushDevice();
   } catch (error) {
     console.warn('[Notifications] Failed to sync push device with server:', error);
   }
-  return result;
+  return { ...result, registered };
 }
 
 /** What a tapped push carries for the app: its inbox id and destination. */

@@ -2,24 +2,74 @@ import { Platform } from 'react-native';
 
 export type LogLevel = 'STEP' | 'INFO' | 'WARN' | 'ERROR';
 
+/**
+ * Keys whose values never reach a log (BP-28, BP-03). Compared after
+ * lower-casing and dropping `_`/`-`, so `PASSWORD`, `refresh_token` and
+ * `RefreshToken` are one entry: the old list was case-sensitive and let
+ * Cognito's upper-case `PASSWORD` / `REFRESH_TOKEN` and its
+ * `ConfirmationCode` through.
+ *
+ * Credentials and one-time codes first, then contact details and anything a
+ * person typed: diagnostics carry ids, timings and error codes, never the
+ * person.
+ */
 const SENSITIVE_KEYS = new Set([
+  // credentials, tokens, one-time codes
   'password',
-  'Password',
-  'PreviousPassword',
-  'ProposedPassword',
-  'confirmPassword',
-  'access_token',
-  'accessToken',
-  'AccessToken',
-  'refresh_token',
-  'refreshToken',
-  'RefreshToken',
-  'id_token',
-  'idToken',
-  'IdToken',
-  'Authorization',
+  'previouspassword',
+  'proposedpassword',
+  'confirmpassword',
+  'newpassword',
+  'accesstoken',
+  'refreshtoken',
+  'idtoken',
+  'authorization',
   'token',
+  'session',
+  'secrethash',
+  'confirmationcode',
+  'verificationcode',
+  'otp',
+  'usercode',
+  'secretcode',
+  // contact details and identity
+  'email',
+  'username',
+  'phone',
+  'phonenumber',
+  'mobile',
+  'fullname',
+  'candidatename',
+  'firstname',
+  'lastname',
+  'address',
+  // things a person wrote, and signed links
+  'body',
+  'text',
+  'rawtext',
+  'note',
+  'notes',
+  'answer',
+  'answers',
+  'message',
+  'fileurl',
+  'url',
+  'downloadurl',
+  'uploadurl',
+  'redirecturl',
+  'photourl',
 ]);
+
+function normaliseKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+export function isSensitiveKey(key: string): boolean {
+  return SENSITIVE_KEYS.has(normaliseKey(key));
+}
+
+/** Development builds only: a release build logs no details at all. */
+const verbose = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
 
 function timestamp(): string {
   const now = new Date();
@@ -47,8 +97,8 @@ export function sanitizeForLog(value: unknown, depth = 0): unknown {
 
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (SENSITIVE_KEYS.has(k)) {
-      out[k] = typeof v === 'string' && v.length > 0 ? '[REDACTED]' : v;
+    if (isSensitiveKey(k)) {
+      out[k] = v === null || v === undefined || v === '' ? v : '[REDACTED]';
     } else if (k === 'pages' && Array.isArray(v)) {
       out[k] = `[${v.length} base64 pages]`;
     } else {
@@ -76,7 +126,7 @@ export function formatErrorForLog(err: unknown): Record<string, unknown> {
 }
 
 function formatDetails(details?: unknown): string {
-  if (details === undefined) return '';
+  if (details === undefined || !verbose) return '';
   try {
     const sanitized = sanitizeForLog(details);
     return typeof sanitized === 'string' ? ` | ${sanitized}` : ` | ${JSON.stringify(sanitized)}`;
@@ -87,10 +137,12 @@ function formatDetails(details?: unknown): string {
 
 export const logger = {
   step(scope: string, action: string, details?: unknown) {
+    if (!verbose) return;
     console.log(`🟢 [${timestamp()}] [STEP] [${Platform.OS}] [${scope}] ${action}${formatDetails(details)}`);
   },
 
   info(scope: string, message: string, details?: unknown) {
+    if (!verbose) return;
     console.log(`🔵 [${timestamp()}] [INFO] [${Platform.OS}] [${scope}] ${message}${formatDetails(details)}`);
   },
 

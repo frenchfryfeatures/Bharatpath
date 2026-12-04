@@ -18,6 +18,8 @@ import {
   Keyboard,
   Platform,
   ActivityIndicator,
+  AccessibilityInfo,
+  findNodeHandle,
   type LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -81,6 +83,25 @@ export interface SignUpDraft {
   referralCode: string;
 }
 
+/**
+ * A name as the API stores it: whitespace collapsed, and a typographic
+ * apostrophe (the one a phone keyboard types in "D’Souza") made plain.
+ * Letters in any script are a name (BP-19): the old check allowed A-Z only,
+ * so "शालिनी दास" or "Ésha D’Souza" could not sign up at all.
+ */
+export function cleanName(value: string): string {
+  return value.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
+}
+
+type SignUpField =
+  | 'fullName'
+  | 'email'
+  | 'phone'
+  | 'currentCity'
+  | 'workStatus'
+  | 'password'
+  | 'confirmPassword';
+
 export function SignUpScreen({
   onBack,
   onNavigateToLogin,
@@ -143,6 +164,10 @@ export function SignUpScreen({
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // The field `errorMsg` is about, when it is about one: the message is shown
+  // under that field, which is scrolled to and focused (BP-20). Null for a
+  // server error, which keeps the box above the form.
+  const [invalidField, setInvalidField] = useState<SignUpField | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   // Explicit input refs for clean, controlled keyboard navigation
@@ -150,6 +175,16 @@ export function SignUpScreen({
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const confirmPasswordRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  // The city is a picker, not a text field: "focus" moves the screen
+  // reader's focus to it, so the error is read out where it applies.
+  const cityViewRef = useRef<View>(null);
+  const currentCityRef = useRef({
+    focus: () => {
+      const node = cityViewRef.current ? findNodeHandle(cityViewRef.current) : null;
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    },
+  });
   const scrollRef = useRef<ScrollView>(null);
   const fieldOffsets = useRef<Record<string, number>>({});
   const formYRef = useRef<number>(0);
@@ -204,76 +239,78 @@ export function SignUpScreen({
   // - candidate pool: 8 characters, uppercase, lowercase and a number
   const validate = (): boolean => {
     setErrorMsg(null);
+    setInvalidField(null);
     if (readingResume) return false;
-    const normalizedCity = currentCity.trim().replace(/\s+/g, ' ');
-    if (!normalizedCity) {
-      setErrorMsg('Please enter your current city.');
+    // The first problem in the order the form reads, shown at its field,
+    // scrolled into view and focused -- not a message at the top of the form
+    // while the button stays on screen (BP-20).
+    const fail = (
+      key: SignUpField,
+      message: string,
+      ref?: { current: { focus?: () => void } | null },
+    ): false => {
+      setErrorMsg(message);
+      setInvalidField(key);
+      scrollToField(key);
+      if (ref) requestAnimationFrame(() => ref.current?.focus?.());
       return false;
+    };
+
+    // Letters in any script and their combining marks, spaces and . ' -,
+    // the alphabet the API accepts (BP-19). A typographic apostrophe is
+    // read as a plain one.
+    const trimmedName = fullName.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
+    if (!trimmedName) return fail('fullName', 'Please enter your full name.', fullNameRef);
+    if (trimmedName.length > 100) {
+      return fail('fullName', 'Full name cannot exceed 100 characters.', fullNameRef);
     }
+    if (!/\p{L}/u.test(trimmedName) || !/^[\p{L}\p{M} .'-]+$/u.test(trimmedName)) {
+      return fail(
+        'fullName',
+        'Full name can only contain letters, spaces, dots, hyphens, and apostrophes (no digits or @).',
+        fullNameRef,
+      );
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail) return fail('email', 'Please enter your email address.', emailRef);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return fail('email', 'Please enter a valid email address.', emailRef);
+    }
+
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+      return fail('phone', 'Enter a valid mobile number for the selected country.', phoneRef);
+    }
+
+    const normalizedCity = currentCity.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
+    if (!normalizedCity) return fail('currentCity', 'Please enter your current city.', currentCityRef);
     if (
       normalizedCity.length > 100 ||
       !/\p{L}/u.test(normalizedCity) ||
       !/^[\p{L}\p{M} .'-]+$/u.test(normalizedCity)
     ) {
-      setErrorMsg(
+      return fail(
+        'currentCity',
         'Current city can only contain letters, spaces, dots, hyphens, and apostrophes.',
+        currentCityRef,
       );
-      return false;
-    }
-    if (!/^\+[1-9]\d{7,14}$/.test(phone) || !workStatus) {
-      setErrorMsg(
-        !workStatus
-          ? 'Choose experienced or fresher.'
-          : 'Enter a valid mobile number for the selected country.',
-      );
-      return false;
     }
 
-    const trimmedName = fullName.trim();
-    if (!trimmedName) {
-      setErrorMsg('Please enter your full name.');
-      return false;
-    }
-    if (trimmedName.length > 100) {
-      setErrorMsg('Full name cannot exceed 100 characters.');
-      return false;
-    }
-    const nameRegex = /^[a-zA-Z\s\.\'\-]+$/;
-    if (!nameRegex.test(trimmedName)) {
-      setErrorMsg(
-        'Full name can only contain letters, spaces, dots, hyphens, and apostrophes (no digits or @).',
-      );
-      return false;
-    }
-
-    const trimmedEmail = email.trim().toLowerCase();
-    if (!trimmedEmail) {
-      setErrorMsg('Please enter your email address.');
-      return false;
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmedEmail)) {
-      setErrorMsg('Please enter a valid email address.');
-      return false;
-    }
+    if (!workStatus) return fail('workStatus', 'Choose experienced or fresher.');
 
     if (password.length < 8) {
-      setErrorMsg('Password must be at least 8 characters long.');
-      return false;
+      return fail('password', 'Password must be at least 8 characters long.', passwordRef);
     }
-    const hasUpper = /[A-Z]/.test(password);
-    const hasLower = /[a-z]/.test(password);
-    const hasNumber = /[0-9]/.test(password);
-    if (!hasUpper || !hasLower || !hasNumber) {
-      setErrorMsg(
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      return fail(
+        'password',
         'Password must include uppercase, lowercase and a number. Symbols are optional.',
+        passwordRef,
       );
-      return false;
     }
 
     if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
-      return false;
+      return fail('confirmPassword', 'Passwords do not match.', confirmPasswordRef);
     }
 
     return true;
@@ -324,22 +361,9 @@ export function SignUpScreen({
   const typed = (key: string) => autoFilled.current.delete(key);
 
   const handleSubmit = async () => {
-    logger.step('SignUpScreen', 'Submit button pressed', {
-      email: email.trim().toLowerCase(),
-      fullName: fullName.trim(),
-      phone,
-      workStatus,
-      hasResumeSelected: Boolean(resumeName),
-      referralCode: referralCode.trim() || undefined,
-    });
+    logger.step('SignUpScreen', 'Submit button pressed', { hasResumeSelected: Boolean(resumeName) });
     if (!validate()) {
-      logger.warn('SignUpScreen', 'Client-side validation failed before submit', {
-        email: email.trim().toLowerCase(),
-        fullName: fullName.trim(),
-        phone,
-        workStatus,
-        readingResume,
-      });
+      logger.warn('SignUpScreen', 'Client-side validation failed before submit', { readingResume });
       return;
     }
 
@@ -348,7 +372,7 @@ export function SignUpScreen({
 
     try {
       const result = await signUpWithEmail({
-        fullName: fullName.trim(),
+        fullName: cleanName(fullName),
         email: email.trim().toLowerCase(),
         password,
       });
@@ -357,7 +381,7 @@ export function SignUpScreen({
         if (onSubmit) {
           await onSubmit(
             {
-              fullName: fullName.trim(),
+              fullName: cleanName(fullName),
               email: email.trim().toLowerCase(),
               password,
               confirmPassword,
@@ -373,7 +397,7 @@ export function SignUpScreen({
       rememberCandidate(
         result as any,
         {
-          full_name: fullName.trim(),
+          full_name: cleanName(fullName),
           city: null,
           state_code: null,
           updated_at: null,
@@ -384,7 +408,7 @@ export function SignUpScreen({
       if (onSubmit) {
         await onSubmit(
           {
-            fullName: fullName.trim(),
+            fullName: cleanName(fullName),
             email: email.trim().toLowerCase(),
             password,
             confirmPassword,
@@ -399,7 +423,7 @@ export function SignUpScreen({
         if (onSubmit) {
           await onSubmit(
             {
-              fullName: fullName.trim(),
+              fullName: cleanName(fullName),
               email: email.trim().toLowerCase(),
               password,
               confirmPassword,
@@ -440,12 +464,6 @@ export function SignUpScreen({
       setIsLoading(false);
     }
   };
-
-  const isFormFilled =
-    fullName.trim().length > 0 &&
-    email.trim().length > 0 &&
-    password.length >= 8 &&
-    confirmPassword.length >= 8;
 
   return (
     <View style={styles.root}>
@@ -594,12 +612,12 @@ export function SignUpScreen({
                 ) : null}
               </View>
             )}
-            {/* Error Message Box */}
-            {errorMsg ? (
+            {/* Error Message Box: server errors only; a field's error shows at the field. */}
+            {errorMsg && !invalidField ? (
               <View style={styles.errorContainer}>
                 <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={styles.errorText}>{errorMsg}</Text>
+                  <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
                   {errorMsg.includes('already exists') && onNavigateToLogin ? (
                     <Pressable onPress={onNavigateToLogin} hitSlop={6}>
                       <Text
@@ -647,6 +665,7 @@ export function SignUpScreen({
                   />
                   <FieldSkeleton visible={readingResume} />
                   <TextInput
+                    accessibilityLabel="Full Name"
                     ref={fullNameRef}
                     style={styles.textInput}
                     placeholder="e.g. Priya Sharma"
@@ -655,7 +674,7 @@ export function SignUpScreen({
                     onChangeText={(text) => {
                       typed('fullName');
                       setFullName(text);
-                      if (errorMsg) setErrorMsg(null);
+                      if (errorMsg) { setErrorMsg(null); setInvalidField(null); }
                     }}
                     onFocus={() => {
                       setFocusedField('fullName');
@@ -678,8 +697,13 @@ export function SignUpScreen({
                   />
                 </View>
                 <Text style={styles.inputHint}>
-                  Only letters and spaces. Stored in profile upon signup.
+                  Letters in any language, spaces, and . ' - are fine.
                 </Text>
+                {invalidField === 'fullName' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
 
               {/* Email Address */}
@@ -704,6 +728,7 @@ export function SignUpScreen({
                   />
                   <FieldSkeleton visible={readingResume} />
                   <TextInput
+                    accessibilityLabel="Email Address"
                     ref={emailRef}
                     style={styles.textInput}
                     placeholder="you@example.com"
@@ -712,7 +737,7 @@ export function SignUpScreen({
                     onChangeText={(text) => {
                       typed('email');
                       setEmail(text);
-                      if (errorMsg) setErrorMsg(null);
+                      if (errorMsg) { setErrorMsg(null); setInvalidField(null); }
                     }}
                     onFocus={() => {
                       setFocusedField('email');
@@ -737,6 +762,11 @@ export function SignUpScreen({
                 <Text style={styles.inputHint}>
                   Used to verify your identity and send notification updates.
                 </Text>
+                {invalidField === 'email' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
 
               {/* Mobile Number */}
@@ -745,9 +775,14 @@ export function SignUpScreen({
                 onLayout={(e) => onFieldLayout('phone', e)}
               >
                 <PhoneNumberInput
+                  inputRef={phoneRef}
                   label={readingResume ? 'Mobile number * (filling from your resume…)' : 'Mobile number *'}
                   value={phone}
-                  onChange={(value) => { typed('phone'); setPhone(value); }}
+                  onChange={(value) => {
+                    typed('phone');
+                    setPhone(value);
+                    if (invalidField === 'phone') { setErrorMsg(null); setInvalidField(null); }
+                  }}
                   disabled={readingResume || isLoading}
                   onFocus={() => {
                     setFocusedField('phone');
@@ -760,6 +795,11 @@ export function SignUpScreen({
                   }}
                   hint="Select your country code, then enter your mobile number."
                 />
+                {invalidField === 'phone' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
 
               {/* Current City */}
@@ -768,13 +808,14 @@ export function SignUpScreen({
                 onLayout={(e) => onFieldLayout('currentCity', e)}
               >
                 <Text style={styles.inputLabel}>Current city *</Text>
-                <View>
+                <View ref={cityViewRef}>
                   <IndianCityDropdown
+                    invalid={invalidField === 'currentCity'}
                     value={currentCity}
                     onChange={(city) => {
                       typed('currentCity');
                       setCurrentCity(city);
-                      if (errorMsg) setErrorMsg(null);
+                      if (errorMsg) { setErrorMsg(null); setInvalidField(null); }
                     }}
                     placeholder="Select your city"
                     modalTitle="Current city"
@@ -785,6 +826,11 @@ export function SignUpScreen({
                 <Text style={styles.inputHint}>
                   Pick the city or town you live in now.
                 </Text>
+                {invalidField === 'currentCity' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
 
               {/* Work Status */}
@@ -800,7 +846,13 @@ export function SignUpScreen({
                   ].map((item) => (
                     <Pressable
                       key={item.value}
-                      onPress={() => { typed('workStatus'); setWorkStatus(item.value); }}
+                      onPress={() => {
+                        typed('workStatus');
+                        setWorkStatus(item.value);
+                        if (invalidField === 'workStatus') { setErrorMsg(null); setInvalidField(null); }
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: workStatus === item.value }}
                       disabled={readingResume}
                       style={[
                         styles.workStatusCard,
@@ -818,6 +870,11 @@ export function SignUpScreen({
                     </Pressable>
                   ))}
                 </View>
+                {invalidField === 'workStatus' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
               {/* Password */}
               <View
@@ -840,6 +897,7 @@ export function SignUpScreen({
                     }
                   />
                   <TextInput
+                    accessibilityLabel="Password"
                     ref={passwordRef}
                     style={styles.textInput}
                     placeholder="At least 8 characters"
@@ -847,7 +905,7 @@ export function SignUpScreen({
                     value={password}
                     onChangeText={(text) => {
                       setPassword(text);
-                      if (errorMsg) setErrorMsg(null);
+                      if (errorMsg) { setErrorMsg(null); setInvalidField(null); }
                     }}
                     onFocus={() => {
                       setFocusedField('password');
@@ -869,8 +927,9 @@ export function SignUpScreen({
                     autoComplete="new-password"
                   />
                   <Pressable
-                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                     onPress={() => setShowPassword(!showPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                     hitSlop={8}
                     style={styles.eyeButton}
                   >
@@ -898,6 +957,11 @@ export function SignUpScreen({
                     and a number. Symbols are optional.
                   </Text>
                 )}
+                {invalidField === 'password' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
 
               {/* Confirm Password */}
@@ -922,6 +986,7 @@ export function SignUpScreen({
                     }
                   />
                   <TextInput
+                    accessibilityLabel="Confirm Password"
                     ref={confirmPasswordRef}
                     style={styles.textInput}
                     placeholder="Re-enter your password"
@@ -929,7 +994,7 @@ export function SignUpScreen({
                     value={confirmPassword}
                     onChangeText={(text) => {
                       setConfirmPassword(text);
-                      if (errorMsg) setErrorMsg(null);
+                      if (errorMsg) { setErrorMsg(null); setInvalidField(null); }
                     }}
                     onFocus={() => {
                       setFocusedField('confirmPassword');
@@ -951,8 +1016,9 @@ export function SignUpScreen({
                     autoComplete="new-password"
                   />
                   <Pressable
-                    accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                     onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
                     hitSlop={8}
                     style={styles.eyeButton}
                   >
@@ -971,6 +1037,11 @@ export function SignUpScreen({
                     </Text>
                   </View>
                 )}
+                {invalidField === 'confirmPassword' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
               </View>
 
               {/* College Referral Code (Optional) */}
@@ -1009,11 +1080,15 @@ export function SignUpScreen({
             <Pressable
               style={({ pressed }) => [
                 styles.primaryButton,
-                (!isFormFilled || isLoading) && styles.primaryButtonDisabled,
-                pressed && isFormFilled && !isLoading && styles.buttonPressed,
+                (isLoading || readingResume) && styles.primaryButtonDisabled,
+                pressed && !isLoading && styles.buttonPressed,
               ]}
+              // Always pressable: pressing it is how a person finds out which
+              // field is missing -- the error appears at that field (BP-20).
+              // It used to stay disabled until four fields were filled, with
+              // nothing saying which.
               onPress={handleSubmit}
-              disabled={!isFormFilled || isLoading || readingResume}
+              disabled={isLoading || readingResume}
               accessibilityRole="button"
             >
               {isLoading ? (
@@ -1126,6 +1201,13 @@ const styles = StyleSheet.create({
     borderRadius: Radii.tile,
     borderWidth: 1,
     borderColor: '#E8B6AB',
+  },
+  fieldError: {
+    marginTop: 6,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.red.fg,
+    fontFamily: 'GeneralSans-Medium',
   },
   errorText: {
     flex: 1,

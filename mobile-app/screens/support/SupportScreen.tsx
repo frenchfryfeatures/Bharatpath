@@ -22,6 +22,7 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -144,7 +145,34 @@ export function SupportScreen({ onBack, initialTopic, initialThreadId }: Support
         : { kind: 'list' },
   );
 
-  const back = () => (view.kind === 'list' ? onBack() : setView({ kind: 'list' }));
+  // BP-15: Android's back button walks back through this screen's own views
+  // (thread/new ticket -> list -> out) instead of leaving the screen, and a
+  // typed message is never thrown away without asking.
+  const draftRef = useRef(false);
+  const setDirty = useCallback((dirty: boolean) => { draftRef.current = dirty; }, []);
+  const back = useCallback(() => {
+    const leave = () => {
+      draftRef.current = false;
+      if (view.kind === 'list') onBack();
+      else setView({ kind: 'list' });
+    };
+    if (view.kind !== 'list' && draftRef.current) {
+      AppAlert.alert('Discard your message?', 'What you typed has not been sent.', [
+        { text: 'Keep writing', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: leave },
+      ]);
+      return;
+    }
+    leave();
+  }, [onBack, view.kind]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [back]);
 
   // SystemNavigationFrame already reserves the bottom system area.
   return (
@@ -166,12 +194,13 @@ export function SupportScreen({ onBack, initialTopic, initialThreadId }: Support
         />
       ) : view.kind === 'new' ? (
         <NewTicket
+          onDirtyChange={setDirty}
           initialTopic={view.topic}
-          onCancel={() => setView({ kind: 'list' })}
+          onCancel={back}
           onStarted={(id) => setView({ kind: 'thread', id })}
         />
       ) : (
-        <Conversation id={view.id} />
+        <Conversation id={view.id} onDirtyChange={setDirty} />
       )}
     </SafeAreaView>
   );
@@ -324,7 +353,9 @@ function NewTicket({
   initialTopic,
   onCancel,
   onStarted,
+  onDirtyChange,
 }: {
+  onDirtyChange: (dirty: boolean) => void;
   initialTopic: SupportTopic;
   onCancel: () => void;
   onStarted: (id: string) => void;
@@ -332,6 +363,10 @@ function NewTicket({
   const [topic, setTopic] = useState<SupportTopic>(initialTopic);
   const [subject, setSubject] = useState(SUPPORT_TOPIC_SUBJECT[initialTopic]);
   const [body, setBody] = useState('');
+  useEffect(() => {
+    onDirtyChange(body.trim().length > 0);
+    return () => onDirtyChange(false);
+  }, [body, onDirtyChange]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -381,7 +416,7 @@ function NewTicket({
           maxLength={SUPPORT_MAX_SUBJECT}
           style={styles.input}
           placeholder="A few words"
-          placeholderTextColor="#8A93A3"
+          placeholderTextColor="#6B7385"
           accessibilityLabel="Subject"
         />
         <Text style={styles.label}>Message</Text>
@@ -393,7 +428,7 @@ function NewTicket({
           textAlignVertical="top"
           style={[styles.input, styles.multiline]}
           placeholder="Tell us what happened and we'll help."
-          placeholderTextColor="#8A93A3"
+          placeholderTextColor="#6B7385"
           accessibilityLabel="Message"
         />
         <Text style={styles.counter}>
@@ -455,10 +490,14 @@ function timeline(thread: SupportThread): TimelineEntry[] {
     .map(({ entry }) => entry);
 }
 
-function Conversation({ id }: { id: string }) {
+function Conversation({ id, onDirtyChange }: { id: string; onDirtyChange: (dirty: boolean) => void }) {
   const [thread, setThread] = useState<SupportThread | null>(null);
   const [error, setError] = useState('');
   const [reply, setReply] = useState('');
+  useEffect(() => {
+    onDirtyChange(reply.trim().length > 0);
+    return () => onDirtyChange(false);
+  }, [reply, onDirtyChange]);
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const scroll = useRef<ScrollView>(null);
@@ -627,7 +666,7 @@ function Conversation({ id }: { id: string }) {
             multiline
             style={[styles.input, styles.composerInput]}
             placeholder={thread.state === 'CLOSED' ? 'Write to reopen…' : 'Write a reply…'}
-            placeholderTextColor="#8A93A3"
+            placeholderTextColor="#6B7385"
             accessibilityLabel="Your reply"
           />
           <Pressable
@@ -733,7 +772,7 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: 'GeneralSans-Semibold', fontSize: 11 },
   meta: { fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#5F6B80' },
   label: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: Colors.navy, marginTop: 4 },
-  counter: { fontFamily: 'GeneralSans-Regular', fontSize: 11, color: '#8A93A3', textAlign: 'right', marginTop: -6 },
+  counter: { fontFamily: 'GeneralSans-Regular', fontSize: 11, color: '#6B7385', textAlign: 'right', marginTop: -6 },
   topics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   topic: {
     borderRadius: 999,
@@ -794,7 +833,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  waiting: { fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#8A93A3', textAlign: 'center', marginTop: 4 },
+  waiting: { fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#6B7385', textAlign: 'center', marginTop: 4 },
   bubbleRow: { flexDirection: 'row' },
   left: { justifyContent: 'flex-start' },
   right: { justifyContent: 'flex-end' },

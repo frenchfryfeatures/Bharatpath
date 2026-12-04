@@ -19,6 +19,7 @@ import {
 } from '@/screens/auth';
 import { SubscribeScreen } from '@/screens/subscription/SubscribeScreen';
 import { LanguageSelectScreen } from '@/screens/onboarding/LanguageSelectScreen';
+import { LANGUAGE_CHOICE_ENABLED, isLocaleCode, saveLocale, syncSavedLocale } from '@/services/storage/locale';
 import { HowItWorksScreen } from '@/screens/onboarding/HowItWorksScreen';
 import type {
   UploadedFileMeta,
@@ -61,7 +62,7 @@ import { HomeScreen } from '@/screens/home/HomeScreen';
 import { useAuthContext } from '@/context/AuthContext';
 import { useScoreChange } from '@/hooks/useScoreChange';
 import { getCandidateSubscription } from '@/services/api/subscription';
-import { clearPendingResume, getPendingResume, keepPendingResume, updatePendingResume } from '@/services/storage/pendingResume';
+import { claimPendingResume, clearPendingResume, getPendingResume, keepPendingResume, updatePendingResume } from '@/services/storage/pendingResume';
 import { resumeFileError } from '@/services/profile/resumeFile';
 import {
   confirmSignUpWithCode,
@@ -284,15 +285,21 @@ export default function FoundationPreview() {
   };
 
   const restoreOnboarding = async (email?: string) => {
-    logger.step('OnboardingFlow', `restoreOnboarding starting for ${email || 'current user'}`);
+    logger.step('OnboardingFlow', 'restoreOnboarding starting');
     try {
-      const [versions, profile, pending] = await Promise.all([
+      const [versions, profile, matchingPending] = await Promise.all([
         listResumeVersions(),
         getCareerProfile(),
-        getPendingResume(),
+        // Only this account's own pending resume; anyone else's is deleted.
+        claimPendingResume(email),
       ]);
       const latest = versions.find((version) => !version.superseded);
-      const matchingPending = pending && (!pending.email || pending.email === email?.toLowerCase()) ? pending : null;
+      if (!matchingPending) {
+        // A file restored on the splash screen (picked before signing in)
+        // must not ride into this account's parsing step.
+        setFileMeta(undefined);
+        setIntakePayload(undefined);
+      }
       const shouldFetchScore = Boolean(
         (profile.completed && profile.resume_file_id) || matchingPending?.versionId,
       );
@@ -468,7 +475,7 @@ export default function FoundationPreview() {
   if (step === 'intro') {
     return (
       <IntroScreen
-        onGetStarted={() => setStep('signup')}
+        onGetStarted={() => setStep(LANGUAGE_CHOICE_ENABLED ? 'language' : 'signup')}
         onAlreadyHaveAccount={() => setStep('login')}
       />
     );
@@ -493,7 +500,7 @@ export default function FoundationPreview() {
           setIntakePayload(meta ? { source: 'upload', fileMeta: meta } : undefined);
           setResumeVersionId(undefined);
         }}
-        onBack={() => setStep('intro')}
+        onBack={() => setStep(LANGUAGE_CHOICE_ENABLED ? 'language' : 'intro')}
         onNavigateToLogin={() => setStep('login')}
         onSubmit={async (data, isUnconfirmed) => {
           await updatePendingResume({
@@ -690,7 +697,17 @@ export default function FoundationPreview() {
   }
   if (step === 'language') {
     return (
-      <LanguageSelectScreen onSelectLanguage={() => setStep('howItWorks')} />
+      <LanguageSelectScreen
+        onBack={() => setStep(session ? 'review' : 'intro')}
+        onSelectLanguage={async (locale) => {
+          // BP-22: the choice is kept, then written to the account.
+          if (isLocaleCode(locale)) {
+            await saveLocale(locale).catch(() => undefined);
+            if (session) void syncSavedLocale().catch(() => undefined);
+          }
+          setStep(session ? 'howItWorks' : 'signup');
+        }}
+      />
     );
   }
 
@@ -916,7 +933,7 @@ export default function FoundationPreview() {
           void getPendingResume()
             .then((pending) => {
               if (pending && pending.versionId === resumeVersionId &&
-                  (!pending.email || pending.email === session?.email.toLowerCase())) {
+                  pending.email === session?.email.toLowerCase()) {
                 return clearPendingResume();
               }
             })
