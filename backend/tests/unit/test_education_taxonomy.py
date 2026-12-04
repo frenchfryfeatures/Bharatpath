@@ -1,8 +1,10 @@
 from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
+
 from app.modules.education_taxonomy.domain import normalize
-from app.modules.education_taxonomy.schemas import OptionWrite, Links
+from app.modules.education_taxonomy.schemas import Links, OptionWrite
 from app.modules.education_taxonomy.seed import counts, load_csv
 
 
@@ -45,6 +47,7 @@ def test_link_validation():
 
 def test_custom_descendants_required_on_completion():
     from types import SimpleNamespace
+
     from app.modules.education_taxonomy.domain import missing_custom_fields
 
     assert missing_custom_fields(

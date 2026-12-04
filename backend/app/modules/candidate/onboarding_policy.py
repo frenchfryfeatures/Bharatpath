@@ -55,9 +55,9 @@ def matches(condition: str, details: Any) -> bool:
     if condition == "EMPLOYMENT_CHOSEN":
         return details.currently_employed in {"YES", "NO"}
     if condition == "EMPLOYED":
-        return details.currently_employed == "YES"
+        return bool(details.currently_employed == "YES")
     if condition == "EXPERIENCED":
-        return details.work_status == "EXPERIENCED" or details.currently_employed == "YES"
+        return bool(details.work_status == "EXPERIENCED" or details.currently_employed == "YES")
     if condition == "PREVIOUS":
-        return details.work_status == "EXPERIENCED" and details.currently_employed == "NO"
+        return bool(details.work_status == "EXPERIENCED" and details.currently_employed == "NO")
     return False

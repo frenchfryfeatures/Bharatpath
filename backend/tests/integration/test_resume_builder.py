@@ -20,8 +20,8 @@ import pytest
 from sqlalchemy import text
 
 from app.modules.admin.domain import lead_stage
+from app.modules.resume.structured_text import render_structured_resume
 from app.modules.resume_builder import domain
-from app.modules.scoring.domain import render_structured_resume
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import _find, _staff
 from tests.integration.test_candidate_marketplace import _candidate, _employer, _subscribe

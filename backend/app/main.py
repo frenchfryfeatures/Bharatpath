@@ -85,7 +85,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=[
-            "Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID", "X-Interview-Device"
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Request-ID",
+            "X-Interview-Device",
         ],
         # Without this the browser hides these from JavaScript, so clients
         # cannot read the correlation id to quote in a bug report, or a

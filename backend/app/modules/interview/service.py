@@ -364,7 +364,10 @@ class Offer:
 
 
 async def offer(
-    session: AsyncSession, *, user_id: uuid.UUID, device_scope: uuid.UUID | None = None,
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    device_scope: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> Offer:
     """What the purchase screen needs, **including whether to warn**. The app

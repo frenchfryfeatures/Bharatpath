@@ -1,18 +1,22 @@
 """Indexed counters and candidate-scoped projections; no raw recruiter identities leave here."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from collections.abc import Collection, Iterable, Sequence
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import func, select, text
+from sqlalchemy import CursorResult, Row, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
+from app.core.tenant import TenantContext
 
 from .domain import IST
 from .models import AnonymousTotal, InsightDay, InsightEvent, InsightRollup, SearchReceipt
 
 
-async def config(session):
+async def config(session: AsyncSession) -> tuple[dict[str, Any] | None, int]:
     row = await session.scalar(
         select(ConfigValue)
         .where(
@@ -24,7 +28,7 @@ async def config(session):
     return (row.value, row.version) if row else (None, 0)
 
 
-async def append_config(session, value, expected):
+async def append_config(session: AsyncSession, value: dict[str, Any], expected: int) -> int | None:
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended('config_values:profile.insights',0))")
     )
@@ -44,17 +48,17 @@ async def append_config(session, value, expected):
 
 
 async def event(
-    session,
+    session: AsyncSession,
     *,
-    candidate_id,
-    actor_id,
-    tenant_id,
-    metric,
-    dedup_key,
-    terms=None,
-    application_id=None,
-    occurred_at=None,
-):
+    candidate_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    tenant_id: uuid.UUID | None,
+    metric: str,
+    dedup_key: str,
+    terms: list[str] | None = None,
+    application_id: uuid.UUID | None = None,
+    occurred_at: datetime | None = None,
+) -> bool:
     statement = (
         insert(InsightEvent)
         .values(
@@ -71,11 +75,17 @@ async def event(
         )
         .on_conflict_do_nothing(index_elements=[InsightEvent.dedup_key])
     )
-    result = await session.execute(statement)
+    # An INSERT's result is a CursorResult; the async stubs only promise Result.
+    result = cast("CursorResult[Any]", await session.execute(statement))
     return result.rowcount == 1
 
 
-async def issue_receipts(session, ctx, candidates, terms):
+async def issue_receipts(
+    session: AsyncSession,
+    ctx: TenantContext,
+    candidates: Iterable[uuid.UUID],
+    terms: dict[uuid.UUID, list[str]] | list[str],
+) -> dict[uuid.UUID, uuid.UUID]:
     receipts = {candidate: uuid.uuid4() for candidate in candidates}
     if receipts:
         await session.execute(
@@ -95,7 +105,9 @@ async def issue_receipts(session, ctx, candidates, terms):
     return receipts
 
 
-async def receipts_for(session, ctx, ids):
+async def receipts_for(
+    session: AsyncSession, ctx: TenantContext, ids: Collection[uuid.UUID]
+) -> list[SearchReceipt]:
     return list(
         (
             await session.scalars(
@@ -113,7 +125,7 @@ async def receipts_for(session, ctx, ids):
     )
 
 
-async def rollup(session, now):
+async def rollup(session: AsyncSession, now: datetime) -> int:
     # Serialize rollup and retention; event insertion stays independent and fast.
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended('insights:retention',0))")
@@ -164,7 +176,7 @@ async def rollup(session, now):
     return len(rows)
 
 
-async def purge(session, now):
+async def purge(session: AsyncSession, now: datetime) -> None:
     cutoff = now.astimezone(IST).date() - timedelta(days=365)
     rows = (
         await session.execute(
@@ -181,16 +193,18 @@ async def purge(session, now):
                 set_={"count": AnonymousTotal.count + int(count)},
             )
         )
-    await session.execute(InsightDay.__table__.delete().where(InsightDay.day < cutoff))
+    await session.execute(delete(InsightDay).where(InsightDay.day < cutoff))
     await session.execute(
-        InsightEvent.__table__.delete().where(
+        delete(InsightEvent).where(
             InsightEvent.occurred_at < now - timedelta(days=365), InsightEvent.aggregated.is_(True)
         )
     )
-    await session.execute(SearchReceipt.__table__.delete().where(SearchReceipt.expires_at < now))
+    await session.execute(delete(SearchReceipt).where(SearchReceipt.expires_at < now))
 
 
-async def daily(session, candidate, start, end):
+async def daily(
+    session: AsyncSession, candidate: uuid.UUID, start: date, end: date
+) -> Sequence[Row[Any]]:
     return (
         await session.execute(
             select(
@@ -206,7 +220,7 @@ async def daily(session, candidate, start, end):
     ).all()
 
 
-async def facts(session, candidate):
+async def facts(session: AsyncSession, candidate: uuid.UUID) -> dict[str, Any]:
     row = (
         await session.execute(
             text(
@@ -228,7 +242,9 @@ async def facts(session, candidate):
     }
 
 
-async def companies(session, ids):
+async def companies(
+    session: AsyncSession, ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
     if not ids:
         return {}
     # City is not collected as a dedicated company field; do not infer it.
@@ -244,7 +260,7 @@ async def companies(session, ids):
     }
 
 
-async def timelines(session, candidate, offset=0):
+async def timelines(session: AsyncSession, candidate: uuid.UUID, offset: int = 0) -> dict[str, Any]:
     rows = (
         (
             await session.execute(
@@ -261,7 +277,7 @@ async def timelines(session, candidate, offset=0):
         .mappings()
         .all()
     )
-    items = []
+    items: list[dict[str, Any]] = []
     for row in rows[:20]:
         events = (
             (
@@ -304,7 +320,7 @@ async def timelines(session, candidate, offset=0):
     return {"items": items, "next_offset": offset + 20 if len(rows) > 20 else None}
 
 
-async def volumes(session):
+async def volumes(session: AsyncSession) -> dict[str, Any]:
     rows = (
         await session.execute(
             select(

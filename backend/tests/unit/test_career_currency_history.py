@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
-from app.modules.candidate.career import CareerDetails, missing_required, form_fields
+
+from app.modules.candidate.career import CareerDetails, form_fields, missing_required
 
 
 def test_previous_employment_is_preserved_and_immediate_joining_is_derived():

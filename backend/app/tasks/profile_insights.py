@@ -1,20 +1,21 @@
 """Bounded, retry-safe insights summaries; recruiter requests do no aggregation."""
 
 from datetime import UTC, datetime
+from typing import Any
 
 from app.tasks.async_runner import run_async
 from app.worker import celery_app
 
 
 @celery_app.task(name="insights.aggregate", bind=True, max_retries=3)
-def aggregate(self):
+def aggregate(self: Any) -> dict[str, int]:
     try:
         return run_async(sweep())
     except Exception as exc:
         raise self.retry(exc=exc, countdown=30) from exc
 
 
-async def sweep():
+async def sweep() -> dict[str, int]:
     from app.core.db import get_admin_session_factory
     from app.modules.profile_insights import repository
 

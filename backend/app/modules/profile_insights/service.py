@@ -1,25 +1,32 @@
 """Insights never change profile data, resume contents, scores or application stages."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
 from app.core.db import get_admin_session_factory, set_transaction_tenant, set_transaction_user
 from app.core.errors import ConflictError, PermissionDeniedError
+from app.core.tenant import TenantContext
 
 from . import repository as repo
 from .domain import ACTIONS, IST, METRICS, comparison, default_config, strength
 from .models import InsightRollup
+from .schemas import ConfigRequest, RecruiterAction
 
 
-async def configuration(session):
+async def configuration(session: AsyncSession) -> dict[str, Any]:
     value, version = await repo.config(session)
     return {**(value or default_config()), "version": version}
 
 
-async def configure(session, ctx, payload):
+async def configure(
+    session: AsyncSession, ctx: TenantContext, payload: ConfigRequest
+) -> dict[str, Any]:
     if ctx.role != "PLATFORM_ADMIN":
         raise PermissionDeniedError()
     value = payload.model_dump(exclude={"version"})
@@ -42,8 +49,16 @@ async def configure(session, ctx, payload):
 
 
 async def record(
-    session, *, ctx, candidate_id, metric, event_id=None, application_id=None, terms=None, at=None
-):
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    candidate_id: uuid.UUID,
+    metric: str,
+    event_id: uuid.UUID | str | None = None,
+    application_id: uuid.UUID | None = None,
+    terms: list[str] | None = None,
+    at: datetime | None = None,
+) -> bool:
     if metric not in METRICS or not ctx.tenant_id:
         return False
     now = at or datetime.now(UTC)
@@ -65,16 +80,21 @@ async def record(
     )
 
 
-async def search_receipts(session, ctx, candidates, terms):
+async def search_receipts(
+    session: AsyncSession,
+    ctx: TenantContext,
+    candidates: Iterable[uuid.UUID],
+    terms: dict[uuid.UUID, list[str]] | list[str],
+) -> dict[uuid.UUID, uuid.UUID]:
     # Retain matched skills and locations only, never arbitrary query text.
-    def clean(values):
+    def clean(values: Iterable[object]) -> list[str]:
         return list(
             dict.fromkeys(
                 str(term).strip().casefold()[:100] for term in values if str(term).strip()
             )
         )[:20]
 
-    cleaned = (
+    cleaned: dict[uuid.UUID, list[str]] | list[str] = (
         {candidate: clean(values) for candidate, values in terms.items()}
         if isinstance(terms, dict)
         else clean(terms)
@@ -82,7 +102,9 @@ async def search_receipts(session, ctx, candidates, terms):
     return await repo.issue_receipts(session, ctx, candidates, cleaned)
 
 
-async def impressions(session, ctx, ids):
+async def impressions(
+    session: AsyncSession, ctx: TenantContext, ids: Iterable[uuid.UUID]
+) -> dict[str, int]:
     from app.core.ratelimit import hit
 
     await hit(bucket="insights:impressions", subject=str(ctx.user_id), limit=120, window_seconds=60)
@@ -109,7 +131,9 @@ async def impressions(session, ctx, ids):
     return {"accepted": accepted}
 
 
-async def recruiter_action(session, ctx, payload):
+async def recruiter_action(
+    session: AsyncSession, ctx: TenantContext, payload: RecruiterAction
+) -> dict[str, bool]:
     from app.core.ratelimit import hit
 
     await hit(bucket="insights:actions", subject=str(ctx.user_id), limit=60, window_seconds=60)
@@ -138,7 +162,7 @@ async def recruiter_action(session, ctx, payload):
     }
 
 
-async def overview(session, ctx, days):
+async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict[str, Any]:
     if ctx.role != "CANDIDATE":
         raise PermissionDeniedError()
     await set_transaction_user(session, ctx.user_id)
@@ -161,10 +185,10 @@ async def overview(session, ctx, days):
         today = datetime.now(UTC).astimezone(IST).date()
         start = today - timedelta(days=days - 1)
         rows = await repo.daily(reader, ctx.user_id, today - timedelta(days=2 * days - 1), today)
-        current = {}
-        previous = {}
-        companies = {}
-        keywords = {}
+        current: dict[str, int] = {}
+        previous: dict[str, int] = {}
+        companies: dict[uuid.UUID, int] = {}
+        keywords: dict[str, int] = {}
         for metric, day, company, keyword, count in rows:
             target = current if day >= start else previous
             target[metric] = target.get(metric, 0) + count
@@ -174,7 +198,7 @@ async def overview(session, ctx, days):
                 keywords[keyword] = keywords.get(keyword, 0) + count
         labels = await repo.companies(reader, set(companies))
         facts = await repo.facts(reader, ctx.user_id)
-        applications = (
+        applications: dict[str, Any] = (
             await repo.timelines(reader, ctx.user_id)
             if config["metrics"]["applications"]
             else {"items": [], "next_offset": None}
@@ -182,7 +206,7 @@ async def overview(session, ctx, days):
         aggregated = await reader.scalar(
             select(InsightRollup.updated_at).where(InsightRollup.id == 1)
         )
-    result = {
+    result: dict[str, Any] = {
         "enabled": True,
         "metrics": config["metrics"],
         "days": days,
@@ -233,7 +257,9 @@ async def overview(session, ctx, days):
     return result
 
 
-async def application_page(session, ctx, offset):
+async def application_page(
+    session: AsyncSession, ctx: TenantContext, offset: int
+) -> dict[str, Any]:
     if ctx.role != "CANDIDATE":
         raise PermissionDeniedError()
     config = await configuration(session)
@@ -252,14 +278,21 @@ async def application_page(session, ctx, offset):
         return await repo.timelines(reader, ctx.user_id, offset)
 
 
-async def event_volumes(session, ctx):
+async def event_volumes(session: AsyncSession, ctx: TenantContext) -> dict[str, Any]:
     if ctx.role != "PLATFORM_ADMIN":
         raise PermissionDeniedError()
     async with get_admin_session_factory()() as reader, reader.begin():
         return await repo.volumes(reader)
 
 
-async def record_shortlist(session, *, candidate_id, actor_id, tenant_id, application_id):
+async def record_shortlist(
+    session: AsyncSession,
+    *,
+    candidate_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    application_id: uuid.UUID,
+) -> bool:
     return await repo.event(
         session,
         candidate_id=candidate_id,

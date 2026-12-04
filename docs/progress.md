@@ -9,6 +9,28 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-04 — `uat` CI: lint, types and boundaries fixed (branch `fix/uat-lint-types-imports`)
+
+The `lint, types, boundaries` job was failing on `uat` before PR #109 and
+after it. Fixed with no intended change in behaviour: `openapi.json` and the
+Postman export are byte-identical to `uat`'s.
+
+- **ruff:** formatting, import order, over-long lines.
+- **Import boundary (invariant 4′):** add-ons reached scoring through
+  `resume.service → resume.document → scoring.domain`.
+  `render_structured_resume` now lives in `resume/structured_text.py`; its
+  body is unchanged.
+- **mypy (107 errors):** `profile_insights` was untyped. Annotated, with
+  `response_model=None` on its routes so the schema does not move; its purge
+  uses `delete(Model)`. Small type fixes in jobs, resume, onboarding policy,
+  applications and discovery.
+
+The five lint checks and invariants 5 and 6 pass. 3,978 tests pass locally.
+**On Windows** `test_profile_images.py` hangs under the default (proactor)
+event loop; all 19 pass under the selector loop.
+
+---
+
 ## 2026-12-04 — English only for now: language choice hidden
 
 The student apps focus on English only for now (owner's request in review).

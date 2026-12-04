@@ -21,7 +21,7 @@ Three things leave this module:
   contact already formatted, so a template only lays strings out and never
   interprets anything a candidate typed.
 * `scoring_fields` -- the draft as Layer 1 reads it, in the manual form's
-  shape (`scoring.domain.render_structured_resume`). Never a contact, never
+  shape (`resume.structured_text.render_structured_resume`). Never a contact, never
   a link: what is scored is what the person did.
 """
 

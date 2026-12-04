@@ -26,6 +26,7 @@ from app.core.outbox import emit
 from app.modules.courses import service as courses_service
 from app.modules.interview import service as interview_service
 from app.modules.resume import service as resume_service
+from app.modules.resume.structured_text import render_structured_resume
 from app.modules.scoring import repository
 from app.modules.scoring.domain import (
     RUBRIC_VERSION,
@@ -34,7 +35,6 @@ from app.modules.scoring.domain import (
     clamped_addon_points,
     extraction_cache_key,
     features_from_extraction,
-    render_structured_resume,
     score_resume,
     total_score,
 )

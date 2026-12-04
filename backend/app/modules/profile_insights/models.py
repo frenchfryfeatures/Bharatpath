@@ -27,7 +27,7 @@ class InsightEvent(Base):
     )
     metric: Mapped[str] = mapped_column(String(32))
     dedup_key: Mapped[str] = mapped_column(String(200), unique=True)
-    terms: Mapped[list] = mapped_column(JSONB, default=list)
+    terms: Mapped[list[str]] = mapped_column(JSONB, default=list)
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -46,7 +46,7 @@ class SearchReceipt(Base):
     )
     actor_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("users.id", ondelete="CASCADE"))
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("tenants.id", ondelete="CASCADE"))
-    terms: Mapped[list] = mapped_column(JSONB, default=list)
+    terms: Mapped[list[str]] = mapped_column(JSONB, default=list)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     shown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
