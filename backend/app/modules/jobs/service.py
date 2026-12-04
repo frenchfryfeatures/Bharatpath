@@ -479,8 +479,9 @@ def _rank_offset(cursor: str | None) -> int | None:
 
 def _profile_terms_from_career(city: str | None, career: dict[str, Any]) -> MatchTerms | None:
     """Build MatchTerms from `candidate_profiles.career` (details + preferences)."""
-    details = career.get("details") if isinstance(career.get("details"), dict) else {}
-    prefs = career.get("preferences") if isinstance(career.get("preferences"), dict) else {}
+    raw_details, raw_prefs = career.get("details"), career.get("preferences")
+    details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
+    prefs: dict[str, Any] = raw_prefs if isinstance(raw_prefs, dict) else {}
     if not details and not prefs:
         return None
 

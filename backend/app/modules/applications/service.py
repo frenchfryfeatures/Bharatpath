@@ -1892,7 +1892,9 @@ async def decline_invitation(
     return (await _invitations(session, ctx, [row]))[0]
 
 
-async def insight_action_candidate(session, *, ctx, application_id):
+async def insight_action_candidate(
+    session: AsyncSession, *, ctx: TenantContext, application_id: uuid.UUID
+) -> uuid.UUID:
     if ctx.role not in CONTACT_ROLES:
         raise PermissionDeniedError()
     row = await _theirs(session, ctx, application_id, for_update=False)
@@ -1902,4 +1904,5 @@ async def insight_action_candidate(session, *, ctx, application_id):
     )
     if card is None:
         raise ApplicationNotFoundError()
-    return row.candidate_id
+    candidate_id: uuid.UUID = row.candidate_id
+    return candidate_id
