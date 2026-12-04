@@ -43,7 +43,9 @@ client's, legal sign-off first. Nothing in code yet.
 
 The audit PDF's register, checked against `uat` (37 true, BP-23 and BP-42
 partly, BP-21 already fixed, BP-37 not applicable), then fixed. Committed on
-2026-12-04 for the merge into `uat`.
+2026-12-04 for the merge into `uat`. CI then found one more `uat` failure the
+local runs missed: the public city list test needed the seeded catalogue, which
+a fresh database lacks. It now creates its own city.
 
 **Backend**
 - **BP-38** `other_submissions` / `education_other_submissions` are ERASE,
