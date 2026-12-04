@@ -1,6 +1,7 @@
 """Insights never change profile data, resume contents, scores or application stages."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -82,11 +83,11 @@ async def record(
 async def search_receipts(
     session: AsyncSession,
     ctx: TenantContext,
-    candidates: list[uuid.UUID],
+    candidates: Iterable[uuid.UUID],
     terms: dict[uuid.UUID, list[str]] | list[str],
 ) -> dict[uuid.UUID, uuid.UUID]:
     # Retain matched skills and locations only, never arbitrary query text.
-    def clean(values: list[str]) -> list[str]:
+    def clean(values: Iterable[object]) -> list[str]:
         return list(
             dict.fromkeys(
                 str(term).strip().casefold()[:100] for term in values if str(term).strip()
@@ -102,7 +103,7 @@ async def search_receipts(
 
 
 async def impressions(
-    session: AsyncSession, ctx: TenantContext, ids: list[uuid.UUID]
+    session: AsyncSession, ctx: TenantContext, ids: Iterable[uuid.UUID]
 ) -> dict[str, int]:
     from app.core.ratelimit import hit
 
@@ -197,7 +198,7 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
                 keywords[keyword] = keywords.get(keyword, 0) + count
         labels = await repo.companies(reader, set(companies))
         facts = await repo.facts(reader, ctx.user_id)
-        applications = (
+        applications: dict[str, Any] = (
             await repo.timelines(reader, ctx.user_id)
             if config["metrics"]["applications"]
             else {"items": [], "next_offset": None}
@@ -205,7 +206,7 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         aggregated = await reader.scalar(
             select(InsightRollup.updated_at).where(InsightRollup.id == 1)
         )
-    result = {
+    result: dict[str, Any] = {
         "enabled": True,
         "metrics": config["metrics"],
         "days": days,

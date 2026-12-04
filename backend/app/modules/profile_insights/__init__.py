@@ -1,5 +1,7 @@
 """Candidate-owned activity insights, configured by platform administrators."""
 
+from __future__ import annotations
+
 from fastapi import APIRouter
 
 name = "profile_insights"

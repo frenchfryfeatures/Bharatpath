@@ -32,7 +32,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Final
 
-from app.modules.resume.render import render_structured_resume as render_structured_resume
+from app.modules.resume.structured_text import render_structured_resume as render_structured_resume
 
 #: Bump on any change that alters output. Stored on every score row, so a
 #: candidate whose score moves can be told which version moved it, and a

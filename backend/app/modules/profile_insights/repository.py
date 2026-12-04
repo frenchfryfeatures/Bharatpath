@@ -1,13 +1,12 @@
 """Indexed counters and candidate-scoped projections; no raw recruiter identities leave here."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import Row, delete, func, select, text
+from sqlalchemy import CursorResult, Row, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
@@ -76,14 +75,15 @@ async def event(
         )
         .on_conflict_do_nothing(index_elements=[InsightEvent.dedup_key])
     )
-    result = cast(CursorResult[Any], await session.execute(statement))
+    # An INSERT's result is a CursorResult; the async stubs only promise Result.
+    result = cast("CursorResult[Any]", await session.execute(statement))
     return result.rowcount == 1
 
 
 async def issue_receipts(
     session: AsyncSession,
     ctx: TenantContext,
-    candidates: list[uuid.UUID],
+    candidates: Iterable[uuid.UUID],
     terms: dict[uuid.UUID, list[str]] | list[str],
 ) -> dict[uuid.UUID, uuid.UUID]:
     receipts = {candidate: uuid.uuid4() for candidate in candidates}
@@ -106,7 +106,7 @@ async def issue_receipts(
 
 
 async def receipts_for(
-    session: AsyncSession, ctx: TenantContext, ids: list[uuid.UUID]
+    session: AsyncSession, ctx: TenantContext, ids: Collection[uuid.UUID]
 ) -> list[SearchReceipt]:
     return list(
         (
@@ -204,7 +204,7 @@ async def purge(session: AsyncSession, now: datetime) -> None:
 
 async def daily(
     session: AsyncSession, candidate: uuid.UUID, start: date, end: date
-) -> Sequence[Row[tuple[str, date, uuid.UUID, str, int]]]:
+) -> Sequence[Row[Any]]:
     return (
         await session.execute(
             select(
@@ -242,7 +242,9 @@ async def facts(session: AsyncSession, candidate: uuid.UUID) -> dict[str, Any]:
     }
 
 
-async def companies(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+async def companies(
+    session: AsyncSession, ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
     if not ids:
         return {}
     # City is not collected as a dedicated company field; do not infer it.

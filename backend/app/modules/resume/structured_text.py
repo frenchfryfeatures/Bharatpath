@@ -1,8 +1,11 @@
-"""Render a structured resume as the text a score is read from.
+"""A structured resume, as the text Layer 1 reads.
 
-This used to live in scoring.domain. It lives here so saving a resume
-does not import the scoring engine, which would pull courses and
-interviews into scoring through the service chain.
+It lives with `resume`, not `scoring`, because `resume.document` writes it
+when a candidate saves their resume, and add-on modules reach `resume.service`.
+While it was in `scoring.domain`, interview and courses imported scoring
+through it, which invariant 4-prime forbids.
+
+Pure: no I/O, and no import from this application.
 """
 
 from __future__ import annotations

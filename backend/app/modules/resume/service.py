@@ -369,7 +369,7 @@ async def create_builder_version(
     """The resume-builder path (2026-10-13): a version and its PDF, together.
 
     * `fields` -- what Layer 1 reads, in the manual form's shape: rendered to
-      text by `scoring.domain.render_structured_resume`, as a form-built
+      text by `resume.structured_text.render_structured_resume`, as a form-built
       version always has been. No `raw_text`, so no name or contact reaches
       the scored text.
     * `structured` -- the builder's document, stored as this version's

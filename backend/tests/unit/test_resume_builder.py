@@ -17,10 +17,10 @@ from typing import Any
 import pypdf
 import pytest
 
+from app.modules.resume.structured_text import render_structured_resume
 from app.modules.resume.structuring import StructuredResume
 from app.modules.resume_builder import domain, rendering
 from app.modules.resume_builder.schemas import TemplateKey
-from app.modules.scoring.domain import render_structured_resume
 
 CAREER: dict[str, Any] = {
     "phone": "+919876543210",
