@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { ArrowRight, Briefcase, Clock, IndianRupee, MapPin } from "lucide-react";
 
 import { Chip } from "@/components/marketing/ui";

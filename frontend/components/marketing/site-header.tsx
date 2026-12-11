@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 
 import { Logo } from "@/components/marketing/logo";
 import { buttonClass } from "@/components/marketing/ui";
 import { NAV_LINKS } from "@/lib/site";
+import { originalMarketingPathname } from "@/lib/marketing-routes";
 
 export function SiteHeader() {
-  const pathname = usePathname();
+  const pathname = originalMarketingPathname(usePathname());
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 

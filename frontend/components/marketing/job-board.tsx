@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { Check, MapPin, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { AppSelect } from "@/components/ui/app-select";

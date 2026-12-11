@@ -1,0 +1,333 @@
+/* Color-only overrides for the C2 copies of the public website. */
+.bp-marketing.bp-c2 {
+  --bp-color-cream: #FFFFFF;
+  --bp-color-sand: #F6F3FD;
+  --bp-color-paper: #FFFFFF;
+  --bp-color-line: #EDE5F8;
+  --bp-color-line-strong: #E0DBF4;
+  --bp-color-ink: #0A1931;
+  --bp-color-body: #3A4761;
+  --bp-color-muted: #3A4761;
+  --bp-color-faint: #3A4761;
+  --bp-color-purple: #887EB8;
+  --bp-color-purple-deep: #5D4887;
+  --bp-color-purple-night: #0A1931;
+  --bp-color-lavender: #F6F3FD;
+  --bp-color-lavender-2: #E0DBF4;
+  --bp-color-lilac: #EDE5F8;
+  --bp-color-lilac-line: #E0DBF4;
+  --bp-color-gold: #F4D685;
+  --bp-color-gold-soft: color-mix(in srgb, #F4D685 24%, white);
+  --bp-color-gold-ink: #0A1931;
+  --bp-color-focus: #5D4887;
+
+  /* Explicit variables also serve the handcrafted marketing CSS. */
+  --color-cream: var(--bp-color-cream);
+  --color-sand: var(--bp-color-sand);
+  --color-paper: var(--bp-color-paper);
+  --color-line: var(--bp-color-line);
+  --color-line-strong: var(--bp-color-line-strong);
+  --color-ink: var(--bp-color-ink);
+  --color-body: var(--bp-color-body);
+  --color-muted: var(--bp-color-muted);
+  --color-faint: var(--bp-color-faint);
+  --color-purple: var(--bp-color-purple);
+  --color-purple-deep: var(--bp-color-purple-deep);
+  --color-purple-night: var(--bp-color-purple-night);
+  --color-lavender: var(--bp-color-lavender);
+  --color-lavender-2: var(--bp-color-lavender-2);
+  --color-lilac: var(--bp-color-lilac);
+  --color-lilac-line: var(--bp-color-lilac-line);
+  --color-gold: var(--bp-color-gold);
+  --color-gold-soft: var(--bp-color-gold-soft);
+  --color-gold-ink: var(--bp-color-gold-ink);
+  --color-focus: var(--bp-color-focus);
+}
+
+.bp-marketing.bp-c2 :focus-visible,
+.bp-marketing.bp-c2 .bp-job-card:focus-within,
+.bp-marketing.bp-c2 .bp-industry-photo:focus-visible {
+  outline-color: var(--color-focus);
+}
+
+.bp-marketing.bp-c2 :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply) {
+  --bp-saffron: #F4D685;
+}
+
+.bp-marketing.bp-c2 .bp-btn.bg-purple,
+.bp-marketing.bp-c2 .bp-signup-continue,
+.bp-marketing.bp-c2 .bp-job-apply {
+  background-color: #BFF500;
+  color: var(--color-ink);
+}
+
+.bp-marketing.bp-c2 :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply):is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: 0 12px 26px -12px #F4D6858C;
+}
+
+.bp-marketing.bp-c2 .shadow-purple {
+  box-shadow: 0 8px 20px #887EB838;
+}
+
+.bp-marketing.bp-c2 [class~="border-[#efe0b0]"] {
+  border-color: var(--color-gold);
+}
+
+.bp-marketing.bp-c2 [class~="border-[#ebe5f7]"] {
+  border-color: var(--color-line);
+}
+
+.bp-marketing.bp-c2 [class~="hover:bg-[#efcb63]"]:hover,
+.bp-marketing.bp-c2 [class~="hover:bg-[#f3e7c4]"]:hover {
+  background-color: var(--color-gold);
+}
+
+.bp-marketing.bp-c2 [class~="hover:bg-[#d4cbee]"]:hover {
+  background-color: var(--color-lavender-2);
+}
+
+.bp-marketing.bp-c2 .bp-signup-panel {
+  border-color: var(--color-lavender-2);
+  background: radial-gradient(60% 80% at 100% 0%, #887EB824, transparent 62%),
+    radial-gradient(45% 60% at 0% 100%, #F4D6852E, transparent 64%),
+    linear-gradient(135deg, #FFFFFF, #F6F3FD 55%, #EDE5F8);
+  box-shadow: 0 30px 70px -48px #5D488773;
+}
+
+.bp-marketing.bp-c2 .bp-signup-panel::before {
+  background-image: radial-gradient(#887EB817 1px, transparent 1.4px);
+}
+
+.bp-marketing.bp-c2 .bp-signup-badge {
+  border-color: var(--color-lavender-2);
+  color: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 :is(.bp-signup-lead, .bp-signup-question, .bp-signup-hint, .bp-signup-login) {
+  color: var(--color-body);
+}
+
+.bp-marketing.bp-c2 .bp-signup-option {
+  border-color: var(--color-line);
+  color: var(--color-body);
+}
+
+.bp-marketing.bp-c2 .bp-signup-option:hover {
+  background-color: var(--color-lavender);
+  border-color: var(--color-purple);
+}
+
+.bp-marketing.bp-c2 .bp-signup-option.is-selected {
+  background-color: var(--color-lavender);
+  border-color: var(--color-purple-deep);
+  color: var(--color-purple-deep);
+  box-shadow: inset 0 0 0 1px #887EB826;
+}
+
+.bp-marketing.bp-c2 .bp-signup-login a {
+  color: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 .bp-signup-ribbons stop[stop-color="#5f4db2"],
+.bp-marketing.bp-c2 .bp-signup-ribbons stop[stop-color="#8f7ce0"] {
+  stop-color: var(--color-purple);
+}
+
+.bp-marketing.bp-c2 .bp-signup-ribbons stop[stop-color="#cdc4ea"],
+.bp-marketing.bp-c2 .bp-signup-ribbons stop[stop-color="#b7a8ec"] {
+  stop-color: var(--color-lavender-2);
+}
+
+.bp-marketing.bp-c2 .bp-signup-ribbons stop[stop-color="#e8b94a"] {
+  stop-color: var(--color-gold);
+}
+
+.bp-marketing.bp-c2 .bp-signup-ribbons g[stroke="#5f4db2"] {
+  stroke: var(--color-purple);
+}
+
+.bp-marketing.bp-c2 .bp-job-filters {
+  border-color: var(--color-lavender-2);
+  background: linear-gradient(145deg, #FFFFFF, #F6F3FD);
+  box-shadow: 0 8px 24px -12px #5D488724;
+}
+
+.bp-marketing.bp-c2 .bp-job-filter-groups > :not(:last-child) {
+  border-color: var(--color-line);
+}
+
+.bp-marketing.bp-c2 .bp-job-filter-option {
+  border-color: var(--color-line);
+  background: var(--color-lavender);
+  color: var(--color-body);
+}
+
+.bp-marketing.bp-c2 .bp-job-filter-option:hover {
+  border-color: var(--color-purple);
+  background: var(--color-lilac);
+}
+
+.bp-marketing.bp-c2 .bp-job-filter-option.is-selected {
+  border-color: var(--color-purple);
+  background: var(--color-lilac);
+  color: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 .bp-job-filter-check {
+  border-color: var(--color-lavender-2);
+}
+
+.bp-marketing.bp-c2 .is-selected .bp-job-filter-check {
+  border-color: #BFF500;
+  background: #BFF500;
+  color: var(--color-ink);
+}
+
+.bp-marketing.bp-c2 .bp-job-filter-count {
+  background: var(--color-lilac);
+  color: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 .bp-job-select > button {
+  border-color: var(--color-line);
+}
+
+.bp-marketing.bp-c2 .bp-job-select > button svg {
+  color: var(--color-purple);
+}
+
+.bp-marketing.bp-c2 .bp-job-select > button:focus-visible,
+.bp-marketing.bp-c2 .bp-job-select > button[aria-expanded="true"] {
+  border-color: var(--color-purple-deep) !important;
+  background: var(--color-lavender) !important;
+  box-shadow: none;
+}
+
+.bp-marketing.bp-c2 .bp-search-field:focus-within {
+  border-color: var(--color-lavender-2);
+  background: var(--color-lavender);
+}
+
+.bp-marketing.bp-c2 .bp-steps-heading > div > span:first-child {
+  background: linear-gradient(90deg, #887EB8, #5D4887);
+}
+
+.bp-marketing.bp-c2 .bp-step-card {
+  border-color: var(--color-line);
+}
+
+.bp-marketing.bp-c2 .bp-step-number {
+  color: var(--color-purple-deep);
+  background: linear-gradient(135deg, #F6F3FD, #E0DBF4);
+}
+
+.bp-marketing.bp-c2 .bp-step-preview {
+  border-color: var(--color-line);
+  background: linear-gradient(135deg, #F6F3FD, #FFFFFF);
+}
+
+.bp-marketing.bp-c2 .bp-step-upload {
+  background: var(--color-paper);
+}
+
+.bp-marketing.bp-c2 .bp-step-divider span {
+  background: var(--color-line);
+}
+
+.bp-marketing.bp-c2 .bp-step-template {
+  border-color: var(--color-line);
+  background: var(--color-lavender);
+}
+
+.bp-marketing.bp-c2 .bp-step-skill,
+.bp-marketing.bp-c2 .bp-step-company {
+  background: var(--color-lilac);
+  color: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 .bp-step-confirm {
+  border-color: var(--color-purple);
+  color: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 .bp-step-status-done,
+.bp-marketing.bp-c2 .bp-step-status-current {
+  background: var(--color-purple-deep);
+}
+
+.bp-marketing.bp-c2 .bp-step-status-pending {
+  border-color: var(--color-lavender-2);
+}
+
+.bp-marketing.bp-c2 .bp-job-card {
+  --job-accent: #887EB8;
+  --job-soft: #E0DBF4;
+}
+
+.bp-marketing.bp-c2 .bp-job-card[data-accent="gold"] {
+  --job-accent: #F4D685;
+  --job-soft: color-mix(in srgb, #F4D685 35%, white);
+}
+
+.bp-marketing.bp-c2 .bp-job-card[data-accent="blue"] {
+  --job-accent: #5D4887;
+  --job-soft: #EDE5F8;
+}
+
+.bp-marketing.bp-c2 .bp-job-card-heading > span,
+.bp-marketing.bp-c2 .bp-job-tag {
+  color: var(--color-ink);
+}
+
+.bp-marketing.bp-c2 .bp-job-tag-gold {
+  background: linear-gradient(120deg, #F6F3FD, #F4D685);
+}
+
+.bp-marketing.bp-c2 .bp-job-tag-blue {
+  background: linear-gradient(120deg, #EDE5F8, #E0DBF4);
+}
+
+.bp-marketing.bp-c2 .bp-photo-hero::before {
+  background: radial-gradient(ellipse at 15% 25%, #887EB847, transparent 65%),
+    radial-gradient(ellipse at 90% 85%, #F4D6853B, transparent 60%);
+}
+
+.bp-marketing.bp-c2 .bp-photo-hero::after {
+  border-color: #887EB829;
+  background: linear-gradient(145deg, #F6F3FDA6, #FFFFFF80 48%, #F4D68529);
+  box-shadow: 0 20px 55px -30px #5D488742;
+}
+
+.bp-marketing.bp-c2 .bp-industry-photo {
+  background: var(--color-lavender-2);
+}
+
+/* AppSelect renders its menus into document.body. */
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu {
+  border-color: #E0DBF4;
+  color: #0A1931;
+  box-shadow: 0 12px 35px -8px #5D488733;
+}
+
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu [role="option"]:is(:hover, :focus-visible),
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu [aria-selected="true"] {
+  background: #F6F3FD;
+  color: #5D4887;
+}
+
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu [aria-selected="true"] svg {
+  color: #5D4887;
+}
+
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu input {
+  color: #0A1931;
+}
+
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu input::placeholder {
+  color: #3A4761;
+}
+
+body:has(.bp-marketing.bp-c2) .bp-job-select-menu > div:first-child:has(input) {
+  background: #F6F3FD;
+  --tw-ring-color: #E0DBF4;
+}

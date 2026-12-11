@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Landmark } from "lucide-react";
 

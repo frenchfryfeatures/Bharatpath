@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
-import { Montserrat } from "next/font/google";
+import Link from "@/components/marketing/marketing-link";
+import { Test02Shell } from "@/components/test02/site-shell";
 
-import { BookOpen, FileText, GraduationCap, MessagesSquare, Mic, SquareKanban, type LucideIcon } from "lucide-react";
+import {
+  BadgeCheck,
+  BookOpen,
+  EyeOff,
+  FileText,
+  GraduationCap,
+  Hand,
+  MapPin,
+  MessagesSquare,
+  Mic,
+  SquareKanban,
+  type LucideIcon,
+} from "lucide-react";
 
-import { BrandIcon } from "@/components/common/brand-icon";
 import { INDIAN_PHOTOS as P } from "@/content/indian-marketing-photos";
 
 import s from "./test02.module.css";
@@ -19,38 +30,14 @@ import s from "./test02.module.css";
  * Nothing on the main site links to it.
  */
 
-const montserrat = Montserrat({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  style: ["normal", "italic"],
-});
-
 export const metadata: Metadata = {
   title: "Test 02",
   robots: { index: false, follow: false },
 };
 
-const NAV = [
-  { label: "Home", href: "/test02", active: true },
-  { label: "Students", href: "/students" },
-  { label: "Employers", href: "/employers" },
-  { label: "Colleges", href: "/colleges" },
-  { label: "Jobs", href: "/jobs" },
-  { label: "Government Jobs", href: "/government-jobs" },
-  { label: "About", href: "/about" },
-  { label: "FAQ", href: "/faq" },
-  { label: "Contact", href: "/contact" },
-];
-
-// College students at work together (Jaipur, public/images/marketing/india/sources.json), then two
-// photos supplied by the BharatPath team on 2026-11-26 (public/images/marketing/test01/).
+// College students in Jaipur, followed by the team-office photo supplied by BharatPath.
 const HERO_PHOTOS = [
   { ...P.studentHero, position: "50% 50%" },
-  {
-    src: "/images/marketing/test01/hero-meeting-room.webp",
-    alt: "A team in a glass-walled meeting room following a presentation on a wall screen",
-    position: "50% 30%",
-  },
   {
     src: "/images/marketing/test01/hero-team-office.webp",
     alt: "Colleagues working on laptops at shared desks in a bright, modern office",
@@ -59,25 +46,25 @@ const HERO_PHOTOS = [
 ];
 
 const INDUSTRIES = [
-  "Technology",
-  "Manufacturing",
-  "Healthcare",
-  "Retail",
-  "Logistics",
-  "Hospitality",
-  "Construction",
-  "Education",
-  "Accounts",
-  "Automotive",
-  "Food",
-  "Marketing",
+  { name: "Technology", photo: "industryTechnology", position: "50% 50%" },
+  { name: "Manufacturing", photo: "industryManufacturing", position: "50% 35%" },
+  { name: "Healthcare", photo: "industryHealthcare", position: "50% 30%" },
+  { name: "Retail", photo: "industryRetail", position: "50% 44%" },
+  { name: "Logistics", photo: "industryLogistics", position: "50% 50%" },
+  { name: "Hospitality", photo: "industryHospitality", position: "50% 50%" },
+  { name: "Construction", photo: "industryConstruction", position: "60% 40%" },
+  { name: "Education", photo: "industryEducation", position: "50% 35%" },
+  { name: "Accounts", photo: "industryAccounts", position: "50% 50%" },
+  { name: "Automotive", photo: "industryAutomotiveRepair", position: "50% 27%" },
+  { name: "Food", photo: "industryFood", position: "50% 50%" },
+  { name: "Marketing", photo: "industryMarketing", position: "50% 50%" },
 ];
 
 const COMMITMENTS = [
-  { line1: "Verified", line2: "Employers", glyph: "check" },
-  { line1: "Masked", line2: "Until Reveal", glyph: "eye" },
-  { line1: "Consent", line2: "First", glyph: "hand" },
-  { line1: "Made in", line2: "India", glyph: "pin" },
+  { label: "Verified Employers", icon: BadgeCheck },
+  { label: "Masked Until Reveal", icon: EyeOff },
+  { label: "Consent First", icon: Hand },
+  { label: "Made in India", icon: MapPin },
 ] as const;
 
 const SERVICES = [
@@ -200,92 +187,10 @@ function ServiceIcon({ kind }: { kind: (typeof SERVICES)[number]["icon"] }) {
   );
 }
 
-function CommitmentBadge({ glyph, line1, line2 }: (typeof COMMITMENTS)[number]) {
+export default function Test02Page() {
   return (
-    <svg viewBox="0 0 113 128" className={s.badge} role="img" aria-label={`${line1} ${line2}`}>
-      <rect x={1.5} y={1.5} width={110} height={125} rx={10} fill="#fff" stroke="#cdc4ea" strokeWidth={2} />
-      <circle cx={56.5} cy={46} r={26} fill="var(--test02-primary)" />
-      <g stroke="#f4d685" strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round">
-        {glyph === "check" && <path d="M44 46 L53 55 L70 37" />}
-        {glyph === "eye" && (
-          <>
-            <path d="M40 46 Q56.5 30 73 46 Q56.5 62 40 46 Z" />
-            <circle cx={56.5} cy={46} r={4} fill="#f4d685" />
-          </>
-        )}
-        {glyph === "hand" && <path d="M46 52 V38 M52 50 V34 M58 50 V35 M64 52 V40 M46 52 Q48 62 56 62 Q66 62 66 50" />}
-        {glyph === "pin" && (
-          <>
-            <path d="M56.5 64 Q42 48 44 40 A12.5 12.5 0 0 1 69 40 Q71 48 56.5 64 Z" />
-            <circle cx={56.5} cy={41} r={3.5} fill="#f4d685" />
-          </>
-        )}
-      </g>
-      <text x={56.5} y={93} textAnchor="middle" fontSize={11} fontWeight={700} fill="#0a1931">
-        {line1}
-      </text>
-      <text x={56.5} y={108} textAnchor="middle" fontSize={11} fontWeight={700} fill="#0a1931">
-        {line2}
-      </text>
-    </svg>
-  );
-}
+    <Test02Shell home>
 
-/** Our own cut-out: a few joined circles in the section colour over the photo's lower-left. */
-function HeroCutout() {
-  return (
-    <svg viewBox="0 0 779 687" className={s.heroCutout} aria-hidden preserveAspectRatio="none">
-      <g fill="#f6f3fd">
-        <circle cx={18} cy={450} r={64} />
-        <circle cx={142} cy={515} r={58} />
-        <circle cx={60} cy={640} r={70} />
-        <circle cx={232} cy={662} r={52} />
-        <path d="M18 450 L142 515 L60 640 L232 662 L232 700 L-10 700 L-10 420 Z" />
-        <rect x={-10} y={0} width={12} height={700} />
-      </g>
-    </svg>
-  );
-}
-
-/** Our own line pattern for the left edge of "Who we are". */
-function NodeEdge() {
-  return (
-    <svg viewBox="0 0 346 763" className={s.nodeEdge} aria-hidden preserveAspectRatio="xMinYMid slice">
-      <g stroke="#ffffff" strokeWidth={22} fill="none" strokeLinecap="round" opacity={0.95}>
-        <path d="M-20 90 C 80 60, 150 140, 120 230 S 10 330, 70 420 S 230 470, 210 570 S 60 700, 120 790" />
-        <path d="M-20 300 C 40 300, 60 360, 20 410" />
-        <path d="M240 120 C 300 160, 290 230, 230 260" />
-      </g>
-      <g fill="#ffffff">
-        <circle cx={120} cy={230} r={30} />
-        <circle cx={70} cy={420} r={34} />
-        <circle cx={210} cy={570} r={28} />
-        <circle cx={240} cy={120} r={22} />
-      </g>
-    </svg>
-  );
-}
-
-export default function Test01Page() {
-  return (
-    <div className={`${s.page} ${montserrat.className}`}>
-      <header className={s.header}>
-        <Link href="/test01" className={s.brand} aria-label="BharatPath home">
-          <BrandIcon className={s.brandIcon} sizes="56px" />
-          <span className={s.wordBharat}>
-            BHARAT<span className={s.wordPath}>PATH</span>
-          </span>
-        </Link>
-        <nav className={s.nav} aria-label="Main">
-          {NAV.map((item) => (
-            <Link key={item.label} href={item.href} className={item.active ? s.navActive : undefined}>
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </header>
-
-      <main>
         {/* 1. Hero — 1001px at 1568 */}
         <section className={`${s.section} ${s.hero}`}>
           <div className={s.heroText}>
@@ -313,7 +218,6 @@ export default function Test01Page() {
                 />
               ))}
             </div>
-            <HeroCutout />
           </div>
         </section>
 
@@ -322,10 +226,19 @@ export default function Test01Page() {
           <h4 className={s.eyebrow}>Industries we hire for</h4>
           <div className={s.marquee}>
             <div className={s.marqueeTrack}>
-              {[...INDUSTRIES, ...INDUSTRIES].map((name, i) => (
-                <span key={i} className={s.marqueeItem} aria-hidden={i >= INDUSTRIES.length}>
-                  {name}
-                </span>
+              {[...INDUSTRIES, ...INDUSTRIES].map(({ name, photo, position }, i) => (
+                <div key={i} className={s.industryCard} aria-hidden={i >= INDUSTRIES.length}>
+                  <Image
+                    src={`/images/marketing/${photo}.webp`}
+                    alt=""
+                    width={235}
+                    height={112}
+                    sizes="(max-width: 1156px) 170px, (max-width: 1600px) 14.7vw, 235px"
+                    className={s.industryPhoto}
+                    style={{ objectPosition: position }}
+                  />
+                  <span className={s.industryCaption}>{name}</span>
+                </div>
               ))}
             </div>
           </div>
@@ -334,16 +247,20 @@ export default function Test01Page() {
         {/* 3. Commitments — 297px */}
         <section className={`${s.section} ${s.credentials}`}>
           <h4 className={s.eyebrow}>Our commitments</h4>
-          <div className={s.badgeRow}>
-            {COMMITMENTS.map((c) => (
-              <CommitmentBadge key={c.line1} {...c} />
+          <ul className={s.badgeRow} role="list">
+            {COMMITMENTS.map(({ label, icon: Icon }) => (
+              <li key={label} className={s.badge}>
+                <span className={s.badgeMedallion}>
+                  <Icon size={21} strokeWidth={1.75} aria-hidden="true" />
+                </span>
+                {label}
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
         {/* 4. Who we are — 766px */}
         <section className={`${s.section} ${s.who}`}>
-          <NodeEdge />
           <div className={s.whoCircle}>
             <Image
               src={P.test01Office.src}
@@ -485,29 +402,7 @@ export default function Test01Page() {
             </Link>
           </div>
         </section>
-      </main>
 
-      {/* 11. Footer — 299px */}
-      <footer className={s.footer}>
-        <nav className={s.footerNav} aria-label="Footer">
-          {NAV.map((item) => (
-            <Link key={item.label} href={item.href}>
-              {item.label}
-            </Link>
-          ))}
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
-        </nav>
-        <div className={s.footerBottom}>
-          <Link href="/test01" className={`${s.brand} ${s.brandLight}`} aria-label="BharatPath home">
-            <BrandIcon className={s.brandIcon} sizes="56px" />
-            <span className={s.wordBharat}>
-              BHARAT<span className={s.wordPath}>PATH</span>
-            </span>
-          </Link>
-          <p className={s.copyright}>© {new Date().getFullYear()} BharatPath. All rights reserved.</p>
-        </div>
-      </footer>
-    </div>
+    </Test02Shell>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { ArrowRight, BriefcaseBusiness, GraduationCap, Info, Sparkles, UserRound } from "lucide-react";
 import { Swoosh } from "@/components/marketing/accent-title";
 import type { Audience } from "@/lib/site";
