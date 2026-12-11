@@ -30,3 +30,4 @@
 # Fonts bundled with the resume builder. Binary, never normalised: one
 # rewritten byte and a glyph table no longer parses.
 *.ttf   binary
+*.woff2 binary

@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Montserrat } from "next/font/google";
 
 import { BrandIcon } from "@/components/common/brand-icon";
+import { montserrat } from "@/lib/montserrat";
 
 import { CopyHex } from "./copy-hex";
 import s from "./colorsheet02.module.css";
-
-const montserrat = Montserrat({ subsets: ["latin"], weight: ["400", "500", "700"] });
 
 export const metadata: Metadata = {
   title: "Test 02 Color Sheet",

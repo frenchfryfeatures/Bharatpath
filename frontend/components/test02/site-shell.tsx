@@ -1,21 +1,15 @@
 "use client";
 
-import { Montserrat } from "next/font/google";
 import { usePathname } from "next/navigation";
 import Link from "@/components/marketing/marketing-link";
 import { MarketingRouteProvider } from "@/components/marketing/marketing-routes";
 import { BrandIcon } from "@/components/common/brand-icon";
 import { RevealOnScroll } from "@/components/marketing/reveal-on-scroll";
 import { t2MarketingHref } from "@/lib/marketing-routes";
+import { montserrat } from "@/lib/montserrat";
 import s from "@/app/test02/test02.module.css";
 import "@/components/marketing/c2-theme.css";
 import "./t2-theme.css";
-
-const montserrat = Montserrat({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  style: ["normal", "italic"],
-});
 
 const NAV = [
   { label: "Home", href: "/test02", active: true },
