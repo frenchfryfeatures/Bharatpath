@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 
 import { JobRow } from "@/components/marketing/fragments/job-row";
 import { EXAMPLE_JOBS, type ExampleJob } from "@/content/jobs";

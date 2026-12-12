@@ -48,7 +48,7 @@ const READINESS_CRUX = [
 const FREE_ITEMS = [
   "Create your candidate account in 9 Indian languages",
   "Upload an existing PDF or Word CV (including scanned CVs)",
-  "Build a clean CV from 4 professional templates & download as PDF",
+  "Build a clean CV from 13 professional templates & download as PDF",
   "Review and edit every extracted detail before confirmation",
   "Link to your college via referral code or invitation",
   "Track or withdraw your existing job applications anytime",

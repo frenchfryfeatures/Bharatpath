@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { Montserrat } from "next/font/google";
 
 import { BookOpen, FileText, GraduationCap, MessagesSquare, Mic, SquareKanban, type LucideIcon } from "lucide-react";
 
 import { BrandIcon } from "@/components/common/brand-icon";
 import { INDIAN_PHOTOS as P } from "@/content/indian-marketing-photos";
+import { montserrat } from "@/lib/montserrat";
 
 import s from "./test01.module.css";
 
@@ -17,12 +17,6 @@ import s from "./test01.module.css";
  * photographs, icons and shapes are BharatPath's own or drawn here.
  * Nothing on the main site links to it.
  */
-
-const montserrat = Montserrat({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  style: ["normal", "italic"],
-});
 
 export const metadata: Metadata = {
   title: "Test 01",

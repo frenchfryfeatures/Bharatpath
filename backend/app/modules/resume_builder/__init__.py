@@ -1,4 +1,4 @@
-"""resume_builder module. Resumes from onboarding answers in four templates. Never the score."""
+"""resume_builder module. Resumes from onboarding answers in thirteen templates. Never the score."""
 
 from __future__ import annotations
 

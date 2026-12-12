@@ -57,18 +57,20 @@ export function HeroPhotography({ audience = "home" }: { audience?: "home" | "st
   return (
     <div className="bp-photo-hero">
       <div className="bp-photo-hero-main">
-        <Photo name={main} preload sizes="(max-width: 1023px) 100vw, 45vw" />
-        <div className="bp-photo-shade" />
+        <div className="bp-photo-media">
+          <Photo name={main} preload sizes="(max-width: 1023px) 100vw, 45vw" />
+          <div className="bp-photo-shade" />
+        </div>
         <p className="bp-photo-hero-caption">{audience === "employers" ? "Great teams. Ambitious businesses." : audience === "colleges" ? "From campus to possibility." : "Your skills. Your next chapter."}</p>
       </div>
       <div className="bp-photo-hero-bottom">
-        <div className="bp-photo-hero-detail"><Photo name={work} sizes="(max-width: 1023px) 45vw, 20vw" /><span>{audience === "students" ? "Prepare with purpose" : audience === "colleges" ? "Learn by doing" : audience === "employers" ? "Build your next team" : "Work that matters"}</span></div>
-        <div className="bp-photo-hero-detail"><Photo name={growth} sizes="(max-width: 1023px) 45vw, 20vw" /><span>{audience === "students" ? "Build digital confidence" : audience === "colleges" ? "Build your future" : audience === "employers" ? "Create room to grow" : "Room to grow"}</span></div>
+        <div className="bp-photo-hero-detail"><div className="bp-photo-media"><Photo name={work} sizes="(max-width: 1023px) 45vw, 20vw" /></div><span>{audience === "students" ? "Prepare with purpose" : audience === "colleges" ? "Learn by doing" : audience === "employers" ? "Build your next team" : "Work that matters"}</span></div>
+        <div className="bp-photo-hero-detail"><div className="bp-photo-media"><Photo name={growth} sizes="(max-width: 1023px) 45vw, 20vw" /></div><span>{audience === "students" ? "Build digital confidence" : audience === "colleges" ? "Build your future" : audience === "employers" ? "Create room to grow" : "Room to grow"}</span></div>
       </div>
     </div>
   );
 }
 
 export function PhotoStory({ name, children, className = "" }: { name: PhotoName; children?: React.ReactNode; className?: string }) {
-  return <div className={`bp-photo-story ${className}`}><Photo name={name} /><div className="bp-photo-shade" />{children && <div className="bp-photo-story-content">{children}</div>}</div>;
+  return <div className={`bp-photo-story ${className}`}><div className="bp-photo-media"><Photo name={name} /><div className="bp-photo-shade" /></div>{children && <div className="bp-photo-story-content">{children}</div>}</div>;
 }

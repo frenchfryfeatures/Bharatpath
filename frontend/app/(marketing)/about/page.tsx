@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { ArrowRight, Check, Database, Eye, Globe, Lock, ShieldCheck, Sparkles } from "lucide-react";
 
 import { CtaOpen } from "@/components/marketing/cta-open";

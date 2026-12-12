@@ -901,7 +901,7 @@ export default function FoundationPreview() {
     );
   }
 
-  // 10b. Onboarding: Build a resume from profile answers (4 templates + PDF preview/download + push)
+  // 10b. Onboarding: Build a resume from profile answers (templates + PDF preview/download + push)
   if (step === 'resume-builder') {
     return (
       <ResumeBuilderScreen

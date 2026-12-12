@@ -8,7 +8,7 @@
   container-type: inline-size;
   --test02-primary: #887EB8;
   --u: calc(100cqw / 1568);
-  --gutter: calc(109 * var(--u));
+  --gutter: clamp(24px, calc(109 * var(--u)), 160px);
   color: #3A4761;
   background: #FFFFFF;
   font-size: calc(16.7px + 0.107vw);
@@ -109,9 +109,9 @@
   padding: 0 calc(20 * var(--u));
 }
 
-.grey {
+.page .grey {
   object-fit: cover;
-  filter: grayscale(1);
+  filter: grayscale(1) brightness(1.14) contrast(0.9);
 }
 .bgImage {
   z-index: 0;
@@ -130,7 +130,7 @@
   align-items: center;
   justify-content: space-between;
   height: 80px;
-  padding: 0 47px;
+  padding: 0 var(--gutter);
   background: #FFFFFF;
 }
 .brand {
@@ -227,7 +227,7 @@
 }
 .slide {
   opacity: 0;
-  animation: slideshow 18s infinite;
+  animation: slideshow 12s infinite;
 }
 .slide:first-child {
   opacity: 1;
@@ -237,19 +237,13 @@
     opacity: 0;
   }
   4%,
-  33% {
+  50% {
     opacity: 1;
   }
-  37%,
+  54%,
   100% {
     opacity: 0;
   }
-}
-.heroCutout {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
 }
 
 /* ---- 2. Industries (271) --------------------------------------------- */
@@ -261,22 +255,73 @@
   background: #FFFFFF;
 }
 .marquee {
-  margin-top: calc(70 * var(--u));
+  margin-top: clamp(22px, 2.65cqw, 44px);
   overflow: hidden;
   mask-image: linear-gradient(90deg, #00000000, #000000 8%, #000000 92%, #00000000);
 }
 .marqueeTrack {
   display: flex;
   width: max-content;
+  padding-block: 2px;
   animation: marquee 40s linear infinite;
 }
-.marqueeItem {
-  padding: 0 calc(56 * var(--u));
-  color: #8891a0;
-  font-size: calc(18px + 0.6vw);
+.industryCard {
+  flex: 0 0 auto;
+  width: clamp(170px, 14.7cqw, 235px);
+  /* Include the same trailing space in both halves of the loop. */
+  margin-inline-end: clamp(12px, 1.4cqw, 24px);
+}
+.page .industryPhoto {
+  display: block;
+  width: 100%;
+  height: clamp(88px, 6.65cqw, 112px);
+  object-fit: cover;
+  filter: grayscale(1) brightness(1.14) contrast(0.9);
+}
+.mobileMenu {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .nav {
+    display: none;
+  }
+  .mobileMenu {
+    display: block;
+    color: #5D4887;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .mobileMenu summary {
+    cursor: pointer;
+    padding: 12px 0 12px 12px;
+  }
+  .mobileMenu nav {
+    position: absolute;
+    top: 80px;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 20px;
+    background: #F6F3FD;
+  }
+  .mobileMenu nav a {
+    padding: 10px;
+    color: #5D4887;
+  }
+}
+.industryCaption {
+  display: block;
+  padding: 7px 12px;
+  font-size: clamp(12px, 0.84cqw, 13px);
+}
+.industryCaption,
+.badge {
+  background: #F6F3FD;
+  color: #0A1931;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
+  line-height: 1.35;
 }
 @keyframes marquee {
   to {
@@ -292,15 +337,31 @@
   background: #FFFFFF;
 }
 .badgeRow {
-  display: flex;
-  justify-content: center;
-  gap: calc(132 * var(--u));
-  margin-top: calc(39 * var(--u));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.9cqw, 28px);
+  width: min(100%, 1120px);
+  margin: calc(39 * var(--u)) auto 0;
+  padding: 0;
+  list-style: none;
 }
 .badge {
-  width: calc(113 * var(--u));
-  min-width: 84px;
-  height: auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 1cqw, 15px);
+  min-height: clamp(65px, 5.15cqw, 82px);
+  padding: 12px clamp(10px, 1.2cqw, 19px);
+  font-size: clamp(12px, 0.96cqw, 14px);
+}
+.badgeMedallion {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: clamp(32px, 2.7cqw, 42px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #EDE5F8;
+  color: #5D4887;
 }
 
 /* ---- 4. Who we are (766) --------------------------------------------- */
@@ -308,13 +369,6 @@
   height: calc(766 * var(--u));
   min-height: 560px;
   background: #F6F3FD;
-}
-.nodeEdge {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: calc(346 * var(--u));
-  height: 100%;
 }
 .whoCircle {
   position: absolute;
@@ -398,7 +452,7 @@
 .ctaShade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(#0000008C, #0000009E);
+  background: #FFFFFF66;
 }
 .ctaInner {
   position: relative;
@@ -414,6 +468,10 @@
 }
 .ctaTitle {
   line-height: 1.2;
+}
+.cta .ctaTitle,
+.cta .ctaEyebrow {
+  color: #0A1931;
 }
 .ctaEyebrow {
   margin: calc(40 * var(--u)) 0 calc(44 * var(--u)) !important;
@@ -560,7 +618,7 @@
 /* ---- Below 1100: nav wraps -------------------------------------------- */
 @media (max-width: 1100px) {
   .nav {
-    gap: 18px;
+    gap: 14px;
   }
   .nav a {
     font-size: 12px;
@@ -577,7 +635,10 @@
   }
   .header {
     height: 64px;
-    padding: 0 20px;
+    padding: 0 var(--gutter);
+  }
+  .mobileMenu nav {
+    top: 64px;
   }
   .nav {
     display: none;
@@ -654,15 +715,11 @@
     margin-top: 32px;
   }
   .badgeRow {
-    flex-wrap: wrap;
-    gap: 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .who {
     padding-top: 48px;
     padding-bottom: 56px;
-  }
-  .nodeEdge {
-    display: none;
   }
   .whoCircle {
     position: relative;
@@ -751,5 +808,11 @@
   }
   .footerBottom {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 359px) {
+  .badgeRow {
+    grid-template-columns: 1fr;
   }
 }

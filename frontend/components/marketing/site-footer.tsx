@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 
 import { AppBadges } from "@/components/marketing/app-badges";
 import { FooterBulletin } from "@/components/marketing/footer-bulletin";

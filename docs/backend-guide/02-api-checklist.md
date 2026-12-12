@@ -129,7 +129,7 @@ console (`/admin/integrity/*`, listed below).
 
 | Method | Path | What it's for | Guide |
 |---|---|---|---|
-| GET | `/candidate/resume-builder/templates` | The four resume layouts | [18](18-resume-builder-apis.md) |
+| GET | `/candidate/resume-builder/templates` | The resume layouts, fonts and accent colours | [18](18-resume-builder-apis.md) |
 | GET | `/candidate/resume-builder/draft` | The resume being built, or a first draft from the onboarding answers | [18](18-resume-builder-apis.md) |
 | PUT | `/candidate/resume-builder/draft` | Save the resume being built (autosave) | [18](18-resume-builder-apis.md) |
 | POST | `/candidate/resume-builder/draft/reset` | Start the draft again from the onboarding answers | [18](18-resume-builder-apis.md) |

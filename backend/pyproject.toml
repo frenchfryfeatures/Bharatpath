@@ -63,11 +63,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["app*"]
 
-# Files read at runtime that are not Python: an installed (non-editable) copy
-# of the package would otherwise have no templates to draw a resume with.
-[tool.setuptools.package-data]
-"app.modules.resume_builder" = ["templates/*.typ", "fonts/*.ttf", "fonts/OFL.txt"]
-
 # ---------------------------------------------------------------------------
 # ruff
 # ---------------------------------------------------------------------------

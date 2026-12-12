@@ -134,6 +134,7 @@ svg[role="img"],
 .bp-marketing .bp-photo-hero::before { content: ""; position: absolute; z-index: -2; inset: -24px -8px -20px -24px; border-radius: 48px; background: radial-gradient(ellipse at 15% 25%, rgba(139, 111, 216, .28), transparent 65%), radial-gradient(ellipse at 90% 85%, rgba(229, 180, 87, .23), transparent 60%); filter: blur(22px); pointer-events: none; }
 .bp-marketing .bp-photo-hero::after { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid rgba(139, 111, 216, .16); border-radius: 36px; background: linear-gradient(145deg, rgba(239, 232, 255, .65), rgba(255, 255, 255, .5) 48%, rgba(250, 238, 214, .65)); box-shadow: 0 20px 55px -30px rgba(63, 42, 111, .26); pointer-events: none; }
 .bp-marketing .bp-photo-hero-main { position: relative; height: clamp(280px, 30vw, 390px); overflow: hidden; border-radius: 26px 26px 8px 8px; }
+.bp-marketing .bp-photo-media { position: absolute; inset: 0; }
 .bp-marketing .bp-photo-shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 38%, rgba(18, 18, 18, .75)); pointer-events: none; }
 .bp-marketing .bp-photo-hero-caption { position: absolute; bottom: 24px; left: 24px; right: 24px; max-width: 15ch; color: white; font-size: clamp(24px, 2.7vw, 36px); font-weight: 600; line-height: 1.1; letter-spacing: -.025em; }
 .bp-marketing .bp-photo-hero-bottom { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
@@ -518,28 +519,28 @@ svg[role="img"],
   --font-mono: var(--font-geist-mono);
 
   /* Marketing website tokens */
-  --color-cream: #fffcf7;
-  --color-sand: #f7f4ec;
-  --color-paper: #ffffff;
-  --color-line: #e7e0d4;
-  --color-line-strong: #ddd6c7;
-  --color-ink: #0a1931;
-  --color-body: #3a4761;
-  --color-muted: #5f6b80;
-  --color-faint: #8891a0;
-  --color-purple: #5f4db2;
-  --color-purple-deep: #4a3e8f;
-  --color-purple-night: #2e2667;
-  --color-lavender: #f1eaf7;
-  --color-lavender-2: #e0dbf4;
-  --color-lilac: #ddd6f2;
-  --color-lilac-line: #cdc4ea;
-  --color-gold: #f4d685;
-  --color-gold-soft: #f7efd6;
-  --color-gold-ink: #7a5c0e;
-  --color-green: #1f6b45;
-  --color-green-soft: #e6f1ea;
-  --color-focus: #5f4db2;
+  --color-cream: var(--bp-color-cream, #fffcf7);
+  --color-sand: var(--bp-color-sand, #f7f4ec);
+  --color-paper: var(--bp-color-paper, #ffffff);
+  --color-line: var(--bp-color-line, #e7e0d4);
+  --color-line-strong: var(--bp-color-line-strong, #ddd6c7);
+  --color-ink: var(--bp-color-ink, #0a1931);
+  --color-body: var(--bp-color-body, #3a4761);
+  --color-muted: var(--bp-color-muted, #5f6b80);
+  --color-faint: var(--bp-color-faint, #8891a0);
+  --color-purple: var(--bp-color-purple, #5f4db2);
+  --color-purple-deep: var(--bp-color-purple-deep, #4a3e8f);
+  --color-purple-night: var(--bp-color-purple-night, #2e2667);
+  --color-lavender: var(--bp-color-lavender, #f1eaf7);
+  --color-lavender-2: var(--bp-color-lavender-2, #e0dbf4);
+  --color-lilac: var(--bp-color-lilac, #ddd6f2);
+  --color-lilac-line: var(--bp-color-lilac-line, #cdc4ea);
+  --color-gold: var(--bp-color-gold, #f4d685);
+  --color-gold-soft: var(--bp-color-gold-soft, #f7efd6);
+  --color-gold-ink: var(--bp-color-gold-ink, #7a5c0e);
+  --color-green: var(--bp-color-green, #1f6b45);
+  --color-green-soft: var(--bp-color-green-soft, #e6f1ea);
+  --color-focus: var(--bp-color-focus, #5f4db2);
 
   --shadow-card: 0 4px 14px rgba(10, 25, 49, 0.05);
   --shadow-lift: 0 14px 30px rgba(10, 25, 49, 0.09);

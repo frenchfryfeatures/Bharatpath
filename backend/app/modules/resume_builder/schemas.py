@@ -2,7 +2,7 @@
 
 The draft's content is `resume.structuring.StructuredResume`: the same
 document both apps already show on the resume review screen, so the editor,
-the four templates and an employer's view of the resume share one shape.
+the thirteen templates and an employer's view of the resume share one shape.
 **It has no field for date of birth, age, gender, a photo or the score, and
 must never get one** (invariant 5). The photo is not content: it is the
 candidate's own profile photo, printed on the PDF only when `style.show_photo`

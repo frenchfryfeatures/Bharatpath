@@ -634,9 +634,10 @@ def date_range(start: str, end: str, *, current: bool = False) -> str:
 def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
     """The draft as every template reads it.
 
-    All formatting happens here, so it is tested once rather than four times
-    in Typst, and so no template ever parses a candidate's text: each value
-    reaches the layout as a string and Typst prints a string as it is.
+    All formatting happens here, so it is tested once rather than in every
+    layout. Each value reaches the renderer as a string, and the renderer
+    escapes it (``resume-renderer/src/adapter.ts``), so nothing a candidate
+    types becomes markup.
     """
     contacts = doc.get("contacts") if isinstance(doc.get("contacts"), Mapping) else {}
     assert isinstance(contacts, Mapping)

@@ -272,7 +272,7 @@ ever added. `end_year` must not be before `start_year` (validated).
 `source: "MANUAL"`.
 
 > **The resume builder** (2026-10-13) is the fuller way to make a resume
-> without a file: four templates, a draft filled in from the onboarding
+> without a file: thirteen templates, a draft filled in from the onboarding
 > answers, a PDF download. Its versions have `source: "BUILDER"` and carry
 > the PDF as their file. See [18](18-resume-builder-apis.md).
 

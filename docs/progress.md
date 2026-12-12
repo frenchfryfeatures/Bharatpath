@@ -9,6 +9,20 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-12 — `uat` merged into the resume builder branch (`0df9825`)
+
+- Merged the two newer `uat` commits (website variants C2/T2, self-hosted
+  Montserrat). No conflicts; they bring no backend, app or migration changes.
+- Aligned on this side: the home and students pages still advertised four
+  resume templates (now thirteen), as did a few docstrings and guide lines;
+  `pyproject.toml` still listed the removed template and font folders.
+- Checks on the merged tree: backend static checks and all 4,025 tests (the 3
+  contract tests stay deselected, as in CI) on throwaway Postgres 16 and Redis 7
+  with the renderer; website type check, 95 tests and production build; app type
+  check, lint and 36 test files. The Docker image build was not run locally.
+
+---
+
 ## 2026-12-12 — The app's resume screens match the website's (uncommitted)
 
 - **Why "Review draft" and "Cancel and return to previous resume" were not in

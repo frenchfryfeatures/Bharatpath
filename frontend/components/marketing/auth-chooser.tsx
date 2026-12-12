@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { ArrowRight, Building2, GraduationCap, UserRound } from "lucide-react";
 
 import { AUDIENCE_COPY } from "@/content/audiences";

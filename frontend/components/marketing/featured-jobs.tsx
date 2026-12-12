@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import { ArrowRight } from "lucide-react";
 import { JobCard } from "@/components/marketing/fragments/job-row";
 import { usePublicJobs } from "@/components/marketing/use-public-jobs";

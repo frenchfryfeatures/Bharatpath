@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MapPin, Search } from "lucide-react";
+import { useMarketingHref } from "@/components/marketing/marketing-routes";
 
 const POPULAR = ["Accounts", "Nurse", "CNC", "Sales", "Teacher", "Data analyst"];
 
 /** The listing-site search: what, where, go. Hands over to /jobs/ with the query in the URL. */
 export function SearchBar() {
   const router = useRouter();
+  const marketingHref = useMarketingHref();
   const [q, setQ] = useState("");
   const [city, setCity] = useState("");
 
@@ -16,7 +18,7 @@ export function SearchBar() {
     const p = new URLSearchParams();
     if (query.trim()) p.set("q", query.trim());
     if (place.trim()) p.set("where", place.trim());
-    router.push(`/jobs/${p.toString() ? `?${p}` : ""}`);
+    router.push(marketingHref(`/jobs/${p.toString() ? `?${p}` : ""}`));
   };
 
   return (

@@ -48,7 +48,7 @@ function ProgressPreview() {
 }
 
 const STEPS = [
-  { title: "Start with your CV", body: "Upload the one you have, or build one from four templates in minutes. Free.", preview: <UploadPreview /> },
+  { title: "Start with your CV", body: "Upload the one you have, or build one from thirteen templates in minutes. Free.", preview: <UploadPreview /> },
   { title: "Check what we read", body: "See every line we took from your CV and fix it if something looks off.", preview: <DetailsPreview /> },
   { title: "Apply and follow it", body: "Each application shows its stage, from viewed to hired. You can track your progress.", preview: <ProgressPreview /> },
 ];

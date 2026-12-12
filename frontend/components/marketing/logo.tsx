@@ -1,6 +1,6 @@
 import { BrandIcon } from "@/components/common/brand-icon";
 import { BrandWordmark } from "@/components/common/brand-wordmark";
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 
 export function Logo({ tone = "ink", largeIcon = false }: { tone?: "ink" | "light"; largeIcon?: boolean }) {
   return (

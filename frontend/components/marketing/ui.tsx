@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 
 import { AccentTitle } from "@/components/marketing/accent-title";
 

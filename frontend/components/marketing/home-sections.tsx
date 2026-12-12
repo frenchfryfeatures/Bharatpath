@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/marketing/marketing-link";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -139,7 +139,7 @@ export function Cities() {
       <SectionHeading id="city-heading" title="Jobs *near you*" lead="Tier-2 and tier-3 cities are where most of India works. They come first here." />
       <ul className="mb-6 grid gap-4 sm:grid-cols-3">
         {([['Jaipur', 'jaipur'], ['Hyderabad', 'hyderabad'], ['Bengaluru', 'bengaluru']] as const).map(([city, photo]) => <li key={city}>
-          <Link href={`/jobs/?where=${encodeURIComponent(city)}`} className="bp-city-photo group"><Photo name={photo} decorative sizes="(max-width: 639px) 100vw, 33vw" /><div className="bp-photo-shade" /><span className="relative"><span className="block text-[14px] text-white/90">Find your next role in</span><span className="mt-1 block text-[26px] font-semibold">{city}</span></span></Link>
+          <Link href={`/jobs/?where=${encodeURIComponent(city)}`} className="bp-city-photo group"><div className="bp-photo-media"><Photo name={photo} decorative sizes="(max-width: 639px) 100vw, 33vw" /><div className="bp-photo-shade" /></div><span className="relative"><span className="block text-[14px] text-white/90">Find your next role in</span><span className="mt-1 block text-[26px] font-semibold">{city}</span></span></Link>
         </li>)}
       </ul>
       <ul className="flex flex-wrap gap-2 sm:gap-3">
