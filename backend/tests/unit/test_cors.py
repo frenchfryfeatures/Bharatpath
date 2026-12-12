@@ -66,7 +66,10 @@ async def test_correlation_id_is_readable_by_the_client(client) -> None:
     assert "x-request-id" in exposed
 
 
-@pytest.mark.parametrize("origin", ["http://localhost:3000", "http://localhost:5173"])
+@pytest.mark.parametrize(
+    "origin",
+    ["http://localhost:3000", "http://localhost:5173", "http://localhost:8081"],
+)
 async def test_each_console_origin_is_allowed(client, origin: str) -> None:
     response = await client.get("/api/v1/health", headers={"Origin": origin})
     assert response.headers.get("access-control-allow-origin") == origin

@@ -253,42 +253,46 @@ export function IndianCityDropdown({
 
   return (
     <View style={styles.wrap}>
-      <Pressable
-        disabled={disabled}
-        onPress={handleOpen}
-        accessibilityRole="button"
-        accessibilityLabel={modalTitle || (multiple ? 'Select Indian cities' : 'Select city')}
-        style={({ pressed }) => [
+      <View
+        style={[
           styles.trigger,
           compact && styles.triggerCompact,
           invalid && styles.triggerInvalid,
           disabled && styles.triggerDisabled,
-          pressed && styles.triggerPressed,
         ]}
       >
-        <MapPin size={16} color={hasValue ? '#5F4DB2' : '#5F6B80'} weight="bold" />
-        <Text
-          style={[styles.triggerText, !hasValue && styles.triggerPlaceholder]}
-          numberOfLines={1}
+        <Pressable
+          disabled={disabled}
+          onPress={handleOpen}
+          accessibilityRole="button"
+          accessibilityLabel={modalTitle || (multiple ? 'Select Indian cities' : 'Select city')}
+          style={({ pressed }) => [
+            styles.triggerMain,
+            pressed && styles.triggerPressed,
+          ]}
         >
-          {triggerLabel}
-        </Text>
-        {!multiple && Boolean(value?.trim()) && !disabled ? (
+          <MapPin size={16} color={hasValue ? '#5F4DB2' : '#5F6B80'} weight="bold" />
+          <Text
+            style={[styles.triggerText, !hasValue && styles.triggerPlaceholder]}
+            numberOfLines={1}
+          >
+            {triggerLabel}
+          </Text>
+          {multiple || !hasValue ? (
+            <CaretDown size={16} color="#5F6B80" weight="bold" />
+          ) : null}
+        </Pressable>
+        {!multiple && hasValue && !disabled ? (
           <Pressable
             hitSlop={8}
-            onPress={(e) => {
-              e.stopPropagation();
-              onChange?.('');
-            }}
+            onPress={() => onChange?.('')}
             accessibilityRole="button"
             accessibilityLabel="Clear city"
           >
             <X size={15} color="#5F6B80" weight="bold" />
           </Pressable>
-        ) : (
-          <CaretDown size={16} color="#5F6B80" weight="bold" />
-        )}
-      </Pressable>
+        ) : null}
+      </View>
 
       {multiple && values.length > 0 && (
         <View style={styles.chips} accessibilityLabel="Selected cities">
@@ -481,6 +485,12 @@ const styles = StyleSheet.create({
     borderColor: '#DDD6C7',
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  triggerMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
