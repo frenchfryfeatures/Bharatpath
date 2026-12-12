@@ -131,6 +131,21 @@ def _capability_roles(app: Any, method: str, path: str) -> frozenset[str]:
 
 
 ROUTE_CAPABILITY: dict[str, Any] = {
+    "list_government_sources": "government_job_sources",
+    "create_government_source": "government_job_sources",
+    "update_government_source": "government_job_sources",
+    "archive_government_source": "government_job_sources",
+    "restore_government_source": "government_job_sources",
+    "external_click_analytics": "external_jobs",
+    "import_external_sources": "external_jobs",
+    "sources": "external_jobs",
+    "add_source": "external_jobs",
+    "update_source": "external_jobs",
+    "preview": "external_jobs",
+    "enqueue": "external_jobs",
+    "runs": "external_jobs",
+    "moderation": "external_jobs",
+    "moderate": "external_jobs",
     "insights_config": "insights_config",
     "set_insights_config": "insights_config",
     "insights_volumes": "insights_config",

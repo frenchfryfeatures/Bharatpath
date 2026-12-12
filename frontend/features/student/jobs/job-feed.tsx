@@ -19,13 +19,15 @@ import {
   setJobWorkMode,
   toggleQualifiedOnly,
   useGetStudentJobSkillsQuery,
-  useLazyGetStudentJobsQuery,
+  useLazyGetStudentJobFeedQuery,
 } from "@/store/student";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useCursorLoadMore } from "@/lib/pagination/use-cursor-load-more";
 import { EmptyState, JobCard, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
 import { CityCombobox } from "@/components/ui/city-combobox";
+
+import { ExternalJobCard } from "./external-job-card";
 
 const WORK_MODES = ["ONSITE", "HYBRID", "REMOTE"] as const;
 const JOBS_PAGE_SIZE = 10;
@@ -36,7 +38,7 @@ export function JobFeed() {
   const debouncedSearch = useDebouncedSearch(search);
   const qualifiedOnly = useAppSelector(selectJobQualifiedOnly);
   const workMode = useAppSelector(selectJobWorkMode);
-  const [fetchJobs] = useLazyGetStudentJobsQuery();
+  const [fetchJobs] = useLazyGetStudentJobFeedQuery();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [location, setLocation] = useState("");
   const [skill, setSkill] = useState("");
@@ -126,9 +128,9 @@ export function JobFeed() {
         ) : jobs.items.length ? (
           <>
             <div aria-busy={jobs.isRefreshing} className={`grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
-              {jobs.items.map((job) => (
-                <JobCard key={job.id} job={job} />
-              ))}
+              {jobs.items.map((job) => "provider" in job
+                ? <ExternalJobCard key={"external:" + job.id} job={job} />
+                : <JobCard key={"native:" + job.id} job={job} />)}
               {jobs.isLoadingMore ? (
                 <>
                   <span role="status" className="sr-only">Loading more jobs</span>
@@ -240,7 +242,7 @@ function JobFiltersDrawer({ onClose, onApply, ...initial }: JobFilterValues & {
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#E7E0D4] bg-[#F7F4EC] px-3.5 py-3 text-[13px] font-semibold text-[#0A1931] lg:text-[14px]">
               <input type="checkbox" checked={draft.qualifiedOnly} onChange={(event) => update("qualifiedOnly", event.target.checked)} className="peer sr-only" />
               <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border ${draft.qualifiedOnly ? "border-[#5F4DB2] bg-[#5F4DB2] text-white" : "border-[#9AA2AF] bg-white"}`}>{draft.qualifiedOnly ? <Check size={13} strokeWidth={3} /> : null}</span>
-              Only jobs I can apply to
+              Only jobs I can apply to on BharatPath
             </label>
           </FilterGroup>
 

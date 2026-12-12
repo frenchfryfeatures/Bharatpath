@@ -6,7 +6,7 @@
  * (no count).
  *
  * Sections (per S17a):
- *  - Show me: All jobs / Only jobs I can apply to  (eligible_only)
+ *  - Show me: All jobs / Only jobs I can apply to on BharatPath  (eligible_only)
  *  - Location: free text                          (location)
  *  - Work mode: Onsite / Hybrid / Remote           (work_mode)
  *  - Minimum monthly salary: ₹10k / ₹15k / ₹20k / ₹25k+  (min_salary_minor, paise)
@@ -215,12 +215,12 @@ export function JobFiltersSheet({
               onPress={() => update({ eligible_only: !draft.eligible_only })}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: draft.eligible_only }}
-              accessibilityLabel="Only jobs I can apply to"
+              accessibilityLabel="Only jobs I can apply to on BharatPath"
             >
               <View style={[styles.checkbox, draft.eligible_only && styles.checkboxChecked]}>
                 {draft.eligible_only ? <Check size={13} color="#FFFFFF" weight="bold" /> : null}
               </View>
-              <Text style={styles.checkboxLabel}>Only jobs I can apply to</Text>
+              <Text style={styles.checkboxLabel}>Only jobs I can apply to on BharatPath</Text>
             </Pressable>
           </View>
 

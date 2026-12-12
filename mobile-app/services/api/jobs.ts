@@ -1,6 +1,6 @@
 /**
  * BharatPath - Jobs Service
- * Integrates with Backend /api/v1/candidate/jobs endpoints.
+ * Integrates with the candidate jobs and mixed feed endpoints.
  *
  * The candidate job board. Both endpoints require CANDIDATE role + an active
  * subscription (R13/R15). A lapsed subscriber gets 402 `subscription_required`.
@@ -20,12 +20,12 @@ import type { ApplyFailure } from '@/utils/applyBatch';
 import {
   BoardJobSummary,
   BoardJobDetail,
-  JobPage,
+  JobFeedPage,
   JobBoardQuery,
   WorkMode,
 } from '@/types/job';
 
-/** Build the query string for `GET /candidate/jobs`, omitting empty params. */
+/** Build the query string for `GET /candidate/job-feed`, omitting empty params. */
 function buildJobQuery(opts?: JobBoardQuery): string {
   const params = new URLSearchParams();
   if (opts?.q && opts.q.trim()) params.set('q', opts.q.trim());
@@ -40,7 +40,7 @@ function buildJobQuery(opts?: JobBoardQuery): string {
   if (opts?.cursor) params.set('cursor', opts.cursor);
   if (opts?.limit != null) params.set('limit', String(opts.limit));
   const qs = params.toString();
-  return qs ? `/candidate/jobs?${qs}` : '/candidate/jobs';
+  return qs ? `/candidate/job-feed?${qs}` : '/candidate/job-feed';
 }
 
 /**
@@ -50,9 +50,9 @@ function buildJobQuery(opts?: JobBoardQuery): string {
  * page. `limit` caps a page (1–100, backend default 50). The response's
  * `total` is `null` - do not render a count.
  */
-export async function searchJobs(opts?: JobBoardQuery): Promise<JobPage> {
+export async function searchJobs(opts?: JobBoardQuery): Promise<JobFeedPage> {
   const endpoint = buildJobQuery(opts);
-  return apiRequest<JobPage>(endpoint);
+  return apiRequest<JobFeedPage>(endpoint);
 }
 
 /**
@@ -201,7 +201,7 @@ export const PROFILE_REVIEW_SUPPORT_ROUTE = '/support?new=PROFILE_REVIEW';
 export type {
   BoardJobSummary,
   BoardJobDetail,
-  JobPage,
+  JobFeedPage,
   JobBoardQuery,
   WorkMode,
 };

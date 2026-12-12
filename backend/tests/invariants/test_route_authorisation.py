@@ -48,6 +48,9 @@ PUBLIC: dict[tuple[str, str], str] = {
         "about who uses the platform. Read-only and rate-limited per IP."
     ),
     ("GET", "/api/v1/health/ready"): "Readiness probe. Touches no data.",
+    ("GET", "/api/v1/public/government-job-sources"): (
+        "Only published recruitment website links and their display labels."
+    ),
     ("GET", "/api/v1/public/jobs"): (
         "The marketing site's job listing (0032), shown before anyone signs "
         "in. PublicJobSummary carries what the employer published for the "

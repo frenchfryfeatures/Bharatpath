@@ -304,3 +304,15 @@ forbidden_modules =
 ; hardcoded table list -- drifts. See app/core/metadata.py.
 ignore_imports =
     app.core.metadata -> app.modules
+
+[importlinter:contract:external-jobs-do-not-enter-hiring]
+name = Hiring and scoring modules do not consume imported listings
+type = forbidden
+source_modules =
+    app.modules.applications
+    app.modules.assistant
+    app.modules.jobs
+    app.modules.scoring
+forbidden_modules =
+    app.modules.external_jobs
+allow_indirect_imports = True

@@ -74,6 +74,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Shared — privacy and data rights (`privacy`)", ("/privacy",)),
     ("Shared — disputes, raised by any party (`admin`, `/disputes`)", ("/disputes",)),
     ("Shared — payments (`billing`)", ("/billing",)),
+    ("Public jobs", ("/public/jobs", "/public/external-jobs", "/public/government-job-sources")),
     ("System — health checks (no auth)", ("/health",)),
     ("Candidate — resume (`resume`)", ("/candidate/resume",)),
     ("Candidate — resume builder (`resume_builder`)", ("/candidate/resume-builder",)),
@@ -81,7 +82,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Candidate — profile and career details (`candidate`)", ("/candidate/profile",)),
     (
         "Candidate — job board and recommendations (`jobs`, `candidate`)",
-        ("/candidate/jobs", "/candidate/recommended-jobs", "/candidate/saved-jobs"),
+        ("/candidate/jobs", "/candidate/job-feed", "/candidate/recommended-jobs", "/candidate/saved-jobs"),
     ),
     ("Candidate — job-search chat (`assistant`)", ("/candidate/assistant",)),
     ("Candidate — support conversations (`support`)", ("/candidate/support",)),

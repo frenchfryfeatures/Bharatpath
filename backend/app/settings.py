@@ -322,6 +322,8 @@ class Settings(BaseSettings):
     # lot at once, which on the daily partition sweep is harmless and on the
     # erasure sweep is simply early. Put it on a mounted volume in any
     # deployment -- `docs/aws-deployment.md`.
+    # A local copy can refresh external listings without running other app sweeps.
+    celery_beat_external_jobs_only: bool = False
     celery_beat_schedule_path: str = "/var/run/bharatpath/celerybeat-schedule"
 
     # -- cognito -----------------------------------------------------------

@@ -927,3 +927,41 @@ places and experience only.
 | Band | ✅ | ✅ | — |
 | Costs a "view" / counted against caps | No | Yes (first open only) | — |
 | Audited | No | Yes, every open | — |
+
+## External career-site listings
+
+See [External jobs](../external-jobs.md) for source setup and the sync lifecycle.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | /candidate/job-feed | Read the subscribed student feed with marketplace and company listings |
+| GET | /public/external-jobs | Public summaries with optional title/company, location and cursor filters |
+| GET | /public/external-jobs/{job_id} | Public listing details and original application destination |
+| POST | /public/external-jobs/{job_id}/apply-click | Count an outbound click without a candidate identifier |
+| GET | /admin/external-jobs/analytics | Read daily totals, portal-surface counts, and the most-clicked listings |
+| GET | /admin/external-jobs/sources | List career sites |
+| POST | /admin/external-jobs/sources | Save a career site in paused status |
+| POST | /admin/external-jobs/sources/import | Import up to 100 career sites and optionally enable new Greenhouse boards |
+| PATCH | /admin/external-jobs/sources/{source_id} | Update career-site status or full-description publication |
+| POST | /admin/external-jobs/sources/{source_id}/sync | Queue ingestion for an enabled site |
+| GET | /admin/external-jobs/sources/{source_id}/runs | Read recent sync outcomes |
+| POST | /admin/external-jobs/preview | Read a sample without importing it |
+| GET | /admin/external-jobs/moderation | List postings awaiting review |
+| PATCH | /admin/external-jobs/moderation/{job_id} | Approve or hide a flagged posting |
+
+## Government Jobs Bulletin sources
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | /public/government-job-sources | List published websites and the labels used to display their notices |
+| GET | /admin/government-job-sources | List published and archived websites |
+| POST | /admin/government-job-sources | Add a published website link |
+| PUT | /admin/government-job-sources/{source_id} | Update the name, URL, state or category |
+| DELETE | /admin/government-job-sources/{source_id} | Archive a source and hide its notices from the public bulletin |
+| POST | /admin/government-job-sources/{source_id}/restore | Publish an archived source again |
+
+Admin endpoints require the platform administrator role and record changes in the audit log. The public route only exposes display data from published sources. See [the source directory and operation notes](../india-government-job-sources.md).
+
+Admin routes require the platform admin role. A detail route returns 404 for an unavailable posting, including a paused, closed or held listing. An outbound click is a count of site exits, not a submitted application.
+
+`GET /candidate/job-feed` serves the unified student jobs list for subscribed candidates. The response mixes marketplace job summaries with external summaries identified by `provider`. Use the returned cursor to continue both sources. The eligibility-only filter applies to jobs whose eligibility BharatPath can evaluate. External listings have a separate detail route and apply on the company site.

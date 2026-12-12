@@ -63,6 +63,7 @@ MODULES: tuple[ModuleSpec, ...] = (
     ),
     ModuleSpec("employer", "/employer", "Employer tenant, team members, roles."),
     ModuleSpec("kyb", "/employer/kyb", "Submissions, documents, review state machine."),
+    ModuleSpec("external_jobs", "/public/external-jobs", "Approved external career boards."),
     ModuleSpec("jobs", "/employer/jobs", "Composer, validation, publish gate, lifecycle."),
     ModuleSpec(
         "applications",

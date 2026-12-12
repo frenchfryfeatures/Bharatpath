@@ -1,7 +1,7 @@
 /**
  * BharatPath - useJobs hook
  *
- * Cursor-paginated loader for the candidate job board (`GET /candidate/jobs`).
+ * Cursor-paginated loader for the candidate job board (`GET /candidate/job-feed`).
  * Supports infinite scroll via `next_cursor`, debounced text search, and
  * filter changes. The board has no total count - callers render cards only.
  *
@@ -13,7 +13,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { searchJobs } from '@/services/api/jobs';
 import { ApiError } from '@/services/api/client';
 import {
-  BoardJobSummary,
+  JobFeedEntry,
   JobBoardQuery,
   JobFilters,
   DEFAULT_JOB_FILTERS,
@@ -21,7 +21,7 @@ import {
 
 export interface UseJobsResult {
   /** All jobs loaded so far across pages. */
-  jobs: BoardJobSummary[];
+  jobs: JobFeedEntry[];
   /** True only while the very first page is loading (nothing to show yet). */
   loading: boolean;
   /** A search or filter change is fetching; the previous results stay on
@@ -110,13 +110,13 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-const JOBS_CACHE_KEY = 'jobs:first-page';
+const JOBS_CACHE_KEY = 'jobs:mixed-first-page';
 
 export function useJobs(): UseJobsResult {
   // The unfiltered first page from the last visit, if any: drawn at once,
   // then refreshed in the background (2026-11-23).
-  const cachedFirstPage = readScreenCache<{ items: BoardJobSummary[]; next: string | null }>(JOBS_CACHE_KEY);
-  const [jobs, setJobs] = useState<BoardJobSummary[]>(cachedFirstPage?.items ?? []);
+  const cachedFirstPage = readScreenCache<{ items: JobFeedEntry[]; next: string | null }>(JOBS_CACHE_KEY);
+  const [jobs, setJobs] = useState<JobFeedEntry[]>(cachedFirstPage?.items ?? []);
   const [loading, setLoading] = useState(!cachedFirstPage);
   const [searching, setSearching] = useState(false);
   const hasLoadedOnce = useRef(Boolean(cachedFirstPage));

@@ -1,5 +1,7 @@
 # External jobs — company career pages on the BharatPath board
 
+See [External Jobs pilot operations](external-jobs-pilot.md) for the local pilot's adapters, sync and analytics.
+
 **Status:** design, not built (2026-12-02). Nothing in this document exists
 in code yet. §13 lists the decisions that are the client's before Phase 1
 ships; §12 is the build order.

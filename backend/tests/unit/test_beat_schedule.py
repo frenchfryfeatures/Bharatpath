@@ -90,3 +90,19 @@ def test_every_entry_expires(name: str, entry: dict[str, Any]) -> None:
     assert isinstance(options, dict) and "expires" in options, (
         f"{name} has no expires; a backlog of ticks will all run"
     )
+
+
+def test_external_job_beat_excludes_other_sweeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import worker
+    from app.tasks.schedule import EXTERNAL_JOBS_SCHEDULE_KEY
+
+    settings = worker.get_settings().model_copy(update={"celery_beat_external_jobs_only": True})
+    monkeypatch.setattr(worker, "get_settings", lambda: settings)
+    with worker.create_celery() as application:
+        assert set(application.conf.beat_schedule) == {EXTERNAL_JOBS_SCHEDULE_KEY}
+        entry = application.conf.beat_schedule[EXTERNAL_JOBS_SCHEDULE_KEY]
+        assert entry["task"] == "external_jobs.enqueue"
+        assert entry["schedule"].hour == {21}
+        assert entry["schedule"].minute == {0}
+        assert application.conf.timezone == "UTC"
+        assert application.conf.task_routes["external_jobs.*"]["queue"] == "ingest"

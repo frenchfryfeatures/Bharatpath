@@ -17,7 +17,7 @@ export interface StudentState {
 const initialState: StudentState = {
   savedJobIds: [],
   jobSearch: "",
-  jobQualifiedOnly: true,
+  jobQualifiedOnly: false,
   jobWorkMode: null,
   boardFilter: "all",
 };

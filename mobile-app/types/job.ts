@@ -197,6 +197,31 @@ export interface BoardJobDetail extends BoardJobSummary {
  * a total count for candidates. Do not render "Showing X of Y". Use
  * `next_cursor` for infinite scroll.
  */
+export interface ExternalJobSummary {
+  id: string;
+  provider: 'greenhouse' | 'workday';
+  title: string;
+  company: string;
+  locations: string[];
+  skills: string[];
+  work_mode: string | null;
+  employment_type: string | null;
+  posted_at: string | null;
+  posted_label: string | null;
+  compensation: {
+    minimum_minor: number | null;
+    maximum_minor: number | null;
+    period: string | null;
+  } | null;
+}
+
+export type JobFeedEntry = BoardJobSummary | ExternalJobSummary;
+
+export interface JobFeedPage {
+  items: JobFeedEntry[];
+  next_cursor: string | null;
+}
+
 export interface JobPage {
   items: BoardJobSummary[];
   next_cursor: string | null;

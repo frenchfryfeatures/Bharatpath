@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { externalJobSummarySchema, externalSalaryLabel, type ExternalJobSummary } from "@/features/jobs/external-job-summary";
 import { formatPay, type MarketingJob } from "@/content/jobs";
 
 const summarySchema = z.object({
@@ -48,31 +49,95 @@ function listing(job: z.infer<typeof summarySchema>): MarketingJob {
   };
 }
 
-export function usePublicJobs() {
+const externalPageSchema = z.object({
+  items: z.array(externalJobSummarySchema),
+  next_cursor: z.string().nullable(),
+});
+
+function externalListing(job: ExternalJobSummary): MarketingJob {
+  const months = job.experience_min_years === null ? null : job.experience_min_years * 12;
+  const experience = months === null ? "Not specified" : months === 0 ? "Fresher" : months <= 36 ? "1–3 years" : months <= 60 ? "3–5 years" : "5+ years";
+  const pay = job.compensation;
+  const period = pay?.period;
+  const monthlyPay = period === "monthly" ? 1 : period === "annual" ? 1 / 12 : 0;
+  const type = job.employment_type?.trim().replace(/[\s-]+/g, "_").toUpperCase() ?? null;
+  return {
+    id: job.id,
+    title: job.title,
+    organisation: job.company,
+    orgSize: "",
+    industry: "",
+    city: job.locations.join(" · ") || "Location not specified",
+    state: "",
+    mode: label(job.work_mode?.toUpperCase().replace(/[\s-]/g, "") ?? null),
+    type: label(type),
+    experience,
+    payFrom: (pay?.minimum_minor ?? 0) * monthlyPay / 100,
+    payTo: (pay?.maximum_minor ?? 0) * monthlyPay / 100,
+    salaryLabel: externalSalaryLabel(job),
+    skills: job.skills,
+    external: true,
+    publishedAt: job.posted_at ?? undefined,
+    postedLabelOverride: job.posted_label ?? undefined,
+    postedDaysAgo: job.posted_at
+      ? Math.max(0, Math.floor((Date.now() - new Date(job.posted_at).getTime()) / 86400000))
+      : Number.MAX_SAFE_INTEGER,
+  };
+}
+
+async function loadPages<T>(
+  endpoint: string,
+  parse: (json: unknown) => { items: T[]; next_cursor: string | null },
+  signal: AbortSignal,
+) {
+  const items: T[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const response: Response = await fetch(endpoint + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), {
+      signal, cache: "no-store",
+    });
+    if (!response.ok) throw new Error("Jobs are temporarily unavailable. Please try again.");
+    const page = parse(await response.json());
+    items.push(...page.items);
+    cursor = page.next_cursor;
+    if (cursor && seen.has(cursor)) throw new Error("Unable to load jobs. Please try again.");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return items;
+}
+
+export function usePublicJobs({ includeExternal = false } = {}) {
   const [jobs, setJobs] = useState<MarketingJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialError, setPartialError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError("");
+      setPartialError(false);
       setJobs([]);
       try {
-        const items: MarketingJob[] = [];
-        const seen = new Set<string>();
-        let cursor: string | null = null;
-        do {
-          const response = await fetch(`/api/public/jobs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { signal: controller.signal, cache: "no-store" });
-          if (!response.ok) throw new Error("Jobs are temporarily unavailable. Please try again.");
-          const page = pageSchema.parse(await response.json());
-          items.push(...page.items.map(listing));
-          cursor = page.next_cursor;
-          if (cursor && seen.has(cursor)) throw new Error("Unable to load jobs. Please try again.");
-          if (cursor) seen.add(cursor);
-        } while (cursor);
-        setJobs(Array.from(new Map(items.map(job => [job.id, job])).values()));
+        const [regular, external] = await Promise.allSettled([
+          loadPages("/api/public/jobs", pageSchema.parse, controller.signal),
+          includeExternal
+            ? loadPages("/api/public/external-jobs", externalPageSchema.parse, controller.signal)
+            : Promise.resolve([]),
+        ]);
+        if (regular.status === "rejected" && external.status === "rejected") throw regular.reason;
+        if (regular.status === "rejected" && !includeExternal) throw regular.reason;
+        if (controller.signal.aborted) return;
+        const items = [
+          ...(regular.status === "fulfilled" ? regular.value.map(listing) : []),
+          ...(external.status === "fulfilled" ? external.value.map(externalListing) : []),
+        ];
+        const partial = regular.status === "rejected" || external.status === "rejected";
+        if (partial && !items.length) throw new Error("Jobs are temporarily unavailable. Please try again.");
+        setJobs(Array.from(new Map(items.map(job => [(job.external ? "external:" : "native:") + job.id, job])).values()));
+        setPartialError(partial);
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error && !(cause instanceof z.ZodError) ? cause.message : "Unable to load jobs. Please try again.");
       } finally {
@@ -81,6 +146,6 @@ export function usePublicJobs() {
     }
     void load();
     return () => controller.abort();
-  }, [attempt]);
-  return { jobs, loading, error, retry: () => setAttempt(value => value + 1) };
+  }, [attempt, includeExternal]);
+  return { jobs, loading, error, partialError, retry: () => setAttempt(value => value + 1) };
 }

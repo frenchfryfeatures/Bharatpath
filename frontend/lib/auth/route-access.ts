@@ -6,6 +6,8 @@ const ADMIN_ROLES = ["PLATFORM_ADMIN", "KYB_REVIEWER", "INTEGRITY_REVIEWER", "SU
 
 const ADMIN_SECTIONS: Record<string, readonly string[]> = {
   "insights": ["PLATFORM_ADMIN"],
+  "external-jobs": ["PLATFORM_ADMIN"],
+  "government-job-sources": ["PLATFORM_ADMIN"],
   "education-taxonomy": ["PLATFORM_ADMIN"],
   "job-taxonomy": ["PLATFORM_ADMIN"],
   dashboard: ADMIN_ROLES,

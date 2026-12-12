@@ -79,4 +79,6 @@ export type MarketingJob = Omit<ExampleJob, "type" | "mode" | "orgSize" | "exper
   salaryLabel?: string;
   publishedAt?: string;
   isLive?: boolean;
+  external?: boolean;
+  postedLabelOverride?: string;
 };

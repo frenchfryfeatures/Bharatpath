@@ -21,7 +21,7 @@ from celery import Celery
 from app.core.metadata import load_all_models
 from app.settings import get_settings
 from app.tasks.routing import TASK_MODULES
-from app.tasks.schedule import BEAT_SCHEDULE
+from app.tasks.schedule import BEAT_SCHEDULE, EXTERNAL_JOBS_SCHEDULE_KEY
 
 
 def create_celery() -> Celery:
@@ -37,6 +37,7 @@ def create_celery() -> Celery:
         include=list(TASK_MODULES),
     )
     celery.conf.update(
+        task_routes={"external_jobs.*": {"queue": "ingest"}},
         task_serializer="json",
         accept_content=["json"],
         result_serializer="json",
@@ -50,7 +51,11 @@ def create_celery() -> Celery:
         # not only to beat: `celery -A app.worker beat` and
         # `celery -A app.worker worker` load the same module, and beat reads
         # the schedule from the app it is pointed at.
-        beat_schedule=dict(BEAT_SCHEDULE),
+        beat_schedule=(
+            {EXTERNAL_JOBS_SCHEDULE_KEY: BEAT_SCHEDULE[EXTERNAL_JOBS_SCHEDULE_KEY]}
+            if settings.celery_beat_external_jobs_only
+            else dict(BEAT_SCHEDULE)
+        ),
         # Beat keeps its "last run" state in this file. On the single EC2 host
         # it lives on the mounted volume so a container restart does not
         # re-run every sweep it had already done; under ECS it belongs on an

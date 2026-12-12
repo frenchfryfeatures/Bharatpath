@@ -40,6 +40,11 @@ export function JobRow({ job }: { job: MarketingJob }) {
 /** The listing card used on the board and in featured grids. */
 export function JobCard({ job, href }: { job: MarketingJob; href?: string }) {
   const title = job.title.toLowerCase();
+  const dateLabel = !job.isLive
+    ? "Example listing"
+    : job.external && !job.publishedAt
+      ? job.postedLabelOverride ?? "Date not listed"
+      : postedLabel(job.postedDaysAgo);
   const accent = ["Manufacturing", "Food processing"].includes(job.industry) ? "gold"
     : job.id.includes("nurse") || job.industry === "Logistics" || /support|quality|qa/.test(title) ? "blue"
     : /cloud|operations|architect/.test(title) ? "gold"
@@ -50,7 +55,7 @@ export function JobCard({ job, href }: { job: MarketingJob; href?: string }) {
         <OrgMark job={job} size={54} />
         <div className="min-w-0 flex-1">
           <h3 className="text-[18px] font-bold leading-snug tracking-[-0.025em] text-ink">
-            <Link href={href ?? (job.isLive ? `/student/jobs/${job.id}/` : `/jobs/${job.id}/`)} className="bp-job-card-link">{job.title}</Link>
+            <Link href={href ?? (job.external ? `/jobs/external/${job.id}/` : job.isLive ? `/student/jobs/${job.id}/` : `/jobs/${job.id}/`)} className="bp-job-card-link">{job.title}</Link>
           </h3>
           <p className="mt-1 text-[14px] text-muted">{job.organisation}</p>
         </div>
@@ -63,11 +68,12 @@ export function JobCard({ job, href }: { job: MarketingJob; href?: string }) {
       <div className="bp-job-card-tags">
         {job.type && <span className="bp-job-tag bp-job-tag-purple">{job.type}</span>}
         {job.mode && job.mode !== "On-site" && <span className="bp-job-tag bp-job-tag-green">{job.mode}</span>}
+        {job.external && <span className="bp-job-tag bp-job-tag-blue">Company site</span>}
         {job.orgSize && <span className={`bp-job-tag ${job.orgSize === "MSME" ? "bp-job-tag-gold" : "bp-job-tag-blue"}`}>{job.orgSize}</span>}
       </div>
       <div className="bp-job-card-footer">
         <span className="inline-flex items-center gap-2 text-[12px] text-ink sm:text-[13px]">
-          <Clock className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />{job.isLive ? postedLabel(job.postedDaysAgo) : "Example listing"}
+          <Clock className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />{dateLabel}
         </span>
         {/* BP-25: an example row cannot take an application, so it never says Apply. */}
         <span className="bp-job-apply">{job.isLive ? "Apply" : "Preview"} <ArrowRight className="h-4 w-4" aria-hidden="true" /></span>

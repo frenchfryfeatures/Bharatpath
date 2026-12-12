@@ -35,6 +35,8 @@ SUPPORT_AGENT: Final = "SUPPORT_AGENT"
 
 Capability = Literal[
     "insights_config",
+    "external_jobs",
+    "government_job_sources",
     "kyb",
     "kyb_policy",
     "integrity",
@@ -70,6 +72,8 @@ Capability = Literal[
 #: recorded.
 CONSOLE_ROLES: Final[dict[Capability, frozenset[str]]] = {
     "insights_config": frozenset({PLATFORM_ADMIN}),
+    "external_jobs": frozenset({PLATFORM_ADMIN}),
+    "government_job_sources": frozenset({PLATFORM_ADMIN}),
     "kyb": frozenset({PLATFORM_ADMIN, KYB_REVIEWER}),
     # 2026-10-09. Whether employers are reviewed at all is the admin's alone:
     # switching to automatic approves every employer from then on, unread,

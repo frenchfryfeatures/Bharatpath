@@ -1,3 +1,4 @@
+import type { ExternalJobSummary } from "@/features/jobs/external-job-summary";
 import { baseApi } from "@/store/api/base-api";
 import type { CandidateScreening, ScreeningSubmission } from "@/features/jobs/screening";
 import {
@@ -518,6 +519,41 @@ export const studentApi = baseApi.injectEndpoints({
       }),
       providesTags: [{ type: "Job", id: "STUDENT_LIST" }, { type: "Application", id: "STUDENT_LIST" }],
     }),
+    getStudentJobFeed: builder.query<
+      Page<JobListing | ExternalJobSummary>,
+      {
+        q?: string;
+        location?: string;
+        workMode?: string;
+        skill?: string;
+        minSalaryMinor?: number;
+        eligibleOnly?: boolean;
+        cursor?: string;
+        limit?: number;
+      } | void
+    >({
+      query: (args) => ({
+        url: "/candidate/job-feed",
+        params: args
+          ? {
+              q: args.q || undefined,
+              location: args.location || undefined,
+              work_mode: args.workMode || undefined,
+              skill: args.skill || undefined,
+              min_salary_minor: args.minSalaryMinor,
+              eligible_only: args.eligibleOnly,
+              cursor: args.cursor,
+              limit: args.limit,
+            }
+          : undefined,
+      }),
+      transformResponse: (response: ApiPage<JobResponse | ExternalJobSummary>) => ({
+        items: response.items.map((job) => "provider" in job ? job : mapJob(job)),
+        nextCursor: response.next_cursor,
+        total: response.total,
+      }),
+      providesTags: [{ type: "Job", id: "STUDENT_LIST" }, { type: "Application", id: "STUDENT_LIST" }],
+    }),
     // The curated Indian city catalogue for city fields (2026-11-23). Public.
     getReferenceCities: builder.query<Array<{ key: string; label: string; state_code: string }>, string>({
       query: (q) => ({ url: "/reference/cities", params: { q, limit: 8 } }),
@@ -823,6 +859,7 @@ export const {
   useGetJobsSimilarToAppliedQuery,
   useGetJobsMatchingProfileQuery,
   useLazyGetStudentJobsQuery,
+  useLazyGetStudentJobFeedQuery,
   useGetStudentJobQuery,
   useLazyGetStudentJobQuery,
   useGetStudentApplicationsQuery,

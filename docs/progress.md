@@ -6997,3 +6997,13 @@ Worth reading before trusting a green local run:
 - **Day 2** (2026-08-30) — baseline schema, RLS, append-only audit grants,
   idempotency, outbox, OpenAPI stub publish. 40 tables, 12 RLS policies.
 - **Day 1** (2026-08-30) — scaffold, CI, 20 module skeletons, invariants 5 and 6.
+
+## 2026-12-03 — external jobs pilot
+
+Added a public listing catalogue for Greenhouse and Workday, admin source setup and moderation, and company career-site listings on student web, mobile and the public jobs page. Description links confirm before opening a website. The dedicated external Apply action opens the employer's site directly. See [External jobs](external-jobs.md) for source setup and the ingestion worker.
+
+The External jobs admin page now reports outbound Apply clicks by day, portal surface, and listing, with selectable date ranges. Existing clicks are retained as unattributed.
+
+Company career-site jobs now share the main jobs list on student web, mobile and the public jobs page. Imported cards show a company-site badge. The candidate feed keeps the existing marketplace ranking and tracks each source independently during pagination.
+
+Configured the local UAT copy to refresh approved external job boards every day at 02:30 IST. The local Beat instance schedules ingestion only, using the existing dedicated ingestion queue.

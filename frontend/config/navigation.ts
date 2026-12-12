@@ -92,6 +92,8 @@ export const adminNavigation = [
   { key: "support", group: "Reviews", label: "Help requests", href: "/admin/support", icon: LifeBuoy },
   { key: "users", group: "People", label: "People", href: "/admin/users", icon: Users },
   { key: "organisations", group: "People", label: "Companies & colleges", href: "/admin/organisations", icon: Building2 },
+  { key: "external-jobs", group: "Content", label: "External jobs", href: "/admin/external-jobs", icon: BriefcaseBusiness },
+  { key: "government-job-sources", group: "Content", label: "Government job sources", href: "/admin/government-job-sources", icon: BriefcaseBusiness },
   { key: "lists", group: "Content", label: "Lists & options", href: "/admin/lists", icon: ListTree },
   { key: "courses", group: "Content", label: "Courses", href: "/admin/courses", icon: BookOpen },
   { key: "discount-codes", group: "Content", label: "Discount codes", href: "/admin/discount-codes", icon: BadgePercent },

@@ -1,0 +1,40 @@
+.search:focus-within {
+  border-color: var(--color-purple);
+  outline: 1px solid var(--color-purple);
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+
+.trigger {
+  anchor-name: var(--bulletin-anchor);
+}
+
+.options {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  margin: 0;
+  max-height: min(18rem, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@supports (position-area: block-end) {
+  .options {
+    position-anchor: var(--bulletin-anchor);
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    inset: auto;
+    justify-self: end;
+    align-self: start;
+    width: min(22rem, calc(100vw - 2rem));
+    margin-block: 0.4rem;
+  }
+
+  @media (max-width: 639px) {
+    .options {
+      width: min(22rem, anchor-size(width));
+    }
+  }
+}

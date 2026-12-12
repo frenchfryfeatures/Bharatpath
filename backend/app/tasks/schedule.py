@@ -36,11 +36,18 @@ from celery.schedules import crontab, schedule
 #: for a scheduler to pass it and nothing a misconfigured schedule can get
 #: wrong beyond the interval. `tests/unit/test_beat_schedule.py` asserts it
 #: against the registered task signatures.
+EXTERNAL_JOBS_SCHEDULE_KEY: Final = "external-jobs-nightly"
+
 BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
     "profile-insights": {
         "task": "insights.aggregate",
         "schedule": schedule(run_every=60.0),
         "options": {"expires": 55.0},
+    },
+    EXTERNAL_JOBS_SCHEDULE_KEY: {
+        "task": "external_jobs.enqueue",
+        "schedule": crontab(hour=21, minute=0),  # 02:30 IST
+        "options": {"expires": 3600},
     },
     # -- the one that is not really periodic -------------------------------
     # The relay is the heart of the system: nothing is granted, sent,

@@ -41,7 +41,7 @@ import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
 import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
-import { JobCard } from '@/components/jobs/JobCard';
+import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { JobFilters } from '@/types/job';
@@ -55,6 +55,7 @@ const TXT_NO_JOBS_SUB = "We'll tell you when one opens.";
 
 export interface JobsFeedScreenProps {
   activeTab?: TabName;
+  onExternalJobPress?: (jobId: string) => void;
   onTabPress?: (tab: TabName, href: string) => void;
   /** Called with the job id when a card is tapped. */
   onJobPress?: (jobId: string) => void;
@@ -65,6 +66,7 @@ export interface JobsFeedScreenProps {
 export function JobsFeedScreen({
   activeTab = 'jobs',
   onTabPress,
+  onExternalJobPress,
   onJobPress,
   candidateCity,
 }: JobsFeedScreenProps) {
@@ -143,6 +145,7 @@ export function JobsFeedScreen({
   const visibleJobs = React.useMemo(
     () =>
       jobs.filter((item) => {
+        if ('provider' in item) return true;
         const stage = applications.byJob[item.id]?.stage ?? item.application_stage;
         return !stage;
       }),
@@ -293,6 +296,7 @@ export function JobsFeedScreen({
             </View>
           </View>
 
+
           {/* Search bar */}
           <View style={styles.searchBar}>
             {searching ? (
@@ -328,9 +332,10 @@ export function JobsFeedScreen({
         <Animated.View style={{ flex: 1, opacity: listOpacity }}>
         <FlatList
           data={visibleJobs}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => ('provider' in item ? 'external:' : 'native:') + item.id}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => (
+          renderItem={({ item }) => ('provider' in item ?
+            <ExternalJobCard job={item} onPress={() => onExternalJobPress?.(item.id)} /> :
             <JobCard job={item} onPress={() => handleJobPress(item.id)}
               applicationStage={applications.byJob[item.id]?.stage ?? item.application_stage}
               statusLoading={applications.loading && !applications.byJob[item.id] && item.application_stage === undefined}

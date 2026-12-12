@@ -388,6 +388,7 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "departments": _not_personal("The job taxonomy: reference data. Staff columns only."),
     "role_categories": _not_personal("The job taxonomy: reference data. Staff columns only."),
     "job_roles": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "government_job_sources": _not_personal("Public recruitment website directory. No user data."),
     "industry_department_priority": _not_personal("Ordering of the job taxonomy."),
     "taxonomy_revision": _not_personal("A counter the catalogue bumps on every change."),
     "qualifications": _not_personal("The education taxonomy: reference data."),
