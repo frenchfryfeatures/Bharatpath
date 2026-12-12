@@ -2,8 +2,11 @@
 
 The "generate a resume" path of onboarding (2026-10-13). After the onboarding
 questions and before payment, a candidate either uploads a CV or builds one
-here: picks one of four templates, edits a draft filled in from their
-answers, and downloads it or makes it their resume ("push").
+here: picks a template, a font and an accent colour, chooses whether their
+profile photo is printed, edits a draft filled in from their answers, and
+downloads it or makes it their resume ("push"). Since 2026-12-03 the
+layouts are drawn by `resume-renderer` (Reactive Resume's renderer, see
+`rendering`).
 
 **No model is called here.** The first draft is the candidate's own CV as
 the review screen shows it -- the structured view written when it was read
@@ -33,14 +36,18 @@ from app.core.tenant import TenantContext
 from app.modules.candidate import career_service
 from app.modules.candidate import service as candidate_service
 from app.modules.identity import service as identity_service
+from app.modules.profile_images import service as photo_service
 from app.modules.resume import domain as resume_domain
 from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import StructuredResume, structured_view
 from app.modules.resume_builder import domain, rendering, repository
 from app.modules.resume_builder.models import ResumeBuilderDraft
 from app.modules.resume_builder.schemas import (
+    AccentInfo,
     DraftRequest,
     DraftResponse,
+    DraftStyle,
+    FontInfo,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -89,12 +96,28 @@ def templates() -> TemplatesResponse:
     return TemplatesResponse(
         templates=[
             TemplateInfo.model_validate(
-                {"key": t.key, "name": t.name, "description": t.description, "columns": t.columns}
+                {
+                    "key": t.key,
+                    "name": t.name,
+                    "description": t.description,
+                    "columns": t.columns,
+                    "supports_photo": t.supports_photo,
+                    "font": t.font,
+                    "accent": t.accent,
+                }
             )
             for t in domain.TEMPLATES
         ],
         default=domain.DEFAULT_TEMPLATE,
         version=domain.TEMPLATES_VERSION,
+        fonts=[
+            FontInfo.model_validate({"family": f.family, "category": f.category})
+            for f in domain.FONTS
+        ],
+        accents=[
+            AccentInfo.model_validate({"key": a.key, "name": a.name, "hex": a.hex})
+            for a in domain.ACCENTS
+        ],
     )
 
 
@@ -111,8 +134,9 @@ async def get_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespon
             template_key=domain.DEFAULT_TEMPLATE,
             content=await _prefilled(session, ctx),
             saved=False,
+            photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         )
-    response = await _synced_response(session, row)
+    response = await _synced_response(session, ctx, row)
     if not domain.is_masked_phone(response.content.contacts.phone):
         return response
     content = await _replace_masked_phone(session, ctx, response.content.model_dump(mode="json"))
@@ -131,9 +155,13 @@ async def save_draft(
     _candidate(ctx)
     content = await _replace_masked_phone(session, ctx, _checked(payload.content))
     row = await repository.save_draft(
-        session, user_id=ctx.user_id, template_key=payload.template_key, content=content
+        session,
+        user_id=ctx.user_id,
+        template_key=payload.template_key,
+        content=content,
+        style=_style(payload.style),
     )
-    return await _synced_response(session, row)
+    return await _synced_response(session, ctx, row)
 
 
 async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
@@ -150,7 +178,7 @@ async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResp
     await repository.mark_synced(session, user_id=ctx.user_id)
     row = await repository.get_draft(session, user_id=ctx.user_id)
     assert row is not None  # just written in this transaction
-    return _response(row)
+    return await _response(session, ctx, row)
 
 
 async def keep_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
@@ -163,23 +191,28 @@ async def keep_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespo
     await repository.mark_synced(session, user_id=ctx.user_id)
     row = await repository.get_draft(session, user_id=ctx.user_id)
     assert row is not None
-    return _response(row)
+    return await _response(session, ctx, row)
 
 
 # ---------------------------------------------------------------------------
 # Drawing it
 # ---------------------------------------------------------------------------
-async def preview(*, ctx: TenantContext, payload: PreviewRequest) -> PreviewResponse:
-    """The editor's right-hand pane: the content as sent, saved or not.
-    Touches no row."""
+async def preview(
+    session: AsyncSession, *, ctx: TenantContext, payload: PreviewRequest
+) -> PreviewResponse:
+    """The editor's right-hand pane: the content and style as sent, saved or
+    not. Writes no row."""
     _candidate(ctx)
     await enforce("resume_builder.preview", subject=str(ctx.user_id))
     content = _checked(payload.content)
+    style = _style(payload.style) or {}
     pages, count = await rendering.preview(
-        payload.template_key, domain.template_view(content), fmt=payload.format
+        payload.template_key,
+        domain.template_view(content),
+        style=style,
+        picture=await _picture(session, ctx, payload.template_key, style),
     )
-    mime = "image/png" if payload.format == "png" else "image/svg+xml"
-    return PreviewResponse(pages=pages, mime=mime, page_count=count)
+    return PreviewResponse(pages=pages, mime="image/png", page_count=count)
 
 
 async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes, str]:
@@ -194,7 +227,12 @@ async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes,
         raise DraftMissingError()
     content = await _replace_masked_phone(session, ctx, _checked(row.content))
     _check_export_phone(content)
-    document = await rendering.pdf(row.template_key, domain.template_view(content))
+    document = await rendering.pdf(
+        row.template_key,
+        domain.template_view(content),
+        style=row.style,
+        picture=await _picture(session, ctx, row.template_key, row.style),
+    )
     await repository.record_download(session, user_id=ctx.user_id)
     return document, _filename(content)
 
@@ -235,7 +273,11 @@ async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
             confirmed=existing.confirmed_at is not None,
         )
 
-    document = await rendering.pdf(row.template_key, domain.template_view(content))
+    picture = await _picture(session, ctx, row.template_key, row.style)
+    look = domain.resolved_style(row.template_key, row.style)
+    document = await rendering.pdf(
+        row.template_key, domain.template_view(content), style=row.style, picture=picture
+    )
     version = await resume_service.create_builder_version(
         session,
         user_id=ctx.user_id,
@@ -247,6 +289,11 @@ async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
             "parser_version": domain.PARSER_VERSION,
             "template_key": row.template_key,
             "templates_version": domain.TEMPLATES_VERSION,
+            "font": look["font"],
+            "accent": look["accent"],
+            # Whether this PDF carries the photo: an employer who opens it
+            # sees it, so the record says so (2026-12-03).
+            "photo_printed": picture is not None,
         },
         filename=_filename(content),
     )
@@ -347,7 +394,9 @@ def _pushed_is_current(row: ResumeBuilderDraft) -> bool:
     return row.pushed_at is not None and row.pushed_at >= row.updated_at
 
 
-async def _synced_response(session: AsyncSession, row: ResumeBuilderDraft) -> DraftResponse:
+async def _synced_response(
+    session: AsyncSession, ctx: TenantContext, row: ResumeBuilderDraft
+) -> DraftResponse:
     """The draft, and whether a CV arrived that it has not caught up with.
 
     **Only a CV read from text counts** (`resume.service.newest_text_version`):
@@ -356,7 +405,7 @@ async def _synced_response(session: AsyncSession, row: ResumeBuilderDraft) -> Dr
     writes one) holds only the answers the draft already started from --
     counting either would ask the candidate to refill from what they have.
     """
-    response = _response(row)
+    response = await _response(session, ctx, row)
     newest = await resume_service.newest_text_version(session, user_id=row.user_id)
     if newest is None or newest[1] <= row.synced_at:
         return response
@@ -370,12 +419,16 @@ async def _synced_response(session: AsyncSession, row: ResumeBuilderDraft) -> Dr
     )
 
 
-def _response(row: ResumeBuilderDraft) -> DraftResponse:
+async def _response(
+    session: AsyncSession, ctx: TenantContext, row: ResumeBuilderDraft
+) -> DraftResponse:
     """The stored draft. `out_of_date` is left False: a response from an
     action that just caught the draft up (refill, keep) has nothing newer."""
     return DraftResponse(
         template_key=row.template_key,
         content=StructuredResume.model_validate(row.content),
+        style=DraftStyle.model_validate(row.style or {}),
+        photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         saved=True,
         updated_at=row.updated_at,
         first_downloaded_at=row.first_downloaded_at,
@@ -385,6 +438,31 @@ def _response(row: ResumeBuilderDraft) -> DraftResponse:
         pushed_at=row.pushed_at,
         pushed_is_current=row.pushed_version_id is not None and _pushed_is_current(row),
     )
+
+
+def _style(style: DraftStyle | None) -> dict[str, Any] | None:
+    """As stored: only what the candidate chose, so a template's own font
+    and accent follow it when they switch template."""
+    if style is None:
+        return None
+    return style.model_dump(mode="json")
+
+
+async def _picture(
+    session: AsyncSession, ctx: TenantContext, template_key: str, style: dict[str, Any] | None
+) -> str | None:
+    """The candidate's own profile photo as the renderer takes it -- **only
+    when they switched it on**, the template has a place for it, and they
+    have one. Otherwise None, and no photo is read at all."""
+    template = domain.TEMPLATES_BY_KEY.get(template_key)
+    if template is None or not template.supports_photo:
+        return None
+    if not domain.resolved_style(template_key, style)["show_photo"]:
+        return None
+    photo = await photo_service.own_photo_bytes(session, ctx=ctx)
+    if photo is None:
+        return None
+    return rendering.picture_data_url(*photo)
 
 
 def _filename(content: dict[str, Any]) -> str:

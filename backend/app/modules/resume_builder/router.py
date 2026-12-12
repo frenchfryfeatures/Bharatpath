@@ -33,7 +33,7 @@ CandidateOnly = Depends(require_role(CANDIDATE))
     "/templates",
     response_model=TemplatesResponse,
     dependencies=[CandidateOnly],
-    summary="The four resume layouts",
+    summary="The resume layouts, fonts and accent colours",
 )
 async def list_templates() -> TemplatesResponse:
     return service.templates()
@@ -91,10 +91,12 @@ async def keep_draft(user: CurrentUser, session: DbSession) -> DraftResponse:
     dependencies=[CandidateOnly],
     summary="Draw a draft in a template, without saving it",
 )
-async def preview(user: CurrentUser, payload: PreviewRequest) -> PreviewResponse:
-    """The editor's right-hand pane. Pages come back as base64 PNG (or SVG);
-    call it a moment after typing stops, not on every key."""
-    return await service.preview(ctx=user, payload=payload)
+async def preview(
+    user: CurrentUser, session: DbSession, payload: PreviewRequest
+) -> PreviewResponse:
+    """The editor's right-hand pane. Pages come back as base64 PNG; call it
+    a moment after typing stops, not on every key."""
+    return await service.preview(session, ctx=user, payload=payload)
 
 
 @router.post(

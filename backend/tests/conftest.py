@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -410,3 +411,19 @@ async def _dispose_process_clients() -> AsyncIterator[None]:
 
     await dispose_redis()
     await dispose_engines()
+
+
+@pytest.fixture(autouse=True)
+def fake_renderer(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Every test talks to `tests/fake_renderer.FakeRenderer` instead of the
+    `resume-renderer` service, except those marked `renderer`, which need the
+    real one (`tests/integration/test_resume_renderer.py`). The fake records
+    each request, so a test can say what was sent -- a photo, or none."""
+    from app.modules.resume_builder import rendering
+    from tests.fake_renderer import FakeRenderer
+
+    if request.node.get_closest_marker("renderer") is not None:
+        return None
+    fake = FakeRenderer()
+    monkeypatch.setattr(rendering, "_post", fake.post)
+    return fake

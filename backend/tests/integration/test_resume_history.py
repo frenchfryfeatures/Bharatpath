@@ -175,6 +175,20 @@ async def test_current_follows_the_newest_confirmation_across_chains(
     ]
 
 
+async def test_the_history_lists_ten_and_always_the_scored_resume(
+    client: Any, mint_token: Any
+) -> None:
+    me = await _candidate(mint_token, scored=False, subscribed=False)
+    scored = await _file(me["id"], name="scored.pdf", minutes_ago=999)
+    await _confirm(me["id"], await _version(me["id"], file_id=scored))
+    # Twelve newer uploads, newest first.
+    newer = [await _file(me["id"], name=f"{n}.pdf", minutes_ago=n) for n in range(1, 13)]
+
+    files = await _get(client, me, "/files")
+    assert [f["resume_file_id"] for f in files] == [*newer[:9], scored]
+    assert files[-1]["current"] is True
+
+
 async def test_nothing_is_current_before_a_confirmation(client: Any, mint_token: Any) -> None:
     me = await _candidate(mint_token, scored=False, subscribed=False)
     await _version(me["id"], file_id=await _file(me["id"], name=None, minutes_ago=1))

@@ -287,6 +287,13 @@ class LeadResumeBuilder(_Base):
     """What they did in the resume builder. All null when they never opened it."""
 
     template_key: str | None
+    #: The template as candidates see it named (2026-12-03).
+    template_name: str | None = None
+    #: The font they chose; null is the template's own.
+    font: str | None = None
+    #: Whether their resume prints their profile photo. A switch they set:
+    #: never the photo itself, which this list does not carry.
+    show_photo: bool = False
     first_downloaded_at: datetime | None
     last_downloaded_at: datetime | None
     download_count: int

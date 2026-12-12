@@ -8,19 +8,18 @@ nothing else, and that the scored text never carries who the person is.
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import io
+import json
+import re
 import typing
+from pathlib import Path
 from typing import Any
 
-import pypdf
 import pytest
 
 from app.modules.resume.structured_text import render_structured_resume
 from app.modules.resume.structuring import StructuredResume
-from app.modules.resume_builder import domain, rendering
-from app.modules.resume_builder.schemas import TemplateKey
+from app.modules.resume_builder import domain
+from app.modules.resume_builder.schemas import AccentKey, FontFamily, TemplateKey
 
 CAREER: dict[str, Any] = {
     "phone": "+919876543210",
@@ -105,8 +104,88 @@ def _doc(**overrides: Any) -> dict[str, Any]:
 def test_the_schema_literal_names_exactly_the_templates() -> None:
     assert set(typing.get_args(TemplateKey)) == set(domain.TEMPLATE_KEYS)
     assert domain.DEFAULT_TEMPLATE in domain.TEMPLATE_KEYS
-    for key in domain.TEMPLATE_KEYS:
-        assert (rendering.TEMPLATE_DIR / f"{key}.typ").is_file()
+    assert set(typing.get_args(FontFamily)) == set(domain.FONT_FAMILIES)
+    assert set(typing.get_args(AccentKey)) == set(domain.ACCENT_KEYS)
+
+
+def test_the_renderer_can_draw_everything_we_offer() -> None:
+    """`resume-renderer/catalogue.json` is what the renderer's font mirror is
+    filled from (`npm run fonts`). A font offered here and not mirrored there
+    prints as boxes; a layout not listed there was never checked."""
+    catalogue = json.loads(
+        (Path(__file__).resolve().parents[3] / "resume-renderer" / "catalogue.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert catalogue["fonts"] == list(domain.FONT_FAMILIES)
+    assert catalogue["templates"] == [t.engine_template for t in domain.TEMPLATES]
+
+
+def _quoted_after(path: Path, start: str, end: str) -> set[str]:
+    text = path.read_text(encoding="utf8")
+    body = text[text.index(start) + len(start) :]
+    return set(re.findall(r"[\"']([a-z_]+)[\"']", body[: body.index(end)]))
+
+
+def test_both_apps_offer_exactly_the_templates_and_colours_we_draw() -> None:
+    """The web edit route and both apps' types name keys; a 14th template
+    added here and not there would be unreachable, and one there and not
+    here a 422."""
+    root = Path(__file__).resolve().parents[3]
+    web = root / "frontend/store/student/resume-builder-keys.ts"
+    web_api = root / "frontend/store/student/resume-builder.api.ts"
+    mobile = root / "mobile-app/services/api/resumeBuilder.ts"
+    keys = set(domain.TEMPLATE_KEYS)
+    accents = set(domain.ACCENT_KEYS)
+    assert _quoted_after(web, "export type BuilderTemplateKey =", ";") == keys
+    assert _quoted_after(web, "BUILDER_TEMPLATE_KEYS", "];") == keys
+    assert _quoted_after(web_api, "export type BuilderAccentKey =", ";") == accents
+    assert _quoted_after(mobile, "export type ResumeTemplateKey =", ";") == keys
+    assert _quoted_after(mobile, "export type ResumeAccentKey =", ";") == accents
+
+
+def test_the_template_keys_the_typst_layouts_had_are_still_offered() -> None:
+    """Drafts saved before 2026-12-03 name one of these four; a CHECK keeps
+    every stored key in the list."""
+    assert {"classic", "modern", "sidebar", "minimal"} <= set(domain.TEMPLATE_KEYS)
+
+
+def test_every_template_starts_from_a_font_and_accent_we_offer() -> None:
+    for template in domain.TEMPLATES:
+        assert template.font in domain.FONT_FAMILIES, template.key
+        assert template.accent in domain.ACCENT_KEYS, template.key
+        assert template.name and template.name[0].isupper(), template.key
+    names = [t.name for t in domain.TEMPLATES]
+    assert len(set(names)) == len(names)
+
+
+def test_the_look_is_the_candidates_choice_or_the_templates_own() -> None:
+    assert domain.resolved_style("modern", None) == {
+        "font": "Inter",
+        "accent": "royal_blue",
+        "show_photo": False,
+    }
+    chosen = {"font": "Lora", "accent": "maroon", "show_photo": True}
+    assert domain.resolved_style("modern", chosen) == chosen
+    # Something no longer offered falls back rather than reaching the renderer.
+    assert domain.resolved_style("modern", {"font": "Comic Sans MS", "accent": "neon"}) == {
+        "font": "Inter",
+        "accent": "royal_blue",
+        "show_photo": False,
+    }
+    assert domain.engine_style("classic", {"accent": "navy"}) == {
+        "font": "IBM Plex Serif",
+        "accent": "rgba(30, 58, 95, 1)",
+    }
+    assert domain.engine_template("no-such-template") == domain.engine_template("classic")
+
+
+def test_the_photo_is_printed_only_when_switched_on() -> None:
+    """Off unless the candidate turned it on: a missing, null or truthy
+    non-boolean value is off."""
+    for style in (None, {}, {"show_photo": None}, {"show_photo": "yes"}, {"show_photo": 1}):
+        assert domain.resolved_style("prestige", style)["show_photo"] is False
+    assert domain.resolved_style("prestige", {"show_photo": True})["show_photo"] is True
 
 
 def test_the_designs_are_still_ours() -> None:
@@ -218,11 +297,11 @@ def test_a_read_cv_fills_the_draft_and_the_answers_fill_its_gaps() -> None:
     # The CV's contact first; the answers only where it is blank.
     assert draft["contacts"]["email"] == "priya.cv@example.com"
     assert draft["contacts"]["phone"] == "+919876543210"
-    # Name, headline and city: what they told us.
+    # Name, headline and city: the CV's, the answers' only where it is blank.
     assert (draft["full_name"], draft["headline"], draft["location"]) == (
-        "Priya Sharma",
+        "PRIYA SHARMA",
         "Data analyst",
-        "Pune",
+        "Pune, Maharashtra",
     )
     assert draft["skills"] == ["sql", "Excel", "Power BI"]  # one of each, CV's first
 
@@ -398,76 +477,3 @@ def test_a_manual_form_renders_exactly_as_it_always_did() -> None:
         "- Welder trade, ITI Pune\n"
         "Skills: TIG, MIG"
     )
-
-
-# ---------------------------------------------------------------------------
-# Every template, drawn
-# ---------------------------------------------------------------------------
-def _pdf(key: str, doc: dict[str, Any]) -> bytes:
-    return asyncio.run(rendering.pdf(key, domain.template_view(doc)))
-
-
-def _text_and_links(document: bytes) -> tuple[str, list[str]]:
-    reader = pypdf.PdfReader(io.BytesIO(document))
-    text = "".join(page.extract_text() for page in reader.pages)
-    links = [
-        str(annot.get_object().get("/A", {}).get("/URI"))
-        for page in reader.pages
-        for annot in (page.get("/Annots") or [])
-    ]
-    return text, links
-
-
-@pytest.mark.parametrize("key", domain.TEMPLATE_KEYS)
-def test_every_template_draws_an_empty_and_a_full_draft(key: str) -> None:
-    empty = _pdf(key, {})
-    assert empty.startswith(b"%PDF")
-    full = _pdf(key, _doc())
-    text, links = _text_and_links(full)
-    for shown in ("Priya Sharma", "Reliance Retail", "Fergusson College", "Coursera"):
-        assert shown in text, shown
-    assert "mailto:priya@example.com" in links
-    assert "https://linkedin.com/in/priya" in links
-
-
-@pytest.mark.parametrize("key", domain.TEMPLATE_KEYS)
-def test_a_template_prints_what_it_is_handed_and_runs_none_of_it(key: str) -> None:
-    hostile = _doc(
-        full_name=HOSTILE_NAME,
-        contacts={
-            "email": "x@y.z",
-            "linkedin": "javascript:alert(1)",
-            "others": [{"label": "f", "url": "file:///etc/passwd"}],
-        },
-    )
-    text, links = _text_and_links(_pdf(key, hostile))
-    text = "".join(text.splitlines())  # a long name wraps
-    assert '#read("/etc/hosts")' in text
-    assert "#set text(red)" in text
-    assert all(link.startswith(("https://", "mailto:")) for link in links), links
-
-
-@pytest.mark.parametrize("key", domain.TEMPLATE_KEYS)
-def test_the_same_draft_draws_the_same_bytes(key: str) -> None:
-    """No creation date, no system fonts: a resume is a function of its draft."""
-    assert _pdf(key, _doc()) == _pdf(key, _doc())
-
-
-def test_indian_scripts_are_drawn_from_the_bundled_fonts() -> None:
-    names = "प्रिया প্রিয়া"
-    text, _ = _text_and_links(_pdf("modern", _doc(full_name=names)))
-    assert "प" in text and "প" in text
-
-
-def test_a_preview_is_one_png_per_page() -> None:
-    long = _doc(experience=FULL["experience"] * 12)
-    pages, count = asyncio.run(rendering.preview("sidebar", domain.template_view(long)))
-    assert count >= 2 and len(pages) == count
-    assert all(base64.b64decode(p).startswith(b"\x89PNG") for p in pages)
-    svg, _ = asyncio.run(rendering.preview("classic", domain.template_view(_doc()), fmt="svg"))
-    assert base64.b64decode(svg[0]).lstrip().startswith(b"<svg")
-
-
-def test_an_unknown_template_is_refused_before_typst() -> None:
-    with pytest.raises(rendering.ResumeRenderError):
-        asyncio.run(rendering.pdf("../../etc/passwd", {}))

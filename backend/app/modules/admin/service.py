@@ -186,6 +186,7 @@ from app.modules.profile_images import service as profile_images_service
 from app.modules.questionnaire.domain import answers_in_words
 from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import structured_view
+from app.modules.resume_builder import domain as builder_domain
 from app.modules.scoring.domain import band_for, display_value
 from app.settings import Settings, get_settings
 
@@ -940,6 +941,9 @@ async def list_leads(
                 has_uploaded_resume=r["has_uploaded_resume"],
                 resume_builder=LeadResumeBuilder(
                     template_key=r["template_key"],
+                    template_name=_builder_template_name(r["template_key"]),
+                    font=r["builder_font"],
+                    show_photo=r["builder_show_photo"],
                     first_downloaded_at=r["first_downloaded_at"],
                     last_downloaded_at=r["last_downloaded_at"],
                     download_count=r["download_count"],
@@ -2852,3 +2856,12 @@ async def publish_course(
         metadata={"course_code": code, "published": published},
     )
     return await _course(session, code)
+
+
+def _builder_template_name(key: str | None) -> str | None:
+    """A draft's template by the name candidates see; a key no longer offered
+    is shown as it is stored."""
+    if key is None:
+        return None
+    template = builder_domain.TEMPLATES_BY_KEY.get(key)
+    return template.name if template is not None else key

@@ -270,6 +270,13 @@ class Settings(BaseSettings):
     # `stub` is half a second of silence, refused in staging and production.
     interview_question_speech_provider: Literal["none", "stub", "sarvam"] = "none"
 
+    # -- the resume builder's renderer (2026-12-03) ----------------------------
+    # The internal `resume-renderer` service (Reactive Resume's layouts, run
+    # offline on our host). Never public: localhost in development, the
+    # compose service name in production.
+    resume_renderer_url: str = "http://127.0.0.1:8300"
+    resume_renderer_timeout_seconds: float = 20.0
+
     # -- the candidate's job-search chat (2026-10-13) --------------------------
     # The model reads each message into a plan; code runs it through the
     # board's own rules (`assistant/domain.py`). `stub` reads a few English

@@ -23,9 +23,11 @@ from app.modules.admin.domain import lead_stage
 from app.modules.resume.structured_text import render_structured_resume
 from app.modules.resume_builder import domain
 from tests.conftest import _seed_url, sessions
+from tests.fake_renderer import FakeRenderer
 from tests.integration.test_admin_console import _find, _staff
 from tests.integration.test_candidate_marketplace import _candidate, _employer, _subscribe
-from tests.integration.test_profile_images import FakeImageS3
+from tests.integration.test_profile_images import FakeImageS3, _photo
+from tests.integration.test_profile_images import images as images
 
 pytestmark = pytest.mark.integration
 
@@ -311,7 +313,11 @@ async def test_the_templates_and_a_live_preview(client: Any, mint_token: Any) ->
     me = await _onboarded(client, mint_token, answers=False)
     templates = await client.get(f"{BUILDER}/templates", headers=me["headers"])
     assert templates.status_code == 200, templates.text
-    assert [t["key"] for t in templates.json()["templates"]] == list(domain.TEMPLATE_KEYS)
+    catalogue = templates.json()
+    assert [t["key"] for t in catalogue["templates"]] == list(domain.TEMPLATE_KEYS)
+    assert [f["family"] for f in catalogue["fonts"]] == list(domain.FONT_FAMILIES)
+    assert [a["key"] for a in catalogue["accents"]] == list(domain.ACCENT_KEYS)
+    assert all(t["supports_photo"] for t in catalogue["templates"])
 
     preview = await client.post(
         f"{BUILDER}/preview",
@@ -362,6 +368,100 @@ async def test_a_download_is_the_saved_draft_and_is_counted(
     assert draft["first_downloaded_at"] is not None
     assert draft["first_downloaded_at"] <= draft["last_downloaded_at"]
     assert s3.objects == {}  # a download stores no file
+
+
+async def test_the_look_is_saved_and_an_older_app_keeps_it(
+    client: Any, mint_token: Any, s3: FakeImageS3, fake_renderer: FakeRenderer
+) -> None:
+    """Template, font and accent (2026-12-03). An app from before styles
+    existed sends no `style`, and its autosave must not wipe the one chosen
+    in the other app."""
+    me = await _onboarded(client, mint_token)
+    first = (await client.get(DRAFT, headers=me["headers"])).json()
+    assert first["style"] == {"font": None, "accent": None, "show_photo": False}
+    assert first["photo_available"] is False
+    content = first["content"]
+
+    look = {"font": "Lora", "accent": "maroon", "show_photo": False}
+    saved = await client.put(
+        DRAFT,
+        json={"template_key": "elegant", "content": content, "style": look},
+        headers=me["headers"],
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["style"] == look
+
+    older_app = await client.put(
+        DRAFT, json={"template_key": "elegant", "content": content}, headers=me["headers"]
+    )
+    assert older_app.json()["style"] == look
+
+    for bad in ({"font": "Comic Sans MS"}, {"accent": "neon"}):
+        refused = await client.put(
+            DRAFT,
+            json={"template_key": "elegant", "content": content, "style": bad},
+            headers=me["headers"],
+        )
+        assert refused.status_code == 422, bad
+
+    downloaded = await client.post(f"{BUILDER}/download", headers=me["headers"])
+    assert downloaded.status_code == 200, downloaded.text
+    sent = fake_renderer.last
+    assert sent["template"] == domain.engine_template("elegant")
+    assert sent["style"] == {"font": "Lora", "accent": "rgba(127, 29, 29, 1)"}
+    assert sent["picture"] is None
+
+
+async def test_the_photo_is_printed_only_when_switched_on(
+    client: Any, mint_token: Any, images: FakeImageS3, fake_renderer: FakeRenderer
+) -> None:
+    """The candidate's own profile photo, on their own resume, by their own
+    choice (2026-12-03). Off by default, and nothing is read at all until it
+    would be printed."""
+    me = await _onboarded(client, mint_token)
+    content = (await client.get(DRAFT, headers=me["headers"])).json()["content"]
+    on, off = {"show_photo": True}, {"show_photo": False}
+
+    async def download_with(template_key: str, style: dict[str, Any]) -> str | None:
+        saved = await client.put(
+            DRAFT,
+            json={"template_key": template_key, "content": content, "style": style},
+            headers=me["headers"],
+        )
+        assert saved.status_code == 200, saved.text
+        response = await client.post(f"{BUILDER}/download", headers=me["headers"])
+        assert response.status_code == 200, response.text
+        picture: str | None = fake_renderer.last["picture"]
+        return picture
+
+    # Switched on with no photo on the profile: nothing to print.
+    assert await download_with("prestige", on) is None
+
+    await _photo(client, me, images)
+    assert (await client.get(DRAFT, headers=me["headers"])).json()["photo_available"] is True
+
+    printed = await download_with("prestige", on)
+    assert printed is not None and printed.startswith("data:image/jpeg;base64,")
+    assert await download_with("prestige", off) is None
+
+    # The preview follows the switch it is sent, saved or not.
+    for style, expected in ((on, True), (off, False), (None, False)):
+        body: dict[str, Any] = {"template_key": "prestige", "content": content}
+        if style is not None:
+            body["style"] = style
+        preview = await client.post(f"{BUILDER}/preview", json=body, headers=me["headers"])
+        assert preview.status_code == 200, preview.text
+        assert (fake_renderer.last["picture"] is not None) is expected, style
+
+    # A push records whether its PDF carries the photo.
+    await download_with("prestige", on)
+    pushed = await client.post(f"{BUILDER}/push", headers=me["headers"])
+    assert pushed.status_code == 200, pushed.text
+    _, parsed, _ = await _parsed(pushed.json()["resume_version_id"])
+    assert parsed["extractor"]["photo_printed"] is True
+    assert parsed["extractor"]["template_key"] == "prestige"
+    # The photo is never content: nothing about it is in the scored fields.
+    assert "photo" not in json.dumps(parsed["structured_resume"]["data"]).lower()
 
 
 # ---------------------------------------------------------------------------

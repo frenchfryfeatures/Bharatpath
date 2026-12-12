@@ -511,7 +511,9 @@ _LEADS_CTE = f"""
                {_CANDIDATE_PHONE} AS phone,
                p.full_name, p.city,
                COALESCE((p.career->>'completed')::boolean, false) AS profile_completed,
-               d.template_key, d.first_downloaded_at, d.last_downloaded_at,
+               d.template_key, d.style->>'font' AS builder_font,
+               COALESCE((d.style->>'show_photo')::boolean, false) AS builder_show_photo,
+               d.first_downloaded_at, d.last_downloaded_at,
                COALESCE(d.download_count, 0) AS download_count, d.pushed_at,
                EXISTS (SELECT 1 FROM resume_versions v
                         WHERE v.user_id = u.id AND v.source = 'UPLOAD') AS has_uploaded_resume,

@@ -249,6 +249,24 @@ async def own_photo_url(session: AsyncSession, *, ctx: TenantContext) -> str | N
     return await _url(row.s3_key) if row is not None else None
 
 
+async def has_own_photo(session: AsyncSession, *, ctx: TenantContext) -> bool:
+    return await repository.photo(session, user_id=ctx.user_id) is not None
+
+
+async def own_photo_bytes(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes, str] | None:
+    """The caller's own photo and its type, for the resume builder to print
+    on **their own** resume when they switch it on (2026-12-03). Takes no id,
+    like `own_photo_url`: it cannot read anyone else's photo.
+
+    What leaves with it is the PDF the candidate chose to make their resume;
+    an employer or college sees the photo only inside that document, never
+    as a field (`tests/invariants/test_profile_photo_reach.py`)."""
+    row = await repository.photo(session, user_id=ctx.user_id)
+    if row is None:
+        return None
+    return await storage.read_whole_object(bucket=_bucket(), key=row.s3_key), row.mime
+
+
 async def photo_url(session: AsyncSession, *, user_id: uuid.UUID) -> str | None:
     """A person's photo, for **staff only** (the admin console's candidate
     page, which audits the read). A student's photo is never shown to an

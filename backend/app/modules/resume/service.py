@@ -450,6 +450,9 @@ async def get_file_status(
 #: screen shows -- but bounded, because an unbounded list is a response size
 #: decided by whoever is most persistent.
 MAX_VERSION_HISTORY: int = 50
+#: How many resumes the history lists (2026-12-11). Older ones are only left
+#: off the list, never deleted: past scores are replayed from them.
+MAX_FILE_HISTORY: int = 10
 
 
 async def list_versions(session: AsyncSession, *, user_id: uuid.UUID) -> list[tuple[Any, bool]]:
@@ -523,14 +526,23 @@ class FileEntry:
 
 
 async def file_history(session: AsyncSession, *, user_id: uuid.UUID) -> list[FileEntry]:
-    """The candidate's resumes as files, newest first (2026-10-22).
+    """The candidate's resumes as files, newest first (2026-10-22): the
+    newest `MAX_FILE_HISTORY`, and always the one being scored.
 
     One row per document rather than per version: an upload and its
     corrections are one resume to the person who sent it. A file that never
     produced a version is listed too, with its parse state, so the history
     says an upload failed rather than silently missing it.
     """
-    files = await repository.list_files(session, user_id=user_id, limit=MAX_VERSION_HISTORY)
+    current = await repository.latest_confirmed_version(session, user_id=user_id)
+    current_file = current.resume_file_id if current is not None else None
+    files = await repository.list_files(session, user_id=user_id, limit=MAX_FILE_HISTORY)
+    if current_file is not None and current_file not in {f.id for f in files}:
+        # The scored resume is older than all of these, so it takes the last place.
+        scored = await repository.files_by_id(
+            session, user_id=user_id, resume_file_ids=[current_file]
+        )
+        files = [*files[: MAX_FILE_HISTORY - 1], *scored.values()]
     versions = await repository.versions_of_files(
         session, user_id=user_id, resume_file_ids=[f.id for f in files]
     )
@@ -538,8 +550,6 @@ async def file_history(session: AsyncSession, *, user_id: uuid.UUID) -> list[Fil
     for version in versions:  # newest first: keep the first seen per file
         if version.resume_file_id is not None:
             newest.setdefault(version.resume_file_id, version)
-    current = await repository.latest_confirmed_version(session, user_id=user_id)
-    current_file = current.resume_file_id if current is not None else None
     return [
         FileEntry(
             file=f,
@@ -1044,11 +1054,15 @@ async def render_review_document(
                 for index in range(1, len(chunks), 60)
             ],
         )
-    template = (parsed.get("extractor") or {}).get("template_key", builder_domain.DEFAULT_TEMPLATE)
+    extractor = parsed.get("extractor") or {}
+    template = extractor.get("template_key", builder_domain.DEFAULT_TEMPLATE)
     if template not in builder_domain.TEMPLATE_KEYS:
         template = builder_domain.DEFAULT_TEMPLATE
+    # The look the version was built with, when it was built; never the photo:
+    # this re-draws the reviewed text, and the built PDF is the version's file.
+    style = {"font": extractor.get("font"), "accent": extractor.get("accent")}
     view = builder_domain.template_view(document.model_dump(mode="json"))
     if preview:
-        pages, total = await rendering.preview(template, view)
+        pages, total = await rendering.preview(template, view, style=style)
         return {"pages": pages, "truncated": total > len(pages)}
-    return await rendering.pdf(template, view)
+    return await rendering.pdf(template, view, style=style)

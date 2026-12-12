@@ -1,0 +1,5 @@
+{
+	"_comment": "What the renderer must be able to draw: the Reactive Resume layouts and font families the API offers. Held equal to backend/app/modules/resume_builder/domain.py by tests/unit/test_resume_builder_catalogue.py. scripts/fetch-fonts.ts mirrors every font file these need.",
+	"templates": ["onyx", "rhyhorn", "scizor", "ditto", "persian", "meowth", "kakuna", "smeargle", "porygon", "azurill", "pikachu", "gengar", "chikorita"],
+	"fonts": ["Inter", "Lato", "Roboto", "Open Sans", "Source Sans 3", "IBM Plex Sans", "Montserrat", "Nunito Sans", "Merriweather", "Libre Baskerville", "EB Garamond", "Source Serif 4", "IBM Plex Serif", "Lora"]
+}

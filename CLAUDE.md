@@ -298,7 +298,7 @@ test asserts**, so a placeholder cannot quietly become the product:
 | `billing/domain.py` | `DISCOUNT_POLICY_VERSION` starts `placeholder-` — first checkout only, one use per payer (blockers E36). 100% codes are the client's (2026-10-09) |
 | `resume/vocabulary.py` | `VOCABULARY_VERSION` starts `placeholder-` — the spellings the review screen flags near misses of |
 | `discovery/catalogue.py` | `FILTER_CATALOGUE_VERSION` starts `placeholder-` — the starter skills and cities in the employer filter panel |
-| `resume_builder/domain.py` | `TEMPLATES_VERSION` starts `placeholder-` — the four resume layouts are ours, made without a designer |
+| `resume_builder/domain.py` | `TEMPLATES_VERSION` starts `placeholder-` — the thirteen resume layouts (names ours, drawn by Reactive Resume's renderer), fonts and colours, chosen without a designer |
 
 Flipping one of these is a client decision, not a tidy-up.
 
@@ -596,12 +596,15 @@ and reports applications.
 ## The resume builder and the sales follow-up list — 2026-10-13
 
 `app/modules/resume_builder` (`backend-guide/18`). Before payment, a
-candidate uploads a CV or builds one: four Typst templates, a draft filled
+candidate uploads a CV or builds one: thirteen templates with a font, a
+colour and an optional photo, a draft filled
 in from their read CV and the onboarding answers, a live preview, a counted
 PDF download, and "push" to make it their resume. **No model is called.**
 
 - **The draft is `StructuredResume`**, the review screen's document. It has
-  no age, gender, photo or score field, and must never get one. `prefill`
+  no age, gender, photo or score field, and must never get one. The look
+  lives beside it in `resume_builder_drafts.style` (`font`, `accent`,
+  `show_photo`), never in the content. `prefill`
   never copies gender, salary, notice period or preferred locations.
   `other_sections`/`interests` stating a date of birth, marital status and
   the like are refused (422), not silently dropped.
@@ -610,14 +613,30 @@ PDF download, and "push" to make it their resume. **No model is called.**
   answers in its gaps, never an older different CV. What we read is
   cleaned, not refused: personal lines dropped, unprintable dates emptied.
   It reaches scoring only as any draft does -- pushed and confirmed.
-- **Typst, not LaTeX** (`typst` on PyPI, pinned to a minor version): no
-  system packages, about 50 ms a render, and a candidate's text reaches a
-  template only as a JSON string, already formatted by
-  `domain.template_view`, so nothing they type is compiled. Only http(s) and
-  mailto links. **System fonts are ignored**: the bundled Noto fonts
-  (`fonts/`, OFL) and Typst's embedded New Computer Modern / Libertinus, so
-  a PDF is byte-identical on every machine. Changing a `.typ` file, or
-  Typst's version, changes what employers receive: bump `TEMPLATES_VERSION`.
+- **The renderer is `resume-renderer/` (2026-12-03), not Typst.** A Node
+  service built from Reactive Resume's PDF packages (MIT), **vendored** at
+  one commit by `scripts/vendor.mjs`; our changes go in `patches/`, never in
+  `vendor/` by hand. Internal only (no port published), **offline** (fonts
+  mirrored in `fonts/`, every other fetch refused, so a CV never leaves the
+  host) and stateless; the API calls it through `rendering._post` and
+  rasterises previews with pdfium (PNG only). Down = 503
+  `resume_renderer_unavailable`. A candidate's text reaches it as strings
+  from `domain.template_view` and is HTML-escaped in `src/adapter.ts`, so
+  nothing they type becomes markup. Same draft, same bytes. Template names
+  are ours (`domain.TEMPLATES`); the upstream layout behind each is
+  `engine_template` and never leaves the server. **Changing the vendored
+  commit, `adapter.ts`, a template's engine/font/accent or the font mirror
+  changes what employers receive: bump `TEMPLATES_VERSION`.**
+- **Tests use `tests/fake_renderer.py`** (autouse). Tests marked
+  `renderer` (`test_resume_renderer.py`) need the real service: skipped
+  locally without it, a failure in CI, which starts it. Install once with
+  `cd resume-renderer && npm ci`; `dev_all.sh` runs it on :8300.
+- **The profile photo is printed only when the candidate switches it on**
+  (`style.show_photo`, off by default; 2026-12-03, at the user's request --
+  the client should confirm). It goes into the builder's PDF and nowhere
+  else, read through `own_photo_bytes` (no id). Never add it to a schema,
+  card or list: `test_profile_photo_reach.py` still forbids that, and its
+  docstring records this exception.
 - **A push is an unconfirmed `BUILDER` version** with the PDF as its
   `resume_files` row (`CLEAN`, `DONE`, no parse event). Scoring still waits
   for the paid confirm. `parsed` holds the manual-form-shaped fields Layer 1
@@ -669,6 +688,9 @@ college admin to change).
   the backend lead when the client asked for images "wherever we send"
   someone. The reach test also walks `RevealedCandidate` and every nested
   model, whichever module defines it.
+  **One exception, 2026-12-03 (user's request, client to confirm):** a
+  student may print their own photo in a resume they build (see _The
+  resume builder_); it reaches others only inside that PDF.
 - **Every response naming an employer or college carries its logo**
   (2026-10-10; `backend-guide/16` §4 lists them): `employer_logo_url`,
   `college_logo_url`, `organisation_logo_url`, or `logo_url` on the

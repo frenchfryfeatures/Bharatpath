@@ -9,9 +9,9 @@ name: backend-ci
 on:
   push:
     branches: [main, uat]
-    paths: ["backend/**", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "resume-renderer/**", ".github/workflows/backend-ci.yml"]
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "resume-renderer/**", ".github/workflows/backend-ci.yml"]
 
 defaults:
   run:
@@ -140,6 +140,23 @@ jobs:
             "SELECT count(*) FROM pg_policies WHERE schemaname = 'public'")
           echo "row-level security policies found: $COUNT"
           test "$COUNT" -ge 12
+
+      # The resume builder's layouts (2026-12-03). Tests marked `renderer`
+      # draw real PDFs through it; with CI set they fail, rather than skip,
+      # when it is not running.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: resume-renderer/package-lock.json
+      - name: start resume-renderer
+        working-directory: resume-renderer
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/build.mjs
+          NODE_ENV=production PORT=8300 nohup node dist/server.mjs > /tmp/renderer.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs localhost:8300/health && exit 0; sleep 1; done
+          cat /tmp/renderer.log; exit 1
 
       - name: pytest
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml

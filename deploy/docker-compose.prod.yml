@@ -6,6 +6,7 @@
 #   beat      celery beat            <- the schedule (app/tasks/schedule.py)
 #   postgres  on the mounted EBS volume
 #   redis     on the mounted EBS volume
+#   renderer  the resume builder's PDF renderer (resume-renderer/), internal
 #
 # Copied to /opt/bharatpath on the instance beside a `.env` file. See
 # `docs/aws-deployment.md`; the host is created by `infra/terraform/ec2.tf`.
@@ -35,6 +36,11 @@ x-app-image: &app-image
   image: ${BHARATPATH_IMAGE:-bharatpath-backend:latest}
   restart: unless-stopped
   env_file: [.env]
+  # The resume builder draws every PDF and preview through the renderer
+  # below (2026-12-03). Not a `depends_on`: with it down the builder answers
+  # 503 `resume_renderer_unavailable` and everything else carries on.
+  environment:
+    RESUME_RENDERER_URL: http://renderer:8300
   depends_on: &app-depends
     # `required: false` because Postgres is either this container (profile
     # `local-db`) or RDS (infra/terraform/rds.tf, 2026-10-01). With the
@@ -180,6 +186,18 @@ services:
       migrate: { condition: service_completed_successfully }
     volumes:
       - /mnt/data/celerybeat:/var/run/bharatpath
+
+  # The resume builder's renderer: Reactive Resume's PDF packages (MIT,
+  # vendored at one commit) behind one HTTP route. **No `ports:`** -- only
+  # the api and worker reach it, on this network -- and it fetches nothing:
+  # its fonts are in the image, so a candidate's CV never leaves the host.
+  # Stateless; restarting it loses nothing. Built by deploy/ship.sh.
+  renderer:
+    image: ${BHARATPATH_RENDERER_IMAGE:-bharatpath-resume-renderer:latest}
+    restart: unless-stopped
+    environment:
+      RENDER_CONCURRENCY: "2"
+    mem_limit: 768m
 
   # -------------------------------------------------------------------------
   # Edge

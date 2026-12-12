@@ -4,7 +4,8 @@
 2026-10-13. Module: `backend/app/modules/resume_builder/`.
 
 A candidate who has no CV, or would rather not upload one, builds one: picks
-one of four templates, edits a draft filled in from their CV (if one was
+one of thirteen templates, a font, an accent colour and (optionally) their
+profile photo, edits a draft filled in from their CV (if one was
 uploaded and read) and their onboarding answers, downloads it as a PDF and
 uses it as their resume. **No AI is called here.** The first draft is the
 CV as the review screen already shows it, with the answers in its gaps, and
@@ -57,26 +58,78 @@ All require a **candidate** token. Others get 403, no token 401.
 
 | Method and path | What it does |
 |---|---|
-| `GET /candidate/resume-builder/templates` | The four layouts: `key`, `name`, `description`, `columns` |
+| `GET /candidate/resume-builder/templates` | The thirteen layouts (`key`, `name`, `description`, `columns`, `supports_photo`, `font`, `accent`), plus `fonts` and `accents` to choose from (§3a) |
 | `GET /candidate/resume-builder/draft` | The saved draft, or a first draft from the CV and the onboarding answers (`saved: false`) |
-| `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content` |
+| `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content`, optional `style` (§3a; omitted keeps the saved one) |
 | `POST /candidate/resume-builder/draft/reset` | Start again from the CV and the onboarding answers, keeping the template |
 | `POST /candidate/resume-builder/draft/keep` | Keep the draft as it is although a newer CV exists: clears `out_of_date` without changing the content. `404 resume_builder_draft_missing` if nothing is saved |
-| `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `format` (`png` default, or `svg`) |
+| `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `style`. PNG only since 2026-12-03 (`format: "svg"` is 422) |
 | `POST /candidate/resume-builder/download` | The **saved** draft as `application/pdf`. Counted |
 | `POST /candidate/resume-builder/push` | Use the saved draft as my resume: an unconfirmed `BUILDER` version with the PDF as its file |
 
-### Templates
+### Templates (2026-12-03)
 
-| `key` | Look |
-|---|---|
-| `classic` (default) | The LaTeX article look: Computer Modern serif, centred name, small-caps ruled headings |
-| `modern` | Sans-serif, one blue accent, dates on the right, skills as chips |
-| `sidebar` | Two columns: contact, skills, languages, certifications in a tinted strip |
-| `minimal` | A quiet serif, no colour, headings in a narrow left column. Best for applicant tracking systems |
+Drawn by `resume-renderer/`, an internal service built from Reactive
+Resume's PDF packages (MIT; see
+[`../reactive-resume-integration.md`](../reactive-resume-integration.md)).
+The names are ours; the upstream layout each one uses is an implementation
+detail the API never sends.
+
+| `key` | Name | Columns | Default font · accent |
+|---|---|---|---|
+| `classic` (default) | Classic | 1 | IBM Plex Serif · navy |
+| `modern` | Modern | 1 | Inter · royal blue |
+| `minimal` | Minimal | 1 | Source Sans 3 · charcoal |
+| `sidebar` | Sidebar | 2 | Lato · teal |
+| `executive` | Executive | 1 | Merriweather · black |
+| `corporate` | Corporate | 1 | Open Sans · navy |
+| `professional` | Professional | 1 | Source Serif 4 · navy |
+| `elegant` | Elegant | 1 | EB Garamond · maroon |
+| `structured` | Structured | 1 | Roboto · royal blue |
+| `timeline` | Timeline | 2 | IBM Plex Sans · teal |
+| `prestige` | Prestige | 2 | Libre Baskerville · navy |
+| `spotlight` | Spotlight | 2 | Montserrat · indigo |
+| `contemporary` | Contemporary | 2 | Nunito Sans · forest |
+
+The four keys of the Typst era (`classic`, `modern`, `sidebar`, `minimal`)
+are kept, so a saved draft opens in a template of the same name; it looks
+different, which is why `TEMPLATES_VERSION` moved. Every template has room
+for the photo (`supports_photo: true`), and the field stays so a future one
+need not. **Read the list from `/templates`, never hard-code it.**
 
 The designs are **placeholders of ours** (`TEMPLATES_VERSION` starts
 `placeholder-`). Replacing them is a client decision.
+
+### 3a. The look: font, colour, photo (2026-12-03)
+
+```json
+"style": {"font": "Lora", "accent": "maroon", "show_photo": true}
+```
+
+- `font`: one of `/templates` → `fonts[].family` (14 Google fonts, mirrored
+  inside the renderer, so a PDF never depends on a CDN). `null` = the
+  template's own.
+- `accent`: one of `accents[].key` (`navy`, `royal_blue`, `teal`, `forest`,
+  `maroon`, `indigo`, `charcoal`, `black`; each with a `name` and `hex` for
+  the swatch). `null` = the template's own.
+- `show_photo`: print the candidate's **profile photo** (`/profile/photo`,
+  [16](16-profile-images-apis.md)). **Off by default**, and off
+  unless the candidate turns it on. With no photo uploaded it does nothing;
+  the draft's `photo_available` says whether there is one, so the switch can
+  offer "Add a photo" instead.
+
+The draft returns `style` (the stored one, `{null, null, false}` for a draft
+saved before styles existed) and `photo_available`. `PUT` without `style`
+keeps the stored one, so an app that predates this change cannot wipe it.
+`preview` without `style` draws the template's own look with no photo.
+
+**Where the photo goes.** Only into the PDF this builder draws: the preview,
+the download and the pushed resume file. An employer or college sees it only
+by opening that resume, the same way they would see a photo on an uploaded
+CV. It is never added to a card, list, search document or any API field for
+anyone else -- `tests/invariants/test_profile_photo_reach.py` still holds
+every employer- and college-facing schema to that. Turning it off and pushing
+again writes a resume without it.
 
 ### `content`: the same document as the review screen
 
@@ -114,10 +167,10 @@ headings on the PDF are in English.
 CV's `structured_resume` -- the review screen's view, written when it was
 read -- whole: every job, every qualification, summary, projects,
 certifications, languages, achievements, interests, links. The answers then
-fill what it leaves blank: name, headline and city come from the answers
-first (the name is the one given at sign-up); email and phone only where the
-CV has none; skills are the CV's plus the answers', one of each; jobs and
-education from the answers only if the CV lists none. A personal-details
+fill only what it leaves blank: name, headline, city, email and phone only
+where the CV has none (until 2026-12-11 the answers' name, headline and city
+won over the CV's); skills are the CV's plus the answers', one of each; jobs
+and education from the answers only if the CV lists none. A personal-details
 line the CV carried is dropped and a date a template cannot print is left
 empty, so the first draft always saves. Only the **newest** CV is used, and
 only its own chain: a CV read before 2026-10-06 has no structured view and
@@ -178,6 +231,9 @@ from fields, and a correction would then lower a score.
 Show the message next to the field the path names. Preview and save refuse
 the same things, so the preview pane can show the error while the candidate
 types.
+
+If the renderer is not reachable, preview, download and push answer **503
+`resume_renderer_unavailable`**: try again later; nothing was changed.
 
 ### `preview` response
 
@@ -254,7 +310,8 @@ the candidate page. A test keeps the two equal.
 Each row: `id`, `full_name`, `email` and `phone` (**unmasked**, because the
 list exists for calling), `locale` (call them in it), `city`,
 `signed_up_at`, `stage`, `profile_completed`, `has_uploaded_resume`,
-`resume_builder` {`template_key`, `first_downloaded_at`,
+`resume_builder` {`template_key`, `template_name`, `font`, `show_photo`
+(the switch, never the photo), `first_downloaded_at`,
 `last_downloaded_at`, `download_count`, `pushed_at`}, and
 `contact_suppressed`: staff already stopped contacting this person (a
 bounce, a complaint, a request to support), so leave them alone.

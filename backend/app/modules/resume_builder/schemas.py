@@ -4,8 +4,9 @@ The draft's content is `resume.structuring.StructuredResume`: the same
 document both apps already show on the resume review screen, so the editor,
 the four templates and an employer's view of the resume share one shape.
 **It has no field for date of birth, age, gender, a photo or the score, and
-must never get one** (invariant 5; a photo and the score never reach an
-employer through a resume).
+must never get one** (invariant 5). The photo is not content: it is the
+candidate's own profile photo, printed on the PDF only when `style.show_photo`
+is on (2026-12-03), and never sent anywhere as a field.
 """
 
 from __future__ import annotations
@@ -19,9 +20,41 @@ from pydantic import Field
 from app.core.schemas import ApiSchema
 from app.modules.resume.structuring import StructuredResume
 
-#: Held equal to `domain.TEMPLATE_KEYS` by a test. A Literal so the OpenAPI
-#: document lists the choices.
-TemplateKey = Literal["classic", "modern", "sidebar", "minimal"]
+#: Held equal to `domain.TEMPLATE_KEYS`, `domain.FONT_FAMILIES` and
+#: `domain.ACCENT_KEYS` by a test. Literals so the OpenAPI document lists the
+#: choices.
+TemplateKey = Literal[
+    "classic",
+    "modern",
+    "minimal",
+    "sidebar",
+    "executive",
+    "corporate",
+    "professional",
+    "elegant",
+    "structured",
+    "timeline",
+    "prestige",
+    "spotlight",
+    "contemporary",
+]
+FontFamily = Literal[
+    "Inter",
+    "Lato",
+    "Roboto",
+    "Open Sans",
+    "Source Sans 3",
+    "IBM Plex Sans",
+    "Montserrat",
+    "Nunito Sans",
+    "Merriweather",
+    "Libre Baskerville",
+    "EB Garamond",
+    "Source Serif 4",
+    "IBM Plex Serif",
+    "Lora",
+]
+AccentKey = Literal["navy", "royal_blue", "teal", "forest", "maroon", "indigo", "charcoal", "black"]
 
 
 class TemplateInfo(ApiSchema):
@@ -29,6 +62,23 @@ class TemplateInfo(ApiSchema):
     name: str
     description: str
     columns: int
+    #: Whether the layout has a place for a photo (2026-12-03).
+    supports_photo: bool = False
+    #: The font and accent the template starts with.
+    font: FontFamily
+    accent: AccentKey
+
+
+class FontInfo(ApiSchema):
+    family: FontFamily
+    category: Literal["sans", "serif"]
+
+
+class AccentInfo(ApiSchema):
+    key: AccentKey
+    name: str
+    #: `#rrggbb`, for a swatch.
+    hex: str
 
 
 class TemplatesResponse(ApiSchema):
@@ -36,16 +86,36 @@ class TemplatesResponse(ApiSchema):
     default: TemplateKey
     #: Changes whenever any layout does.
     version: str
+    fonts: list[FontInfo] = Field(default_factory=list)
+    accents: list[AccentInfo] = Field(default_factory=list)
+
+
+class DraftStyle(ApiSchema):
+    """How the resume looks (2026-12-03). `null` font or accent means the
+    template's own. **`show_photo` prints the candidate's profile photo**,
+    and only on a template that `supports_photo`; it is off until they turn
+    it on, and the photo itself is the one on their profile -- nothing is
+    uploaded here."""
+
+    font: FontFamily | None = None
+    accent: AccentKey | None = None
+    show_photo: bool = False
 
 
 class DraftRequest(ApiSchema):
     template_key: TemplateKey
     content: StructuredResume
+    #: Omitted by an app from before 2026-12-03: the stored style is kept.
+    style: DraftStyle | None = None
 
 
 class DraftResponse(ApiSchema):
     template_key: TemplateKey
     content: StructuredResume
+    style: DraftStyle = Field(default_factory=DraftStyle)
+    #: Whether the candidate has a profile photo to show. False means the
+    #: photo switch has nothing to print until they add one (`/profile/photo`).
+    photo_available: bool = False
     #: Whether the returned content is already stored. False for a first draft
     #: or when a masked phone in an older draft was replaced on read.
     saved: bool
@@ -71,15 +141,18 @@ class DraftResponse(ApiSchema):
 
 
 class PreviewRequest(DraftRequest):
-    """Unsaved content is fine: this is the editor's right-hand pane."""
+    """Unsaved content is fine: this is the editor's right-hand pane. A
+    missing `style` draws the template's own look (no photo)."""
 
-    format: Literal["png", "svg"] = "png"
+    #: PNG only since 2026-12-03: the renderer draws PDF and pdfium
+    #: rasterises it. `svg` is refused (422).
+    format: Literal["png"] = "png"
 
 
 class PreviewResponse(ApiSchema):
     #: Base64, one per page, at most ten.
     pages: list[str]
-    mime: Literal["image/png", "image/svg+xml"]
+    mime: Literal["image/png"]
     page_count: int = Field(ge=1)
 
 
