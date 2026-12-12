@@ -1,7 +1,7 @@
 "use client";
 
+import { resumeSourceLabel } from "@/lib/resume/resume-source";
 import { OriginalResumeView } from "@/components/resume/original-resume-view";
-import { humanizeCode } from "@/lib/format/labels";
 
 import {useInsightTracking} from "./use-insight-tracking";
 import { useState } from "react";
@@ -16,10 +16,6 @@ export interface ResumeShowcaseProps {
   resume?: RevealedCandidateResponse["resume"] | null;
   currentTime?: number;
   onRefresh?: () => void;
-}
-
-function humanise(value: string) {
-  return humanizeCode(value);
 }
 
 export function ResumeShowcase({ resume, currentTime, onRefresh, candidateId, applicationId }: ResumeShowcaseProps) {
@@ -73,7 +69,7 @@ export function ResumeShowcase({ resume, currentTime, onRefresh, candidateId, ap
             <h3 className="text-[14px] font-semibold text-[#172033]">Resume details</h3>
             <p className="mt-0.5 text-[11px] text-[#687182]">{confirmedAt && !Number.isNaN(confirmedAt.getTime()) ? `Confirmed ${confirmedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "Candidate resume"}</p>
           </div>
-          <span className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-bold text-[#315c9f]">Source: {humanise(resume.source)}</span>
+          <span className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-bold text-[#315c9f]">{resumeSourceLabel(resume.source)}</span>
         </div>
         <div className="flex flex-wrap gap-2">
           {resume.file_url && !isExpired && (

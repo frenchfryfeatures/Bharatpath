@@ -265,7 +265,7 @@ function JobFiltersDrawer({ onClose, onApply, ...initial }: JobFilterValues & {
         </div>
 
         <footer className="shrink-0 border-t border-[#E7E0D4] bg-white p-4 sm:px-6">
-          <button type="button" onClick={() => onApply(draft)} className="w-full cursor-pointer rounded-full bg-[#5F4DB2] px-5 py-3.5 text-[13px] font-bold text-white shadow-[0_8px_20px_rgba(95,77,178,0.22)] transition hover:bg-[#4A3E8F] lg:text-[14px]">Show jobs</button>
+          <button type="button" onClick={() => onApply(draft)} className="w-full cursor-pointer rounded-full bg-[#5F4DB2] px-5 py-3.5 text-[13px] font-bold text-white transition hover:bg-[#4A3E8F] lg:text-[14px]">Show jobs</button>
         </footer>
       </aside>
     </div>

@@ -7,7 +7,7 @@ import { Loader2 } from "lucide-react";
 import { ResumeBuilderStep } from "@/features/student/onboarding/components/resume-builder-step";
 import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import { useConfirmResumeVersionMutation, useGetBuilderDraftQuery, useGetResumeVersionQuery, useGetResumeScoringWindowQuery, type BuilderTemplateKey } from "@/store/student";
+import { useConfirmResumeVersionMutation, useGetBuilderDraftQuery, useGetResumeVersionQuery, useGetResumeVersionsQuery, useGetResumeScoringWindowQuery, type BuilderTemplateKey } from "@/store/student";
 
 function nextScoringMessage(nextScoringAt: string | null | undefined): string {
   if (!nextScoringAt) return "You can apply this resume when your scoring window reopens.";
@@ -26,6 +26,8 @@ export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, ret
   const draft = useGetBuilderDraftQuery();
   const selectedVersion = useGetResumeVersionQuery(resumeVersionId || "", {skip:!resumeVersionId});
   const scoringWindow = useGetResumeScoringWindowQuery();
+  const versions = useGetResumeVersionsQuery();
+  const currentResume = versions.data?.find((version) => version.current) ?? versions.data?.[0];
   const [confirmVersion] = useConfirmResumeVersionMutation();
   const scoreWindow = scoringWindow.data;
   const scoringEligibilityKnown = scoreWindow !== undefined;
@@ -82,8 +84,11 @@ export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, ret
   return (
     <div className="h-full min-h-0">
       <ResumeBuilderStep
-        key={selectedTemplate}
+        // Keyed on the URL's template only: keyed on the draft's, saving a newly
+        // chosen template would reload the whole editor.
+        key={templateKey ?? "draft"}
         initialTemplate={selectedTemplate}
+        fromUpload={Boolean(currentResume) && currentResume?.source !== "BUILDER"}
         initialContent={resumeVersionId ? selectedVersion.data?.structuredResume ?? undefined : undefined}
         focusSection={section}
         profileMode

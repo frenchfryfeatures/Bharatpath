@@ -1,4 +1,5 @@
 "use client";
+import { ResumePreviewDialog } from "@/features/student/components/resume-preview-dialog";
 import { ResumePreviewViewer } from "@/features/student/components/resume-preview-viewer";
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import { useConfirmResumeVersionMutation, useEditResumeVersionMutation, useSubmitResumeDocumentMutation, useRenderResumeDocumentMutation, usePreviewResumeDocumentMutation, useLazyGetResumeVersionQuery, type ResumeScoringWindow, type ResumeVersionDetail } from "@/store/student";
 import {ResumeBuilderStep} from "./resume-builder-step";
-import { Card, DoneDot, ErrorNote, fieldBorder, fieldClass, PillButton } from "./ui";
+import { Card, DoneDot, ErrorNote, fieldBorder, fieldClass, OUTLINE_BUTTON, PillButton } from "./ui";
 import { validateReviewedResume, type ReviewIssue, type ReviewPath } from "./resume-review-validation";
 
 type Path = ReviewPath;
@@ -221,7 +222,7 @@ function InputTree({ name, value, path, onChange, issues }: {
 
 export function StructuredResumeReview({ version, onConfirmed, onStartOver, title, subtitle, confirmLabel, startOverLabel, restoreFromHistory = false, scoringWindow, scoringWindowKnown, scoringWindowError, onRefreshScoringWindow, allowSectionEdits = true }: {
   allowSectionEdits?: boolean;
-  version: ResumeVersionDetail; onConfirmed: (confirmedAt: string) => void; onStartOver: () => void;
+  version: ResumeVersionDetail; onConfirmed: (confirmedAt: string) => void; onStartOver?: () => void;
   title: string; subtitle: string; confirmLabel: string; startOverLabel: string; restoreFromHistory?: boolean;
   scoringWindow?: ResumeScoringWindow; scoringWindowKnown: boolean; scoringWindowError: boolean; onRefreshScoringWindow: () => void;
 }) {
@@ -238,16 +239,7 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const [loadEditedVersion]=useLazyGetResumeVersionQuery();
   const [renderDocument, renderState] = useRenderResumeDocumentMutation();
   const [renderPreview, previewState] = usePreviewResumeDocumentMutation();
-  const previewCloseRef = useRef<HTMLButtonElement>(null);
-  const previewTriggerRef = useRef<HTMLElement|null>(null);
   const [previewDocument,setPreviewDocument] = useState<{pages:string[];truncated:boolean}|null>(null);
-  useEffect(()=>{
-    if(!previewDocument)return;
-    previewCloseRef.current?.focus();
-    const close=(event:KeyboardEvent)=>{if(event.key==="Escape")setPreviewDocument(null);};
-    document.addEventListener("keydown",close);
-    return ()=>{document.removeEventListener("keydown",close);previewTriggerRef.current?.focus();};
-  },[previewDocument]);
   const [editVersion, editState] = useEditResumeVersionMutation();
   const [submitResumeDocument, submitTextState] = useSubmitResumeDocumentMutation();
   const [confirmVersion, confirmState] = useConfirmResumeVersionMutation();
@@ -272,7 +264,8 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const drawerIssues = showValidation && drawerDraft && editing
     ? validateReviewedResume(drawerDraft).filter((issue) => sectionForPath(issue.path) === editing)
     : [];
-  useScrollLock(editing !== null || previewDocument !== null || builderSection !== null);
+  // The preview locks scrolling itself (ResumePreviewDialog).
+  useScrollLock(editing !== null || builderSection !== null);
 
   useEffect(() => {
     if (editing === null) return;
@@ -397,7 +390,6 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         window.setTimeout(()=>URL.revokeObjectURL(result.url),60_000);
       }else {
         const result=await renderPreview(createdId ?? version.resumeVersionId).unwrap();
-        previewTriggerRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
         setPreviewDocument(result);
       }
     }catch(failure){setError(getApiErrorMessage(failure,"Your resume could not be opened. Please try again."));}
@@ -420,7 +412,7 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
                 title={dirty ? "Save your changes before previewing or downloading" : label}
                 disabled={dirty || renderState.isLoading || previewState.isLoading}
                 onClick={() => void openDocument(download)}
-                className="grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] text-[#5F4DB2] hover:bg-[#F1EAF7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] disabled:cursor-not-allowed disabled:opacity-50 aria-busy:opacity-100"
+                className={`grid h-10 w-10 place-items-center rounded-full disabled:cursor-not-allowed aria-busy:opacity-100 ${OUTLINE_BUTTON}`}
               >
                 {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Icon size={18} aria-hidden="true" />}
               </button>
@@ -431,17 +423,16 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         {subtitle ? <p className="text-[14px] leading-5 text-[#3A4761] lg:text-[13px]">{subtitle}</p> : null}
       </header>
       {builderSection!==null&&typeof document!=="undefined"&&createPortal(
-        <div role="dialog" aria-modal="true" aria-label="Edit resume in builder" className="fixed inset-0 z-[100] flex min-h-0 flex-col bg-[#FFFCF7] p-3 sm:p-5">
+        <div data-scroll-lock-root role="dialog" aria-modal="true" aria-label="Edit resume in builder" className="fixed inset-0 z-[100] flex min-h-0 flex-col bg-[#FFFCF7] p-3 sm:p-5">
           <ResumeBuilderStep key={createdId??version.resumeVersionId} initialContent={draft} focusSection={builderSection} profileMode profileSubmissionLabel="Save resume changes" onBack={()=>setBuilderSection(null)} onSubmitted={async result=>{
             const edited=await loadEditedVersion(result.resume_version_id).unwrap();
             if(!edited.structuredResume)throw new Error("The saved resume could not be loaded. Please retry.");
             setDraft(edited.structuredResume);setCreatedId(result.resume_version_id);setDirty(false);setSaved(false);setBuilderSection(null);
           }}/>
         </div>,document.body)}
-      {previewDocument && <div role="dialog" aria-modal="true" aria-label="Resume preview" className="fixed inset-0 z-[100] flex flex-col bg-[#FFFCF7] p-4 sm:p-6">
-        <div className="mb-3 flex items-center justify-between"><h2 className="text-xl font-semibold text-[#0A1931]">Resume preview</h2><button ref={previewCloseRef} type="button" aria-label="Close resume preview" onClick={()=>setPreviewDocument(null)} className="grid h-11 w-11 place-items-center rounded-full border border-[#E7E0D4]"><X size={22}/></button></div>
+      {previewDocument && <ResumePreviewDialog onClose={()=>setPreviewDocument(null)}>
         <ResumePreviewViewer pages={previewDocument.pages} truncated={previewDocument.truncated}/>
-      </div>}
+      </ResumePreviewDialog>}
       {error && <div ref={errorRef}><ErrorNote>{error}</ErrorNote></div>}
       <div className="grid gap-3 xl:grid-cols-2">
         {sections.map(({ key, label, icon: Icon }) => {
@@ -483,13 +474,14 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
           </div>
         )}
         {scoreUpdateUnavailable && hasPendingSave && (
-          <PillButton variant="secondary" onClick={() => void saveChanges(true)} isLoading={savingResume} disabled={busy} className="w-full py-3 lg:py-2.5 lg:text-[13px]">
+          <PillButton variant="outline" onClick={() => void saveChanges(true)} isLoading={savingResume} disabled={busy} className="w-full py-3 lg:py-2.5 lg:text-[13px]">
             Save resume only
           </PillButton>
         )}
         <div className="flex items-center justify-between gap-3 text-[12px] leading-4 text-[#5F6B80]">
           <span>Your edits create a new resume version.</span>
-          <button type="button" disabled={busy || !canConfirm} onClick={() => { setDraft(structuredClone(version.structuredResume!)); setDirty(false); closeDrawer(); setError(null); onStartOver(); }} className="cursor-pointer font-semibold text-[#3A4761] transition hover:text-[#0A1931] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-[#3A4761]">{startOverLabel}</button>
+          {/* Leaving needs no score, so the wait between scores never greys this out. */}
+          {onStartOver && <button type="button" disabled={busy} onClick={() => { setDraft(structuredClone(version.structuredResume!)); setDirty(false); closeDrawer(); setError(null); onStartOver(); }} className={`rounded-full px-4 py-2 font-semibold disabled:cursor-not-allowed ${OUTLINE_BUTTON}`}>{startOverLabel}</button>}
         </div>
       </div>
       {editing && drawerDraft && typeof document !== "undefined" && createPortal(

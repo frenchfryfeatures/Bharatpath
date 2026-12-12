@@ -316,17 +316,23 @@ export function StepHeader({
 /* -------------------------------------------------------------------------
  * Buttons
  * ---------------------------------------------------------------------- */
-type PillVariant = "primary" | "secondary" | "ghost";
+type PillVariant = "primary" | "secondary" | "outline" | "ghost";
 
 interface PillButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: PillVariant;
   isLoading?: boolean;
 }
 
+/** The resume screens' secondary button: a purple outline, no shadow, that
+ *  fills when hovered or pressed. Add the shape and size where it is used. */
+export const OUTLINE_BUTTON =
+  "cursor-pointer border border-[#CFC3EE] bg-white text-[#5F4DB2] transition-colors enabled:hover:border-[#5F4DB2] enabled:hover:bg-[#5F4DB2] enabled:hover:text-white enabled:active:border-[#4A3E8F] enabled:active:bg-[#4A3E8F] enabled:active:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] focus-visible:ring-offset-2 disabled:opacity-50";
+
 const PILL_VARIANTS: Record<PillVariant, string> = {
   primary: "border-0 bg-[#5F4DB2] text-white hover:bg-[#4A3E8F]",
   secondary:
     "border border-[#DDD6C7] bg-white text-[#0A1931] hover:bg-[#F7F4EC]",
+  outline: OUTLINE_BUTTON,
   ghost: "border-0 bg-transparent text-[#3A4761] hover:text-[#0A1931]",
 };
 

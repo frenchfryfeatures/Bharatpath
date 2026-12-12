@@ -10,18 +10,21 @@ import { formatDateTime } from "@/features/student/formatters";
 import { PasteStep, resumeFileProblem } from "@/features/student/onboarding/components/intake-steps";
 import { ParsingStep, type UploadPhase } from "@/features/student/onboarding/components/parsing-step";
 import { ReviewStep } from "@/features/student/onboarding/components/review-step";
+import { OUTLINE_BUTTON } from "@/features/student/onboarding/components/ui";
 import { parseFailureMessage } from "@/features/student/onboarding/constants";
 import { StudentPage } from "@/features/student/shell";
 import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import { useCompleteResumeUploadMutation, useCreateResumeUploadMutation, useGetBuilderDraftQuery, useGetResumeFilesQuery, useGetResumeScoringWindowQuery, useGetResumeVersionsQuery, useUploadResumeFileMutation, type ResumeScoringWindow } from "@/store/student";
+import { useCompleteResumeUploadMutation, useCreateResumeUploadMutation, useGetBuilderDraftQuery, useGetResumeFilesQuery, useGetResumeScoringWindowQuery, useGetResumeVersionsQuery, useRenderResumeDocumentMutation, useUploadResumeFileMutation, type ResumeScoringWindow } from "@/store/student";
 import { useGetCareerProfileQuery, useLazyGetProfileResumeDocumentQuery } from "./career-api";
-import { ResumeTemplateDialog } from "./resume-template-dialog";
 
 type View =
   | { name: "review"; versionId: string }
   | { name: "paste" }
   | { name: "parsing"; fileName: string; fileSize: number; phase: UploadPhase; resumeFileId?: string; uploadId?: string; error?: string };
+
+/** Upload new, Edit resume and Open resume. */
+const ACTION_BUTTON = `inline-flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-semibold disabled:cursor-wait sm:flex-none ${OUTLINE_BUTTON}`;
 
 export function ResumeDetails() {
   const router = useRouter();
@@ -30,6 +33,8 @@ export function ResumeDetails() {
   const builderDraft = useGetBuilderDraftQuery();
   const profile = useGetCareerProfileQuery();
   const [getDocument, documentState] = useLazyGetProfileResumeDocumentQuery();
+  const [renderDocument, renderState] = useRenderResumeDocumentMutation();
+  const opening = documentState.isFetching || renderState.isLoading;
   const [createUpload] = useCreateResumeUploadMutation();
   const [uploadFile] = useUploadResumeFileMutation();
   const [completeUpload] = useCompleteResumeUploadMutation();
@@ -40,7 +45,6 @@ export function ResumeDetails() {
   );
   const scoringWindow = useGetResumeScoringWindowQuery(undefined, { skip: !current?.confirmed });
   const [view, setView] = useState<View | null>(null);
-  const [resumeTemplatePromptOpen, setResumeTemplatePromptOpen] = useState(false);
   const activeView: View | null =
     view ?? (current ? { name: "review", versionId: current.resumeVersionId } : null);
   const selectedFromHistory = view?.name === "review" && view.versionId !== current?.resumeVersionId;
@@ -53,18 +57,24 @@ export function ResumeDetails() {
   };
 
   const openResume = async () => {
-    const versionId = current?.resumeVersionId ?? profile.data?.resume_version_id;
+    // The resume on screen: an older one when it was picked from the history.
+    const versionId = activeView?.name === "review" ? activeView.versionId : current?.resumeVersionId ?? profile.data?.resume_version_id;
     if (!versionId) return;
     const preview = window.open("about:blank", "_blank");
     if (preview) preview.opener = null;
+    const show = (url: string) => {
+      if (preview) preview.location.href = url;
+      else window.location.assign(url);
+    };
     try {
       const result = await getDocument(versionId).unwrap();
       if (result.url) {
-        if (preview) preview.location.href = result.url;
-        else window.location.assign(result.url);
+        show(result.url);
       } else {
-        preview?.close();
-        showErrorFeedback("Your resume file isn't available to open right now. Try uploading it again.");
+        // No original file (typed or pasted, or the file is gone): open a PDF
+        // made from the saved details, as Download does.
+        show((await renderDocument(versionId).unwrap()).url);
+        showSuccessFeedback("There's no original file for this resume, so we opened a copy made from your saved details.");
       }
     } catch (error) {
       preview?.close();
@@ -102,19 +112,21 @@ export function ResumeDetails() {
   };
 
   return (
-    <StudentPage>
-      <div className="w-full">
+    // On a wide screen the page itself never scrolls: it fills the window, and
+    // the details and the side column each scroll inside their own space.
+    <StudentPage className="lg:h-full lg:pb-0">
+      <div className="w-full lg:flex lg:h-full lg:flex-col">
         <input ref={fileInput} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" aria-label="Upload a new resume" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void startUpload(file); }} />
         <button
           type="button"
           onClick={() => router.push("/student/profile#profile-reports")}
-          className="mb-3 inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-1.5 text-[12px] font-semibold text-[#677188] transition-colors hover:bg-[#F0ECF6] hover:text-[#5F4DB2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]"
+          className="mb-3 inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg px-1.5 text-[12px] font-semibold text-[#677188] transition-colors hover:bg-[#F0ECF6] hover:text-[#5F4DB2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to profile
         </button>
 
-        <div className={`grid items-start gap-6 ${activeView?.name === "parsing" ? "grid-cols-1" : "lg:grid-cols-[minmax(0,720px)_minmax(260px,1fr)] lg:gap-8"}`}>
-          <main className="min-w-0">
+        <div className={`grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-rows-1 lg:items-stretch ${activeView?.name === "parsing" ? "grid-cols-1" : "lg:grid-cols-[minmax(0,720px)_minmax(260px,1fr)] lg:gap-8"}`}>
+          <main className="bp-scrollbar min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:px-1">
             {versions.isLoading ? (
               <FormSkeleton fields={6} actions />
             ) : versions.isError ? (
@@ -146,7 +158,9 @@ export function ResumeDetails() {
               <div className="flex flex-col gap-4">
                 <section aria-label="Resume workspace" className="relative border-b border-[#E6DFEE] pb-4 pt-1">
                   <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-4">
-                  <header className="min-w-0 flex-1 border-l-[3px] border-[#7B61C5] pl-3.5">
+                  {/* Never narrower than its words: when the buttons don't fit
+                      beside the title, they go under it. */}
+                  <header className="flex-1 whitespace-nowrap border-l-[3px] border-[#7B61C5] pl-3.5">
                     <div className="flex min-w-0 items-center gap-3">
                                             <div className="min-w-0">
                         <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.035em] text-[#0A1931]">Your resume</h1>
@@ -160,25 +174,27 @@ export function ResumeDetails() {
                     </span>
                     )}
                   </header>
-                  <div role="group" aria-label="Resume actions" className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-                    <button type="button" onClick={() => fileInput.current?.click()} className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold text-[#3A3156] transition-colors hover:bg-[#EEE8F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] focus-visible:ring-offset-2 sm:flex-none">
-                      <Upload className="h-4 w-4 text-[#75639E]" aria-hidden="true" /> Upload new
+                  <div role="group" aria-label="Resume actions" className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <button type="button" onClick={() => fileInput.current?.click()} className={ACTION_BUTTON}>
+                      <Upload className="h-4 w-4" aria-hidden="true" /> Upload new
                     </button>
                     {/* Edit resume, after Upload new (2026-11-23): every change goes
-                        through the Bharatpath Builder, template chosen first. */}
-                    <button type="button" onClick={() => setResumeTemplatePromptOpen(true)} className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#D9CFF0] bg-[#EEE7FA] py-2 pl-3.5 pr-4 text-[12px] font-semibold text-[#5B42A3] transition-colors hover:border-[#BBA8DF] hover:bg-[#E4D8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] focus-visible:ring-offset-2 sm:flex-none">
-                      <FilePenLine className="h-4 w-4 text-[#7154B5]" aria-hidden="true" /> Edit resume
+                        through the Bharatpath Builder, where the template is chosen too. */}
+                    <button type="button" onClick={() => router.push("/student/profile/resume/edit?from=resume-details")} className={ACTION_BUTTON}>
+                      <FilePenLine className="h-4 w-4" aria-hidden="true" /> Edit resume
                     </button>
-                    <button type="button" onClick={() => void openResume()} disabled={documentState.isLoading} aria-busy={documentState.isLoading} className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold text-[#5F4DB2] transition-colors hover:bg-[#EEE8F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 sm:ml-auto sm:flex-none">
-                      {documentState.isLoading ? "Opening..." : "Open resume"}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                    <button type="button" onClick={() => void openResume()} disabled={opening} aria-busy={opening} className={ACTION_BUTTON}>
+                      {opening ? "Opening..." : "Open resume"}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                   </div>
-                  {builderDraft.data && !builderDraft.data.pushed_is_current && (
+                  {/* `saved`: with nothing saved the server still sends a draft,
+                      filled in from the resume, and none of it is a change. */}
+                  {builderDraft.data?.saved && !builderDraft.data.pushed_is_current && (
                     <div role="status" className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-[#796A92]">
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#A28ABD]" aria-hidden="true" />
                       <p className="text-[11px] leading-5 text-[#796A92]">Draft changes waiting</p>
-                      <button type="button" onClick={() => router.push("/student/profile/resume/edit?from=resume-details")} className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-[11px] font-semibold text-[#5F4DB2] underline decoration-[#CABCE4] underline-offset-4 transition-colors hover:bg-[#EEE8F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A47B35] focus-visible:ring-offset-2">
+                      <button type="button" onClick={() => router.push("/student/profile/resume/edit?from=resume-details")} className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${OUTLINE_BUTTON}`}>
                         Review draft <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
@@ -191,12 +207,13 @@ export function ResumeDetails() {
                     <p className="mt-1 text-[12px] leading-5">{selectedVersion ? `Version from ${formatDateTime(selectedVersion.createdAt)}. ` : ""}Save this resume to use it for your profile. Its Bharatpath Score updates only when you are eligible.</p>
                   </div>
                 </div>}
-                <ReviewStep key={activeView.versionId} resumeVersionId={activeView.versionId} title="Your details" subtitle="" allowSectionEdits={false} confirmLabel="Update Bharatpath Score" startOverLabel="Cancel and return to previous resume" restoreFromHistory={selectedFromHistory} onStartOver={cancelUpdate} onConfirmed={() => { showSuccessFeedback("Resume saved and Bharatpath Score update started."); setView(null); void versions.refetch(); }} />
+                <ReviewStep key={activeView.versionId} resumeVersionId={activeView.versionId} title="Your details" subtitle="" allowSectionEdits={false} confirmLabel="Update Bharatpath Score" startOverLabel="Cancel and return to previous resume" restoreFromHistory={selectedFromHistory} onStartOver={selectedFromHistory ? cancelUpdate : undefined} onReplaced={(versionId) => setView({ name: "review", versionId })} onConfirmed={() => { showSuccessFeedback("Resume saved and Bharatpath Score update started."); setView(null); void versions.refetch(); }} />
               </div>
             )}
           </main>
 
-          <aside className={`${activeView?.name === "parsing" ? "hidden" : "hidden lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pb-28"}`}>
+          {/* No second scrollbar: this column still scrolls when the window is short. */}
+          <aside className={`${activeView?.name === "parsing" ? "hidden" : "no-scrollbar hidden lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pb-28"}`}>
             <InfoCard
               icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
               title="Your resume stays private"
@@ -226,14 +243,6 @@ export function ResumeDetails() {
           </aside>
         </div>
       </div>
-      <ResumeTemplateDialog
-        key={resumeTemplatePromptOpen ? "open" : "closed"}
-        fromUpload={Boolean(current) && current?.source !== "BUILDER"}
-        open={resumeTemplatePromptOpen}
-        onClose={() => setResumeTemplatePromptOpen(false)}
-        onKeep={() => { setResumeTemplatePromptOpen(false); router.replace("/student/profile/resume/edit?template=keep&from=resume-details"); }}
-        onTemplateSelected={(template) => { setResumeTemplatePromptOpen(false); router.replace(`/student/profile/resume/edit?template=${template}&from=resume-details`); }}
-      />
     </StudentPage>
   );
 }
@@ -259,11 +268,15 @@ function formatScoreRefreshTime(value: string): string {
 function timeUntil(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "later";
-  const milliseconds = Math.max(0, date.getTime() - Date.now());
-  const days = Math.floor(milliseconds / 86_400_000);
-  const hours = Math.ceil((milliseconds % 86_400_000) / 3_600_000);
-  if (days > 0) return `${days} ${days === 1 ? "day" : "days"} ${hours ? `and ${hours} ${hours === 1 ? "hour" : "hours"} ` : ""}remaining`.trim();
-  return `${Math.max(1, hours)} ${hours === 1 ? "hour" : "hours"} remaining`;
+  // Rounded up to whole hours first, so the remainder can never read "24 hours".
+  const total = Math.max(1, Math.ceil((date.getTime() - Date.now()) / 3_600_000));
+  const days = Math.floor(total / 24);
+  const hours = total % 24;
+  const parts = [
+    days ? `${days} ${days === 1 ? "day" : "days"}` : "",
+    hours ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "",
+  ];
+  return `${parts.filter(Boolean).join(" and ")} remaining`;
 }
 
 /** One row per uploaded file, from GET /candidate/resume/files. */
@@ -290,13 +303,13 @@ function ResumeHistory({ onOpen, selectedVersionId, currentVersionId }: { onOpen
             {(file.latestVersionId === selectedVersionId || (file.current && selectedVersionId === currentVersionId)) ? (
               <span className="rounded-full bg-[#E8E1FA] px-2 py-0.5 text-[10px] font-semibold text-[#5F4DB2]">Viewing</span>
             ) : file.latestVersionId ? (
-              <button type="button" onClick={() => onOpen(file.latestVersionId!)} className="text-[11px] font-semibold text-[#5F4DB2] underline">View</button>
+              <button type="button" onClick={() => onOpen(file.latestVersionId!)} className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${OUTLINE_BUTTON}`}>View</button>
             ) : null}
           </li>
         ))}
       </ul>
       {files.data.length > HISTORY_PREVIEW && (
-        <button type="button" onClick={() => setShowAll((value) => !value)} className="mt-3 text-[12px] font-semibold text-[#5F4DB2] underline">
+        <button type="button" onClick={() => setShowAll((value) => !value)} className={`mt-3 w-full rounded-full py-2 text-[12px] font-semibold ${OUTLINE_BUTTON}`}>
           {showAll ? "Show less" : `Show all (${files.data.length})`}
         </button>
       )}

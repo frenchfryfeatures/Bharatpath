@@ -466,6 +466,12 @@ export type LeadRow = {
   has_uploaded_resume: boolean;
   resume_builder: {
     template_key: string | null;
+    /** The template as candidates see it named. */
+    template_name?: string | null;
+    /** The font they chose; null is the template's own. */
+    font?: string | null;
+    /** Their resume prints their profile photo (the switch, never the photo). */
+    show_photo?: boolean;
     first_downloaded_at: string | null;
     last_downloaded_at: string | null;
     download_count: number;

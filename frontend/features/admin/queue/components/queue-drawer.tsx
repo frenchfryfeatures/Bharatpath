@@ -1,5 +1,6 @@
 "use client";
 
+import { resumeSourceLabel } from "@/lib/resume/resume-source";
 import { ImageTile } from "@/features/admin/shared/image-tile";
 
 import { useState } from "react";
@@ -343,7 +344,7 @@ function IntegrityFinding({
                 <dt className="text-[#7b8494]">CV this was raised on</dt>
                 <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-semibold text-[#172033]">
-                    {humanizeCode(signal.resume_version.source)} version
+                    {resumeSourceLabel(signal.resume_version.source)}
                   </span>
                   <span className="text-[#687182]">{formatDateTime(signal.resume_version.created_at)}</span>
                 </dd>

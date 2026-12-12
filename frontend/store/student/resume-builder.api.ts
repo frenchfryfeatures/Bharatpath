@@ -6,14 +6,46 @@ import type { StructuredResume } from "@/components/resume/structured-resume";
  * The draft is the review screen's `StructuredResume`; nothing here scores.
  */
 
-export type BuilderTemplateKey = "classic" | "modern" | "sidebar" | "minimal";
+import type { BuilderTemplateKey } from "./resume-builder-keys";
+
+export { BUILDER_TEMPLATE_KEYS, type BuilderTemplateKey } from "./resume-builder-keys";
+
+/** A family from `GET /templates` `fonts`; the server refuses any other. */
+export type BuilderFontFamily = string;
+export type BuilderAccentKey = "navy" | "royal_blue" | "teal" | "forest" | "maroon" | "indigo" | "charcoal" | "black";
 
 export interface BuilderTemplate {
   key: BuilderTemplateKey;
   name: string;
   description: string;
   columns: number;
+  /** The layout has a place for the profile photo. */
+  supports_photo: boolean;
+  /** The template's own font and colour, used when the candidate picks none. */
+  font: BuilderFontFamily;
+  accent: BuilderAccentKey;
 }
+
+export interface BuilderFont {
+  family: BuilderFontFamily;
+  category: "sans-serif" | "serif";
+}
+
+export interface BuilderAccent {
+  key: BuilderAccentKey;
+  name: string;
+  hex: string;
+}
+
+/** The candidate's look for this resume. `null` means the template's own. */
+export interface BuilderStyle {
+  font: BuilderFontFamily | null;
+  accent: BuilderAccentKey | null;
+  /** Print the profile photo. Only the PDF carries it, never a list or card. */
+  show_photo: boolean;
+}
+
+export const DEFAULT_BUILDER_STYLE: BuilderStyle = { font: null, accent: null, show_photo: false };
 
 export interface BuilderDraft {
   template_key: BuilderTemplateKey;
@@ -26,11 +58,14 @@ export interface BuilderDraft {
   pushed_is_current: boolean;
   /** A newer upload exists than the one this draft was filled from. */
   out_of_date?: boolean;
+  style: BuilderStyle;
+  /** The candidate has a profile photo the resume could print. */
+  photo_available: boolean;
 }
 
 export interface BuilderPreview {
   pages: string[];
-  mime: "image/png" | "image/svg+xml";
+  mime: "image/png";
   page_count: number;
 }
 
@@ -44,6 +79,8 @@ export interface BuilderPush {
 export interface BuilderDraftBody {
   template_key: BuilderTemplateKey;
   content: StructuredResume;
+  /** Omitted keeps the saved look (an older client never sends it). */
+  style?: BuilderStyle;
 }
 
 const BASE = "/candidate/resume-builder";
@@ -51,7 +88,7 @@ const BASE = "/candidate/resume-builder";
 export const studentResumeBuilderApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getBuilderTemplates: builder.query<
-      { templates: BuilderTemplate[]; default: BuilderTemplateKey },
+      { templates: BuilderTemplate[]; default: BuilderTemplateKey; fonts: BuilderFont[]; accents: BuilderAccent[] },
       void
     >({ query: () => `${BASE}/templates` }),
 

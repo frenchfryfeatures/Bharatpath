@@ -106,8 +106,8 @@ const SOLUTIONS: { mark: string; icon: LucideIcon; tag: string; body: string }[]
   {
     mark: "Builder",
     icon: FileText,
-    tag: "FOUR-TEMPLATE RESUME BUILDER",
-    body: "Clean layouts, a live preview and a print-ready PDF. Start from the CV you already have or from your onboarding answers, and push it to your profile when it is ready.",
+    tag: "PROFESSIONAL RESUME BUILDER",
+    body: "Thirteen professional layouts, your choice of font and colour, an optional photo, a live preview and a print-ready PDF. Start from the CV you already have or from your onboarding answers, and push it to your profile when it is ready.",
   },
   {
     mark: "Ask",

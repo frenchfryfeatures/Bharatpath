@@ -147,6 +147,13 @@ export function LeadsTab({ tab, leads, isLoading, searching, pagination }: Leads
                   : ""}
               </span>
             ) : null}
+            {lead.resume_builder.template_name ? (
+              <span className="text-[11px] text-[#7b8494]">
+                {lead.resume_builder.template_name}
+                {lead.resume_builder.font ? ` · ${lead.resume_builder.font}` : ""}
+                {lead.resume_builder.show_photo ? " · with photo" : ""}
+              </span>
+            ) : null}
             {followUp && lead.stage !== "RESUME_DOWNLOADED" && lead.has_uploaded_resume ? (
               <span className="text-[11px] text-[#7b8494]">Uploaded a CV</span>
             ) : null}

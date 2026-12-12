@@ -181,7 +181,7 @@ export function JobDetail() {
 
   const ctaClass =
     "inline-flex min-h-[60px] w-full items-center justify-center gap-3 rounded-full px-6 py-4 text-[18px] font-semibold leading-6 transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60";
-  const primaryCta = `${ctaClass} bg-[#5F4DB2] text-white shadow-[0_6px_14px_rgba(95,77,178,0.25)] hover:bg-[#4A3E8F]`;
+  const primaryCta = `${ctaClass} bg-[#5F4DB2] text-white hover:bg-[#4A3E8F]`;
   const applyButton = applied ? (
     <button
       type="button"

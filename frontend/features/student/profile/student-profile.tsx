@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordModal } from "@/components/auth/change-password-modal";
 import { CareerOverview } from "./career-overview";
-import { ResumeTemplateDialog } from "./resume-template-dialog";
 import { useAppSelector } from "@/store/hooks";
 import {
   BookOpen,
@@ -15,7 +14,6 @@ import {
   FileText,
   Gift,
   SlidersHorizontal,
-  FilePenLine,
   KeyRound,
   ClipboardList,
   GraduationCap,
@@ -29,7 +27,6 @@ import {
   useGetStudentProfileQuery,
   useGetStudentProfileViewsQuery,
   useGetStudentScoreQuery,
-  useGetResumeVersionsQuery,
 } from "@/store/student";
 import { employerMonogram, formatDateTime } from "@/features/student/formatters";
 import {
@@ -47,20 +44,16 @@ const profileReturnScrollKey = "student-profile-return-scroll";
 export function StudentProfile() {
   const router = useRouter();
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [resumeTemplatePromptOpen, setResumeTemplatePromptOpen] = useState(false);
   const accountEmail = useAppSelector((state) => state.auth.user?.email ?? "");
   const profile = useGetStudentProfileQuery();
   const score = useGetStudentScoreQuery();
-  const versions = useGetResumeVersionsQuery();
-  const currentResume = versions.data?.find((version) => version.current);
   const applications = useGetStudentApplicationCountQuery("ACTIVE");
   const courses = useGetStudentCoursesQuery();
   const isLoading =
     profile.isLoading ||
     score.isLoading ||
     applications.isLoading ||
-    courses.isLoading ||
-    versions.isLoading;
+    courses.isLoading;
   const openReportsPage = (href: string) => {
     const scrollTop = document.querySelector<HTMLElement>("main.bp-scrollbar")?.scrollTop;
     if (scrollTop !== undefined) {
@@ -154,14 +147,6 @@ export function StudentProfile() {
                   onClick={() => openReportsPage("/student/profile/resume")}
                 />
                 <ProfileAction
-                  icon={FilePenLine}
-                  title="Build resume"
-                  detail="Choose a template, edit details and update your Bharatpath Score"
-                  tone="violet"
-                  onClick={() => setResumeTemplatePromptOpen(true)}
-                />
-
-                <ProfileAction
                   icon={Mic2}
                   title="Interview report"
                   detail="Practice history and feedback"
@@ -250,14 +235,6 @@ export function StudentProfile() {
         onClose={() => setPasswordOpen(false)}
         theme="student"
         pool="CANDIDATE"
-      />
-      <ResumeTemplateDialog
-        key={`${resumeTemplatePromptOpen}-${currentResume?.resumeVersionId ?? "new"}`}
-        fromUpload={Boolean(currentResume) && currentResume?.source !== "BUILDER"}
-        open={resumeTemplatePromptOpen}
-        onClose={() => setResumeTemplatePromptOpen(false)}
-        onKeep={() => { setResumeTemplatePromptOpen(false); openReportsPage("/student/profile/resume/edit?template=keep&from=profile"); }}
-        onTemplateSelected={(template) => { setResumeTemplatePromptOpen(false); openReportsPage(`/student/profile/resume/edit?template=${template}&from=profile`); }}
       />
     </StudentPage>
   );

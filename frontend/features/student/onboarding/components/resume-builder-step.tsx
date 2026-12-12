@@ -1,8 +1,9 @@
 "use client";
+import { ResumePreviewDialog } from "@/features/student/components/resume-preview-dialog";
 import { ResumePreviewViewer } from "@/features/student/components/resume-preview-viewer";
 
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Download, Loader2, Plus, RotateCcw, Save, Send, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, Eye, Info, Loader2, Plus, RotateCcw, Save, Send, Trash2, X } from "lucide-react";
 
 import type { StructuredResume } from "@/components/resume/structured-resume";
 import { languageProficiencyOptions } from "@/components/resume/language-proficiency";
@@ -14,6 +15,7 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { hasPhoneMask, indianMobileError } from "@/lib/phone/indian-mobile";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
+import { OUTLINE_BUTTON } from "./ui";
 import {
   useDownloadBuilderMutation,
   useGetBuilderDraftQuery,
@@ -23,9 +25,12 @@ import {
   usePushBuilderMutation,
   useResetBuilderDraftMutation,
   useSaveBuilderDraftMutation,
+  DEFAULT_BUILDER_STYLE,
   type BuilderPush,
+  type BuilderStyle,
   type BuilderTemplateKey,
 } from "@/store/student";
+import { ResumeStylePanel } from "./resume-style-panel";
 
 import {validateReviewedResume} from "./resume-review-validation";
 import contract from "@/lib/resume/editor-contract.json";
@@ -113,6 +118,7 @@ export function ResumeBuilderStep({
   profileSubmissionNotice,
   onBeforeSubmit,
   focusSection,
+  fromUpload = false,
 }: {
   onBack: () => void;
   onSubmitted: (result: BuilderPush) => void | Promise<void>;
@@ -127,6 +133,8 @@ export function ResumeBuilderStep({
   onBeforeSubmit?: () => Promise<boolean>;
   /** The builder section to scroll to when opened from a builder resume review. */
   focusSection?: string;
+  /** The current resume is the candidate's own upload: say that this rebuilds it. */
+  fromUpload?: boolean;
 }) {
   const draftQuery = useGetBuilderDraftQuery();
   const templates = useGetBuilderTemplatesQuery();
@@ -139,9 +147,10 @@ export function ResumeBuilderStep({
 
   const [content, setContent] = useState<StructuredResume | null>(null);
   const [template, setTemplate] = useState<BuilderTemplateKey>("classic");
+  const [style, setStyle] = useState<BuilderStyle>(DEFAULT_BUILDER_STYLE);
   const [savedSnapshot, setSavedSnapshot] = useState("");
   const [pages, setPages] = useState<{ mime: string; pages: string[] } | null>(null);
-  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const [resetOpen, setResetOpen] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
@@ -153,30 +162,31 @@ export function ResumeBuilderStep({
   const focusedSection = useRef<string | null>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
 
-  const snapshot = (resume: StructuredResume, key: BuilderTemplateKey) => JSON.stringify([key, resume]);
+  const snapshot = (resume: StructuredResume, key: BuilderTemplateKey, look: BuilderStyle) => JSON.stringify([key, look, resume]);
   const selectedTemplate = template;
-  const dirty = content !== null && snapshot(content, selectedTemplate) !== savedSnapshot;
+  const dirty = content !== null && snapshot(content, selectedTemplate, style) !== savedSnapshot;
   const busy = saveState.isLoading || pushState.isLoading || downloading || resetState.isLoading || keepState.isLoading || finalizing;
 
-  const draw = async (resume: StructuredResume, key: BuilderTemplateKey) => {
+  const draw = async (resume: StructuredResume, key: BuilderTemplateKey, look: BuilderStyle) => {
     const sequence = ++previewSequence.current;
     setPages(null);
     try {
-      const result = await preview({ template_key: key, content: resume }).unwrap();
+      const result = await preview({ template_key: key, content: resume, style: look }).unwrap();
       if (sequence === previewSequence.current) setPages({ mime: result.mime, pages: result.pages });
     } catch (failure) {
       if (sequence === previewSequence.current) showErrorFeedback(getApiErrorMessage(failure, "The preview could not be drawn."));
     }
   };
 
-  const saveEntryTemplate = async (resume: StructuredResume, key: BuilderTemplateKey) => {
+  const saveEntryTemplate = async (resume: StructuredResume, key: BuilderTemplateKey, look: BuilderStyle) => {
     setEntryTemplateSave("saving");
     try {
-      const result = await saveDraft({ template_key: key, content: resume }).unwrap();
+      const result = await saveDraft({ template_key: key, content: resume, style: look }).unwrap();
       setContent(result.content);
       setTemplate(result.template_key);
-      setSavedSnapshot(snapshot(result.content, result.template_key));
-      await draw(result.content, result.template_key);
+      setStyle(result.style);
+      setSavedSnapshot(snapshot(result.content, result.template_key, result.style));
+      await draw(result.content, result.template_key, result.style);
       setEntryTemplateSave("done");
     } catch (failure) {
       showErrorFeedback(getApiErrorMessage(failure, "The selected template could not be saved. Please try again."));
@@ -189,6 +199,7 @@ export function ResumeBuilderStep({
     if (!draftQuery.data || loaded.current) return;
     loaded.current = true;
     const { content: savedContent, template_key, saved } = draftQuery.data;
+    const savedStyle = draftQuery.data.style ?? DEFAULT_BUILDER_STYLE;
     const source = initialContent ?? savedContent;
     const sourcePhone = source.contacts.phone;
     const fallback = hasPhoneMask(savedContent.contacts.phone) ? "" : savedContent.contacts.phone;
@@ -198,14 +209,15 @@ export function ResumeBuilderStep({
     setContent(initial);
     const chosenTemplate = initialTemplate ?? template_key;
     setTemplate(chosenTemplate);
+    setStyle(savedStyle);
     // An unsaved first draft counts as changed, so the candidate is nudged to save it.
-    setSavedSnapshot(saved ? snapshot(savedContent, template_key) : "");
+    setSavedSnapshot(saved ? snapshot(savedContent, template_key, savedStyle) : "");
     queueMicrotask(() => {
       if (profileMode && chosenTemplate !== template_key && !indianMobileError(initial.contacts.phone)) {
-        void saveEntryTemplate(initial, chosenTemplate);
+        void saveEntryTemplate(initial, chosenTemplate, savedStyle);
       } else {
         setEntryTemplateSave("done");
-        void draw(initial, chosenTemplate);
+        void draw(initial, chosenTemplate, savedStyle);
       }
     });
   }, [draftQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -241,7 +253,6 @@ export function ResumeBuilderStep({
     if (phoneError) issues.unshift({ path: ["contacts", "phone"], message: phoneError });
     if (!issues.length) return true;
     setShowValidation(true);
-    setMobileTab("edit");
     showValidationFeedback(issues.map(issue => issue.message));
     requestAnimationFrame(() => {
       const first = document.querySelector<HTMLElement>('[data-resume-invalid="true"]');
@@ -253,15 +264,16 @@ export function ResumeBuilderStep({
   const save = async (announce = false): Promise<boolean> => {
     if (!content || !validateBeforeAction()) return false;
     try {
-      const result = await saveDraft({ template_key: selectedTemplate, content }).unwrap();
-      setSavedSnapshot(snapshot(result.content, result.template_key));
+      const result = await saveDraft({ template_key: selectedTemplate, content, style }).unwrap();
+      setSavedSnapshot(snapshot(result.content, result.template_key, result.style));
       setContent(result.content);
       setTemplate(result.template_key);
+      setStyle(result.style);
       setShowValidation(false);
       if (announce) showSuccessFeedback(profileMode
         ? "Draft saved. Press Update Bharatpath Score to use it on your profile."
         : "Draft saved.");
-      await draw(result.content, result.template_key);
+      await draw(result.content, result.template_key, result.style);
       return true;
     } catch (failure) {
       const message = getApiErrorMessage(failure, "Your resume could not be saved. Check the details and try again.");
@@ -300,7 +312,6 @@ export function ResumeBuilderStep({
     if (profileMode && profileSubmissionDisabled) return;
     if (!validateBeforeAction()) return;
     if (content && content.experience.length === 0 && content.education.length === 0 && content.skills.length === 0) {
-      setMobileTab("edit");
       showErrorFeedback("Add experience, education, or at least one skill before submitting your resume.");
       return;
     }
@@ -324,9 +335,10 @@ export function ResumeBuilderStep({
       setContent(result.content);
       setShowValidation(false);
       setTemplate(result.template_key);
-      setSavedSnapshot(snapshot(result.content, result.template_key));
+      setStyle(result.style);
+      setSavedSnapshot(snapshot(result.content, result.template_key, result.style));
       setEditorKey((key) => key + 1);
-      await draw(result.content, result.template_key);
+      await draw(result.content, result.template_key, result.style);
     } catch (failure) {
       showErrorFeedback(getApiErrorMessage(failure, "The resume could not be reset."));
     }
@@ -359,7 +371,7 @@ export function ResumeBuilderStep({
   if (entryTemplateNeedsSave) {
     return entryTemplateSave === "error" ? (
       <div className="mx-auto max-w-lg p-8 text-center">
-        <button type="button" onClick={() => void saveEntryTemplate(draftQuery.data.content, initialTemplate)} className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 text-sm font-semibold text-white">Try again</button>
+        <button type="button" onClick={() => void saveEntryTemplate(draftQuery.data.content, initialTemplate, draftQuery.data.style ?? DEFAULT_BUILDER_STYLE)} className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 text-sm font-semibold text-white">Try again</button>
         <button type="button" onClick={onBack} className="ml-3 text-sm underline">Back to profile</button>
       </div>
     ) : <div className="grid min-h-[60dvh] place-items-center gap-2 text-sm text-[#5F4DB2]"><Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" /> Saving your template…</div>;
@@ -367,6 +379,14 @@ export function ResumeBuilderStep({
 
   if (!content || !contacts)
     return <div className="grid min-h-[60dvh] place-items-center text-[#5F4DB2]"><Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" /></div>;
+
+  // Beside the editor on a wide screen, in a popup on a narrow one.
+  const previewPages = <>
+    {pages ? <ResumePreviewViewer pages={pages.pages} mime={pages.mime}/> : previewState.isError
+      ? <button type="button" onClick={() => void draw(content, selectedTemplate, style)} className="mx-auto my-20 text-sm text-[#5F4DB2] underline">Retry preview</button>
+      : <p className="py-20 text-center text-sm text-[#5F6B80]">Drawing your resume…</p>}
+    {previewState.isLoading && <p className="text-center text-xs text-[#5F6B80]">Updating preview…</p>}
+  </>;
 
   return (
     <div className={`flex flex-col bg-[#FFFCF7] text-[#0A1931] ${profileMode ? "h-full" : "h-dvh"}`}>
@@ -376,7 +396,7 @@ export function ResumeBuilderStep({
         </button>
         <div className="mr-auto min-w-0">
           <h1 className="truncate text-[16px] font-semibold leading-5">{profileMode ? "Update your resume" : "Generate your resume"}</h1>
-          <p className="text-[12px] text-[#5F6B80]">{needsSave ? "Unsaved changes. Save to keep this template and your edits." : "Saved. The preview matches your draft."}</p>
+          {needsSave && <p className="text-[12px] text-[#5F6B80]">Unsaved changes. Save to keep this template, its look and your edits.</p>}
         </div>
         <button type="button" onClick={() => void save(true)} disabled={busy || !needsSave} className="flex items-center gap-2 rounded-full border border-[#5F4DB2] px-4 py-2 text-sm font-semibold text-[#5F4DB2] disabled:opacity-50">
           {saveState.isLoading && !downloading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />} Save
@@ -409,33 +429,58 @@ export function ResumeBuilderStep({
         </div>
       )}
 
-      <div className="flex border-b border-[#F0EBDF] lg:hidden" role="tablist">
-        {(["edit", "preview"] as const).map((tab) => (
-          <button key={tab} type="button" role="tab" aria-selected={mobileTab === tab} onClick={() => setMobileTab(tab)}
-            className={`flex-1 py-2.5 text-sm font-semibold capitalize ${mobileTab === tab ? "border-b-2 border-[#5F4DB2] text-[#5F4DB2]" : "text-[#5F6B80]"}`}>{tab}</button>
-        ))}
+      <div className="flex justify-end border-b border-[#F0EBDF] px-4 py-2 lg:hidden">
+        <button type="button" onClick={() => setPreviewOpen(true)} className={`inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-[13px] font-semibold ${OUTLINE_BUTTON}`}>
+          <Eye size={16} aria-hidden="true" /> Preview resume
+        </button>
       </div>
+      {previewOpen && <ResumePreviewDialog onClose={() => setPreviewOpen(false)}>{previewPages}</ResumePreviewDialog>}
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-2">
-        <div ref={editorScrollRef} className={`min-h-0 overflow-y-auto px-4 py-5 sm:px-6 ${mobileTab === "edit" ? "" : "hidden lg:block"}`}>
+        <div ref={editorScrollRef} className="min-h-0 overflow-y-auto px-4 py-5 sm:px-6">
           <div key={editorKey} className="mx-auto flex max-w-xl flex-col gap-6">
             <p className="text-[13px] leading-5 text-[#3A4761]">
               {profileMode ? "The preview shows your current details and template. Save your changes before downloading." : "We filled this in from your onboarding answers. Correct anything, add your projects, then press Save to keep your changes."}
             </p>
 
-            <Section title="Template" action={<button type="button" onClick={() => setResetOpen(true)} disabled={busy} className="flex items-center gap-1 text-xs text-[#5F6B80] underline disabled:opacity-50"><RotateCcw size={12} aria-hidden="true" /> Refill from my answers</button>}>
+            <Section title="Template" action={
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => setResetOpen(true)} disabled={busy} className="flex items-center gap-1 text-xs text-[#5F6B80] underline disabled:opacity-50"><RotateCcw size={12} aria-hidden="true" /> Refill</button>
+                <InfoHint label="What does Refill do?">
+                  <strong className="mb-1 block text-[#0A1931]">What Refill does</strong>
+                  Fills the editor again from your uploaded resume, replacing your edits. Anything your resume doesn&apos;t mention comes from your profile. Your template and style stay the same.
+                </InfoHint>
+              </div>
+            }>
+              {fromUpload && (
+                <p role="note" className="rounded-xl border border-[#E9D9A8] bg-[#FFF8E5] px-3 py-2 text-[12px] leading-5 text-[#5C4A12]">
+                  <strong>Uses a Bharatpath template.</strong> Your resume is rebuilt in the template you pick. Your uploaded file stays unchanged until you press Update Bharatpath Score.
+                </p>
+              )}
               {templates.isLoading && <p className="flex items-center gap-2 text-[12px] text-[#5F6B80]"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading templates…</p>}
               {templates.isError && <button type="button" onClick={() => void templates.refetch()} className="self-start text-xs text-[#5F4DB2] underline">Retry loading templates</button>}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Resume template">
                 {(templates.data?.templates ?? []).map((item) => (
-                  <button key={item.key} type="button" role="radio" aria-checked={selectedTemplate === item.key} disabled={busy} onClick={() => { if (item.key === selectedTemplate) return; setTemplate(item.key); void draw(content, item.key); }}
+                  <button key={item.key} type="button" role="radio" aria-checked={selectedTemplate === item.key} disabled={busy} onClick={() => { if (item.key === selectedTemplate) return; setTemplate(item.key); void draw(content, item.key, style); }}
                     className={`rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${selectedTemplate === item.key ? "border-[#5F4DB2] bg-[#F1EAF7]" : "border-[#DDD6C7] bg-white hover:border-[#5F4DB2]"}`}>
-                    <span className="block text-sm font-semibold">{item.name}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold"><span className="whitespace-nowrap">{item.name}</span><span className="whitespace-nowrap rounded-full bg-[#F7F4EC] px-2 py-0.5 text-[10px] font-medium text-[#5F6B80]">{item.columns === 2 ? "Two column" : "One column"}</span></span>
                     <span className="mt-0.5 block text-[11px] leading-4 text-[#5F6B80]">{item.description}</span>
                   </button>
                 ))}
               </div>
               <p className="text-[12px] leading-5 text-[#5F6B80]">Choose a template to preview it with your current details. Save to keep your choice.</p>
+            </Section>
+
+            <Section title="Font, colour and photo">
+              <ResumeStylePanel
+                template={(templates.data?.templates ?? []).find((item) => item.key === selectedTemplate)}
+                fonts={templates.data?.fonts ?? []}
+                accents={templates.data?.accents ?? []}
+                style={style}
+                photoAvailable={draftQuery.data?.photo_available ?? false}
+                disabled={busy}
+                onChange={(next) => { setStyle(next); void draw(content, selectedTemplate, next); }}
+              />
             </Section>
 
             <ResumeToastValidation.Provider value={true}>
@@ -445,19 +490,16 @@ export function ResumeBuilderStep({
           </div>
         </div>
 
-        <div className={`min-h-0 flex-col border-l border-[#F0EBDF] bg-[#EFEBE0] p-4 sm:p-6 ${mobileTab === "preview" ? "flex" : "hidden lg:flex"}`} aria-label="Resume preview">
-          {pages ? <ResumePreviewViewer pages={pages.pages} mime={pages.mime}/> : previewState.isError
-            ? <button type="button" onClick={() => void draw(content, selectedTemplate)} className="mx-auto my-20 text-sm text-[#5F4DB2] underline">Retry preview</button>
-            : <p className="py-20 text-center text-sm text-[#5F6B80]">Drawing your resume…</p>}
-          {previewState.isLoading && <p className="text-center text-xs text-[#5F6B80]">Updating preview…</p>}
+        <div className="hidden min-h-0 flex-col border-l border-[#F0EBDF] bg-[#EFEBE0] p-4 sm:p-6 lg:flex" aria-label="Resume preview">
+          {previewPages}
         </div>
       </div>
       <ConfirmModal
         open={resetOpen}
         variant="student"
         icon={<RotateCcw size={18} aria-hidden="true" />}
-        title="Refill from your answers?"
-        description="Your resume will be refilled from your onboarding answers. Your edits will be replaced."
+        title="Refill your resume?"
+        description="Your edits will be replaced with the details from your uploaded resume and your profile."
         confirmLabel="Refill resume"
         cancelLabel="Keep edits"
         confirmLoading={resetState.isLoading}
@@ -465,6 +507,41 @@ export function ResumeBuilderStep({
         onConfirm={() => void onReset()}
       />
     </div>
+  );
+}
+
+/** An (i) that explains a control: opens on hover or focus, and on tap where there is no hover. */
+function InfoHint({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  return (
+    <span ref={ref} className="relative inline-flex"
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setOpen(true); }}
+      onPointerLeave={(event) => { if (event.pointerType === "mouse") setOpen(false); }}>
+      <button type="button" aria-label={label} aria-expanded={open} aria-describedby={open ? id : undefined}
+        onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+        onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+        className="grid size-6 place-items-center rounded-full text-[#5F6B80] transition-colors hover:bg-[#F1EAF7] hover:text-[#5F4DB2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/40">
+        <Info size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        // The padding, not a margin, so the pointer can travel into the box without leaving.
+        <span id={id} role="tooltip" className="absolute right-0 top-full z-20 w-64 pt-1.5">
+          <span className="block rounded-xl border border-[#E7E0D4] bg-white p-3 text-left text-[12px] font-normal leading-5 text-[#3A4761] shadow-[0_10px_24px_rgba(10,25,49,0.12)]">{children}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
