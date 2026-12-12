@@ -1,12 +1,13 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from '@/utils/resumeDate';
 import { AppToast } from '@/components/feedback/AppToast';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Plus, PencilSimple, Trash, X } from 'phosphor-react-native';
-import { sections, rowErrors, validationMessage, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
+import { sections, rowErrors, validationMessage, proficiencyOptions, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
 const FocusContext = createContext<(input: TextInput | null) => void>(() => { });
 export function BuilderScroll({ children }: {
   children: React.ReactNode;
@@ -50,6 +51,14 @@ export function BuilderField({ field, value, onChange, error }: {
   if (field.kind === 'date') {
     return <ResumeDateField label={field.label} required={field.required} value={display} invalid={Boolean(error)} onChange={onChange} />;
   }
+  if (field.kind === 'city')
+    return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
+      <IndianCityDropdown allowCustom value={display} placeholder="Search a city" modalTitle={field.label} invalid={Boolean(error)} onChange={onChange} />
+    </View>;
+  if (field.kind === 'select')
+    return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
+      <DropdownSelect value={display} options={proficiencyOptions(display).map(option => ({ value: option, label: option }))} placeholder={`Select ${field.label.toLowerCase()}`} modalTitle={field.label} invalid={Boolean(error)} onChange={onChange} />
+    </View>;
   return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
     <TextInput ref={input} accessibilityLabel={field.label} style={[styles.input, (field.kind === 'long' || field.kind === 'lines') && styles.textArea, !!error && styles.invalid]} value={list ? raw : display} onFocus={() => reveal(input.current)} onChangeText={text => {
       if (list) {

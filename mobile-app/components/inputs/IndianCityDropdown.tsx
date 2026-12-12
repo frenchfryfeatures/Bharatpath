@@ -148,6 +148,8 @@ export interface IndianCityDropdownProps {
   invalid?: boolean;
   disabled?: boolean;
   compact?: boolean;
+  /** Single-select only: a town that is not listed can be used as typed. */
+  allowCustom?: boolean;
 }
 
 export function IndianCityDropdown({
@@ -162,6 +164,7 @@ export function IndianCityDropdown({
   invalid = false,
   disabled = false,
   compact = false,
+  allowCustom = false,
 }: IndianCityDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -215,6 +218,10 @@ export function IndianCityDropdown({
   );
 
   const atLimit = Boolean(multiple && maxSelections && values.length >= maxSelections);
+
+  const typed = query.trim().slice(0, 100);
+  const offerTyped = allowCustom && !multiple && typed.length >= 2
+    && !filtered.some((city) => city.name.toLowerCase() === typed.toLowerCase());
 
   const handleOpen = () => {
     if (disabled) return;
@@ -384,6 +391,15 @@ export function IndianCityDropdown({
               onEndReached={!normalizedQuery && !allCities ? () => setBrowseMore(true) : undefined}
               onEndReachedThreshold={0.5}
               contentContainerStyle={styles.listContent}
+              ListHeaderComponent={offerTyped ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => selectSingle(typed)}
+                  style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
+                >
+                  <Text style={styles.optionLabel}>Use “{typed}”</Text>
+                </Pressable>
+              ) : null}
               ListEmptyComponent={allCities ? (
                 <View style={styles.emptyWrap}>
                   <Text style={styles.emptyText}>No matching Indian city found.</Text>

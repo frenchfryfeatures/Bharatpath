@@ -26,10 +26,12 @@ export function ZoomableResumePages({ pages, mime = 'image/png', truncated = fal
   const pageWidth = Math.max(1, width - 24) * zoom;
   return <GestureHandlerRootView style={styles.root} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     <View style={styles.toolbar}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" disabled={zoom <= 0.5} onPress={() => updateZoom(zoomRef.current - 0.25)} style={styles.control}><Minus size={20} color={zoom <= 0.5 ? '#A0A7B2' : '#5F4DB2'}/></Pressable>
-      <Text accessibilityLiveRegion="polite" style={styles.label}>{Math.round(zoom * 100)}%</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" disabled={zoom >= 3} onPress={() => updateZoom(zoomRef.current + 0.25)} style={styles.control}><Plus size={20} color={zoom >= 3 ? '#A0A7B2' : '#5F4DB2'}/></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Fit resume to width" onPress={() => updateZoom(1)} style={[styles.control, styles.fit]}><CornersOut size={18} color="#5F4DB2"/><Text style={styles.label}>Fit</Text></Pressable>
+      <View style={styles.zoomGroup}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" disabled={zoom <= 0.5} onPress={() => updateZoom(zoomRef.current - 0.25)} style={({ pressed }) => [styles.control, pressed && styles.pressed]}><Minus size={18} color={zoom <= 0.5 ? '#A0A7B2' : '#5F4DB2'}/></Pressable>
+        <Text accessibilityLiveRegion="polite" style={styles.value}>{Math.round(zoom * 100)}%</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" disabled={zoom >= 3} onPress={() => updateZoom(zoomRef.current + 0.25)} style={({ pressed }) => [styles.control, pressed && styles.pressed]}><Plus size={18} color={zoom >= 3 ? '#A0A7B2' : '#5F4DB2'}/></Pressable>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Fit resume to width" onPress={() => updateZoom(1)} style={({ pressed }) => [styles.fit, pressed && styles.pressed]}><CornersOut size={17} color="#5F4DB2"/><Text style={styles.label}>Fit width</Text></Pressable>
     </View>
     <GestureDetector gesture={pinch}>
     <View collapsable={false} style={styles.root}>
@@ -43,4 +45,4 @@ export function ZoomableResumePages({ pages, mime = 'image/png', truncated = fal
     </GestureDetector>
   </GestureHandlerRootView>;
 }
-const styles = StyleSheet.create({ root: { flex: 1, minHeight: 0 }, toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#E7E0D4', backgroundColor: '#FFFCF7' }, control: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, fit: { flexDirection: 'row', gap: 6, marginLeft: 'auto', paddingHorizontal: 8 }, label: { fontFamily: 'GeneralSans-Medium', fontSize: 14, color: '#5F4DB2' }, caption: { fontFamily: 'GeneralSans-Regular', fontSize: 12, lineHeight: 18, color: '#5F6B80' }, viewport: { flex: 1, backgroundColor: '#F1EEE8' }, pages: { padding: 12, gap: 18, alignItems: 'center' } });
+const styles = StyleSheet.create({ root: { flex: 1, minHeight: 0 }, toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E7E0D4', backgroundColor: '#FFFFFF' }, zoomGroup: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#CFC3EE', borderRadius: 22 }, control: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20 }, value: { minWidth: 48, textAlign: 'center', fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#0A1931' }, fit: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: 16, borderWidth: 1, borderColor: '#CFC3EE', borderRadius: 21 }, pressed: { backgroundColor: '#F1EAF7' }, label: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#5F4DB2' }, caption: { fontFamily: 'GeneralSans-Regular', fontSize: 12, lineHeight: 18, color: '#5F6B80' }, viewport: { flex: 1, backgroundColor: '#F1EEE8' }, pages: { padding: 12, gap: 18, alignItems: 'center' } });

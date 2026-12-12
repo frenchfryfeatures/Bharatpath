@@ -55,6 +55,11 @@ interface ParsingScreenProps {
     versionDetails: ResumeVersionDetailResponse,
   ) => void | Promise<void>;
   onBack?: () => void;
+  /** Ways out when reading fails, as on the website. */
+  onTryAnother?: () => void;
+  onPasteInstead?: () => void;
+  /** Leaves for the resume already on the profile. */
+  onCancel?: () => void;
 }
 
 interface StepItem {
@@ -78,6 +83,9 @@ export function ParsingScreen({
   existingVersionId,
   onReviewFound,
   onBack,
+  onTryAnother,
+  onPasteInstead,
+  onCancel,
 }: ParsingScreenProps) {
   const fileName = fileMeta?.fileName || 'Candidate_Resume.pdf';
   const fileSizeText = fileMeta?.fileSize
@@ -513,24 +521,59 @@ export function ParsingScreen({
 
         {/* Bottom CTA Button */}
         <View style={styles.bottomSection}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.reviewButton,
-              !isCompleted && styles.reviewButtonDisabled,
-              pressed && isCompleted && styles.buttonPressed,
-            ]}
-            onPress={() => void handleReviewPress()}
-            disabled={!isCompleted || isContinuing}
-          >
-            {isCompleted && !isContinuing ? (
-              <Text style={styles.reviewButtonText}>Review what we found</Text>
-            ) : (
-              <View style={styles.buttonLoadingRow}>
-                <ActivityIndicator size="small" color="#FFFFFF" />
-                <Text style={styles.reviewButtonText}>Parsing resume...</Text>
-              </View>
-            )}
-          </Pressable>
+          {errorMsg && !isCompleted && (onPasteInstead || onTryAnother) ? (
+            <View style={styles.waysOut}>
+              {onPasteInstead && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.wayOut, pressed && styles.pressed]}
+                  onPress={onPasteInstead}
+                >
+                  <Text style={styles.wayOutText}>Paste text instead</Text>
+                </Pressable>
+              )}
+              {onTryAnother && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.wayOut, pressed && styles.pressed]}
+                  onPress={onTryAnother}
+                >
+                  <Text style={styles.wayOutText}>Try another file</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : (
+            <Pressable
+              style={({ pressed }) => [
+                styles.reviewButton,
+                !isCompleted && styles.reviewButtonDisabled,
+                pressed && isCompleted && styles.buttonPressed,
+              ]}
+              onPress={() => void handleReviewPress()}
+              disabled={!isCompleted || isContinuing}
+            >
+              {isCompleted && !isContinuing ? (
+                <Text style={styles.reviewButtonText}>Review what we found</Text>
+              ) : (
+                <View style={styles.buttonLoadingRow}>
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <Text style={styles.reviewButtonText}>Parsing resume...</Text>
+                </View>
+              )}
+            </Pressable>
+          )}
+          {onCancel && (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.cancelLink}
+              onPress={() => {
+                isCancelledRef.current = true;
+                onCancel();
+              }}
+            >
+              <Text style={styles.cancelLinkText}>Cancel and return to previous resume</Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </SafeAreaView>
@@ -540,6 +583,37 @@ export function ParsingScreen({
 const ACCENT_PURPLE = '#5F4DB2';
 
 const styles = StyleSheet.create({
+  waysOut: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  wayOut: {
+    flex: 1,
+    minHeight: 50,
+    paddingHorizontal: 10,
+    borderRadius: 25,
+    borderWidth: 1,
+    borderColor: '#CFC4EE',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wayOutText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 14,
+    color: ACCENT_PURPLE,
+    textAlign: 'center',
+  },
+  cancelLink: {
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  cancelLinkText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 13,
+    color: ACCENT_PURPLE,
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#FFFCF7',

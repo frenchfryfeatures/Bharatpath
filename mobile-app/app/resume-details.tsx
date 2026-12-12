@@ -13,17 +13,44 @@ import { ArrowLeft } from 'phosphor-react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { ReviewDetailsScreen } from '@/screens/onboarding/ReviewDetailsScreen';
 import { ParsingScreen } from '@/screens/onboarding/ParsingScreen';
+import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
 import { ScoringScreen } from '@/screens/onboarding/ScoringScreen';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
 import { SubscribeScreen } from '@/screens/subscription/SubscribeScreen';
 import { UploadedFileMeta, ResumeIntakePayload } from '@/screens/onboarding/ResumeIntakeScreen';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { AppToast } from '@/components/feedback/AppToast';
+import { AppModal as Modal } from '@/components/layout/AppModal';
+import { ResumeBuilderScreen } from '@/screens/onboarding/ResumeBuilderScreen';
+import {
+  CurrentVersionCard,
+  DraftWaitingRow,
+  PrivacyCard,
+  ResumeHistoryCard,
+  ResumeStatusBadge,
+  ViewingNotice,
+} from '@/components/resume-details/ResumeDetailsCards';
 import { useAuthContext } from '@/context/AuthContext';
 import {
   listResumeVersions,
   getResumeVersionDetails,
+  confirmResumeVersion,
+  listResumeFiles,
+  getResumeScoringWindow,
   ResumeVersionDetailResponse,
+  ResumeVersionSummary,
+  ResumeFileSummary,
+  ResumeScoringWindow,
 } from '@/services/api/resume';
+import { getResumeDraft, type ResumePushResponse } from '@/services/api/resumeBuilder';
+import { ApiError } from '@/services/api/client';
+import {
+  currentScoreText,
+  hasDraftWaiting,
+  nextScoringMessage,
+  pickCurrentVersion,
+  scoringState,
+} from '@/services/profile/resumeStatus';
 import { getMyScore, CandidateScoreResponse } from '@/services/api/scoring';
 import { getCandidateSubscription } from '@/services/api/subscription';
 import { resumeFileError } from '@/services/profile/resumeFile';
@@ -43,6 +70,8 @@ export default function ResumeDetailsRoute() {
   // Upload/Parse state
   const [fileMeta, setFileMeta] = useState<UploadedFileMeta | undefined>();
   const [intakePayload, setIntakePayload] = useState<ResumeIntakePayload | undefined>();
+  const [parsingAttempt, setParsingAttempt] = useState(0);
+  const [pasteOpen, setPasteOpen] = useState(false);
 
   // Subscription state
   const [hasSubscription, setHasSubscription] = useState<boolean | null>(null);
@@ -62,6 +91,38 @@ export default function ResumeDetailsRoute() {
       return false;
     }
   };
+
+  // What sits around the resume: other versions, history, a waiting draft
+  // and the wait between two score updates.
+  const [versions, setVersions] = useState<ResumeVersionSummary[]>([]);
+  const [files, setFiles] = useState<ResumeFileSummary[]>([]);
+  const [draftWaiting, setDraftWaiting] = useState(false);
+  const [scoringWindow, setScoringWindow] = useState<ResumeScoringWindow | null>(null);
+  const [scoringFailed, setScoringFailed] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  /** A resume whose confirm is waiting for a subscription. */
+  const pendingConfirmRef = React.useRef<string | null>(null);
+
+  const refreshScoringWindow = useCallback(async () => {
+    const latest = await getResumeScoringWindow();
+    setScoringWindow(latest);
+    setScoringFailed(false);
+    return latest;
+  }, []);
+
+  // Each part is optional: one failing must not hide the resume.
+  const refreshOverview = useCallback(async () => {
+    const [versionList, fileList, draft] = await Promise.allSettled([
+      listResumeVersions(),
+      listResumeFiles(),
+      getResumeDraft(),
+      refreshScoringWindow().catch(() => setScoringFailed(true)),
+    ]);
+    if (versionList.status === 'fulfilled') setVersions(versionList.value);
+    if (fileList.status === 'fulfilled') setFiles(fileList.value);
+    if (draft.status === 'fulfilled') setDraftWaiting(hasDraftWaiting(draft.value));
+  }, [refreshScoringWindow]);
 
   // Score recalculation state
   const [candidateScore, setLocalCandidateScore] = useState<CandidateScoreResponse | null>(authScore || null);
@@ -115,10 +176,12 @@ export default function ResumeDetailsRoute() {
   const hasLoadedResume = React.useRef(false);
   const hasPendingDraftRef = React.useRef(false);
   useFocusEffect(useCallback(() => {
-    if (step === 'review' && !hasPendingDraftRef.current) {
+    if (step !== 'review') return;
+    void refreshOverview();
+    if (!hasPendingDraftRef.current) {
       setResumeRevision((value) => value + 1);
     }
-  }, [step]));
+  }, [step, refreshOverview]));
   useEffect(() => {
     if (resumeRevision === 0) return;
     let cancelled = false;
@@ -127,26 +190,23 @@ export default function ResumeDetailsRoute() {
       if (!hasLoadedResume.current) setIsLoading(true);
       setError(null);
       try {
-        const versions = await listResumeVersions();
+        const list = await listResumeVersions();
         if (cancelled) return;
+        setVersions(list);
 
-        if (!versions || versions.length === 0) {
+        const preferred = pickCurrentVersion(list);
+        if (!preferred) {
           setError('No resume found on your profile yet.');
           setIsLoading(false);
           return;
         }
-
-        const preferred =
-          versions.find((v) => v.confirmed && !v.superseded) ??
-          versions.find((v) => !v.superseded) ??
-          versions.find((v) => v.confirmed) ??
-          versions[0];
 
         const details = await getResumeVersionDetails(preferred.resume_version_id);
         if (cancelled) return;
 
         setVersionId(preferred.resume_version_id);
         setVersionDetails(details);
+        setHasEdited(false);
         hasLoadedResume.current = true;
       } catch (err: any) {
         if (cancelled) return;
@@ -164,6 +224,20 @@ export default function ResumeDetailsRoute() {
       cancelled = true;
     };
   }, [resumeRevision]);
+
+  /** Each new file or pasted text is read from the start. */
+  const startParsing = (meta: UploadedFileMeta, intake: ResumeIntakePayload) => {
+    setFileMeta(meta);
+    setIntakePayload(intake);
+    setParsingAttempt((value) => value + 1);
+    setStep('parsing');
+  };
+
+  const handlePasteSubmit = (text: string) => {
+    setPasteOpen(false);
+    const meta: UploadedFileMeta = { fileName: 'Pasted_Resume.txt', fileSize: `${text.length} chars` };
+    startParsing(meta, { source: 'paste', fileMeta: meta, pastedText: text });
+  };
 
   const handlePickDocument = async () => {
     try {
@@ -196,12 +270,7 @@ export default function ResumeDetailsRoute() {
           mimeType,
         };
 
-        setFileMeta(meta);
-        setIntakePayload({
-          source: 'upload',
-          fileMeta: meta,
-        });
-        setStep('parsing');
+        startParsing(meta, { source: 'upload', fileMeta: meta });
       }
     } catch (e) {
       console.warn('Document picker error:', e);
@@ -218,6 +287,90 @@ export default function ResumeDetailsRoute() {
     );
   };
 
+  const current = pickCurrentVersion(versions);
+  const viewingHistory = Boolean(current && versionId && versionId !== current.resume_version_id);
+
+  /** Back to the resume on the profile. */
+  const showCurrent = () => {
+    hasPendingDraftRef.current = false;
+    setHasEdited(false);
+    setResumeRevision((value) => value + 1);
+    void refreshOverview();
+  };
+
+  const viewVersion = async (id: string) => {
+    if (id === current?.resume_version_id) {
+      showCurrent();
+      return;
+    }
+    setOpeningId(id);
+    try {
+      const details = await getResumeVersionDetails(id);
+      hasPendingDraftRef.current = true;
+      setHasEdited(false);
+      setVersionId(id);
+      setVersionDetails(details);
+    } catch {
+      AppToast.error('That resume could not be opened. Please try again.');
+    } finally {
+      setOpeningId(null);
+    }
+  };
+
+  const afterConfirm = async (_confirmedVerId?: string, confAt?: string, alreadyConfirmed?: boolean) => {
+    hasPendingDraftRef.current = false;
+    setConfirmedAt(confAt || new Date().toISOString());
+    isReconfirmRef.current = !!alreadyConfirmed;
+
+    const hasAccess = await verifySubscription();
+    if (!hasAccess) {
+      setPendingPostSubscribeAction('scoring');
+      setStep('subscribe');
+      return;
+    }
+
+    setStep('scoring');
+  };
+
+  const waitForSubscription = (id: string) => {
+    pendingConfirmRef.current = id;
+    setPendingPostSubscribeAction('scoring');
+    setStep('subscribe');
+  };
+
+  const confirmThenScore = async (id: string) => {
+    try {
+      const result = await confirmResumeVersion(id);
+      await afterConfirm(id, result.confirmed_at, result.already_confirmed);
+    } catch (failure) {
+      const apiError = failure instanceof ApiError ? failure : null;
+      if (apiError?.status === 402 || apiError?.code === 'subscription_required') {
+        waitForSubscription(id);
+        return;
+      }
+      const nextAt = apiError?.problem?.params?.next_scoring_at;
+      AppToast.error(apiError?.code === 'resume_scoring_cooldown'
+        ? nextScoringMessage(typeof nextAt === 'string' ? nextAt : null)
+        : 'The Bharatpath Score could not be updated. Your saved draft is still available.');
+      showCurrent();
+    }
+  };
+
+  const openBuilder = () => setBuilderOpen(true);
+  const closeBuilder = () => {
+    setBuilderOpen(false);
+    void refreshOverview();
+  };
+  const finishBuilder = async (id: string, pushed: ResumePushResponse) => {
+    setBuilderOpen(false);
+    if (pushed.confirmed) {
+      AppToast.success('Your resume is already up to date.');
+      showCurrent();
+      return;
+    }
+    await confirmThenScore(id);
+  };
+
   // Subscription Gate: Shown only when user has no active subscription when editing/updating score
   if (step === 'subscribe') {
     return (
@@ -225,7 +378,14 @@ export default function ResumeDetailsRoute() {
         candidateName={candidateFullName || undefined}
         onSubscribed={() => {
           setHasSubscription(true);
-          if (pendingPostSubscribeAction === 'scoring') {
+          const waiting = pendingConfirmRef.current;
+          pendingConfirmRef.current = null;
+          if (waiting) {
+            // The confirm was refused for want of a subscription: send it now.
+            setPendingPostSubscribeAction(null);
+            setStep('review');
+            void confirmThenScore(waiting);
+          } else if (pendingPostSubscribeAction === 'scoring') {
             setPendingPostSubscribeAction(null);
             setStep('scoring');
           } else if (pendingPostSubscribeAction === 'upload') {
@@ -239,7 +399,12 @@ export default function ResumeDetailsRoute() {
         }}
         onSkip={() => {
           setHasSubscription(true);
-          if (pendingPostSubscribeAction === 'scoring') {
+          if (pendingConfirmRef.current) {
+            // Nothing was confirmed, so there is no score to wait for.
+            pendingConfirmRef.current = null;
+            setPendingPostSubscribeAction(null);
+            setStep('review');
+          } else if (pendingPostSubscribeAction === 'scoring') {
             setPendingPostSubscribeAction(null);
             setStep('scoring');
           } else if (pendingPostSubscribeAction === 'upload') {
@@ -252,6 +417,7 @@ export default function ResumeDetailsRoute() {
           }
         }}
         onBack={() => {
+          pendingConfirmRef.current = null;
           setPendingPostSubscribeAction(null);
           setStep('review');
         }}
@@ -262,20 +428,30 @@ export default function ResumeDetailsRoute() {
   // 1. Parsing Step (After selecting a new file)
   if (step === 'parsing') {
     return (
-      <ParsingScreen
-        fileMeta={fileMeta}
-        payload={intakePayload}
-        onReviewFound={(newVerId, newDetails) => {
-          hasPendingDraftRef.current = true;
-          hasLoadedResume.current = true;
-          setVersionId(newVerId);
-          setVersionDetails(newDetails);
-          setHasEdited(true);
-          setError(null);
-          setStep('review');
-        }}
-        onBack={() => setStep('review')}
-      />
+      <>
+        <ParsingScreen
+          key={parsingAttempt}
+          fileMeta={fileMeta}
+          payload={intakePayload}
+          onReviewFound={(newVerId, newDetails) => {
+            hasPendingDraftRef.current = true;
+            hasLoadedResume.current = true;
+            setVersionId(newVerId);
+            setVersionDetails(newDetails);
+            setHasEdited(true);
+            setError(null);
+            setStep('review');
+          }}
+          onBack={() => setStep('review')}
+          onTryAnother={handlePickDocument}
+          onPasteInstead={() => setPasteOpen(true)}
+          onCancel={versionDetails ? () => {
+            setStep('review');
+            showCurrent();
+          } : undefined}
+        />
+        <PasteTextModal visible={pasteOpen} onClose={() => setPasteOpen(false)} onSubmit={handlePasteSubmit} />
+      </>
     );
   }
 
@@ -343,7 +519,7 @@ export default function ResumeDetailsRoute() {
           <Pressable style={styles.backButton} onPress={handleBack}>
             <ArrowLeft size={18} color="#0A1931" weight="bold" />
           </Pressable>
-          <Text style={styles.headerTitle}>Resume Builder</Text>
+          <Text style={styles.headerTitle}>Your resume</Text>
         </View>
         <View style={styles.errorContent}>
           <Text style={styles.errorText}>{error || 'Unable to load resume details.'}</Text>
@@ -359,46 +535,83 @@ export default function ResumeDetailsRoute() {
   }
 
   // 4. Default: Review & Edit Details Screen
+  const viewingName =
+    files.find((file) => file.latest_version_id === versionId)?.name ??
+    versions.find((version) => version.resume_version_id === versionId)?.filename ??
+    'Saved resume';
+  const scoreText = currentScoreText(scoringWindow)
+    ?? (scoringFailed ? undefined : 'Checking when you can refresh your Bharatpath Score…');
+
   return (
-    <ReviewDetailsScreen
-      onBack={handleBack}
-      title="Resume Builder"
-      subtitle=""
-      confirmButtonText="Update Resume"
-      requireEditToSave={true}
-      initialHasEdited={hasEdited}
-      showReadyBadge={false}
-      candidateName={candidateFullName || undefined}
-      candidateEmail={session?.email}
-      versionId={versionId}
-      versionDetails={versionDetails}
-      onUploadNewResume={handleUploadNewPress}
-      onRequireSubscription={() => {
-        setPendingPostSubscribeAction('scoring');
-        setStep('subscribe');
-      }}
-      onVersionUpdated={(newVerId, newDetails) => {
-        hasPendingDraftRef.current = true;
-        hasLoadedResume.current = true;
-        setHasEdited(true);
-        setVersionId(newVerId);
-        setVersionDetails(newDetails);
-      }}
-      onConfirm={async (_confirmedVerId, confAt, alreadyConfirmed) => {
-        hasPendingDraftRef.current = false;
-        setConfirmedAt(confAt || new Date().toISOString());
-        isReconfirmRef.current = !!alreadyConfirmed;
-
-        const hasAccess = await verifySubscription();
-        if (!hasAccess) {
-          setPendingPostSubscribeAction('scoring');
-          setStep('subscribe');
-          return;
-        }
-
-        setStep('scoring');
-      }}
-    />
+    <>
+      <ReviewDetailsScreen
+        key={versionId}
+        onBack={handleBack}
+        title="Your resume"
+        subtitle=""
+        showReadyBadge={false}
+        candidateName={candidateFullName || undefined}
+        candidateEmail={session?.email}
+        versionId={versionId}
+        versionDetails={versionDetails}
+        hasEdited={hasEdited}
+        onUploadNewResume={handleUploadNewPress}
+        onEditResume={openBuilder}
+        onRequireSubscription={waitForSubscription}
+        onVersionUpdated={(newVerId, newDetails) => {
+          hasPendingDraftRef.current = true;
+          hasLoadedResume.current = true;
+          setHasEdited(true);
+          setVersionId(newVerId);
+          setVersionDetails(newDetails);
+          void refreshOverview();
+        }}
+        onConfirm={afterConfirm}
+        scoring={scoringState(scoringWindow)}
+        scoringCheckFailed={scoringFailed}
+        onScoringChanged={() => void refreshScoringWindow().catch(() => setScoringFailed(true))}
+        restoreFromHistory={viewingHistory}
+        onCancelRestore={showCurrent}
+        onSaved={() => void refreshOverview()}
+        onSuperseded={showCurrent}
+        status={viewingHistory ? null : <ResumeStatusBadge confirmed={versionDetails.confirmed} />}
+        notices={draftWaiting || viewingHistory ? (
+          <>
+            {draftWaiting ? <DraftWaitingRow onReview={openBuilder} /> : null}
+            {viewingHistory ? <ViewingNotice name={viewingName} createdAt={versionDetails.created_at} /> : null}
+          </>
+        ) : undefined}
+        footer={(
+          <>
+            {current ? (
+              <CurrentVersionCard confirmed={current.confirmed} createdAt={current.created_at} scoreText={scoreText} />
+            ) : null}
+            <ResumeHistoryCard
+              files={files}
+              selectedVersionId={versionId}
+              currentVersionId={current?.resume_version_id}
+              openingId={openingId}
+              onView={(id) => void viewVersion(id)}
+            />
+            <PrivacyCard />
+          </>
+        )}
+      />
+      <Modal visible={builderOpen} animationType="slide" onRequestClose={closeBuilder}>
+        {builderOpen ? (
+          <ResumeBuilderScreen
+            startWithTemplates
+            profile={{
+              fromUpload: current?.source !== 'BUILDER',
+              scoring: scoringState(scoringWindow),
+              checkScoring: refreshScoringWindow,
+            }}
+            onBack={closeBuilder}
+            onDone={finishBuilder}
+          />
+        ) : null}
+      </Modal>
+    </>
   );
 }
 

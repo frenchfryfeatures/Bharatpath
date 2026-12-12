@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthContext } from '@/context/AuthContext';
 import { getBaseUrl } from '@/services/api/client';
 import * as service from '@/services/api/resumeBuilder';
-import type { ResumeBuilderContent, ResumeTemplateInfo } from '@/services/api/resumeBuilder';
+import { DEFAULT_RESUME_STYLE, type ResumeAccentInfo, type ResumeBuilderContent, type ResumeFontInfo, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
 export type ResumeBuilderApi = Pick<typeof service, 'getResumeDraft' | 'getResumeTemplates' | 'saveResumeDraft' | 'previewResumeDraft' | 'downloadAndShareResumePdf' | 'pushResumeDraft' | 'resetResumeDraft' | 'keepResumeDraft'> & {
   storageScope?: string;
 };
@@ -26,6 +26,10 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const [draft, setDraft] = useState<BuilderDraft | null>(null);
   const [templates, setTemplates] = useState<ResumeTemplateInfo[]>([]);
   const [templateVersion, setTemplateVersion] = useState('');
+  const [fonts, setFonts] = useState<ResumeFontInfo[]>([]);
+  const [accents, setAccents] = useState<ResumeAccentInfo[]>([]);
+  const [styleSupported, setStyleSupported] = useState(false);
+  const [photoAvailable, setPhotoAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<SaveState>('idle');
   const [outOfDate, setOutOfDate] = useState(false);
@@ -52,16 +56,24 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       if (!mounted.current || loadId !== generation.current)
         return;
       const content = replaceMaskedPhone(initialDocument.current ?? response.content, response.content);
-      const initial = { template_key: response.template_key, content };
+      const hasStyleSupport = response.style !== undefined || Boolean(catalogue.fonts?.length);
+      const style = response.style ?? DEFAULT_RESUME_STYLE;
+      const initial = { template_key: response.template_key, content, style };
       latest.current = initial;
-      opened.current = { template_key: response.template_key, content: response.content };
+      opened.current = { template_key: response.template_key, content: response.content, style };
       setDraft(initial);
       setTemplates(catalogue.templates);
       setTemplateVersion(catalogue.version);
+      setFonts(catalogue.fonts ?? []);
+      setAccents(catalogue.accents ?? []);
+      setStyleSupported(hasStyleSupport);
+      setPhotoAvailable(Boolean(response.photo_available));
       setOutOfDate(Boolean(response.out_of_date));
       if (saved) {
         try {
-          const local = JSON.parse(saved);
+          const parsed = JSON.parse(saved);
+          // A backup from before styles existed keeps the saved look.
+          const local = parsed && typeof parsed === 'object' ? { ...parsed, style: parsed.style ?? style } : parsed;
           if (local?.content && catalogue.templates.some(t => t.key === local.template_key) && JSON.stringify(local) !== JSON.stringify(initial))
             setRecovery({ ...local, content: replaceMaskedPhone(local.content, response.content) });
         }
@@ -69,7 +81,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       }
       queue.current?.dispose();
       queue.current = new ResumeDraftQueue(initial, response.saved && !initialDocument.current && content === response.content, async (value) => {
-        await api.saveResumeDraft(value.template_key, value.content);
+        await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined);
         if (JSON.stringify(latest.current) === JSON.stringify(value))
           await backup(null).catch(() => { });
       }, (state) => {
@@ -130,6 +142,16 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       explicitSaves.current--;
     }
   }, []);
+  /** Fill the draft again from the uploaded resume and the profile answers. */
+  const refill = useCallback(async () => {
+    // A save still waiting would land on top of the refilled draft.
+    await flush().catch(() => { });
+    await api.resetResumeDraft();
+    // What the builder was opened with is now older than the draft itself.
+    initialDocument.current = undefined;
+    await backup(null).catch(() => { });
+    await load();
+  }, [flush, api, backup, load]);
   /** Edited since this session opened the builder? */
   const hasChanges = useCallback(
     () => Boolean(latest.current && opened.current && JSON.stringify(latest.current) !== JSON.stringify(opened.current)),
@@ -144,8 +166,8 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
     await backup(null).catch(() => { });
   }, [update, flush, backup]);
   return {
-    hasChanges, discardChanges,
-    draft, templates, templateVersion, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
+    hasChanges, discardChanges, refill,
+    draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
     getLatest: () => latest.current,
     restore: () => {
       if (recovery) {

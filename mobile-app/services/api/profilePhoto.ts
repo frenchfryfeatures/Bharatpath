@@ -44,16 +44,16 @@ export function reachableStorageUrl(presignedUrl: string): string {
   }
 
   const backendHost = new URL(getBaseUrl()).hostname;
-  const isLocalhostHost =
-    backendHost === 'localhost' || backendHost === '127.0.0.1';
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost)) {
+    return presignedUrl;
+  }
 
   try {
     const parsed = new URL(presignedUrl);
     if (
-      !isLocalhostHost &&
-      (parsed.port === '4566' ||
-        parsed.hostname === 'localhost' ||
-        parsed.hostname === '127.0.0.1')
+      parsed.port === '4566' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1'
     ) {
       if (parsed.hostname !== backendHost) {
         parsed.hostname = backendHost;

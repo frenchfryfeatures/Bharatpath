@@ -172,7 +172,7 @@ export const issueAnswerUpload = (sessionId: string, questionIndex: number) =>
 
 function reachableStorageUrl(url: string): string {
   const backendHost = new URL(getBaseUrl()).hostname;
-  if (backendHost === 'localhost' || backendHost === '127.0.0.1') return url;
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost)) return url;
   return url.replace('localhost', backendHost).replace('127.0.0.1', backendHost);
 }
 

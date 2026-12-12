@@ -224,6 +224,27 @@ export interface ResumeVersionSummary {
   supersedes_id: string | null;
   superseded: boolean;
   created_at: string;
+  /** The one resume the profile uses. At most one is marked. */
+  current?: boolean;
+  filename?: string | null;
+}
+
+/** One resume the candidate has sent us, for "Resume history". */
+export interface ResumeFileSummary {
+  resume_file_id: string;
+  name: string;
+  uploaded_at: string;
+  /** The version to open. Null while it is still being read, or if reading failed. */
+  latest_version_id: string | null;
+  current: boolean;
+}
+
+/** The wait between two Bharatpath Score updates. */
+export interface ResumeScoringWindow {
+  interval_days: number;
+  last_confirmed_at: string | null;
+  next_scoring_at: string | null;
+  can_confirm_now: boolean;
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -330,14 +351,15 @@ function reachableFromThisDevice(presignedUrl: string): string {
   }
 
   const backendHost = new URL(getBaseUrl()).hostname;
-  const isLocalhostHost =
-    backendHost === 'localhost' || backendHost === '127.0.0.1';
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost)) {
+    return presignedUrl;
+  }
 
   try {
     const parsed = new URL(presignedUrl);
     // If it's a LocalStack port (4566) or localhost, and backend is reached via LAN IP:
     // ensure the device connects to backendHost on port 4566
-    if (!isLocalhostHost && (parsed.port === '4566' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) {
+    if (parsed.port === '4566' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
       if (parsed.hostname !== backendHost) {
         parsed.hostname = backendHost;
         return parsed.toString();
@@ -533,6 +555,27 @@ export async function listResumeVersions(): Promise<ResumeVersionSummary[]> {
   if (!Array.isArray(versions)) throw new Error('The server returned an invalid resume list. Please try again.');
   return versions.filter((version): version is ResumeVersionSummary =>
     !!record(version) && typeof version.resume_version_id === 'string' && !!version.resume_version_id);
+}
+
+/** Newest first, ten at most. */
+export async function listResumeFiles(): Promise<ResumeFileSummary[]> {
+  const files = await apiRequest<unknown>('/candidate/resume/files');
+  if (!Array.isArray(files)) throw new Error('The server returned an invalid resume list. Please try again.');
+  return files.flatMap((entry): ResumeFileSummary[] => {
+    const file = record(entry);
+    if (!file || typeof file.resume_file_id !== 'string') return [];
+    return [{
+      resume_file_id: file.resume_file_id,
+      name: textOrEmpty(file.filename) || 'Resume',
+      uploaded_at: textOrEmpty(file.uploaded_at),
+      latest_version_id: typeof file.latest_version_id === 'string' ? file.latest_version_id : null,
+      current: file.current === true,
+    }];
+  });
+}
+
+export async function getResumeScoringWindow(): Promise<ResumeScoringWindow> {
+  return await apiRequest<ResumeScoringWindow>('/candidate/resume/scoring-window');
 }
 
 /** Full editor document: no text conversion or model re-extraction. */

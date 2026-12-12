@@ -9,6 +9,94 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-12 — The app's resume screens match the website's (uncommitted)
+
+- **Why "Review draft" and "Cancel and return to previous resume" were not in
+  the app**: they came with website-only commits (9f6a4c1, a996c8a, d9c961c).
+  The app still showed one version and no history.
+- **Resume page (app)** now has the website's parts: status badge, Upload new /
+  Edit resume / Open resume, the draft reminder, the "Viewing" banner, current
+  version, history, privacy note, the score button's states and wording, "Save
+  resume only" and "Cancel and return".
+- **Builder (app)**: score notice, "newer resume was uploaded" banner, the
+  template note for uploads, a Save button, "Update Bharatpath Score" (off
+  during the 15-day wait), city search that takes a typed town, the proficiency
+  list, one/two-column badges, sans/serif font groups. Refill put back what the
+  builder was opened with; it now refills.
+- **Failed upload (app)** offered only Retry, with the main button still
+  spinning. It now has Paste text instead, Try another file and Cancel.
+- **"14 days and 24 hours remaining"** was wrong on web and app; fixed in both.
+- **One deliberate difference.** The app copies an older version before
+  confirming only if it was already scored; a new upload is confirmed as it is.
+  **The web copies a fresh upload too** (`restoreFromHistory` is true for any
+  version that is not current), as a structured edit, whose `raw_text` is
+  rebuilt from the extracted fields. So the score reads that, not the uploaded
+  CV. Not changed: **needs a decision.**
+- Tried in a browser (Expo web) as a test student on the local UAT copy, not
+  on a phone. `.claude/launch.json` (untracked) has `api-app-check` (:8098,
+  local dev tokens) and `app-check` (:8082) for that.
+
+---
+
+## 2026-12-11 — Resume screens: fixes from local testing (uncommitted)
+
+- **The builder's first draft and Refill take the name, headline and city from
+  the uploaded CV**; the sign-up answers only fill its gaps (the user's call,
+  it was the other way round).
+- Refill button renamed, with an (i) saying what it does (web and mobile).
+  "Edit resume" opens the editor directly; the profile's "Build resume" tile
+  and the template dialog are gone.
+- **Open resume did nothing when there was no original file.** It now opens a
+  PDF made from the saved details, and opens the version on screen.
+- **Resume history lists 10** (`MAX_FILE_HISTORY`), always including the
+  scored one. Nothing is deleted.
+- **"Try again" on a resume with no sections only reloaded it.** It now saves
+  the same text as a new version (`/edit`), which is read into sections
+  afresh, on web and mobile. (An in-place fix was refused by the append-only
+  invariant, rightly.) Locally, the six uploads from before the OpenAI key was
+  set are the ones affected (`reason: not_configured`).
+- **Resume details buttons** (web) share one purple outline that fills on
+  hover (`OUTLINE_BUTTON`, `PillButton variant="outline"`), without drop
+  shadows. The shadows on three other student buttons (jobs, college) are gone.
+- **Resume previews are popups that scroll** (web `ResumePreviewDialog`, app
+  `PreviewDialog`). The web one could not scroll because `useScrollLock` froze
+  it too: any overlay that locks scrolling needs `data-scroll-lock-root`. The
+  editor's narrow-screen "preview" tab is now a button opening the popup.
+  Its zoom bar (web and app) is a centred − 100% + control beside "Fit width",
+  joined to the pages instead of floating above them.
+- **Resume details no longer scrolls as a page** on wide screens (web). It
+  fills the window: the details column scrolls inside it, and the side column
+  scrolls without a second scrollbar. Narrow screens are unchanged.
+- **Its "Review draft" and "Cancel and return to previous resume" buttons
+  show only when they do something** (web). "Review draft" needs a *saved*
+  draft not yet applied: the server sends a prefilled draft even when nothing
+  was saved. Cancel appears only when another resume is on screen, and the
+  15-day scoring wait no longer greys it out. The "Your resume" title also no
+  longer collapses to one letter per line in narrow desktop windows.
+- Checks: resume builder and history tests (66) on a throwaway database,
+  ruff, mypy, import contracts, web 95 tests, mobile 35 test files. Not tried
+  on a phone.
+- Local only: files uploaded into LocalStack are lost when it restarts.
+
+---
+
+## 2026-12-04 — Resume builder branch moved onto `uat` (`26a0b4c`)
+
+`Rishabh/ReactiveResumeInte` fast-forwarded from `7838a04` with the resume
+builder work kept uncommitted on top.
+
+- Three conflicts (test imports, this log, the college student page). The
+  page keeps `uat`'s "could not load" handling and our source label.
+- Our migration is now `0036_resume_builder_styles`, on `0035`. A database
+  stamped `0034_resume_builder_styles` needs
+  `alembic stamp --purge 0033_saved_jobs`, then `alembic upgrade head`.
+- Backend: 4,005 tests pass, plus the 19 in `test_profile_images.py` run on
+  the selector loop; lint, types, boundaries and the vocabulary check pass.
+  Web: typecheck and 95 tests pass. Mobile: 34/34 test files pass;
+  typecheck needs `npm install` first (`expo-secure-store`, new from `uat`).
+
+---
+
 ## 2026-12-04 — `uat` CI: lint, types and boundaries fixed (branch `fix/uat-lint-types-imports`)
 
 The `lint, types, boundaries` job was failing on `uat` before PR #109 and
@@ -46,6 +134,67 @@ The student apps focus on English only for now (owner's request in review).
 
 Mobile typecheck and 34/34 tests, web typecheck pass. Get started → sign-up
 checked in the browser build; the profile screens (signed in) were not.
+
+---
+
+## 2026-12-03 — Product flow chart in FigJam, screen by screen
+
+A chart of the product as built today, for internal and external readers, on
+the team's FigJam board. It has
+a 7-step story of how the portals work together, then one section each for
+the public website, the student mobile app (sign-up to first score, then
+everyday use), the student web portal, and the employer, college and admin
+portals. Source: `docs/diagrams/product-flow.mmd`; the earlier portal mind
+map is `docs/diagrams/portals-mindmap.mmd`.
+
+- **Built from the code, not `screen-flows.md`.** That document still says
+  phone OTP and mandatory MFA; the code has neither.
+- **The mobile app has no employer shortlist invitations**; only the web
+  student portal has Invites. The mobile "Open invitation" button opens a
+  link inside an employer message.
+- **Payments show as screens only.** Production runs `PAYMENTS_PROVIDER=stub`
+  and no gateway is chosen (D3), so the chart does not say that money moves.
+- Mock interview price and add-on points are left off: they are placeholders.
+
+## 2026-12-03 — Resume builder rebuilt on Reactive Resume's renderer: 13 templates, fonts, colours, optional photo
+
+The approach is `docs/reactive-resume-integration.md`; the API contract is
+`docs/backend-guide/18-resume-builder-apis.md` §3, §3a.
+
+- **Typst is gone.** Every builder PDF and preview is drawn by
+  `resume-renderer/`, a Node 22 service built from Reactive Resume's five
+  renderer packages (MIT), **vendored** at commit `22449107d00b` by
+  `scripts/vendor.mjs` -- not the whole project, and not a fork. It is
+  internal (localhost / the compose network, no port published), offline
+  (fonts mirrored into `fonts/`, any other fetch refused) and stateless. The
+  API still validates, stores, counts and scores; the renderer only draws.
+  Previews are PNG (pdfium under `PDFIUM_LOCK`, 110 ppi); SVG is 422 now.
+- **13 templates under our own names** (Classic ... Contemporary), the four
+  old keys kept. 14 fonts, 8 accent colours. `TEMPLATES_VERSION` =
+  `placeholder-2026-12-03`: the look employers receive changed.
+- **`resume_builder_drafts.style`** (migration `0036_resume_builder_styles`,
+  which also widens the template CHECK). `{font, accent, show_photo}`;
+  `PUT` without `style` keeps it, so an older app cannot wipe it.
+- **The profile photo, opt-in, in the PDF only.** Off by default; printed
+  only when the candidate switches it on and has a photo. This narrows the
+  2026-10-09 rule ("a photo reaches the student and staff only") for one
+  case, at the user's request -- **the client should confirm**. Every schema
+  lock in `test_profile_photo_reach.py` still holds; its docstring records
+  the exception.
+- **Clients.** Web and mobile: font, colour and photo controls beside the
+  template picker (mobile opens the existing photo modal in place);
+  template keys from one list each, held equal to the backend by
+  `test_both_apps_offer_exactly_the_templates_and_colours_we_draw`.
+  Employer, college and admin show a built resume as "Built on Bharatpath";
+  the console's follow-up list shows template, font and photo on/off.
+- **Running it.** `cd resume-renderer && npm ci` once; `dev_all.sh` starts
+  it. Production: a `renderer` service in `deploy/docker-compose.prod.yml`,
+  built by `ship.sh`. CI starts it before pytest; tests marked `renderer`
+  need it (skipped locally without it, a failure in CI), every other test
+  uses `tests/fake_renderer.py`.
+- **Migration number.** `0036_resume_builder_styles`, after `uat`'s
+  `0034_erase_taxonomy_submissions` and `0035_taxonomy_neutral_names`
+  (renumbered from 0034 on 2026-12-04).
 
 ---
 

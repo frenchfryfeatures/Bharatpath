@@ -1,11 +1,10 @@
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { savedMessage } from '@/services/files/saveToDevice';
+import { PreviewDialog } from '@/components/resume-builder/PreviewDialog';
 import { ZoomableResumePages } from '@/components/resume-builder/ZoomableResumePages';
-import {ResumeBuilderScreen} from './ResumeBuilderScreen';
-import {legacyResumeDocument} from '@/services/profile/resumeDocument';
+import { ResumeActions } from '@/components/resume-details/ResumeDetailsCards';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
@@ -27,14 +26,11 @@ import {
   Flask,
   CheckCircle,
   WarningCircle,
-  PencilLine,
   ClipboardText,
   Trophy,
   Globe,
   FileText,
   ArrowLeft,
-  UploadSimple,
-  ArrowRight,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import type { ManualResumeData } from './ManualResumeModal';
@@ -43,7 +39,8 @@ import {
   downloadResumeVersion,
   confirmResumeVersion,
   getResumeVersionDetails,
-  listResumeVersions,
+  editResumeVersion,
+  submitResumeDocument,
   ResumeVersionDetailResponse,
   SectionKind,
 } from '@/services/api/resume';
@@ -53,12 +50,19 @@ import {
   readyStructuredResume,
   structuredResumeSections,
 } from '@/services/profile/structuredResume';
+import {
+  confirmButton,
+  restoreActions,
+  restoreRequest,
+  reviewScoreNotice,
+  type ScoringState,
+} from '@/services/profile/resumeStatus';
+import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 
 export interface ReviewDetailsScreenProps {
   onBack?: () => void;
   title?: string;
   subtitle?: string;
-  confirmButtonText?: string;
   showReadyBadge?: boolean;
   onConfirm?: (
     confirmedVersionId?: string,
@@ -75,9 +79,27 @@ export interface ReviewDetailsScreenProps {
     versionDetails: ResumeVersionDetailResponse
   ) => void;
   onUploadNewResume?: () => void;
-  onRequireSubscription?: () => void;
-  requireEditToSave?: boolean;
-  initialHasEdited?: boolean;
+  onEditResume?: () => void;
+  onRequireSubscription?: (versionId: string) => void;
+  /** Leaving asks first: this resume is not on the profile yet. */
+  hasEdited?: boolean;
+  /** The wait between two Bharatpath Score updates. */
+  scoring: ScoringState;
+  scoringCheckFailed?: boolean;
+  onScoringChanged?: () => void;
+  /** An older resume is on screen rather than the one on the profile. */
+  restoreFromHistory?: boolean;
+  onCancelRestore?: () => void;
+  /** A copy was saved without updating the score. */
+  onSaved?: () => void;
+  /** This version changed somewhere else, so the latest should be shown. */
+  onSuperseded?: () => void;
+  /** Above the resume actions, e.g. "Profile ready". */
+  status?: React.ReactNode;
+  /** Under the actions: a waiting draft, or which older resume this is. */
+  notices?: React.ReactNode;
+  /** Under the resume: current version, history and privacy. */
+  footer?: React.ReactNode;
 }
 
 // Parse header lines into structured basics
@@ -126,7 +148,6 @@ export function ReviewDetailsScreen({
   onBack,
   title,
   subtitle,
-  confirmButtonText,
   showReadyBadge = false,
   onConfirm,
   candidateName,
@@ -136,38 +157,35 @@ export function ReviewDetailsScreen({
   versionDetails,
   onVersionUpdated,
   onUploadNewResume,
+  onEditResume,
   onRequireSubscription,
-  requireEditToSave = false,
-  initialHasEdited = false,
+  hasEdited = false,
+  scoring,
+  scoringCheckFailed = false,
+  onScoringChanged,
+  restoreFromHistory = false,
+  onCancelRestore,
+  onSaved,
+  onSuperseded,
+  status,
+  notices,
+  footer,
 }: ReviewDetailsScreenProps) {
-  const [documentAction, setDocumentAction] = useState<'preview' | 'download' | null>(null);
+  const [documentAction, setDocumentAction] = useState<'preview' | 'download' | 'open' | null>(null);
   const [preview,setPreview] = useState<{pages:string[];truncated:boolean}|null>(null);
   const [activeVersionId, setActiveVersionId] = useState(versionId);
   const [details, setDetails] = useState(versionDetails);
-  const [hasEdited, setHasEdited] = useState(initialHasEdited);
+  // The copy made from an older resume, so a second tap does not make another.
+  const [savedCopyId, setSavedCopyId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  // The server turned a confirm down for the wait, whatever we last read.
+  const [refused, setRefused] = useState<{ nextAt: string | null } | null>(null);
 
-  const initialVersionIdRef = React.useRef(versionId);
-
-  useEffect(() => {
-    if (versionId && initialVersionIdRef.current && versionId !== initialVersionIdRef.current) {
-      setHasEdited(true);
-    }
-  }, [versionId]);
-
-  useEffect(() => {
-    if (initialHasEdited) {
-      setHasEdited(true);
-    }
-  }, [initialHasEdited]);
-
-  const canSave = requireEditToSave ? hasEdited : (hasEdited || !details?.confirmed);
-
-  // Modals state
-  const [builderOpen,setBuilderOpen] = useState(false);
   // Action status
-  const documentActionsDisabled = documentAction !== null || builderOpen || !activeVersionId;
+  const documentActionsDisabled = documentAction !== null || !activeVersionId;
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [readingSections, setReadingSections] = useState(false);
 
   useEffect(() => {
     setActiveVersionId(versionId);
@@ -252,25 +270,12 @@ export function ReviewDetailsScreen({
     [candidateName, manualData, parsed, resumeInfo.name, structuredResume]
   );
 
-  const reviewDocument=useMemo(()=>legacyResumeDocument(structuredResume||{...parsed,...structuredData}),[structuredResume,structuredData,parsed]);
-  // Editing goes through the Bharatpath Builder only (2026-11-23), which
-  // rebuilds the resume in one of our templates. An uploaded resume reaches
-  // employers exactly as uploaded, so say so first and let the candidate
-  // choose the template before changing anything.
-  const isBuiltWithUs = details?.source === 'BUILDER';
-  const openBuilder = () => {
-    setConfirmError(null);
-    setBuilderOpen(true);
-  };
-  const startEditResume = () => {
-    if (isBuiltWithUs) { openBuilder(); return; }
-    AppAlert.alert(
-      'Choose a resume template',
-      'Editing rebuilds your resume in a Bharatpath template. Your uploaded file stays unchanged until you save.',
-      [{ text: 'Choose template', onPress: openBuilder }],
-      { showCloseButton: true, fullWidthSingleButton: true },
-    );
-  };
+  const score: ScoringState = refused ? { known: true, cooldown: true, nextScoringAt: refused.nextAt } : scoring;
+  const { needsCopy, saveOnly } = restoreActions(restoreFromHistory, Boolean(details?.confirmed), savedCopyId, score);
+  const mainButton = confirmButton(score, restoreFromHistory || !details?.confirmed);
+  const scoreNotice = reviewScoreNotice(score, scoringCheckFailed);
+  const busy = isConfirming || isSaving;
+
   const errorMessage = (error: unknown, fallback: string): string => {
     if (error instanceof ApiError) {
       const detail = error.problem?.params?.detail;
@@ -310,99 +315,112 @@ export function ReviewDetailsScreen({
     const newDetails = await getResumeVersionDetails(newVersionId);
     setActiveVersionId(newVersionId);
     setDetails(newDetails);
-    setHasEdited(true);
     onVersionUpdated?.(newVersionId, newDetails);
   };
 
   const handleAttemptBack = useCallback(() => {
     if (!onBack) return;
-    if (requireEditToSave && hasEdited && !isConfirming) {
+    if (hasEdited && !details?.confirmed && !isConfirming) {
       AppAlert.alert(
-        'Unsaved changes',
-        'You have unsaved changes to your resume. If you leave without tapping "Update Resume", your updated information will be lost.',
+        'Not on your profile yet',
+        'Your profile keeps your previous resume until you tap "Update Bharatpath Score".',
         [
           { text: 'Stay', style: 'cancel' },
-          { text: 'Discard and leave', style: 'destructive', onPress: onBack },
+          { text: 'Leave', style: 'destructive', onPress: onBack },
         ]
       );
       return;
     }
     onBack();
-  }, [hasEdited, isConfirming, onBack, requireEditToSave]);
+  }, [details?.confirmed, hasEdited, isConfirming, onBack]);
 
   useEffect(() => {
     if (!onBack) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (builderOpen || preview !== null) return false;
+      if (preview !== null) return false;
       handleAttemptBack();
       return true;
     });
     return () => sub.remove();
-  }, [builderOpen, handleAttemptBack, onBack, preview]);
+  }, [handleAttemptBack, onBack, preview]);
+
+  /** The version to confirm: a fresh copy when an older resume is brought back. */
+  const versionToScore = async (): Promise<string> => {
+    if (savedCopyId) return savedCopyId;
+    if (!needsCopy || !details) return activeVersionId!;
+    const request = restoreRequest(details, readyStructuredResume(details) as ResumeBuilderContent | null);
+    if (!request) return activeVersionId!;
+    const copy = 'document' in request
+      ? await submitResumeDocument(request.document)
+      : await editResumeVersion(activeVersionId!, request.edit);
+    setSavedCopyId(copy.resume_version_id);
+    return copy.resume_version_id;
+  };
+
+  const showProblem = (message: string) => {
+    setConfirmError(message);
+    AppToast.error(message);
+  };
+
+  const supersededMessage = 'This resume changed somewhere else. Here is the latest one — check it and try again.';
+  const isSuperseded = (error: unknown) => error instanceof ApiError && error.code === 'resume_version_superseded';
 
   // Confirm gate
   const confirmCurrentVersion = async () => {
     setConfirmError(null);
     if (!activeVersionId) {
-      const msg = 'Resume version is missing. Please return and submit your resume again.';
-      setConfirmError(msg);
-      AppToast.error(msg);
+      showProblem('Resume version is missing. Please return and submit your resume again.');
       return;
     }
+    let targetId = activeVersionId;
     try {
       setIsConfirming(true);
-      let targetId = activeVersionId;
-      let res;
-      try {
-        res = await confirmResumeVersion(targetId);
-      } catch (firstErr: any) {
-        const errCode = firstErr?.code || firstErr?.problem?.code || firstErr?.message;
-        const isCooldown = errCode === 'resume_scoring_cooldown';
-        const isSuperseded =
-          !isCooldown &&
-          (errCode === 'resume_version_superseded' ||
-            String(firstErr?.message || '').includes('replaced by a newer one') ||
-            firstErr?.status === 409);
-
-        if (isSuperseded) {
-          const freshVersions = await listResumeVersions();
-          const newest = freshVersions.find((v) => !v.superseded) ?? freshVersions[0];
-          if (newest && newest.resume_version_id !== targetId) {
-            targetId = newest.resume_version_id;
-            setActiveVersionId(targetId);
-            res = await confirmResumeVersion(targetId);
-          } else {
-            throw firstErr;
-          }
-        } else {
-          throw firstErr;
-        }
-      }
+      targetId = await versionToScore();
+      const res = await confirmResumeVersion(targetId);
       onConfirm?.(targetId, res?.confirmed_at, res?.already_confirmed);
     } catch (error) {
       if (isSubscriptionRequiredError(error)) {
-        onRequireSubscription?.();
+        onRequireSubscription?.(targetId);
         return;
       }
-      let msg = errorMessage(error, 'Could not confirm this resume version.');
       if (error instanceof ApiError && error.code === 'resume_scoring_cooldown') {
         const nextAt = error.problem?.params?.next_scoring_at;
-        if (typeof nextAt === 'string') {
-          const dt = new Date(nextAt);
-          if (!Number.isNaN(dt.getTime())) {
-            const formatted = dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-            msg = `Your resume was recently scored and can be scored again after ${formatted}.`;
-          }
-        }
+        const refusal = { nextAt: typeof nextAt === 'string' ? nextAt : null };
+        setRefused(refusal);
+        showProblem(reviewScoreNotice({ known: true, cooldown: true, nextScoringAt: refusal.nextAt }, false)!);
+      } else if (isSuperseded(error)) {
+        showProblem(supersededMessage);
+        onSuperseded?.();
+      } else {
+        showProblem(errorMessage(error, 'Could not confirm this resume version.'));
       }
-      setConfirmError(msg);
-      AppToast.error(msg);
     } finally {
       setIsConfirming(false);
+      onScoringChanged?.();
     }
   };
 
-  const openResumeDocument = async (action: 'preview' | 'download') => {
+  const saveWithoutScoring = async () => {
+    if (busy || !activeVersionId) return;
+    setConfirmError(null);
+    setIsSaving(true);
+    try {
+      setSavedCopyId(await versionToScore());
+      AppToast.success('Resume saved. Your Bharatpath Score was not updated.');
+      onSaved?.();
+    } catch (error) {
+      if (isSuperseded(error)) {
+        showProblem(supersededMessage);
+        onSuperseded?.();
+      } else {
+        showProblem('The resume could not be saved. Please try again.');
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const openResumeDocument = async (action: 'preview' | 'download' | 'open') => {
     if (!activeVersionId || documentActionsDisabled) return;
     const download = action === 'download';
     setDocumentAction(action);
@@ -411,12 +429,32 @@ export function ReviewDetailsScreen({
       if (download) {
         const saved = savedMessage(await downloadResumeVersion(activeVersionId));
         if (saved) AppToast.success(saved);
+      } else {
+        const pages = await previewResumeVersion(activeVersionId);
+        setPreview(pages);
+        if (action === 'open' && !pages.original) {
+          AppToast.success('There’s no original file for this resume, so we opened a copy made from your saved details.');
+        }
       }
-      else setPreview(await previewResumeVersion(activeVersionId));
     } catch (failure) {
       AppToast.error(errorMessage(failure, download ? 'The resume could not be downloaded. Please try again.' : 'Your resume could not be opened. Please try again.'));
     } finally {
       setDocumentAction(null);
+    }
+  };
+
+  // Saving the same text as a new copy has the server read it into sections afresh.
+  const retrySections = async () => {
+    const text = details?.parsed?.raw_text;
+    if (!activeVersionId || !text || readingSections) return;
+    setReadingSections(true);
+    try {
+      const copy = await editResumeVersion(activeVersionId, { text });
+      await adoptEditedVersion(copy.resume_version_id);
+    } catch (failure) {
+      AppToast.error(errorMessage(failure, 'We couldn’t organise this resume. Please try again.'));
+    } finally {
+      setReadingSections(false);
     }
   };
 
@@ -463,7 +501,7 @@ export function ReviewDetailsScreen({
           </Pressable>
         ) : null}
         <Text style={styles.headerTitle} numberOfLines={1}>
-          {title || 'Resume Builder'}
+          {title || 'Your resume'}
         </Text>
         <View style={styles.headerActions}>
           {([
@@ -520,52 +558,18 @@ export function ReviewDetailsScreen({
             </View>
           ) : null}
 
-          {onUploadNewResume ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.uploadNewBanner,
-                pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
-              ]}
-              onPress={onUploadNewResume}
-              accessibilityRole="button"
-              accessibilityLabel="Upload new resume file"
-            >
-              <View style={styles.uploadNewBannerIcon}>
-                <UploadSimple size={20} color="#5F4DB2" weight="bold" />
-              </View>
-              <View style={styles.uploadNewBannerTextCol}>
-                <Text style={styles.uploadNewBannerTitle}>Upload new resume</Text>
-                <Text style={styles.uploadNewBannerSub}>
-                  Upload a PDF or DOCX file to replace current resume
-                </Text>
-              </View>
-              <ArrowRight size={16} color="#5F4DB2" weight="bold" />
-            </Pressable>
+          {status}
+          {onUploadNewResume && onEditResume ? (
+            <View style={styles.actionsBlock}>
+              <ResumeActions
+                onUpload={onUploadNewResume}
+                onEdit={onEditResume}
+                onOpen={() => void openResumeDocument('open')}
+                opening={documentAction === 'open'}
+              />
+            </View>
           ) : null}
-
-          {/* Edit resume, below Upload new resume (2026-11-23) */}
-          {onUploadNewResume && activeVersionId ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.uploadNewBanner,
-                pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
-              ]}
-              onPress={startEditResume}
-              accessibilityRole="button"
-              accessibilityLabel="Edit resume in the Bharatpath Builder"
-            >
-              <View style={styles.uploadNewBannerIcon}>
-                <PencilLine size={20} color="#5F4DB2" weight="bold" />
-              </View>
-              <View style={styles.uploadNewBannerTextCol}>
-                <Text style={styles.uploadNewBannerTitle}>Edit resume</Text>
-                <Text style={styles.uploadNewBannerSub}>
-                  {isBuiltWithUs ? 'Change your details or template in the Bharatpath Builder' : 'Rebuild it in a Bharatpath template and make changes'}
-                </Text>
-              </View>
-              <ArrowRight size={16} color="#5F4DB2" weight="bold" />
-            </Pressable>
-          ) : null}
+          {notices ? <View style={styles.noticesBlock}>{notices}</View> : null}
 
           {confirmError ? (
             <View style={styles.errorBanner}>
@@ -585,11 +589,20 @@ export function ReviewDetailsScreen({
             <View style={styles.errorBanner}>
               <WarningCircle size={17} color="#7A5C0E" weight="fill" />
               <Text style={styles.errorBannerText}>
-                Structured resume details are {structuredStatus.toLowerCase()}.
-                Showing the extracted resume text instead.
+                We could not organise this resume into sections. Try again, or upload the file again.
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={readingSections}
+                onPress={() => void retrySections()}
+                style={styles.retrySections}
+              >
+                <Text style={styles.retrySectionsText}>{readingSections ? 'Reading...' : 'Try again'}</Text>
+              </Pressable>
             </View>
           ) : null}
+
+          <Text accessibilityRole="header" style={styles.sectionHeading}>Your details</Text>
 
           {/* Cards List */}
           <View style={styles.cardsList}>
@@ -889,6 +902,8 @@ export function ReviewDetailsScreen({
               </>
             )}
           </View>
+          <Text style={styles.versionNote}>Your edits create a new resume version.</Text>
+          {footer ? <View style={styles.footerBlock}>{footer}</View> : null}
         </ScrollView>
 
         {/* Bottom CTA Action Area */}
@@ -896,13 +911,13 @@ export function ReviewDetailsScreen({
           <Pressable
             style={({ pressed }) => [
               styles.confirmButton,
-              (isConfirming || (requireEditToSave && !canSave)) && styles.buttonDisabled,
-              pressed && !isConfirming && (!requireEditToSave || canSave) && styles.buttonPressed,
+              (busy || mainButton.disabled) && styles.buttonDisabled,
+              pressed && !busy && !mainButton.disabled && styles.buttonPressed,
             ]}
             onPress={confirmCurrentVersion}
-            disabled={isConfirming || (requireEditToSave && !canSave)}
+            disabled={busy || mainButton.disabled}
             accessibilityRole="button"
-            accessibilityState={{ disabled: isConfirming || (requireEditToSave && !canSave) }}
+            accessibilityState={{ disabled: busy || mainButton.disabled, busy: isConfirming }}
           >
             {isConfirming ? (
               <View style={styles.buttonLoadingRow}>
@@ -910,35 +925,39 @@ export function ReviewDetailsScreen({
                 <Text style={styles.confirmButtonText}>Confirming...</Text>
               </View>
             ) : (
-              <Text
-                style={[
-                  styles.confirmButtonText,
-                  requireEditToSave && !canSave && styles.confirmButtonTextDisabled,
-                ]}
-              >
-                {confirmButtonText || 'Confirm'}
+              <Text style={[styles.confirmButtonText, mainButton.disabled && styles.confirmButtonTextDisabled]}>
+                {mainButton.label}
               </Text>
             )}
           </Pressable>
-          {!(requireEditToSave && !canSave) ? (
-            <Text style={styles.bottomSubtext}>You can edit any of this later</Text>
+          {scoreNotice ? <Text style={styles.bottomSubtext}>{scoreNotice}</Text> : null}
+          {saveOnly ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void saveWithoutScoring()}
+              style={({ pressed }) => [styles.saveOnly, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.saveOnlyText}>{isSaving ? 'Saving...' : 'Save resume only'}</Text>
+            </Pressable>
+          ) : null}
+          {savedCopyId && !isConfirming ? (
+            <Text style={styles.bottomSubtext}>Resume saved. Your Bharatpath Score was not updated.</Text>
+          ) : null}
+          {restoreFromHistory && onCancelRestore ? (
+            <Pressable accessibilityRole="button" disabled={busy} onPress={onCancelRestore} style={styles.cancelRestore}>
+              <Text style={styles.cancelRestoreText}>Cancel and return to previous resume</Text>
+            </Pressable>
           ) : null}
         </View>
 
-        <Modal visible={preview!==null} animationType="slide" onRequestClose={()=>setPreview(null)}>
-          <SafeAreaView edges={['top', 'left', 'right']} style={{flex:1,backgroundColor:'#FFFCF7'}}>
-            <View style={{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-              <Text style={{fontFamily:'GeneralSans-Semibold',fontSize:22,color:'#0A1931'}}>Resume preview</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={()=>setPreview(null)} style={styles.backButton}><X size={22} color="#0A1931"/></Pressable>
-            </View>
-            <ZoomableResumePages pages={preview?.pages ?? []} truncated={preview?.truncated}/>
-          </SafeAreaView>
-        </Modal>
-        <Modal visible={builderOpen} animationType="slide" onRequestClose={()=>setBuilderOpen(false)}>
-          <ResumeBuilderScreen initialContent={reviewDocument} initialStep={0} startWithTemplates
-            templateNotice={isBuiltWithUs ? undefined : 'Your edited resume will use the template you choose here. Your uploaded file stays as it is.'}
-            onBack={()=>setBuilderOpen(false)} onDone={async id=>{await adoptEditedVersion(id);setBuilderOpen(false);}}/>
-        </Modal>
+        <PreviewDialog visible={preview!==null} onClose={()=>setPreview(null)}>
+          <View style={{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+            <Text style={{fontFamily:'GeneralSans-Semibold',fontSize:22,color:'#0A1931'}}>Resume preview</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={()=>setPreview(null)} style={styles.backButton}><X size={22} color="#0A1931"/></Pressable>
+          </View>
+          <ZoomableResumePages pages={preview?.pages ?? []} truncated={preview?.truncated}/>
+        </PreviewDialog>
 
       </View>
     </SafeAreaView>
@@ -946,6 +965,24 @@ export function ReviewDetailsScreen({
 }
 
 const styles = StyleSheet.create({
+  actionsBlock: { marginTop: 10 },
+  noticesBlock: { gap: 10, marginTop: 10 },
+  sectionHeading: { marginTop: 18, marginBottom: 10, fontFamily: 'GeneralSans-Semibold', fontSize: 17, color: Colors.navy },
+  versionNote: { marginTop: 12, fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#5F6B80' },
+  footerBlock: { gap: 12, marginTop: 16 },
+  saveOnly: {
+    minHeight: 44,
+    marginTop: 8,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#CFC4EE',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveOnlyText: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#5F4DB2' },
+  cancelRestore: { minHeight: 40, marginTop: 4, alignItems: 'center', justifyContent: 'center' },
+  cancelRestoreText: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#5F4DB2', textAlign: 'center' },
   safeArea: {
     flex: 1,
     backgroundColor: Colors.offWhite,
@@ -1076,6 +1113,15 @@ const styles = StyleSheet.create({
     borderColor: '#F8B4B4',
     borderRadius: 12,
     padding: 12,
+  },
+  retrySections: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  retrySectionsText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 13,
+    color: '#5F4DB2',
   },
   errorBannerText: {
     flex: 1,
@@ -1361,42 +1407,5 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#5F6B80',
     textAlign: 'center',
-  },
-  uploadNewBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#D4C7F5',
-    borderRadius: 16,
-    padding: 14,
-    gap: 12,
-    shadowColor: '#5F4DB2',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  uploadNewBannerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#F1EAF7',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  uploadNewBannerTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  uploadNewBannerTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    color: '#0A1931',
-  },
-  uploadNewBannerSub: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    color: '#5F6B80',
   },
 });

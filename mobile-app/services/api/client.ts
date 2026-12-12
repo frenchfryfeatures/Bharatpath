@@ -52,6 +52,14 @@ function generateRequestId(): string {
   return 'req_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
 }
 
+const IPV4_HOST = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const EXP_DIRECT_HOST = /^([a-z0-9-]+)-\d+\.exp\.direct$/i;
+let warnedMissingTunnelApiUrl = false;
+
+export function isIpv4Host(host: string): boolean {
+  return IPV4_HOST.test(host);
+}
+
 // Get the base API URL based on platform and environment
 export function getBaseUrl(): string {
   // 1. If EXPO_PUBLIC_API_BASE_URL is set in .env, honor explicit configuration
@@ -65,12 +73,28 @@ export function getBaseUrl(): string {
     return 'http://localhost:8099/api/v1';
   }
 
-  // 3. If running via Expo Go on a physical phone, Metro hostUri gives the Mac's IP (e.g. 192.168.1.34:8081)
+  // 3. If running via Expo Go, inspect Metro hostUri:
+  //    - LAN IPv4 (e.g. 192.168.1.34:8081) -> http://192.168.1.34:8099/api/v1
+  //    - Expo tunnel (<prefix>-8081.exp.direct) -> companion HTTPS tunnel https://<prefix>-8099.exp.direct/api/v1
+  //      (registered on the same ngrok agent by scripts/dev.cjs; never append :8099 to exp.direct)
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
   if (hostUri) {
-    const hostIp = hostUri.split(':')[0];
-    if (hostIp && hostIp !== 'localhost' && hostIp !== '127.0.0.1') {
-      return `http://${hostIp}:8099/api/v1`;
+    const host = hostUri.split(':')[0];
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      if (isIpv4Host(host)) {
+        return `http://${host}:8099/api/v1`;
+      }
+      const expDirectMatch = EXP_DIRECT_HOST.exec(host);
+      if (expDirectMatch) {
+        return `https://${expDirectMatch[1]}-8099.exp.direct/api/v1`;
+      }
+      if (!warnedMissingTunnelApiUrl) {
+        warnedMissingTunnelApiUrl = true;
+        logger.warn(
+          'API',
+          `Metro is running via tunnel (${host}), which cannot forward port 8099. Set EXPO_PUBLIC_API_BASE_URL in mobile-app/.env to an HTTPS API tunnel or deployed backend URL.`,
+        );
+      }
     }
   }
 
@@ -98,6 +122,7 @@ export interface ApiRequestOptions {
   token?: string;
   skipAuthRefresh?: boolean;
   responseType?: 'arrayBuffer';
+  onResponseHeaders?: (headers: Headers) => void;
   timeoutMs?: number;
   expectedProblems?: readonly Pick<ProblemDetails, 'status' | 'code'>[];
   _isRetry?: boolean;
@@ -136,6 +161,9 @@ export async function apiRequest<T>(
     // list does not allow them, so on Expo web every preflight failed with
     // "Disallowed CORS headers" before sign-in reached the API (BP-31).
     // `cache: 'no-store'` below already keeps responses out of the cache.
+    ...(Platform.OS !== 'web' && (baseUrl.includes('ngrok') || baseUrl.includes('exp.direct'))
+      ? { 'ngrok-skip-browser-warning': '1' }
+      : {}),
     ...options.headers,
   };
 
@@ -305,6 +333,10 @@ export async function apiRequest<T>(
       status: response.status,
       code: `http_${response.status}`,
     });
+  }
+
+  if (response.ok && options.onResponseHeaders) {
+    options.onResponseHeaders(response.headers);
   }
 
   logger.info(

@@ -1,18 +1,27 @@
 import { parseResumeDate, resumeDatesOutOfOrder } from '@/utils/resumeDate';
 import { indianMobileError } from '@/utils/indianMobile';
-import type { ResumeBuilderContent, ResumeTemplateKey } from '@/services/api/resumeBuilder';
+import type { ResumeBuilderContent, ResumeStyle, ResumeTemplateKey } from '@/services/api/resumeBuilder';
 export type BuilderDraft = {
   template_key: ResumeTemplateKey;
   content: ResumeBuilderContent;
+  /** Font, accent and photo switch (2026-12-03). */
+  style: ResumeStyle;
 };
 export const steps = ['Personal Information', 'Experience', 'Education', 'Skills', 'Projects', 'More'] as const;
 export type Row = Record<string, unknown>;
 export type Field = {
   key: string;
   label: string;
-  kind?: 'long' | 'list' | 'lines' | 'date' | 'boolean' | 'email' | 'phone' | 'url';
+  kind?: 'long' | 'list' | 'lines' | 'date' | 'boolean' | 'email' | 'phone' | 'url' | 'city' | 'select';
   required?: boolean;
 };
+
+const LANGUAGE_PROFICIENCIES = ['Native', 'Fluent', 'Advanced', 'Intermediate', 'Basic', 'Beginner'];
+/** The website's list. A level read from a CV that is not on it stays choosable. */
+export function proficiencyOptions(current: string): string[] {
+  const value = current.trim();
+  return value && !LANGUAGE_PROFICIENCIES.includes(value) ? [value, ...LANGUAGE_PROFICIENCIES] : [...LANGUAGE_PROFICIENCIES];
+}
 export const sections: Record<string, {
   title: string;
   singular: string;
@@ -32,16 +41,16 @@ export const sections: Record<string, {
       }, {
         key: 'company', label: 'Company', required: true
       },
-      { key: 'location', label: 'Location' }, { key: 'employment_type', label: 'Employment type' },
+      { key: 'location', label: 'Location', kind: 'city' }, { key: 'employment_type', label: 'Employment type' },
       {
         key: 'start_date', label: 'Start date', kind: 'date', required: true
       }, {
-        key: 'is_current', label: 'I currently work here', kind: 'boolean'
+        key: 'is_current', label: 'I work here now', kind: 'boolean'
       },
       {
         key: 'end_date', label: 'End date', kind: 'date', required: true
       }, {
-        key: 'description', label: 'Description', kind: 'long'
+        key: 'description', label: 'What you did', kind: 'long'
       },
       {
         key: 'highlights', label: 'Highlights (one per line)', kind: 'lines'
@@ -57,7 +66,7 @@ export const sections: Record<string, {
       }, { key: 'field_of_study', label: 'Field of study' },
       {
         key: 'institution', label: 'Institution', required: true
-      }, { key: 'location', label: 'Location' },
+      }, { key: 'location', label: 'Institution city', kind: 'city' },
       {
         key: 'start_date', label: 'Start date', kind: 'date', required: true
       }, {
@@ -108,7 +117,7 @@ export const sections: Record<string, {
     title: 'Languages', singular: 'Language', fields: [{
       key: 'name', label: 'Language', required: true
     }, {
-      key: 'proficiency', label: 'Proficiency', required: true
+      key: 'proficiency', label: 'Proficiency', kind: 'select', required: true
     }]
   },
   other_sections: {

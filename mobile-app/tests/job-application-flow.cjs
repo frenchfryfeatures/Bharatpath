@@ -82,6 +82,7 @@ assert.equal(selectApplicationResume([]), undefined);
       'phosphor-react-native':{DownloadSimple:'Download',FileText:'File',X:'Close'},
       '@/utils/applicationResume':{selectApplicationResume},
       '@/components/resume-builder/ZoomableResumePages': {ZoomableResumePages:'ZoomableResumePages'},
+      '@/components/resume-builder/PreviewDialog': {PreviewDialog:'PreviewDialog'},
       '@/components/feedback/AppToast': {AppToast:{show:()=>{},error:()=>{},success:()=>{},info:()=>{}}},
       '@/services/files/saveToDevice': {savedMessage:o=>o&&o.kind==='saved'?'Resume saved to '+o.where+'.':null},
       '@/services/api/resume':{listResumeVersions:async()=>versions,previewResumeVersion:async()=>({pages:['page'],truncated:false}),downloadResumeVersion:async()=>{}},
