@@ -6,7 +6,7 @@ import { useAdminListFilters } from "@/features/admin/shared/list-filters";
 import { humanizeCode } from "@/lib/format/labels";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { canAccessAdminQueueTab } from "@/lib/auth/route-access";
+import { canSeeQueueTab } from "@/lib/auth/staff-access";
 
 import {
   closeReview,
@@ -69,10 +69,10 @@ export function useQueue() {
   const dispatch = useAppDispatch();
 
   const state = useAppSelector(selectAdminQueue);
-  const role = useAppSelector((store) => store.auth.user?.backendRole);
-  const canViewKyb = canAccessAdminQueueTab(role, "kyb");
-  const canViewIntegrity = canAccessAdminQueueTab(role, "integrity");
-  const tab = canAccessAdminQueueTab(role, state.tab) ? state.tab : canViewKyb ? "kyb" : "integrity";
+  const staff = useAppSelector((store) => store.auth.user?.staff);
+  const canViewKyb = canSeeQueueTab(staff, "kyb");
+  const canViewIntegrity = canSeeQueueTab(staff, "integrity");
+  const tab = canSeeQueueTab(staff, state.tab) ? state.tab : canViewKyb ? "kyb" : "integrity";
 
   const filters = useAdminListFilters(tab === "kyb" ? "kyb" : "integrity");
   const pager = useCursorPagination([tab, filters.key]);
@@ -135,7 +135,7 @@ export function useQueue() {
   const items = tab === "kyb" ? kybItems : integrityItems;
 
   const setTab = (tab: QueueTab) => {
-    if (!canAccessAdminQueueTab(role, tab)) return;
+    if (!canSeeQueueTab(staff, tab)) return;
     dispatch(setQueueTab(tab));
   };
 

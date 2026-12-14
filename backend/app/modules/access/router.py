@@ -114,7 +114,7 @@ async def get_role(role_id: uuid.UUID, session: DbSession) -> RoleView:
 async def role_impact(
     role_id: uuid.UUID, payload: RoleRequest, session: DbSession
 ) -> RoleChangeImpact:
-    return await service.role_impact(session, role_id=role_id, permissions=payload.permissions)
+    return await service.role_impact(session, role_id=role_id, payload=payload)
 
 
 @router.post(

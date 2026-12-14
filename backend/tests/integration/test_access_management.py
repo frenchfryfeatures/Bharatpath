@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import quote
 
@@ -22,7 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.auth.directory import get_account_directory
-from app.core.staff_permissions import GRANTABLE
+from app.core.staff_permissions import GRANTABLE, SYSTEM_ROLES
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import ADMIN, API, REASON, _staff
 from tests.integration.test_college import _college
@@ -217,21 +218,316 @@ async def test_a_custom_role_cannot_hold_what_only_super_admin_may(
         assert response.json()["code"] == code
 
 
-async def test_a_system_role_is_code(client: Any, mint_token: Any) -> None:
-    admin = await _staff(mint_token)
-    support = await _role_id(client, admin["headers"], "SUPPORT_AGENT")
-    edited = await client.put(
-        f"{ACCESS}/roles/{support}",
-        json={"name": "Support", "permissions": ["dashboard.view"]},
-        headers=admin["headers"],
+# --- built-in roles (editable since 2026-12-14) --------------------------------------
+@pytest.fixture
+async def built_in() -> AsyncIterator[list[str]]:
+    """Name the built-in roles a test edits. Tests share one database, so each
+    goes back to what the code says, whatever happened."""
+    edited: list[str] = []
+    yield edited
+    async with sessions(_seed_url())() as session, session.begin():
+        for key in edited:
+            await session.execute(
+                text(
+                    "DELETE FROM staff_role_permissions WHERE role_id = "
+                    "(SELECT id FROM staff_roles WHERE key = :k)"
+                ),
+                {"k": key},
+            )
+            await session.execute(
+                text("UPDATE staff_roles SET reason_exceptions = '{}' WHERE key = :k"), {"k": key}
+            )
+
+
+async def _edit(client: Any, admin: dict[str, Any], key: str, **changes: Any) -> Any:
+    """PUT a role as it stands now, with `changes`."""
+    roles = (await client.get(f"{ACCESS}/roles", headers=admin["headers"])).json()
+    role = next(r for r in roles if r["key"] == key)
+    body = {k: role[k] for k in ("name", "description", "permissions")}
+    return await client.put(
+        f"{ACCESS}/roles/{role['id']}", json={**body, **changes}, headers=admin["headers"]
     )
-    assert edited.status_code == 409 and edited.json()["code"] == "system_role_fixed"
+
+
+async def _stored_rows(key: str) -> int:
+    async with sessions(_seed_url())() as session:
+        return int(
+            await session.scalar(
+                text(
+                    "SELECT count(*) FROM staff_role_permissions p "
+                    "JOIN staff_roles r ON r.id = p.role_id WHERE r.key = :k"
+                ),
+                {"k": key},
+            )
+        )
+
+
+def _default(key: str) -> list[str]:
+    return sorted(SYSTEM_ROLES[key].permissions)
+
+
+async def test_an_edited_built_in_role_takes_effect_on_the_next_request(
+    client: Any, mint_token: Any, built_in: list[str]
+) -> None:
+    built_in.append("CONTENT_MANAGER")
+    admin = await _staff(mint_token)
+    person = await _staff(mint_token, "CONTENT_MANAGER")
+    url = f"{ADMIN}/disputes"
+    assert (await client.get(url, headers=person["headers"])).status_code == 403
+
+    wanted = ["dashboard.view", "disputes.view"]
+    edited = await _edit(client, admin, "CONTENT_MANAGER", permissions=wanted)
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["permissions"] == wanted and edited.json()["is_system"] is True
+    assert (await client.get(url, headers=person["headers"])).status_code == 200
+    member = await client.get(f"{ACCESS}/staff/{person['user_id']}", headers=admin["headers"])
+    assert member.json()["effective_permissions"] == wanted
+
+    [event] = (await _audit("staff_role_updated", edited.json()["id"]))[-1:]
+    assert event["added"] == ["disputes.view"]
+    assert "courses.publish" in event["removed"]
+
+
+async def test_a_built_in_role_is_never_archived_or_renamed(client: Any, mint_token: Any) -> None:
+    admin = await _staff(mint_token)
+    role_id = await _role_id(client, admin["headers"], "CONTENT_MANAGER")
+    archived = await client.post(f"{ACCESS}/roles/{role_id}/archive", headers=admin["headers"])
+    assert archived.status_code == 409 and archived.json()["code"] == "system_role_fixed"
+    renamed = await _edit(client, admin, "CONTENT_MANAGER", name="Writers")
+    assert renamed.status_code == 409 and renamed.json()["code"] == "system_role_fixed"
+
+
+async def test_super_admins_permissions_cannot_be_narrowed(client: Any, mint_token: Any) -> None:
+    admin = await _staff(mint_token)
+    narrowed = await _edit(client, admin, "SUPER_ADMIN", permissions=["dashboard.view"])
+    assert narrowed.status_code == 409, narrowed.text
+    assert narrowed.json()["code"] == "super_admin_permissions_fixed"
+    super_id = await _role_id(client, admin["headers"], "SUPER_ADMIN")
     with pytest.raises(DBAPIError, match="STAFF_ROLE_GUARD"):
         async with sessions(_seed_url())() as session, session.begin():
             await session.execute(
                 text("INSERT INTO staff_role_permissions VALUES (:r, 'dashboard.view')"),
-                {"r": support},
+                {"r": super_id},
             )
+
+
+async def test_saving_the_default_set_hands_a_built_in_role_back_to_the_code(
+    client: Any, mint_token: Any, built_in: list[str]
+) -> None:
+    built_in.append("CONTENT_MANAGER")
+    admin = await _staff(mint_token)
+    narrowed = await _edit(client, admin, "CONTENT_MANAGER", permissions=["dashboard.view"])
+    assert narrowed.status_code == 200, narrowed.text
+    assert await _stored_rows("CONTENT_MANAGER") == 1
+    restored = await _edit(
+        client, admin, "CONTENT_MANAGER", permissions=_default("CONTENT_MANAGER")
+    )
+    assert restored.json()["permissions"] == _default("CONTENT_MANAGER")
+    assert await _stored_rows("CONTENT_MANAGER") == 0
+
+
+async def test_who_holds_a_permission_follows_an_edited_built_in_role(
+    client: Any, mint_token: Any, built_in: list[str]
+) -> None:
+    """Notifications and the taxonomy row policy work it out in SQL."""
+    from app.modules.access import service as access_service
+
+    built_in += ["KYB_REVIEWER", "TAXONOMY_MANAGER", "CONTENT_MANAGER"]
+    admin = await _staff(mint_token)
+    reviewer = await _staff(mint_token, "KYB_REVIEWER")
+    curator = await _staff(mint_token, "TAXONOMY_MANAGER")
+    writer = await _staff(mint_token, "CONTENT_MANAGER")
+
+    async def sees_suggestions(person: dict[str, Any]) -> bool:
+        async with sessions(_seed_url())() as session:
+            return bool(
+                await session.scalar(
+                    text("SELECT taxonomy_staff_can_read(:u)"), {"u": str(person["user_id"])}
+                )
+            )
+
+    assert await sees_suggestions(curator) and not await sees_suggestions(writer)
+    for key, permissions in (
+        ("KYB_REVIEWER", set(_default("KYB_REVIEWER")) - {"employers.approve_kyb"}),
+        (
+            "TAXONOMY_MANAGER",
+            {p for p in _default("TAXONOMY_MANAGER") if not p.startswith("catalogues.")},
+        ),
+        (
+            "CONTENT_MANAGER",
+            {*_default("CONTENT_MANAGER"), "kyb.view", "employers.approve_kyb", "catalogues.view"},
+        ),
+    ):
+        response = await _edit(client, admin, key, permissions=sorted(permissions))
+        assert response.status_code == 200, response.text
+
+    async with sessions(_seed_url())() as session:
+        told = set(await access_service.staff_holding(session, permission="employers.approve_kyb"))
+    assert writer["user_id"] in told and reviewer["user_id"] not in told
+    assert await sees_suggestions(writer) and not await sees_suggestions(curator)
+
+
+async def test_the_preview_and_the_copy_read_the_edited_role(
+    client: Any, mint_token: Any, built_in: list[str]
+) -> None:
+    built_in.append("CONTENT_MANAGER")
+    admin = await _staff(mint_token)
+    assert (
+        await _edit(client, admin, "CONTENT_MANAGER", permissions=["dashboard.view"])
+    ).status_code == 200
+    role_id = await _role_id(client, admin["headers"], "CONTENT_MANAGER")
+    preview = await client.post(
+        f"{ACCESS}/roles/{role_id}/impact",
+        json={"name": "Content Manager", "permissions": ["dashboard.view", "courses.view"]},
+        headers=admin["headers"],
+    )
+    assert preview.json()["added"] == ["courses.view"] and preview.json()["removed"] == []
+    super_id = await _role_id(client, admin["headers"], "SUPER_ADMIN")
+    refused = await client.post(
+        f"{ACCESS}/roles/{super_id}/impact",
+        json={"name": "Super Admin", "permissions": ["dashboard.view"]},
+        headers=admin["headers"],
+    )
+    assert refused.json()["refusal"] == "super_admin_permissions_fixed"
+    copy = await client.post(
+        f"{ACCESS}/roles/{role_id}/duplicate", json={"name": _name()}, headers=admin["headers"]
+    )
+    assert copy.status_code == 201 and copy.json()["permissions"] == ["dashboard.view"]
+
+
+# --- asking why ----------------------------------------------------------------------
+LEADS = f"{ADMIN}/leads/summary"
+LEAD_PERMISSIONS = ["candidate_contact.view", "candidates.leads"]
+
+
+async def _last_sensitive_use(user_id: Any) -> dict[str, Any]:
+    async with sessions(_seed_url())() as session:
+        return dict(
+            await session.scalar(
+                text(
+                    "SELECT metadata FROM audit_events WHERE action = 'staff_sensitive_access' "
+                    "AND actor_id = :u ORDER BY id DESC LIMIT 1"
+                ),
+                {"u": str(user_id)},
+            )
+        )
+
+
+async def test_a_super_admin_is_not_asked_why_and_is_still_audited(
+    client: Any, mint_token: Any
+) -> None:
+    quiet = await _staff(mint_token, reason=False)
+    ok = await client.get(LEADS, headers=quiet["headers"])
+    assert ok.status_code == 200, ok.text
+    row = await _last_sensitive_use(quiet["user_id"])
+    assert row["reason"] is None and row["path"] == LEADS
+
+    # Only the question is gone: the authenticator and the recent sign-in stay.
+    no_mfa = await _staff(mint_token, reason=False, mfa=False)
+    refused = await client.get(LEADS, headers=no_mfa["headers"])
+    assert refused.status_code == 403 and refused.json()["code"] == "mfa_required"
+    stale, _ = mint_token(
+        pool="BUSINESS",
+        subject=quiet["subject"],
+        email=quiet["email"],
+        auth_time=int(time.time()) - 3600,
+    )
+    refused = await client.post(
+        f"{ACCESS}/roles",
+        json={"name": _name(), "permissions": ["dashboard.view"]},
+        headers=stale,
+    )
+    assert refused.status_code == 401 and refused.json()["code"] == "reauthentication_required"
+
+
+async def test_the_box_decides_whether_a_role_is_asked(client: Any, mint_token: Any) -> None:
+    admin = await _staff(mint_token)
+    asked = await _staff(mint_token, "CONTENT_MANAGER", reason=False)
+    not_asked = await _staff(mint_token, "CONTENT_MANAGER", reason=False)
+    asking = await _custom_role(client, admin, LEAD_PERMISSIONS)
+    assert asking["asks_reason_for"] == LEAD_PERMISSIONS
+    silent = await client.post(
+        f"{ACCESS}/roles",
+        json={"name": _name(), "permissions": LEAD_PERMISSIONS, "asks_reason_for": []},
+        headers=admin["headers"],
+    )
+    assert silent.status_code == 201, silent.text
+    assert silent.json()["asks_reason_for"] == []
+    for person, role in ((asked, asking), (not_asked, silent.json())):
+        granted = await _assign(client, admin, person["user_id"], role_id=role["id"])
+        assert granted.status_code == 201, granted.text
+
+    refused = await client.get(LEADS, headers=asked["headers"])
+    assert refused.status_code == 403 and refused.json()["code"] == "access_reason_required"
+    assert (await client.get(LEADS, headers=not_asked["headers"])).status_code == 200
+
+    # Roles add up: a second one that asks nothing lifts the question.
+    await _assign(client, admin, asked["user_id"], role_id=silent.json()["id"])
+    assert (await client.get(LEADS, headers=asked["headers"])).status_code == 200
+
+
+async def test_super_admin_can_be_asked_again_permission_by_permission(
+    client: Any, mint_token: Any, built_in: list[str]
+) -> None:
+    built_in.append("SUPER_ADMIN")
+    admin = await _staff(mint_token)
+    quiet = await _staff(mint_token, reason=False)
+    assert (await client.get(LEADS, headers=quiet["headers"])).status_code == 200
+
+    edited = await _edit(client, admin, "SUPER_ADMIN", asks_reason_for=["candidates.leads"])
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["asks_reason_for"] == ["candidates.leads"]
+    refused = await client.get(LEADS, headers=quiet["headers"])
+    assert refused.status_code == 403 and refused.json()["code"] == "access_reason_required"
+    history = await client.get(f"{ACCESS}/history", headers=quiet["headers"])
+    assert history.status_code == 200, history.text
+    [event] = (await _audit("staff_role_updated", edited.json()["id"]))[-1:]
+    assert event["reason_asked_added"] == ["candidates.leads"]
+
+    cleared = await _edit(client, admin, "SUPER_ADMIN", asks_reason_for=[])
+    assert cleared.status_code == 200
+    assert (await client.get(LEADS, headers=quiet["headers"])).status_code == 200
+
+
+async def test_a_change_that_names_no_boxes_leaves_them_as_they_were(
+    client: Any, mint_token: Any
+) -> None:
+    admin = await _staff(mint_token)
+    role = await client.post(
+        f"{ACCESS}/roles",
+        json={"name": _name(), "permissions": ["resume.download"], "asks_reason_for": []},
+        headers=admin["headers"],
+    )
+    assert role.status_code == 201, role.text
+    edited = await client.put(
+        f"{ACCESS}/roles/{role.json()['id']}",
+        json={"name": role.json()["name"], "permissions": ["resume.download", "candidates.view"]},
+        headers=admin["headers"],
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["asks_reason_for"] == []
+    unusable = await client.post(
+        f"{ACCESS}/roles",
+        json={
+            "name": _name(),
+            "permissions": ["candidates.view"],
+            "asks_reason_for": ["candidates.view"],
+        },
+        headers=admin["headers"],
+    )
+    assert unusable.status_code == 422
+    assert unusable.json()["code"] == "role_reason_not_applicable"
+
+
+async def test_a_member_of_staff_says_what_they_are_asked_about(
+    client: Any, mint_token: Any
+) -> None:
+    admin = await _staff(mint_token)
+    support = await _staff(mint_token, "SUPPORT_AGENT")
+    other_admin = await _staff(mint_token)
+    for person, expected in ((support, True), (other_admin, False)):
+        member = await client.get(f"{ACCESS}/staff/{person['user_id']}", headers=admin["headers"])
+        assert ("resume.download" in member.json()["asks_reason_for"]) is expected
 
 
 async def test_the_stored_check_is_the_catalogue() -> None:

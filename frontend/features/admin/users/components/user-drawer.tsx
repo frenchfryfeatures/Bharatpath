@@ -24,6 +24,7 @@ import {
   type CandidateDrilldown,
   type CollegeDrilldown,
 } from "@/store/api/admin-api";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 
 import type { UserSegment } from "../types";
 import { FieldError, a11y, validateRequiredText } from "../../shared/form";
@@ -55,6 +56,7 @@ export function UserDrawer({
   const [suspendTenant, suspendState] = useSuspendAdminTenantMutation();
   const [reinstateTenant, reinstateState] = useReinstateAdminTenantMutation();
   const [allocateSeats, seatState] = useAllocateAdminCollegeSeatsMutation();
+  const canSuspend = useMayAct("organisations.suspend");
 
   if (!selectedId) return null;
 
@@ -181,7 +183,7 @@ export function UserDrawer({
                 />
               ) : null}
 
-              {!isCandidate && status !== "SUSPENDED" ? (
+              {!isCandidate && canSuspend && status !== "SUSPENDED" ? (
                 <div>
                   <label htmlFor="suspension-reason" className="block text-[12px] font-semibold text-[#172033]">Suspension reason</label>
                   <textarea
@@ -199,7 +201,7 @@ export function UserDrawer({
           ) : null}
         </div>
 
-        {organisationDetail ? (
+        {organisationDetail && canSuspend ? (
           <footer className="border-t border-[#e5e8ee] p-4">
             <button type="button" disabled={isActing} onClick={() => void updateStatus()} className="w-full rounded-lg border border-[#c92f3f] px-4 py-3 text-[13px] font-semibold text-[#c92f3f] disabled:cursor-not-allowed disabled:opacity-50">
               {isActing ? "Saving..." : status === "SUSPENDED" ? "Reinstate organisation" : "Suspend organisation"}
@@ -346,6 +348,7 @@ function CollegeDetails({
   isBusy: boolean;
   onSaveSeats: (seats: number) => Promise<void>;
 }) {
+  const canAllocate = useMayAct("institutes.manage_seats");
   const usedSeats = college.seats?.used ?? 0;
   const allocatedSeats = college.seats?.allocated ?? 0;
   const planAllowance = college.seats?.plan_allowance ?? null;
@@ -458,50 +461,52 @@ function CollegeDetails({
           </div>
         </div>
 
-        <div className="mt-4 rounded-lg bg-[#f7f8fa] p-3">
-          <label
-            htmlFor="college-seat-allocation"
-            className="block text-[12px] font-semibold text-[#172033]"
-          >
-            Allocated seats
-          </label>
-          <div className="mt-2 flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <input
-                id="college-seat-allocation"
-                type="number"
-                min={usedSeats}
-                max={planAllowance ?? undefined}
-                step={1}
-                value={seatDraft}
-                aria-invalid={seatError !== null}
-                aria-describedby="college-seat-allocation-help"
-                onChange={(event) => setSeatDraft(event.target.value)}
-                className="w-full rounded-lg border border-[#dfe3e9] bg-white px-3 py-2 text-[13px] font-semibold text-[#172033] outline-none focus:border-[#315c9f] focus:ring-2 focus:ring-[#315c9f]/10"
-              />
-              <p
-                id="college-seat-allocation-help"
-                className={`mt-1.5 text-[11px] ${
-                  seatError ? "text-[#c92f3f]" : "text-[#7b8494]"
-                }`}
-              >
-                {seatError ??
-                  (planAllowance === null
-                    ? `At least ${formatCount(usedSeats)} seats are required.`
-                    : `${formatCount(usedSeats)} currently used · ${formatCount(planAllowance)} allowed by the plan`)}
-              </p>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              className="shrink-0"
-              disabled={isBusy || !allocationChanged}
-              onClick={() => void onSaveSeats(requestedSeats)}
+        {canAllocate ? (
+          <div className="mt-4 rounded-lg bg-[#f7f8fa] p-3">
+            <label
+              htmlFor="college-seat-allocation"
+              className="block text-[12px] font-semibold text-[#172033]"
             >
-              {isSavingSeats ? "Saving..." : "Update seats"}
-            </Button>
+              Allocated seats
+            </label>
+            <div className="mt-2 flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <input
+                  id="college-seat-allocation"
+                  type="number"
+                  min={usedSeats}
+                  max={planAllowance ?? undefined}
+                  step={1}
+                  value={seatDraft}
+                  aria-invalid={seatError !== null}
+                  aria-describedby="college-seat-allocation-help"
+                  onChange={(event) => setSeatDraft(event.target.value)}
+                  className="w-full rounded-lg border border-[#dfe3e9] bg-white px-3 py-2 text-[13px] font-semibold text-[#172033] outline-none focus:border-[#315c9f] focus:ring-2 focus:ring-[#315c9f]/10"
+                />
+                <p
+                  id="college-seat-allocation-help"
+                  className={`mt-1.5 text-[11px] ${
+                    seatError ? "text-[#c92f3f]" : "text-[#7b8494]"
+                  }`}
+                >
+                  {seatError ??
+                    (planAllowance === null
+                      ? `At least ${formatCount(usedSeats)} seats are required.`
+                      : `${formatCount(usedSeats)} currently used · ${formatCount(planAllowance)} allowed by the plan`)}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0"
+                disabled={isBusy || !allocationChanged}
+                onClick={() => void onSaveSeats(requestedSeats)}
+              >
+                {isSavingSeats ? "Saving..." : "Update seats"}
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </section>
 
       <CountSection

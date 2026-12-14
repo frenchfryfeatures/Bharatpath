@@ -302,7 +302,7 @@ async def send_invitation(*, pool: InvitationPool, email: str) -> InviteOutcome:
     """Ask Cognito for a sign-in for `email`. Raises
     `AccountDirectoryUnavailableError`, which rolls the caller's rows back."""
     try:
-        outcome = await get_account_directory().invite(pool=pool, email=email)
+        outcome = await get_account_directory().invite(pool=pool, email=normalise_email(email))
     except DirectoryError as exc:
         logger.error("account_invitation_failed", pool=pool, code=exc.code)
         raise AccountDirectoryUnavailableError(params={"reason": exc.code}) from exc
@@ -374,7 +374,9 @@ async def resend_invitation(session: AsyncSession, *, user_id: uuid.UUID) -> str
         raise AccountAlreadyActiveError()
     pool: InvitationPool = "BUSINESS" if user.pool == "BUSINESS" else "CANDIDATE"
     try:
-        await get_account_directory().resend_invitation(pool=pool, email=user.email)
+        await get_account_directory().resend_invitation(
+            pool=pool, email=normalise_email(user.email)
+        )
     except DirectoryError as exc:
         logger.error("account_invitation_resend_failed", pool=pool, code=exc.code)
         raise AccountDirectoryUnavailableError(params={"reason": exc.code}) from exc

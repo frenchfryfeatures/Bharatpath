@@ -40,6 +40,9 @@ BODIES: dict[str, dict[str, Any]] = {
     "resolve": {"outcome": "RESOLVED", "resolution": "x", "note": None},
     "suspend": {"reason": "Invariant check"},
     "seats": {"seats": 1},
+    "reorder": {"ids": ["00000000-0000-0000-0000-000000000000"]},
+    # A title already used is refused, so this writes one row a database.
+    "courses": {"title": "Invariant check course", "price_minor": 100},
     "notification-suppressions": {"channel": "SMS", "reason": "SUPPORT_REQUEST"},
     # Access management (2026-11-19). Each names a made-up id, so an admitted
     # caller gets 404 and nothing is written.
@@ -226,7 +229,10 @@ ROUTE_PERMISSION: dict[str, frozenset[str]] = {
         "import_search_filter_options": {"taxonomy.import"},
         "update_search_filter_option": {"taxonomy.edit"},
         "list_courses": {"courses.view"},
+        "create_course": {"courses.manage"},
         "create_course_module": {"courses.manage"},
+        "reorder_course_modules": {"courses.manage"},
+        "reorder_course_lessons": {"courses.manage"},
         "update_course_module": {"courses.manage"},
         "create_course_lesson": {"courses.manage"},
         "update_course_lesson": {"courses.manage"},

@@ -6,6 +6,8 @@ import {
 import { getStoredToken } from "@/lib/auth/token";
 import { handleSessionExpired } from "@/lib/auth/handle-session-expired";
 import { getFreshToken, refreshSession } from "@/lib/auth/refresh-session";
+import { stepUpKind } from "@/lib/auth/step-up";
+import { stepUp } from "@/lib/auth/step-up-host";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ??
@@ -68,23 +70,36 @@ export const baseApi = createApi({
   reducerPath: "api",
 
   baseQuery: async (args, api, extraOptions) => {
-    const hadSession = Boolean(getStoredToken());
-    let result = await rawBaseQuery(args, api, extraOptions);
-    if (hadSession && result.error?.status === 401) {
-      // The access token lives under an hour; the refresh token behind it
-      // lasts 30 days. Only a refused refresh ends the session.
-      const renewed = await refreshSession(true);
-      if (renewed.status === "OK") {
-        result = await rawBaseQuery(args, api, extraOptions);
+    const request = typeof args === "string" ? { url: args } : args;
+
+    const send = async (extra: Record<string, string>) => {
+      const headers = new Headers(request.headers as HeadersInit | undefined);
+      for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+      const attempt = { ...request, headers };
+
+      const hadSession = Boolean(getStoredToken());
+      let result = await rawBaseQuery(attempt, api, extraOptions);
+      // "Confirm it's you" is also a 401, and the session behind it is fine.
+      if (hadSession && result.error?.status === 401 && !stepUpKind(result.error)) {
+        // The access token lives under an hour; the refresh token behind it
+        // lasts 30 days. Only a refused refresh ends the session.
+        const renewed = await refreshSession(true);
+        if (renewed.status === "OK") {
+          result = await rawBaseQuery(attempt, api, extraOptions);
+        }
+        if (
+          renewed.status === "EXPIRED" ||
+          (renewed.status === "OK" && result.error?.status === 401 && !stepUpKind(result.error))
+        ) {
+          handleSessionExpired();
+        }
       }
-      if (
-        renewed.status === "EXPIRED" ||
-        (renewed.status === "OK" && result.error?.status === 401)
-      ) {
-        handleSessionExpired();
-      }
-    }
-    return result;
+      return result;
+    };
+
+    // Console routes may ask for a reason, a recent sign-in or an authenticator.
+    const who = (api.getState() as { auth?: { user?: { id?: string } | null } }).auth?.user?.id ?? "";
+    return stepUp.run(send, { method: request.method ?? "GET", path: request.url, who });
   },
 
   tagTypes: [

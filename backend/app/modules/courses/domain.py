@@ -100,6 +100,21 @@ WATCHED_FRACTION: Final = 0.9
 MIN_ELAPSED_FRACTION: Final = 0.5
 
 
+#: A course made in the console costs at least a rupee: a free checkout needs a
+#: 100% discount code (`ck_payments_complimentary`), so a price of nothing
+#: could not be bought.
+MIN_COURSE_PRICE_MINOR: Final = 100
+MAX_COURSE_PRICE_MINOR: Final = 10_000_000
+
+
+def course_code(title: str, suffix: str) -> str:
+    """The code of a course made in the console: the title in capitals, so a
+    person can tell two apart, and a random tail so it is unique. Purchases,
+    completions and lessons are keyed on it, so it never changes."""
+    slug = "_".join(re.findall(r"[A-Z0-9]+", title.upper()))[:40].strip("_")
+    return "_".join(part for part in ("COURSE", slug, suffix.upper()) if part)
+
+
 def clamp_position(position_seconds: int, *, duration_seconds: int) -> int:
     return max(0, min(position_seconds, duration_seconds))
 

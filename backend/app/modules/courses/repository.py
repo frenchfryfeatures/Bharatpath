@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,6 +43,16 @@ async def latest_course_version(session: AsyncSession, *, code: str) -> Course |
         select(Course).where(Course.code == code).order_by(Course.version.desc()).limit(1)
     )
     return result.scalar_one_or_none()
+
+
+async def course_title_exists(session: AsyncSession, *, title: str) -> bool:
+    """Case aside. Holds a lock until commit, so two requests creating the same
+    title cannot both find it free."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('courses.create'))"))
+    result = await session.execute(
+        select(Course.id).where(func.lower(Course.title) == title.lower()).limit(1)
+    )
+    return result.scalar_one_or_none() is not None
 
 
 async def insert_course(
@@ -194,25 +204,49 @@ async def set_course_active(session: AsyncSession, *, course: Course, active: bo
 
 # --- modules and lessons ------------------------------------------------------------
 async def modules_for(
-    session: AsyncSession, *, course_code: str, include_inactive: bool = False
+    session: AsyncSession, *, course_code: str, include_inactive: bool = False, lock: bool = False
 ) -> list[CourseModule]:
     query = select(CourseModule).where(CourseModule.course_code == course_code)
     if not include_inactive:
         query = query.where(CourseModule.active.is_(True))
-    result = await session.execute(query.order_by(CourseModule.sort_order, CourseModule.created_at))
+    query = query.order_by(CourseModule.sort_order, CourseModule.created_at)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    result = await session.execute(query)
     return list(result.scalars())
 
 
 async def lessons_for(
-    session: AsyncSession, *, module_ids: list[uuid.UUID], include_inactive: bool = False
+    session: AsyncSession,
+    *,
+    module_ids: list[uuid.UUID],
+    include_inactive: bool = False,
+    lock: bool = False,
 ) -> list[CourseLesson]:
     if not module_ids:
         return []
     query = select(CourseLesson).where(CourseLesson.module_id.in_(module_ids))
     if not include_inactive:
         query = query.where(CourseLesson.active.is_(True), CourseLesson.media_ready_at.is_not(None))
-    result = await session.execute(query.order_by(CourseLesson.sort_order, CourseLesson.created_at))
+    query = query.order_by(CourseLesson.sort_order, CourseLesson.created_at)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    result = await session.execute(query)
     return list(result.scalars())
+
+
+async def last_module_order(session: AsyncSession, *, course_code: str) -> int:
+    result = await session.execute(
+        select(func.max(CourseModule.sort_order)).where(CourseModule.course_code == course_code)
+    )
+    return result.scalar_one() or 0
+
+
+async def last_lesson_order(session: AsyncSession, *, module_id: uuid.UUID) -> int:
+    result = await session.execute(
+        select(func.max(CourseLesson.sort_order)).where(CourseLesson.module_id == module_id)
+    )
+    return result.scalar_one() or 0
 
 
 async def get_module(

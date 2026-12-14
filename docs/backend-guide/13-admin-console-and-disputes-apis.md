@@ -670,6 +670,8 @@ they are now.
 
 ### Building the course — `/admin/courses`, `/admin/course-modules/*`, `/admin/course-lessons/*`
 
+`POST /admin/courses` creates one (`courses.manage`, 2026-12-14).
+
 Capability `courses`, PLATFORM_ADMIN only: a lesson counts toward a score
 once watched, so what the course contains, and when it goes on sale, is the
 admin's alone. The walk-through (modules → YouTube or uploaded lessons →

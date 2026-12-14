@@ -18,20 +18,25 @@ from app.core.staff_permissions import (
     LEGACY_ROLE_TO_SYSTEM_ROLE,
     PERMISSION_KEYS,
     PERMISSIONS,
+    SENSITIVE,
     SUPER_ADMIN,
     SUPER_ADMIN_ONLY,
     SYSTEM_ROLES,
     Grant,
     StaffAccess,
+    permissions_of,
     role_permission_refusal,
     roles_granting,
+    waived_reasons,
 )
 from app.modules.access.domain import (
     assignment_refusal,
     custom_role_refusal,
     high_risk_added,
+    reason_refusal,
     role_key_for,
     self_change_refusal,
+    system_role_refusal,
 )
 
 NOW = datetime(2026, 11, 19, 12, tzinfo=UTC)
@@ -140,9 +145,9 @@ def test_reading_tickets_needs_contacts_and_answering_needs_reading(
 
 
 def test_the_database_and_the_catalogue_agree_on_who_resolves_suggestions() -> None:
-    """`taxonomy_is_admin` cannot read a system role's permissions, so 0036
+    """`taxonomy_is_admin` cannot read a system role's permissions, so 0037
     freezes the list."""
-    path = Path(__file__).parents[2] / "alembic" / "versions" / "0036_staff_access.py"
+    path = Path(__file__).parents[2] / "alembic" / "versions" / "0037_editable_built_in_roles.py"
     spec = importlib.util.spec_from_file_location("staff_access_revision", path)
     assert spec is not None and spec.loader is not None
     revision = importlib.util.module_from_spec(spec)
@@ -278,3 +283,97 @@ def test_auth_me_keeps_the_old_role_name_for_the_portal() -> None:
     assert legacy(SUPER_ADMIN) == "PLATFORM_ADMIN"
     assert legacy("SUPPORT_AGENT", "TAXONOMY_MANAGER") == "SUPPORT_AGENT"
     assert legacy("CONTENT_MANAGER") == "PLATFORM_STAFF"
+
+
+# --- built-in roles are editable (2026-12-14) ------------------------------------------
+def test_a_built_in_role_is_the_codes_until_somebody_edits_it() -> None:
+    code = SYSTEM_ROLES["CONTENT_MANAGER"].permissions
+    assert permissions_of("CONTENT_MANAGER", is_system=True, stored=[]) == code
+    edited = {"dashboard.view", "disputes.view"}
+    assert permissions_of("CONTENT_MANAGER", is_system=True, stored=edited) == edited
+
+
+def test_super_admin_is_everything_whatever_the_rows_say() -> None:
+    assert permissions_of(SUPER_ADMIN, is_system=True, stored=["dashboard.view"]) == PERMISSION_KEYS
+
+
+def test_a_custom_role_is_its_rows_and_nothing_else() -> None:
+    assert permissions_of("CUSTOM_X", is_system=False, stored=[]) == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("role_key", "renamed", "permissions", "refusal"),
+    [
+        ("CONTENT_MANAGER", False, {"dashboard.view"}, None),
+        ("CONTENT_MANAGER", True, {"dashboard.view"}, "system_role_fixed"),
+        ("CONTENT_MANAGER", False, set(), "role_permissions_empty"),
+        ("CONTENT_MANAGER", False, {"roles.manage"}, "role_permission_super_admin_only"),
+        ("CONTENT_MANAGER", False, {"candidates.leads"}, "role_permission_requires_another"),
+        (SUPER_ADMIN, False, set(PERMISSION_KEYS), None),
+        (SUPER_ADMIN, False, {"dashboard.view"}, "super_admin_permissions_fixed"),
+        (SUPER_ADMIN, True, set(PERMISSION_KEYS), "system_role_fixed"),
+    ],
+)
+def test_what_a_built_in_role_may_be_changed_to(
+    role_key: str, renamed: bool, permissions: set[str], refusal: str | None
+) -> None:
+    assert system_role_refusal(role_key, renamed=renamed, permissions=permissions) == refusal
+
+
+# --- asking why --------------------------------------------------------------------------
+def test_sensitive_is_everything_above_low_risk() -> None:
+    assert {p.key for p in PERMISSIONS if p.risk != "LOW"} == SENSITIVE
+
+
+def test_only_super_admin_is_not_asked_by_default() -> None:
+    assert waived_reasons(SUPER_ADMIN, []) == SENSITIVE
+    for key in (*SYSTEM_ROLES, "CUSTOM_X"):
+        if key != SUPER_ADMIN:
+            assert waived_reasons(key, []) == frozenset(), key
+
+
+def test_a_saved_exception_turns_the_default_round() -> None:
+    assert waived_reasons(SUPER_ADMIN, ["recordings.listen"]) == SENSITIVE - {"recordings.listen"}
+    assert waived_reasons("SUPPORT_AGENT", ["recordings.listen"]) == {"recordings.listen"}
+
+
+def test_a_reason_can_only_be_asked_for_something_sensitive_the_role_holds() -> None:
+    held = {"candidates.view", "resume.download"}
+    assert reason_refusal(held, ["resume.download"]) is None
+    assert reason_refusal(held, []) is None
+    assert reason_refusal(held, ["candidates.view"]) == "role_reason_not_applicable"
+    assert reason_refusal(held, ["recordings.listen"]) == "role_reason_not_applicable"
+
+
+def _grant(
+    key: str, *, waived: tuple[str, ...] = (), scope: uuid.UUID | None = None, **kw: object
+) -> Grant:
+    return Grant(
+        key,
+        key,
+        frozenset({"resume.download"}),
+        scope_tenant_ids=None if scope is None else frozenset({scope}),
+        waived=frozenset(waived),
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+def test_a_reason_is_asked_only_when_every_role_granting_it_asks() -> None:
+    asked = StaffAccess.from_grants([_grant("A"), _grant("B")], now=NOW)
+    assert asked.asks_reason("resume.download")
+    waived = StaffAccess.from_grants(
+        [_grant("A"), _grant("B", waived=("resume.download",))], now=NOW
+    )
+    assert not waived.asks_reason("resume.download")
+
+
+def test_an_expired_or_out_of_scope_grant_waives_nothing() -> None:
+    mine, other = uuid.uuid4(), uuid.uuid4()
+    lapsed = _grant("B", waived=("resume.download",), expires_at=NOW - timedelta(minutes=1))
+    assert StaffAccess.from_grants([_grant("A"), lapsed], now=NOW).asks_reason("resume.download")
+    scoped = StaffAccess.from_grants(
+        [_grant("A"), _grant("B", waived=("resume.download",), scope=mine)], now=NOW
+    )
+    assert not scoped.asks_reason("resume.download", tenant_id=mine)
+    assert scoped.asks_reason("resume.download", tenant_id=other)
+    assert scoped.asks_reason("resume.download")

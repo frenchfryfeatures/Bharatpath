@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { PortalShell } from "@/components/layout/portal-shell";
 import { AdminFeedback } from "@/features/admin/shared/admin-feedback";
+import { StepUpDialogs } from "@/features/admin/shared/step-up-dialogs";
 import { PortalAccessGuard } from "@/components/auth/portal-access-guard";
 
 export default function AdminLayout({
@@ -19,6 +20,7 @@ export default function AdminLayout({
             {children}
           </PortalShell>
           <AdminFeedback />
+          <StepUpDialogs />
         </div>
       </div>
     </PortalAccessGuard>

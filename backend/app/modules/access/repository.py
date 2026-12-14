@@ -40,7 +40,7 @@ async def list_roles(session: AsyncSession, *, include_archived: bool) -> Sequen
                 text(
                     f"""
                     SELECT r.id, r.key, r.name, r.description, r.is_system, r.status,
-                           r.created_at, r.updated_at,
+                           r.reason_exceptions, r.created_at, r.updated_at,
                            (SELECT count(DISTINCT a.user_id) FROM staff_role_assignments a
                              WHERE a.role_id = r.id AND {_LIVE}) AS holders
                       FROM staff_roles r
@@ -117,6 +117,7 @@ async def insert_role(
     key: str,
     name: str,
     description: str | None,
+    reason_exceptions: Iterable[str],
     created_by: uuid.UUID,
 ) -> uuid.UUID:
     role_id = uuid.uuid4()
@@ -128,6 +129,7 @@ async def insert_role(
             description=description,
             is_system=False,
             status="ACTIVE",
+            reason_exceptions=sorted(reason_exceptions),
             created_by=created_by,
             updated_by=created_by,
         )
@@ -149,12 +151,18 @@ async def update_role(
     role_id: uuid.UUID,
     name: str,
     description: str | None,
+    reason_exceptions: Iterable[str],
     updated_by: uuid.UUID,
 ) -> None:
     await session.execute(
         update(StaffRole)
         .where(StaffRole.id == role_id)
-        .values(name=name, description=description, updated_by=updated_by)
+        .values(
+            name=name,
+            description=description,
+            reason_exceptions=sorted(reason_exceptions),
+            updated_by=updated_by,
+        )
     )
 
 
@@ -235,7 +243,7 @@ async def is_staff_email(
         await session.scalar(
             text(
                 "SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id "
-                "WHERE m.tenant_id = :t AND u.email = :e)"
+                "WHERE m.tenant_id = :t AND lower(u.email) = :e)"
             ),
             {"t": str(platform_tenant_id), "e": email},
         )
@@ -272,7 +280,8 @@ async def assignments_of(
                 text(
                     """
                     SELECT a.id, a.user_id, a.role_id, r.key AS role_key, r.name AS role_name,
-                           r.is_system, r.status AS role_status, a.scope_tenant_ids,
+                           r.is_system, r.status AS role_status, r.reason_exceptions,
+                           a.scope_tenant_ids,
                            a.expires_at, (a.expires_at IS NOT NULL AND a.expires_at <= now())
                              AS expired,
                            a.reason, a.granted_by, a.granted_at
@@ -358,8 +367,8 @@ async def holders_of(
     permission: str,
 ) -> list[uuid.UUID]:
     """Active staff holding `permission` for every organisation: a live,
-    unexpired, unscoped assignment of a system role that grants it, or of an
-    active custom role whose rows do."""
+    unexpired, unscoped assignment of an active role that grants it -- by its
+    rows, or, for a built-in role nobody has edited, by the code."""
     rows = await session.execute(
         text(
             f"""
@@ -369,10 +378,12 @@ async def holders_of(
               JOIN memberships m ON m.user_id = a.user_id AND m.tenant_id = :t
                                AND m.status = 'ACTIVE'
              WHERE {_LIVE} AND a.scope_tenant_ids IS NULL
-               AND ((r.is_system AND r.key = ANY(CAST(:keys AS text[])))
-                    OR (NOT r.is_system AND EXISTS (
+               AND ((r.is_system AND r.key = ANY(CAST(:keys AS text[]))
+                     AND NOT EXISTS (
+                          SELECT 1 FROM staff_role_permissions p WHERE p.role_id = r.id))
+                    OR EXISTS (
                           SELECT 1 FROM staff_role_permissions p
-                           WHERE p.role_id = r.id AND p.permission = :p)))
+                           WHERE p.role_id = r.id AND p.permission = :p))
              ORDER BY a.user_id
             """  # noqa: S608 - module constants, not values
         ),

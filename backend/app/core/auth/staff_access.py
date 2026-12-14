@@ -29,12 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import get_redis
 from app.core.logging import get_logger
-from app.core.staff_permissions import Grant, StaffAccess, system_role_permissions
+from app.core.staff_permissions import Grant, StaffAccess, permissions_of, waived_reasons
 from app.settings import get_settings
 
 logger = get_logger(__name__)
 
-_KEY_PREFIX = "staff-access:v1:"
+_KEY_PREFIX = "staff-access:v2:"
 _CHANGED_PREFIX = "staff-access-changed:v1:"
 _MFA_PREFIX = "staff-mfa:v1:"
 
@@ -135,6 +135,7 @@ async def _write_cache(user_id: uuid.UUID, grants: list[Grant]) -> None:
             "role_key": g.role_key,
             "role_name": g.role_name,
             "permissions": sorted(g.permissions),
+            "waived": sorted(g.waived),
             "scope": None
             if g.scope_tenant_ids is None
             else sorted(str(t) for t in g.scope_tenant_ids),
@@ -159,15 +160,16 @@ def _grant_from(item: dict[str, Any]) -> Grant:
         role_key=item["role_key"],
         role_name=item["role_name"],
         permissions=frozenset(item["permissions"]),
+        waived=frozenset(item["waived"]),
         scope_tenant_ids=None if scope is None else frozenset(uuid.UUID(t) for t in scope),
         expires_at=None if expires is None else datetime.fromisoformat(expires),
     )
 
 
 async def _read_database(session: AsyncSession, user_id: uuid.UUID) -> list[Grant]:
-    """Every unrevoked assignment of an ACTIVE role, with the custom role's
-    permissions. A system role's permissions are code
-    (`staff_permissions.SYSTEM_ROLES`), never rows, so they cannot drift.
+    """Every unrevoked assignment of an ACTIVE role, with the permission rows
+    stored for it: a custom role's set, or a built-in role somebody edited.
+    `permissions_of` says which counts.
 
     Read only for a caller whose PLATFORM membership `membership.resolve`
     already found active, so the membership is not re-checked here.
@@ -176,7 +178,8 @@ async def _read_database(session: AsyncSession, user_id: uuid.UUID) -> list[Gran
         await session.execute(
             text(
                 """
-                SELECT r.key, r.name, r.is_system, a.scope_tenant_ids, a.expires_at,
+                SELECT r.key, r.name, r.is_system, r.reason_exceptions,
+                       a.scope_tenant_ids, a.expires_at,
                        coalesce(array_agg(p.permission ORDER BY p.permission)
                                 FILTER (WHERE p.permission IS NOT NULL), '{}') AS permissions
                   FROM staff_role_assignments a
@@ -185,7 +188,7 @@ async def _read_database(session: AsyncSession, user_id: uuid.UUID) -> list[Gran
                  WHERE a.user_id = :uid
                    AND a.revoked_at IS NULL
                    AND r.status = 'ACTIVE'
-                 GROUP BY a.id, r.key, r.name, r.is_system, a.scope_tenant_ids, a.expires_at
+                 GROUP BY a.id, r.id
                 """
             ),
             {"uid": str(user_id)},
@@ -195,9 +198,8 @@ async def _read_database(session: AsyncSession, user_id: uuid.UUID) -> list[Gran
         Grant(
             role_key=row.key,
             role_name=row.name,
-            permissions=system_role_permissions(row.key)
-            if row.is_system
-            else frozenset(row.permissions),
+            permissions=permissions_of(row.key, is_system=row.is_system, stored=row.permissions),
+            waived=waived_reasons(row.key, row.reason_exceptions),
             scope_tenant_ids=None
             if row.scope_tenant_ids is None
             else frozenset(uuid.UUID(str(t)) for t in row.scope_tenant_ids),

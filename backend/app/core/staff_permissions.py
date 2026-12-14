@@ -18,16 +18,19 @@ do is the union of what those roles grant. There are no deny rules. What a
 deny rule would otherwise be used for is expressed two narrower ways:
 
 * `super_admin_only` -- a permission no role but SUPER_ADMIN can ever hold.
-  A CHECK on `staff_role_permissions` refuses one in a custom role, and system
-  roles are defined here, so the only way to hold one is SUPER_ADMIN.
+  A CHECK on `staff_role_permissions` refuses one in any stored set, and
+  SUPER_ADMIN's set is never stored, so the only way to hold one is to be it.
 * `requires` -- a permission that is meaningless, or a wider door, without
   another. The sales follow-up list carries whole contacts, so a role that
   grants it must grant `candidate_contact.view` too, and its route checks both.
 
 **Risk is enforced, not decorative.** HIGH and CRITICAL permissions pass the
-step-up in `require_permission`: an enrolled authenticator, a stated reason
-(`X-Access-Reason`), and for CRITICAL a sign-in in the last few minutes. Every
-such use writes a `staff_sensitive_access` audit row with the reason.
+step-up in `require_permission`: an enrolled authenticator, and for CRITICAL a
+sign-in in the last few minutes. Each role also says, per permission, whether
+using it needs a stated reason (`X-Access-Reason`): every role does unless
+somebody unticks it, except SUPER_ADMIN, which does not unless somebody ticks
+it. Every use writes a `staff_sensitive_access` audit row, with the reason
+when there is one.
 
 **Scope.** An assignment may be limited to named organisations
 (`scope_tenant_ids`) and may expire. An organisation-scoped grant counts only
@@ -209,7 +212,7 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     ),
     # --- courses
     _p("courses.view", "Courses", "See courses"),
-    _p("courses.manage", "Courses", "Build course modules and lessons"),
+    _p("courses.manage", "Courses", "Create courses and build their modules and lessons"),
     _p("courses.publish", "Courses", "Put a course on sale or take it off"),
     # --- administration: SUPER_ADMIN's alone
     _p(
@@ -249,6 +252,8 @@ SUPER_ADMIN_ONLY: Final[frozenset[str]] = frozenset(
     p.key for p in PERMISSIONS if p.super_admin_only
 )
 GRANTABLE: Final[frozenset[str]] = PERMISSION_KEYS - SUPER_ADMIN_ONLY
+#: What a role can be told to ask a reason for.
+SENSITIVE: Final[frozenset[str]] = frozenset(p.key for p in PERMISSIONS if p.risk != "LOW")
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,9 +283,9 @@ _VIEW_ONLY: Final = (
     "admins.view",
 )
 
-#: The roles that ship with the platform. Their permissions are defined here
-#: and nowhere else, so they cannot be edited from the console; a change is a
-#: code change, reviewed. The first four reproduce exactly what the old
+#: The roles that ship with the platform. What each grants is defined here;
+#: since 2026-12-14 a SUPER_ADMIN may replace a set from the console (never
+#: SUPER_ADMIN's own, and none can be archived). The first four reproduce exactly what the old
 #: `CONSOLE_ROLES` map granted (PLATFORM_ADMIN became SUPER_ADMIN), so the
 #: migration that moved staff onto them changed nobody's access.
 SYSTEM_ROLES: Final[Mapping[str, SystemRole]] = {
@@ -432,6 +437,8 @@ class Grant:
     #: None: every organisation. Otherwise only these.
     scope_tenant_ids: frozenset[UUID] | None = None
     expires_at: datetime | None = None
+    #: Sensitive permissions this role asks no reason for (`waived_reasons`).
+    waived: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -469,6 +476,31 @@ class StaffAccess:
             return True
         return tenant_id is not None and tenant_id in limited
 
+    def asks_reason(self, permission: str, *, tenant_id: UUID | None = None) -> bool:
+        """Whether using `permission` here needs a reason. Roles add up, so
+        one that asks nothing lifts the question: it is asked only when every
+        grant covering this use asks it."""
+        return not any(
+            permission in g.permissions
+            and permission in g.waived
+            and (
+                g.scope_tenant_ids is None
+                or (tenant_id is not None and tenant_id in g.scope_tenant_ids)
+            )
+            for g in self.grants
+        )
+
+    @property
+    def asked_permissions(self) -> frozenset[str]:
+        """The sensitive permissions this person is asked about, anywhere
+        they may use them -- what the console shows beside each one."""
+        return frozenset(
+            key
+            for key, limited in self._scope.items()
+            if key in SENSITIVE
+            and any(self.asks_reason(key, tenant_id=t) for t in (limited or (None,)))
+        )
+
     @property
     def unscoped_permissions(self) -> frozenset[str]:
         return frozenset(k for k, v in self._scope.items() if v is None)
@@ -505,6 +537,26 @@ def system_role_permissions(role_key: str) -> frozenset[str]:
     return role.permissions if role is not None else frozenset()
 
 
+def permissions_of(role_key: str, *, is_system: bool, stored: Iterable[str]) -> frozenset[str]:
+    """What a role grants, given the rows stored for it. A built-in role is the
+    code's until somebody edits it, and then its rows. SUPER_ADMIN is always
+    everything."""
+    rows = frozenset(stored)
+    if not is_system or (rows and role_key != SUPER_ADMIN):
+        return rows
+    return system_role_permissions(role_key)
+
+
+def waived_reasons(role_key: str, exceptions: Iterable[str]) -> frozenset[str]:
+    """The sensitive permissions a role asks no reason for. SUPER_ADMIN's
+    default is not to ask and everybody else's is to ask; `exceptions` are the
+    permissions somebody turned the other way. Storing the difference means a
+    permission added later follows the default."""
+    default = SENSITIVE if role_key == SUPER_ADMIN else frozenset()
+    return default ^ frozenset(exceptions)
+
+
 def roles_granting(permission: str) -> frozenset[str]:
-    """The system roles that hold `permission`."""
+    """The system roles that hold `permission` unless somebody has edited
+    them. SQL that works out who holds one reads the edited rows first."""
     return frozenset(k for k, r in SYSTEM_ROLES.items() if permission in r.permissions)

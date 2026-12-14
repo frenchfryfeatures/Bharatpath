@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, or_, select, text, update
+from sqlalchemy import ColumnElement, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -166,7 +166,19 @@ async def rename_tenant(session: AsyncSession, *, tenant_id: uuid.UUID, name: st
 
 
 async def user_by_email(session: AsyncSession, *, email: str) -> User | None:
-    result = await session.execute(select(User).where(User.email == email))
+    """The account holding this address, in whatever case it was stored.
+
+    Older rows can differ only in case. The one somebody signs in with comes
+    first, then the lower-case one.
+    """
+    result = await session.execute(
+        select(User)
+        .where(func.lower(User.email) == email.lower())
+        .order_by(
+            User.cognito_sub.is_not(None).desc(), (User.email == email).desc(), User.created_at
+        )
+        .limit(1)
+    )
     return result.scalar_one_or_none()
 
 
@@ -284,9 +296,9 @@ async def list_tenants(
     contact: list[ColumnElement[bool]] = []
     if member_email is not None:
         contact.append(
-            User.email.like(contains(member_email), escape="\\")
+            User.email.ilike(contains(member_email), escape="\\")
             if partial_contact
-            else User.email == member_email
+            else func.lower(User.email) == member_email
         )
     if member_phone is not None:
         contact.append(

@@ -24,6 +24,8 @@ from uuid import UUID
 
 from app.core.staff_permissions import (
     BY_KEY,
+    PERMISSION_KEYS,
+    SENSITIVE,
     SUPER_ADMIN,
     SYSTEM_ROLES,
     role_permission_refusal,
@@ -49,6 +51,23 @@ def custom_role_refusal(*, name: str, permissions: Iterable[str]) -> str | None:
     if not name.strip() or len(name.strip()) > MAX_ROLE_NAME:
         return "role_name_invalid"
     return role_permission_refusal(permissions)
+
+
+def system_role_refusal(role_key: str, *, renamed: bool, permissions: Iterable[str]) -> str | None:
+    """What a built-in role may be changed to. Its name is the code's, and
+    SUPER_ADMIN is always everything -- so nobody can edit the last door shut."""
+    if renamed:
+        return "system_role_fixed"
+    if role_key == SUPER_ADMIN:
+        return None if set(permissions) == PERMISSION_KEYS else "super_admin_permissions_fixed"
+    return role_permission_refusal(permissions)
+
+
+def reason_refusal(permissions: Iterable[str], asks_reason_for: Iterable[str]) -> str | None:
+    """A reason is only ever asked for something sensitive the role holds."""
+    if set(asks_reason_for) - (set(permissions) & SENSITIVE):
+        return "role_reason_not_applicable"
+    return None
 
 
 def grants_scopably(permissions: Iterable[str]) -> bool:

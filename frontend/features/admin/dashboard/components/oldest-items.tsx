@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { useStaff } from "@/features/admin/shared/use-staff";
+import { canSeeAdminPath } from "@/lib/auth/staff-access";
 import type {
   OldestDashboardItem,
 } from "@/store/admin/dashboard/slice";
@@ -41,6 +43,8 @@ function getRiskClasses(
 export function OldestItems({
   items,
 }: OldestItemsProps) {
+  const canOpenQueue = canSeeAdminPath(useStaff(), "/admin/queue");
+
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[16px] border border-[#e5e7ec] bg-white lg:h-[530px] lg:max-h-[568px]">
       {/* ================================================================ */}
@@ -68,12 +72,14 @@ export function OldestItems({
           </p>
         </div>
 
-        <Link
-          href="/admin/queue"
-          className="shrink-0 rounded-[8px] px-2.5 py-2 text-[12px] font-semibold text-[#4e43b7] transition-colors hover:bg-[#f1f0ff]"
-        >
-          View queue
-        </Link>
+        {canOpenQueue ? (
+          <Link
+            href="/admin/queue"
+            className="shrink-0 rounded-[8px] px-2.5 py-2 text-[12px] font-semibold text-[#4e43b7] transition-colors hover:bg-[#f1f0ff]"
+          >
+            View queue
+          </Link>
+        ) : null}
       </div>
 
       {/* ================================================================ */}

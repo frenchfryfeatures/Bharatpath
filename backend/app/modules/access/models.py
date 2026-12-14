@@ -38,9 +38,9 @@ def _in(column: str, values: tuple[str, ...] | frozenset[str]) -> str:
 class StaffRole(Base, UUIDPrimaryKey, Timestamps):
     """A named set of console permissions.
 
-    **System roles** (`is_system`) are rows only so they can be assigned; what
-    they grant is `staff_permissions.SYSTEM_ROLES`, in code, and
-    `guard_staff_role_write` refuses to archive one or give it permission rows.
+    **System roles** (`is_system`) grant what `staff_permissions.SYSTEM_ROLES`
+    says until somebody edits one, and then its `staff_role_permissions` rows
+    (never SUPER_ADMIN, which is always everything). None is ever archived.
     **Custom roles** hold their permissions in `staff_role_permissions`.
 
     Never deleted (no DELETE grant): an assignment names its role for as long
@@ -55,6 +55,11 @@ class StaffRole(Base, UUIDPrimaryKey, Timestamps):
     description: Mapped[str | None] = mapped_column(Text)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="ACTIVE")
+    #: Sensitive permissions where this role differs from its default about
+    #: asking why (`staff_permissions.waived_reasons`).
+    reason_exceptions: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'")
+    )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: NULL for the system roles the migration wrote.
     created_by: Mapped[uuid.UUID | None] = mapped_column(
@@ -74,7 +79,7 @@ class StaffRole(Base, UUIDPrimaryKey, Timestamps):
 
 
 class StaffRolePermission(Base):
-    """One permission a custom role grants.
+    """One permission a custom role, or an edited built-in one, grants.
 
     `ck_staff_role_permissions_grantable` is generated from
     `staff_permissions.GRANTABLE`: a SUPER_ADMIN-only permission, or a key no

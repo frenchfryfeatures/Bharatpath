@@ -76,6 +76,7 @@ from app.modules.admin.schemas import (
     CourseStatusRow,
     CreateCourseLessonRequest,
     CreateCourseModuleRequest,
+    CreateCourseRequest,
     CreateDiscountCodeRequest,
     CreateSearchFilterOptionRequest,
     DiscountCodeResponse,
@@ -104,6 +105,7 @@ from app.modules.admin.schemas import (
     ProvisionEmployerRequest,
     PublishCourseRequest,
     RaiseDisputeRequest,
+    ReorderCourseItemsRequest,
     ResolveDisputeRequest,
     ResolveSignalRequest,
     ScoreTimeline,
@@ -1906,6 +1908,64 @@ async def my_disputes(user: CurrentUser, session: DbSession) -> list[MyDisputeRe
 )
 async def list_courses(session: DbSession) -> list[AdminCourseView]:
     return await service.list_courses(session)
+
+
+@router.post(
+    "/courses",
+    response_model=AdminCourseView,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=can("courses.manage"),
+    summary="Create a course",
+)
+async def create_course(
+    payload: CreateCourseRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminCourseView:
+    """Off sale until it has a playable lesson and is published. Its title and
+    price cannot be changed afterwards. 409 `course_title_taken`."""
+    return await service.create_course(
+        session, ctx=user, payload=payload, request_id=get_request_id(request)
+    )
+
+
+@router.post(
+    "/courses/{code}/modules/reorder",
+    response_model=AdminCourseView,
+    dependencies=can("courses.manage"),
+    summary="Put a course's modules in a new order",
+)
+async def reorder_course_modules(
+    code: str,
+    payload: ReorderCourseItemsRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminCourseView:
+    """409 `course_order_stale` if `ids` is not exactly the course's modules."""
+    return await service.reorder_course_modules(
+        session, ctx=user, code=code, ids=payload.ids, request_id=get_request_id(request)
+    )
+
+
+@router.post(
+    "/course-modules/{module_id}/lessons/reorder",
+    response_model=AdminCourseView,
+    dependencies=can("courses.manage"),
+    summary="Put a module's lessons in a new order",
+)
+async def reorder_course_lessons(
+    module_id: uuid.UUID,
+    payload: ReorderCourseItemsRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminCourseView:
+    """409 `course_order_stale` if `ids` is not exactly the module's lessons."""
+    return await service.reorder_course_lessons(
+        session, ctx=user, module_id=module_id, ids=payload.ids, request_id=get_request_id(request)
+    )
 
 
 @router.post(

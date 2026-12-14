@@ -173,6 +173,16 @@ class, one `Literal`, no route or schema change.
   authority: a revoked membership that stayed valid until token expiry is the
   tenant-isolation failure SRS §2.24.7 forbids.
 - `cognito_sub` is stored on `users` but **must never appear in an API response.**
+- **Email is case-insensitive; the pools are not** (2026-12-14). Every address
+  stored is lower case (`identity.service.normalise_email`, and the same in
+  `core/auth/users.py` for what Cognito reports), and every app lower-cases it
+  before a Cognito call. The web also tries the typed spelling, for accounts
+  registered with capitals before (`frontend/lib/auth/email.ts`).
+- **Never compare `users.email` as stored.** Older rows can hold capitals:
+  a whole address is `lower(email) = :lowered` (`ix_users_email_lower`), part
+  of one is `ILIKE` (the trigram index). `tests/integration/test_email_case.py`
+  seeds such rows. Two rows may differ only in case, so a lookup picks one:
+  the signed-in one first (`identity.repository.user_by_email`).
 - Two pools: candidates (email + password) and business (email + password,
   plus software-token MFA **only if the user turns it on** -- optional and off
   by default since 2026-10-07, closing E37; the API never checks it). **No phone OTP and no SMS** (client,
@@ -1064,14 +1074,30 @@ counts cover the whole shared database.
 ## Access management: staff roles and permissions — 2026-11-19
 
 `app/core/staff_permissions.py` (catalogue, system roles), `app/modules/access`
-(`/admin/access`), `app/core/auth/staff_access.py` (resolution), migration
-`0036_staff_access`, `docs/backend-guide/20`. Replaced `CONSOLE_ROLES`.
+(`/admin/access`), `app/core/auth/staff_access.py` (resolution), migrations
+`0036_staff_access` and `0037_editable_built_in_roles`,
+`docs/backend-guide/20`. Replaced `CONSOLE_ROLES`.
 
 - **Roles hold permissions; staff hold roles; access is the union.** No deny
-  rules. Nine system roles whose permissions are **code** (never rows, never
-  editable); custom roles are rows. `PLATFORM_ADMIN` became `SUPER_ADMIN` and
-  every other staff member kept the role of their old name, so nobody's access
-  changed.
+  rules. Nine system roles whose permissions start as **code**; custom roles
+  are rows. `PLATFORM_ADMIN` became `SUPER_ADMIN` and every other staff member
+  kept the role of their old name, so nobody's access changed.
+- **Built-in roles are editable (the user, 2026-12-14), never archived or
+  renamed.** An edited one holds `staff_role_permissions` rows, which replace
+  the code's set; saving the code's own set deletes them, so it follows the
+  code again. An edited role **does not get permissions added to the code
+  later**. **SUPER_ADMIN's set is never editable** (409
+  `super_admin_permissions_fixed`, and the row guard). Read a role's set with
+  `staff_permissions.permissions_of`, never `system_role_permissions` alone;
+  SQL that asks who holds one reads the rows first (`holders_of`, the two
+  functions in 0037).
+- **Asking why is per role and per permission** (2026-12-14). Every role asks
+  for a reason on HIGH and CRITICAL unless unticked; **SUPER_ADMIN does not
+  unless ticked**. `staff_roles.reason_exceptions` stores only the difference
+  from that default (`waived_reasons`). Roles add up: **asked only when every
+  grant covering the use asks** (`StaffAccess.asks_reason`). Only the question
+  is configurable -- the authenticator, the recent sign-in and the audit row
+  are not.
 - **`uat`'s newer console features are on permissions too** (merged
   2026-12-14): `analytics.view`, `insights.configure`, `support.view` /
   `support.reply`, and `catalogues.view` / `.edit` / `.import` / `.resolve`
@@ -1079,7 +1105,8 @@ counts cover the whole shared database.
   filters; Taxonomy Manager holds all four). Suggestions are under a row
   policy: `taxonomy_is_admin` is "may resolve" and `taxonomy_staff_can_read`
   is "may view", both reading the assignments, with their system roles frozen
-  in 0036. **A suggester's email is masked without `candidate_contact.view`.**
+  in 0037 for those nobody has edited. **A suggester's email is masked without
+  `candidate_contact.view`.**
 - **A permission exists only where a route enforces it.** No refund, job
   moderation or export permission until those routes exist (the user,
   2026-11-19). A test fails on a permission no route names.
@@ -1096,11 +1123,11 @@ counts cover the whole shared database.
   the user's decision 2026-11-19, reversing "no route, deliberately"). What
   makes that acceptable is the step-up below. Keep every access write CRITICAL.
 - **The step-up** (`require_permission`): HIGH and CRITICAL need
-  `X-Access-Reason` (percent-encoded), an enrolled Cognito authenticator
+  `X-Access-Reason` (percent-encoded) where the caller's roles ask one, an enrolled Cognito authenticator
   (`directory.mfa_enabled`, cached one TTL; off only via
   `STAFF_MFA_REQUIRED=false` locally), and CRITICAL a sign-in within
   `STAFF_RECENT_AUTH_SECONDS` (`auth_time`, kept across refreshes). Each use
-  writes `staff_sensitive_access` with the reason, IP and user agent.
+  writes `staff_sensitive_access` with the reason if any, IP and user agent.
 - **Scope is fail-closed.** An organisation-scoped grant counts only on a route
   declared with `tenant_param`; everywhere else it grants nothing. Expiry is
   evaluated per request, not per cache fill.
@@ -1114,7 +1141,9 @@ counts cover the whole shared database.
 - **Tests:** `_staff(mint_token, role)` takes a system key or an old name,
   enrols MFA in `LocalAccountDirectory` and sends a reason; pass `mfa=False`
   / `reason=False` to test the refusals. A service-level `ctx` for staff
-  needs `staff=StaffAccess.from_grants(...)`.
+  needs `staff=StaffAccess.from_grants(...)`. **A test that edits a built-in
+  role takes the `built_in` fixture** (`test_access_management.py`): every
+  other test shares that row.
 
 ## Notifications and the relay — Day 19
 
@@ -1303,6 +1332,9 @@ Client requests for all four portals (answers-log Round 11); migration
   real OpenAI + Sarvam loop (costs a few cents).
   The CV goes to the model through the confirm gate with contacts stripped
   (`redact_contacts`); the accessibility answer never goes.
+- **Staff create courses too** (`POST /admin/courses`, `courses.manage`,
+  2026-12-14): off sale, code made by the server. **Title and price cannot be
+  changed or the course removed**, so a repeated title is 409.
 - **Courses are built in the console** (`course_modules`, `course_lessons`:
   YouTube id or an S3 upload checked by magic bytes), keyed on course
   **code**, not the version row. A course is on sale only when staff publish it

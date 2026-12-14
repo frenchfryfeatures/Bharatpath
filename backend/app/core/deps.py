@@ -315,14 +315,16 @@ def require_permission(
     **HIGH and CRITICAL permissions pass the step-up** before the handler runs:
 
     1. a reason in `X-Access-Reason` (percent-encoded; 5 to 500 characters),
-       or 403 `access_reason_required`;
+       or 403 `access_reason_required` -- only where the caller's roles ask one
+       (`StaffAccess.asks_reason`: SUPER_ADMIN is not asked unless that role
+       was told to ask);
     2. CRITICAL only: a sign-in within `staff_recent_auth_seconds`, or 401
        `reauthentication_required` -- the client signs in again;
     3. an authenticator app enrolled on the Cognito user, or 403
        `mfa_required` (`staff_mfa_required`, off only on a laptop);
 
     and then writes a `staff_sensitive_access` audit row -- the permissions,
-    the reason, the route, the caller's IP address and user agent -- in the
+    the reason if there is one, the route, the caller's IP address and user agent -- in the
     request's own transaction, so the action cannot commit without it.
     """
     needed = (permission, *also)
@@ -338,7 +340,14 @@ def require_permission(
         if not all(user.can(key, tenant_id=tenant_id) for key in needed):
             raise PermissionDeniedError()
         if risk != "LOW":
-            reason = await _step_up(request, session, user, critical=risk == "CRITICAL")
+            staff = user.staff
+            ask = any(
+                BY_KEY[key].risk != "LOW" and staff.asks_reason(key, tenant_id=tenant_id)
+                for key in needed
+            )
+            reason = await _step_up(
+                request, session, user, critical=risk == "CRITICAL", ask_reason=ask
+            )
             await audit_event(
                 session,
                 action=AuditAction.STAFF_SENSITIVE_ACCESS,
@@ -399,10 +408,15 @@ def access_reason(request: Request) -> str | None:
 
 
 async def _step_up(
-    request: Request, session: AsyncSession, user: TenantContext, *, critical: bool
-) -> str:
+    request: Request,
+    session: AsyncSession,
+    user: TenantContext,
+    *,
+    critical: bool,
+    ask_reason: bool,
+) -> str | None:
     reason = access_reason(request)
-    if reason is None:
+    if reason is None and ask_reason:
         raise PermissionDeniedError(code="access_reason_required")
     settings = get_settings()
     if critical:

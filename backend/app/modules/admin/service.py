@@ -93,6 +93,7 @@ from app.modules.admin.schemas import (
     CourseStatusRow,
     CreateCourseLessonRequest,
     CreateCourseModuleRequest,
+    CreateCourseRequest,
     CreateDiscountCodeRequest,
     CreateSearchFilterOptionRequest,
     DiscountCodeResponse,
@@ -2705,6 +2706,27 @@ async def _course(session: AsyncSession, code: str) -> AdminCourseView:
     raise courses_service.CourseNotFoundError()
 
 
+async def create_course(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    payload: CreateCourseRequest,
+    request_id: str | None = None,
+) -> AdminCourseView:
+    row = await courses_service.create_course(
+        session, title=payload.title, price_minor=payload.price_minor
+    )
+    await _audit_course(
+        session,
+        ctx,
+        target_type="course",
+        target_id=row.id,
+        request_id=request_id,
+        metadata={"course_code": row.code, "change": "created"},
+    )
+    return await _course(session, row.code)
+
+
 async def create_course_module(
     session: AsyncSession,
     *,
@@ -2785,6 +2807,46 @@ async def create_course_lesson(
         metadata={"module_id": str(module_id), "change": "created", "media": row.media_kind},
     )
     return _admin_lesson(row)
+
+
+async def reorder_course_modules(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    code: str,
+    ids: list[uuid.UUID],
+    request_id: str | None = None,
+) -> AdminCourseView:
+    course = await courses_service.reorder_modules(session, code=code, ids=ids)
+    await _audit_course(
+        session,
+        ctx,
+        target_type="course",
+        target_id=course.id,
+        request_id=request_id,
+        metadata={"course_code": code, "change": "modules_reordered"},
+    )
+    return await _course(session, code)
+
+
+async def reorder_course_lessons(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    module_id: uuid.UUID,
+    ids: list[uuid.UUID],
+    request_id: str | None = None,
+) -> AdminCourseView:
+    module = await courses_service.reorder_lessons(session, module_id=module_id, ids=ids)
+    await _audit_course(
+        session,
+        ctx,
+        target_type="course_module",
+        target_id=module.id,
+        request_id=request_id,
+        metadata={"course_code": module.course_code, "change": "lessons_reordered"},
+    )
+    return await _course(session, module.course_code)
 
 
 async def update_course_lesson(

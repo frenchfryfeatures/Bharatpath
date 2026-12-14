@@ -17,14 +17,16 @@ and §5 (the step-up headers and errors). **For backend:** §2, §3 and §6.
   "deny" rules.
 * **Every console route requires named permissions** (for example
   `candidates.view` or `organisations.suspend`), not a role.
-* **Nine system roles ship with the platform** (§2.2). Their permissions
-  are defined in code and cannot be edited. A SUPER_ADMIN can create
-  **custom roles** from the permission catalogue (§2.1), then edit,
-  duplicate and archive them.
+* **Nine system roles ship with the platform** (§2.2). A SUPER_ADMIN can
+  change what one may do (SUPER_ADMIN's own set excepted), but not rename or
+  archive it, and can create **custom roles** from the permission catalogue
+  (§2.1), then edit, duplicate and archive them.
 * **A role can be given for some organisations only, or until a date**
   (§3).
-* **HIGH and CRITICAL permissions need extra checks** (§5): a reason in a
-  header, an enrolled authenticator app, and for CRITICAL a recent sign-in.
+* **HIGH and CRITICAL permissions need extra checks** (§5): an enrolled
+  authenticator app, for CRITICAL a recent sign-in, and a reason in a header
+  where the person's role asks for one. **SUPER_ADMIN is not asked** unless
+  that role is told to ask.
 * **`/auth/me` keeps working for the current portal.** `role` still reads
   `PLATFORM_ADMIN`, `KYB_REVIEWER`, `INTEGRITY_REVIEWER` or `SUPPORT_AGENT`
   for anyone holding that system role (SUPER_ADMIN reads `PLATFORM_ADMIN`),
@@ -90,6 +92,10 @@ on any permission that no route uses.
 
 ### 2.2 System roles
 
+What each holds as shipped. A built-in role that has been edited holds what
+was saved instead, and no longer picks up permissions added to the code;
+saving the shipped set again restores that.
+
 | Key | Holds |
 |---|---|
 | `SUPER_ADMIN` | Everything. Cannot be scoped or given an expiry. The last active one cannot be removed or suspended |
@@ -149,8 +155,9 @@ Any member of staff. Returns `roles` (key, name, scope, expiry),
 ### Roles tab
 #### `GET /admin/access/roles`
 `admins.view`. System roles first. `?include_archived=true` adds archived
-custom roles. Each role has `permissions` and `holders`, the number of
-people holding it now.
+custom roles. Each role has `permissions`, `asks_reason_for` (the HIGH and
+CRITICAL ones that ask why) and `holders`, the number of people holding it
+now.
 #### `GET /admin/access/roles/{role_id}`
 `admins.view`.
 #### `POST /admin/access/roles/{role_id}/impact`
@@ -159,16 +166,24 @@ people holding it now.
 return, or null). Saves nothing. Use it to show "this affects N people"
 and the high-risk warning before saving.
 #### `POST /admin/access/roles`
-`roles.manage`. Body `{name, description?, permissions}` → 201. The key is
-generated as `CUSTOM_<NAME>`. 422 codes: `role_permissions_empty`,
-`role_permission_unknown`, `role_permission_super_admin_only`,
-`role_permission_requires_another`, `role_name_invalid`.
+`roles.manage`. Body `{name, description?, permissions, asks_reason_for?}`
+→ 201. The key is generated as `CUSTOM_<NAME>`. Without `asks_reason_for`
+every HIGH and CRITICAL permission asks. 422 codes:
+`role_permissions_empty`, `role_permission_unknown`,
+`role_permission_super_admin_only`, `role_permission_requires_another`,
+`role_name_invalid`, `role_reason_not_applicable` (a permission in
+`asks_reason_for` that the role does not hold, or that is LOW).
 #### `PUT /admin/access/roles/{role_id}`
-`roles.manage`. Same body. Applies to every holder on their next request.
-409 `system_role_fixed` for a system role; 409 `role_archived`.
+`roles.manage`. Same body; without `asks_reason_for` the boxes stay as they
+were. Applies to every holder on their next request. A system role takes its
+current `name` and `description` (409 `system_role_fixed` otherwise);
+SUPER_ADMIN takes only its full permission set (409
+`super_admin_permissions_fixed`), so only `asks_reason_for` changes. 409
+`role_archived`.
 #### `POST /admin/access/roles/{role_id}/duplicate`
 `roles.manage`. Body `{name}` → 201: a new custom role with the same
-permissions. Duplicating SUPER_ADMIN drops the SA-only permissions.
+permissions and reason boxes. Duplicating SUPER_ADMIN drops the SA-only
+permissions, and the copy asks for reasons like any new role.
 #### `POST /admin/access/roles/{role_id}/archive`
 `roles.manage`. 409 `role_in_use` while anyone holds it. 409
 `system_role_fixed` for a system role.
@@ -178,7 +193,7 @@ permissions. Duplicating SUPER_ADMIN drops the SA-only permissions.
 `admins.view`. `?q=` (part of an email), `?status=ACTIVE|REVOKED`,
 `?cursor=`, `?limit=` (max 200). Each item has `roles` (assignments with
 scope, expiry, `expired`, reason, who granted it and when),
-`effective_permissions`, `status` and `signed_in`.
+`effective_permissions`, `asks_reason_for`, `status` and `signed_in`.
 #### `GET /admin/access/staff/{user_id}`
 `admins.view`.
 #### `POST /admin/access/staff` (invite)
@@ -228,11 +243,15 @@ Login Sessions tab.
 Every route requiring a HIGH or CRITICAL permission (§2.1), on any part of
 the console and not only `/admin/access`, checks these in order:
 
-1. **`X-Access-Reason` header**, 5 to 500 characters after decoding.
-   **Percent-encode it** (`encodeURIComponent`): headers are Latin-1, and
-   a reason may be typed in Hindi. Missing → **403 `access_reason_required`**.
-   Ask once per task, not once per click; the portal can reuse a reason
-   for the screen the person is on.
+1. **`X-Access-Reason` header**, 5 to 500 characters after decoding --
+   **only where the person is asked**. Each role says which of its HIGH and
+   CRITICAL permissions ask; SUPER_ADMIN's default is none, every other
+   role's is all. A person holding several roles is asked only when every one
+   that grants the permission asks. **Percent-encode it**
+   (`encodeURIComponent`): headers are Latin-1, and a reason may be typed in
+   Hindi. Asked and missing → **403 `access_reason_required`**, so the portal
+   needs no list of its own: send the request, and ask when told to. Ask once
+   per task, not once per click.
 2. **CRITICAL only: a recent sign-in.** The token's `auth_time` must be
    within `STAFF_RECENT_AUTH_SECONDS` (default 900). Refreshing a token
    does not reset it. Too old → **401 `reauthentication_required`**: ask
@@ -243,8 +262,8 @@ the console and not only `/admin/access`, checks these in order:
    `staff_mfa_check_unavailable`** (the check fails closed).
 
 When all three pass, one `staff_sensitive_access` audit row is written in
-the same transaction as the action. It holds the permissions, risk,
-reason, route template, full path, path ids, IP address and user agent.
+the same transaction as the action, asked or not. It holds the permissions,
+risk, reason (null if none was asked or sent), route template, full path, path ids, IP address and user agent.
 
 **Before production:** every staff member who uses a HIGH permission
 (contacts, CVs, recordings, leads, seats, discounts, account creation, the
@@ -261,14 +280,17 @@ those actions return 403.
   **A change is never answered from the cache:** every write calls
   `staff_access.mark_changed` before committing (the same flag technique
   as tenant suspension), and expiry is evaluated on each request.
-* **System role permissions are code**; custom role permissions are rows.
+* **System role permissions are code until edited**; an edited system role's
+  rows replace them (`staff_permissions.permissions_of`). Custom role
+  permissions are rows. `staff_roles.reason_exceptions` holds the permissions
+  where a role differs from its default about asking (migration `0037`).
   `ck_staff_role_permissions_grantable` is generated from `GRANTABLE`, so
   an SA-only or unknown key cannot be stored.
 * **Database guards (migration `0036`), applied to every writer:**
   * `guard_staff_role_write`: key and kind never change; a system role is
     never archived; archiving is permanent.
-  * `guard_staff_role_permission_write`: no permission rows for a system
-    or archived role.
+  * `guard_staff_role_permission_write`: no permission rows for SUPER_ADMIN
+    or for an archived role.
   * `guard_staff_assignment_write`: an assignment starts live and goes to
     active staff only; SUPER_ADMIN is never scoped or expiring; only a
     revocation may be written afterwards; the last live SUPER_ADMIN is

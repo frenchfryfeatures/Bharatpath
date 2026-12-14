@@ -16,8 +16,10 @@ import { JobTaxonomyPanel } from "@/features/admin/job-taxonomy/page";
 import { taxonomyAdminApi } from "@/features/admin/job-taxonomy/api";
 import { SearchFiltersPanel } from "@/features/admin/search-filters";
 import { ADMIN_STYLE, AdminTabs, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
-import { canAccessListsTab, LISTS_TABS, type ListsTab } from "@/lib/auth/route-access";
+import { canSeeListsTab, type ListsTab } from "@/lib/auth/staff-access";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
+
+const LISTS_TABS: readonly ListsTab[] = ["job-roles", "education", "skills", "cities", "suggestions"];
 
 const TAB_LABELS: Record<ListsTab, string> = {
   "job-roles": "Job roles",
@@ -44,10 +46,10 @@ function useWaitingSuggestions(admin: boolean): number {
 
 export function ListsPage() {
   const { user } = useSessionIdentity();
-  const role = user?.backendRole;
-  const visible = LISTS_TABS.filter((tab) => canAccessListsTab(role, tab));
+  const staff = user?.staff;
+  const visible = LISTS_TABS.filter((tab) => canSeeListsTab(staff, tab));
   const [tab, setTab] = useTabParam<ListsTab>(visible, visible[0] ?? "skills");
-  const waiting = useWaitingSuggestions(canAccessListsTab(role, "suggestions"));
+  const waiting = useWaitingSuggestions(canSeeListsTab(staff, "suggestions"));
 
   useAdminHeader("lists", "The choices candidates and employers pick from across BharatPath");
 

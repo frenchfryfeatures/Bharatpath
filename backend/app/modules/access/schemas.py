@@ -54,6 +54,8 @@ class RoleView(_Base):
     is_system: bool
     status: Literal["ACTIVE", "ARCHIVED"]
     permissions: list[str]
+    #: Which of them ask for a reason each time they are used.
+    asks_reason_for: list[str]
     #: People holding it now (live, unexpired assignments): who a change affects.
     holders: int
     created_at: datetime
@@ -64,6 +66,9 @@ class RoleRequest(_Base):
     name: str = Field(min_length=1, max_length=MAX_ROLE_NAME)
     description: str | None = Field(default=None, max_length=500)
     permissions: list[str] = Field(min_length=1, max_length=100)
+    #: Which HIGH and CRITICAL ones ask for a reason. Omitted: a new role asks
+    #: for all of them, and a change leaves them as they were.
+    asks_reason_for: list[str] | None = Field(default=None, max_length=100)
 
 
 class DuplicateRoleRequest(_Base):
@@ -111,6 +116,8 @@ class StaffMemberView(_Base):
     roles: list[AssignmentView]
     #: The union of the live roles: what this person may do now.
     effective_permissions: list[str]
+    #: Which of them they are asked a reason for.
+    asks_reason_for: list[str]
 
 
 class StaffPage(_Base):

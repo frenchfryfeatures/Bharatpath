@@ -44,11 +44,14 @@ from app.core.staff_permissions import (
     GRANTABLE,
     PERMISSIONS,
     PLATFORM_STAFF,
+    SENSITIVE,
     SUPER_ADMIN,
     Grant,
     StaffAccess,
+    permissions_of,
     roles_granting,
     system_role_permissions,
+    waived_reasons,
 )
 from app.core.tenant import TenantContext
 from app.modules.access import repository
@@ -57,8 +60,10 @@ from app.modules.access.domain import (
     custom_role_refusal,
     high_risk_added,
     permission_diff,
+    reason_refusal,
     role_key_for,
     self_change_refusal,
+    system_role_refusal,
 )
 from app.modules.access.schemas import (
     AccessEventRow,
@@ -208,10 +213,8 @@ def my_access(ctx: TenantContext) -> MyAccess:
 # ---------------------------------------------------------------------------
 async def list_roles(session: AsyncSession, *, include_archived: bool = False) -> list[RoleView]:
     rows = await repository.list_roles(session, include_archived=include_archived)
-    custom = await repository.role_permissions(
-        session, role_ids=[r["id"] for r in rows if not r["is_system"]]
-    )
-    return [_role_view(r, custom.get(r["id"], [])) for r in rows]
+    stored = await repository.role_permissions(session, role_ids=[r["id"] for r in rows])
+    return [_role_view(r, stored.get(r["id"], [])) for r in rows]
 
 
 async def get_role(session: AsyncSession, *, role_id: uuid.UUID) -> RoleView:
@@ -221,10 +224,9 @@ async def get_role(session: AsyncSession, *, role_id: uuid.UUID) -> RoleView:
     raise StaffRoleNotFoundError()
 
 
-def _role_view(row: RowMapping, custom_permissions: list[str]) -> RoleView:
-    permissions = (
-        sorted(system_role_permissions(row["key"])) if row["is_system"] else custom_permissions
-    )
+def _role_view(row: RowMapping, stored_permissions: list[str]) -> RoleView:
+    permissions = permissions_of(row["key"], is_system=row["is_system"], stored=stored_permissions)
+    waived = waived_reasons(row["key"], row["reason_exceptions"])
     return RoleView(
         id=row["id"],
         key=row["key"],
@@ -232,22 +234,35 @@ def _role_view(row: RowMapping, custom_permissions: list[str]) -> RoleView:
         description=row["description"],
         is_system=row["is_system"],
         status=row["status"],
-        permissions=permissions,
+        permissions=sorted(permissions),
+        asks_reason_for=sorted((permissions & SENSITIVE) - waived),
         holders=int(row["holders"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
 
 
+def _renamed(name: str, description: str | None, payload: RoleRequest) -> bool:
+    """Whether `payload` asks for another name or description. A description
+    left out is a description left alone."""
+    return payload.name.strip() != name or (
+        payload.description is not None and payload.description != description
+    )
+
+
 async def role_impact(
-    session: AsyncSession, *, role_id: uuid.UUID, permissions: Iterable[str]
+    session: AsyncSession, *, role_id: uuid.UUID, payload: RoleRequest
 ) -> RoleChangeImpact:
-    """What saving `permissions` would change, without saving it."""
+    """What saving `payload`'s permissions would change, without saving it."""
     role = await get_role(session, role_id=role_id)
-    after = sorted(set(permissions))
+    after = sorted(set(payload.permissions))
     diff = permission_diff(role.permissions, after)
     refusal = (
-        "system_role_fixed"
+        system_role_refusal(
+            role.key,
+            renamed=_renamed(role.name, role.description, payload),
+            permissions=after,
+        )
         if role.is_system
         else custom_role_refusal(name=role.name, permissions=after)
     )
@@ -265,6 +280,12 @@ async def create_role(
 ) -> RoleView:
     permissions = sorted(set(payload.permissions))
     _invalid(custom_role_refusal(name=payload.name, permissions=permissions))
+    asks = (
+        SENSITIVE.intersection(permissions)
+        if payload.asks_reason_for is None
+        else set(payload.asks_reason_for)
+    )
+    _invalid(reason_refusal(permissions, asks))
     await repository.lock(session)
     key = await _free_key(session, role_key_for(payload.name))
     role_id = await repository.insert_role(
@@ -272,6 +293,7 @@ async def create_role(
         key=key,
         name=payload.name.strip(),
         description=payload.description,
+        reason_exceptions=SENSITIVE.intersection(permissions) - set(asks),
         created_by=ctx.user_id,
     )
     await repository.replace_permissions(session, role_id=role_id, permissions=permissions)
@@ -282,7 +304,7 @@ async def create_role(
         action=AuditAction.STAFF_ROLE_CREATED,
         target_type="staff_role",
         target_id=role_id,
-        metadata={"key": key, "permissions": permissions},
+        metadata={"key": key, "permissions": permissions, "reason_asked": sorted(asks)},
     )
     return await get_role(session, role_id=role_id)
 
@@ -308,21 +330,53 @@ async def update_role(
     role = await repository.get_role(session, role_id=role_id, lock=True)
     if role is None:
         raise StaffRoleNotFoundError()
-    _refuse("system_role_fixed" if role.is_system else None)
     _refuse("role_archived" if role.status != "ACTIVE" else None)
+    rows = (await repository.role_permissions(session, role_ids=[role_id]))[role_id]
+    before = permissions_of(role.key, is_system=role.is_system, stored=rows)
     after = sorted(set(payload.permissions))
-    _invalid(custom_role_refusal(name=payload.name, permissions=after))
-    before = (await repository.role_permissions(session, role_ids=[role_id]))[role_id]
+    if role.is_system:
+        refused = system_role_refusal(
+            role.key,
+            renamed=_renamed(role.name, role.description, payload),
+            permissions=after,
+        )
+        if refused in ("system_role_fixed", "super_admin_permissions_fixed"):
+            _refuse(refused)
+        _invalid(refused)
+        name, description = role.name, role.description
+    else:
+        _invalid(custom_role_refusal(name=payload.name, permissions=after))
+        name, description = payload.name.strip(), payload.description
+
+    waived_before = waived_reasons(role.key, role.reason_exceptions)
+    asked_before = (before & SENSITIVE) - waived_before
+    if payload.asks_reason_for is None:
+        asked_after = SENSITIVE.intersection(after) - waived_before
+    else:
+        _invalid(reason_refusal(after, payload.asks_reason_for))
+        asked_after = frozenset(payload.asks_reason_for)
+    # Only the difference from the role's default is kept.
+    waived_after = SENSITIVE.intersection(after) - asked_after
+    exceptions = (waived_after ^ waived_reasons(role.key, ())) & frozenset(after)
+
     holders = await repository.role_holders(session, role_id=role_id)
     await staff_access.mark_changed(holders)
     await repository.update_role(
         session,
         role_id=role_id,
-        name=payload.name.strip(),
-        description=payload.description,
+        name=name,
+        description=description,
+        reason_exceptions=exceptions,
         updated_by=ctx.user_id,
     )
-    await repository.replace_permissions(session, role_id=role_id, permissions=after)
+    if role.key != SUPER_ADMIN:
+        # A built-in role put back to what the code says keeps no rows, so it
+        # follows the code again.
+        as_shipped = role.is_system and set(after) == system_role_permissions(role.key)
+        await repository.replace_permissions(
+            session, role_id=role_id, permissions=() if as_shipped else after
+        )
+    reasons = permission_diff(asked_before, asked_after)
     await _audit(
         session,
         ctx,
@@ -333,10 +387,12 @@ async def update_role(
         metadata={
             "key": role.key,
             "name_before": role.name,
-            "name_after": payload.name.strip(),
-            "permissions_before": before,
+            "name_after": name,
+            "permissions_before": sorted(before),
             "permissions_after": after,
             **permission_diff(before, after),
+            "reason_asked_added": reasons["added"],
+            "reason_asked_removed": reasons["removed"],
             "holders_affected": len(holders),
         },
     )
@@ -352,8 +408,10 @@ async def duplicate_role(
     meta: RequestMeta,
 ) -> RoleView:
     """A new custom role with the source's permissions. Copying SUPER_ADMIN
-    drops what only it may hold, so the copy is an Operations Admin."""
+    drops what only it may hold, so the copy is an Operations Admin -- and,
+    like any new role, asks for reasons: not being asked is Super Admin's own."""
     source = await get_role(session, role_id=role_id)
+    asks = None if source.key == SUPER_ADMIN else sorted(set(source.asks_reason_for) & GRANTABLE)
     return await create_role(
         session,
         ctx=ctx,
@@ -361,6 +419,7 @@ async def duplicate_role(
             name=name,
             description=source.description,
             permissions=sorted(set(source.permissions) & GRANTABLE),
+            asks_reason_for=asks,
         ),
         meta=meta,
     )
@@ -435,8 +494,8 @@ async def get_staff(session: AsyncSession, *, user_id: uuid.UUID) -> StaffMember
 
 async def _members(session: AsyncSession, rows: Sequence[RowMapping]) -> list[StaffMemberView]:
     assignments = await repository.assignments_of(session, user_ids=[r["user_id"] for r in rows])
-    custom = await repository.role_permissions(
-        session, role_ids={a["role_id"] for a in assignments if not a["is_system"]}
+    stored = await repository.role_permissions(
+        session, role_ids={a["role_id"] for a in assignments}
     )
     by_user: dict[uuid.UUID, list[RowMapping]] = {}
     for a in assignments:
@@ -450,9 +509,12 @@ async def _members(session: AsyncSession, rows: Sequence[RowMapping]) -> list[St
                 Grant(
                     role_key=a["role_key"],
                     role_name=a["role_name"],
-                    permissions=system_role_permissions(a["role_key"])
-                    if a["is_system"]
-                    else frozenset(custom.get(a["role_id"], [])),
+                    permissions=permissions_of(
+                        a["role_key"],
+                        is_system=a["is_system"],
+                        stored=stored.get(a["role_id"], []),
+                    ),
+                    waived=waived_reasons(a["role_key"], a["reason_exceptions"]),
                     scope_tenant_ids=None
                     if a["scope_tenant_ids"] is None
                     else frozenset(a["scope_tenant_ids"]),
@@ -472,6 +534,9 @@ async def _members(session: AsyncSession, rows: Sequence[RowMapping]) -> list[St
                 joined_at=row["joined_at"],
                 roles=[_assignment_view(a) for a in held],
                 effective_permissions=sorted(access.permissions)
+                if row["status"] == "ACTIVE"
+                else [],
+                asks_reason_for=sorted(access.asked_permissions)
                 if row["status"] == "ACTIVE"
                 else [],
             )
@@ -499,10 +564,10 @@ async def _check_grant(session: AsyncSession, grant: RoleGrant) -> tuple[uuid.UU
     role = await repository.get_role(session, role_id=grant.role_id)
     if role is None:
         raise StaffRoleNotFoundError()
-    permissions = (
-        system_role_permissions(role.key)
-        if role.is_system
-        else frozenset((await repository.role_permissions(session, role_ids=[role.id]))[role.id])
+    permissions = permissions_of(
+        role.key,
+        is_system=role.is_system,
+        stored=(await repository.role_permissions(session, role_ids=[role.id]))[role.id],
     )
     scope = None if grant.scope_tenant_ids is None else sorted(set(grant.scope_tenant_ids), key=str)
     _invalid(

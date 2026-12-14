@@ -461,6 +461,9 @@ console (`/admin/integrity/*`, listed below).
 | GET | `/admin/search-filters/{option_id}` | One search filter option | [13](13-admin-console-and-disputes-apis.md) |
 | PATCH | `/admin/search-filters/{option_id}` | Change, feature, reorder or switch off a search filter option | [13](13-admin-console-and-disputes-apis.md) |
 | GET | `/admin/courses` | Every course with all its modules and lessons | [08](08-billing-subscriptions-courses-apis.md) |
+| POST | `/admin/courses` | Create a course | [08](08-billing-subscriptions-courses-apis.md) |
+| POST | `/admin/courses/{code}/modules/reorder` | Put a course's modules in a new order | [08](08-billing-subscriptions-courses-apis.md) |
+| POST | `/admin/course-modules/{module_id}/lessons/reorder` | Put a module's lessons in a new order | [08](08-billing-subscriptions-courses-apis.md) |
 | POST | `/admin/courses/{code}/modules` | Add a module to a course | [08](08-billing-subscriptions-courses-apis.md) |
 | PATCH | `/admin/course-modules/{module_id}` | Rename, reorder or switch off a module | [08](08-billing-subscriptions-courses-apis.md) |
 | POST | `/admin/course-modules/{module_id}/lessons` | Add a lesson: a YouTube link, or a video to upload | [08](08-billing-subscriptions-courses-apis.md) |
