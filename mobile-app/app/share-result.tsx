@@ -3,10 +3,8 @@
  * Displays the candidate's shareable score card with option to toggle exact score,
  * save the card, or share with external networks.
  */
-import { AppAlert } from "@/components/feedback/AppAlert";
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Share, Alert } from 'react-native';
 import { ShareResultScreen } from '@/screens/onboarding/ShareResultScreen';
 import { useAuthContext } from '@/context/AuthContext';
 import { getCandidateProfile } from '@/services/api/auth';
@@ -14,6 +12,7 @@ import {
   getMyScore,
   CandidateScoreResponse,
   bandLabel,
+  UI_SCORE_MAX,
 } from '@/services/api/scoring';
 import {
   listResumeVersions,
@@ -22,6 +21,7 @@ import {
 } from '@/services/api/resume';
 import { extractCandidateResumeInfo } from '@/services/profile/extractedResume';
 import { resolveCandidateFullName } from '@/services/profile/name';
+import { shareBharatpathCard } from '@/services/share/shareCard';
 
 export default function ShareResultRoute() {
   const router = useRouter();
@@ -115,37 +115,19 @@ export default function ShareResultRoute() {
     }
   };
 
-  const handleShare = async () => {
-    try {
-      const bandStr = band ? ` (${band})` : '';
-      const scoreStr = scoreNum ? `${scoreNum}/990` : 'Verified';
-      await Share.share({
-        message: `I scored ${scoreStr}${bandStr} on BharatPath! Verify your employability score and get discovered by top employers.`,
-      });
-    } catch {
-      // User cancelled share sheet
-    }
-  };
-
-  const handleSave = () => {
-    AppAlert.alert(
-      'Result Saved',
-      'Your BharatPath resume score card is saved to your profile.',
-      [{ text: 'OK' }]
-    );
-  };
+  const handleShare = (showExact: boolean, imageUri: string | null) =>
+    shareBharatpathCard({ imageUri, showExact, score: scoreNum, band });
 
   return (
     <ShareResultScreen
       score={scoreNum}
-      maxScore={990}
+      maxScore={UI_SCORE_MAX}
       bandName={band}
       candidateName={displayName}
       candidateField={resumeInfo.field || undefined}
       candidateCity={resumeInfo.city || profileCity || undefined}
       scoreDate={resumeInfo.scoreDate}
       onBack={handleBack}
-      onSave={handleSave}
       onShare={handleShare}
     />
   );

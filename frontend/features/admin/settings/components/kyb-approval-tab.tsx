@@ -145,7 +145,7 @@ export function KybApprovalTab({
 
           <p className="text-[11px] leading-[17px] text-[#9a6c19]">
             {!canChange ? "Only a platform admin can change the approval mode. You can see the current setting." : hasError ? "The effective approval mode is unavailable." : saveError ? "Could not save the approval mode. Try again." : isSaving ? "Saving the approval mode..." : isLoading ? "Reading the current mode..." : kybMode === "auto"
-              ? "Automatic approval is live. Spot-check the audit trail weekly."
+              ? "Automatic approval is live. Spot-check newly approved employers weekly."
               : "Manual approval is live. New employer submissions will wait for an operator decision."}
           </p>
         </div>

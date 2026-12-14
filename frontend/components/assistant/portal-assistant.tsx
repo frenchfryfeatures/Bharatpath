@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { BrandWordmark } from "@/components/common/brand-wordmark";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import Link from "next/link";
 import {
   ArrowRight, BriefcaseBusiness, Check, ChevronRight, ExternalLink,
-  ListChecks, MapPin, MessageCircle, RotateCcw, SendHorizontal,
+  ListChecks, Loader2, MapPin, MessageCircle, RotateCcw, SendHorizontal,
   ShieldCheck, Sparkles, X,
 } from "lucide-react";
 
@@ -14,11 +16,22 @@ import { formatSalary, stageLabel, workModeLabel } from "@/features/student/form
 import type { JobApplication, JobListing, RecommendedJob } from "@/features/student/types";
 import { useApplyToStudentJobMutation } from "@/store/student";
 import { useSendAssistantMessageMutation, type AssistantReply, type AssistantTurn } from "@/store/student/assistant.api";
+import { hasActiveApplication } from "@/features/jobs/apply-batch";
+import {
+  BatchJobStatusCard,
+  BatchSummary,
+  ScreeningChatStep,
+  SelectionBar,
+  useSaathiBatch,
+  type BatchEntry,
+  type BatchJobCardInfo,
+} from "./saathi-batch";
 
 type Entry =
   | { id: number; kind: "user"; text: string }
   | { id: number; kind: "note"; text: string }
-  | { id: number; kind: "assistant"; response: AssistantReply };
+  | { id: number; kind: "assistant"; response: AssistantReply }
+  | ({ id: number } & BatchEntry);
 
 const STARTERS = [
   {
@@ -50,6 +63,9 @@ export function PortalAssistant() {
   const [error, setError] = useState<{ text: string; message: string; code?: string } | null>(null);
   const [applied, setApplied] = useState<Record<string, "loading" | "done" | "error">>({});
   const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
+  // Jobs ticked for "Apply to selected jobs", in the order ticked; the
+  // batch itself runs in the order the jobs are shown.
+  const [selected, setSelected] = useState<string[]>([]);
   const [sendAssistantMessage] = useSendAssistantMessageMutation();
   const [applyToJob] = useApplyToStudentJobMutation();
   const stateRef = useRef<string | undefined>(undefined);
@@ -60,6 +76,48 @@ export function PortalAssistant() {
   const listRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closingTimer = useRef<number | null>(null);
+
+  const upsertBatch = useCallback((entry: BatchEntry) => {
+    setEntries((current) => {
+      if (entry.kind === "batch-job") {
+        const idx = current.findIndex(
+          (item) => item.kind === "batch-job" && item.stepKey === entry.stepKey,
+        );
+        if (idx >= 0) {
+          const next = [...current];
+          next[idx] = { id: current[idx].id, ...entry };
+          return next;
+        }
+      }
+      return [...current, { id: ++nextId.current, ...entry }];
+    });
+  }, []);
+  const batch = useSaathiBatch(upsertBatch);
+
+  const toggleSelected = (jobId: string) =>
+    setSelected((current) => (current.includes(jobId) ? current.filter((id) => id !== jobId) : [...current, jobId]));
+
+  const applyToSelected = () => {
+    // The order the jobs are shown in the chat when the batch starts.
+    const shown: BatchJobCardInfo[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind !== "assistant") continue;
+      for (const job of [...entry.response.jobs, ...(entry.response.job ? [entry.response.job] : [])]) {
+        if (!selected.includes(job.id) || seen.has(job.id)) continue;
+        seen.add(job.id);
+        shown.push({
+          id: job.id,
+          title: job.title,
+          employerName: job.employerName ?? null,
+          location: job.location ?? null,
+          workMode: job.workMode ?? null,
+        });
+      }
+    }
+    setSelected([]);
+    void batch.start(shown);
+  };
 
   useScrollLock(open || closing);
 
@@ -90,6 +148,8 @@ export function PortalAssistant() {
   };
 
   const reset = () => {
+    batch.reset();
+    setSelected([]);
     setEntries([]);
     setError(null);
     setDraft("");
@@ -127,7 +187,7 @@ export function PortalAssistant() {
       const code = getApiErrorCode(caught);
       const retryAfter = getApiErrorParams(caught)?.retry_after_seconds;
       const messageText = code === "assistant_unavailable"
-        ? "The assistant is unavailable right now. Try your message again."
+        ? "BharatPath Saathi is unavailable right now. Please try again."
         : code === "rate_limited" && typeof retryAfter === "number"
           ? `You've reached the chat limit. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`
           : getApiErrorMessage(caught, "Could not send your message. Try again.");
@@ -137,6 +197,61 @@ export function PortalAssistant() {
     }
   };
 
+  const handleViewJobsLeft = () => {
+    if (busy || batch.running) return;
+    const remaining: RecommendedJob[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind !== "assistant") continue;
+      const candidates: RecommendedJob[] = [
+        ...entry.response.jobs,
+        ...(entry.response.job ? [{ ...entry.response.job, matchedSkills: [] }] : []),
+      ];
+      for (const job of candidates) {
+        if (seen.has(job.id)) continue;
+        seen.add(job.id);
+        const outcomeKind = batch.settledOutcomes[job.id]?.kind;
+        const alreadyHandled =
+          hasActiveApplication(job.applicationStage) ||
+          applied[job.id] === "done" ||
+          outcomeKind === "applied" ||
+          outcomeKind === "already_applied" ||
+          outcomeKind === "closed";
+        if (!alreadyHandled) {
+          remaining.push(job);
+        }
+      }
+    }
+
+    if (remaining.length > 0) {
+      setEntries((current) => [
+        ...current,
+        { id: ++nextId.current, kind: "user", text: "View jobs left" },
+        {
+          id: ++nextId.current,
+          kind: "assistant",
+          response: {
+            reply:
+              remaining.length === 1
+                ? "Here is the remaining open job from your list."
+                : `Here are the ${remaining.length} remaining open jobs from your list.`,
+            action: "SEARCH",
+            jobs: remaining,
+            hasMore: false,
+            job: null,
+            apply: null,
+            applications: [],
+            suggestions: ["Show more jobs", "Remote jobs", "Where are my applications?"],
+            state: stateRef.current ?? "",
+          },
+        },
+      ]);
+      return;
+    }
+
+    void send("Jobs that suit my profile");
+  };
+
   const confirmApply = async (jobId: string) => {
     if (applied[jobId] === "loading" || applied[jobId] === "done") return;
     setApplied((current) => ({ ...current, [jobId]: "loading" }));
@@ -144,7 +259,7 @@ export function PortalAssistant() {
     try {
       await applyToJob(jobId).unwrap();
       setApplied((current) => ({ ...current, [jobId]: "done" }));
-      setEntries((current) => [...current, { id: ++nextId.current, kind: "note", text: "Applied ✓ — you can track it on your Application Board." }]);
+      setEntries((current) => [...current, { id: ++nextId.current, kind: "note", text: "Applied ✓ - you can track it on your Application Board." }]);
     } catch (caught) {
       setApplied((current) => ({ ...current, [jobId]: "error" }));
       setApplyErrors((current) => ({ ...current, [jobId]: getApiErrorMessage(caught, "Could not apply to this job.") }));
@@ -174,13 +289,13 @@ export function PortalAssistant() {
           ref={triggerRef}
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open job assistant"
+          aria-label="Open BharatPath Saathi"
           className="bp-assistant-launcher fixed bottom-5 right-5 z-30 flex items-center gap-3 rounded-full border border-white/25 px-3 py-2.5 pr-4 text-left text-white shadow-[0_16px_40px_rgba(48,36,105,.3)] transition-transform hover:-translate-y-1 active:scale-95 sm:bottom-7 sm:right-7"
         >
           <span className="grid size-10 place-items-center rounded-full bg-white/20 ring-1 ring-white/20"><Sparkles size={20} strokeWidth={1.9} /></span>
           <span className="flex flex-col leading-tight">
-            <span className="text-[13px] font-bold">Career assistant</span>
-            <span className="mt-0.5 text-[10px] font-medium text-white/80">Ask BharatPath anything</span>
+            <span className="text-[13px] font-bold"><BrandWordmark light /> Saathi</span>
+            <span className="mt-0.5 text-[10px] font-medium text-white/80">Ask BharatPath Saathi</span>
           </span>
           <span className="ml-1 size-2 rounded-full bg-[#B9F0C8] shadow-[0_0_0_4px_rgba(185,240,200,.18)]" aria-hidden="true" />
           <span className="absolute inset-0 -z-10 rounded-full bp-assistant-pulse" aria-hidden="true" />
@@ -189,17 +304,16 @@ export function PortalAssistant() {
 
       {(open || closing) && (
         <div data-scroll-lock-root className="fixed inset-0 z-[110]" inert={closing}>
-          <button type="button" tabIndex={-1} aria-label="Close assistant" onClick={close} data-state={closing ? "closing" : "open"} className="bp-assistant-scrim absolute inset-0 bg-[#0A1931]/35 backdrop-blur-[2px]" />
-          <section ref={dialogRef} role="dialog" aria-modal="true" aria-label="BharatPath job assistant" onKeyDown={onDialogKeyDown} data-state={closing ? "closing" : "open"} className="bp-assistant-panel absolute inset-x-0 bottom-0 flex h-[min(780px,96dvh)] flex-col overflow-hidden rounded-t-[28px] border bg-white shadow-[0_28px_90px_rgba(10,25,49,.24)] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(730px,calc(100dvh-40px))] sm:w-[min(455px,calc(100vw-40px))] sm:rounded-[28px]">
+          <button type="button" tabIndex={-1} aria-label="Close BharatPath Saathi" onClick={close} data-state={closing ? "closing" : "open"} className="bp-assistant-scrim absolute inset-0 bg-[#0A1931]/35 backdrop-blur-[2px]" />
+          <section ref={dialogRef} role="dialog" aria-modal="true" aria-label="BharatPath Saathi" onKeyDown={onDialogKeyDown} data-state={closing ? "closing" : "open"} className="bp-assistant-panel absolute inset-x-0 bottom-0 flex h-[min(780px,96dvh)] flex-col overflow-hidden rounded-t-[28px] border bg-white shadow-[0_28px_90px_rgba(10,25,49,.24)] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(730px,calc(100dvh-40px))] sm:w-[min(455px,calc(100vw-40px))] sm:rounded-[28px]">
             <header className="bp-assistant-header relative flex shrink-0 items-center gap-3 border-b border-[#EEE8E0] bg-white px-5 py-4">
               <span className="grid size-11 shrink-0 place-items-center rounded-[15px] bg-[#5F4DB2] text-white shadow-[0_7px_18px_rgba(95,77,178,.24)]"><Sparkles size={21} /></span>
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8675AE]">BharatPath</p>
-                <h2 className="text-[17px] font-bold leading-5 tracking-[-.025em] text-[#0A1931]">Career assistant</h2>
+                <h2 className="text-[17px] font-semibold leading-5 tracking-[-.025em] text-[#0A1931]"><BrandWordmark /> Saathi</h2>
                 <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#5F6B80]"><span className="size-1.5 rounded-full bg-[#31A66A]" /> Here to help you move forward</p>
               </div>
               <button type="button" onClick={reset} disabled={busy} aria-label="Start a new conversation" title="New conversation" className="grid size-9 shrink-0 place-items-center rounded-xl text-[#667085] transition-colors hover:bg-[#F1EAF7] hover:text-[#5F4DB2] disabled:opacity-40"><RotateCcw size={17} /></button>
-              <button type="button" onClick={close} aria-label="Close assistant" className="grid size-9 shrink-0 place-items-center rounded-xl text-[#667085] transition-colors hover:bg-[#F1EAF7] hover:text-[#5F4DB2]"><X size={19} /></button>
+              <button type="button" onClick={close} aria-label="Close BharatPath Saathi" className="grid size-9 shrink-0 place-items-center rounded-xl text-[#667085] transition-colors hover:bg-[#F1EAF7] hover:text-[#5F4DB2]"><X size={19} /></button>
             </header>
 
             <div ref={listRef} className="bp-assistant-body bp-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5" aria-label="Conversation">
@@ -209,7 +323,7 @@ export function PortalAssistant() {
                     <span className="bp-assistant-hero-orbit pointer-events-none absolute -right-12 -top-16 size-44 rounded-full border border-white/20" aria-hidden="true" />
                     <span className="pointer-events-none absolute -right-4 -top-9 size-36 rounded-full border border-white/10" aria-hidden="true" />
                     <div className="relative flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#E8DFFF]"><span className="grid size-7 place-items-center rounded-full bg-white/20"><Sparkles size={14} /></span> Your next step starts here</div>
-                    <h3 className="relative mt-4 max-w-[300px] text-[23px] font-bold leading-[1.15] tracking-[-.035em] sm:text-[25px]">Let&apos;s find what&apos;s next for you.</h3>
+                    <h3 className="relative mt-4 max-w-[300px] text-[23px] font-semibold leading-[1.15] tracking-[-.035em] sm:text-[25px]">Let&apos;s find what&apos;s next for you.</h3>
                     <p className="relative mt-2 max-w-[310px] text-[12px] leading-[1.55] text-[#EEE9FF]">Discover roles that fit, explore new opportunities, and stay on top of your applications.</p>
                     <div className="relative mt-5 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/90"><ShieldCheck size={12} /> Built around your career journey</div>
                   </div>
@@ -217,7 +331,7 @@ export function PortalAssistant() {
                   <div className="mt-6 flex items-end justify-between gap-3">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#9B87BD]">Get started</p>
-                      <h4 className="mt-1 text-[16px] font-bold tracking-[-.02em] text-[#0A1931]">What would you like to do?</h4>
+                      <h4 className="mt-1 text-[16px] font-semibold tracking-[-.02em] text-[#0A1931]">What would you like to do?</h4>
                     </div>
                     <span className="shrink-0 text-[11px] text-[#8B8FA0]">Choose a prompt</span>
                   </div>
@@ -237,24 +351,49 @@ export function PortalAssistant() {
                 </div>
               )}
               {entries.map((entry) => {
-                if (entry.kind === "user") return <div key={entry.id} className="flex justify-end"><div className="bp-assistant-user max-w-[86%] rounded-[19px] rounded-br-[6px] px-4 py-3 text-[13px] leading-[1.5] text-white shadow-[0_7px_18px_rgba(75,59,150,.15)]">{entry.text}</div></div>;
-                if (entry.kind === "note") return <p key={entry.id} className="mx-auto max-w-[90%] rounded-full bg-[var(--assistant-soft)] px-3 py-2 text-center text-[11px] font-semibold text-[var(--assistant-accent)]">{entry.text}</p>;
+                if (entry.kind === "user") return <div key={entry.id} className="flex justify-end"><div className="bp-assistant-user max-w-[86%] rounded-2xl rounded-br-[6px] px-4 py-3 text-[13px] leading-[1.5] text-white shadow-[0_7px_18px_rgba(75,59,150,.15)]">{entry.text}</div></div>;
+                if (entry.kind === "note") return <p key={entry.id} className="mx-auto max-w-[90%] rounded-xl bg-[var(--assistant-soft)] px-3 py-2 text-center text-[11px] font-semibold text-[var(--assistant-accent)]">{entry.text}</p>;
+                if (entry.kind === "batch-job") return <BatchJobStatusCard key={entry.id} entry={entry} onClose={close} />;
+                if (entry.kind === "batch-ask") return <ScreeningChatStep key={entry.id} entry={entry} active={batch.activeToken === entry.token} onAnswer={batch.answer} />;
+                if (entry.kind === "batch-summary") return <BatchSummary key={entry.id} entry={entry} running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onViewJobsLeft={handleViewJobsLeft} onSuggestion={(prompt) => void send(prompt)} />;
+                if (entry.kind === "batch-recover") return <BatchSummary key={entry.id} entry={entry} recovering running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onDismiss={batch.discard} />;
                 const response = entry.response;
-                return <AssistantAnswer key={entry.id} response={response} scrollRoot={listRef} onSuggestion={(text) => void send(text)} onClose={close} onApply={() => response.apply && void confirmApply(response.apply.jobId)} applyStatus={response.apply ? applied[response.apply.jobId] : undefined} applyError={response.apply ? applyErrors[response.apply.jobId] : undefined} />;
+                return (
+                  <AssistantAnswer
+                    key={entry.id}
+                    response={response}
+                    scrollRoot={listRef}
+                    onSuggestion={(text) => void send(text)}
+                    onClose={close}
+                    onApply={() => response.apply && void confirmApply(response.apply.jobId)}
+                    applyStatus={response.apply ? applied[response.apply.jobId] : undefined}
+                    applyError={response.apply ? applyErrors[response.apply.jobId] : undefined}
+                    selection={{ selected, onToggle: toggleSelected, disabled: batch.running }}
+                    applyingJobId={batch.applyingJobId}
+                    settledJobOutcomes={batch.settledOutcomes}
+                    singleApplyMap={applied}
+                  />
+                );
               })}
-              {busy && <div className="flex items-end gap-2" role="status" aria-label="Assistant is typing"><span className="grid size-7 place-items-center rounded-full bg-[var(--assistant-soft)] text-[var(--assistant-accent)]"><Sparkles size={13} /></span><span className="flex gap-1 rounded-[18px] rounded-bl-[5px] border border-[#E7E9EE] bg-white px-4 py-3"><i className="bp-assistant-dot" /><i className="bp-assistant-dot" /><i className="bp-assistant-dot" /></span></div>}
+              {busy && <div className="flex items-end gap-2" role="status" aria-label="BharatPath Saathi is typing"><span className="grid size-7 place-items-center rounded-lg bg-[var(--assistant-soft)] text-[var(--assistant-accent)]"><Sparkles size={13} /></span><span className="flex gap-1 rounded-2xl rounded-bl-[5px] border border-[#E7E9EE] bg-white px-4 py-3"><i className="bp-assistant-dot" /><i className="bp-assistant-dot" /><i className="bp-assistant-dot" /></span></div>}
               {error && <div className="rounded-2xl border border-[#E9C7BF] bg-[#FFF5F2] p-3 text-[12px] text-[#8D3926]" role="alert"><p>{error.message}</p><div className="mt-2 flex gap-3"><button type="button" onClick={() => void send(error.text, true)} disabled={busy || error.code === "rate_limited"} className="font-bold underline underline-offset-2 disabled:opacity-50">Try again</button>{error.code === "subscription_required" && <Link href="/student/subscription" onClick={close} className="font-bold underline underline-offset-2">View plans</Link>}</div></div>}
             </div>
 
             <form onSubmit={submit} className="bp-assistant-composer shrink-0 border-t border-[#EEE8E0] bg-white px-4 pb-[max(15px,env(safe-area-inset-bottom))] pt-3.5 sm:px-5">
-              <div className="flex items-end gap-2 rounded-[19px] border border-[#DCD4EB] bg-[#FFFEFF] p-2 shadow-[0_4px_18px_rgba(55,40,105,.06)] transition-all focus-within:border-[#8D78C8] focus-within:shadow-[0_4px_22px_rgba(95,77,178,.15)]">
-                <textarea ref={inputRef} rows={1} maxLength={1000} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (!busy) void send(draft); } }} placeholder="Ask about jobs or applications…" aria-label="Message" className="max-h-28 min-h-11 flex-1 resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-[#0A1931] outline-none placeholder:text-[#9295A5]" />
-                <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" className="bp-assistant-send grid size-10 shrink-0 place-items-center rounded-[13px] text-white shadow-[0_5px_12px_rgba(95,77,178,.22)] transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"><SendHorizontal size={18} /></button>
-              </div>
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-[#8A93A3]">
-                <span>Enter to send · Shift + Enter for a new line</span>
-                <span className="flex shrink-0 items-center gap-1"><ShieldCheck size={11} /> You confirm applications</span>
-              </div>
+              {selected.length > 0 ? (
+                <SelectionBar count={selected.length} running={batch.running} onApply={applyToSelected} onClear={() => setSelected([])} />
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 rounded-2xl border border-[#DCD4EB] bg-[#FFFEFF] px-3 py-1.5 shadow-[0_4px_18px_rgba(55,40,105,.06)] transition-all focus-within:border-[#8D78C8] focus-within:shadow-[0_4px_22px_rgba(95,77,178,.15)]">
+                    <textarea ref={inputRef} rows={1} maxLength={1000} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (!busy) void send(draft); } }} placeholder="Ask Saathi about jobs or applications…" aria-label="Message" className="max-h-28 min-h-9 flex-1 resize-none bg-transparent py-2 text-[13px] leading-5 text-[#0A1931] outline-none placeholder:text-[#9295A5]" />
+                    <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" className="bp-assistant-send grid size-9 shrink-0 place-items-center rounded-xl text-white shadow-[0_5px_12px_rgba(95,77,178,.22)] transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"><SendHorizontal size={17} /></button>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-[#8A93A3]">
+                    <span>Enter to send · Shift + Enter for a new line</span>
+                    <span className="flex shrink-0 items-center gap-1"><ShieldCheck size={11} /> You confirm applications</span>
+                  </div>
+                </>
+              )}
             </form>
           </section>
         </div>
@@ -263,10 +402,32 @@ export function PortalAssistant() {
   );
 }
 
-function AssistantAnswer({ response, scrollRoot, onSuggestion, onClose, onApply, applyStatus, applyError }: {
-  response: AssistantReply; scrollRoot: RefObject<HTMLDivElement | null>;
-  onSuggestion: (text: string) => void; onClose: () => void; onApply: () => void;
-  applyStatus?: "loading" | "done" | "error"; applyError?: string;
+type Selection = { selected: string[]; onToggle: (jobId: string) => void; disabled: boolean };
+
+function AssistantAnswer({
+  response,
+  scrollRoot,
+  onSuggestion,
+  onClose,
+  onApply,
+  applyStatus,
+  applyError,
+  selection,
+  applyingJobId,
+  settledJobOutcomes,
+  singleApplyMap,
+}: {
+  response: AssistantReply;
+  scrollRoot: RefObject<HTMLDivElement | null>;
+  onSuggestion: (text: string) => void;
+  onClose: () => void;
+  onApply: () => void;
+  applyStatus?: "loading" | "done" | "error";
+  applyError?: string;
+  selection: Selection;
+  applyingJobId: string | null;
+  settledJobOutcomes: Record<string, { kind: string }>;
+  singleApplyMap: Record<string, "loading" | "done" | "error">;
 }) {
   const [shown, setShown] = useState(0);
   const characters = Array.from(response.reply);
@@ -287,32 +448,118 @@ function AssistantAnswer({ response, scrollRoot, onSuggestion, onClose, onApply,
   }, [shown, scrollRoot]);
   const complete = shown >= characters.length;
 
+  const isJobApplying = (id: string) => applyingJobId === id || singleApplyMap[id] === "loading";
+  const isJobApplied = (job: JobListing | RecommendedJob) =>
+    settledJobOutcomes[job.id]?.kind === "applied" ||
+    settledJobOutcomes[job.id]?.kind === "already_applied" ||
+    singleApplyMap[job.id] === "done" ||
+    hasActiveApplication(job.applicationStage);
+
   return <div className="bp-assistant-answer flex items-start gap-2.5">
     <span className="bp-assistant-answer-avatar mt-1 grid size-8 shrink-0 place-items-center rounded-[11px] text-white shadow-[0_5px_12px_rgba(95,77,178,.2)]"><Sparkles size={15} /></span>
     <div className="min-w-0 flex-1 space-y-2.5">
       <div>
-        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-[#8272AD]">BharatPath</p>
-        <div aria-live="polite" className="rounded-[19px] rounded-tl-[6px] border border-[#E9E2F0] bg-white px-4 py-3 text-[13px] leading-[1.6] text-[#26334B] shadow-[0_5px_16px_rgba(42,30,84,.045)]"><span className="sr-only">{response.reply}</span><span aria-hidden="true" className="whitespace-pre-wrap">{characters.slice(0, shown).join("")}{!complete && <span className="bp-assistant-caret">|</span>}</span></div>
+        <p className="mb-1.5 text-[10px] font-bold tracking-[.12em]"><BrandWordmark /> Saathi</p>
+        <div aria-live="polite" className="rounded-2xl rounded-tl-[6px] border border-[#E9E2F0] bg-white px-4 py-3 text-[13px] leading-[1.6] text-[#26334B] shadow-[0_5px_16px_rgba(42,30,84,.045)]"><span className="sr-only">{response.reply}</span><span aria-hidden="true" className="whitespace-pre-wrap">{characters.slice(0, shown).join("")}{!complete && <span className="bp-assistant-caret">|</span>}</span></div>
       </div>
       {complete && <>
-        {response.jobs.length > 0 && <div className="space-y-2">{response.jobs.map((job, index) => <AssistantJobCard key={job.id} job={job} index={index + 1} onClose={onClose} />)}</div>}
-        {response.job && <AssistantJobCard job={response.job} onClose={onClose} />}
+        {response.jobs.length > 0 && <div className="space-y-2">{response.jobs.map((job) => <AssistantJobCard key={job.id} job={job} onClose={onClose} selection={selection} isApplying={isJobApplying(job.id)} isApplied={isJobApplied(job)} />)}</div>}
+        {response.job && <AssistantJobCard job={response.job} onClose={onClose} selection={selection} isApplying={isJobApplying(response.job.id)} isApplied={isJobApplied(response.job)} />}
         {response.applications.length > 0 && <div className="space-y-2">{response.applications.map((application) => <ApplicationMiniCard key={application.id} application={application} onClose={onClose} />)}</div>}
-        {response.apply && (response.apply.inApp ? <div className="rounded-2xl border border-[var(--assistant-border)] bg-[var(--assistant-soft)] p-3"><p className="text-[12px] font-semibold text-[#0A1931]">Apply to {response.apply.jobTitle}?</p><p className="mt-0.5 text-[11px] text-[#647087]">{response.apply.employerName ?? "Employer"}</p><button type="button" onClick={onApply} disabled={applyStatus === "loading" || applyStatus === "done"} className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--assistant-accent)] px-4 py-2 text-[12px] font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-60">{applyStatus === "done" ? <><Check size={14} /> Applied</> : applyStatus === "loading" ? "Applying…" : "Confirm application"}</button>{applyError && <p role="alert" className="mt-2 text-[11px] text-[#993A22]">{applyError}</p>}</div> : <Link href={`/student/jobs/${response.apply.jobId}`} onClick={onClose} className="bp-assistant-card-link inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--assistant-accent)]">Open job <ExternalLink size={13} /></Link>)}
-        {response.hasMore && !response.suggestions.some((item) => /show more/i.test(item)) && <button type="button" onClick={() => onSuggestion("Show more")} className="bp-assistant-chip">Show more <ArrowRight size={13} /></button>}
-        {response.suggestions.length > 0 && <div className="flex flex-wrap gap-1.5">{response.suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => onSuggestion(suggestion)} className="bp-assistant-chip">{suggestion}<ChevronRight size={12} /></button>)}</div>}
+        {response.apply && (response.apply.inApp ? <div className="rounded-2xl border border-[var(--assistant-border)] bg-[var(--assistant-soft)] p-3"><p className="text-[12px] font-semibold text-[#0A1931]">Apply to {response.apply.jobTitle}?</p><p className="mt-0.5 text-[11px] text-[#647087]">{response.apply.employerName ?? "Employer"}</p><button type="button" onClick={onApply} disabled={applyStatus === "loading" || applyStatus === "done"} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--assistant-accent)] px-4 py-2 text-[12px] font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-60">{applyStatus === "done" ? <><Check size={14} /> Applied</> : applyStatus === "loading" ? "Applying…" : "Confirm application"}</button>{applyError && <p role="alert" className="mt-2 text-[11px] text-[#993A22]">{applyError}</p>}</div> : <Link href={`/student/jobs/${response.apply.jobId}`} onClick={onClose} className="bp-assistant-card-link inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--assistant-accent)]">Open job <ExternalLink size={13} /></Link>)}
+        {response.hasMore && !response.suggestions.some((item) => /show more/i.test(item)) && <button type="button" onClick={() => onSuggestion("Show more")} className="bp-assistant-chip rounded-xl">Show more <ArrowRight size={13} /></button>}
+        {response.suggestions.length > 0 && <div className="flex flex-wrap gap-1.5">{response.suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => onSuggestion(suggestion)} className="bp-assistant-chip rounded-xl">{suggestion}<ChevronRight size={12} /></button>)}</div>}
       </>}
     </div>
   </div>;
 }
 
-function AssistantJobCard({ job, index, onClose }: { job: JobListing | RecommendedJob; index?: number; onClose: () => void }) {
-  return <Link href={`/student/jobs/${job.id}`} onClick={onClose} className="bp-assistant-result block rounded-2xl border border-[var(--assistant-border)] bg-white p-3 transition-all hover:-translate-y-0.5 hover:shadow-md">
-    <div className="flex items-start gap-2.5">{index && <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[var(--assistant-soft)] text-xs font-bold text-[var(--assistant-accent)]">{index}</span>}<div className="min-w-0 flex-1"><p className="text-[13px] font-bold leading-4 text-[#0A1931]">{job.title}</p><p className="mt-1 text-[11px] text-[#647087]">{job.employerName ?? "Employer"} · {job.location ?? "Location not specified"}</p></div><ArrowRight size={15} className="shrink-0 text-[var(--assistant-accent)]" /></div>
-    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#526078]"><span>{formatSalary(job)}</span><span>·</span><span>{workModeLabel(job.workMode)}</span></div>
-    {"matchedSkills" in job && job.matchedSkills.length > 0 && <p className="mt-1.5 text-[11px] text-[var(--assistant-accent)]">Matches: {job.matchedSkills.slice(0, 3).join(", ")}</p>}
-    <p className="mt-2 text-[10px] font-semibold text-[var(--assistant-accent)]">{job.eligibility === "ELIGIBLE" ? "Eligible to apply" : job.eligibility === "SCORE_PENDING" ? "Score pending" : "Not eligible"}</p>
-  </Link>;
+function AssistantJobCard({
+  job,
+  onClose,
+  selection,
+  isApplying = false,
+  isApplied = false,
+}: {
+  job: JobListing | RecommendedJob;
+  onClose: () => void;
+  selection: Selection;
+  isApplying?: boolean;
+  isApplied?: boolean;
+}) {
+  const selectable = job.eligibility === "ELIGIBLE" && !isApplied && !isApplying;
+  const checked = selection.selected.includes(job.id);
+
+  return (
+    <div className="bp-assistant-result rounded-2xl border border-[var(--assistant-border)] bg-white p-3 transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div className="flex items-start gap-2.5">
+        {isApplying ? (
+          <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#F1EAF7] text-[#5F4DB2]">
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          </span>
+        ) : isApplied ? (
+          <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#D4EFE0] text-[#1F6B45]">
+            <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+          </span>
+        ) : selectable ? (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={checked}
+            disabled={selection.disabled}
+            onClick={(event) => {
+              event.stopPropagation();
+              selection.onToggle(job.id);
+            }}
+            aria-label={`Select ${job.title}${job.employerName ? ` at ${job.employerName}` : ""} to apply`}
+            className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-[7px] border-[1.8px] transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              checked
+                ? "border-[#5F4DB2] bg-[#5F4DB2] text-white"
+                : "border-[#B8ADCF] bg-white hover:border-[#5F4DB2]"
+            }`}
+          >
+            {checked ? <Check size={13} strokeWidth={2.8} aria-hidden="true" /> : null}
+          </button>
+        ) : (
+          <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[var(--assistant-soft)] text-[#7C8596]">
+            <BriefcaseBusiness size={14} aria-hidden="true" />
+          </span>
+        )}
+
+        <Link href={`/student/jobs/${job.id}`} onClick={onClose} className="flex min-w-0 flex-1 items-start gap-2">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-bold leading-4 text-[#0A1931]">{job.title}</span>
+            <span className="mt-1 block truncate text-[11px] text-[#647087]">
+              {job.employerName ?? "Employer"} · {job.location ?? "Location not specified"}
+            </span>
+          </span>
+          <ArrowRight size={15} className="shrink-0 text-[var(--assistant-accent)]" />
+        </Link>
+      </div>
+
+      <Link href={`/student/jobs/${job.id}`} onClick={onClose} className="mt-2 block">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#526078]">
+          <span>{formatSalary(job)}</span>
+          <span>·</span>
+          <span>{workModeLabel(job.workMode)}</span>
+        </div>
+        {"matchedSkills" in job && job.matchedSkills.length > 0 && (
+          <p className="mt-1.5 text-[11px] text-[var(--assistant-accent)]">
+            Matches: {job.matchedSkills.slice(0, 3).join(", ")}
+          </p>
+        )}
+        <p className={`mt-2 text-[10px] font-semibold ${isApplied ? "text-[#1F6B45]" : "text-[var(--assistant-accent)]"}`}>
+          {isApplied
+            ? "Applied"
+            : job.eligibility === "ELIGIBLE"
+              ? "Eligible to apply"
+              : job.eligibility === "SCORE_PENDING"
+                ? "Bharatpath Score pending"
+                : "Not eligible"}
+        </p>
+      </Link>
+    </div>
+  );
 }
 
 function ApplicationMiniCard({ application, onClose }: { application: JobApplication; onClose: () => void }) {

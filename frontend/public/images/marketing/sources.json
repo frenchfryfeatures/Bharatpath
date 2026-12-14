@@ -1,0 +1,66 @@
+{
+  "license": "https://www.pexels.com/license/",
+  "note": "Illustrative stock photographs, not BharatPath customers, team members or product endorsements.",
+  "photos": [
+    {
+      "file": "students.webp",
+      "id": 4622108,
+      "source": "https://www.pexels.com/photo/indian-students-doing-homework-in-campus-meadow-4622108/"
+    },
+    {
+      "file": "campus.webp",
+      "id": 32275471,
+      "source": "https://www.pexels.com/photo/college-students-collaborating-outdoors-in-dimapur-32275471/"
+    },
+    {
+      "file": "employers.webp",
+      "id": 4308091,
+      "source": "https://www.pexels.com/photo/cheerful-young-indian-coworkers-with-laptop-discussing-project-in-office-4308091/"
+    },
+    {
+      "file": "manufacturing.webp",
+      "id": 8113775,
+      "source": "https://www.pexels.com/photo/man-using-machinery-in-a-factory-8113775/"
+    },
+    {
+      "file": "healthcare.webp",
+      "id": 29941468,
+      "source": "https://www.pexels.com/photo/two-female-nurses-smiling-in-hospital-setting-29941468/"
+    },
+    {
+      "file": "technology.webp",
+      "id": 7988079,
+      "source": "https://www.pexels.com/photo/people-using-computers-at-work-7988079/"
+    },
+    {
+      "file": "retail.webp",
+      "id": 35704478,
+      "source": "https://www.pexels.com/photo/shopkeeper-standing-in-local-grocery-store-35704478/"
+    },
+    {
+      "file": "logistics.webp",
+      "id": 13532504,
+      "source": "https://www.pexels.com/photo/man-in-machine-working-on-warehouse-13532504/"
+    },
+    {
+      "file": "jaipur.webp",
+      "id": 38985966,
+      "source": "https://www.pexels.com/photo/hawa-mahal-s-intricate-facade-in-jaipur-38985966/"
+    },
+    {
+      "file": "hyderabad.webp",
+      "id": 34422579,
+      "source": "https://www.pexels.com/photo/historic-charminar-monument-in-hyderabad-34422579/"
+    },
+    {
+      "file": "bengaluru.webp",
+      "id": 6057333,
+      "source": "https://www.pexels.com/photo/historical-bangalore-palace-with-towers-6057333/"
+    },
+    {
+      "file": "mobile.webp",
+      "id": 3924870,
+      "source": "https://www.pexels.com/photo/woman-in-white-top-using-a-phone-3924870/"
+    }
+  ]
+}

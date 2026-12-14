@@ -153,7 +153,8 @@ an active subscription; a session additionally needs its own purchase.
 | Method | Path | Body/Params | Response | Notes |
 |---|---|---|---|---|
 | GET | `/candidate/interview/offer` | — | `OfferResponse` | Price, device-check status, whether a session would move the score |
-| POST | `/candidate/interview/device-checks` | `{mic_ok, audio_out_ok, network_kbps, storage_mb, quiet_env_ok}` | `DeviceCheckResponse` (201) | 201 whether it passes or fails |
+| POST | `/candidate/interview/device-checks/upload` | `X-Interview-Device` header | Fixed-size presigned PUT | Upload a test payload to interview storage |
+| POST | `/candidate/interview/device-checks` | `{mic_ok, audio_out_ok, probe_id, upload_elapsed_ms, storage_mb, quiet_env_ok}` | `DeviceCheckResponse` (201) | 201 whether it passes or fails |
 | POST | `/candidate/interview/checkout` | `{acknowledge_no_score_increase}` | `CheckoutResponse` (201) | 409 without a passed device check in the last hour, or without the acknowledgement once 3 sessions are already held; grants nothing until the payment callback lands |
 | POST | `/candidate/interview/sessions` | — | `SessionResponse` (201) | Returns the already-open session if there is one — that's the recovery path, there's no abandon. Holds **one** question, written by the AI for this candidate (`question_set_code` ADAPTIVE); the rest come from `next-question`. 503 `interview_question_unavailable` if the model cannot write it — nothing is created and the purchase is not spent; retry |
 | GET | `/candidate/interview/sessions` | — | `list[SessionSummary]` | Newest first |
@@ -630,6 +631,8 @@ GET /candidate/questionnaire/report
 **Mock interview** (bought per-session, not an entitlement):
 ```
 GET  /candidate/interview/offer
+POST /candidate/interview/device-checks/upload
+  -> PUT the fixed-size payload to the presigned URL
 POST /candidate/interview/device-checks
 POST /candidate/interview/checkout          (needs a passed device check + acknowledgement past 3 sessions)
   → payment callback settles it

@@ -313,8 +313,25 @@ SRS 1.4.5, enforced by the `integrity-never-imports-scoring` contract.
 `integrity/domain.py` raises signals; a human resolves them.
 
 **Hidden text is read as of 2026-09-22** (`resume/hidden_text.py`, closing
-E5): invisible render mode, near-white fill, sub-point type and off-page
-positioning, plus `w:vanish` and white runs in .docx.
+E5), and **since 2026-11-27 a PDF is judged by rendering it**
+(`resume/hidden_text_render.py`, detector revision 3): pdfium draws each
+page, every text object is set invisible in memory, the page is drawn
+again, and a character whose glyph box changes by no more than
+`MIN_VISIBLE_DIFFERENCE` cannot be seen. Any colour on the same colour,
+transparency and text painted over are caught with no rule for each; white
+on a navy sidebar is visible (the UAT false positive, revisions 1-2). Sub-point
+type and off-page stay structural. The operator pass is the **fallback**
+(`method: "operators"`) when pdfium cannot open a file. .docx compares a
+run's colour with what is behind it (highlight, shading, page), never
+judging shading it cannot resolve; `DOCX_MIN_VISIBLE_DIFFERENCE` is held
+equal to the PDF line by a test.
+
+- **pdfium is not thread-safe**: every use takes `resume/pdfium_lock.py`'s
+  `PDFIUM_LOCK` (the parser and `preview.py` both run in the API's thread
+  pool).
+- **A changed detector is not a re-check.** Versions analysed by an earlier
+  revision keep their stored analysis and signals; re-running over live
+  candidates is a decision, not a migration.
 
 - **`raw_text` is unchanged and must stay so.** pypdf returns hidden and
   visible text in one string; the detector is a **separate second pass** that
@@ -385,8 +402,8 @@ is where a third one would have to be argued for.
   which is how `changed_since_last_review` is computed -- never by diffing
   against the submission's own mutable row.
 - **Who hears**: `kyb.submitted` (manual mode only) → `KYB_REVIEWERS`
-  (PLATFORM_ADMIN + KYB_REVIEWER, in-app only; held equal to
-  `CONSOLE_ROLES["kyb"]` by a test). `kyb.reviewed` → the owners, email and
+  (PLATFORM_ADMIN + KYB_REVIEWER, in-app only; from the permission
+  `employers.approve_kyb`). `kyb.reviewed` → the owners, email and
   in-app, with `{reason}` read at dispatch by
   `kyb.service.decision_reason_for_delivery`, which binds the event's tenant
   and **unbinds it** (`clear_transaction_tenant`) before returning.
@@ -512,8 +529,13 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   applications.service -> jobs.service` is already a chain).
 - **`MatchTerms` is skills, title words, places, experience, and nothing
   else.** No gender, no salary. A unit test holds the field list. Never let
-  `min_score` or eligibility order the list: jobs a score clears sorted
-  above ones it does not is the gap R11 forbids, drawn as a list.
+  `min_score` itself order or appear in a list.
+- **Jobs the candidate can apply to come first** (client-approved
+  2026-11-30, reversing "eligibility never orders"): every candidate job
+  list -- board, both sections, the chat -- is grouped by
+  `jobs.domain.eligibility_rank` (ELIGIBLE, SCORE_PENDING, BELOW_THRESHOLD),
+  relevance within each group. The board's first page is therefore always
+  ranked over the 300-job pool, profile or not.
 - The database only narrows: published, `_listed()`, shares a skill or a
   title word, not applied to, newest 300. The ranking is Python. No
   relevance number leaves the server.
@@ -566,6 +588,10 @@ and reports applications.
   `assistant.message`, 120/hour per user, fails closed.
 - Searches leave out jobs already applied to and treat place, work mode,
   salary and stated experience as hard filters, ranking by `jobs.domain.match`.
+- **Every list is ELIGIBLE jobs only, rated at least `min_relevance`**
+  (config `assistant.match_threshold`, default 20; 2026-11-30), forced in
+  `service._listing` whatever the model sets. Nothing left = the planner's polite "check back soon" line
+  (`NO_JOBS_REPLY` if it wrote none), never a reason.
 
 ## The resume builder and the sales follow-up list — 2026-10-13
 
@@ -605,9 +631,10 @@ PDF download, and "push" to make it their resume. **No model is called.**
   forward and the PDF would no longer match. `save_details` skips the
   reviewed-facts revision for `BUILDER`, and `career_service.attach_resume`
   links the profile without touching the answers.
-- Completing the profile still creates the automatic MANUAL version. Both
-  apps' current onboarding depends on it; remove it only when they have
-  moved to the builder step.
+- **Saving the profile never creates or rewrites a CV** (since 2026-11-18,
+  14bb50b). Completing it with no resume leaves `resume_version_id` null;
+  linking an owned resume links it as it is. CVs come from upload, paste
+  or the builder's push only.
 - **The draft is never synced into, and never syncs out except by push**
   (2026-10-22). `synced_at` records when it last caught up (first save,
   refill, push, `POST /draft/keep`, never autosave); a CV *read from text*
@@ -1038,13 +1065,20 @@ counts cover the whole shared database.
 
 `app/core/staff_permissions.py` (catalogue, system roles), `app/modules/access`
 (`/admin/access`), `app/core/auth/staff_access.py` (resolution), migration
-`0022_staff_access`, `docs/backend-guide/19`. Replaced `CONSOLE_ROLES`.
+`0036_staff_access`, `docs/backend-guide/20`. Replaced `CONSOLE_ROLES`.
 
 - **Roles hold permissions; staff hold roles; access is the union.** No deny
   rules. Nine system roles whose permissions are **code** (never rows, never
   editable); custom roles are rows. `PLATFORM_ADMIN` became `SUPER_ADMIN` and
   every other staff member kept the role of their old name, so nobody's access
   changed.
+- **`uat`'s newer console features are on permissions too** (merged
+  2026-12-14, same access as before): `analytics.view`, `support.manage`
+  (requires `candidate_contact.view`), `catalogues.manage` (job and education
+  lists -- not `taxonomy.*`, which is the employer search filters) and
+  `insights.configure`. `taxonomy_is_admin`, the database check behind
+  resolving an "Other" answer, reads the assignments; its system roles are
+  frozen in 0036 and a test holds them equal to `roles_granting`.
 - **A permission exists only where a route enforces it.** No refund, job
   moderation or export permission until those routes exist (the user,
   2026-11-19). A test fails on a permission no route names.

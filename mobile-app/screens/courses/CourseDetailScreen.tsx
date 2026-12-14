@@ -1,3 +1,4 @@
+import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,7 +17,6 @@ import {
   CheckCircle,
   PlayCircle,
   Lock,
-  Sparkle,
   Clock,
   BookOpen,
   WarningCircle,
@@ -25,6 +25,7 @@ import {
   Check,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { AppAlert } from '@/components/feedback/AppAlert';
 import { CourseDetail, CourseLesson } from '@/types/course';
 import {
   checkoutCourse,
@@ -38,37 +39,115 @@ import {
 import { PaymentSheet } from '@/screens/subscription/PaymentSheet';
 import { CheckoutResponse } from '@/services/api/subscription';
 
-const TARGET_FALLBACK_VIDEO_ID = 'lFeYU31TnQ8';
-
-function extractYouTubeId(url: string | null | undefined): string {
-  if (!url) return TARGET_FALLBACK_VIDEO_ID;
+/**
+ * BP-06 / BP-07 (2026-12-02): one player page for both kinds of lesson.
+ *
+ * * An UPLOAD lesson is our own file behind a presigned link; it used to be
+ *   handed to the YouTube embed, which could not read it, and the screen fell
+ *   back to an unrelated public video. It now plays in a <video> element.
+ * * A lesson whose media cannot be read shows an error with Retry -- never a
+ *   stand-in video.
+ * * Both players post the real playback position, so progress reported to
+ *   the server is where the candidate actually is, not the lesson's length.
+ */
+function extractYouTubeId(url: string | null | undefined): string | null {
+  if (!url) return null;
   const match = url.match(/(?:embed\/|v=|youtu\.be\/|\/v\/)([a-zA-Z0-9_-]{11})/);
-  return match ? match[1] : TARGET_FALLBACK_VIDEO_ID;
+  return match ? match[1] : null;
 }
 
-function buildYouTubeEmbedHtml(videoId: string): string {
-  return `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000000; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background-color: #000000; display: flex; align-items: center; justify-content: center; }
-    iframe { width: 100%; height: 100%; border: 0; }
-  </style>
-</head>
-<body>
-  <iframe
-    src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&fs=1"
-    frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen
-  ></iframe>
-</body>
-</html>
+const PLAYER_STYLE = `
+  * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000000; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background-color: #000000; }
+  #player, iframe, video { width: 100%; height: 100%; border: 0; display: block; }
 `;
+
+// Posts {type:'position', t} every few seconds while playing and on pause/end,
+// {type:'error'} when the media cannot be played.
+const POST_JS = `
+  function post(msg) {
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+  }
+`;
+
+function buildYouTubePlayerHtml(videoId: string, startSeconds: number): string {
+  return `<!DOCTYPE html>
+<html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>${PLAYER_STYLE}</style>
+</head><body>
+<div id="player"></div>
+<script>
+  ${POST_JS}
+  var player, timer;
+  function report() {
+    try { post({ type: 'position', t: player.getCurrentTime() }); } catch (e) {}
+  }
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: '${videoId}',
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, fs: 1, start: ${Math.floor(startSeconds)} },
+      events: {
+        onReady: function () { post({ type: 'ready' }); },
+        onError: function () { post({ type: 'error' }); },
+        onStateChange: function (e) {
+          clearInterval(timer);
+          if (e.data === 1) timer = setInterval(report, 5000);
+          else report();
+        }
+      }
+    });
+  }
+  var tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  tag.onerror = function () { post({ type: 'error' }); };
+  document.head.appendChild(tag);
+</script>
+</body></html>`;
 }
+
+function buildUploadPlayerHtml(url: string, startSeconds: number): string {
+  return `<!DOCTYPE html>
+<html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>${PLAYER_STYLE}</style>
+</head><body>
+<video id="v" controls autoplay playsinline preload="metadata" controlsList="nodownload"></video>
+<script>
+  ${POST_JS}
+  var v = document.getElementById('v');
+  var last = 0;
+  v.addEventListener('loadedmetadata', function () {
+    if (${Math.floor(startSeconds)} > 0 && ${Math.floor(startSeconds)} < v.duration) v.currentTime = ${Math.floor(startSeconds)};
+    post({ type: 'ready' });
+  });
+  v.addEventListener('timeupdate', function () {
+    var now = Date.now();
+    if (now - last >= 5000) { last = now; post({ type: 'position', t: v.currentTime }); }
+  });
+  v.addEventListener('pause', function () { post({ type: 'position', t: v.currentTime }); });
+  v.addEventListener('ended', function () { post({ type: 'position', t: v.duration }); });
+  v.addEventListener('error', function () { post({ type: 'error' }); });
+  v.src = ${JSON.stringify("__URL__")};
+</script>
+</body></html>`.replace('"__URL__"', JSON.stringify(url));
+}
+
+/** The player page for a lesson, or null when its media cannot be played. */
+function playerHtmlFor(lesson: CourseLesson): { html: string; baseUrl: string } | null {
+  const start = lesson.completed ? 0 : lesson.position_seconds || 0;
+  if (lesson.media_kind === 'UPLOAD') {
+    if (!lesson.media_url || !/^https:\/\//.test(lesson.media_url)) return null;
+    return { html: buildUploadPlayerHtml(lesson.media_url, start), baseUrl: 'https://bharatpath.app' };
+  }
+  const id = extractYouTubeId(lesson.media_url);
+  if (!id) return null;
+  return { html: buildYouTubePlayerHtml(id, start), baseUrl: 'https://www.youtube-nocookie.com' };
+}
+
+/** How often a playing lesson's position is saved to the server. */
+const PROGRESS_REPORT_MS = 15_000;
 
 interface Props {
   courseId: string;
@@ -85,6 +164,11 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
   const [activeLesson, setActiveLesson] = useState<CourseLesson | null>(null);
   const [videoLoading, setVideoLoading] = useState(true);
   const [markingComplete, setMarkingComplete] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const [playerAttempt, setPlayerAttempt] = useState(0);
+  // The furthest point the player actually reported, per lesson (BP-07).
+  const furthestRef = useRef(new Map<string, number>());
+  const lastReportRef = useRef(new Map<string, number>());
 
   // Payment checkout state
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
@@ -102,6 +186,8 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       setLoading(false);
     }
   }, [courseId]);
+  // Pull-to-refresh, and a quiet refetch on every return (2026-11-23).
+  const { refreshing: pulling, onRefresh: pullToRefresh } = useScreenRefresh(load);
 
   useEffect(() => {
     load();
@@ -118,6 +204,19 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       setActiveLesson(firstIncomplete);
     }
   }, [course, activeLesson, allLessons]);
+
+  // Opening a lesson starts the server's "watched" clock (half the lesson's
+  // length must pass after this first report). Without it the clock started
+  // at the first Complete press, which therefore could never count.
+  const openedLessons = useRef(new Set<string>());
+  useEffect(() => {
+    if (!course || course.locked || !activeLesson || activeLesson.completed) return;
+    if (openedLessons.current.has(activeLesson.id)) return;
+    openedLessons.current.add(activeLesson.id);
+    recordLessonProgress(course.id, activeLesson.id, activeLesson.position_seconds || 0).catch(() => {
+      openedLessons.current.delete(activeLesson.id);
+    });
+  }, [course, activeLesson]);
 
   const goBack = () => {
     if (onBack) onBack();
@@ -140,6 +239,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     }
     setActiveLesson(lesson);
     setVideoLoading(true);
+    setVideoError(false);
   };
 
   const handleNextLesson = () => {
@@ -148,24 +248,52 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     if (next) {
       setActiveLesson(next);
       setVideoLoading(true);
+    setVideoError(false);
     }
   };
 
+  // One lesson at a time, whatever the taps: a ref, not state, so two quick
+  // presses inside one render cannot both send (2026-11-23).
+  const completingRef = useRef<string | null>(null);
   const handleMarkComplete = async () => {
-    if (!course || !activeLesson || markingComplete) return;
+    if (!course || !activeLesson || completingRef.current) return;
+    const lesson = activeLesson;
+    completingRef.current = lesson.id;
     setMarkingComplete(true);
     try {
-      await recordLessonProgress(course.id, activeLesson.id, activeLesson.duration_seconds);
-      // Reload course syllabus to update completion checkmarks & progress
-      await load();
-      const next = getNextLesson(activeLesson.id);
-      if (next) {
-        setActiveLesson(next);
-        setVideoLoading(true);
+      // The real position the player reached, never the lesson's length:
+      // the server decides "watched" from it (BP-07).
+      const reached = furthestRef.current.get(lesson.id) ?? lesson.position_seconds ?? 0;
+      const result = await recordLessonProgress(course.id, lesson.id, reached);
+      // The server decides "watched" (most of it, and long enough since it
+      // was opened) because a finished course adds to the Bharatpath Score.
+      // Move on only when it agreed; before, the screen skipped ahead as if
+      // every press counted and nothing was recorded.
+      const fresh = await getCourseDetail(course.id);
+      setCourse(fresh);
+      const refreshed = fresh.modules.flatMap((m) => m.lessons);
+      const current = refreshed.find((l) => l.id === lesson.id) ?? lesson;
+      if (!result.completed) {
+        setActiveLesson(current);
+        AppAlert.alert(
+          'Keep watching',
+          'This lesson counts as complete once you have watched most of it. Keep the video playing and try again.',
+        );
+        return;
       }
+      if (result.course_completed) {
+        AppAlert.alert('Course complete', 'You have finished every lesson in this course.');
+      }
+      const index = refreshed.findIndex((l) => l.id === lesson.id);
+      const next = refreshed.slice(index + 1).find((l) => !l.completed) ?? null;
+      setActiveLesson(next ?? current);
+      if (next) setVideoLoading(true);
+    setVideoError(false);
     } catch (err) {
-      console.warn('[Courses] Failed to mark lesson complete:', err);
+      console.warn('[Courses] Failed to record lesson progress:', err);
+      AppAlert.alert('Could not save progress', coursesErrorMessage(err, 'Check your connection and try again.'));
     } finally {
+      completingRef.current = null;
       setMarkingComplete(false);
     }
   };
@@ -196,13 +324,52 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     load();
   };
 
+  const handlePlayerMessage = (raw: string) => {
+    if (!course || !activeLesson) return;
+    let msg: { type?: string; t?: number };
+    try { msg = JSON.parse(raw); } catch { return; }
+    if (msg.type === 'error') {
+      setVideoError(true);
+      setVideoLoading(false);
+      return;
+    }
+    if (msg.type === 'ready') {
+      setVideoLoading(false);
+      return;
+    }
+    if (msg.type !== 'position' || typeof msg.t !== 'number' || !Number.isFinite(msg.t)) return;
+    const lessonId = activeLesson.id;
+    const seconds = Math.max(0, Math.floor(msg.t));
+    const before = furthestRef.current.get(lessonId) ?? activeLesson.position_seconds ?? 0;
+    if (seconds > before) furthestRef.current.set(lessonId, seconds);
+    const now = Date.now();
+    if (now - (lastReportRef.current.get(lessonId) ?? 0) < PROGRESS_REPORT_MS) return;
+    lastReportRef.current.set(lessonId, now);
+    recordLessonProgress(course.id, lessonId, seconds).catch(() => {
+      // Best effort: the next report or the Complete press carries it.
+    });
+  };
+
+  const retryPlayer = async () => {
+    setVideoError(false);
+    setVideoLoading(true);
+    // An upload's link is presigned and may have expired: fetch fresh ones.
+    try {
+      const fresh = await getCourseDetail(courseId);
+      setCourse(fresh);
+      const lesson = fresh.modules.flatMap((m) => m.lessons).find((l) => l.id === activeLesson?.id);
+      if (lesson) setActiveLesson(lesson);
+    } catch {
+      // keep the old link; the retry below may still work
+    }
+    setPlayerAttempt((n) => n + 1);
+  };
+
   const nextLesson = activeLesson ? getNextLesson(activeLesson.id) : null;
-  const activeVideoId = activeLesson
-    ? extractYouTubeId(activeLesson.media_url)
-    : TARGET_FALLBACK_VIDEO_ID;
+  const activePlayer = activeLesson && !course?.locked ? playerHtmlFor(activeLesson) : null;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       {/* Top Header */}
       <View style={styles.header}>
         <Pressable style={styles.backBtn} onPress={goBack}>
@@ -213,7 +380,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
             {course?.title || 'Certified Course'}
           </Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {course ? `${course.lessons_total} Lessons • +${course.contribution_points || 30} Readiness Score` : 'BharatPath Learning'}
+            {course ? `${course.lessons_total} ${course.lessons_total === 1 ? 'Lesson' : 'Lessons'} • Readiness-building course` : 'BharatPath Learning'}
           </Text>
         </View>
       </View>
@@ -228,7 +395,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
             </View>
             <Text style={styles.lockedHeadline}>Unlock to Stream All Lessons</Text>
             <Text style={styles.lockedSub}>
-              Includes HD video lessons, DAR frameworks, and +30 readiness score boost.
+              Purchase once to watch every lesson and save your progress.
             </Text>
             <Pressable
               style={({ pressed }) => [
@@ -248,14 +415,23 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
               )}
             </Pressable>
           </View>
-        ) : activeLesson ? (
+        ) : activeLesson && (videoError || !activePlayer) ? (
+          <View style={styles.idlePlayer} accessibilityRole="alert">
+            <WarningCircle size={36} color="#F4D685" weight="fill" />
+            <Text style={styles.idleText}>This lesson's video could not be loaded.</Text>
+            <Pressable
+              style={({ pressed }) => [styles.playerUnlockBtn, pressed && styles.btnPressed]}
+              onPress={() => void retryPlayer()}
+              accessibilityRole="button"
+            >
+              <Text style={styles.playerUnlockBtnText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : activeLesson && activePlayer ? (
           <View style={styles.videoWrapper}>
             <WebView
-              key={activeLesson.id}
-              source={{
-                html: buildYouTubeEmbedHtml(activeVideoId),
-                baseUrl: 'https://www.youtube-nocookie.com',
-              }}
+              key={`${activeLesson.id}:${playerAttempt}`}
+              source={activePlayer}
               style={styles.webview}
               allowsInlineMediaPlayback={true}
               mediaPlaybackRequiresUserAction={false}
@@ -264,6 +440,8 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
               domStorageEnabled={true}
               originWhitelist={['*']}
               startInLoadingState={true}
+              onMessage={(event) => handlePlayerMessage(event.nativeEvent.data)}
+              onError={() => { setVideoError(true); setVideoLoading(false); }}
               onLoadEnd={() => setVideoLoading(false)}
               renderLoading={() => (
                 <View style={styles.videoLoader}>
@@ -340,7 +518,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       {/* Scrollable Course Details & Syllabus */}
       <ScrollView
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} />}
         showsVerticalScrollIndicator={false}
       >
         {loading && !course ? (
@@ -358,28 +536,39 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
           </View>
         ) : course ? (
           <>
+            {error ? (
+              <View style={styles.inlineError} accessibilityRole="alert">
+                <WarningCircle size={16} color={Colors.red.fg} weight="fill" />
+                <Text style={styles.inlineErrorText}>{error}</Text>
+              </View>
+            ) : null}
             {/* Course Summary & Progress Card */}
             <View style={styles.summaryCard}>
-              <View style={styles.heroBadgeRow}>
-                <View style={styles.scoreBadge}>
-                  <Sparkle size={13} color="#92400E" weight="fill" />
-                  <Text style={styles.scoreBadgeText}>+30 SCORE BOOST</Text>
-                </View>
-                {course.completed && (
+              <View style={styles.titleRow}>
+                <Text style={styles.courseTitle}>{course.title}</Text>
+                {course.completed ? (
                   <View style={styles.completedPill}>
                     <CheckCircle size={13} color={Colors.green.fg} weight="fill" />
                     <Text style={styles.completedPillText}>COMPLETED</Text>
                   </View>
-                )}
+                ) : !course.locked && (course.percent_complete > 0 || course.lessons_completed > 0 || allLessons.some((l) => l.position_seconds > 0)) ? (
+                  <View style={styles.inProgressPill}>
+                    <Text style={styles.inProgressPillText}>IN PROGRESS</Text>
+                  </View>
+                ) : !course.locked ? (
+                  <View style={styles.notStartedPill}>
+                    <Text style={styles.notStartedPillText}>NOT STARTED</Text>
+                  </View>
+                ) : null}
               </View>
-
-              <Text style={styles.courseTitle}>{course.title}</Text>
 
               {/* Course Meta Info */}
               <View style={styles.metaRow}>
                 <View style={styles.metaItem}>
                   <BookOpen size={14} color="#64748B" />
-                  <Text style={styles.metaText}>{course.lessons_total} Lessons</Text>
+                  <Text style={styles.metaText}>
+                    {course.lessons_total} {course.lessons_total === 1 ? 'Lesson' : 'Lessons'}
+                  </Text>
                 </View>
                 <View style={styles.metaDot} />
                 <View style={styles.metaItem}>
@@ -533,6 +722,16 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
 }
 
 const styles = StyleSheet.create({
+  inlineError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.red.bg,
+  },
+  inlineErrorText: { flex: 1, color: Colors.red.fg, fontSize: 13 },
   safe: {
     flex: 1,
     backgroundColor: '#FFFCF7',
@@ -548,12 +747,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.surface.card,
     borderWidth: 1,
-    borderColor: '#E7E0D4',
+    borderColor: Colors.surface.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -561,7 +760,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 15,
     lineHeight: 18,
     color: Colors.navy,
@@ -624,7 +823,7 @@ const styles = StyleSheet.create({
     color: '#F4D685',
   },
   lockedHeadline: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     color: '#FFFFFF',
     textAlign: 'center',
@@ -785,32 +984,18 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: Radii.card,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#EAE4D7',
+    borderColor: Colors.surface.border,
     marginBottom: 16,
     gap: 10,
   },
-  heroBadgeRow: {
+  titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-  },
-  scoreBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-  },
-  scoreBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 11,
-    color: '#92400E',
-    letterSpacing: 0.5,
+    gap: 10,
   },
   completedPill: {
     flexDirection: 'row',
@@ -827,8 +1012,33 @@ const styles = StyleSheet.create({
     color: '#166534',
     letterSpacing: 0.5,
   },
-  courseTitle: {
+  inProgressPill: {
+    backgroundColor: Colors.indigoSemantic.bg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.pill,
+  },
+  inProgressPillText: {
     fontFamily: 'GeneralSans-Bold',
+    fontSize: 10,
+    color: Colors.indigoSemantic.fg,
+    letterSpacing: 0.5,
+  },
+  notStartedPill: {
+    backgroundColor: Colors.surface.tint,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.pill,
+  },
+  notStartedPillText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 10,
+    color: Colors.text.muted,
+    letterSpacing: 0.5,
+  },
+  courseTitle: {
+    flex: 1,
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 17,
     lineHeight: 22,
     color: Colors.navy,
@@ -888,21 +1098,21 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   sectionHeading: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 12,
     letterSpacing: 1.2,
     color: '#64748B',
   },
   moduleCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: Radii.card,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#EAE4D7',
+    borderColor: Colors.surface.border,
     gap: 12,
   },
   moduleTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: Colors.navy,
   },
@@ -910,8 +1120,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    padding: 10,
-    borderRadius: 12,
+    padding: 12,
+    borderRadius: Radii.tile,
     backgroundColor: '#FAFAF8',
     borderWidth: 1,
     borderColor: '#F1EBE1',
@@ -938,7 +1148,7 @@ const styles = StyleSheet.create({
   },
   lessonTitle: {
     flex: 1,
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
     lineHeight: 18,
     color: Colors.navy,

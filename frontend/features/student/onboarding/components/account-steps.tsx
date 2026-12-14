@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { CityCombobox } from "@/components/ui/city-combobox";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { focusFormError } from "@/lib/ui/focus-form-error";
 import {
   Check,
   Eye,
@@ -52,7 +54,15 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * 13 Create account - email and password, confirmed by a code emailed by
  * Cognito (the client has deferred phone OTP and SMS).
  * ---------------------------------------------------------------------- */
+export interface AccountDraft {
+  fullName?: string; email?: string; phone?: string; city?: string;
+  workStatus?: string; referralCode?: string; resumeDetails?: CareerDetails;
+  file?: File | null; touched?: string[]; resumeName?: string;
+}
+
 interface AccountStepProps {
+  initialDraft?: AccountDraft;
+  onDraftChange?: (draft: AccountDraft) => void;
   onSignedUp: (
     result: SignupResponse,
     email: string,
@@ -68,13 +78,15 @@ interface AccountStepProps {
 
 export function AccountStep({
   onSignedUp,
+  initialDraft,
+  onDraftChange,
   existingAccount,
   onDetailsSaved,
   onResumeSelected,
   onResumeParsed,
 }: Readonly<AccountStepProps>) {
-  const [fullName, setFullName] = useState(existingAccount?.fullName ?? "");
-  const [email, setEmail] = useState(existingAccount?.email ?? "");
+  const [fullName, setFullName] = useState(existingAccount?.fullName ?? initialDraft?.fullName ?? "");
+  const [email, setEmail] = useState(existingAccount?.email ?? initialDraft?.email ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -82,21 +94,59 @@ export function AccountStep({
   const [confirmTouched, setConfirmTouched] = useState(false);
   const [code, setCode] = useState("");
   const [referralCode, setReferralCode] = useState(
-    existingAccount?.referralCode ?? "",
+    existingAccount?.referralCode ?? initialDraft?.referralCode ?? "",
   );
   const [saveName, nameState] = useUpdateStudentNameMutation();
   const [detailsError, setDetailsError] = useState<string>();
-  const [previewResume, previewState] = usePreviewSignupResumeMutation();
-  const [resumeDetails, setResumeDetails] = useState<CareerDetails>({});
-  const [phone, setPhone] = useState("");
-  const [city, setCity] = useState("");
-  const [workStatus, setWorkStatus] = useState("");
-  const touched = useRef(new Set<string>());
+  const [previewResume] = usePreviewSignupResumeMutation();
+  const [resumeDetails, setResumeDetails] = useState<CareerDetails>(initialDraft?.resumeDetails ?? {});
+  const [phone, setPhone] = useState(initialDraft?.phone ?? "");
+  const [city, setCity] = useState(initialDraft?.city ?? "");
+  const [workStatus, setWorkStatus] = useState(initialDraft?.workStatus ?? "");
+  const [selectedResumeFile, setSelectedResumeFile] = useState<File | null>(initialDraft?.file ?? null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const touched = useRef(new Set<string>(initialDraft?.touched ?? []));
   const previewRequest = useRef(0);
+  const [reading, setReading] = useState(false);
+  const [resumeError, setResumeError] = useState<string>();
+  const [resumeName, setResumeName] = useState(initialDraft?.resumeName ?? "");
+  useEffect(() => {
+    onDraftChange?.({ fullName, email, phone, city, workStatus, referralCode,
+      resumeDetails, file: selectedResumeFile, touched: [...touched.current], resumeName });
+  }, [onDraftChange, fullName, email, phone, city, workStatus, referralCode, resumeDetails, selectedResumeFile, resumeName]);
+  useEffect(() => () => { previewRequest.current++; }, []);
+
+  const readResume = async (file: File | null) => {
+    const requestId = ++previewRequest.current;
+    setResumeError(undefined);
+    if (!file) { setReading(false); return; }
+    setReading(true);
+    try {
+      const result = await previewResume(file).unwrap();
+      if (requestId !== previewRequest.current) return;
+      setResumeDetails(result.details);
+      setResumeName(result.full_name ?? "");
+      onResumeParsed?.(result);
+      // A replacement CV replaces only CV-filled fields, including blanks.
+      if (!touched.current.has("fullName")) setFullName(result.full_name ?? "");
+      if (!touched.current.has("email")) setEmail(result.email ?? "");
+      if (!touched.current.has("phone")) setPhone(String(result.details.phone ?? ""));
+      if (!touched.current.has("city")) setCity(String(result.details.current_city ?? ""));
+      if (!touched.current.has("workStatus")) setWorkStatus(String(result.details.work_status ?? ""));
+    } catch (failure) {
+      if (requestId !== previewRequest.current) return;
+      setResumeError(getApiErrorMessage(failure, "Your resume could not be read. Please try again or enter your details."));
+    } finally {
+      if (requestId === previewRequest.current) setReading(false);
+    }
+  };
+  const normalizedName = (name: string) => name.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const identityNotice = resumeName && fullName.trim() && normalizedName(resumeName) !== normalizedName(fullName);
+
   const basicDetails = (): CareerDetails => ({
     ...resumeDetails,
     phone,
-    current_city: city.split(/\s+/).join(" ").trim(),
+    current_city: foldApostrophes(city).split(/\s+/).join(" ").trim(),
     work_status: workStatus,
     ...(workStatus === "FRESHER"
       ? { experience_years: 0, experience_months: 0, currently_employed: "NO" }
@@ -107,6 +157,8 @@ export function AccountStep({
     email?: string;
     password?: string;
     city?: string;
+    phone?: string;
+    workStatus?: string;
   }>({});
   const passwordRequirements = [
     {
@@ -128,36 +180,20 @@ export function AccountStep({
       session,
       signedUpEmail,
       referralCode.trim().toUpperCase(),
-      fullName.trim(),
+      foldApostrophes(fullName).trim(),
       basicDetails(),
     );
   });
 
   const submitDetails = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!existingAccount) {
-      const cityProblem = cityError(city, true);
-      setErrors((current) => ({ ...current, city: cityProblem }));
-      const phoneValid = /^\+[1-9]\d{7,14}$/.test(phone);
-      if (!phoneValid || !workStatus || cityProblem) {
-        setDetailsError(
-          !workStatus
-            ? "Choose experienced or fresher."
-            : !phoneValid
-              ? "Enter a valid mobile number for the selected country."
-              : undefined,
-        );
-        return;
-      }
-      setDetailsError(undefined);
-    }
-    if (previewState.isLoading) return;
+    if (reading) return;
 
     if (existingAccount) {
       const problem = nameError(fullName);
       setErrors({ fullName: problem });
-      if (problem) return;
-      const normalized = fullName.split(/\s+/).join(" ").trim();
+      if (problem) { focusFormError(); return; }
+      const normalized = foldApostrophes(fullName).split(/\s+/).join(" ").trim();
       setDetailsError(undefined);
       void saveName(normalized)
         .unwrap()
@@ -176,6 +212,9 @@ export function AccountStep({
     }
 
     const next = {
+      city: cityError(city, true),
+      phone: /^\+[1-9]\d{7,14}$/.test(phone) ? undefined : "Enter a valid mobile number for the selected country.",
+      workStatus: workStatus ? undefined : "Choose experienced or fresher.",
       fullName: nameError(fullName),
       email: EMAIL_PATTERN.test(email.trim())
         ? undefined
@@ -184,7 +223,10 @@ export function AccountStep({
     };
     setErrors(next);
     setConfirmTouched(true);
-    if (next.fullName || next.email || next.password || !passwordsMatch) return;
+    if (Object.values(next).some(Boolean) || !passwordsMatch) {
+      focusFormError();
+      return;
+    }
 
     void flow.register(email.trim(), password);
   };
@@ -299,54 +341,56 @@ export function AccountStep({
           label="Upload your resume"
           hint="PDF or DOCX. Your resume is read now; scoring starts only after payment."
         >
-          <input
-            id="signup-resume"
-            type="file"
-            accept=".pdf,.docx"
-            className={`${fieldClass} text-sm`}
-            onChange={async (event) => {
-              const file = event.target.files?.[0] ?? null;
-              onResumeSelected(file);
-              const requestId = ++previewRequest.current;
-              if (!file) return;
-              setDetailsError(undefined);
-              try {
-                const result = await previewResume(file).unwrap();
-                if (requestId !== previewRequest.current) return;
-                setResumeDetails(result.details);
-                onResumeParsed?.(result);
-                if (!touched.current.has("fullName") && result.full_name)
-                  setFullName(result.full_name);
-                if (!touched.current.has("email") && result.email)
-                  setEmail(result.email);
-                if (!touched.current.has("phone") && result.details.phone)
-                  setPhone(String(result.details.phone));
-                if (!touched.current.has("city") && result.details.current_city)
-                  setCity(String(result.details.current_city));
-                if (
-                  !touched.current.has("workStatus") &&
-                  result.details.work_status
-                )
-                  setWorkStatus(String(result.details.work_status));
-              } catch (failure) {
-                setDetailsError(
-                  getApiErrorMessage(
-                    failure,
-                    "Your resume could not be read. Try another file or enter your details.",
-                  ),
-                );
-              }
-            }}
-          />
-          {previewState.isLoading && (
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              id="signup-resume"
+              type="file"
+              accept=".pdf,.docx"
+              className={`${fieldClass} flex-1 text-sm`}
+              onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                setSelectedResumeFile(file);
+                onResumeSelected(file);
+                void readResume(file);
+              }}
+            />
+            {selectedResumeFile && (
+              <button
+                type="button"
+                aria-label="Remove resume"
+                onClick={() => {
+                  void readResume(null);
+                  setResumeName("");
+                  setResumeError(undefined);
+                  setSelectedResumeFile(null);
+                  setResumeDetails({});
+                  if (!touched.current.has("fullName")) setFullName("");
+                  if (!touched.current.has("email")) setEmail("");
+                  if (!touched.current.has("phone")) setPhone("");
+                  if (!touched.current.has("city")) setCity("");
+                  if (!touched.current.has("workStatus")) setWorkStatus("");
+                  onResumeSelected(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+                className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-[16px] border-[1.5px] border-[#E7E0D4] bg-white text-[#0A1931] hover:bg-[#F7F4EC]"
+              >
+                <X size={18} />
+              </button>
+            )}
+          </div>
+          {reading && (
             <p role="status" className="text-[13px] text-[#5F4DB2]">
               Reading your resume and filling your details…
             </p>
           )}
         </Field>
       )}
+      {resumeError && <ErrorNote action={selectedResumeFile ? <button type="button" onClick={() => void readResume(selectedResumeFile)} disabled={reading} className="font-semibold underline">Try again</button> : undefined}>{resumeError}</ErrorNote>}
+      {identityNotice && <p role="status" className="rounded-xl bg-[#FFF3C7] p-3 text-[13px] text-[#9A4C17]">This resume names {resumeName}, which differs from the name you entered. Check that you uploaded your own resume. Your typed details have been kept.</p>}
       <Field
         id="signup-full-name"
+        loading={reading}
         label="Full name"
         hint="Only letters and spaces. Stored in profile upon signup."
         error={errors.fullName}
@@ -358,6 +402,7 @@ export function AccountStep({
           />
           <input
             id="signup-full-name"
+            disabled={reading}
             autoComplete="name"
             autoFocus
             placeholder="e.g. Priya Sharma"
@@ -375,6 +420,7 @@ export function AccountStep({
 
       <Field
         id="signup-email"
+        loading={reading}
         label="Email"
         error={errors.email}
         hint={existingAccount ? "Your verified account email." : undefined}
@@ -387,6 +433,7 @@ export function AccountStep({
           <input
             id="signup-email"
             type="email"
+            disabled={reading}
             autoComplete="email"
             placeholder="you@example.com"
             value={email}
@@ -398,7 +445,9 @@ export function AccountStep({
               setEmail(event.target.value);
               setErrors((current) => ({ ...current, email: undefined }));
             }}
-            className={`${fieldClass} ${fieldBorder(Boolean(errors.email))} pl-12 text-[17px] font-semibold`}
+            className={`${fieldClass} ${fieldBorder(Boolean(errors.email))} pl-12 text-[17px] font-semibold ${
+              existingAccount ? "!bg-[#F3F4F6] !text-[#6B7280] cursor-not-allowed" : ""
+            }`}
           />
         </div>
       </Field>
@@ -407,51 +456,57 @@ export function AccountStep({
         <>
           <Field
             id="signup-mobile"
+            loading={reading}
+            error={errors.phone}
             label="Mobile number *"
             hint="Select your country code, then enter your mobile number."
           >
             <PhoneNumberInput
               id="signup-mobile"
               variant="student"
+              disabled={reading}
               value={phone}
               onChange={(next) => {
                 touched.current.add("phone");
                 setPhone(next);
               }}
-              inputClassName={`${fieldClass} ${fieldBorder(false)}`}
+              inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.phone))}`}
+              ariaInvalid={Boolean(errors.phone)}
             />
           </Field>
           <Field
             id="signup-current-city"
+            loading={reading}
             label="Current city *"
             hint="Enter your city or town, without an address or PIN code."
             error={errors.city}
           >
-            <div className="relative">
-              <MapPin
-                className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-                aria-hidden="true"
-              />
-              <input
-                id="signup-current-city"
-                autoComplete="address-level2"
-                placeholder="e.g. Pune"
-                value={city}
-                maxLength={100}
-                aria-invalid={Boolean(errors.city)}
-                aria-describedby={errors.city ? "signup-current-city-error" : undefined}
-                onChange={(event) => {
-                  touched.current.add("city");
-                  setCity(event.target.value);
-                  setErrors((current) => ({ ...current, city: undefined }));
-                }}
-                className={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
-              />
-            </div>
+            <CityCombobox
+              id="signup-current-city"
+              disabled={reading}
+              leading={
+                <MapPin
+                  className="pointer-events-none absolute left-4 top-[27.5px] h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+                  aria-hidden="true"
+                />
+              }
+              placeholder="Search your city, e.g. Pune"
+              value={city}
+              invalid={Boolean(errors.city)}
+              describedBy={errors.city ? "signup-current-city-error" : undefined}
+              onChange={(next) => {
+                touched.current.add("city");
+                setCity(next);
+                setErrors((current) => ({ ...current, city: undefined }));
+              }}
+              inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
+            />
           </Field>
-          <Field id="signup-work-status" label="Work status *">
+          <Field id="signup-work-status" loading={reading} label="Work status *" error={errors.workStatus}>
             <AppSelect
+              ariaInvalid={Boolean(errors.workStatus)}
               value={workStatus}
+              disabled={reading}
               onChange={(value) => {
                 touched.current.add("workStatus");
                 setWorkStatus(value);
@@ -629,7 +684,7 @@ export function AccountStep({
 
       <Field
         id="signup-referral-code"
-        label="College referral code (optional)"
+        label="College referral code"
         hint="If your college gave you a code, enter it here. This is separate from a payment discount code."
       >
         <div className="relative">
@@ -656,11 +711,7 @@ export function AccountStep({
           <PillButton
             type="submit"
             isLoading={existingAccount ? nameState.isLoading : flow.busy}
-            disabled={
-              previewState.isLoading ||
-              !fullName.trim() ||
-              (!existingAccount && password !== confirmPassword)
-            }
+            disabled={reading}
             className="flex-1"
           >
             {existingAccount
@@ -688,10 +739,14 @@ export function AccountStep({
  * About you - name (asked at sign-up, blockers E13) and declared location.
  * ---------------------------------------------------------------------- */
 const NAME_PATTERN = /^[\p{L}\p{M} .'-]+$/u;
+/** Phone keyboards type a curly apostrophe; the API folds it to ' (BP-19). */
+function foldApostrophes(value: string): string {
+  return value.replace(/[\u2018\u2019\u02BC]/g, "'");
+}
 const HAS_LETTER = /\p{L}/u;
 
 function nameError(value: string): string | undefined {
-  const name = value.split(/\s+/).join(" ").trim();
+  const name = foldApostrophes(value).split(/\s+/).join(" ").trim();
   if (!name) return "Enter your name.";
   if (name.length > 200) return "Use 200 characters or fewer.";
   if (!NAME_PATTERN.test(name) || !HAS_LETTER.test(name)) {
@@ -701,7 +756,7 @@ function nameError(value: string): string | undefined {
 }
 
 function cityError(value: string, required = false): string | undefined {
-  const city = value.split(/\s+/).join(" ").trim();
+  const city = foldApostrophes(value).split(/\s+/).join(" ").trim();
   if (!city) return required ? "Enter your current city." : undefined;
   if (city.length > 100) return "Use 100 characters or fewer.";
   if (!NAME_PATTERN.test(city) || !HAS_LETTER.test(city)) {
@@ -738,10 +793,10 @@ export function LocationStep({
 
     const nextErrors = { city: cityError(city) };
     setErrors(nextErrors);
-    if (nextErrors.city) return;
+    if (nextErrors.city) { focusFormError(); return; }
 
     try {
-      const trimmedCity = city.split(/\s+/).join(" ").trim();
+      const trimmedCity = foldApostrophes(city).split(/\s+/).join(" ").trim();
       if (trimmedCity || stateCode || initial.city || initial.stateCode) {
         await saveLocation({
           city: trimmedCity || null,
@@ -779,31 +834,30 @@ export function LocationStep({
           optional
           error={errors.city}
         >
-          <div className="relative">
-            <MapPin
-              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-              aria-hidden="true"
-            />
-            <input
-              id="signup-city"
-              autoComplete="address-level2"
-              placeholder="e.g. Pune"
-              value={city}
-              maxLength={100}
-              aria-invalid={Boolean(errors.city)}
-              onChange={(event) => {
-                setCity(event.target.value);
-                setErrors((current) => ({ ...current, city: undefined }));
-              }}
-              className={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
-            />
-          </div>
+          <CityCombobox
+            id="signup-city"
+            leading={
+              <MapPin
+                className="pointer-events-none absolute left-4 top-[27.5px] h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+                aria-hidden="true"
+              />
+            }
+            placeholder="Search your city, e.g. Pune"
+            value={city}
+            invalid={Boolean(errors.city)}
+            onChange={(next) => {
+              setCity(next);
+              setErrors((current) => ({ ...current, city: undefined }));
+            }}
+            onSelectCity={(picked) => setStateCode(picked.state_code)}
+            inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
+          />
         </Field>
 
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-[#0A1931]">
             State
-            <span className="ml-1.5 font-normal text-[#5F6B80]">Optional</span>
+
           </span>
           <AppSelect
             value={stateCode}

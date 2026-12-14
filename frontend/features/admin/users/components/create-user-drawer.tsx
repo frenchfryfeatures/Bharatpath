@@ -35,6 +35,7 @@ import {
   validateOptionalText,
 } from "../../shared/form";
 import type { UserSegment } from "../types";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 interface CreateUserDrawerProps {
   /** Fixes which kind of account this drawer creates. */
@@ -259,9 +260,9 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
         aria-label={copy.title}
         className="absolute right-0 top-0 flex h-full w-[480px] max-w-full flex-col bg-white shadow-[-20px_0_60px_-24px_rgba(0,0,0,0.5)]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-[#e5e7eb] px-5 py-4">
+        <header className="flex items-start justify-between gap-3 border-b border-[#e5e8ee] px-5 py-4">
           <div>
-            <h2 className="text-[18px] font-bold text-[#172033]">{copy.title}</h2>
+            <h2 className="text-[18px] font-semibold text-[#172033]">{copy.title}</h2>
             <p className="mt-1 text-[12px] text-[#7b8494]">{copy.description}</p>
           </div>
           <button
@@ -278,7 +279,7 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
         <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
             {mode === "create" ? <div className="rounded-xl border border-[#e3e7ed] bg-[#f8fafc] p-4">
-              <h3 className="text-[13px] font-bold text-[#26334a]">Account details</h3>
+              <h3 className="text-[13px] font-semibold text-[#26334a]">Account details</h3>
               <p className="mt-1 text-[11px] leading-5 text-[#7b8494]">
                 These details are saved before the invitation is sent.
               </p>
@@ -329,14 +330,16 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
                 </FormField>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField id="candidate-city" label="City (optional)" error={shown("city")}>
-                    <input
-                      {...a11y("candidate-city", shown("city"))}
+                    <CityCombobox
+                      id="candidate-city"
+                      invalid={Boolean(shown("city"))}
+                      describedBy={shown("city") ? "candidate-city-error" : undefined}
                       value={city}
-                      maxLength={100}
-                      onChange={(event) => { setCity(event.target.value); edited("city"); }}
+                      onChange={(next) => { setCity(next); edited("city"); }}
+                      onSelectCity={(picked) => { setStateCode(picked.state_code); touch("state"); }}
                       onBlur={() => touch("city")}
-                      placeholder="Pune"
-                      className={inputClass(Boolean(shown("city")), INPUT_HEIGHT)}
+                      placeholder="Search city, e.g. Pune"
+                      inputClassName={inputClass(Boolean(shown("city")), INPUT_HEIGHT)}
                     />
                   </FormField>
                   <div>
@@ -428,7 +431,7 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
             ) : null}
           </div>
 
-          <footer className="flex justify-end gap-2 border-t border-[#e5e7eb] p-4">
+          <footer className="flex justify-end gap-2 border-t border-[#e5e8ee] p-4">
             <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
               Cancel
             </Button>
@@ -475,9 +478,9 @@ function AdminPrefillFields({
   }
 
   return (
-    <div className="space-y-5 border-t border-[#e5e7eb] pt-5">
+    <div className="space-y-5 border-t border-[#e5e8ee] pt-5">
       <div>
-        <h3 className="text-[14px] font-bold text-[#26334a]">Prefill their profile</h3>
+        <h3 className="text-[14px] font-semibold text-[#26334a]">Prefill their profile</h3>
         <p className="mt-1 text-[11px] leading-5 text-[#7b8494]">
           Optional. The user will find these answers filled in as a draft after signing in. They must accept declarations, upload documents, and submit it themselves.
         </p>
@@ -488,7 +491,7 @@ function AdminPrefillFields({
         return (
           <section key={section.code} className="space-y-4 rounded-xl border border-[#e3e7ed] p-4">
             <div>
-              <h4 className="text-[13px] font-bold text-[#344054]">{section.title}</h4>
+              <h4 className="text-[13px] font-semibold text-[#344054]">{section.title}</h4>
               {section.help_text ? <p className="mt-1 text-[11px] text-[#7b8494]">{section.help_text}</p> : null}
             </div>
             {fields.map((field) => (

@@ -23,6 +23,15 @@ const GENERIC_MESSAGE =
 
 /** Known backend `code`s that benefit from specific copy. */
 const CODE_MESSAGES: Record<string, string> = {
+  education_years_invalid: "Your graduation year must be within seven years of your starting year.",
+  employment_dates_invalid: "The ending month must be after the starting month.",
+  education_taxonomy_invalid: "Please check your qualification, course and specialization. Enter a short answer wherever you chose Others.",
+  taxonomy_invalid: "Please check your industry, department, role category and job role. Enter a short answer wherever you chose Others.",
+  taxonomy_duplicate: "That option already exists under this parent. Choose the existing option or use another name.",
+  taxonomy_use_existing: "Your answer already exists in the dropdown. Please select that option instead of Others.",
+  taxonomy_changed: "Another administrator changed this entry. Refresh the list before trying again.",
+  taxonomy_in_use: "This option is used by saved profiles. Hide or archive it instead.",
+  taxonomy_submission_limit: "You have suggested several options today. Please try again tomorrow.",
   shortlist_not_found:
     "This invitation is no longer available. Check your latest invitations.",
   shortlist_not_pending:
@@ -32,7 +41,10 @@ const CODE_MESSAGES: Record<string, string> = {
   shortlist_job_not_open:
     "This job is no longer open, so the invitation cannot be accepted.",
   application_unavailable:
-    "Your profile is currently unavailable for applications. Check your profile visibility before trying again.",
+    "Your profile is still being checked. Try again in a minute.",
+  profile_under_review:
+    "Your profile is being reviewed, so you can't apply to jobs right now. Contact support and we'll help.",
+  support_thread_not_found: "That conversation could not be found.",
   rate_limited:
     "Too many requests. Please wait a moment and try again.",
   operation_in_progress:
@@ -48,7 +60,7 @@ const CODE_MESSAGES: Record<string, string> = {
   interview_device_check_required:
     "Complete a passing microphone, audio, network and storage check before checkout.",
   interview_no_score_increase_unacknowledged:
-    "Confirm that this interview will not increase your score before continuing.",
+    "Confirm that this interview will not increase your Bharatpath Score before continuing.",
   interview_unavailable:
     "Interview sessions are temporarily unavailable. Please try again later.",
   access_window_expired:
@@ -195,16 +207,18 @@ export function getApiValidationMessages(error: unknown): string[] {
   const data = isFetchBaseQueryError(error) ? error.data : undefined;
   const detail = (data as { detail?: unknown } | undefined)?.detail;
   if (!Array.isArray(detail)) return [];
+  if (detail.some((item) => typeof item === 'object' && item !== null && item.type === 'extra_forbidden')) {
+    return ['We couldn’t save these details because the service needs an update. Your entries are still here. Please try again later.'];
+  }
   return detail.flatMap((item) => {
-    if (typeof item !== "object" || item === null) return [];
-    const { loc, msg } = item as { loc?: unknown[]; msg?: unknown };
-    if (typeof msg !== "string") return [];
-    const field = Array.isArray(loc)
-      ? loc.filter((part) => typeof part === "string" && part !== "body").pop()
-      : undefined;
-    const reason = msg.replace(/^Value error, /, "");
-    const label = typeof field === "string" ? fieldLabel(field) : "";
-    return [label ? `${label}: ${reason}` : reason];
+    if (typeof item !== 'object' || item === null) return [];
+    const { loc, type } = item as { loc?: unknown[]; type?: string };
+    const field = Array.isArray(loc) ? loc.filter((part) => typeof part === 'string' && !['body', 'details'].includes(part)).pop() : undefined;
+    if (typeof field !== 'string') return [];
+    const label = fieldLabel(field).toLowerCase();
+    if (type === 'missing') return [`Please enter your ${label}.`];
+    if (type === 'literal_error' || type === 'enum') return [`Please choose a valid ${label}.`];
+    return [`Please check your ${label} and try again.`];
   });
 }
 

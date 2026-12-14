@@ -1024,8 +1024,8 @@ async def test_a_completion_rescores_from_the_stored_extraction_and_replays_exac
     assert result is not None
     assert result.base_value == before.base_value
     assert result.resume_version_id == before.resume_version_id
-    assert result.raw_value == min(before.base_value + 30, 990)
-    assert result.addon_value == result.raw_value - result.base_value
+    assert result.raw_value == before.raw_value
+    assert result.addon_value == 0
 
     async with sessions(APP_URL)() as session, session.begin():
         assert await scoring_service.rescore_for_addons(session, user_id=me["id"]) is None

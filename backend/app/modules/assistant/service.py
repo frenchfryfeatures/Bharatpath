@@ -13,6 +13,10 @@ screen (`jobs.service`), the home screen's recommendations (`jobs.service`,
 (`applications.service`). Each binds the candidate and applies its own
 rules, so the chat can show nothing the app's screens would not.
 
+**Only jobs open to the candidate, and only close matches** (2026-11-30):
+every list passes `eligible_only=True` and the `min_relevance` read from
+config `assistant.match_threshold`, whatever the model asked for.
+
 **Paywalled like the board** (R13), by the router. Rate-limited per person
 (`assistant.message`, failing closed), because every message is a paid
 model call.
@@ -21,17 +25,21 @@ model call.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
+from app.core.errors import AppError, ValidationError
 from app.core.logging import get_logger
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
 from app.modules.applications import service as applications_service
+from app.modules.assistant import repository
 from app.modules.assistant.domain import (
+    DEFAULT_MIN_RELEVANCE,
     LISTING_ACTIONS,
+    MATCH_THRESHOLD_CONFIG_KEY,
     MAX_OFFSET,
     MAX_PLAN_ATTEMPTS,
     OPEN_TO_YOU,
@@ -40,6 +48,7 @@ from app.modules.assistant.domain import (
     JobInView,
     Listing,
     ListingSource,
+    MatchThresholdError,
     Plan,
     PlanContext,
     PlanRefusedError,
@@ -49,6 +58,7 @@ from app.modules.assistant.domain import (
     decode_state,
     encode_state,
     excerpt,
+    match_threshold_from_config,
     parse_plan,
     salary_words,
     trim_history,
@@ -71,6 +81,26 @@ logger = get_logger(__name__)
 class AssistantStateInvalidError(ValidationError):
     code = "assistant_state_invalid"
     title = "The conversation state is not one this server wrote; start over"
+
+
+class MatchThresholdInvalidError(AppError):
+    """A bad `assistant.match_threshold` row is a 500, never the default."""
+
+    status_code = 500
+    code = "assistant_match_threshold_invalid"
+    title = "Job matching in the assistant is misconfigured."
+
+
+async def _min_relevance(session: AsyncSession) -> int:
+    row = await repository.current_config(
+        session, key=MATCH_THRESHOLD_CONFIG_KEY, now=datetime.now(UTC)
+    )
+    if row is None:
+        return DEFAULT_MIN_RELEVANCE
+    try:
+        return match_threshold_from_config(row.value)
+    except MatchThresholdError as exc:
+        raise MatchThresholdInvalidError() from exc
 
 
 def _in_view(jobs: list[BoardJobDetail]) -> tuple[JobInView, ...]:
@@ -123,7 +153,12 @@ async def _listing(
     search: SearchRequest | None,
     offset: int,
 ) -> tuple[list[RecommendedJob], bool]:
-    """One page of a list, from `offset`, and whether there is more."""
+    """One page of a list, from `offset`, and whether there is more.
+
+    Only jobs the candidate can apply to, rated at least the configured
+    relevance, in every list: what the model asked for cannot widen it.
+    """
+    min_relevance = await _min_relevance(session)
     if source == "SEARCH":
         search = search or SearchRequest()
         months = search.experience_years * 12 if search.experience_years is not None else None
@@ -145,17 +180,22 @@ async def _listing(
                 search.min_salary_rupees * 100 if search.min_salary_rupees is not None else None
             ),
             max_experience_months=months,
-            eligible_only=search.eligible_only,
+            eligible_only=True,
             offset=offset,
             limit=RESULTS_PER_TURN,
+            min_relevance=min_relevance,
         )
     # The home screen's sections are short lists, not paginated; a page of
     # one is a slice of the list as long as it needs to be.
     wanted = min(offset + RESULTS_PER_TURN + 1, RECOMMENDATIONS_MAX)
     if source == "MATCH_MY_PROFILE":
-        section = await career_service.jobs_matching_profile(session, ctx=ctx, limit=wanted)
+        section = await career_service.jobs_matching_profile(
+            session, ctx=ctx, limit=wanted, eligible_only=True, min_relevance=min_relevance
+        )
     else:
-        section = await jobs_service.similar_to_applied(session, ctx=ctx, limit=wanted)
+        section = await jobs_service.similar_to_applied(
+            session, ctx=ctx, limit=wanted, eligible_only=True, min_relevance=min_relevance
+        )
     page = section.items[offset : offset + RESULTS_PER_TURN]
     return page, len(section.items) > offset + RESULTS_PER_TURN
 

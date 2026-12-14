@@ -15,6 +15,7 @@ from . import (
     college,
     courses,
     discovery,
+    education_taxonomy,
     employer,
     engagement,
     identity,
@@ -25,11 +26,14 @@ from . import (
     notifications,
     privacy,
     profile_images,
+    profile_insights,
     questionnaire,
     resume,
     resume_builder,
     scoring,
     subscriptions,
+    support,
+    taxonomy,
 )
 
 ALL_MODULES: tuple[ModuleType, ...] = (
@@ -54,8 +58,12 @@ ALL_MODULES: tuple[ModuleType, ...] = (
     access,
     notifications,
     privacy,
+    profile_insights,
     engagement,
     profile_images,
     assistant,
     resume_builder,
+    taxonomy,
+    education_taxonomy,
+    support,
 )

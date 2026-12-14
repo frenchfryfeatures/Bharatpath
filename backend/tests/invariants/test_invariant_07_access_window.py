@@ -53,6 +53,17 @@ REVEALED_FIELDS = frozenset(
 EMPLOYER_SURFACES = (f"{API}/employer", f"{API}/college", f"{API}/admin")
 JSON_TYPES = {"application/json", "application/problem+json"}
 
+#: Staff downloads of reference catalogues, which are not the candidate pool.
+#: Each is PLATFORM_ADMIN only (console capability `taxonomy`), and its rows
+#: are the options candidates pick from -- names, order, visibility -- with no
+#: column for a person. The schema check below still runs on every other
+#: route, and on these it is replaced by the check that they reach no
+#: candidate schema at all.
+REFERENCE_EXPORTS: dict[tuple[str, str], str] = {
+    ("GET", f"{API}/admin/taxonomy/{{level}}/export"): "job taxonomy options",
+    ("GET", f"{API}/admin/education-taxonomy/{{level}}/export"): "education options",
+}
+
 
 def _schema_names(spec: dict[str, Any], node: Any, seen: set[str] | None = None) -> set[str]:
     """Every component schema reachable from `node`."""
@@ -141,6 +152,10 @@ def test_export_is_not_a_feature(app: Any) -> None:
     spec = app.openapi()
     for method, path, operation in _employer_operations(spec):
         lowered = path.lower()
+        if (method, path) in REFERENCE_EXPORTS:
+            reached = _schema_names(spec, operation)
+            assert not [n for n in reached if "Candidate" in n or "Applicant" in n], path
+            continue
         assert not [w for w in ("export", "download", "bulk", "csv") if w in lowered], path
         for content in _success_schema(operation).values():
             assert set(content) <= JSON_TYPES, f"{method} {path} answers {sorted(content)}"

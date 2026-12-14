@@ -130,35 +130,27 @@ const companyField = {
   required: false,
   section: 'employment',
 };
+// An experienced candidate between jobs gives their last job (backend
+// onboarding_policy.field_rules since 2026-11-19: history fields are visible
+// and company/title/start required "when EXPERIENCED"). The old expectation
+// here hid them, which the server would then refuse as incomplete.
+const betweenJobs = { work_status: 'EXPERIENCED', currently_employed: 'NO' };
+assert.equal(fieldRequired(companyField, betweenJobs), true);
+assert.equal(fieldVisible(companyField, betweenJobs), true);
 assert.equal(
-  fieldRequired(companyField, {
-    work_status: 'EXPERIENCED',
-    currently_employed: 'NO',
-  }),
-  false,
+  fieldVisible({ key: 'employment_end', required: false, section: 'employment' }, betweenJobs),
+  true,
+  'the end of the last job is asked of someone between jobs',
 );
 assert.equal(
-  fieldVisible(companyField, {
-    work_status: 'EXPERIENCED',
-    currently_employed: 'NO',
-  }),
-  false,
+  fieldVisible({ key: 'industry', required: false, section: 'employment' }, betweenJobs),
+  true,
+  "the last job's industry is asked, as the server's rules say",
 );
 assert.equal(
-  fieldVisible(
-    { key: 'industry', required: false, section: 'employment' },
-    { work_status: 'EXPERIENCED', currently_employed: 'NO' },
-  ),
+  fieldRequired({ key: 'industry', required: false, section: 'employment' }, betweenJobs),
   false,
-  'industry must be hidden when currently_employed is NO',
-);
-assert.equal(
-  fieldVisible(
-    { key: 'department', required: false, section: 'employment' },
-    { work_status: 'EXPERIENCED', currently_employed: 'NO' },
-  ),
-  false,
-  'department must be hidden when currently_employed is NO',
+  'but it is optional',
 );
 assert.equal(
   fieldVisible(
@@ -176,68 +168,77 @@ assert.equal(
   true,
   'currently_employed question is always asked',
 );
-assert.deepEqual(
-  careerDetailsForSave({
+// As the website does (frontend career-api.ts careerDetailsForSave): a
+// fresher's job history is dropped; someone between jobs keeps their last
+// job, which the server now requires of them.
+{
+  const fresher = careerDetailsForSave({
+    work_status: 'FRESHER',
     currently_employed: 'NO',
     company_name: 'Old employer',
     job_title: 'Old title',
-    key_skills: ['TypeScript'],
     current_city: 'Pune',
-  }),
-  { currently_employed: 'NO', current_city: 'Pune' },
-  'mobile submits the same applicable career fields as the website',
+  });
+  assert.equal(fresher.company_name, undefined, "a fresher's stale company is not sent");
+  assert.equal(fresher.job_title, undefined, "a fresher's stale title is not sent");
+  assert.equal(fresher.experience_years, 0);
+  assert.equal(fresher.notice_period, 'IMMEDIATE');
+  const between = careerDetailsForSave({
+    work_status: 'EXPERIENCED',
+    currently_employed: 'NO',
+    company_name: 'Old employer',
+    job_title: 'Old title',
+    current_city: 'Pune',
+  });
+  assert.equal(between.company_name, 'Old employer', 'the last job is kept for someone between jobs');
+  assert.equal(between.job_title, 'Old title');
+  assert.equal(between.notice_period, 'IMMEDIATE');
+}
+// A phone that is not a phone is refused with a message the form shows,
+// rather than silently blanked (2026-11-19): blanking it lost what the
+// candidate typed and then failed the completion gate with no reason.
+assert.throws(
+  () => cleanCareerDetailsForApi({ work_status: 'FRESHER', phone: 'invalid-phone' }),
+  /valid mobile number/,
 );
-assert.deepEqual(
-  cleanCareerDetailsForApi({
+// What the cleaner guarantees, rather than its whole output: the API's field
+// list grows (ids, currencies, `education_others`) and a frozen copy of it
+// here went stale the first time it did.
+{
+  const cleaned = cleanCareerDetailsForApi({
     work_status: 'FRESHER',
     experience_years: 5,
     experience_months: 6,
-    phone: 'invalid-phone',
     employment_start: '2023-99',
     starting_year: 2020,
     passing_year: 2018,
     extra_forbidden_key: 'malicious or unknown value',
-  }),
-  {
-    phone: '',
-    work_status: 'FRESHER',
-    currently_employed: 'NO',
-    experience_years: 0,
-    experience_months: 0,
-    employment_start: '',
-    employment_end: '',
-    company_name: '',
-    job_title: '',
-    annual_salary: null,
-    notice_period: '',
-    job_role: '',
-    starting_year: 2020,
-    passing_year: null,
-    preferred_salary: null,
-    course_type: '',
-    gender: '',
-    key_skills: [],
-    preferred_locations: [],
-    current_city: '',
-    industry: '',
-    department: '',
-    role_category: '',
-    highest_qualification: '',
-    course: '',
-    specialization: '',
-    specialization_name: '',
-    institution: '',
-    headline: '',
-  },
-  'cleanCareerDetailsForApi sanitizes all fields to prevent 422 validation errors on backend',
-);
+  });
+  assert.equal('extra_forbidden_key' in cleaned, false, 'unknown keys never reach the strict API');
+  assert.equal(cleaned.work_status, 'FRESHER');
+  assert.equal(cleaned.currently_employed, 'NO');
+  assert.equal(cleaned.experience_years, 0, 'a fresher has no experience');
+  assert.equal(cleaned.experience_months, 0);
+  assert.equal(cleaned.employment_start, '', 'an impossible month is cleared');
+  assert.equal(cleaned.starting_year, 2020);
+  assert.equal(cleaned.passing_year, null, 'passing before starting is cleared');
+  assert.equal(cleaned.phone, '');
+  assert.equal(cleaned.annual_salary, null);
+  assert.deepEqual(cleaned.key_skills, []);
+}
 
-// Verify cleanCareerDetailsForApi properly strips commas, states, and invalid chars for backend
-assert.equal(cleanCareerDetailsForApi({ current_city: 'Kanpur, India' }).current_city, 'Kanpur');
-assert.equal(cleanCareerDetailsForApi({ current_city: 'Gurugram, Haryana' }).current_city, 'Gurugram');
-assert.equal(cleanCareerDetailsForApi({ current_city: 'Rajpura, Punjab' }).current_city, 'Rajpura');
-assert.equal(cleanCareerDetailsForApi({ current_city: 'Bengaluru, Karnataka, India' }).current_city, 'Bengaluru');
-assert.equal(cleanCareerDetailsForApi({ current_city: 'Pune 411001' }).current_city, 'Pune');
-assert.equal(cleanCareerDetailsForApi({ current_city: '12345' }).current_city, '');
+// A city is letters, spaces and . ' - only, as the API requires. Since
+// 2026-11-19 (with the phone rule above) anything else is refused with a
+// message the form shows, rather than cut down to a guess.
+for (const city of ['Kanpur, India', 'Pune 411001', '12345', 'a@b.c']) {
+  assert.throws(() => cleanCareerDetailsForApi({ current_city: city }), /city name/, city);
+}
+assert.equal(cleanCareerDetailsForApi({ current_city: '  Navi   Mumbai ' }).current_city, 'Navi Mumbai');
+assert.equal(cleanCareerDetailsForApi({ current_city: 'नई दिल्ली' }).current_city, 'नई दिल्ली');
+assert.equal(
+  cleanCareerDetailsForApi({ current_city: 'Kumar’s Town' }).current_city,
+  "Kumar's Town",
+  'a curly apostrophe is folded, not refused (BP-19)',
+);
 
 console.log('Mobile onboarding policy and resume routing checks passed.');

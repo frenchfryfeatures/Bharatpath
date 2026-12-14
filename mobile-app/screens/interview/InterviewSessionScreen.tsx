@@ -13,13 +13,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  AudioQuality,
-  IOSOutputFormat,
   setAudioModeAsync,
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
-import type { RecordingOptions } from 'expo-audio';
+import { VOICE_RECORDING } from './voiceRecording';
 import {
   ArrowLeft,
   ArrowCounterClockwise,
@@ -48,30 +46,6 @@ import { QuestionAudioPlayer } from '@/components/interview/QuestionAudioPlayer'
 import { StudentAudioPlayer } from '@/components/interview/StudentAudioPlayer';
 import { InterviewerThinkingAnimation } from '@/components/interview/InterviewerThinkingAnimation';
 
-const VOICE_RECORDING: RecordingOptions = {
-  extension: '.m4a',
-  sampleRate: 16000,
-  numberOfChannels: 1,
-  bitRate: 32000,
-  isMeteringEnabled: true,
-  android: {
-    extension: '.m4a',
-    outputFormat: 'mpeg4',
-    audioEncoder: 'aac',
-    sampleRate: 16000,
-  },
-  ios: {
-    extension: '.m4a',
-    sampleRate: 16000,
-    outputFormat: IOSOutputFormat.MPEG4AAC,
-    audioQuality: AudioQuality.MEDIUM,
-  },
-  web: {
-    mimeType: 'audio/webm',
-    bitsPerSecond: 32000,
-  },
-};
-
 const MIN_ANSWER_MS = 1000;
 
 interface Props {
@@ -96,6 +70,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const startedAt = useRef(0);
   const stopping = useRef(false);
+  const stoppedByUser = useRef(false);
 
   useEffect(() => {
     let loop: Animated.CompositeAnimation | null = null;
@@ -154,6 +129,10 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     );
   }, [session]);
 
+  const questionAudioOffered = current != null && (
+    current.audio_offered ?? (session?.question_set_code === 'ADAPTIVE' && current.key == null)
+  );
+
   const savedCount = useMemo(() => {
     if (!session) return 0;
     return session.questions.filter((q) => {
@@ -183,6 +162,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
         shouldPlayInBackground: false,
       });
       await recorder.prepareToRecordAsync(VOICE_RECORDING);
+      stoppedByUser.current = false;
       startedAt.current = Date.now();
       recorder.record({ forDuration: Math.ceil(maxDurationMs / 1000) });
     } catch (caught) {
@@ -193,6 +173,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   const stop = useCallback(async () => {
     if (stopping.current || !recorderState.isRecording) return;
     stopping.current = true;
+    stoppedByUser.current = true;
     try {
       const elapsed = Date.now() - startedAt.current;
       await recorder.stop();
@@ -212,6 +193,30 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     } finally {
       stopping.current = false;
     }
+  }, [maxDurationMs, recorder, recorderState.isRecording]);
+
+  // BP-08: `record({ forDuration })` stops natively at the limit, sometimes
+  // before `durationMillis` reaches it, so the effect below never fires and
+  // `stop()` returns early (not recording). Catch the fall from recording to
+  // not-recording that nobody asked for, and keep the clip it produced.
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    const was = wasRecording.current;
+    wasRecording.current = recorderState.isRecording;
+    if (!was || recorderState.isRecording) return;
+    if (stopping.current || stoppedByUser.current) {
+      stoppedByUser.current = false; // stop() already kept the clip
+      return;
+    }
+    const uri = recorder.uri || recorder.getStatus().url;
+    if (!uri) {
+      setError('The recording stopped and no audio was saved. Please record again.');
+      return;
+    }
+    const elapsed = Date.now() - startedAt.current;
+    void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+    setDurationMs(Math.min(elapsed, maxDurationMs));
+    setClipUri(uri);
   }, [maxDurationMs, recorder, recorderState.isRecording]);
 
   // Auto-stop when max duration reached
@@ -250,22 +255,30 @@ export function InterviewSessionScreen({ sessionId }: Props) {
       await putInterviewAudio(ticket, clipUri, mimeType);
 
       await completeInterviewAnswer(sessionId, current.index, durationMs);
-      setClipUri(null);
-      setDurationMs(0);
+    } catch (cause) {
+      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
+      setBusy(false);
+      return;
+    }
 
-      // If more questions are expected, request the next question from AI
+    // BP-09: the answer is stored from here on. Whatever happens next is
+    // about the next question, never a reason to record this one again.
+    setClipUri(null);
+    setDurationMs(0);
+    let nextError: string | null = null;
+    try {
       if (current.index + 1 < totalQuestions) {
         setSaveStage('preparing');
         await getNextInterviewQuestion(sessionId);
       }
-
-      // Refresh session state to show next question or finish
-      await fetchSession();
     } catch (cause) {
-      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
-    } finally {
-      setBusy(false);
+      nextError = `Your answer is saved. ${interviewErrorMessage(cause, 'The next question could not be loaded.')} Tap below to try again.`;
     }
+    // Refresh so a stored answer is shown as stored even when the next
+    // question failed: the screen then offers "get next question".
+    await fetchSession();
+    if (nextError) setError(nextError);
+    setBusy(false);
   };
 
   // Complete interview session
@@ -298,7 +311,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   const timeFormatted = formatTime(recorderState.durationMillis);
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       {/* Header bar */}
       <View style={styles.header}>
         <Pressable onPress={handleLeave} style={styles.backBtn} accessibilityLabel="Back">
@@ -340,12 +353,13 @@ export function InterviewSessionScreen({ sessionId }: Props) {
               {/* Question text */}
               <Text style={styles.questionPrompt}>{formatQuestionPrompt(current.prompt)}</Text>
 
-              {/* Question Audio with auto-fetch and autoplay */}
-              <QuestionAudioPlayer
-                key={`${sessionId}-${current.index}`}
-                sessionId={sessionId}
-                index={current.index}
-              />
+              {questionAudioOffered && (
+                <QuestionAudioPlayer
+                  key={`${sessionId}-${current.index}`}
+                  sessionId={sessionId}
+                  index={current.index}
+                />
+              )}
 
               {/* Status chips */}
               <View style={styles.chipRow}>
@@ -540,9 +554,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E7E0D4',
@@ -583,10 +597,10 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#EBE5D8',
+    borderColor: '#E7E0D4',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -643,7 +657,7 @@ const styles = StyleSheet.create({
   recordingBox: {
     marginTop: 20,
     backgroundColor: '#F7F4EC',
-    borderRadius: 18,
+    borderRadius: Radii.tile,
     paddingHorizontal: 16,
     paddingVertical: 24,
     alignItems: 'center',
@@ -685,7 +699,7 @@ const styles = StyleSheet.create({
   },
   recordingStatusTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#0A1931',
   },
   recordingTimerText: {
@@ -794,7 +808,7 @@ const styles = StyleSheet.create({
   },
   busyTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#0A1931',
     textAlign: 'center',
   },
@@ -818,7 +832,7 @@ const styles = StyleSheet.create({
   },
   doneTitle: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#0A1931',
     marginTop: 10,
     textAlign: 'center',
@@ -838,8 +852,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDF2F0',
     borderWidth: 1,
     borderColor: '#F8D7D2',
-    padding: 12,
-    borderRadius: 12,
+    padding: 14,
+    borderRadius: Radii.card,
   },
   errorText: {
     flex: 1,

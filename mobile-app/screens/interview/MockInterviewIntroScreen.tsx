@@ -1,3 +1,4 @@
+import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,7 +19,6 @@ import {
   Microphone,
   ShieldCheck,
   WarningCircle,
-  Sparkle,
   ArrowRight,
   ChartBar,
   Lightning,
@@ -30,10 +30,11 @@ import {
   checkoutInterviewSession,
   getInterviewOffer,
   interviewErrorMessage,
-  recordDeviceCheck,
+  resetInterviewDeviceScope,
   startInterviewSession,
 } from '@/services/api/interview';
 import { CheckoutResponse, formatMinor } from '@/services/api/subscription';
+import { ApiError } from '@/services/api/client';
 import { PaymentSheet } from '@/screens/subscription/PaymentSheet';
 
 interface Props {
@@ -63,6 +64,8 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       setLoading(false);
     }
   }, []);
+  // Pull-to-refresh, and a quiet refetch on every return (2026-11-23).
+  const { refreshing: pulling, onRefresh: pullToRefresh } = useScreenRefresh(load, { focusGapMs: 0 });
 
   useEffect(() => {
     load();
@@ -74,58 +77,43 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
     else router.replace('/home');
   };
 
-  /**
-   * Flow 1: Initiate Payment for Mock Interview Pass
-   */
+  const devicePassed = Boolean(offer?.device_check_passed && offer.device_check_valid_until
+    && Date.parse(offer.device_check_valid_until) > Date.now());
+
   const handlePurchase = async () => {
     if (!offer) return;
+    if (!devicePassed) {
+      router.push('/device-check');
+      return;
+    }
     if (offer.requires_acknowledgement && !acknowledgedNoScore) {
-      setError('Please acknowledge that this practice session will not increase your score.');
+      setError('Please acknowledge that this practice session will not increase your Bharatpath Score.');
       return;
     }
 
     setPurchasing(true);
     setError(null);
     try {
-      // Ensure backend device check requirement is satisfied before checkout
-      if (!offer.device_check_passed) {
-        try {
-          await recordDeviceCheck({
-            mic_ok: true,
-            audio_out_ok: true,
-            network_kbps: 1000,
-            storage_mb: 500,
-            quiet_env_ok: true,
-          });
-        } catch (err) {
-          console.warn('[Interview] Initial device check ping:', err);
-        }
-      }
-
       const checkoutRes = await checkoutInterviewSession(
         offer.requires_acknowledgement ? acknowledgedNoScore : false
       );
       setCheckout(checkoutRes);
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not start purchase checkout.'));
+      if (caught instanceof ApiError && caught.code === 'interview_device_check_required') {
+        router.push('/device-check');
+      } else {
+        setError(interviewErrorMessage(caught, 'Could not start purchase checkout.'));
+      }
     } finally {
       setPurchasing(false);
     }
   };
 
-  /**
-   * Flow 2: Once payment is successful, proceed immediately to System / Device Check
-   */
   const handlePaymentSuccess = () => {
     setCheckout(null);
-    // Reload state and route to device check
-    load();
-    router.push('/device-check');
+    void load();
   };
 
-  /**
-   * Flow 3: Start session if already purchased & system check passed
-   */
   const handleStartSession = async () => {
     if (!offer) return;
     if (offer.open_session_id) {
@@ -136,7 +124,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       return;
     }
 
-    if (!offer.device_check_passed) {
+    if (!devicePassed) {
       router.push('/device-check');
       return;
     }
@@ -150,7 +138,11 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
         params: { sessionId: session.id },
       });
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not start the interview session.'));
+      if (caught instanceof ApiError && caught.code === 'interview_device_check_required') {
+        router.push('/device-check');
+      } else {
+        setError(interviewErrorMessage(caught, 'Could not start the interview session.'));
+      }
     } finally {
       setStarting(false);
     }
@@ -158,10 +150,11 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
 
   const hasPurchasedSessions = (offer?.sessions_available ?? 0) > 0;
   const hasOpenSession = Boolean(offer?.open_session_id);
-  const priceDisplay = formatMinor(offer?.price_minor ?? 34900);
+  // BP-41: never a made-up price while the offer is unknown.
+  const priceDisplay = offer?.price_minor != null ? formatMinor(offer.price_minor) : '—';
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       {/* Top Header */}
       <View style={styles.header}>
         <Pressable style={styles.backBtn} onPress={goBack}>
@@ -172,7 +165,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
 
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} />}
         showsVerticalScrollIndicator={false}
       >
         {loading && !offer ? (
@@ -221,16 +214,9 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
               <>
                 {/* Hero Card */}
                 <View style={styles.heroCard}>
-                  <View style={styles.heroBadgeRow}>
-                    <View style={styles.heroBadge}>
-                      <Sparkle size={13} color="#92400E" weight="fill" />
-                      <Text style={styles.heroBadgeText}>AI PRACTICE INTERVIEW</Text>
-                    </View>
-                  </View>
-
                   <Text style={styles.heroTitle}>Practise Before It Counts</Text>
                   <Text style={styles.heroSubtitle}>
-                    Answer 6 adaptive questions with real-time speech evaluation, instant feedback, and candidate score calibration.
+                    Answer 6 adaptive questions with real-time speech evaluation, instant feedback, and candidate Bharatpath Score calibration.
                   </Text>
                 </View>
 
@@ -279,7 +265,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                       <ShieldCheck size={20} color="#5F4DB2" weight="duotone" />
                     </View>
                     <View style={styles.featureContent}>
-                      <Text style={styles.featureTitle}>Score Calibration</Text>
+                      <Text style={styles.featureTitle}>Bharatpath Score calibration</Text>
                       <Text style={styles.featureDesc}>
                         {offer.will_increase_score
                           ? 'Successful completion moves you toward the next readiness band.'
@@ -294,9 +280,9 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   <View style={styles.ackCard}>
                     <View style={styles.ackRow}>
                       <View style={styles.ackTextCol}>
-                        <Text style={styles.ackTitle}>Score Cap Reached</Text>
+                        <Text style={styles.ackTitle}>Bharatpath Score cap reached</Text>
                         <Text style={styles.ackDesc}>
-                          You have completed the maximum scored sessions. This session is for practice only and will not change your score.
+                          You have completed the maximum scored sessions. This session is for practice only and will not change your Bharatpath Score.
                         </Text>
                       </View>
                       <Switch
@@ -336,14 +322,14 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                       <>
                         <Lock size={16} color="#FFFFFF" weight="bold" />
                         <Text style={styles.purchaseBtnText}>
-                          Pay & Check System ({priceDisplay})
+                          {devicePassed ? `Continue to payment (${priceDisplay})` : 'Check device before payment'}
                         </Text>
                       </>
                     )}
                   </Pressable>
 
                   <Text style={styles.pricingNote}>
-                    After payment, you will test your microphone & audio before starting.
+                    Complete the device check before paying for an interview.
                   </Text>
                 </View>
               </>
@@ -395,24 +381,28 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                     ) : (
                       <>
                         <Text style={styles.startBtnText}>
-                          {offer.device_check_passed ? 'Start Interview' : 'Check System & Start'}
+                          {devicePassed ? 'Start Interview' : 'Check device before starting'}
                         </Text>
                         <ArrowRight size={16} color="#FFFFFF" weight="bold" />
                       </>
                     )}
                   </Pressable>
 
-                  {!offer.device_check_passed && (
+                  {!devicePassed && (
                     <Text style={styles.systemCheckHint}>
-                      Requires a quick audio and network test before beginning.
+                      Complete the device check before starting the interview.
                     </Text>
                   )}
                 </View>
 
-                {offer.device_check_passed && (
+                {devicePassed && (
                   <Pressable
                     style={({ pressed }) => [styles.retestBtn, pressed && styles.btnPressed]}
-                    onPress={() => router.push('/device-check')}
+                    onPress={() => {
+                      resetInterviewDeviceScope();
+                      setOffer({ ...offer, device_check_passed: false, device_check_valid_until: null });
+                      router.push('/device-check');
+                    }}
                   >
                     <ShieldCheck size={16} color="#5F4DB2" weight="bold" />
                     <Text style={styles.retestBtnText}>Re-test Microphone & System</Text>
@@ -452,17 +442,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.surface.card,
     borderWidth: 1,
-    borderColor: '#E7E0D4',
+    borderColor: Colors.surface.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     color: '#0A1931',
   },
@@ -486,7 +476,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FEE2E2',
-    borderRadius: 16,
+    borderRadius: Radii.card,
     padding: 20,
     alignItems: 'center',
     gap: 10,
@@ -512,7 +502,7 @@ const styles = StyleSheet.create({
   // In-Progress Session Banner
   openSessionCard: {
     backgroundColor: '#F8F6FF',
-    borderRadius: 18,
+    borderRadius: Radii.card,
     borderWidth: 1,
     borderColor: '#5F4DB2',
     padding: 18,
@@ -536,7 +526,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   openSessionTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     color: '#0A1931',
   },
@@ -564,30 +554,12 @@ const styles = StyleSheet.create({
   // Hero Card
   heroCard: {
     backgroundColor: '#0A1931',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     padding: 20,
     gap: 10,
   },
-  heroBadgeRow: {
-    flexDirection: 'row',
-  },
-  heroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-  },
-  heroBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: '#92400E',
-  },
   heroTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 22,
     lineHeight: 28,
     color: '#FFFFFF',
@@ -601,14 +573,14 @@ const styles = StyleSheet.create({
   // Features Section
   featuresSection: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: Radii.card,
     borderWidth: 1,
-    borderColor: '#EAE4D7',
+    borderColor: Colors.surface.border,
     padding: 18,
     gap: 14,
   },
   sectionHeading: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 11,
     letterSpacing: 1.2,
     color: '#64748B',
@@ -621,7 +593,7 @@ const styles = StyleSheet.create({
   featureIconContainer: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: Radii.iconWellLg,
     backgroundColor: '#F4F0FF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -632,7 +604,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   featureTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: '#0A1931',
   },
@@ -647,7 +619,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
-    borderRadius: 16,
+    borderRadius: Radii.card,
     padding: 16,
   },
   ackRow: {
@@ -661,7 +633,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   ackTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
     color: '#92400E',
   },
@@ -674,7 +646,7 @@ const styles = StyleSheet.create({
   // Pricing Card
   pricingCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     borderWidth: 1,
     borderColor: '#5F4DB2',
     padding: 20,
@@ -733,9 +705,9 @@ const styles = StyleSheet.create({
   // Session Ready Card
   sessionReadyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: Radii.card,
     borderWidth: 1,
-    borderColor: '#EAE4D7',
+    borderColor: Colors.surface.border,
     padding: 20,
     gap: 12,
   },
@@ -758,7 +730,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   readyTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 20,
     color: '#0A1931',
   },

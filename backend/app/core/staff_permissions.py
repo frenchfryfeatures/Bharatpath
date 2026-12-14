@@ -89,6 +89,7 @@ def _p(
 #: Ordered as the role editor groups them.
 PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("dashboard.view", "Dashboard", "See the console dashboard"),
+    _p("analytics.view", "Analytics", "See platform analytics, revenue included"),
     # --- candidates
     _p("candidates.view", "Candidates", "Find and open candidates (contacts masked)"),
     _p(
@@ -152,6 +153,12 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("disputes.view", "Support", "See disputes"),
     _p("disputes.resolve", "Support", "Assign and resolve disputes"),
     _p("notifications.suppress", "Support", "Stop messages to a person"),
+    _p(
+        "support.manage",
+        "Support",
+        "Read, answer and triage candidates' support tickets",
+        requires=("candidate_contact.view",),
+    ),
     # --- accounts made on someone's behalf
     _p(
         "accounts.create",
@@ -169,6 +176,17 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("taxonomy.create", "Taxonomies", "Add a skill or city"),
     _p("taxonomy.edit", "Taxonomies", "Edit or switch off a skill or city"),
     _p("taxonomy.import", "Taxonomies", "Import skills and cities in bulk"),
+    _p(
+        "catalogues.manage",
+        "Taxonomies",
+        "Manage the job and education lists, and resolve suggestions",
+    ),
+    # --- candidate insights
+    _p(
+        "insights.configure",
+        "Candidate insights",
+        "Change candidate insight settings and see event volumes",
+    ),
     # --- courses
     _p("courses.view", "Courses", "See courses"),
     _p("courses.manage", "Courses", "Build course modules and lessons"),
@@ -308,6 +326,7 @@ SYSTEM_ROLES: Final[Mapping[str, SystemRole]] = {
                 "candidate_contact.view",
                 "recordings.listen",
                 "candidates.leads",
+                "support.manage",
             ),
         ),
         _role(
@@ -351,7 +370,7 @@ SYSTEM_ROLES: Final[Mapping[str, SystemRole]] = {
     )
 }
 
-#: What the old membership roles became (migration 0022).
+#: What the old membership roles became (migration 0036).
 LEGACY_ROLE_TO_SYSTEM_ROLE: Final[Mapping[str, str]] = {
     "PLATFORM_ADMIN": SUPER_ADMIN,
     "KYB_REVIEWER": "KYB_REVIEWER",

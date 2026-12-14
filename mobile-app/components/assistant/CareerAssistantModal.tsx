@@ -1,16 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { BrandWordmark } from "@/components/BrandWordmark";
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
   TextInput,
   Pressable,
   ScrollView,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Keyboard,
+  type LayoutChangeEvent,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -36,11 +39,22 @@ import {
 import { applyToJob, applyErrorMessage } from '@/services/api/jobs';
 import { HeartbeatThinking } from '@/components/feedback/HeartbeatThinking';
 import { TypewriterText } from '@/components/feedback/TypewriterText';
+import { hasActiveApplication } from '@/utils/applyBatch';
+import {
+  BatchJobStatusCard,
+  BatchSummary,
+  ScreeningChatStep,
+  SelectionBar,
+  useSaathiBatch,
+  type BatchEntry,
+  type BatchJobCardInfo,
+} from './SaathiBatch';
 
 type ChatEntry =
   | { id: number; kind: 'user'; text: string }
   | { id: number; kind: 'note'; text: string }
-  | { id: number; kind: 'assistant'; response: AssistantReply };
+  | { id: number; kind: 'assistant'; response: AssistantReply }
+  | ({ id: number } & BatchEntry);
 
 const STARTERS = [
   {
@@ -63,13 +77,31 @@ const STARTERS = [
   },
 ];
 
-export function CareerAssistantModal({
-  visible,
-  onClose,
-}: {
+type AssistantModalProps = {
   visible: boolean;
   onClose: () => void;
-}) {
+};
+
+function AssistantModalWindow({ children, visible, onClose }: React.PropsWithChildren<AssistantModalProps>) {
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={onClose}
+      presentationStyle="pageSheet"
+    >
+      <KeyboardProvider
+        statusBarTranslucent={Platform.OS === 'android'}
+        navigationBarTranslucent={Platform.OS === 'android'}
+        preload={false}
+      >
+        {children}
+      </KeyboardProvider>
+    </Modal>
+  );
+}
+
+export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) {
   const router = useRouter();
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [draft, setDraft] = useState('');
@@ -81,7 +113,54 @@ export function CareerAssistantModal({
   const stateRef = useRef<string | undefined>(undefined);
   const historyRef = useRef<AssistantTurn[]>([]);
   const nextId = useRef(0);
+  // Jobs ticked for "Apply to selected jobs"; the batch runs in the order
+  // the jobs are shown in the chat.
+  const [selected, setSelected] = useState<string[]>([]);
+  const upsertBatch = useCallback((entry: BatchEntry) => {
+    setEntries((prev) => {
+      if (entry.kind === 'batch-job') {
+        const idx = prev.findIndex(
+          (item) => item.kind === 'batch-job' && item.stepKey === entry.stepKey,
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { id: prev[idx].id, ...entry };
+          return next;
+        }
+      }
+      return [...prev, { id: ++nextId.current, ...entry }];
+    });
+  }, []);
+  const batch = useSaathiBatch(upsertBatch);
+  const toggleSelected = (jobId: string) =>
+    setSelected((prev) => {
+      if (prev.includes(jobId)) return prev.filter((id) => id !== jobId);
+      if (prev.length === 0) Keyboard.dismiss();
+      return [...prev, jobId];
+    });
+  const applyToSelected = () => {
+    const shown: BatchJobCardInfo[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind !== 'assistant') continue;
+      for (const job of [...(entry.response.jobs ?? []), ...(entry.response.job ? [entry.response.job] : [])]) {
+        if (!selected.includes(job.id) || seen.has(job.id)) continue;
+        seen.add(job.id);
+        shown.push({
+          id: job.id,
+          title: job.title,
+          employerName: job.employer_name ?? null,
+          location: job.location ?? null,
+          workMode: job.work_mode ?? null,
+        });
+      }
+    }
+    setSelected([]);
+    void batch.start(shown);
+  };
   const scrollRef = useRef<ScrollView>(null);
+  const keyboardViewRef = useRef<View>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
 
   // Auto-scroll on conversation update
   useEffect(() => {
@@ -93,6 +172,8 @@ export function CareerAssistantModal({
   }, [entries.length, busy, error, visible]);
 
   const resetChat = () => {
+    batch.reset();
+    setSelected([]);
     setEntries([]);
     setError(null);
     setDraft('');
@@ -133,11 +214,62 @@ export function CareerAssistantModal({
         { id: ++nextId.current, kind: 'assistant', response },
       ]);
     } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : 'Could not reach assistant.';
+      const msg = caught instanceof Error ? caught.message : 'Could not reach BharatPath Saathi.';
       setError({ text, message: msg });
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleViewJobsLeft = () => {
+    if (busy || batch.running) return;
+    const remaining: AssistantReplyJob[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind !== 'assistant') continue;
+      for (const job of [...(entry.response.jobs ?? []), ...(entry.response.job ? [entry.response.job] : [])]) {
+        if (seen.has(job.id)) continue;
+        seen.add(job.id);
+        const outcomeKind = batch.settledOutcomes[job.id]?.kind;
+        const alreadyHandled =
+          hasActiveApplication(job.application_stage) ||
+          appliedJobs[job.id] === 'done' ||
+          outcomeKind === 'applied' ||
+          outcomeKind === 'already_applied' ||
+          outcomeKind === 'closed';
+        if (!alreadyHandled) {
+          remaining.push(job);
+        }
+      }
+    }
+
+    if (remaining.length > 0) {
+      setEntries((prev) => [
+        ...prev,
+        { id: ++nextId.current, kind: 'user', text: 'View jobs left' },
+        {
+          id: ++nextId.current,
+          kind: 'assistant',
+          response: {
+            reply:
+              remaining.length === 1
+                ? 'Here is the remaining open job from your list.'
+                : `Here are the ${remaining.length} remaining open jobs from your list.`,
+            action: 'SEARCH',
+            jobs: remaining,
+            has_more: false,
+            job: null,
+            apply: null,
+            applications: [],
+            suggestions: ['Show more jobs', 'Remote jobs', 'Where are my applications?'],
+            state: stateRef.current ?? '',
+          },
+        },
+      ]);
+      return;
+    }
+
+    void handleSend('Jobs that suit my profile');
   };
 
   const handleConfirmApply = async (jobId: string) => {
@@ -181,21 +313,15 @@ export function CareerAssistantModal({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
-      presentationStyle="pageSheet"
-    >
-      <SafeAreaView style={styles.container}>
+    <AssistantModalWindow visible={visible} onClose={onClose}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.avatar}>
             <Sparkle size={20} color="#FFFFFF" weight="fill" />
           </View>
           <View style={styles.headerText}>
-            <Text style={styles.brandTitle}>BharatPath</Text>
-            <Text style={styles.headerTitle}>Career Assistant</Text>
+            <BrandWordmark style={styles.headerTitle} suffix=" Saathi" />
             <View style={styles.statusRow}>
               <View style={styles.onlineDot} />
               <Text style={styles.statusText}>Here to help you move forward</Text>
@@ -208,22 +334,31 @@ export function CareerAssistantModal({
           >
             <ArrowCounterClockwise size={18} color="#5F4DB2" />
           </Pressable>
-          <Pressable onPress={onClose} style={styles.headerActionBtn} accessibilityLabel="Close assistant">
+          <Pressable onPress={onClose} style={styles.headerActionBtn} accessibilityLabel="Close BharatPath Saathi">
             <X size={20} color="#0A1931" />
           </Pressable>
         </View>
 
         {/* Conversation List */}
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          ref={keyboardViewRef}
+          collapsable={false}
+          behavior="padding"
           style={styles.keyboardContainer}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+          keyboardVerticalOffset={keyboardOffset}
+          onLayout={({ nativeEvent: { layout: { y } } }: LayoutChangeEvent) => {
+            // Page sheets can start below the top of the screen.
+            keyboardViewRef.current?.measureInWindow((_, windowY) => {
+              setKeyboardOffset(Math.max(0, windowY - y));
+            });
+          }}
         >
           <ScrollView
             ref={scrollRef}
             style={styles.chatScroll}
             contentContainerStyle={styles.chatContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           >
             {/* Welcome State when empty */}
             {entries.length === 0 && (
@@ -235,7 +370,7 @@ export function CareerAssistantModal({
                   </View>
                   <Text style={styles.heroTitle}>Let&apos;s find what&apos;s next for you.</Text>
                   <Text style={styles.heroDesc}>
-                    Discover roles tailored to your score, explore new opportunities, and apply in seconds.
+                    Discover roles tailored to your Bharatpath Score, explore new opportunities, and apply in seconds.
                   </Text>
                   <View style={styles.trustBadge}>
                     <ShieldCheck size={14} color="#EDE8F8" weight="bold" />
@@ -297,14 +432,38 @@ export function CareerAssistantModal({
                 );
               }
 
+              if (entry.kind === 'batch-job') {
+                return (
+                  <BatchJobStatusCard
+                    key={`b-${entry.id}`}
+                    entry={entry}
+                    onOpenJob={openJob}
+                  />
+                );
+              }
+              if (entry.kind === 'batch-ask') return <ScreeningChatStep key={`b-${entry.id}`} entry={entry} active={batch.activeToken === entry.token} onAnswer={batch.answer} />;
+              if (entry.kind === 'batch-summary') {
+                return (
+                  <BatchSummary
+                    key={`b-${entry.id}`}
+                    entry={entry}
+                    running={batch.running}
+                    onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)}
+                    onViewJobsLeft={handleViewJobsLeft}
+                    onSuggestion={(prompt) => void handleSend(prompt)}
+                  />
+                );
+              }
+              if (entry.kind === 'batch-recover') return <BatchSummary key={`b-${entry.id}`} entry={entry} recovering running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onDismiss={batch.discard} />;
               const res = entry.response;
+              const selection = { selected, onToggle: toggleSelected, disabled: batch.running };
               return (
                 <View key={`bot-${entry.id}`} style={styles.assistantMsgBlock}>
                   <View style={styles.botHeaderRow}>
                     <View style={styles.botAvatarSmall}>
                       <Sparkle size={13} color="#FFFFFF" weight="fill" />
                     </View>
-                    <Text style={styles.botName}>BharatPath Assistant</Text>
+                    <BrandWordmark style={styles.botName} suffix=" Saathi" />
                   </View>
 
                   {/* Reply text with Typewriter animation */}
@@ -316,15 +475,22 @@ export function CareerAssistantModal({
                     />
                   </View>
 
-                  {/* Render Recommended Jobs (Numbered 1 to 5) */}
+                  {/* Render Recommended Jobs */}
                   {res.jobs?.length > 0 && (
                     <View style={styles.cardsBlock}>
                       {res.jobs.map((job, idx) => (
                         <AssistantJobCard
                           key={`job-${job.id}-${idx}`}
                           job={job}
-                          index={idx + 1}
                           onPress={() => openJob(job.id)}
+                          selection={selection}
+                          isApplying={batch.applyingJobId === job.id || appliedJobs[job.id] === 'loading'}
+                          isApplied={
+                            batch.settledOutcomes[job.id]?.kind === 'applied' ||
+                            batch.settledOutcomes[job.id]?.kind === 'already_applied' ||
+                            appliedJobs[job.id] === 'done' ||
+                            hasActiveApplication(job.application_stage)
+                          }
                         />
                       ))}
                     </View>
@@ -336,6 +502,14 @@ export function CareerAssistantModal({
                       <AssistantJobCard
                         job={res.job}
                         onPress={() => openJob(res.job!.id)}
+                        selection={selection}
+                        isApplying={batch.applyingJobId === res.job.id || appliedJobs[res.job.id] === 'loading'}
+                        isApplied={
+                          batch.settledOutcomes[res.job.id]?.kind === 'applied' ||
+                          batch.settledOutcomes[res.job.id]?.kind === 'already_applied' ||
+                          appliedJobs[res.job.id] === 'done' ||
+                          hasActiveApplication(res.job.application_stage)
+                        }
                       />
                     </View>
                   )}
@@ -440,7 +614,7 @@ export function CareerAssistantModal({
             {/* Thinking status */}
             {busy && (
               <View style={styles.thinkingRow}>
-                <HeartbeatThinking message="Career assistant is searching & planning…" />
+                <HeartbeatThinking message="BharatPath Saathi is searching & planning…" />
               </View>
             )}
 
@@ -460,50 +634,88 @@ export function CareerAssistantModal({
 
           {/* Composer Footer */}
           <View style={styles.composerBar}>
-            <View style={styles.composerInputRow}>
-              <TextInput
-                style={styles.composerInput}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="Ask about jobs, skills, or applications…"
-                placeholderTextColor="#9AA1AE"
-                multiline={false}
-                returnKeyType="send"
-                onSubmitEditing={() => void handleSend(draft)}
+            {selected.length > 0 ? (
+              <SelectionBar
+                count={selected.length}
+                running={batch.running}
+                onApply={applyToSelected}
+                onClear={() => setSelected([])}
               />
-              <Pressable
-                disabled={!draft.trim() || busy}
-                onPress={() => void handleSend(draft)}
-                style={[styles.sendBtn, (!draft.trim() || busy) && styles.sendBtnDisabled]}
-                accessibilityLabel="Send message"
-              >
-                <ArrowUp size={18} color="#FFFFFF" weight="bold" />
-              </Pressable>
-            </View>
-            <View style={styles.composerFooterRow}>
-              <View style={styles.composerFooterItem}>
-                <ShieldCheck size={11} color="#8A93A3" weight="bold" />
-                <Text style={styles.composerFooterText}>You confirm applications</Text>
+            ) : (
+              <View style={styles.composerInputRow}>
+                <TextInput
+                  style={styles.composerInput}
+                  value={draft}
+                  onChangeText={setDraft}
+                  placeholder="Ask Saathi about jobs or applications…"
+                  placeholderTextColor="#9AA1AE"
+                  multiline={false}
+                  returnKeyType="send"
+                  onSubmitEditing={() => void handleSend(draft)}
+                />
+                <Pressable
+                  disabled={!draft.trim() || busy}
+                  onPress={() => void handleSend(draft)}
+                  style={[styles.sendBtn, (!draft.trim() || busy) && styles.sendBtnDisabled]}
+                  accessibilityLabel="Send message"
+                >
+                  <ArrowUp size={18} color="#FFFFFF" weight="bold" />
+                </Pressable>
               </View>
-            </View>
+            )}
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </Modal>
+    </AssistantModalWindow>
   );
+}
+
+function formatStageLabel(stage: string): string {
+  const normalized = (stage || '').trim().toUpperCase();
+  switch (normalized) {
+    case 'SUBMITTED':
+      return 'Submitted';
+    case 'VIEWED':
+    case 'UNDER_REVIEW':
+      return 'Under review';
+    case 'SHORTLISTED':
+      return 'Shortlisted';
+    case 'INTERVIEW':
+    case 'INTERVIEW_SCHEDULED':
+      return 'Interview';
+    case 'OFFERED':
+    case 'HIRED':
+    case 'SELECTED':
+      return 'Selected';
+    case 'REJECTED':
+    case 'NOT_SELECTED':
+      return 'Not selected';
+    case 'WITHDRAWN':
+      return 'Withdrawn';
+    default:
+      return normalized
+        ? normalized.charAt(0) + normalized.slice(1).toLowerCase().replace(/_/g, ' ')
+        : 'Applied';
+  }
 }
 
 function AssistantJobCard({
   job,
-  index,
   onPress,
+  selection,
+  isApplying = false,
+  isApplied = false,
 }: {
   job: AssistantReplyJob;
-  index?: number;
   onPress: () => void;
+  selection: { selected: string[]; onToggle: (jobId: string) => void; disabled: boolean };
+  isApplying?: boolean;
+  isApplied?: boolean;
 }) {
   const isEligible = job.eligibility === 'ELIGIBLE';
   const isPending = job.eligibility === 'SCORE_PENDING';
+  const selectable = isEligible && !isApplied && !isApplying;
+  const checked = selection.selected.includes(job.id);
 
   return (
     <Pressable
@@ -511,9 +723,36 @@ function AssistantJobCard({
       style={({ pressed }) => [styles.jobCard, pressed && styles.jobCardPressed]}
     >
       <View style={styles.jobCardTop}>
-        {index != null && (
-          <View style={styles.jobIndexBadge}>
-            <Text style={styles.jobIndexText}>{index}</Text>
+        {isApplying ? (
+          <View style={styles.jobStatusSlot}>
+            <ActivityIndicator size="small" color="#5F4DB2" />
+          </View>
+        ) : isApplied ? (
+          <View style={[styles.jobStatusSlot, styles.jobStatusSlotApplied]}>
+            <Check size={14} color="#1F6B45" weight="bold" />
+          </View>
+        ) : selectable ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked, disabled: selection.disabled }}
+            accessibilityLabel={`Select ${job.title}${job.employer_name ? ` at ${job.employer_name}` : ''} to apply`}
+            disabled={selection.disabled}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              selection.onToggle(job.id);
+            }}
+            hitSlop={10}
+            style={[
+              styles.inlineCheckbox,
+              checked && styles.inlineCheckboxChecked,
+              selection.disabled && { opacity: 0.5 },
+            ]}
+          >
+            {checked && <Check size={14} color="#FFFFFF" weight="bold" />}
+          </Pressable>
+        ) : (
+          <View style={styles.jobStatusSlot}>
+            <Briefcase size={14} color="#7C8596" weight="bold" />
           </View>
         )}
         <View style={{ flex: 1 }}>
@@ -544,16 +783,24 @@ function AssistantJobCard({
         <View
           style={[
             styles.eligibilityBadge,
-            isEligible ? styles.eligibilityGreen : isPending ? styles.eligibilityYellow : styles.eligibilityGray,
+            isApplied || isEligible
+              ? styles.eligibilityGreen
+              : isPending
+                ? styles.eligibilityYellow
+                : styles.eligibilityGray,
           ]}
         >
           <Text
             style={[
               styles.eligibilityText,
-              isEligible ? styles.eligibilityGreenText : isPending ? styles.eligibilityYellowText : styles.eligibilityGrayText,
+              isApplied || isEligible
+                ? styles.eligibilityGreenText
+                : isPending
+                  ? styles.eligibilityYellowText
+                  : styles.eligibilityGrayText,
             ]}
           >
-            {isEligible ? 'Eligible' : isPending ? 'Score Pending' : 'Open'}
+            {isApplied ? 'Applied' : isEligible ? 'Eligible' : isPending ? 'Bharatpath Score pending' : 'Open'}
           </Text>
         </View>
       </View>
@@ -588,7 +835,7 @@ function AssistantAppCard({
           {app.job_title || 'Application'}
         </Text>
         <Text style={styles.appCardSub} numberOfLines={1}>
-          {app.employer_name || 'Employer'} · Stage: {app.stage}
+          {app.employer_name || 'Employer'} · {formatStageLabel(app.stage)}
         </Text>
       </View>
       <ArrowRight size={15} color="#5F4DB2" />
@@ -597,6 +844,31 @@ function AssistantAppCard({
 }
 
 const styles = StyleSheet.create({
+  inlineCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1.8,
+    borderColor: '#B8ADCF',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineCheckboxChecked: {
+    backgroundColor: '#5F4DB2',
+    borderColor: '#5F4DB2',
+  },
+  jobStatusSlot: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: '#F1EAF7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  jobStatusSlotApplied: {
+    backgroundColor: '#D4EFE0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFDF9',
@@ -628,14 +900,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   brandTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 10,
     color: '#8675AE',
     letterSpacing: 1.8,
     textTransform: 'uppercase',
   },
   headerTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 17,
     lineHeight: 22,
     letterSpacing: -0.4,
@@ -710,7 +982,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   heroTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 23,
     lineHeight: 28,
     letterSpacing: -0.6,
@@ -732,7 +1004,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.2)',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: 12,
     alignSelf: 'flex-start',
   },
   trustBadgeText: {
@@ -747,14 +1019,14 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   startersHeading: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 10,
     color: '#9B87BD',
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
   startersSubheading: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     lineHeight: 20,
     letterSpacing: -0.3,
@@ -800,7 +1072,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   starterTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
     lineHeight: 17,
     color: '#16243A',
@@ -826,7 +1098,7 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     backgroundColor: '#5F4DB2',
-    borderRadius: 19,
+    borderRadius: 16,
     borderBottomRightRadius: 6,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -855,7 +1127,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1EAF7',
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 12,
   },
   assistantMsgBlock: {
     gap: 8,
@@ -882,7 +1154,7 @@ const styles = StyleSheet.create({
   },
   botBubble: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 19,
+    borderRadius: 16,
     borderTopLeftRadius: 6,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -941,7 +1213,7 @@ const styles = StyleSheet.create({
     color: '#5F4DB2',
   },
   jobCardTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
     lineHeight: 17,
     color: '#0A1931',
@@ -1037,7 +1309,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#5F4DB2',
     paddingVertical: 9,
     paddingHorizontal: 16,
-    borderRadius: 999,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'flex-start',
@@ -1090,7 +1362,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   appCardTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 12,
     color: '#0A1931',
   },
@@ -1110,9 +1382,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E7E0D4',
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
     shadowColor: '#0A1931',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -1134,8 +1406,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E7E0D4',
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
+    paddingVertical: 8,
+    borderRadius: 12,
     marginTop: 4,
   },
   showMoreText: {
@@ -1185,7 +1457,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFEFF',
     borderWidth: 1,
     borderColor: '#DCD4EB',
-    borderRadius: 19,
+    borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 4,
     gap: 8,
@@ -1197,16 +1469,18 @@ const styles = StyleSheet.create({
   },
   composerInput: {
     flex: 1,
+    height: 38,
     fontFamily: 'GeneralSans-Medium',
     fontSize: 13,
-    lineHeight: 19,
     color: '#0A1931',
-    paddingVertical: 8,
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   sendBtn: {
     width: 38,
     height: 38,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: '#5F4DB2',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1219,21 +1493,5 @@ const styles = StyleSheet.create({
   sendBtnDisabled: {
     opacity: 0.4,
     shadowOpacity: 0,
-  },
-  composerFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 4,
-  },
-  composerFooterItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  composerFooterText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 10,
-    color: '#8A93A3',
   },
 });

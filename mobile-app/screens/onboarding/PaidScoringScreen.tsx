@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, Sparkle, WarningCircle } from 'phosphor-react-native';
 import { confirmResumeVersion } from '@/services/api/resume';
+import { logger } from '@/utils/logger';
 
 export function PaidScoringScreen({
   versionId,
@@ -27,10 +28,13 @@ export function PaidScoringScreen({
   const start = async () => {
     setBusy(true);
     setError('');
+    logger.step('PaidScoringScreen', `Confirming resume version for scoring: ${versionId}`);
     try {
       const result = await confirmResumeVersion(versionId);
+      logger.step('PaidScoringScreen', `Resume version confirmed: ${versionId}`, result);
       onConfirmed(result.confirmed_at);
     } catch (failure) {
+      logger.error('PaidScoringScreen', `Failed to confirm resume version ${versionId}`, failure);
       setError(
         failure instanceof Error
           ? failure.message
@@ -48,16 +52,16 @@ export function PaidScoringScreen({
   }, []); // The version is fixed for this mounted stage.
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <StatusBar style="dark" animated />
       <View style={styles.content}>
         <View style={styles.icon}>
           <Sparkle size={30} color="#5F4DB2" weight="fill" />
         </View>
-        <Text style={styles.title}>Start your resume score</Text>
+        <Text style={styles.title}>Get your Bharatpath Score</Text>
         <Text style={styles.subtitle}>
           Membership is active. We are confirming your reviewed resume and
-          starting score computation now.
+          starting Bharatpath Score computation now.
         </Text>
         {busy ? <ActivityIndicator size="large" color="#5F4DB2" /> : null}
         {error ? (
@@ -102,7 +106,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 28,
     lineHeight: 34,
     color: '#0A1931',

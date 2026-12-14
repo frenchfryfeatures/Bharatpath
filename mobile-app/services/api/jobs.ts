@@ -14,6 +14,9 @@
  * never explained, and the threshold/gap must never be shown).
  */
 import { apiRequest, ApiError } from './client';
+import { publishApplicationChange } from '@/services/applicationEvents';
+import type { ScreeningSubmission } from '@/utils/screening';
+import type { ApplyFailure } from '@/utils/applyBatch';
 import {
   BoardJobSummary,
   BoardJobDetail,
@@ -33,6 +36,7 @@ function buildJobQuery(opts?: JobBoardQuery): string {
   if (opts?.min_salary_minor != null)
     params.set('min_salary_minor', String(opts.min_salary_minor));
   if (opts?.eligible_only) params.set('eligible_only', 'true');
+  if (opts?.exclude_applied) params.set('exclude_applied', 'true');
   if (opts?.cursor) params.set('cursor', opts.cursor);
   if (opts?.limit != null) params.set('limit', String(opts.limit));
   const qs = params.toString();
@@ -62,6 +66,23 @@ export async function getJobDetail(jobId: string): Promise<BoardJobDetail> {
 }
 
 /**
+ * Skills that live jobs ask for, for the board's skill filter (2026-11-23).
+ * Labels only, most asked-for first; every one leads to at least one job.
+ */
+export async function getBoardSkills(q?: string, limit = 40): Promise<string[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (q && q.trim()) params.set('q', q.trim());
+  const page = await apiRequest<{ items: string[] }>(`/candidate/jobs/skills?${params.toString()}`);
+  return page.items;
+}
+
+export type RecommendationKind = 'similar-to-applied' | 'matching-profile';
+export interface RecommendedJob extends BoardJobSummary { matched_skills: string[]; match_reasons?: string[] }
+export function getRecommendedJobs(kind: RecommendationKind, limit = 12): Promise<{ items: RecommendedJob[]; has_basis: boolean }> {
+  return apiRequest(`/candidate/recommended-jobs/${kind}?limit=${limit}`);
+}
+
+/**
  * Apply to a job - `POST /candidate/applications { job_id }`.
  *
  * The request body is just `{ job_id}`: no stage, no score, no tenant.
@@ -78,7 +99,7 @@ export async function getJobDetail(jobId: string): Promise<BoardJobDetail> {
  *   - 404                              - job has closed
  *   - 402 `subscription_required`       - paywall
  */
-export async function applyToJob(jobId: string): Promise<{
+export async function applyToJob(jobId: string, screening?: ScreeningSubmission | null): Promise<{
   id: string;
   job_id: string;
   job_title: string | null;
@@ -89,10 +110,15 @@ export async function applyToJob(jobId: string): Promise<{
   created_at: string;
   updated_at: string;
 }> {
-  return apiRequest('/candidate/applications', {
+  const application = await apiRequest<Awaited<ReturnType<typeof applyToJob>>>('/candidate/applications', {
     method: 'POST',
-    body: { job_id: jobId },
+    // Answers go with the application, in the same request: the server saves
+    // both or neither. A retry is safe (200, the same application).
+    body: screening ? { job_id: jobId, screening } : { job_id: jobId },
   });
+  // 201 new or 200 already applied: either way every screen now knows.
+  publishApplicationChange(application as any);
+  return application;
 }
 
 // ─── Error helpers ─────────────────────────────────────────────
@@ -101,18 +127,22 @@ export async function applyToJob(jobId: string): Promise<{
  * Map an apply-flow `ApiError` to a user-facing message.
  *
  * Follows `docs/screen-flows.md` S18: never show the threshold number or the
- * gap on `eligibility_below_threshold`; show a generic message for
- * `application_unavailable` (also covers an account held back for review).
+ * gap on `eligibility_below_threshold`. `profile_under_review` (2026-11-26)
+ * is a HIGH integrity review: say so, never why, and point at support.
  */
 export function applyErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'eligibility_below_threshold':
-        return 'Your score does not meet this employer’s requirement.';
+        return 'Your Bharatpath Score does not meet this employer’s requirement.';
+      case 'experience_requirement':
+        return 'This role asks for more experience than your profile shows.';
       case 'score_pending':
-        return 'Your score is still being calculated. Try again shortly.';
+        return 'Your Bharatpath Score is still being calculated. Try again shortly.';
       case 'application_unavailable':
-        return 'This job is no longer accepting applications.';
+        return 'Your profile is still being checked. Try again in a minute.';
+      case 'profile_under_review':
+        return PROFILE_REVIEW_MESSAGE;
       case 'subscription_required':
         return 'Membership is required to apply.';
       default:
@@ -125,6 +155,27 @@ export function applyErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** How an apply error reads for the screening form and Saathi's batch. */
+export function classifyApplyError(error: unknown): ApplyFailure {
+  if (error instanceof ApiError) {
+    if (error.code === 'screening_questions_changed') return { kind: 'questions_changed' };
+    if (error.code === 'screening_answers_invalid') {
+      const problems = error.problem.params?.problems;
+      return { kind: 'answers_invalid', problems: problems && typeof problems === 'object' ? problems : {} };
+    }
+    if (error.code === 'profile_under_review') return { kind: 'under_review' };
+    if (error.status === 404 || error.code === 'job_not_found') return { kind: 'closed' };
+    if (['eligibility_below_threshold', 'experience_requirement', 'score_pending', 'application_unavailable'].includes(error.code)) {
+      return { kind: 'not_eligible' };
+    }
+    // Status 0 is the network or a timeout: the request may have gone
+    // through, and a retry is safe because apply is idempotent.
+    const retryable = error.status === 0 || error.status === 429 || error.status >= 500;
+    return { kind: 'failed', message: applyErrorMessage(error, 'Could not submit this application.'), retryable };
+  }
+  return { kind: 'failed', message: applyErrorMessage(error, 'Could not submit this application.'), retryable: true };
+}
+
 /** Whether an apply error means the detail screen should re-render as not eligible. */
 export function isEligibilityError(error: unknown): boolean {
   return (
@@ -132,11 +183,19 @@ export function isEligibilityError(error: unknown): boolean {
   );
 }
 
-/** Whether an apply error means the job is gone (closed / unavailable). */
+/** Whether an apply error means the job is gone. Only a 404: an
+ * `application_unavailable` is about the candidate, never the job, and
+ * reading it as "closed" sent people back from jobs that were open. */
 export function isJobGoneError(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  return error.status === 404 || error.code === 'application_unavailable';
+  return error.status === 404;
 }
+
+export const PROFILE_REVIEW_MESSAGE =
+  "Your profile is being reviewed, so you can't apply to jobs right now. Contact support and we'll help.";
+
+/** Where "Contact support" goes from a held apply. */
+export const PROFILE_REVIEW_SUPPORT_ROUTE = '/support?new=PROFILE_REVIEW';
 
 // ─── Re-exports for convenience ────────────────────────────────
 export type {

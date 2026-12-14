@@ -3,35 +3,56 @@
 from __future__ import annotations
 
 import uuid
-from contextlib import suppress
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError
+from app.core.errors import AppError, ValidationError
 from app.core.tenant import TenantContext
 from app.modules.candidate import repository
 from app.modules.candidate.career import (
     CareerDetails,
     CareerResponse,
     CareerSaveRequest,
+    employment_dates_ordered,
     match_terms,
     missing_required,
 )
 from app.modules.candidate.domain import normalise_city
 from app.modules.candidate.extraction import extract_career
 from app.modules.candidate.models import CandidateProfile
-from app.modules.candidate.schemas import NameRequest
-from app.modules.candidate.service import _candidate, set_full_name
+from app.modules.candidate.onboarding_policy import EDUCATION_MAX_YEARS
+from app.modules.candidate.preferences import (
+    JOB_TYPE_OPTIONS,
+    WORK_MODE_OPTIONS,
+    JobPreferences,
+    Option,
+    PreferenceOptions,
+    PreferencesPayload,
+    PreferencesResponse,
+    stored_preferences,
+)
+from app.modules.candidate.service import _candidate
 from app.modules.jobs import service as jobs_service
 from app.modules.jobs.schemas import RecommendedJobs
 from app.modules.resume import service as resume_service
-from app.modules.resume.schemas import (
-    ManualEducation,
-    ManualExperience,
-    ManualResumeRequest,
-    ResumeEditRequest,
-)
+
+#: Blocks of `career` that live beside the onboarding answers and must survive
+#: every save of them (2026-11-23: job preferences).
+KEPT_CAREER_BLOCKS: tuple[str, ...] = ("preferences",)
+
+
+def _kept_blocks(profile: CandidateProfile | None) -> dict[str, object]:
+    career = (profile.career if profile else None) or {}
+    return {key: career[key] for key in KEPT_CAREER_BLOCKS if key in career}
+
+
+class ProfileIncompleteError(AppError):
+    """Preferences are asked once the profile exists, from the profile."""
+
+    status_code = status.HTTP_409_CONFLICT
+    code = "profile_incomplete"
+    title = "Finish your profile before setting job preferences."
 
 
 class CareerIncompleteError(AppError):
@@ -67,15 +88,28 @@ async def jobs_matching_profile(
     ctx: TenantContext,
     limit: int | None = None,
     eligible_only: bool = False,
+    offset: int = 0,
+    min_relevance: int = 0,
 ) -> RecommendedJobs:
-    """Board jobs that fit the candidate's career profile. The profile is read
+    """Board jobs that fit the candidate's career profile, ranked by the job
+    engine; `offset` pages further into the same ranking. The profile is read
     as saved, finished or not: a half-filled form with skills in it is
     already something to match on."""
     _candidate(ctx)
     profile = await repository.get_profile(session, user_id=ctx.user_id)
-    terms = match_terms(_response(profile).details, city=profile.city if profile else None)
+    terms = match_terms(
+        _response(profile).details,
+        city=profile.city if profile else None,
+        preferences=stored_preferences(profile.career if profile else None),
+    )
     return await jobs_service.recommend(
-        session, ctx=ctx, terms=terms, limit=limit, eligible_only=eligible_only
+        session,
+        ctx=ctx,
+        terms=terms,
+        limit=limit,
+        eligible_only=eligible_only,
+        offset=offset,
+        min_relevance=min_relevance,
     )
 
 
@@ -84,102 +118,49 @@ async def save_details(
 ) -> CareerResponse:
     _candidate(ctx)
     old = await get_details(session, ctx=ctx)
+    from app.modules.taxonomy.service import validate_profile
+
+    if (
+        payload.details.starting_year
+        and payload.details.passing_year
+        and payload.details.passing_year > payload.details.starting_year + EDUCATION_MAX_YEARS
+    ):
+        raise ValidationError(
+            code="education_years_invalid",
+            title="Graduation must be within seven years of the starting year.",
+            params={"fields": ["passing_year"]},
+        )
+    if not employment_dates_ordered(payload.details):
+        raise ValidationError(
+            code="employment_dates_invalid",
+            title="The ending month must be after the starting month.",
+            params={"fields": ["employment_end"]},
+        )
+    await validate_profile(session, payload.details, old.details, ctx.user_id)
+    from app.modules.education_taxonomy.domain import missing_custom_fields
+    from app.modules.education_taxonomy.service import validate_profile as validate_education
+
+    await validate_education(session, payload.details, old.details, ctx.user_id)
     missing = missing_required(payload.details) if payload.complete else []
+    if payload.complete:
+        missing = list(dict.fromkeys([*missing, *missing_custom_fields(payload.details)]))
     profile = await repository.get_profile(session, user_id=ctx.user_id)
     if payload.complete and not (profile and profile.full_name):
         missing.append("full_name")
     if missing:
         raise CareerIncompleteError(params={"fields": missing})
-    full_name = profile.full_name if profile and profile.full_name else ""
+    # Profile editing is independent of resume editing. Linking an owned resume
+    # is allowed, but saving profile facts never creates or rewrites a CV.
     version_id = payload.resume_version_id or old.resume_version_id
     file_id = old.resume_file_id
-    if payload.complete and not version_id:
-        facts = payload.details
-        version = await resume_service.create_manual_version(
-            session,
-            user_id=ctx.user_id,
-            payload=ManualResumeRequest(
-                full_name=full_name,
-                headline=facts.headline or None,
-                skills=facts.key_skills,
-                experience=[
-                    ManualExperience(
-                        employer=facts.company_name,
-                        title=facts.job_title,
-                        start_year=int(facts.employment_start[:4]),
-                        end_year=int(facts.employment_end[:4]) if facts.employment_end else None,
-                        summary=None,
-                    )
-                ]
-                if facts.work_status == "EXPERIENCED" and facts.currently_employed == "YES"
-                else [],
-                education=[
-                    ManualEducation(
-                        institution=facts.institution,
-                        qualification=(
-                            f"{facts.highest_qualification} {facts.course} "
-                            f"{facts.specialization_name}"
-                        ).strip(),
-                        completed_year=facts.passing_year,
-                    )
-                ],
-            ),
-        )
-        version_id = version.id
     if version_id:
-        # The newest version of this CV, not necessarily the row named: a
-        # client still holding the version it uploaded, after a completed
-        # save or a correction superseded it, would otherwise be refused
-        # `resume_version_superseded` on every save from then on (2026-10-13).
         version = await resume_service.latest_version_for_profile(
             session, user_id=ctx.user_id, resume_version_id=version_id
         )
         version_id = version.id
         file_id = version.resume_file_id
-        # A resume-builder version is edited in the builder, which redraws
-        # its PDF; appending profile facts here would refuse (an edit of a
-        # built version is `resume_version_built`) and, if it did not, would
-        # leave the PDF an employer sees saying something else (2026-10-13).
-        if (
-            payload.complete
-            and version.source != "BUILDER"
-            and (not old.completed or payload.details != old.details)
-        ):
-            # A reviewed profile becomes an unconfirmed resume revision. Creating
-            # it emits no scoring event; paid confirmation is a separate request.
-            parsed = version.parsed or {}
-            original = parsed.get("raw_text") or str(parsed)
-            original = original.split("\n\nCandidate-reviewed career facts:\n", 1)[0]
-            facts = payload.details
-            employment_line = (
-                f"Employer: {facts.company_name}; role: {facts.job_title}; "
-                f"dates: {facts.employment_start} to present\n"
-                if facts.work_status == "EXPERIENCED" and facts.currently_employed == "YES"
-                else ""
-            )
-            reviewed = (
-                f"\n\nCandidate-reviewed career facts:\n"
-                f"Candidate-confirmed facts take precedence over earlier values.\n"
-                f"Name: {full_name}\nHeadline: {facts.headline}\n"
-                f"Work status: {facts.work_status}; total experience: "
-                f"{facts.experience_years} years {facts.experience_months} months\n"
-                f"{employment_line}"
-                f"Education: {facts.highest_qualification}, {facts.course}, "
-                f"{facts.specialization} {facts.specialization_name}, {facts.institution}, "
-                f"{facts.starting_year} to {facts.passing_year}\n"
-                f"Skills: {', '.join(facts.key_skills)}"
-            )
-            # A change the scored text does not carry -- the city, preferences,
-            # salary -- writes no new version: an identical revision would
-            # only ask the candidate to confirm the same CV again.
-            # Compared as stored: an edit's text is normalised on the way in.
-            edit = ResumeEditRequest(text=original + reviewed)
-            if edit.edited_text() != parsed.get("raw_text"):
-                updated_version = await resume_service.edit_version(
-                    session, user_id=ctx.user_id, resume_version_id=version_id, payload=edit
-                )
-                version_id = updated_version.id
     saved = {
+        **_kept_blocks(profile),
         "details": payload.details.model_dump(mode="json"),
         "resume_version_id": str(version_id) if version_id else None,
         "resume_file_id": str(file_id) if file_id else None,
@@ -208,14 +189,13 @@ async def attach_resume(
 ) -> CareerResponse:
     """Link the profile to a resume the candidate made in the resume builder.
 
-    Only the link moves: the answers, and whether the profile is complete,
-    stay as they were. Not `save_details`, which would append the answers to
-    the version as reviewed facts -- a built resume is already the
-    candidate's own words, and the builder is where it is edited.
+    Only the resume link moves. Profile answers and completion stay unchanged;
+    resume content is edited exclusively in the resume editor.
     """
     _candidate(ctx)
     old = await get_details(session, ctx=ctx)
     saved = {
+        **_kept_blocks(await repository.get_profile(session, user_id=ctx.user_id)),
         "details": old.details.model_dump(mode="json"),
         "resume_version_id": str(resume_version_id),
         "resume_file_id": str(resume_file_id) if resume_file_id else None,
@@ -230,6 +210,22 @@ async def attach_resume(
         city=normalise_city(city) if city else None,
     )
     return _response(row)
+
+
+#: Fields a CV may never fill on the automatic prefill path: who the account
+#: holder is and how to reach them.
+CV_NEVER_SUPPLIES: tuple[str, ...] = ("phone",)
+
+#: The education answers, which move together.
+EDUCATION_CHAIN: tuple[str, ...] = (
+    "highest_qualification",
+    "highest_qualification_id",
+    "course",
+    "course_id",
+    "specialization",
+    "specialization_id",
+    "education_others",
+)
 
 
 async def prefill(
@@ -257,12 +253,18 @@ async def prefill(
             if key in CareerDetails.model_fields
         }
     )
-    current_profile = await repository.get_profile(session, user_id=ctx.user_id)
-    if facts.full_name and not (current_profile and current_profile.full_name):
-        with suppress(ValueError):
-            await set_full_name(session, ctx=ctx, payload=NameRequest(full_name=facts.full_name))
-    # Candidate-entered values win. A replacement CV never silently erases them.
+    # **Identity never comes from a CV here** (2026-11-23). This runs without
+    # a review step, and the file may be someone else's: it used to save the
+    # CV's name as the account's name (which employers see on cards) and its
+    # phone as the contact number. The name is asked at sign-up and the phone
+    # is the candidate's own; both stay as the candidate entered them.
+    from app.modules.education_taxonomy.service import match_education
+
+    details = await match_education(session, details)
     extracted = details.model_dump()
+    for identity_field in CV_NEVER_SUPPLIES:
+        extracted[identity_field] = ""
+    # Candidate-entered values win. A replacement CV never silently erases them.
     extracted.update(
         {
             key: value
@@ -270,6 +272,12 @@ async def prefill(
             if value not in ("", None, [], 0)
         }
     )
+    # Education is one chain, so it is kept or replaced whole: a candidate's
+    # own qualification beside the CV's course would be a course under the
+    # wrong parent, which `validate_profile` refuses.
+    previous = old.details.model_dump()
+    if any(previous.get(key) for key in EDUCATION_CHAIN):
+        extracted.update({key: previous.get(key) for key in EDUCATION_CHAIN})
     if extracted["work_status"] == "FRESHER":
         extracted.update(experience_years=0, experience_months=0)
     result = await save_details(
@@ -280,3 +288,73 @@ async def prefill(
         ),
     )
     return result
+
+
+# ---------------------------------------------------------------------------
+# Job preferences (2026-11-23)
+# ---------------------------------------------------------------------------
+def _preferences_response(profile: CandidateProfile | None) -> PreferencesResponse:
+    career = (profile.career if profile else None) or {}
+    details = _response(profile).details
+    return PreferencesResponse(
+        **stored_preferences(career).model_dump(),
+        preferred_locations=details.preferred_locations,
+        preferred_salary=details.preferred_salary,
+        preferred_salary_currency=details.preferred_salary_currency,
+        profile_completed=bool(career.get("completed")),
+        updated_at=profile.updated_at.isoformat() if profile else None,
+    )
+
+
+async def get_preferences(session: AsyncSession, *, ctx: TenantContext) -> PreferencesResponse:
+    _candidate(ctx)
+    return _preferences_response(await repository.get_profile(session, user_id=ctx.user_id))
+
+
+async def save_preferences(
+    session: AsyncSession, *, ctx: TenantContext, payload: PreferencesPayload
+) -> PreferencesResponse:
+    """Replace the preferences. Locations and salary are written into the
+    profile details they already belong to; nothing else in the profile, its
+    completion or its resume link moves. Only a completed profile."""
+    _candidate(ctx)
+    profile = await repository.get_profile(session, user_id=ctx.user_id)
+    career = dict((profile.career if profile else None) or {})
+    if not career.get("completed"):
+        raise ProfileIncompleteError()
+    details = _response(profile).details.model_copy(
+        update={
+            "preferred_locations": payload.preferred_locations,
+            "preferred_salary": payload.preferred_salary,
+            "preferred_salary_currency": payload.preferred_salary_currency,
+        }
+    )
+    block = JobPreferences.model_validate(
+        payload.model_dump(include=set(JobPreferences.model_fields))
+    )
+    career["details"] = details.model_dump(mode="json")
+    career["preferences"] = block.model_dump(mode="json")
+    assert profile is not None
+    row = await repository.set_career(
+        session, user_id=ctx.user_id, career=career, city=profile.city
+    )
+    return _preferences_response(row)
+
+
+async def preference_options(session: AsyncSession, *, ctx: TenantContext) -> PreferenceOptions:
+    """Every dropdown on the tab, so both apps show the full list."""
+    _candidate(ctx)
+    from app.modules.taxonomy import service as taxonomy_service
+
+    industries = await taxonomy_service.visible_names(session, "industry")
+    roles = await taxonomy_service.visible_names(session, "role")
+    return PreferenceOptions(
+        work_modes=[Option(value=v, label=label) for v, label in WORK_MODE_OPTIONS],
+        job_types=[Option(value=v, label=label) for v, label in JOB_TYPE_OPTIONS],
+        industries=[Option(value=name, label=name) for name in industries],
+        roles=[Option(value=name, label=name) for name in roles],
+        salary_currencies=[
+            Option(value="INR", label="₹ INR"),
+            Option(value="USD", label="$ USD"),
+        ],
+    )

@@ -28,7 +28,7 @@ TENANT_TYPES: Final = ("EMPLOYER", "COLLEGE", "PLATFORM")
 #: 2026-11-19 it says only "a member of staff"; what they may do is their role
 #: assignments (`app.modules.access`, `app.core.staff_permissions`). The four
 #: roles it replaced became system roles of the same names (PLATFORM_ADMIN
-#: became SUPER_ADMIN) in migration 0022.
+#: became SUPER_ADMIN) in migration 0036.
 PLATFORM_ROLES: Final[frozenset[str]] = frozenset({PLATFORM_STAFF})
 
 #: `role -> the tenant type it may be held in`. CANDIDATE is absent: a

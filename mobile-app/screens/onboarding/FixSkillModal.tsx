@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
   Pressable,
   TextInput,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { X, Check, PencilLine } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
@@ -51,7 +50,7 @@ export function FixSkillModal({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
         style={styles.backdrop}
       >
         <Pressable style={styles.overlayPressable} onPress={onClose} />
@@ -194,7 +193,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   sheetTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 20,
     lineHeight: 24,
     letterSpacing: -0.4,

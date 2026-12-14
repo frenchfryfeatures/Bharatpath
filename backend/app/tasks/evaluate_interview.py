@@ -27,7 +27,29 @@ logger = get_logger(__name__)
 
 @celery_app.task(name="interview.evaluate_session", bind=True, max_retries=5)
 def evaluate_session(self: Any, session_id: str) -> dict[str, Any]:
-    return run_async(_evaluate(session_id))
+    from app.modules.interview.evaluation import EvaluationUnavailableError
+    from app.settings import get_settings
+    from app.tasks.retry_policy import retry_or_raise
+
+    try:
+        outcome = run_async(_evaluate(session_id))
+    except Exception as exc:
+        # A transcription or evaluation provider that timed out is retried
+        # with backoff (BP-35); the session stays COMPLETED meanwhile, which
+        # is the report's PENDING. Feedback never moves a score, so giving up
+        # costs the candidate a report, never a number.
+        retry_or_raise(self, exc)
+        logger.error("interview_evaluation_gave_up", error=type(exc).__name__)
+        raise
+    # "unavailable": not transcribed yet, or a provider failing transiently.
+    # With no provider configured at all this is the steady state, not a
+    # fault, and is not retried.
+    if (
+        outcome.get("status") == "unavailable"
+        and get_settings().interview_evaluation_provider != "none"
+    ):
+        retry_or_raise(self, EvaluationUnavailableError(), also=(EvaluationUnavailableError,))
+    return outcome
 
 
 async def _evaluate(session_id: str) -> dict[str, Any]:

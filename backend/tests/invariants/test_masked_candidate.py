@@ -45,6 +45,13 @@ CARD_FIELDS = frozenset(
         "badges",
         "city",
         "state_code",
+        # Profile insights (0026, shipped 2026-11). A random UUID minted per
+        # card per search, stored for 15 minutes against the searching
+        # recruiter and tenant, and posted back by the page when the card was
+        # actually on screen, so the candidate's "appeared in N searches"
+        # counts only what a recruiter saw. It is derived from nothing about
+        # the candidate and resolves only for the recruiter it was issued to.
+        "impression_receipt",
     }
 )
 

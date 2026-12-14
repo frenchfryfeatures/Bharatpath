@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/common/loading";
 
-const panel = "rounded-xl border border-[#e7e9ee] bg-white p-5";
+const panel = "rounded-xl border border-[#e5e8ee] bg-white p-5";
 
 function PanelSkeleton({ rows = 3 }: { rows?: number }) {
   return (

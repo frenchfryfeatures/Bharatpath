@@ -139,6 +139,7 @@ TASK_ARGUMENTS: Final[dict[str, Callable[[Event], dict[str, str]]]] = {
 
 #: Every module that registers a task. The worker imports exactly these.
 TASK_MODULES: Final = (
+    "app.tasks.daily_reminders",
     "app.tasks.detect_integrity",
     "app.tasks.evaluate_interview",
     "app.tasks.expire_applications",
@@ -149,6 +150,7 @@ TASK_MODULES: Final = (
     "app.tasks.privacy_requests",
     "app.tasks.process_payment_callback",
     "app.tasks.profile_nudges",
+    "app.tasks.profile_insights",
     "app.tasks.rescore_addons",
     "app.tasks.score_resume",
     "app.tasks.streak_activity_retention",

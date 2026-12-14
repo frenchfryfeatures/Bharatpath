@@ -223,6 +223,28 @@ async def test_the_board_filters(client: Any, mint_token: Any) -> None:
     assert await ids(location="%") == set()
 
 
+async def test_the_board_can_leave_out_jobs_already_applied_to(
+    client: Any, mint_token: Any
+) -> None:
+    """The app hides applied jobs; asked to, the server leaves them out before
+    paging, so a first page of applied jobs no longer reads as an empty board.
+    Without the flag the board still lists them, with their stage."""
+    token = _token()
+    employer = await _employer(client, mint_token)
+    applied = await _job(client, employer, title=f"Applied {token}")
+    open_job = await _job(client, employer, title=f"Open {token}")
+    me = await _candidate(mint_token)
+    assert (await _apply(client, me, applied)).status_code == 201
+
+    assert set(await _board_ids(client, me, q=token)) == {applied["id"], open_job["id"]}
+    assert set(await _board_ids(client, me, q=token, exclude_applied=True)) == {open_job["id"]}
+    other = await _candidate(mint_token)
+    assert set(await _board_ids(client, other, q=token, exclude_applied=True)) == {
+        applied["id"],
+        open_job["id"],
+    }
+
+
 async def test_the_board_pages_newest_first_without_repeats(client: Any, mint_token: Any) -> None:
     token = _token()
     employer = await _employer(client, mint_token)
@@ -440,7 +462,11 @@ async def test_a_candidate_employers_cannot_see_cannot_apply(
 ) -> None:
     """Applying puts a candidate in front of an employer, so it follows the
     discovery rule. Otherwise a CV held back by a HIGH signal reaches
-    employers through the apply button -- and the refusal must not say why."""
+    employers through the apply button.
+
+    A held candidate is told their profile is under review (2026-11-26) and
+    gets one in-app notice, written although the apply rolled back -- but
+    never which rule, nor what was found."""
     employer = await _employer(client, mint_token)
     job = await _job(client, employer)
     if state == "unchecked":
@@ -450,8 +476,20 @@ async def test_a_candidate_employers_cannot_see_cannot_apply(
 
     response = await _apply(client, me, job)
     assert response.status_code == 409
-    assert response.json()["code"] == "application_unavailable"
-    assert "integrity" not in response.text.lower()
+    expected = "application_unavailable" if state == "unchecked" else "profile_under_review"
+    assert response.json()["code"] == expected
+    lowered = response.text.lower()
+    assert "integrity" not in lowered and "hidden" not in lowered and "params" not in lowered
+
+    async with sessions(_seed_url())() as session:
+        notices = await session.scalar(
+            text(
+                "SELECT count(*) FROM outbox WHERE event_type = "
+                "'applications.apply_held_for_review' AND aggregate_id = :u"
+            ),
+            {"u": str(me["id"])},
+        )
+    assert notices == (0 if state == "unchecked" else 1)
 
 
 async def test_a_smuggled_field_is_refused(client: Any, mint_token: Any) -> None:

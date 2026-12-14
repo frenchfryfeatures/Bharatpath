@@ -1,18 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { AppToast } from '@/components/feedback/AppToast';
+import { savedMessage } from '@/services/files/saveToDevice';
+import { ZoomableResumePages } from '@/components/resume-builder/ZoomableResumePages';
+import {ResumeBuilderScreen} from './ResumeBuilderScreen';
+import {legacyResumeDocument} from '@/services/profile/resumeDocument';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
-  Alert,
   View,
   Text,
   StyleSheet,
   Pressable,
   ScrollView,
   ActivityIndicator,
-  Modal,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
+  Eye,
+  DownloadSimple,
+  X,
   User,
   GraduationCap,
   Wrench,
@@ -21,30 +29,22 @@ import {
   WarningCircle,
   PencilLine,
   ClipboardText,
-  Plus,
   Trophy,
   Globe,
   FileText,
-  Sparkle,
   ArrowLeft,
   UploadSimple,
   ArrowRight,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
-import { ManualResumeData, ManualResumeModal } from './ManualResumeModal';
-import { PasteTextModal } from './PasteTextModal';
-import { SectionEditModal } from './SectionEditModal';
-import { FixSuggestionModal } from './FixSuggestionModal';
-import { AddSectionModal } from './AddSectionModal';
+import type { ManualResumeData } from './ManualResumeModal';
 import {
+  previewResumeVersion,
+  downloadResumeVersion,
   confirmResumeVersion,
-  editResumeVersion,
   getResumeVersionDetails,
   listResumeVersions,
-  ResumeSection,
-  ResumeSectionItem,
   ResumeVersionDetailResponse,
-  ResumeVersionResponse,
   SectionKind,
 } from '@/services/api/resume';
 import { ApiError } from '@/services/api/client';
@@ -140,6 +140,8 @@ export function ReviewDetailsScreen({
   requireEditToSave = false,
   initialHasEdited = false,
 }: ReviewDetailsScreenProps) {
+  const [documentAction, setDocumentAction] = useState<'preview' | 'download' | null>(null);
+  const [preview,setPreview] = useState<{pages:string[];truncated:boolean}|null>(null);
   const [activeVersionId, setActiveVersionId] = useState(versionId);
   const [details, setDetails] = useState(versionDetails);
   const [hasEdited, setHasEdited] = useState(initialHasEdited);
@@ -161,21 +163,9 @@ export function ReviewDetailsScreen({
   const canSave = requireEditToSave ? hasEdited : (hasEdited || !details?.confirmed);
 
   // Modals state
-  const [editingSectionIndex, setEditingSectionIndex] = useState<number | null>(null);
-  const [isAddSectionOpen, setIsAddSectionOpen] = useState(false);
-  const [fixingItemInfo, setFixingItemInfo] = useState<{
-    sectionIndex: number;
-    itemIndex: number;
-    item: ResumeSectionItem;
-    sectionTitle: string;
-  } | null>(null);
-
-  // Fallback modal states (for manual / raw text resumes)
-  const [isStructuredEditorOpen, setIsStructuredEditorOpen] = useState(false);
-  const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
-
+  const [builderOpen,setBuilderOpen] = useState(false);
   // Action status
-  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const documentActionsDisabled = documentAction !== null || builderOpen || !activeVersionId;
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -262,6 +252,25 @@ export function ReviewDetailsScreen({
     [candidateName, manualData, parsed, resumeInfo.name, structuredResume]
   );
 
+  const reviewDocument=useMemo(()=>legacyResumeDocument(structuredResume||{...parsed,...structuredData}),[structuredResume,structuredData,parsed]);
+  // Editing goes through the Bharatpath Builder only (2026-11-23), which
+  // rebuilds the resume in one of our templates. An uploaded resume reaches
+  // employers exactly as uploaded, so say so first and let the candidate
+  // choose the template before changing anything.
+  const isBuiltWithUs = details?.source === 'BUILDER';
+  const openBuilder = () => {
+    setConfirmError(null);
+    setBuilderOpen(true);
+  };
+  const startEditResume = () => {
+    if (isBuiltWithUs) { openBuilder(); return; }
+    AppAlert.alert(
+      'Choose a resume template',
+      'Editing rebuilds your resume in a Bharatpath template. Your uploaded file stays unchanged until you save.',
+      [{ text: 'Choose template', onPress: openBuilder }],
+      { showCloseButton: true, fullWidthSingleButton: true },
+    );
+  };
   const errorMessage = (error: unknown, fallback: string): string => {
     if (error instanceof ApiError) {
       const detail = error.problem?.params?.detail;
@@ -298,315 +307,46 @@ export function ReviewDetailsScreen({
     error instanceof ApiError && (error.status === 402 || error.code === 'subscription_required');
 
   const adoptEditedVersion = async (newVersionId: string) => {
-    try {
-      const newDetails = await getResumeVersionDetails(newVersionId);
-      setActiveVersionId(newVersionId);
-      setDetails(newDetails);
-      setHasEdited(true);
-      onVersionUpdated?.(newVersionId, newDetails);
-    } catch (fetchErr) {
-      console.warn('Adopt version details fetch failed:', fetchErr);
-      setActiveVersionId(newVersionId);
-      setHasEdited(true);
-    }
+    const newDetails = await getResumeVersionDetails(newVersionId);
+    setActiveVersionId(newVersionId);
+    setDetails(newDetails);
+    setHasEdited(true);
+    onVersionUpdated?.(newVersionId, newDetails);
   };
 
-  const sanitizeSectionPayload = (s: {
-    kind: SectionKind;
-    heading?: string | null;
-    body: string;
-  }) => {
-    let kind = s.kind;
-    const rawHeading = s.heading?.trim() || '';
-
-    // Reclassify if marked as activities/personal but heading indicates another section
-    if ((kind === 'activities' || kind === 'personal') && rawHeading) {
-      const lower = rawHeading.toLowerCase();
-      if (lower.includes('summary') || lower.includes('profile') || lower.includes('objective')) {
-        kind = 'summary';
-      } else if (lower.includes('skill') || lower.includes('technology') || lower.includes('technologies')) {
-        kind = 'skills';
-      } else if (lower.includes('project')) {
-        kind = 'projects';
-      } else if (lower.includes('certif') || lower.includes('license')) {
-        kind = 'certifications';
-      } else if (lower.includes('language')) {
-        kind = 'languages';
-      } else if (lower.includes('education') || lower.includes('academic')) {
-        kind = 'education';
-      } else if (lower.includes('experience') || lower.includes('employment') || lower.includes('work')) {
-        kind = 'experience';
-      } else if (lower.includes('achievement') || lower.includes('award') || lower.includes('honor')) {
-        kind = 'achievements';
-      } else if (lower.includes('interest') || lower.includes('hobbi') || lower.includes('hobby')) {
-        kind = 'activities';
-      }
-    }
-
-    // Setting heading to null tells the backend to write under the canonical heading for this kind.
-    // Backend schemas strictly require `heading_kind(heading) == kind` when heading is non-null,
-    // so sending null completely prevents any 422 heading mismatch errors.
-    return {
-      kind,
-      heading: null,
-      body: s.body || '',
-    };
-  };
-
-  const executeEditWithRetry = async (
-    performEdit: (targetVersionId: string) => Promise<ResumeVersionResponse>,
-  ): Promise<ResumeVersionResponse> => {
-    if (!activeVersionId) throw new Error('No active resume version to edit.');
-    try {
-      return await performEdit(activeVersionId);
-    } catch (firstErr: any) {
-      const errCode = firstErr?.code || firstErr?.problem?.code || firstErr?.message;
-      const isSuperseded =
-        errCode === 'resume_version_superseded' ||
-        String(firstErr?.message || '').includes('replaced by a newer one') ||
-        firstErr?.status === 409;
-
-      if (isSuperseded) {
-        const freshVersions = await listResumeVersions();
-        const newest = freshVersions.find((v) => !v.superseded) ?? freshVersions[0];
-        if (newest && newest.resume_version_id !== activeVersionId) {
-          setActiveVersionId(newest.resume_version_id);
-          return await performEdit(newest.resume_version_id);
-        }
-      }
-      throw firstErr;
-    }
-  };
-
-  // Section-based editing
-  const handleSaveSectionEdit = async (updatedSection: {
-    kind: SectionKind;
-    heading?: string | null;
-    body: string;
-  }) => {
-    if (!activeVersionId || !sections || editingSectionIndex === null) return;
-    setConfirmError(null);
-    setIsSavingEdit(true);
-
-    try {
-      const updatedList = sections.map((s, idx) => {
-        if (idx === editingSectionIndex) {
-          return sanitizeSectionPayload(updatedSection);
-        }
-        return sanitizeSectionPayload(s);
-      });
-
-      // Backend constraint: HEADER kind can only ever appear as the first section
-      const sanitizedList = updatedList.map((s, idx) => {
-        if (idx > 0 && s.kind === 'header') {
-          return { ...s, kind: 'summary' as SectionKind };
-        }
-        return s;
-      });
-
-      const res = await executeEditWithRetry((targetId) =>
-        editResumeVersion(targetId, {
-          sections: sanitizedList,
-        }),
+  const handleAttemptBack = useCallback(() => {
+    if (!onBack) return;
+    if (requireEditToSave && hasEdited && !isConfirming) {
+      AppAlert.alert(
+        'Unsaved changes',
+        'You have unsaved changes to your resume. If you leave without tapping "Update Resume", your updated information will be lost.',
+        [
+          { text: 'Stay', style: 'cancel' },
+          { text: 'Discard and leave', style: 'destructive', onPress: onBack },
+        ]
       );
-
-      await adoptEditedVersion(res.resume_version_id);
-      setEditingSectionIndex(null);
-    } catch (err: any) {
-      if (isSubscriptionRequiredError(err)) {
-        setEditingSectionIndex(null);
-        onRequireSubscription?.();
-        return;
-      }
-      const msg = errorMessage(err, 'Failed to save section changes.');
-      setConfirmError(msg);
-      AppAlert.alert('Save Failed', msg, [{ text: 'OK' }]);
-    } finally {
-      setIsSavingEdit(false);
+      return;
     }
-  };
+    onBack();
+  }, [hasEdited, isConfirming, onBack, requireEditToSave]);
 
-  const handleDeleteSection = async () => {
-    if (!activeVersionId || !sections || editingSectionIndex === null) return;
-    setConfirmError(null);
-    setIsSavingEdit(true);
-
-    try {
-      const updatedList = sections
-        .filter((_, idx) => idx !== editingSectionIndex)
-        .map((s) => sanitizeSectionPayload(s));
-
-      const sanitizedList = updatedList.map((s, idx) => {
-        if (idx > 0 && s.kind === 'header') {
-          return { ...s, kind: 'summary' as SectionKind };
-        }
-        return s;
-      });
-
-      const res = await executeEditWithRetry((targetId) =>
-        editResumeVersion(targetId, {
-          sections: sanitizedList,
-        }),
-      );
-
-      await adoptEditedVersion(res.resume_version_id);
-      setEditingSectionIndex(null);
-    } catch (err: any) {
-      if (isSubscriptionRequiredError(err)) {
-        setEditingSectionIndex(null);
-        onRequireSubscription?.();
-        return;
-      }
-      const msg = errorMessage(err, 'Failed to delete section.');
-      setConfirmError(msg);
-      AppAlert.alert('Delete Failed', msg, [{ text: 'OK' }]);
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
-
-  const handleAddNewSection = async (newSection: { kind: SectionKind; body: string }) => {
-    if (!activeVersionId || !sections) return;
-    setConfirmError(null);
-    setIsSavingEdit(true);
-
-    try {
-      const updatedList = [
-        ...sections.map((s) => sanitizeSectionPayload(s)),
-        sanitizeSectionPayload({
-          kind: newSection.kind,
-          heading: null,
-          body: newSection.body,
-        }),
-      ];
-
-      const sanitizedList = updatedList.map((s, idx) => {
-        if (idx > 0 && s.kind === 'header') {
-          return { ...s, kind: 'summary' as SectionKind };
-        }
-        return s;
-      });
-
-      const res = await executeEditWithRetry((targetId) =>
-        editResumeVersion(targetId, {
-          sections: sanitizedList,
-        }),
-      );
-
-      await adoptEditedVersion(res.resume_version_id);
-      setIsAddSectionOpen(false);
-    } catch (err: any) {
-      if (isSubscriptionRequiredError(err)) {
-        setIsAddSectionOpen(false);
-        onRequireSubscription?.();
-        return;
-      }
-      const msg = errorMessage(err, 'Failed to add section.');
-      setConfirmError(msg);
-      AppAlert.alert('Add Failed', msg, [{ text: 'OK' }]);
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
-
-  // 1-tap suggestion fix for unclear chips
-  const handleApplySuggestionFix = async (fixedText: string) => {
-    if (!activeVersionId || !sections || !fixingItemInfo) return;
-    setConfirmError(null);
-    setIsSavingEdit(true);
-
-    const { sectionIndex, itemIndex } = fixingItemInfo;
-    const targetSection = sections[sectionIndex];
-
-    try {
-      const updatedItems = (targetSection.items || []).map((item, idx) =>
-        idx === itemIndex ? { ...item, text: fixedText, unclear: false } : item
-      );
-
-      const delimiter = targetSection.kind === 'certifications' ? '\n' : ', ';
-      const updatedBody = updatedItems.map((i) => i.text).join(delimiter);
-
-      const updatedList = sections.map((s, idx) => {
-        if (idx === sectionIndex) {
-          return sanitizeSectionPayload({
-            kind: s.kind,
-            heading: s.heading,
-            body: updatedBody,
-          });
-        }
-        return sanitizeSectionPayload(s);
-      });
-
-      const res = await executeEditWithRetry((targetId) =>
-        editResumeVersion(targetId, {
-          sections: updatedList,
-        }),
-      );
-
-      await adoptEditedVersion(res.resume_version_id);
-      setFixingItemInfo(null);
-    } catch (err: any) {
-      if (isSubscriptionRequiredError(err)) {
-        setFixingItemInfo(null);
-        onRequireSubscription?.();
-        return;
-      }
-      setConfirmError(errorMessage(err, 'Failed to apply suggestion.'));
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
-
-  // Fallback edit handlers
-  const handleStructuredEdit = async (data: ManualResumeData) => {
-    if (!activeVersionId) return;
-    setConfirmError(null);
-    setIsSavingEdit(true);
-    try {
-      const created = await executeEditWithRetry((targetId) =>
-        editResumeVersion(targetId, { structured: data }),
-      );
-      await adoptEditedVersion(created.resume_version_id);
-      setIsStructuredEditorOpen(false);
-    } catch (error) {
-      if (isSubscriptionRequiredError(error)) {
-        setIsStructuredEditorOpen(false);
-        onRequireSubscription?.();
-        return;
-      }
-      setConfirmError(errorMessage(error, 'Could not save your resume changes.'));
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
-
-  const handleTextEdit = async (text: string) => {
-    if (!activeVersionId) return;
-    setConfirmError(null);
-    setIsSavingEdit(true);
-    try {
-      const created = await executeEditWithRetry((targetId) =>
-        editResumeVersion(targetId, { text }),
-      );
-      await adoptEditedVersion(created.resume_version_id);
-      setIsTextEditorOpen(false);
-    } catch (error) {
-      if (isSubscriptionRequiredError(error)) {
-        setIsTextEditorOpen(false);
-        onRequireSubscription?.();
-        return;
-      }
-      setConfirmError(errorMessage(error, 'Could not save your resume changes.'));
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
+  useEffect(() => {
+    if (!onBack) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (builderOpen || preview !== null) return false;
+      handleAttemptBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [builderOpen, handleAttemptBack, onBack, preview]);
 
   // Confirm gate
   const confirmCurrentVersion = async () => {
     setConfirmError(null);
     if (!activeVersionId) {
-      setConfirmError('Resume version is missing. Please return and submit your resume again.');
+      const msg = 'Resume version is missing. Please return and submit your resume again.';
+      setConfirmError(msg);
+      AppToast.error(msg);
       return;
     }
     try {
@@ -617,10 +357,12 @@ export function ReviewDetailsScreen({
         res = await confirmResumeVersion(targetId);
       } catch (firstErr: any) {
         const errCode = firstErr?.code || firstErr?.problem?.code || firstErr?.message;
+        const isCooldown = errCode === 'resume_scoring_cooldown';
         const isSuperseded =
-          errCode === 'resume_version_superseded' ||
-          String(firstErr?.message || '').includes('replaced by a newer one') ||
-          firstErr?.status === 409;
+          !isCooldown &&
+          (errCode === 'resume_version_superseded' ||
+            String(firstErr?.message || '').includes('replaced by a newer one') ||
+            firstErr?.status === 409);
 
         if (isSuperseded) {
           const freshVersions = await listResumeVersions();
@@ -642,9 +384,39 @@ export function ReviewDetailsScreen({
         onRequireSubscription?.();
         return;
       }
-      setConfirmError(errorMessage(error, 'Could not confirm this resume version.'));
+      let msg = errorMessage(error, 'Could not confirm this resume version.');
+      if (error instanceof ApiError && error.code === 'resume_scoring_cooldown') {
+        const nextAt = error.problem?.params?.next_scoring_at;
+        if (typeof nextAt === 'string') {
+          const dt = new Date(nextAt);
+          if (!Number.isNaN(dt.getTime())) {
+            const formatted = dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+            msg = `Your resume was recently scored and can be scored again after ${formatted}.`;
+          }
+        }
+      }
+      setConfirmError(msg);
+      AppToast.error(msg);
     } finally {
       setIsConfirming(false);
+    }
+  };
+
+  const openResumeDocument = async (action: 'preview' | 'download') => {
+    if (!activeVersionId || documentActionsDisabled) return;
+    const download = action === 'download';
+    setDocumentAction(action);
+    setConfirmError(null);
+    try {
+      if (download) {
+        const saved = savedMessage(await downloadResumeVersion(activeVersionId));
+        if (saved) AppToast.success(saved);
+      }
+      else setPreview(await previewResumeVersion(activeVersionId));
+    } catch (failure) {
+      AppToast.error(errorMessage(failure, download ? 'The resume could not be downloaded. Please try again.' : 'Your resume could not be opened. Please try again.'));
+    } finally {
+      setDocumentAction(null);
     }
   };
 
@@ -672,37 +444,66 @@ export function ReviewDetailsScreen({
     }
   };
 
-  const editingSection =
-    editingSectionIndex !== null && sections ? sections[editingSectionIndex] : null;
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="dark" animated />
+      <View style={styles.headerBar}>
+        {onBack ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.headerIconBtn,
+              styles.headerBackBtn,
+              pressed && styles.buttonPressed,
+            ]}
+            onPress={handleAttemptBack}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <ArrowLeft size={18} color={Colors.navy} weight="bold" />
+          </Pressable>
+        ) : null}
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          {title || 'Resume Builder'}
+        </Text>
+        <View style={styles.headerActions}>
+          {([
+            { action: 'preview', label: 'Preview resume', Icon: Eye },
+            { action: 'download', label: 'Download resume', Icon: DownloadSimple },
+          ] as const).map(({ action, label, Icon }) => (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ disabled: documentActionsDisabled, busy: documentAction === action }}
+              disabled={documentActionsDisabled}
+              onPress={() => void openResumeDocument(action)}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                { opacity: documentActionsDisabled && documentAction !== action ? 0.5 : 1 },
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              {documentAction === action ? (
+                <ActivityIndicator size="small" color={Colors.brandAccent} />
+              ) : (
+                <Icon size={18} color={Colors.brandAccent} weight="bold" />
+              )}
+            </Pressable>
+          ))}
+        </View>
+      </View>
       <View style={styles.container}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header Title & Subtitle */}
-          <View style={styles.titleSection}>
-            {onBack ? (
-              <View style={styles.topBackRow}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.backButton,
-                    pressed && styles.buttonPressed,
-                  ]}
-                  onPress={onBack}
-                  accessibilityRole="button"
-                  accessibilityLabel="Go back"
-                >
-                  <ArrowLeft size={18} color="#0A1931" weight="bold" />
-                </Pressable>
-              </View>
-            ) : null}
-            <View style={styles.titleRow}>
-              <Text style={styles.title}>{title || 'Review details'}</Text>
+          {/* Subtitle & status badge */}
+          {((subtitle ?? 'Nothing is scored until you confirm.') || totalUnclear > 0 || showReadyBadge) ? (
+            <View style={styles.titleSection}>
+              {(subtitle ?? 'Nothing is scored until you confirm.') ? (
+                <Text style={styles.subtitle}>{subtitle ?? 'Nothing is scored until you confirm.'}</Text>
+              ) : null}
               {totalUnclear > 0 ? (
                 <View style={styles.toFixBadge}>
                   <WarningCircle size={15} color="#7A5C0E" weight="bold" />
@@ -717,8 +518,7 @@ export function ReviewDetailsScreen({
                 </View>
               ) : null}
             </View>
-            <Text style={styles.subtitle}>{subtitle || 'Nothing is scored until you confirm.'}</Text>
-          </View>
+          ) : null}
 
           {onUploadNewResume ? (
             <Pressable
@@ -737,6 +537,30 @@ export function ReviewDetailsScreen({
                 <Text style={styles.uploadNewBannerTitle}>Upload new resume</Text>
                 <Text style={styles.uploadNewBannerSub}>
                   Upload a PDF or DOCX file to replace current resume
+                </Text>
+              </View>
+              <ArrowRight size={16} color="#5F4DB2" weight="bold" />
+            </Pressable>
+          ) : null}
+
+          {/* Edit resume, below Upload new resume (2026-11-23) */}
+          {onUploadNewResume && activeVersionId ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.uploadNewBanner,
+                pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
+              ]}
+              onPress={startEditResume}
+              accessibilityRole="button"
+              accessibilityLabel="Edit resume in the Bharatpath Builder"
+            >
+              <View style={styles.uploadNewBannerIcon}>
+                <PencilLine size={20} color="#5F4DB2" weight="bold" />
+              </View>
+              <View style={styles.uploadNewBannerTextCol}>
+                <Text style={styles.uploadNewBannerTitle}>Edit resume</Text>
+                <Text style={styles.uploadNewBannerSub}>
+                  {isBuiltWithUs ? 'Change your details or template in the Bharatpath Builder' : 'Rebuild it in a Bharatpath template and make changes'}
                 </Text>
               </View>
               <ArrowRight size={16} color="#5F4DB2" weight="bold" />
@@ -799,16 +623,6 @@ export function ReviewDetailsScreen({
                           <CheckCircle size={18} color="#1F6B45" weight="fill" />
                         )}
 
-                        <Pressable
-                          style={({ pressed }) => [
-                            styles.pencilRight,
-                            pressed && styles.cardPressed,
-                          ]}
-                          onPress={() => setEditingSectionIndex(idx)}
-                          hitSlop={12}
-                        >
-                          <PencilLine size={16} color="#566073" weight="bold" />
-                        </Pressable>
                       </View>
 
                       {/* Card Body by Kind */}
@@ -817,26 +631,9 @@ export function ReviewDetailsScreen({
                         <View style={styles.chipsWrapRow}>
                           {section.items.map((item, itemIdx) =>
                             item.unclear ? (
-                              <Pressable
-                                key={`${item.text}-${itemIdx}`}
-                                style={({ pressed }) => [
-                                  styles.dashedChip,
-                                  pressed && styles.cardPressed,
-                                ]}
-                                onPress={() =>
-                                  setFixingItemInfo({
-                                    sectionIndex: idx,
-                                    itemIndex: itemIdx,
-                                    item,
-                                    sectionTitle: section.heading || section.kind,
-                                  })
-                                }
-                              >
+                              <View key={`${item.text}-${itemIdx}`} style={styles.dashedChip}>
                                 <Text style={styles.dashedChipText}>{item.text}</Text>
-                                <View style={styles.dashedChipIcon}>
-                                  <PencilLine size={13} color="#7A5C0E" weight="bold" />
-                                </View>
-                              </Pressable>
+                              </View>
                             ) : (
                               <View key={`${item.text}-${itemIdx}`} style={styles.solidChip}>
                                 <Text style={styles.solidChipText}>{item.text}</Text>
@@ -974,17 +771,6 @@ export function ReviewDetailsScreen({
                   );
                 })}
 
-                {/* Add a Section button */}
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.addSectionCardBtn,
-                    pressed && styles.cardPressed,
-                  ]}
-                  onPress={() => setIsAddSectionOpen(true)}
-                >
-                  <Plus size={16} color="#5F4DB2" weight="bold" />
-                  <Text style={styles.addSectionCardText}>Add missing section</Text>
-                </Pressable>
               </>
             ) : rawText ? (
               /* RAW TEXT FALLBACK (If sections are null) */
@@ -995,43 +781,16 @@ export function ReviewDetailsScreen({
                   <CheckCircle size={18} color="#1F6B45" weight="fill" />
                 </View>
                 <Text style={styles.rawText}>{rawText}</Text>
-                <View style={styles.rawActions}>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.secondaryEditButton,
-                      pressed && styles.cardPressed,
-                    ]}
-                    onPress={() => setIsTextEditorOpen(true)}
-                  >
-                    <PencilLine size={14} color="#5E4DB2" weight="bold" />
-                    <Text style={styles.secondaryEditButtonText}>Correct text</Text>
-                  </Pressable>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.primaryEditButton,
-                      pressed && styles.buttonPressed,
-                    ]}
-                    onPress={() => setIsStructuredEditorOpen(true)}
-                  >
-                    <Text style={styles.primaryEditButtonText}>Edit as fields</Text>
-                  </Pressable>
-                </View>
               </View>
             ) : (
               /* STRUCTURED FALLBACK (For manual resumes) */
               <>
                 {/* BASICS */}
-                <Pressable
-                  style={({ pressed }) => [styles.detailCard, pressed && styles.cardPressed]}
-                  onPress={() => setIsStructuredEditorOpen(true)}
-                >
+                <View style={styles.detailCard}>
                   <View style={styles.cardHeaderRow}>
                     <User size={16} color="#5F6B80" weight="bold" />
                     <Text style={styles.cardEyebrow}>BASICS</Text>
                     <CheckCircle size={18} color="#1F6B45" weight="fill" />
-                    <View style={styles.pencilRight}>
-                      <PencilLine size={15} color="#566073" weight="bold" />
-                    </View>
                   </View>
                   <View style={styles.keyValueList}>
                     <View style={styles.keyValueRow}>
@@ -1045,19 +804,13 @@ export function ReviewDetailsScreen({
                       </View>
                     ) : null}
                   </View>
-                </Pressable>
+                </View>
 
                 {/* EDUCATION */}
-                <Pressable
-                  style={({ pressed }) => [styles.detailCard, pressed && styles.cardPressed]}
-                  onPress={() => setIsStructuredEditorOpen(true)}
-                >
+                <View style={styles.detailCard}>
                   <View style={styles.cardHeaderRow}>
                     <GraduationCap size={16} color="#5F6B80" weight="bold" />
                     <Text style={styles.cardEyebrow}>EDUCATION</Text>
-                    <View style={styles.pencilRight}>
-                      <PencilLine size={15} color="#566073" weight="bold" />
-                    </View>
                   </View>
                   <View style={styles.eduList}>
                     {structuredData.education.length ? (
@@ -1080,19 +833,13 @@ export function ReviewDetailsScreen({
                       </View>
                     )}
                   </View>
-                </Pressable>
+                </View>
 
                 {/* SKILLS */}
-                <Pressable
-                  style={({ pressed }) => [styles.detailCard, pressed && styles.cardPressed]}
-                  onPress={() => setIsStructuredEditorOpen(true)}
-                >
+                <View style={styles.detailCard}>
                   <View style={styles.cardHeaderRow}>
                     <Wrench size={16} color="#5F6B80" weight="bold" />
                     <Text style={styles.cardEyebrow}>SKILLS</Text>
-                    <View style={styles.pencilRight}>
-                      <PencilLine size={15} color="#566073" weight="bold" />
-                    </View>
                   </View>
                   {structuredData.skills.length ? (
                     <View style={styles.chipsWrapRow}>
@@ -1105,19 +852,13 @@ export function ReviewDetailsScreen({
                   ) : (
                     <Text style={styles.eduSubtitle}>No skills added. Tap to add skills.</Text>
                   )}
-                </Pressable>
+                </View>
 
                 {/* EXPERIENCE & PROJECTS */}
-                <Pressable
-                  style={({ pressed }) => [styles.detailCard, pressed && styles.cardPressed]}
-                  onPress={() => setIsStructuredEditorOpen(true)}
-                >
+                <View style={styles.detailCard}>
                   <View style={styles.cardHeaderRow}>
                     <Flask size={16} color="#5F6B80" weight="bold" />
                     <Text style={styles.cardEyebrow}>EXPERIENCE & PROJECTS</Text>
-                    <View style={styles.pencilRight}>
-                      <PencilLine size={15} color="#566073" weight="bold" />
-                    </View>
                   </View>
                   <View style={styles.expList}>
                     {structuredData.experience.length ? (
@@ -1144,7 +885,7 @@ export function ReviewDetailsScreen({
                       </View>
                     )}
                   </View>
-                </Pressable>
+                </View>
               </>
             )}
           </View>
@@ -1179,67 +920,26 @@ export function ReviewDetailsScreen({
               </Text>
             )}
           </Pressable>
-          <Text style={styles.bottomSubtext}>
-            {requireEditToSave && !canSave
-              ? 'Make changes or edit sections to save and update score'
-              : 'You can edit any of this later'}
-          </Text>
+          {!(requireEditToSave && !canSave) ? (
+            <Text style={styles.bottomSubtext}>You can edit any of this later</Text>
+          ) : null}
         </View>
 
-        {/* Modal: Section Editor */}
-        <SectionEditModal
-          visible={editingSectionIndex !== null}
-          section={editingSection}
-          sectionIndex={editingSectionIndex}
-          isSubmitting={isSavingEdit}
-          onClose={() => !isSavingEdit && setEditingSectionIndex(null)}
-          onSave={handleSaveSectionEdit}
-          onDelete={handleDeleteSection}
-        />
+        <Modal visible={preview!==null} animationType="slide" onRequestClose={()=>setPreview(null)}>
+          <SafeAreaView edges={['top', 'left', 'right']} style={{flex:1,backgroundColor:'#FFFCF7'}}>
+            <View style={{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+              <Text style={{fontFamily:'GeneralSans-Semibold',fontSize:22,color:'#0A1931'}}>Resume preview</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={()=>setPreview(null)} style={styles.backButton}><X size={22} color="#0A1931"/></Pressable>
+            </View>
+            <ZoomableResumePages pages={preview?.pages ?? []} truncated={preview?.truncated}/>
+          </SafeAreaView>
+        </Modal>
+        <Modal visible={builderOpen} animationType="slide" onRequestClose={()=>setBuilderOpen(false)}>
+          <ResumeBuilderScreen initialContent={reviewDocument} initialStep={0} startWithTemplates
+            templateNotice={isBuiltWithUs ? undefined : 'Your edited resume will use the template you choose here. Your uploaded file stays as it is.'}
+            onBack={()=>setBuilderOpen(false)} onDone={async id=>{await adoptEditedVersion(id);setBuilderOpen(false);}}/>
+        </Modal>
 
-        {/* Modal: Fix Suggestion for Unclear Chip */}
-        <FixSuggestionModal
-          visible={fixingItemInfo !== null}
-          item={fixingItemInfo?.item || null}
-          sectionTitle={fixingItemInfo?.sectionTitle}
-          isSubmitting={isSavingEdit}
-          onClose={() => !isSavingEdit && setFixingItemInfo(null)}
-          onApplyFix={handleApplySuggestionFix}
-        />
-
-        {/* Modal: Add New Section */}
-        <AddSectionModal
-          visible={isAddSectionOpen}
-          existingKinds={sections ? sections.map((s) => s.kind) : []}
-          isSubmitting={isSavingEdit}
-          onClose={() => !isSavingEdit && setIsAddSectionOpen(false)}
-          onAdd={handleAddNewSection}
-        />
-
-        {/* Fallback Modals */}
-        <ManualResumeModal
-          visible={isStructuredEditorOpen}
-          initialData={structuredData}
-          initialFullName={candidateName}
-          title="Edit resume details"
-          subtitle="Saving creates a new resume version"
-          submitLabel="Save as new version"
-          isSubmitting={isSavingEdit}
-          onSubmit={handleStructuredEdit}
-          onClose={() => !isSavingEdit && setIsStructuredEditorOpen(false)}
-        />
-
-        <PasteTextModal
-          visible={isTextEditorOpen}
-          initialText={rawText}
-          title="Edit extracted resume"
-          subtitle="Saving creates a new resume version"
-          submitLabel="Save as new version"
-          showSampleAction={false}
-          isSubmitting={isSavingEdit}
-          onSubmit={handleTextEdit}
-          onClose={() => !isSavingEdit && setIsTextEditorOpen(false)}
-        />
       </View>
     </SafeAreaView>
   );
@@ -1248,7 +948,39 @@ export function ReviewDetailsScreen({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F5EFE6', // Warm off-white matching screenshot
+    backgroundColor: Colors.offWhite,
+  },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.surface.border,
+    backgroundColor: Colors.offWhite,
+  },
+  headerIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.surface.tint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerBackBtn: {
+    marginRight: Spacing.md,
+  },
+  headerTitle: {
+    flex: 1,
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 18,
+    color: Colors.navy,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: Spacing.sm,
   },
   container: {
     flex: 1,
@@ -1256,12 +988,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   scrollContent: {
-    paddingTop: Spacing.xl, // 24px
-    paddingBottom: Spacing.xl, // 24px
-    gap: Spacing.lg, // 20px
+    paddingTop: Spacing.base, // 16px
+    paddingBottom: Spacing.base, // 16px
+    gap: Spacing.base, // 16px
   },
   titleSection: {
-    gap: 6,
+    gap: 8,
+    alignItems: 'flex-start',
   },
   topBackRow: {
     flexDirection: 'row',
@@ -1280,6 +1013,7 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     width: '100%',
@@ -1287,7 +1021,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flexShrink: 1,
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 27,
     lineHeight: 33,
     letterSpacing: -0.6,
@@ -1481,7 +1215,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   eduTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     lineHeight: 22,
     color: '#0A1931',
@@ -1504,7 +1238,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   expTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     lineHeight: 22,
     color: '#0A1931',
@@ -1580,15 +1314,15 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   bottomSection: {
-    gap: 10,
-    paddingBottom: 24,
-    paddingTop: 10,
-    backgroundColor: 'transparent',
+    gap: 4,
+    paddingBottom: 6,
+    paddingTop: 8,
+    backgroundColor: Colors.offWhite,
   },
   confirmButton: {
     width: '100%',
     backgroundColor: '#5F4DB2', // Purple matching screenshot
-    paddingVertical: 18,
+    paddingVertical: 15,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1637,7 +1371,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     gap: 12,
-    marginBottom: 8,
     shadowColor: '#5F4DB2',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,

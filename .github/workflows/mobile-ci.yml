@@ -1,0 +1,45 @@
+# Mobile CI (BP-17, 2026-12-02).
+#
+# Path-filtered like backend-ci.yml: a change under mobile-app/ runs the
+# candidate app's typecheck, lint and every behavioural test in tests/.
+# There was no gate at all before; six failing tests went unnoticed.
+
+name: mobile-ci
+
+on:
+  push:
+    branches: [main, uat]
+    paths: ["mobile-app/**", ".github/workflows/mobile-ci.yml"]
+  pull_request:
+    paths: ["mobile-app/**", ".github/workflows/mobile-ci.yml"]
+
+defaults:
+  run:
+    working-directory: mobile-app
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: typecheck, lint, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile-app/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Tests
+        run: npm test
+      # A native build smoke (EAS) needs project credentials the repository
+      # does not hold; until it does, `expo export` proves the bundle builds.
+      - name: Bundle smoke
+        run: npx expo export --platform android --output-dir /tmp/bp-export

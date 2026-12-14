@@ -32,6 +32,7 @@ interface AudioPlayerProps {
   autoPlay?: boolean;
   /** Titles the player and adds a replay button, as the interviewer's audio is on mobile. */
   heading?: string;
+  onPlaybackError?: () => void;
 }
 
 function AudioPlayer({
@@ -41,16 +42,27 @@ function AudioPlayer({
   className = "",
   autoPlay = false,
   heading,
+  onPlaybackError,
 }: AudioPlayerProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [reported, setReported] = useState(0);
+  const [error, setError] = useState("");
+
+  function playbackError(cause?: unknown) {
+    if (cause instanceof DOMException && cause.name === "AbortError") return;
+    setPlaying(false);
+    setError("This audio could not be played. Try again.");
+    onPlaybackError?.();
+  }
 
   useEffect(() => {
     const element = audio.current;
-    if (!autoPlay || !element) return;
-    void element.play().catch(() => undefined);
+    if (!element) return;
+    if (autoPlay) void element.play().catch(() => {
+      // A click on Play can retry when browser autoplay is blocked.
+    });
     return () => element.pause();
   }, [autoPlay]);
 
@@ -60,7 +72,7 @@ function AudioPlayer({
   const toggle = () => {
     const element = audio.current;
     if (!element) return;
-    if (element.paused) void element.play().catch(() => setPlaying(false));
+    if (element.paused) void element.play().catch(playbackError);
     else element.pause();
   };
 
@@ -68,7 +80,7 @@ function AudioPlayer({
     const element = audio.current;
     if (!element) return;
     element.currentTime = 0;
-    void element.play().catch(() => setPlaying(false));
+    void element.play().catch(playbackError);
   };
 
   const seek = (value: number) => {
@@ -94,13 +106,17 @@ function AudioPlayer({
 
   return (
     <div
-      className={`flex items-center gap-3 rounded-xl border border-[#E7E0D4] bg-[#F7F4EC] px-3 py-2.5 ${className}`}
+      className={`flex flex-wrap items-center gap-3 rounded-xl border border-[#E7E0D4] bg-[#F7F4EC] px-3 py-2.5 ${className}`}
     >
       <audio
         ref={audio}
         src={src}
         preload="metadata"
-        onPlay={() => setPlaying(true)}
+        onError={() => playbackError()}
+        onPlay={() => {
+          setPlaying(true);
+          setError("");
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => {
           setPlaying(false);
@@ -149,6 +165,7 @@ function AudioPlayer({
           </span>
         </>
       )}
+      {error && <p role="alert" className="basis-full text-xs text-[#993A22]">{error}</p>}
     </div>
   );
 }

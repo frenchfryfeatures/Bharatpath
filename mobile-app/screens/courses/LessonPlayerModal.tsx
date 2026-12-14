@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -81,7 +81,7 @@ export function LessonPlayerModal({
     [courseId, lesson, isCompleted, courseCompleted, onLessonCompleted]
   );
 
-  // Simulate local progress counter & send heartbeat every 15 seconds
+  // Simulate local progress counter & send heartbeat every 30 seconds
   useEffect(() => {
     if (!visible || !lesson || !lesson.media_url) return;
 
@@ -91,10 +91,10 @@ export function LessonPlayerModal({
       setPositionSeconds(currentPosRef.current);
     }, 1000);
 
-    // Sync to backend every 15 seconds
+    // Sync to backend every 30 seconds (and once more on close)
     progressTimerRef.current = setInterval(() => {
       syncProgress(currentPosRef.current);
-    }, 15000);
+    }, 30000);
 
     return () => {
       clearInterval(tickInterval);
@@ -110,7 +110,7 @@ export function LessonPlayerModal({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen">
-      <SafeAreaView style={styles.safeContainer} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeContainer} edges={['top']}>
         {/* Top Header */}
         <View style={styles.header}>
           <View style={styles.headerTextGroup}>
@@ -174,13 +174,6 @@ export function LessonPlayerModal({
                 </Text>
               </View>
             )}
-
-            {courseCompleted && (
-              <View style={styles.courseBoostBadge}>
-                <Sparkle size={14} color="#92400E" weight="fill" />
-                <Text style={styles.courseBoostBadgeText}>+30 PTS AWARDED</Text>
-              </View>
-            )}
           </View>
 
           {/* Description */}
@@ -196,8 +189,8 @@ export function LessonPlayerModal({
                 <Text style={styles.celebrationTitle}>Course Completed!</Text>
               </View>
               <Text style={styles.celebrationBody}>
-                You have watched every lesson in this course. 30 points have been
-                added to your BharatPath readiness score!
+                You have watched every lesson in this course. Your learning
+                achievement has been recorded.
               </Text>
             </View>
           )}
@@ -254,16 +247,18 @@ const styles = StyleSheet.create({
     color: Colors.brandAccent,
   },
   headerTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     color: Colors.navy,
     marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.surface.tint,
+    width: 40,
+    height: 40,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.surface.card,
+    borderWidth: 1,
+    borderColor: Colors.surface.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -373,7 +368,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   celebrationTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     color: '#92400E',
   },
@@ -403,7 +398,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   nextLessonTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: '#FFFFFF',
     marginTop: 2,

@@ -17,7 +17,6 @@ const CONFIG = {
   integrity: { fields: ["rule_id", ...CREATED], sorts: ["created_at", "severity"] },
   tenants: { fields: [...CREATED], sorts: ["name", "created_at"] },
   disputes: { fields: ["assigned_to", ...CREATED], sorts: ["created_at", "resolved_at"] },
-  audit: { fields: [], sorts: [] },
   discounts: { fields: ["audience", "status", ...CREATED], sorts: ["created_at", "code", "valid_until"] },
   redemptions: { fields: ["subscriber_type", "redeemed_from", "redeemed_to"], sorts: ["redeemed_at", "amount_minor"] },
   attributes: { fields: ["featured", "includeInactive"], sorts: ["key", "label", "created_at"] },
@@ -112,7 +111,7 @@ function ListFilters({ kind, applied, search, onSearch, onApply, actions }: {
       <button type="button" onClick={() => onApply({})} className="px-1 text-xs font-medium text-[#687182] hover:text-[#172033]">Clear filters</button>
     </div>}
     {open && createPortal(<form style={panelStyle} data-overlay-owner={panelId} ref={panel} id={panelId} role="dialog" aria-label="Filter records" onSubmit={(event) => { event.preventDefault(); onApply(compact(draft)); close(); }}
-      className="z-[1000] flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-[#e2e5eb] bg-white shadow-[0_12px_40px_-8px_rgba(23,32,51,0.2)]">
+      className="z-[1000] flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-[#e5e8ee] bg-white shadow-[0_12px_40px_-8px_rgba(23,32,51,0.2)]">
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef0f4] px-5 py-4">
         <div><h3 className="text-sm font-semibold text-[#172033]">Filters & sorting</h3><p className="mt-1 text-xs text-[#7b8494]">Narrow the results and choose their order.</p></div>
         <button type="button" onClick={close} aria-label="Close filters" className="rounded-lg p-1.5 text-[#7b8494] hover:bg-[#f3f5f8]"><X className="h-4 w-4" /></button>
@@ -126,7 +125,7 @@ function ListFilters({ kind, applied, search, onSearch, onApply, actions }: {
           if (field === "status") return <fieldset key={field} className="sm:col-span-2"><legend className="mb-2 text-xs font-medium text-[#344054]">Status</legend>
             <div className="flex flex-wrap gap-2">{STATUSES.map((status) => {
               const checked = Array.isArray(value) && value.includes(status);
-              return <label key={status} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${checked ? "border-[#315c9f] bg-[#eef3fb] text-[#315c9f]" : "border-[#e2e5eb] text-[#687182]"}`}>
+              return <label key={status} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${checked ? "border-[#315c9f] bg-[#eef3fb] text-[#315c9f]" : "border-[#e5e8ee] text-[#687182]"}`}>
                 <input type="checkbox" checked={checked} className="accent-[#315c9f]" onChange={() => set(field, checked ? (value as string[]).filter((item) => item !== status) : [...(Array.isArray(value) ? value : []), status])} />{label(status.toLowerCase())}
               </label>;
             })}</div></fieldset>;

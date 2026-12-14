@@ -14,28 +14,38 @@
  *
  * No distance slider - the API has no geo search.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
-  Modal,
   Platform,
   TextInput,
-  KeyboardAvoidingView,
+  Keyboard,
+  ActivityIndicator,
+  ScrollView,
 } from 'react-native';
+// Not React Native's own: inside a modal's separate Android window, edge to
+// edge, its padding sat a navigation bar's height too high once the keyboard
+// closed, and the bar under the sheet showed the dimmed screen behind
+// (2026-11-30). The keyboard controller measures that window itself, as the
+// Saathi chat already relies on.
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import {
   Funnel,
   MapPin,
   CurrencyInr,
   Briefcase,
-  Sparkle,
+  Wrench,
   Check,
   X,
 } from 'phosphor-react-native';
 import { Colors } from '@/theme/tokens';
 import { JobFilters, DEFAULT_JOB_FILTERS, WorkMode } from '@/types/job';
+import { getBoardSkills } from '@/services/api/jobs';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 
 export interface JobFiltersSheetProps {
   visible: boolean;
@@ -69,21 +79,91 @@ export function JobFiltersSheet({
   currentFilters,
 }: JobFiltersSheetProps) {
   const [draft, setDraft] = useState<JobFilters>(currentFilters);
+  const [skillQuery, setSkillQuery] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
+
+  const selectedSkills = React.useMemo(
+    () =>
+      draft.skill
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [draft.skill],
+  );
 
   // Re-seed the draft whenever the sheet opens or the parent filters change.
   useEffect(() => {
-    if (visible) setDraft(currentFilters);
+    if (visible) {
+      setDraft(currentFilters);
+      setSkillQuery('');
+    }
   }, [visible, currentFilters]);
+
+  // The KeyboardAvoidingView lifts the sheet above the keyboard on both
+  // platforms; lifting it here as well pushed it up twice, off the top of the
+  // screen (2026-11-30). This only scrolls the SKILLS input and its chips into
+  // view once the keyboard is up.
+  useEffect(() => {
+    if (!visible) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+    });
+    return () => showSub.remove();
+  }, [visible]);
+
+  // Skill options come from the skills live jobs ask for, so a pick always
+  // finds something. Fetched as the candidate types, newest answer wins.
+  const [skillOptions, setSkillOptions] = useState<string[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    setSkillsLoading(true);
+    setSkillsError(false);
+    const timer = setTimeout(() => {
+      getBoardSkills(skillQuery, 24)
+        .then((items) => { if (active) setSkillOptions(items); })
+        .catch(() => { if (active) setSkillsError(true); })
+        .finally(() => { if (active) setSkillsLoading(false); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [visible, skillQuery]);
 
   const update = (patch: Partial<JobFilters>) =>
     setDraft((prev) => ({ ...prev, ...patch }));
 
+  const toggleSkill = (skillName: string) => {
+    const clean = skillName.trim();
+    if (!clean) return;
+    const exists = selectedSkills.some((s) => s.toLowerCase() === clean.toLowerCase());
+    const next = exists
+      ? selectedSkills.filter((s) => s.toLowerCase() !== clean.toLowerCase())
+      : [...selectedSkills, clean];
+    update({ skill: next.join(', ') });
+  };
+
+  const commitTypedSkill = () => {
+    const clean = skillQuery.trim();
+    if (!clean) return;
+    if (!selectedSkills.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+      update({ skill: [...selectedSkills, clean].join(', ') });
+    }
+    setSkillQuery('');
+  };
+
   const handleReset = () => {
     setDraft(DEFAULT_JOB_FILTERS);
+    setSkillQuery('');
   };
 
   const handleApply = () => {
-    onApply(draft);
+    const cleanTyped = skillQuery.trim();
+    let finalDraft = draft;
+    if (cleanTyped && !selectedSkills.some((s) => s.toLowerCase() === cleanTyped.toLowerCase())) {
+      finalDraft = { ...draft, skill: [...selectedSkills, cleanTyped].join(', ') };
+    }
+    onApply(finalDraft);
     onClose();
   };
 
@@ -94,9 +174,14 @@ export function JobFiltersSheet({
       transparent
       onRequestClose={onClose}
     >
+      <KeyboardProvider
+        statusBarTranslucent={Platform.OS === 'android'}
+        navigationBarTranslucent={Platform.OS === 'android'}
+        preload={false}
+      >
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <Pressable style={styles.dismissOverlay} onPress={onClose} />
 
@@ -112,46 +197,31 @@ export function JobFiltersSheet({
             </Pressable>
           </View>
 
+          <ScrollView
+            ref={scrollRef}
+            style={styles.sectionsScrollView}
+            contentContainerStyle={styles.sectionsScroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
           {/* Section 1: SHOW ME */}
           <View style={styles.filterSection}>
             <View style={styles.sectionEyebrow}>
               <Funnel size={12} color="#A87C17" weight="bold" />
               <Text style={styles.eyebrowText}>SHOW ME</Text>
             </View>
-            <View style={styles.toggleRow}>
-              <Pressable
-                style={[
-                  styles.toggleButton,
-                  !draft.eligible_only && styles.toggleButtonActive,
-                ]}
-                onPress={() => update({ eligible_only: false })}
-              >
-                <Text
-                  style={[
-                    styles.toggleText,
-                    !draft.eligible_only && styles.toggleTextActive,
-                  ]}
-                >
-                  All jobs
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[
-                  styles.toggleButton,
-                  draft.eligible_only && styles.toggleButtonActive,
-                ]}
-                onPress={() => update({ eligible_only: true })}
-              >
-                <Text
-                  style={[
-                    styles.toggleText,
-                    draft.eligible_only && styles.toggleTextActive,
-                  ]}
-                >
-                  Only jobs I can apply to
-                </Text>
-              </Pressable>
-            </View>
+            <Pressable
+              style={styles.checkboxRow}
+              onPress={() => update({ eligible_only: !draft.eligible_only })}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: draft.eligible_only }}
+              accessibilityLabel="Only jobs I can apply to"
+            >
+              <View style={[styles.checkbox, draft.eligible_only && styles.checkboxChecked]}>
+                {draft.eligible_only ? <Check size={13} color="#FFFFFF" weight="bold" /> : null}
+              </View>
+              <Text style={styles.checkboxLabel}>Only jobs I can apply to</Text>
+            </Pressable>
           </View>
 
           {/* Section 2: LOCATION */}
@@ -160,28 +230,17 @@ export function JobFiltersSheet({
               <MapPin size={12} color="#A87C17" weight="bold" />
               <Text style={styles.eyebrowText}>LOCATION</Text>
             </View>
-            <View style={styles.textInputWrap}>
-              <TextInput
-                style={styles.textInput}
-                placeholder="City or area"
-                placeholderTextColor="#566073"
-                value={draft.location}
-                onChangeText={(v) => update({ location: v })}
-                autoCorrect={false}
-                autoCapitalize="words"
-                returnKeyType="done"
-              />
-              {draft.location.length > 0 && (
-                <Pressable
-                  hitSlop={8}
-                  onPress={() => update({ location: '' })}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear location"
-                >
-                  <X size={15} color="#5F6B80" weight="bold" />
-                </Pressable>
-              )}
-            </View>
+            <IndianCityDropdown
+              multiple
+              compact
+              values={draft.location
+                .split(',')
+                .map((c) => c.trim())
+                .filter(Boolean)}
+              onChangeValues={(cities) => update({ location: cities.join(', ') })}
+              placeholder="Select Indian cities"
+              modalTitle="Filter by location"
+            />
           </View>
 
           {/* Section 3: WORK MODE */}
@@ -256,32 +315,89 @@ export function JobFiltersSheet({
           {/* Section 5: SKILL */}
           <View style={styles.filterSection}>
             <View style={styles.sectionEyebrow}>
-              <Sparkle size={12} color="#A87C17" weight="bold" />
-              <Text style={styles.eyebrowText}>SKILL</Text>
+              <Wrench size={12} color="#A87C17" weight="bold" />
+              <Text style={styles.eyebrowText}>SKILLS</Text>
             </View>
             <View style={styles.textInputWrap}>
               <TextInput
                 style={styles.textInput}
-                placeholder="e.g. React, Nursing, Tally"
+                placeholder="Search or add skills (e.g. React, Python)"
                 placeholderTextColor="#566073"
-                value={draft.skill}
-                onChangeText={(v) => update({ skill: v })}
+                value={skillQuery}
+                onChangeText={setSkillQuery}
+                onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)}
+                onSubmitEditing={commitTypedSkill}
                 autoCorrect={false}
                 autoCapitalize="none"
                 returnKeyType="done"
               />
-              {draft.skill.length > 0 && (
+              {skillQuery.length > 0 && (
                 <Pressable
                   hitSlop={8}
-                  onPress={() => update({ skill: '' })}
+                  onPress={() => setSkillQuery('')}
                   accessibilityRole="button"
-                  accessibilityLabel="Clear skill"
+                  accessibilityLabel="Clear skill search"
                 >
                   <X size={15} color="#5F6B80" weight="bold" />
                 </Pressable>
               )}
             </View>
+            {selectedSkills.length > 0 && (
+              <View style={styles.selectedChipsWrap} accessibilityLabel="Selected skills">
+                {selectedSkills.map((sk) => (
+                  <View key={sk} style={styles.selectedSkillChip}>
+                    <Text style={styles.selectedSkillChipText} numberOfLines={1}>{sk}</Text>
+                    <Pressable
+                      hitSlop={8}
+                      onPress={() => toggleSkill(sk)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${sk}`}
+                    >
+                      <X size={13} color="#4A3E8F" weight="bold" />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+            {/* One horizontal row: a long list never pushes "Show jobs" off a small screen. */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 8, paddingTop: 10, alignItems: 'center' }}
+            >
+              {skillsLoading && skillOptions.length === 0 ? (
+                <ActivityIndicator size="small" color="#5F4DB2" />
+              ) : skillsError ? (
+                <Text style={styles.salaryPillText}>Could not load skills. You can still type one.</Text>
+              ) : skillOptions.length === 0 ? (
+                <Text style={styles.salaryPillText}>No live job asks for that skill yet.</Text>
+              ) : (
+                skillOptions.map((option) => {
+                  const isSelected = selectedSkills.some((s) => s.toLowerCase() === option.toLowerCase());
+                  return (
+                    <Pressable
+                      key={option}
+                      style={[styles.salaryPill, isSelected && styles.pillActive]}
+                      onPress={() => {
+                        toggleSkill(option);
+                        setSkillQuery('');
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`Skill ${option}`}
+                    >
+                      {isSelected && <Check size={12} color="#4A3E8F" weight="bold" />}
+                      <Text style={[styles.salaryPillText, isSelected && styles.pillTextActive]} numberOfLines={1}>
+                        {option}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
+            </ScrollView>
           </View>
+          </ScrollView>
 
           {/* Bottom Action - no count (board has no total) */}
           <Pressable
@@ -296,6 +412,7 @@ export function JobFiltersSheet({
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      </KeyboardProvider>
     </Modal>
   );
 }
@@ -315,13 +432,21 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 36,
-    gap: 20,
+    paddingBottom: 14,
+    maxHeight: '88%',
+    gap: 14,
     shadowColor: '#0A1931',
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.15,
     shadowRadius: 20,
     elevation: 20,
+  },
+  sectionsScrollView: {
+    flexShrink: 1,
+  },
+  sectionsScroll: {
+    gap: 18,
+    paddingBottom: 6,
   },
   grabHandle: {
     width: 40,
@@ -337,7 +462,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sheetTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 20,
     lineHeight: 24,
     letterSpacing: -0.4,
@@ -369,31 +494,38 @@ const styles = StyleSheet.create({
     color: '#5F6B80',
     fontWeight: '700',
   },
-  toggleRow: {
+  checkboxRow: {
     flexDirection: 'row',
-    gap: 8,
-  },
-  toggleButton: {
-    flex: 1,
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 48,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#F7EFD6',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.surface.border,
+    backgroundColor: '#F7F4EC',
+  },
+  checkbox: {
+    width: 21,
+    height: 21,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#9AA2AF',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toggleButtonActive: {
-    backgroundColor: '#F1EAF7',
-    borderWidth: 1,
-    borderColor: '#C9BEEB',
+  checkboxChecked: {
+    borderColor: Colors.brandAccent,
+    backgroundColor: Colors.brandAccent,
   },
-  toggleText: {
+  checkboxLabel: {
+    flex: 1,
     fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 19,
     color: '#0A1931',
-  },
-  toggleTextActive: {
-    color: '#4A3E8F',
   },
   textInputWrap: {
     flexDirection: 'row',
@@ -420,17 +552,40 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   salaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: '#F7EFD6',
   },
+  selectedChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  selectedSkillChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F1EAF7',
+    borderWidth: 1,
+    borderColor: '#D4C7F5',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    maxWidth: '100%',
+  },
+  selectedSkillChipText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 12,
+    color: '#4A3E8F',
+    maxWidth: 180,
+  },
   salaryPillText: {
-    fontFamily: Platform.select({
-      ios: 'SpaceMono-Regular',
-      android: 'SpaceMono-Regular',
-      default: 'monospace',
-    }),
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
     lineHeight: 16,
     color: '#3A4761',

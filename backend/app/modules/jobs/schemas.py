@@ -25,7 +25,13 @@ from pydantic import Field, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import ApplicationStage
-from app.modules.jobs.details import CandidateJobDetails, JobDetails, check_against_columns
+from app.modules.jobs.details import (
+    CandidateJobDetails,
+    CandidateScreening,
+    JobDetails,
+    check_against_columns,
+    screening_version,
+)
 
 WorkMode = Literal["ONSITE", "HYBRID", "REMOTE"]
 JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
@@ -181,6 +187,26 @@ class BoardJobSummary(_Base):
     salary_disclosed: bool = True
     published_at: datetime
     eligibility: EligibilityStatus
+    #: False when the role asks for more experience than the profile shows.
+    experience_met: bool = True
+    application_id: uuid.UUID | None = None
+    application_stage: (
+        Literal[
+            "SUBMITTED",
+            "VIEWED",
+            "SHORTLISTED",
+            "INTERVIEW",
+            "DECISION",
+            "HIRED",
+            "REJECTED",
+            "WITHDRAWN",
+            "EXPIRED",
+        ]
+        | None
+    ) = None
+    #: The candidate bookmarked this job (2026-12-01). Theirs alone: no
+    #: employer is told, and nothing ranks or scores on it.
+    saved: bool = False
 
 
 class BoardJobDetail(BoardJobSummary):
@@ -192,6 +218,12 @@ class BoardJobDetail(BoardJobSummary):
     #: candidate may use. False for an ineligible or held-back candidate,
     #: whose copy of the posting has both withheld.
     can_apply_externally: bool = False
+    #: The questions the apply form asks, in order, and their `version`.
+    #: Empty questions: apply with the job id alone, as before. Otherwise
+    #: send `screening` with this version on `POST /candidate/applications`.
+    screening: CandidateScreening = Field(
+        default_factory=lambda: CandidateScreening(version=screening_version([]))
+    )
 
 
 class RecommendedJob(BoardJobSummary):
@@ -204,17 +236,23 @@ class RecommendedJob(BoardJobSummary):
     """
 
     matched_skills: list[str]
+    #: Why it ranked here, as short codes the client words (2026-11-23):
+    #: STRONG_SKILLS_MATCH, SOME_SKILLS_MATCH, ROLE_MATCH, EXPERIENCE_FITS,
+    #: PREFERRED_LOCATION, REMOTE, SALARY_FITS, EDUCATION_FITS,
+    #: INDUSTRY_MATCH, ENTRY_LEVEL. Never a number.
+    match_reasons: list[str] = Field(default_factory=list)
 
 
 class RecommendedJobs(_Base):
-    """One home-screen section, best match first. Not paginated: a section is
-    a short list with "see all" going to the board."""
+    """One section, best match first. `next_offset` pages further into the
+    same ranking (2026-11-23); null at the end."""
 
     items: list[RecommendedJob]
     #: False when there is nothing to match on -- no applications yet, or a
     #: profile with no skills and no role. A client draws a prompt ("apply to
     #: a job", "add your skills") rather than an empty list.
     has_basis: bool
+    next_offset: int | None = None
 
 
 class ThresholdPreviewResponse(_Base):
@@ -229,3 +267,56 @@ class ThresholdPreviewResponse(_Base):
         description="Rounded down to the nearest ten. 0 when fewer_than_ten is true."
     )
     fewer_than_ten: bool
+
+
+class BoardSkillOptions(ApiSchema):
+    """Skills to offer in the board's skill filter (2026-11-23). Labels
+    only: no count, so a rare skill says nothing about how few jobs ask."""
+
+    items: list[str]
+
+
+class PublicJobSummary(_Base):
+    """Public listing fields only. No thresholds, contacts or candidate state."""
+
+    id: uuid.UUID
+    title: str
+    employer_name: str
+    employer_type: str | None = None
+    industry: str | None = None
+    location: str | None = None
+    work_mode: str | None = None
+    experience_min_months: int | None = None
+    job_type: str | None = None
+    employment_type: str | None = None
+    salary_period: str | None = None
+    salary_min_minor: int | None = None
+    salary_max_minor: int | None = None
+    skills: list[str]
+    published_at: datetime
+
+
+class SavedJobState(ApiSchema):
+    """The answer to saving or unsaving a job: where the bookmark now stands."""
+
+    job_id: uuid.UUID
+    saved: bool
+    #: When it was saved; null once unsaved.
+    saved_at: datetime | None = None
+
+
+class SavedJob(BoardJobSummary):
+    """A job on the candidate's saved list (2026-12-01).
+
+    Everything a board card shows, plus `is_open`. A saved job that closed,
+    paused, or whose organisation was suspended **stays on the list** with
+    `is_open: false`, so the candidate can see what happened to it; its
+    detail screen answers 404 like any job off the board. Still no
+    `min_score`.
+    """
+
+    saved: bool = True
+    saved_at: datetime
+    #: True while the job takes applications. False: show it as no longer
+    #: open, and do not link to the detail screen or offer to apply.
+    is_open: bool

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppAlert } from "@/components/feedback/AppAlert";
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -27,6 +27,7 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { ResumeSection, ResumeSectionItem, SectionKind } from '@/services/api/resume';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 
 export interface SectionEditModalProps {
   visible: boolean;
@@ -236,10 +237,10 @@ export function SectionEditModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
         >
           {/* Header */}
           <View style={styles.header}>
@@ -307,12 +308,11 @@ export function SectionEditModal({
 
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>City</Text>
-                  <TextInput
-                    style={styles.textInput}
+                  <IndianCityDropdown
                     value={basicsCity}
-                    onChangeText={setBasicsCity}
-                    placeholder="e.g. Pune"
-                    placeholderTextColor="#A0AEC0"
+                    onChange={setBasicsCity}
+                    placeholder="Select your city"
+                    modalTitle="City"
                   />
                 </View>
 
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   headerTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 20,
     lineHeight: 26,
     color: '#0A1931',

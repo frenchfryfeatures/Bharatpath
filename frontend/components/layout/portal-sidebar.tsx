@@ -1,10 +1,12 @@
 "use client";
+import { BrandWordmark } from "@/components/common/brand-wordmark";
+
 
 import { LoadingImage } from "@/components/common/loading/loading-image";
-import Image from "next/image";
+import { BrandIcon } from "@/components/common/brand-icon";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useGetProfileImageQuery } from "@/store/api/profile-image-api";
 import {
   ArrowLeftToLine,
@@ -45,7 +47,6 @@ import { Skeleton } from "@/components/common/loading";
 import { useGetCollegeOrganisationQuery } from "@/store/college/settings/settings.api";
 import { useGetEmployerDashboardQuery } from "@/store/employer/dashboard";
 import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
-import logo from "@/assets/bharatpath-icon.png";
 import { baseApi } from "@/store/api/base-api";
 import { notificationApi } from "@/store/api/notification-api";
 
@@ -270,13 +271,7 @@ export function PortalSidebar({
                 group-hover:opacity-0
               "
             >
-              <Image
-                src={logo}
-                alt=""
-                className="h-full w-full object-contain"
-                sizes="32px"
-                priority
-              />
+              <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
 
             {/* =====================================================
@@ -328,13 +323,7 @@ export function PortalSidebar({
                 cursor-pointer
               "
             >
-              <Image
-                src={logo}
-                alt=""
-                className="h-full w-full object-contain"
-                sizes="32px"
-                priority
-              />
+              <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
 
             {/* =====================================================
@@ -350,7 +339,7 @@ export function PortalSidebar({
                   color: "#151b2b",
                 }}
               >
-                BharatPath
+                <BrandWordmark />
               </span>
 
               <span
@@ -413,8 +402,13 @@ export function PortalSidebar({
 
       <nav className="flex-1 overflow-y-auto px-3 bp-scrollbar">
         <div className="space-y-1">
-          {navigation.filter((item) => portal !== "admin" || (identity && canAccessPortalPath(identity, "admin", item.href))).map((item) => {
+          {navigation.filter((item) => portal !== "admin" || (identity && canAccessPortalPath(identity, "admin", item.href))).map((item, index, visible) => {
             const Icon = item.icon;
+            // A heading above the first item of each group (admin only).
+            const group = "group" in item ? item.group : undefined;
+            const previous = visible[index - 1];
+            const startsGroup =
+              !!group && (!previous || !("group" in previous) || previous.group !== group);
 
             /*
              * ======================================
@@ -484,8 +478,17 @@ export function PortalSidebar({
               item.key === "applications";
 
             return (
+              <Fragment key={item.key}>
+              {startsGroup && (
+                collapsed
+                  ? index > 0 && <div aria-hidden className="mx-2 my-2 border-t border-[#e7e9ee]" />
+                  : (
+                    <p className={`px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[#8a93a3] ${index > 0 ? "pt-4" : "pt-1"}`}>
+                      {group}
+                    </p>
+                  )
+              )}
               <Link
-                key={item.key}
                 href={href}
                 onClick={onNavigate}
                 title={
@@ -639,6 +642,7 @@ export function PortalSidebar({
                     </span>
                   )}
               </Link>
+              </Fragment>
             );
           })}
         </div>

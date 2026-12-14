@@ -70,6 +70,11 @@ class DeviceCheck(Base, UUIDPrimaryKey):
         nullable=False,
         index=True,
     )
+    device_scope: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    __table_args__ = (
+        Index("ix_device_checks_user_scope_checked", "user_id", "device_scope", "checked_at"),
+    )
+
     mic_ok: Mapped[bool] = mapped_column(nullable=False)
     audio_out_ok: Mapped[bool] = mapped_column(nullable=False)
     network_kbps: Mapped[int | None] = mapped_column(Integer)

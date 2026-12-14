@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from app.modules.scoring.domain import render_structured_resume
+from app.modules.resume.structured_text import render_structured_resume
 from app.modules.scoring.extractor import (
     PROMPT_VERSION,
     SCHEMA_VERSION,

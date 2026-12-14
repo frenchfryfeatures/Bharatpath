@@ -1,3 +1,4 @@
+import type { CandidateScreening } from "@/features/jobs/screening";
 import type { CandidateJobDetails } from "@/features/jobs/job-details";
 
 export type ScoreStatus = "READY" | "PENDING";
@@ -145,10 +146,20 @@ export interface JobListing {
   canApplyExternally: boolean;
   publishedAt: string;
   eligibility: JobEligibility;
+  experienceMet?: boolean;
+  applicationId?: string | null;
+  applicationStage?: ApplicationStatus | null;
+  /** The apply form's questions and version. Only the single-job endpoint
+   * (and the assistant's opened job) sends it. */
+  screening?: CandidateScreening;
+  /** The candidate bookmarked this job (2026-12-01). */
+  saved?: boolean;
 }
 
 export interface RecommendedJob extends JobListing {
   matchedSkills: string[];
+  /** The job engine's reason codes; see `jobs/match-reasons.ts`. */
+  matchReasons?: string[];
 }
 
 export interface RecommendedJobs {

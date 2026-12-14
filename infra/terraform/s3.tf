@@ -148,18 +148,50 @@ resource "aws_s3_bucket_lifecycle_configuration" "exports" {
 # for as long as a dispute about the session could be raised, which is the
 # same unanswered question as B3's retention period.
 #
-# Uncomment and set `interview_audio_retention_days` once that lands. Until
-# then the honest state is "kept indefinitely, and recorded as such", not a
-# rule somebody will later mistake for a decision.
-#
-# resource "aws_s3_bucket_lifecycle_configuration" "interview_audio" {
-#   bucket = aws_s3_bucket.this["interview_audio"].id
-#
-#   rule {
-#     id     = "expire-interview-audio"
-#     status = "Enabled"
-#     filter {}
-#     expiration { days = var.interview_audio_retention_days }
-#     noncurrent_version_expiration { noncurrent_days = 7 }
-#   }
-# }
+# Add that retention rule to this resource once the policy is decided.
+# The diagnostic payloads have their own prefix and contain no recorded audio.
+resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
+  bucket = aws_s3_bucket.this["interview_audio"].id
+
+  rule {
+    id     = "expire-device-probes"
+    status = "Enabled"
+
+    filter {
+      prefix = "device-probes/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+}
+
+# Profile photos and logos (BP-30). A photo is never scored, so invariant 1
+# does not need its old versions; a replaced or erased photo's history goes a
+# day later. The API already deletes every version when it removes one
+# (`storage.delete_object`); this is the floor underneath that, as the export
+# rule is. Not applied to `resumes`: those old versions are what makes a
+# score replayable.
+resource "aws_s3_bucket_lifecycle_configuration" "profile_images" {
+  bucket = aws_s3_bucket.this["profile_images"].id
+
+  rule {
+    id     = "expire-replaced-images"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+}

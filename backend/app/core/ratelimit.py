@@ -129,6 +129,11 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # needs more than a handful an hour. Looser than OTP and the threshold
     # preview, which must stay the tightest.
     "resume_builder.export": Policy("resume_builder:export", Scope.USER, 60, 3600),
+    # A candidate writing to support (2026-11-26). Per person, a spam
+    # control: every message lands in a person's queue. A real conversation
+    # is a handful of messages an hour. Looser than OTP and the threshold
+    # preview, which must stay the tightest.
+    "support.message": Policy("support:message", Scope.USER, 40, 3600),
 }
 
 

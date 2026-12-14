@@ -193,6 +193,18 @@ async def signals_for_version(session: AsyncSession, *, resume_version_id: uuid.
     return await repository.signals_for_version(session, resume_version_id=resume_version_id)
 
 
+async def is_held_back(session: AsyncSession, *, candidate_id: uuid.UUID) -> bool:
+    """Whether a HIGH signal awaiting a human keeps this candidate from
+    employers. Applying uses it to say "your profile is under review"
+    rather than a misleading "this job is closed"; it never says which
+    rule, and never what was found (2026-11-26)."""
+    return await repository.has_suppressing_signal(session, candidate_id=candidate_id)
+
+
+async def live_signal_counts(session: AsyncSession, *, candidate_id: uuid.UUID) -> dict[str, int]:
+    return await repository.live_signal_counts(session, candidate_id=candidate_id)
+
+
 async def resolve_signal(
     session: AsyncSession,
     *,

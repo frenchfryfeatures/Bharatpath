@@ -25,6 +25,7 @@ import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { signInWithEmail, AuthSession, CandidateProfileResponse } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
 import { useAuthContext } from '@/context/AuthContext';
+import { logger } from '@/utils/logger';
 
 export interface LoginFormData {
   email: string;
@@ -89,7 +90,11 @@ export function LoginScreen({
   };
 
   const handleSubmit = async () => {
-    if (!validate()) return;
+    logger.step('LoginScreen', 'Sign-in button pressed');
+    if (!validate()) {
+      logger.warn('LoginScreen', 'Client-side validation failed');
+      return;
+    }
 
     setIsLoading(true);
     setErrorMsg(null);
@@ -105,7 +110,7 @@ export function LoginScreen({
         onSubmit(result);
       }
     } catch (err: any) {
-      console.error('[Login Error]:', err);
+      logger.error('LoginScreen', 'Sign-in failed', err);
       if (err instanceof ApiError) {
         if (err.code === 'account_inactive') {
           setErrorMsg('This account is suspended or has been deleted.');
@@ -137,10 +142,10 @@ export function LoginScreen({
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -175,7 +180,7 @@ export function LoginScreen({
               </View>
               <Text style={styles.title}>Sign in to your account</Text>
               <Text style={styles.subtitle}>
-                Access your resume/CV evaluation, verified score, and employer opportunities.
+                Access your resume/CV evaluation, verified Bharatpath Score, and employer opportunities.
               </Text>
             </View>
 
@@ -183,7 +188,7 @@ export function LoginScreen({
             {errorMsg ? (
               <View style={styles.errorContainer}>
                 <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
-                <Text style={styles.errorText}>{errorMsg}</Text>
+                <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -205,6 +210,7 @@ export function LoginScreen({
                     color={focusedField === 'email' ? Colors.brandAccent : Colors.text.muted}
                   />
                   <TextInput
+                    accessibilityLabel="Email Address"
                     ref={emailRef}
                     style={styles.textInput}
                     placeholder="you@example.com"
@@ -235,6 +241,7 @@ export function LoginScreen({
                   <Text style={styles.inputLabel}>Password</Text>
                   <Pressable
                     onPress={() => onForgotPassword?.(email.trim().toLowerCase())}
+                    accessibilityRole="button"
                     hitSlop={8}
                     disabled={isLoading}
                   >
@@ -254,6 +261,7 @@ export function LoginScreen({
                     color={focusedField === 'password' ? Colors.brandAccent : Colors.text.muted}
                   />
                   <TextInput
+                    accessibilityLabel="Password"
                     ref={passwordRef}
                     style={styles.textInput}
                     placeholder="Enter your password"
@@ -277,6 +285,8 @@ export function LoginScreen({
                   />
                   <Pressable
                     onPress={() => setShowPassword(!showPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                     hitSlop={8}
                     style={styles.eyeButton}
                   >
@@ -312,17 +322,10 @@ export function LoginScreen({
             <View style={styles.switchRow}>
               <Text style={styles.switchText}>Don't have an account?</Text>
               <Pressable onPress={onNavigateToSignUp} hitSlop={8} disabled={isLoading}>
-                <Text style={styles.switchLink}>Get started free</Text>
+                <Text style={styles.switchLink}>Get started</Text>
               </Pressable>
             </View>
 
-            {/* Security / Backend Info Box */}
-            <View style={styles.infoCard}>
-              <Text style={styles.infoTitle}>Secure Identity Protection</Text>
-              <Text style={styles.infoText}>
-                Your authentication is protected by AWS Cognito and verified server-side. Passwords are never transmitted to our application servers in plain text.
-              </Text>
-            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -402,7 +405,7 @@ const styles = StyleSheet.create({
     color: Colors.brandAccent,
   },
   title: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.4,
@@ -463,7 +466,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.surface.border,
     borderRadius: Radii.input,
     paddingHorizontal: Spacing.base,
-    height: 52,
+    minHeight: 52,
   },
   inputWrapperFocused: {
     borderColor: Colors.brandAccent,
@@ -515,25 +518,5 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: Colors.brandAccent,
-  },
-  infoCard: {
-    backgroundColor: Colors.surface.tint,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    borderRadius: Radii.card,
-    padding: Spacing.base,
-    gap: Spacing.xs,
-    marginTop: Spacing.base,
-  },
-  infoTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    color: Colors.navy,
-  },
-  infoText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.text.muted,
   },
 });

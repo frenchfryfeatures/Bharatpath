@@ -21,6 +21,7 @@ import pytest
 from tests.integration.test_candidate_marketplace import (
     APPLICATIONS,
     _apply,
+    _board_ids,
     _candidate,
     _employer,
     _job,
@@ -78,8 +79,9 @@ async def test_jobs_like_the_ones_applied_to_and_never_those(client: Any, mint_t
 
     body = await _section(client, SIMILAR, me)
     assert body["has_basis"] is True
-    # Skill and title word, then the title word (worth more), then the skill.
-    assert _ids(body, jobs) == [both["id"], by_title["id"], by_skill["id"]]
+    # Skill and title word, then the skill, then the title word: the job
+    # engine (2026-11-23) weighs skills 25 against role 15.
+    assert _ids(body, jobs) == [both["id"], by_skill["id"], by_title["id"]]
     item = next(i for i in body["items"] if i["id"] == both["id"])
     assert item["matched_skills"] == [skill]
     assert item["employer_name"] == employer["name"]
@@ -90,7 +92,11 @@ async def test_jobs_like_the_ones_applied_to_and_never_those(client: Any, mint_t
 
 async def test_no_applications_is_no_basis(client: Any, mint_token: Any) -> None:
     me = await _candidate(mint_token)
-    assert await _section(client, SIMILAR, me) == {"items": [], "has_basis": False}
+    assert await _section(client, SIMILAR, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
 
 
 async def test_a_withdrawn_application_is_not_a_preference(client: Any, mint_token: Any) -> None:
@@ -105,7 +111,11 @@ async def test_a_withdrawn_application_is_not_a_preference(client: Any, mint_tok
     )
     assert withdrawn.status_code == 200, withdrawn.text
 
-    assert await _section(client, SIMILAR, me) == {"items": [], "has_basis": False}
+    assert await _section(client, SIMILAR, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
 
 
 # --- jobs that fit your profile -------------------------------------------------
@@ -132,10 +142,12 @@ async def test_jobs_that_fit_the_profile_best_first(client: Any, mint_token: Any
 
     me = await _candidate(mint_token)
     assert (await _apply(client, me, applied)).status_code == 201
+    # Experienced: a fresher's job_role is cleared by the career rules
+    # (2026-11-19), and the role word is the third tier asserted below.
     await _profile(
         client,
         me,
-        work_status="FRESHER",
+        work_status="EXPERIENCED",
         key_skills=[skill.upper()],
         job_role=role,
         preferred_locations=["Pune"],
@@ -144,17 +156,26 @@ async def test_jobs_that_fit_the_profile_best_first(client: Any, mint_token: Any
 
     body = await _section(client, PROFILE, me)
     assert body["has_basis"] is True
-    # skill + city (3 + 2) > role word (4) > skill (3); each fits a fresher.
-    assert _ids(body, jobs) == [skill_here["id"], role_elsewhere["id"], skill_elsewhere["id"]]
+    # skill + city > skill elsewhere > a shared role word alone: skills weigh
+    # 25, role 15, location 10 (job engine, 2026-11-23).
+    assert _ids(body, jobs) == [skill_here["id"], skill_elsewhere["id"], role_elsewhere["id"]]
 
 
 async def test_a_profile_with_no_skill_and_no_role_is_no_basis(
     client: Any, mint_token: Any
 ) -> None:
     me = await _candidate(mint_token)
-    assert await _section(client, PROFILE, me) == {"items": [], "has_basis": False}
+    assert await _section(client, PROFILE, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
     await _profile(client, me, preferred_locations=["Pune"])
-    assert await _section(client, PROFILE, me) == {"items": [], "has_basis": False}
+    assert await _section(client, PROFILE, me) == {
+        "items": [],
+        "has_basis": False,
+        "next_offset": None,
+    }
 
 
 async def test_eligible_only_filters_and_the_threshold_never_shows(
@@ -180,6 +201,30 @@ async def test_eligible_only_filters_and_the_threshold_never_shows(
 
     eligible = await _section(client, PROFILE, me, eligible_only="true")
     assert _ids(eligible, [open_job, above]) == [open_job["id"]]
+
+
+async def test_jobs_open_to_the_candidate_come_first(client: Any, mint_token: Any) -> None:
+    """Client-approved 2026-11-30. The not-eligible job is posted later and
+    matches exactly as well, so newest-first would put it on top; eligibility
+    puts it after, in both sections and on the board."""
+    me = await _candidate(mint_token)
+    assert me["score"] is not None and me["score"] < 990
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    open_job = await _job(client, employer, title=f"{_word()} {_word()}", skills=[skill])
+    above = await _job(
+        client, employer, title=f"{_word()} {_word()}", skills=[skill], min_score=me["score"] + 1
+    )
+    await _profile(client, me, key_skills=[skill])
+
+    profile = await _section(client, PROFILE, me)
+    assert _ids(profile, [open_job, above]) == [open_job["id"], above["id"]]
+
+    board = await _board_ids(client, me, skill=skill)
+    assert [i for i in board if i in {open_job["id"], above["id"]}] == [
+        open_job["id"],
+        above["id"],
+    ]
 
 
 # --- who may ask --------------------------------------------------------------

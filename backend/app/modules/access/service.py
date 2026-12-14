@@ -6,7 +6,7 @@ router's `require_permission`; this module holds the rules a change must keep:
 * **Nobody changes their own access** -- not their roles, not their status.
 * **SUPER_ADMIN is all or nothing**: no scope, no expiry, and the last one
   cannot be removed or suspended. The service checks first so the answer is a
-  clear 409; `guard_last_super_admin` in migration 0022 holds it for every
+  clear 409; `guard_last_super_admin` in migration 0036 holds it for every
   writer regardless.
 * **System roles are code.** They cannot be edited or archived; a custom role
   can, and a role still held cannot be archived.

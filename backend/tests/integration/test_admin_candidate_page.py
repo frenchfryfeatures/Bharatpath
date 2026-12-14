@@ -75,7 +75,25 @@ async def test_saved_career_is_revealed_only_to_staff_and_the_read_is_audited(
     response = await _page(client, staff, candidate_id, "onboarding")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["career"]["details"] == details
+    shown = body["career"]["details"]
+    others = ("taxonomy_others", "education_others")
+    assert {k: v for k, v in shown.items() if k not in others} == {
+        k: v for k, v in details.items() if k not in others
+    }
+    # Named without catalogue ids, the job and education answers are kept as
+    # the candidate's own "Other" text (taxonomy 0023, education 0025), and
+    # staff see exactly that.
+    assert shown["taxonomy_others"] == {
+        "industry": "Information Technology",
+        "department": "Engineering",
+        "role_category": "Development",
+        "job_role": "Backend Developer",
+    }
+    assert shown["education_others"] == {
+        "highest_qualification": "Graduate",
+        "course": "Computer Science",
+        "specialization": "Computer Science",
+    }
     assert body["career"]["completed"] is complete
     assert body["career"]["updated_at"]
     assert body["career_fields"] == form_fields()

@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 
 from app.core.staff_permissions import SYSTEM_ROLES
+from app.modules.admin import analytics_depth_repository, router
 from app.modules.admin import repository as admin_repository
-from app.modules.admin import router
 from app.modules.admin.domain import PersonSearch, partial_contact_search
 from app.modules.billing import repository as billing_repository
 from app.modules.discovery import repository as discovery_repository
@@ -39,6 +39,15 @@ LISTS: list[tuple[Any, Any, dict]] = [
         discovery_repository.FILTER_OPTION_SORTS,
     ),
 ]
+
+
+def test_the_employer_table_offers_exactly_its_sorts() -> None:
+    """The Analytics employer table pages by offset over aggregates, not by
+    keyset, so its sorts are plain expressions; the two lists still match."""
+    offered = set(typing.get_args(router.EmployerTableSort))
+    assert offered == set(analytics_depth_repository.EMPLOYER_TABLE_SORTS)
+    default = inspect.signature(router.analytics_employer_table).parameters["sort"].default
+    assert default == next(iter(analytics_depth_repository.EMPLOYER_TABLE_SORTS))
 
 
 @pytest.mark.parametrize(

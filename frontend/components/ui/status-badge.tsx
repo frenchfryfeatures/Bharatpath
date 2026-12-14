@@ -3,7 +3,8 @@ export type StatusBadgeTone =
   | "info"
   | "neutral"
   | "muted"
-  | "warning";
+  | "warning"
+  | "danger";
 
 export interface StatusBadgeProps {
   label: string;
@@ -17,6 +18,7 @@ const TONE_CLASSES: Record<StatusBadgeTone, string> = {
   warning: "bg-[#f8f1e4] text-[#8c681d]",
   neutral: "bg-[#eef1f6] text-[#4f5869]",
   muted: "bg-[#f0f2f5] text-[#717a8a]",
+  danger: "bg-[#fff0f0] text-[#b43e45]",
 };
 
 export function StatusBadge({

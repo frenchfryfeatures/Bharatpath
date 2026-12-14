@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Play, Pause } from 'phosphor-react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
+import { Radii } from '@/theme/tokens';
 
 interface StudentAudioPlayerProps {
   src: string;
@@ -107,7 +108,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E7E0D4',
-    borderRadius: 16,
+    borderRadius: Radii.tile,
     paddingHorizontal: 14,
     paddingVertical: 12,
     width: '100%',

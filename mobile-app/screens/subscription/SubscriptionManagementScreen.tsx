@@ -18,9 +18,11 @@
  * - Optional discount code support
  * - Pull to refresh & live status updates
  */
+import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -73,6 +75,14 @@ function formatDate(iso: string | null | undefined): string {
   });
 }
 
+/** Whole days from now until the access ends, rounded up: 0 once it has ended. */
+function daysLeft(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const end = new Date(iso).getTime();
+  if (Number.isNaN(end)) return null;
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
+}
+
 function formatLongDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
@@ -109,10 +119,12 @@ export function SubscriptionManagementScreen({
   const [discountError, setDiscountError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
 
-  const loadData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
+  // `true`: a pull (spinner). `'quiet'`: a return to the screen, which
+  // swaps the data in without any loader (2026-11-23).
+  const loadData = useCallback(async (isRefresh: boolean | 'quiet' = false) => {
+    if (isRefresh === true) {
       setRefreshing(true);
-    } else {
+    } else if (!isRefresh) {
       setLoading(true);
     }
     setError(null);
@@ -135,6 +147,7 @@ export function SubscriptionManagementScreen({
   useEffect(() => {
     loadData();
   }, [loadData]);
+  useScreenRefresh(() => loadData('quiet'));
 
   const handleApplyDiscount = async () => {
     const code = discountInput.trim();
@@ -233,7 +246,26 @@ export function SubscriptionManagementScreen({
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        {/* Standard Header matching other screens */}
+        <View style={styles.headerBar}>
+          {onBack ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.backButton,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+            >
+              <ArrowLeft size={18} color={Colors.navy} weight="bold" />
+            </Pressable>
+          ) : null}
+          <Text style={styles.headerTitle}>Subscription</Text>
+        </View>
+
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -247,27 +279,8 @@ export function SubscriptionManagementScreen({
             />
           }
         >
-          {/* Top Bar with back button */}
-          <View style={styles.topBar}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.backButton,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={onBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <ArrowLeft size={16} color={Colors.navy} weight="bold" />
-            </Pressable>
-            <Text style={styles.topBarTitle}>Subscription</Text>
-          </View>
-
-          {/* Heading Section */}
-          <View style={styles.headingSection}>
-            <Text style={styles.mainTitle}>Subscription</Text>
-            <Text style={styles.mainSubtitle}>Manage your plan and billing</Text>
-          </View>
+          {/* Subtitle */}
+          <Text style={styles.mainSubtitle}>Manage your path and billing</Text>
 
           {/* Error Banner */}
           {error && (
@@ -334,6 +347,19 @@ export function SubscriptionManagementScreen({
                   )}
                 </View>
 
+                {hasAccess && daysLeft(subscription?.current_period_end) !== null && (
+                  <View style={styles.daysLeftPill}>
+                    <Text style={styles.daysLeftText}>
+                      {(() => {
+                        const days = daysLeft(subscription?.current_period_end) ?? 0;
+                        return days === 0
+                          ? 'Last day of your plan'
+                          : `${days} day${days === 1 ? '' : 's'} left on your plan`;
+                      })()}
+                    </Text>
+                  </View>
+                )}
+
                 {isCancelled && (
                   <Text style={styles.cancelledNotice}>
                     Renewal cancelled. Access continues until{' '}
@@ -391,7 +417,7 @@ export function SubscriptionManagementScreen({
 
           {/* Plans Section Header */}
           <View style={styles.plansHeaderRow}>
-            <Text style={styles.sectionEyebrow}>CHOOSE A PLAN</Text>
+            <Text style={styles.sectionEyebrow}>CHOOSE A PATH</Text>
           </View>
 
           {/* Plans 2x2 Grid */}
@@ -459,6 +485,7 @@ export function SubscriptionManagementScreen({
             </View>
           )}
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
 
       {/* PaymentSheet Modal for Razorpay / Stub Gateway checkout */}
@@ -485,41 +512,42 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.surface.border,
+    backgroundColor: Colors.offWhite,
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.surface.tint,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.md,
+  },
+  headerTitle: {
+    flex: 1,
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 18,
+    color: Colors.navy,
+  },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.base,
     paddingBottom: Spacing.xxl,
     gap: 16,
     flexGrow: 1,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingBottom: 4,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E7E0D4',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  topBarTitle: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
-    lineHeight: 20,
-    color: Colors.navy,
   },
   headingSection: {
     gap: 4,
   },
   mainTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.5,
@@ -570,7 +598,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   cardHeaderTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 16,
     lineHeight: 22,
     color: '#0A1931',
@@ -618,6 +646,21 @@ const styles = StyleSheet.create({
   },
   accessInactive: {
     color: '#5F6B80',
+  },
+  daysLeftPill: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#F1EAF7',
+    borderWidth: 1,
+    borderColor: '#C9BEEB',
+  },
+  daysLeftText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#4A3E8F',
   },
   periodEndText: {
     fontFamily: 'GeneralSans-Regular',

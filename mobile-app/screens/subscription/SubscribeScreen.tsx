@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,9 +48,10 @@ import {
 } from '@/services/api/subscription';
 import { Radii } from '@/theme/tokens';
 import { PaymentSheet } from './PaymentSheet';
+import { logger } from '@/utils/logger';
 
 const INCLUDED = [
-  { icon: Sparkle, label: 'Your score', detail: 'Read as soon as your resume is confirmed' },
+  { icon: Sparkle, label: 'Your Bharatpath Score', detail: 'Read as soon as your resume is confirmed' },
   { icon: Briefcase, label: 'Jobs and applying', detail: 'Roles you qualify for, and one board' },
   { icon: Microphone, label: 'Mock interviews', detail: 'Bought per session, at member prices' },
   { icon: GraduationCap, label: 'Courses', detail: 'The catalogue, and what each one adds' },
@@ -89,6 +91,7 @@ export function SubscribeScreen({
   const load = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
+    logger.step('SubscribeScreen', 'Loading candidate plans & subscription status');
     try {
       const [planList, current] = await Promise.all([
         listCandidatePlans(),
@@ -98,7 +101,13 @@ export function SubscribeScreen({
       setPlans(sorted);
       setSubscription(current);
       setSelectedCode((existing) => sorted.some((plan) => plan.code === existing) ? existing : sorted[0]?.code || null);
+      logger.info('SubscribeScreen', 'Loaded plans & subscription', {
+        plansCount: sorted.length,
+        subscriptionState: current.state,
+        hasAccess: current.has_access,
+      });
     } catch (error) {
+      logger.error('SubscribeScreen', 'Failed to load membership plans', error);
       setLoadError(billingErrorMessage(error, 'Could not load the membership plans.'));
     } finally {
       setIsLoading(false);
@@ -167,10 +176,16 @@ export function SubscribeScreen({
     if (!selectedPlan) return;
     setIsCheckingOut(true);
     setCheckoutError(null);
+    logger.step('SubscribeScreen', `Starting checkout for plan: ${selectedPlan.code}`, {
+      discountCode: appliedCode || undefined,
+      payableMinor,
+    });
     try {
       const opened = await checkoutSubscription(selectedPlan.code, appliedCode || undefined);
+      logger.step('SubscribeScreen', `Checkout created: ${opened.payment_id} (${opened.status})`, opened);
       setCheckout(opened);
     } catch (error) {
+      logger.error('SubscribeScreen', `Checkout failed for plan ${selectedPlan.code}`, error);
       if (error instanceof ApiError && error.code === 'payments_unavailable') {
         setPaymentsUnavailable(true);
       }
@@ -187,7 +202,7 @@ export function SubscribeScreen({
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="dark" animated />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#5F4DB2" />
@@ -199,7 +214,7 @@ export function SubscribeScreen({
 
   if (loadError) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="dark" animated />
         <View style={styles.centered}>
           <WarningCircle size={36} color="#993A22" weight="fill" />
@@ -239,9 +254,9 @@ export function SubscribeScreen({
     .join(' · ');
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style="dark" animated />
-      <View style={styles.container}>
+      <KeyboardAvoidingView style={styles.container} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -266,11 +281,11 @@ export function SubscribeScreen({
             <>
               <View style={styles.titleSection}>
                 <Text style={styles.title}>
-                  {candidateName ? `Almost there, ${candidateName.split(' ')[0]}.` : 'Choose your plan'}
+                  {candidateName ? `Almost there, ${candidateName.split(' ')[0]}.` : 'Choose a path'}
                 </Text>
                 <Text style={styles.subtitle}>
-                  Membership opens your score, job matches and everything that builds on them.
-                  Pick a length - you pay once for it.
+                  Membership opens your Bharatpath Score, job matches and everything that builds on them.
+                  Pick a plan - you pay once for it.
                 </Text>
               </View>
 
@@ -289,7 +304,7 @@ export function SubscribeScreen({
               </View>
 
               <View style={styles.plansSection}>
-                <Text style={styles.sectionEyebrow}>CHOOSE A LENGTH</Text>
+                <Text style={styles.sectionEyebrow}>CHOOSE YOUR PATH</Text>
                 {plans.length === 0 && (
                   <View style={styles.activeCard}>
                     <Text style={styles.centeredText}>No membership plans are available right now.</Text>
@@ -438,7 +453,7 @@ export function SubscribeScreen({
             onClose={() => setCheckout(null)}
           />
         )}
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -508,7 +523,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   title: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 30,
     lineHeight: 34,
     letterSpacing: -0.75,

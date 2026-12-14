@@ -5,8 +5,10 @@ every route to its permission."""
 
 from __future__ import annotations
 
+import importlib.util
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +24,7 @@ from app.core.staff_permissions import (
     Grant,
     StaffAccess,
     role_permission_refusal,
+    roles_granting,
 )
 from app.modules.access.domain import (
     assignment_refusal,
@@ -83,7 +86,7 @@ def test_super_admin_holds_everything_and_nothing_else_holds_the_reserved_set() 
 
 
 def test_the_old_four_roles_keep_exactly_what_they_had() -> None:
-    """Migration 0022 moved every member of staff onto these, so they must
+    """Migration 0036 moved every member of staff onto these, so they must
     grant what the `CONSOLE_ROLES` map gave the same role -- no more, no less."""
     assert SYSTEM_ROLES["KYB_REVIEWER"].permissions == {
         "dashboard.view",
@@ -104,6 +107,27 @@ def test_the_old_four_roles_keep_exactly_what_they_had() -> None:
     assert {"candidate_contact.view", "recordings.listen", "candidates.leads"} <= support
     assert set(LEGACY_ROLE_TO_SYSTEM_ROLE.values()) <= set(SYSTEM_ROLES)
     assert LEGACY_ROLE_TO_SYSTEM_ROLE["PLATFORM_ADMIN"] == SUPER_ADMIN
+
+
+def test_uats_console_features_kept_the_access_they_had() -> None:
+    """Merged from `uat` on 2026-12-14. Its `CONSOLE_ROLES` gave analytics, the
+    job and education lists and candidate insights to PLATFORM_ADMIN alone,
+    and support to PLATFORM_ADMIN and SUPPORT_AGENT."""
+    admins = {SUPER_ADMIN, "OPERATIONS_ADMIN"}
+    for key in ("analytics.view", "catalogues.manage", "insights.configure"):
+        assert roles_granting(key) == admins, key
+    assert roles_granting("support.manage") == admins | {"SUPPORT_AGENT"}
+
+
+def test_the_database_and_the_catalogue_agree_on_who_resolves_suggestions() -> None:
+    """`taxonomy_is_admin` cannot read a system role's permissions, so 0036
+    freezes the list."""
+    path = Path(__file__).parents[2] / "alembic" / "versions" / "0036_staff_access.py"
+    spec = importlib.util.spec_from_file_location("staff_access_revision", path)
+    assert spec is not None and spec.loader is not None
+    revision = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(revision)
+    assert set(revision.CATALOGUE_SYSTEM_ROLES) == roles_granting("catalogues.manage")
 
 
 def test_the_read_only_auditor_reads_and_sees_no_whole_contact() -> None:

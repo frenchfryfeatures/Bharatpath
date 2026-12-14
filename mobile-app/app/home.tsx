@@ -2,6 +2,8 @@
  * BharatPath - Home Screen Route
  * Main application landing dashboard.
  */
+import { saveStoredCandidateScore } from '@/services/storage/authStorage';
+import { navigateToTab } from '@/utils/tabNavigation';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { HomeScreen } from '@/screens/home/HomeScreen';
@@ -15,6 +17,7 @@ import {
   bandLabel,
   nextBandLabel,
   pointsToNextBand,
+  UI_SCORE_MAX,
 } from '@/services/api/scoring';
 
 export default function HomeRoute() {
@@ -26,8 +29,8 @@ export default function HomeRoute() {
     refreshScore,
     candidatePhotoUrl,
     refreshPhoto,
+    setCandidateScore,
   } = useAuthContext();
-  const [activeTab, setActiveTab] = useState<TabName>('home');
   const scoreGain = useScoreChange(session?.userId, candidateScore);
 
   // Re-fetch score and photo on screen focus & ensure candidate has completed scoring
@@ -44,11 +47,21 @@ export default function HomeRoute() {
             return;
           }
           if (isMounted) {
-            refreshScore().catch(() => undefined);
+            // The gate's answer is the fresh score: use it rather than
+            // fetching it a second time (2026-11-23).
+            setCandidateScore(score);
+            saveStoredCandidateScore(score);
             refreshPhoto().catch(() => undefined);
           }
-        } catch {
-          if (isMounted) {
+        } catch (err) {
+          const isOfflineOrTimeout =
+            err != null &&
+            typeof err === 'object' &&
+            'status' in err &&
+            (err as { status?: number }).status === 0;
+          const hasCachedReadyScore =
+            candidateScore?.status === 'READY' && candidateScore.value != null;
+          if (isMounted && !(isOfflineOrTimeout && hasCachedReadyScore)) {
             router.replace('/?step=review');
           }
         }
@@ -57,18 +70,16 @@ export default function HomeRoute() {
       return () => {
         isMounted = false;
       };
-    }, [router, refreshScore, refreshPhoto])
+    }, [router, refreshPhoto, setCandidateScore])
   );
 
   const handleTabPress = (tab: TabName, href: string) => {
-    setActiveTab(tab);
-    if (tab !== 'home') {
-      router.push(href as any);
-    }
+    navigateToTab(router, 'home', tab, href);
   };
 
   return (
     <HomeScreen
+      onRefresh={() => Promise.all([refreshScore(), refreshPhoto()])}
       candidateName={candidateFullName || undefined}
       photoUrl={candidatePhotoUrl}
       score={
@@ -76,7 +87,7 @@ export default function HomeRoute() {
           ? (candidateScore.value ?? undefined)
           : undefined
       }
-      maxScore={999}
+      maxScore={UI_SCORE_MAX}
       scoreGain={scoreGain}
       bandName={bandLabel(candidateScore?.band) || undefined}
       bandNumber={bandIndex(candidateScore?.band)}
@@ -88,7 +99,7 @@ export default function HomeRoute() {
         ) ?? 28
       }
       nextBandName={nextBandLabel(candidateScore?.band ?? null) || undefined}
-      activeTab={activeTab}
+      activeTab="home"
       onTabPress={handleTabPress}
       onExploreJobs={() => router.push('/jobs')}
       onAllJobsPress={() => router.push('/jobs')}

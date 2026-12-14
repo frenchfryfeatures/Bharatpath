@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import type { SearchFilterKind } from "@/store/api/admin-api";
+import { DataTable } from "@/components/ui/table";
 
 import {
   ALIAS_SEPARATOR,
@@ -65,7 +66,7 @@ export function CsvImportPanel({
   return (
     <div className="mt-3 space-y-3">
       {/* Template */}
-      <div className="flex items-start justify-between gap-3 rounded-lg border border-[#e2e5eb] bg-[#f8f9fb] px-3.5 py-3">
+      <div className="flex items-start justify-between gap-3 rounded-lg border border-[#e5e8ee] bg-[#f8f9fb] px-3.5 py-3">
         <div className="min-w-0 text-[12px] leading-[18px] text-[#566176]">
           <p className="font-semibold text-[#172033]">Start from the template</p>
           <p className="mt-0.5">
@@ -187,7 +188,7 @@ export function CsvImportPanel({
       ) : null}
 
       {parsed && !hasProblems ? (
-        <div className="overflow-hidden rounded-lg border border-[#e2e5eb]">
+        <div className="overflow-hidden rounded-lg border border-[#e5e8ee]">
           <p className="flex items-center gap-1.5 border-b border-[#e9ebef] bg-[#eef7f1] px-3.5 py-2 text-[12px] font-semibold text-[#245f3a]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             {parsed.items.length}{" "}
@@ -202,40 +203,18 @@ export function CsvImportPanel({
             ready to import
           </p>
           <div className="max-h-56 overflow-auto">
-            <table className="w-full min-w-[600px] text-left text-[12px]">
-              <thead className="sticky top-0 bg-[#fafbfc] text-[10px] font-semibold uppercase tracking-[0.06em] text-[#7b8494]">
-                <tr>
-                  <th className="px-3 py-2">Label</th>
-                  {isCity ? <th className="px-3 py-2">State</th> : null}
-                  <th className="px-3 py-2">Aliases</th>
-                  <th className="px-3 py-2">Featured</th>
-                  <th className="px-3 py-2 text-right">Sort</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parsed.items.slice(0, PREVIEW_ROWS).map((item) => (
-                  <tr key={item.label} className="border-t border-[#eef0f3]">
-                    <td className="px-3 py-2 font-semibold text-[#172033]">
-                      {item.label}
-                    </td>
-                    {isCity ? (
-                      <td className="px-3 py-2 text-[#566176]">
-                        {item.state_code}
-                      </td>
-                    ) : null}
-                    <td className="px-3 py-2 text-[#566176]">
-                      {item.aliases?.length ? item.aliases.join(", ") : "-"}
-                    </td>
-                    <td className="px-3 py-2 text-[#566176]">
-                      {item.featured ? "Yes" : "No"}
-                    </td>
-                    <td className="px-3 py-2 text-right text-[#566176]">
-                      {item.sort_order}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<(typeof parsed.items)[number]>
+              hidePagination
+              keyExtractor={(item) => item.label}
+              data={parsed.items.slice(0, PREVIEW_ROWS)}
+              columns={[
+                { id: "label", header: "Name", cell: (item) => <span className="font-semibold text-[#172033]">{item.label}</span> },
+                ...(isCity ? [{ id: "state", header: "State", cell: (item: (typeof parsed.items)[number]) => item.state_code }] : []),
+                { id: "aliases", header: "Other spellings", cell: (item) => (item.aliases?.length ? item.aliases.join(", ") : "—") },
+                { id: "featured", header: "Featured", cell: (item) => (item.featured ? "Yes" : "No") },
+                { id: "sort", header: "Order", headerClassName: "text-right", cellClassName: "text-right", cell: (item) => item.sort_order },
+              ]}
+            />
           </div>
           {parsed.items.length > PREVIEW_ROWS ? (
             <p className="border-t border-[#eef0f3] px-3.5 py-2 text-[11px] text-[#7b8494]">

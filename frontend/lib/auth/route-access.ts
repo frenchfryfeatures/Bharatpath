@@ -5,13 +5,21 @@ export type ProtectedPortal = "admin" | "employer" | "college" | "student";
 const ADMIN_ROLES = ["PLATFORM_ADMIN", "KYB_REVIEWER", "INTEGRITY_REVIEWER", "SUPPORT_AGENT"];
 
 const ADMIN_SECTIONS: Record<string, readonly string[]> = {
+  "insights": ["PLATFORM_ADMIN"],
+  "education-taxonomy": ["PLATFORM_ADMIN"],
+  "job-taxonomy": ["PLATFORM_ADMIN"],
   dashboard: ADMIN_ROLES,
+  // Held equal to the backend capability `analytics` (admin.domain.CONSOLE_ROLES).
+  analytics: ["PLATFORM_ADMIN"],
   queue: ["PLATFORM_ADMIN", "KYB_REVIEWER", "INTEGRITY_REVIEWER"],
   users: ["PLATFORM_ADMIN"],
   organisations: ["PLATFORM_ADMIN"],
   disputes: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
-  audit: ["PLATFORM_ADMIN"],
+  // Held equal to the backend capability `support` (admin.domain.CONSOLE_ROLES).
+  support: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
   "search-filters": ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
+  // Lists & options (2026-11-30): anyone who may see one of its tabs.
+  lists: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
   courses: ["PLATFORM_ADMIN"],
   "discount-codes": ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
   settings: ["PLATFORM_ADMIN"],
@@ -19,6 +27,25 @@ const ADMIN_SECTIONS: Record<string, readonly string[]> = {
 
 export function canAccessAdminQueueTab(role: string | undefined, tab: "kyb" | "integrity"): boolean {
   return role === "PLATFORM_ADMIN" || role === (tab === "kyb" ? "KYB_REVIEWER" : "INTEGRITY_REVIEWER");
+}
+
+/**
+ * The tabs of Lists & options and who sees each. Skills and cities are the
+ * search filters (backend capability `search_filters`: admin and support);
+ * the job and education lists and their suggestions are the admin's alone.
+ */
+export const LISTS_TABS = ["job-roles", "education", "skills", "cities", "suggestions"] as const;
+export type ListsTab = (typeof LISTS_TABS)[number];
+const LISTS_TAB_ROLES: Record<ListsTab, readonly string[]> = {
+  "job-roles": ["PLATFORM_ADMIN"],
+  education: ["PLATFORM_ADMIN"],
+  skills: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
+  cities: ["PLATFORM_ADMIN", "SUPPORT_AGENT"],
+  suggestions: ["PLATFORM_ADMIN"],
+};
+
+export function canAccessListsTab(role: string | undefined, tab: ListsTab): boolean {
+  return !!role && LISTS_TAB_ROLES[tab].includes(role);
 }
 
 export function canAccessPortalPath(user: AuthUser, portal: ProtectedPortal, pathname: string): boolean {

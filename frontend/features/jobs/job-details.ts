@@ -52,6 +52,7 @@ export type QuestionType =
   | "SINGLE_CHOICE"
   | "MULTIPLE_CHOICE"
   | "SHORT_ANSWER"
+  | "LONG_ANSWER"
   | "NUMERIC";
 export type HiringTimeline =
   | ""
@@ -65,6 +66,9 @@ export type Visibility = "PUBLIC" | "PRIVATE" | "INVITE_ONLY";
 export type ApplicantAccess = "ALL_MEMBERS" | "HIRING_TEAM";
 
 export interface ScreeningQuestion {
+  /** The server's id. Absent on a question not saved yet; keep it on edits so
+   * answers already filed still name the same question. */
+  id?: string | null;
   question: string;
   type: QuestionType;
   options: string[];
@@ -363,7 +367,8 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   YES_NO: "Yes/No",
   SINGLE_CHOICE: "Single choice",
   MULTIPLE_CHOICE: "Multiple choice",
-  SHORT_ANSWER: "Short answer",
+  SHORT_ANSWER: "Short text",
+  LONG_ANSWER: "Long text",
   NUMERIC: "Numeric",
 };
 

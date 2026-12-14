@@ -15,18 +15,17 @@
  *  - Money is integer paise from the backend; converted to ₹ for display.
  *  - Experience is in months; shown as years.
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
+  Animated,
   View,
   Text,
   StyleSheet,
   FlatList,
   Pressable,
   TextInput,
-  Platform,
   ActivityIndicator,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -34,27 +33,20 @@ import {
   MapPin,
   SlidersHorizontal,
   MagnifyingGlass,
-  Check,
-  CaretRight,
-  CheckCircle,
-  Clock,
-  XCircle,
-  SpinnerGap,
+  Briefcase,
   X,
 } from 'phosphor-react-native';
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
 import { useJobs } from '@/hooks/useJobs';
-import { BoardJobSummary, EligibilityStatus, JobFilters } from '@/types/job';
-import {
-  formatSalaryRangePaise,
-  formatExperienceMonths,
-  workModeLabel,
-  formatPostedAgo,
-  getInitials,
-  pickFromString,
-} from '@/utils/helpers';
+import { NotificationButton } from '@/components/navigation/NotificationButton';
+import { JobCard } from '@/components/jobs/JobCard';
+import { useJobApplications } from '@/hooks/useJobApplications';
+import { useFocusEffect, useRouter } from 'expo-router';
+import type { JobFilters } from '@/types/job';
+
+export { JobCard } from '@/components/jobs/JobCard';
 
 // Text strings extracted as constants so the JSX contains no literal
 // apostrophes (react/no-unescaped-entities).
@@ -70,10 +62,6 @@ export interface JobsFeedScreenProps {
   candidateCity?: string | null;
 }
 
-// Monogram background palette (deterministic from employer name).
-const MONOGRAM_BG = ['#F1EAF7', '#F7EFD6', '#E6F1EA', '#E7E0D4', '#F8E6E0'];
-const MONOGRAM_FG = ['#4A3E8F', '#7A5C0E', '#1F6B45', '#5F6B80', '#993A22'];
-
 export function JobsFeedScreen({
   activeTab = 'jobs',
   onTabPress,
@@ -83,6 +71,7 @@ export function JobsFeedScreen({
   const {
     jobs,
     loading,
+    searching,
     loadingMore,
     hasReachedEnd,
     error,
@@ -94,10 +83,38 @@ export function JobsFeedScreen({
     hasActiveFilters,
     reset,
     reload,
+    refreshSilently,
+    membershipRequired,
   } = useJobs();
+  const router = useRouter();
+  const applications = useJobApplications();
+  const reloadApplications = applications.reload;
+  const latestReload = useRef(refreshSilently);
+  latestReload.current = refreshSilently;
+  const focusedBefore = useRef(false);
+  // Coming back to the tab refreshes quietly, at most every 30 seconds:
+  // switching tabs back and forth must not re-ask the server each time.
+  const lastFocusRefreshAt = useRef(Date.now());
+  useFocusEffect(useCallback(() => {
+    if (focusedBefore.current && Date.now() - lastFocusRefreshAt.current >= 30_000) {
+      lastFocusRefreshAt.current = Date.now();
+      void latestReload.current();
+    }
+    focusedBefore.current = true;
+  }, []));
 
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // While a search runs the current results stay put, dimmed a little, and
+  // the new ones fade in -- no full-screen reload on each keystroke.
+  const listOpacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.timing(listOpacity, {
+      toValue: searching ? 0.55 : 1,
+      duration: searching ? 120 : 220,
+      useNativeDriver: true,
+    }).start();
+  }, [searching, listOpacity]);
 
   const handleJobPress = useCallback(
     (jobId: string) => {
@@ -108,9 +125,9 @@ export function JobsFeedScreen({
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await reload();
+    await Promise.all([reload(), reloadApplications()]);
     setRefreshing(false);
-  }, [reload]);
+  }, [reload, reloadApplications]);
 
   const handleApplyFilters = useCallback(
     (next: JobFilters) => {
@@ -123,6 +140,24 @@ export function JobsFeedScreen({
     reset();
   }, [reset]);
 
+  const visibleJobs = React.useMemo(
+    () =>
+      jobs.filter((item) => {
+        const stage = applications.byJob[item.id]?.stage ?? item.application_stage;
+        return !stage;
+      }),
+    [applications.byJob, jobs],
+  );
+
+  // Jobs applied to during this visit are still hidden here, so a loaded
+  // page can come to nothing on screen. Fetch on instead of calling that an
+  // empty board: the list is empty, so no scroll would ever ask.
+  useEffect(() => {
+    if (visibleJobs.length === 0 && jobs.length > 0 && !hasReachedEnd && !loadingMore && !error) {
+      void loadMore();
+    }
+  }, [visibleJobs.length, jobs.length, hasReachedEnd, loadingMore, error, loadMore]);
+
   const renderFooter = () => {
     if (loadingMore) {
       return (
@@ -131,7 +166,7 @@ export function JobsFeedScreen({
         </View>
       );
     }
-    if (hasReachedEnd && jobs.length > 0) {
+    if (hasReachedEnd && visibleJobs.length > 0) {
       return (
         <View style={styles.footerEnd}>
           <Text style={styles.footerEndText}>{TXT_ALL_CAUGHT_UP}</Text>
@@ -141,20 +176,48 @@ export function JobsFeedScreen({
     return null;
   };
 
+  // BP-05: a failed refresh keeps the jobs already shown and says so here.
+  const renderRefreshBanner = () => {
+    if (!error || visibleJobs.length === 0) return null;
+    return (
+      <View style={styles.refreshBanner} accessibilityRole="alert">
+        <Text style={styles.refreshBannerText}>{error}</Text>
+        <Pressable
+          onPress={membershipRequired ? () => router.push('/subscription' as any) : reload}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={styles.refreshBannerAction}>{membershipRequired ? 'View membership' : 'Retry'}</Text>
+        </Pressable>
+      </View>
+    );
+  };
+
   const renderEmpty = () => {
-    if (loading) return null; // shown by the overlay instead
-    if (error) {
+    if (loading || searching) return null; // nothing to judge "no results" on yet
+    // More pages exist: what is loaded was all hidden, and the next is coming.
+    if (!error && !hasReachedEnd && jobs.length > 0) {
       return (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>{error}</Text>
+          <ActivityIndicator size="small" color={Colors.brandAccent} />
+        </View>
+      );
+    }
+    if (error) {
+      // BP-40: a membership refusal is not a network fault; retrying cannot
+      // fix it, so the action leads to the membership screen instead.
+      return (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle} accessibilityRole="alert">{error}</Text>
           <Pressable
             style={({ pressed }) => [
               styles.retryBtn,
               pressed && styles.btnPressed,
             ]}
-            onPress={reload}
+            onPress={membershipRequired ? () => router.push('/subscription' as any) : reload}
+            accessibilityRole="button"
           >
-            <Text style={styles.retryBtnText}>Try again</Text>
+            <Text style={styles.retryBtnText}>{membershipRequired ? 'View membership' : 'Try again'}</Text>
           </Pressable>
         </View>
       );
@@ -177,8 +240,20 @@ export function JobsFeedScreen({
     }
     return (
       <View style={styles.emptyState}>
+        <View style={styles.emptyIcon}>
+          <Briefcase size={24} color={Colors.brandAccent} weight="duotone" />
+        </View>
         <Text style={styles.emptyTitle}>No jobs in your area yet.</Text>
         <Text style={styles.emptySubtitle}>{TXT_NO_JOBS_SUB}</Text>
+        <Pressable
+          style={({ pressed }) => [styles.emptyActionBtn, pressed && styles.btnPressed]}
+          onPress={() => setIsFilterSheetOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Change job filters"
+        >
+          <SlidersHorizontal size={16} color={Colors.brandAccent} weight="bold" />
+          <Text style={styles.emptyActionText}>Change filters</Text>
+        </Pressable>
       </View>
     );
   };
@@ -214,12 +289,17 @@ export function JobsFeedScreen({
                 <SlidersHorizontal size={18} color={Colors.navy} weight="bold" />
                 {hasActiveFilters && <View style={styles.goldBadgeDot} />}
               </Pressable>
+              <NotificationButton />
             </View>
           </View>
 
           {/* Search bar */}
           <View style={styles.searchBar}>
-            <MagnifyingGlass size={16} color="#5F6B80" weight="bold" />
+            {searching ? (
+              <ActivityIndicator size="small" color={Colors.brandAccent} accessibilityLabel="Searching jobs" />
+            ) : (
+              <MagnifyingGlass size={16} color="#5F6B80" weight="bold" />
+            )}
             <TextInput
               style={styles.searchInput}
               placeholder="Role, company or skill"
@@ -242,54 +322,26 @@ export function JobsFeedScreen({
             )}
           </View>
 
-          {/* "Only jobs I can apply to" toggle (replaces the banned matches banner) */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.eligibleToggle,
-              filters.eligible_only && styles.eligibleToggleActive,
-              pressed && styles.btnPressed,
-            ]}
-            onPress={() =>
-              setFilters({ ...filters, eligible_only: !filters.eligible_only })
-            }
-            accessibilityRole="switch"
-            accessibilityState={{ checked: filters.eligible_only }}
-            accessibilityLabel="Only jobs I can apply to"
-          >
-            <View
-              style={[
-                styles.toggleCheck,
-                filters.eligible_only && styles.toggleCheckActive,
-              ]}
-            >
-              {filters.eligible_only && (
-                <Check size={11} color="#FFFFFF" weight="bold" />
-              )}
-            </View>
-            <Text
-              style={[
-                styles.eligibleToggleText,
-                filters.eligible_only && styles.eligibleToggleTextActive,
-              ]}
-            >
-              Only jobs I can apply to
-            </Text>
-          </Pressable>
         </View>
 
         {/* Job list with infinite scroll */}
+        <Animated.View style={{ flex: 1, opacity: listOpacity }}>
         <FlatList
-          data={jobs}
+          data={visibleJobs}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => (
-            <JobCard job={item} onPress={() => handleJobPress(item.id)} />
+            <JobCard job={item} onPress={() => handleJobPress(item.id)}
+              applicationStage={applications.byJob[item.id]?.stage ?? item.application_stage}
+              statusLoading={applications.loading && !applications.byJob[item.id] && item.application_stage === undefined}
+              statusError={applications.error && !applications.byJob[item.id] && item.application_stage === undefined} />
           )}
           contentContainerStyle={[
             styles.listContent,
-            jobs.length === 0 && styles.listContentEmpty,
+            visibleJobs.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={styles.cardGap} />}
+          ListHeaderComponent={renderRefreshBanner}
           ListFooterComponent={renderFooter}
           ListEmptyComponent={renderEmpty}
           onEndReached={() => loadMore()}
@@ -304,6 +356,7 @@ export function JobsFeedScreen({
             />
           }
         />
+        </Animated.View>
 
         {/* First-load loading overlay */}
         {loading && jobs.length === 0 && (
@@ -331,145 +384,24 @@ export function JobsFeedScreen({
   );
 }
 
-// ─── Job Card ──────────────────────────────────────────────────
-
-interface JobCardProps {
-  job: BoardJobSummary;
-  onPress: () => void;
-}
-
-function JobCard({ job, onPress }: JobCardProps) {
-  const employerName = job.employer_name || 'Employer';
-  const initials = getInitials(employerName);
-  const bg = pickFromString(employerName, MONOGRAM_BG);
-  const fg = pickFromString(employerName, MONOGRAM_FG);
-
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.jobCard, pressed && styles.cardPressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${job.title} at ${employerName}`}
-    >
-      <View style={styles.jobCardTop}>
-        <View style={[styles.badge, { backgroundColor: bg }]}>
-          {job.employer_logo_url ? (
-            <Image
-              source={{ uri: job.employer_logo_url }}
-              style={styles.badgeImage}
-              resizeMode="cover"
-            />
-          ) : (
-            <Text style={[styles.badgeText, { color: fg }]}>{initials}</Text>
-          )}
-        </View>
-        <View style={styles.jobInfo}>
-          <Text style={styles.jobTitle} numberOfLines={2}>
-            {job.title}
-          </Text>
-          <Text style={styles.companyName} numberOfLines={1}>
-            {employerName}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.jobStatusRow}>
-        <EligibilityChip eligibility={job.eligibility} />
-      </View>
-
-      <View style={styles.metaRow}>
-        <Text style={styles.salaryText}>
-          {formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)}
-          <Text style={styles.salaryPerMo}>/mo</Text>
-        </Text>
-        {job.location ? (
-          <>
-            <View style={styles.dot} />
-            <Text style={styles.metaText} numberOfLines={1}>
-              {job.location}
-            </Text>
-          </>
-        ) : null}
-        {job.work_mode ? (
-          <>
-            <View style={styles.dot} />
-            <Text style={styles.metaText}>{workModeLabel(job.work_mode)}</Text>
-          </>
-        ) : null}
-        {job.experience_min_months ? (
-          <>
-            <View style={styles.dot} />
-            <Text style={styles.metaText}>
-              {formatExperienceMonths(job.experience_min_months)}
-            </Text>
-          </>
-        ) : null}
-      </View>
-
-      {job.skills.length > 0 && (
-        <View style={styles.skillsRow}>
-          {job.skills.slice(0, 4).map((skill) => (
-            <View key={skill} style={styles.skillChip}>
-              <Text style={styles.skillChipText} numberOfLines={1}>
-                {skill}
-              </Text>
-            </View>
-          ))}
-          {job.skills.length > 4 && (
-            <Text style={styles.skillsMore}>+{job.skills.length - 4}</Text>
-          )}
-        </View>
-      )}
-
-      <View style={styles.jobCardFooter}>
-        <Clock size={13} color="#5F6B80" weight="bold" />
-        <Text style={styles.footerPostedText}>
-          {formatPostedAgo(job.published_at)}
-        </Text>
-        <CaretRight size={13} color="#5F6B80" weight="bold" />
-      </View>
-    </Pressable>
-  );
-}
-
-// ─── Eligibility Chip ──────────────────────────────────────────
-
-interface EligibilityChipProps {
-  eligibility: EligibilityStatus;
-}
-
-function EligibilityChip({ eligibility }: EligibilityChipProps) {
-  switch (eligibility) {
-    case 'ELIGIBLE':
-      return (
-        <View style={styles.chipEligible}>
-          <CheckCircle size={12} color={Colors.green.fg} weight="fill" />
-          <Text style={styles.chipEligibleText}>You can apply</Text>
-        </View>
-      );
-    case 'BELOW_THRESHOLD':
-      // Neutral grey, NOT red (R11 - never shame the score).
-      return (
-        <View style={styles.chipBelow}>
-          <XCircle size={12} color="#5F6B80" weight="bold" />
-          <Text style={styles.chipBelowText}>Not eligible</Text>
-        </View>
-      );
-    case 'SCORE_PENDING':
-      return (
-        <View style={styles.chipPending}>
-          <SpinnerGap size={12} color="#5F6B80" weight="bold" />
-          <Text style={styles.chipPendingText}>Score updating</Text>
-        </View>
-      );
-    default:
-      return null;
-  }
-}
-
 // ─── Styles ────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  refreshBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFF4E5',
+    borderWidth: 1,
+    borderColor: '#E8C27A',
+  },
+  refreshBannerText: { flex: 1, color: '#6B4A12', fontSize: 13 },
+  refreshBannerAction: { color: '#6B4A12', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
   root: {
     flex: 1,
     backgroundColor: Colors.offWhite,
@@ -494,7 +426,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   mainTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 24,
     lineHeight: 28,
     letterSpacing: -0.5,
@@ -545,7 +477,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: Colors.surface.border,
-    borderRadius: 999,
+    borderRadius: 14,
     paddingHorizontal: 16,
     minHeight: 52,
     paddingVertical: 10,
@@ -557,45 +489,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.navy,
     padding: 0,
-  },
-  eligibleToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    backgroundColor: '#FFFFFF',
-  },
-  eligibleToggleActive: {
-    borderColor: '#C9BEEB',
-    backgroundColor: Colors.indigoSemantic.bg,
-  },
-  toggleCheck: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: Colors.surface.borderSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  toggleCheckActive: {
-    borderColor: Colors.brandAccent,
-    backgroundColor: Colors.brandAccent,
-  },
-  eligibleToggleText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    lineHeight: 18,
-    color: Colors.navy,
-  },
-  eligibleToggleTextActive: {
-    color: Colors.indigoSemantic.fg,
   },
   listContent: {
     paddingHorizontal: 20,
@@ -609,212 +502,19 @@ const styles = StyleSheet.create({
   cardGap: {
     height: 12,
   },
-  jobCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    borderRadius: 20,
-    padding: 18,
-    gap: 16,
-  },
-  jobCardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  badge: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  badgeImage: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-  },
-  badgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 14,
-    lineHeight: 16,
-  },
-  jobInfo: {
-    flex: 1,
-    gap: 4,
-    minWidth: 0,
-  },
-  jobStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingLeft: 60,
-  },
-  jobTitle: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 16,
-    lineHeight: 20,
-    letterSpacing: -0.3,
-    color: Colors.navy,
-  },
-  companyName: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 16,
-    color: '#5F6B80',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 6,
-    flexWrap: 'wrap',
-  },
-  salaryText: {
-    fontFamily: Platform.select({
-      ios: 'SpaceMono-Bold',
-      android: 'SpaceMono-Bold',
-      default: 'monospace',
-    }),
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '700',
-    color: Colors.navy,
-  },
-  salaryPerMo: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#5F6B80',
-    fontWeight: '400',
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#B5AC96',
-  },
-  metaText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#5F6B80',
-  },
-  skillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  skillChip: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: Colors.surface.tint,
-    borderWidth: 1,
-    borderColor: Colors.surface.hairline,
-  },
-  skillChipText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: Colors.text.primary,
-  },
-  skillsMore: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  jobCardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surface.hairline,
-  },
-  footerPostedText: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
-  },
-  // Eligibility chips
-  chipEligible: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: Colors.green.bg,
-    alignSelf: 'flex-start',
-  },
-  chipEligibleText: {
-    fontFamily: Platform.select({
-      ios: 'SpaceMono-Bold',
-      android: 'SpaceMono-Bold',
-      default: 'monospace',
-    }),
-    fontSize: 11,
-    lineHeight: 12,
-    letterSpacing: 0.4,
-    color: Colors.green.fg,
-    fontWeight: '700',
-  },
-  chipBelow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#F0EBDF',
-    alignSelf: 'flex-start',
-  },
-  chipBelowText: {
-    fontFamily: Platform.select({
-      ios: 'SpaceMono-Bold',
-      android: 'SpaceMono-Bold',
-      default: 'monospace',
-    }),
-    fontSize: 11,
-    lineHeight: 12,
-    letterSpacing: 0.4,
-    color: '#5F6B80',
-    fontWeight: '700',
-  },
-  chipPending: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#F0EBDF',
-    alignSelf: 'flex-start',
-  },
-  chipPendingText: {
-    fontFamily: Platform.select({
-      ios: 'SpaceMono-Bold',
-      android: 'SpaceMono-Bold',
-      default: 'monospace',
-    }),
-    fontSize: 11,
-    lineHeight: 12,
-    letterSpacing: 0.4,
-    color: '#5F6B80',
-    fontWeight: '700',
-  },
   // Empty / error states
   emptyState: {
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 32,
+  },
+  emptyIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.indigoSemantic.bg,
   },
   emptyTitle: {
     fontFamily: 'GeneralSans-Semibold',
@@ -829,6 +529,24 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: '#5F6B80',
     textAlign: 'center',
+  },
+  emptyActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#C9BEEB',
+    backgroundColor: '#FFFFFF',
+  },
+  emptyActionText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 14,
+    lineHeight: 18,
+    color: Colors.brandAccent,
   },
   retryBtn: {
     paddingVertical: 10,
@@ -864,10 +582,6 @@ const styles = StyleSheet.create({
     color: '#5F6B80',
   },
   // Press states
-  cardPressed: {
-    transform: [{ scale: 0.99 }],
-    opacity: 0.95,
-  },
   btnPressed: {
     transform: [{ scale: 0.96 }],
     opacity: 0.9,

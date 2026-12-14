@@ -2,7 +2,7 @@
 
 **For the first SUPER_ADMIN of an environment, and for recovery.** Since
 2026-11-19 a SUPER_ADMIN invites staff and assigns roles in the console
-(`/admin/access`, `docs/backend-guide/19-access-management.md`), which also
+(`/admin/access`, `docs/backend-guide/20-access-management-apis.md`), which also
 checks the rules and writes the audit row. This script is how the first one
 exists, and how a locked-out environment gets one back. Run it as the
 **migrator** role: whoever holds that credential is already trusted with the

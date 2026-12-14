@@ -1,4 +1,11 @@
+import { forgetCheckIn } from '@/hooks/useStreak';
+import { forgetSavedJobs } from '@/services/api/savedJobs';
+import { forgetUnreadCount } from '@/services/api/notifications';
+import { clearScreenCache } from '@/services/cache/screenCache';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { forgetSaathiBatch } from "@/services/storage/saathiBatch";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { syncSavedLocale } from '@/services/storage/locale';
 import {
   AuthSession,
   CandidateProfileResponse,
@@ -19,6 +26,7 @@ import {
   clearAllAuthData,
 } from '@/services/storage/authStorage';
 import { unregisterCurrentPushDevice } from '@/services/notifications/device';
+import { logger } from '@/utils/logger';
 
 interface AuthContextType {
   session: AuthSession | null;
@@ -102,9 +110,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // BP-22: a language picked before sign-up reaches the account once there
+  // is a session; it stays pending on the device until that succeeds.
+  const sessionUserId = session?.userId;
+  useEffect(() => {
+    if (!sessionUserId) return;
+    syncSavedLocale().catch(() => undefined);
+  }, [sessionUserId]);
+
   useEffect(() => {
     let isMounted = true;
     async function initAuth() {
+      logger.step('AuthContext', 'initAuth starting (hydrating stored session, name, score)');
       try {
         const [sess, storedName, storedScore] = await Promise.all([
           getCurrentSession(),
@@ -112,6 +129,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           getStoredCandidateScore(),
         ]);
         if (!isMounted) return;
+
+        logger.info('AuthContext', 'initAuth hydrated storage', {
+          hasSession: Boolean(sess),
+          email: sess?.email,
+          userId: sess?.userId,
+          storedName,
+          storedScoreStatus: storedScore?.status,
+          storedScoreValue: storedScore?.value,
+        });
 
         if (storedName) {
           setCandidateFullName(storedName);
@@ -148,11 +174,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             })
             .catch(() => undefined);
 
-          refreshScore();
+          if (storedScore?.status === 'READY') {
+            refreshScore();
+          }
           refreshPhoto();
         }
       } catch (err) {
-        console.warn('[AuthContext] initAuth failed:', err);
+        logger.error('AuthContext', 'initAuth failed', err);
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -277,15 +305,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [candidateFullName, session]);
 
   const handleSignOut = useCallback(async () => {
-    await unregisterCurrentPushDevice().catch((error) =>
-      console.warn('[Notifications] could not unregister on sign out', error));
-    await apiSignOut();
-    setSession(null);
-    setProfile(null);
-    setCandidateFullName(null);
-    setCandidateScore(null);
-    setCandidatePhotoUrl(null);
-    await clearAllAuthData();
+    // Stop pushes to this phone for this account, but never let a slow or
+    // offline request hold the user inside the app (2026-11-23: it could
+    // hang logout indefinitely with no network).
+    await Promise.race([
+      unregisterCurrentPushDevice().catch((error) =>
+        console.warn('[Notifications] could not unregister on sign out', error)),
+      new Promise((resolve) => setTimeout(resolve, 4000)),
+    ]);
+    try {
+      await apiSignOut();
+    } finally {
+      // Local state is cleared whatever the network did: a sign-out that
+      // fails half-way must not leave this account's data for the next one.
+      await AsyncStorage.getAllKeys().then(keys=>AsyncStorage.multiRemove(keys.filter(key=>key.startsWith('profile-insights:')))).catch(()=>{});
+      // An interrupted Saathi batch belongs to this account alone (BP-02).
+      await forgetSaathiBatch();
+      setSession(null);
+      setProfile(null);
+      setCandidateFullName(null);
+      setCandidateScore(null);
+      setCandidatePhotoUrl(null);
+      clearScreenCache();
+      forgetUnreadCount();
+      forgetCheckIn();
+      forgetSavedJobs();
+      await clearAllAuthData();
+    }
   }, []);
 
   return (

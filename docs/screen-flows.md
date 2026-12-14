@@ -619,9 +619,10 @@ flowchart LR
 
 **S21a · Device check:** microphone (record 2s, check the level), audio output
 (play a tone, user confirms), network (measure kbps), storage (MB free),
-quiet room (sample the background level). Each row shows Pass or Fail with a
-fix hint and **Test again**. Post the result:
-`POST /candidate/interview/device-checks {mic_ok, audio_out_ok, network_kbps, storage_mb, quiet_env_ok}`.
+quiet room (sample the background level). Run each step in order. Each row shows
+Pass or Fail with a fix hint and **Test again**. Use the timed storage PUT probe
+from `POST /candidate/interview/device-checks/upload` and submit its ID and timing
+with the other readings to `POST /candidate/interview/device-checks`.
 **Remove the camera and lighting rows and "Continue anyway".** The API refuses
 checkout without a passed check from the last hour
 (`interview_device_check_required`).

@@ -102,15 +102,8 @@ def test_a_passed_check_goes_stale() -> None:
 
 
 # --- buying -----------------------------------------------------------------------
-def test_only_the_first_three_sessions_earn_points() -> None:
-    assert [purchase_earns_points(sessions_held=n) for n in range(6)] == [
-        True,
-        True,
-        True,
-        False,
-        False,
-        False,
-    ]
+def test_no_session_earns_score_points() -> None:
+    assert [purchase_earns_points(sessions_held=n) for n in range(6)] == [False] * 6
 
 
 def test_the_warning_agrees_with_the_scoring_cap() -> None:

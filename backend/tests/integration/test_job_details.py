@@ -123,10 +123,17 @@ async def test_an_employer_reads_back_every_detail_they_wrote(client: Any, mint_
     employer = await _employer(client, mint_token)
     created = await client.post(JOBS, json=_job_body(), headers=employer["headers"])
     assert created.status_code == 201, created.text
-    assert created.json()["details"] == DETAILS
+    written = created.json()["details"]
+    # Every question comes back with the id the server gave it (2026-11-26);
+    # apart from that, exactly what was written.
+    ids = [q.pop("id") for q in written["screening_questions"]]
+    assert all(ids) and len(set(ids)) == len(ids)
+    assert written == DETAILS
 
     read = await client.get(f"{JOBS}/{created.json()['id']}", headers=employer["headers"])
-    assert read.json()["details"] == DETAILS
+    reread = read.json()["details"]
+    assert [q.pop("id") for q in reread["screening_questions"]] == ids
+    assert reread == DETAILS
 
 
 async def test_a_job_without_details_reads_as_every_default(client: Any, mint_token: Any) -> None:

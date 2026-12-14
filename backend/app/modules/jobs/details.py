@@ -24,8 +24,9 @@ and `test_a_screening_question_cannot_ask_about_age_or_gender` hold both.
 
 **Two audiences, two models.** `JobDetails` is the employer's. A candidate
 reads `CandidateJobDetails`, which drops who the hiring manager is, the
-screening questions (and which answer knocks someone out), and the
-organisation's internal visibility settings. Building the candidate's view by
+screening questions, and the organisation's internal visibility settings.
+The questions reach a candidate separately, as `CandidateScreening` (the
+apply form), which never carries which answer knocks someone out. Building the candidate's view by
 constructing the narrower model, rather than deleting keys from the wider one,
 means a field added to `JobDetails` stays employer-only until somebody adds it
 to the candidate's model on purpose.
@@ -34,7 +35,10 @@ to the candidate's model on purpose.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 import re
+import uuid
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
@@ -67,7 +71,11 @@ MinimumEducation = Literal[
 NoticePeriod = Literal["", "IMMEDIATE", "15_DAYS", "30_DAYS", "60_DAYS", "90_DAYS", "ANY"]
 Relocation = Literal["", "REQUIRED", "PREFERRED", "NOT_REQUIRED"]
 ApplicationMethod = Literal["BHARATPATH", "EXTERNAL"]
-QuestionType = Literal["YES_NO", "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "NUMERIC"]
+#: Stored by name, so a new control is a new member here and nowhere else in
+#: the storage format. LONG_ANSWER added 2026-11-26 with apply-time answers.
+QuestionType = Literal[
+    "YES_NO", "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "LONG_ANSWER", "NUMERIC"
+]
 HiringTimeline = Literal[
     "", "WITHIN_1_WEEK", "WITHIN_2_WEEKS", "WITHIN_1_MONTH", "WITHIN_3_MONTHS", "FLEXIBLE"
 ]
@@ -219,12 +227,22 @@ class Application(CandidateApplication):
         return self
 
 
-class ScreeningQuestion(_Section):
-    """Recorded with the posting. **Not yet asked at apply time**: the apply
-    request is a job id and nothing else (`test_an_apply_request_is_a_job_id_
-    and_nothing_else`), so collecting answers -- and a knockout acting on them
-    -- is its own change to that contract."""
+#: A question's handle: stable across edits, so an answer can be matched to
+#: the question it answers after the employer reorders or rewords the list.
+QuestionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
 
+
+class ScreeningQuestion(_Section):
+    """Recorded with the posting and asked at apply time (2026-11-26).
+
+    **`id` is the server's.** A question sent without one is given a random
+    id when the job is written (`with_new_question_ids`); one sent with an id
+    keeps it, which is how an edit says "the same question". Documents written
+    before ids existed read with positional ids (`parse_stored`). A knockout
+    never refuses an application: whether the answer met it is recorded on
+    the application for the employer to read."""
+
+    id: QuestionId | None = None
     question: Annotated[str, Field(min_length=3, max_length=300)]
     type: QuestionType
     options: Annotated[list[Tag], Field(max_length=10)] = Field(default_factory=list)
@@ -304,6 +322,13 @@ class JobDetails(_Section):
     hiring: Hiring = Field(default_factory=Hiring)
     settings: VisibilitySettings = Field(default_factory=VisibilitySettings)
 
+    @model_validator(mode="after")
+    def _distinct_question_ids(self) -> JobDetails:
+        ids = [q.id for q in self.screening_questions if q.id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("two screening questions share an id")
+        return self
+
 
 class CandidateJobDetails(_Section):
     """What a candidate reads. No hiring manager, no screening questions or
@@ -323,8 +348,74 @@ class CandidateJobDetails(_Section):
 
 def parse_stored(raw: Any) -> JobDetails:
     """A stored document, as the employer's model. A row written before the
-    column existed holds `{}`, which reads as every default."""
-    return JobDetails.model_validate(raw or {})
+    column existed holds `{}`, which reads as every default.
+
+    A question stored before ids existed reads as `legacy-<position>`:
+    deterministic, so every read of the same row agrees, and written over
+    with a random id the next time the employer saves the job."""
+    details = JobDetails.model_validate(raw or {})
+    for index, question in enumerate(details.screening_questions):
+        if question.id is None:
+            question.id = f"legacy-{index + 1}"
+    return details
+
+
+def with_new_question_ids(details: JobDetails) -> JobDetails:
+    """Give every question sent without an id a fresh random one. Random,
+    never positional: a positional id handed to a new question could be the
+    id a removed question had, and an answer would then follow the id to a
+    question it never answered."""
+    for question in details.screening_questions:
+        if question.id is None:
+            question.id = uuid.uuid4().hex[:12]
+    return details
+
+
+class CandidateScreeningQuestion(_Section):
+    """A question as the candidate is asked it: no knockout and no accepted
+    answers, so nobody learns which answer the employer wants to hear."""
+
+    id: str
+    question: str
+    type: QuestionType
+    options: list[str] = Field(default_factory=list)
+    mandatory: bool = False
+
+
+class CandidateScreening(_Section):
+    """What the apply form asks. `version` changes whenever anything the
+    candidate sees changes; an application carries the version it answered,
+    and a stale one is refused with `screening_questions_changed`."""
+
+    version: str
+    questions: list[CandidateScreeningQuestion] = Field(default_factory=list)
+
+
+def candidate_questions(details: JobDetails) -> list[CandidateScreeningQuestion]:
+    return [
+        CandidateScreeningQuestion(
+            id=str(q.id),
+            question=q.question,
+            type=q.type,
+            options=list(YES_NO) if q.type == "YES_NO" else list(q.options),
+            mandatory=q.mandatory,
+        )
+        for q in details.screening_questions
+    ]
+
+
+def screening_version(questions: list[CandidateScreeningQuestion]) -> str:
+    """A hash of what the candidate is shown, in order. Knockout settings are
+    not in it: changing which answer passes changes nothing on the form."""
+    canonical = json.dumps(
+        [q.model_dump(mode="json") for q in questions], sort_keys=True, ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
+def candidate_screening(details: JobDetails) -> CandidateScreening:
+    questions = candidate_questions(details)
+    return CandidateScreening(version=screening_version(questions), questions=questions)
 
 
 def for_candidate(details: JobDetails, *, may_apply: bool) -> CandidateJobDetails:

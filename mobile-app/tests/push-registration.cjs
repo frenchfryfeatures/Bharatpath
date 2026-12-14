@@ -58,5 +58,26 @@ loaded._compile(code, filename);
   assert.equal((await device.enablePushNotifications()).status, 'granted');
   assert.ok(calls.some(([kind, token, platform]) => kind === 'register' && token === 'ExpoPushToken[abcdefghijklmnop]' && platform === 'ios'));
   assert.equal(calls.some(([kind]) => kind === 'channel'), false);
+  // BP-10: student A signs out offline, student B signs in on the same phone.
+  permission = { granted: true, canAskAgain: true };
+  device.setPushOwner('student-a');
+  calls.length = 0;
+  assert.equal(await device.syncPushDevice(), true);
+  assert.ok(calls.some(([kind]) => kind === 'register'), 'A registers');
+  dependencies['@/services/api/notifications'].unregisterPushDevice = async () => { throw new Error('offline'); };
+  await assert.rejects(device.unregisterCurrentPushDevice());
+  device.setPushOwner('student-b');
+  calls.length = 0;
+  assert.equal(await device.syncPushDevice(), true);
+  assert.ok(calls.some(([kind]) => kind === 'register'), 'B registers this phone even though A could not unregister offline');
+  calls.length = 0;
+  assert.equal(await device.syncPushDevice(), true);
+  assert.equal(calls.some(([kind]) => kind === 'register'), false, "B's own fresh registration is reused");
+  // BP-11: permission granted but registration failed is reported as such.
+  dependencies['@/services/api/notifications'].registerPushDevice = async () => { throw new Error('offline'); };
+  device.setPushOwner('student-c');
+  const enabled = await device.enablePushNotifications();
+  assert.equal(enabled.status, 'granted');
+  assert.equal(enabled.registered, false, 'A failed registration is not reported as delivery');
   console.log('Android and iOS push permission, registration, and revocation checks passed.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

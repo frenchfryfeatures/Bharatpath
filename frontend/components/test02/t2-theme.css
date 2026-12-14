@@ -1,0 +1,170 @@
+/* Test02's type, flat surfaces, and rectangular controls on the public content. */
+.bp-marketing.bp-c2.bp-t2 {
+  padding-top: 80px;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.6;
+  color: #3A4761;
+}
+.bp-marketing.bp-c2.bp-t2 .shell {
+  max-width: none;
+  padding-inline: var(--gutter);
+}
+.bp-marketing.bp-c2.bp-t2 > article {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: var(--gutter);
+}
+.bp-marketing.bp-c2.bp-t2 > article > * {
+  max-width: 760px;
+}
+.bp-marketing.bp-c2.bp-t2 h1,
+.bp-marketing.bp-c2.bp-t2 h2,
+.bp-marketing.bp-c2.bp-t2 h3 {
+  color: #887EB8;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+.bp-marketing.bp-c2.bp-t2 h1 {
+  font-size: clamp(34px, calc(27.16px + 1.712vw), 68px);
+  line-height: 1.104;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-h2 {
+  font-size: clamp(30px, calc(27.16px + 1.712vw), 60px);
+  line-height: 1.104;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-accent {
+  color: inherit;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-accent > svg {
+  display: none;
+}
+.bp-marketing.bp-c2.bp-t2 :is(article, aside, button, input, select, a, section, [class*="rounded"], [class*="bp-step"], .bp-job-card, .bp-job-filters, .bp-signup-panel, .bp-signup-card, .bp-photo-story, .bp-photo-hero, .bp-photo-hero-main, .bp-photo-hero-detail, .bp-audience-scene, .bp-audience-preview) {
+  border-radius: 0;
+  box-shadow: none;
+}
+.bp-marketing.bp-c2.bp-t2 :is(article, .bp-job-card, .bp-job-filters, .bp-step-card, .bp-signup-panel, .bp-signup-card, .bp-photo-hero) {
+  border-color: transparent;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-hero::before,
+.bp-marketing.bp-c2.bp-t2 .bp-photo-hero::after,
+.bp-marketing.bp-c2.bp-t2 .bp-signup-panel::before {
+  display: none;
+}
+.bp-marketing.bp-c2.bp-t2 > :first-child {
+  padding-top: 28px;
+}
+.bp-marketing.bp-c2.bp-t2 > section:first-child > .grid {
+  align-items: start;
+}
+.bp-marketing.bp-c2.bp-t2 > section:first-child > .grid:has(> .bp-photo-hero) {
+  align-items: center;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-hero {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+.bp-marketing.bp-c2.bp-t2 :is(.bp-photo-hero, .bp-signup-panel, .bp-job-filters, .bp-step-preview) {
+  background: #F6F3FD;
+}
+.bp-marketing.bp-c2.bp-t2 img:not(.bp-brand-logo) {
+  filter: grayscale(1) brightness(1.14) contrast(0.9);
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-shade {
+  background: none;
+}
+/* Captions sit below their photographs on an open surface. */
+.bp-marketing.bp-c2.bp-t2 :is(.bp-photo-hero-main, .bp-photo-story, .bp-city-photo) {
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  overflow: visible;
+  border-radius: 0;
+  padding: 0;
+  display: block;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-media {
+  position: relative;
+  inset: auto;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-hero-main > .bp-photo-media {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #E0DBF4;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-hero-caption,
+.bp-marketing.bp-c2.bp-t2 .bp-photo-hero-bottom {
+  display: none;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-story-content,
+.bp-marketing.bp-c2.bp-t2 .bp-city-photo > .relative {
+  position: static;
+  display: block;
+  min-height: 0;
+  max-width: none;
+  margin: 12px 0 0;
+  padding: 0;
+  background: transparent;
+  color: #3A4761;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-align: left;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-photo-story-content p,
+.bp-marketing.bp-c2.bp-t2 .bp-city-photo > .relative span {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  max-width: none;
+}
+.bp-marketing.bp-c2.bp-t2 :is(.bp-btn, .bp-signup-continue, .bp-job-apply) {
+  min-height: 56px;
+  padding-inline: 24px;
+  font-size: 13.6px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-btn:not(.border):not(.bg-paper):not(.text-ink),
+.bp-marketing.bp-c2.bp-t2 .bp-signup-continue,
+.bp-marketing.bp-c2.bp-t2 .bp-job-apply {
+  background-color: #BFF500;
+  color: #0A1931;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-signup-panel {
+  background: #887EB8;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-signup-copy :is(h2, p),
+.bp-marketing.bp-c2.bp-t2 .bp-signup-copy .bp-accent {
+  color: #FFFFFF;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-signup-badge {
+  color: #5D4887;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-signup-card {
+  background: #FFFFFF;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-job-card {
+  border-left-color: #887EB8;
+}
+.bp-marketing.bp-c2.bp-t2 .bp-job-card h3 {
+  color: #0A1931;
+}
+body:has(.bp-t2) .bp-job-select-menu,
+body:has(.bp-t2) .bp-job-select-menu [role="option"] {
+  border-radius: 0;
+  box-shadow: none;
+  font-family: Montserrat, sans-serif;
+}
+@media (max-width: 767px) {
+  .bp-marketing.bp-c2.bp-t2 {
+    padding-top: 64px;
+  }
+}
+
+.bp-marketing.bp-c2.bp-t2 > section:first-child { background: #F6F3FD; }

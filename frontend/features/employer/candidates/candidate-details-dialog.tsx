@@ -10,10 +10,12 @@ import {
   Minimize2,
   Phone,
   UserRound,
+  Wrench,
   X,
 } from "lucide-react";
 
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
+import {useInsightTracking} from "@/features/employer/components/use-insight-tracking";
 import { ResumeShowcase } from "@/features/employer/components/resume-showcase";
 import { AppSelect } from "@/components/ui/app-select";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
@@ -175,7 +177,7 @@ export function CandidateDetailsDialog({
             <div className="min-w-0">
               <h2
                 id="candidate-profile-title"
-                className="truncate text-[18px] font-bold text-[#172033]"
+                className="truncate text-[18px] font-semibold text-[#172033]"
               >
                 {isLoading ? "Opening candidate profile" : displayName}
               </h2>
@@ -248,7 +250,7 @@ export function CandidateDetailsDialog({
 
                 <section className="rounded-xl border border-[#dce5f3] bg-[#f3f7fc] p-4">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#62718a]">
-                    BharatPath score
+                    Bharatpath Score
                   </p>
                   <p className="mt-2 text-[30px] font-bold leading-none text-[#28578f]">
                     {candidate.score}
@@ -267,6 +269,7 @@ export function CandidateDetailsDialog({
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   <ContactItem
                     icon={Mail}
+                    candidateId={candidate.candidate_id}
                     label="Email"
                     value={candidate.email}
                     href={
@@ -275,6 +278,7 @@ export function CandidateDetailsDialog({
                   />
                   <ContactItem
                     icon={Phone}
+                    candidateId={candidate.candidate_id}
                     label="Phone"
                     value={candidate.phone}
                     href={
@@ -286,7 +290,7 @@ export function CandidateDetailsDialog({
 
               <section>
                 <SectionHeading
-                  icon={BriefcaseBusiness}
+                  icon={Wrench}
                   title="Skills"
                 />
                 {candidate.skills.length > 0 ? (
@@ -308,6 +312,7 @@ export function CandidateDetailsDialog({
               <section>
                 <SectionHeading icon={FileText} title="Resume" />
                 <ResumeShowcase
+                  candidateId={candidate.candidate_id}
                   resume={candidate.resume}
                   currentTime={currentTime}
                   onRefresh={onRetry}
@@ -380,7 +385,7 @@ export function CandidateDetailsDialog({
                 </div>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#7b8494]">Invitation confirmation</p>
-                  <h2 id="shortlist-confirm-title" className="mt-1 text-[17px] font-bold tracking-[-0.02em] text-[#172033]">Send shortlist invitation?</h2>
+                  <h2 id="shortlist-confirm-title" className="mt-1 text-[17px] font-semibold tracking-[-0.02em] text-[#172033]">Send shortlist invitation?</h2>
                 </div>
               </div>
               <p className="mt-5 text-[13px] leading-5 text-[#687182]">You’re inviting <span className="font-semibold text-[#273142]">{displayName}</span> to apply for this role.</p>
@@ -418,7 +423,7 @@ function SectionHeading({
   return (
     <div className="flex items-center gap-2">
       <Icon className="h-4 w-4 text-[#66758b]" />
-      <h3 className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#566176]">
+      <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#566176]">
         {title}
       </h3>
     </div>
@@ -430,12 +435,15 @@ function ContactItem({
   label,
   value,
   href,
+  candidateId,
 }: {
   icon: typeof Mail;
   label: string;
   value: string | null;
   href?: string;
+  candidateId?: string;
 }) {
+  const track=useInsightTracking();
   const content = (
     <>
       <Icon className="h-4 w-4 shrink-0 text-[#66758b]" />
@@ -454,7 +462,7 @@ function ContactItem({
     "flex min-w-0 items-center gap-3 rounded-lg border border-[#e5e8ee] bg-white px-3 py-3";
 
   return href ? (
-    <a href={href} className={`${className} hover:border-[#bccbe0]`}>
+    <a href={href} onClick={()=>{if(candidateId)track(candidateId,label==='Email'?'EMAIL_OPENED':'CALL_OPENED');}} className={`${className} hover:border-[#bccbe0]`}>
       {content}
     </a>
   ) : (

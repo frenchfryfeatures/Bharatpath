@@ -7,6 +7,7 @@ import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import type { KybField, KybOption } from "@/store/employer/kyb";
 
 import { inputValue } from "../kyb-form";
+import { CityCombobox } from "@/components/ui/city-combobox";
 
 export const kybInputClass =
   "h-11 w-full rounded-[10px] border bg-white px-3.5 text-sm text-[#17233a] outline-none transition placeholder:text-[#a0a6b1] focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#f7f8fa]";
@@ -78,8 +79,6 @@ export function renderFieldLabel(
   options?: RenderFieldLabelOptions,
 ) {
   const {
-    showOptional = false,
-    optionalText = "Optional",
     asteriskColor = "text-[#b42318]",
   } = options ?? {};
 
@@ -107,32 +106,6 @@ export function renderFieldLabel(
         {trimmed}
         <span className={`ml-0.5 ${asteriskColor}`} aria-hidden="true">
           *
-        </span>
-      </span>
-    );
-  }
-
-  if (showOptional) {
-    if (lastSpaceIndex !== -1) {
-      const mainPart = trimmed.slice(0, lastSpaceIndex);
-      const lastWord = trimmed.slice(lastSpaceIndex + 1);
-      return (
-        <>
-          {mainPart}{" "}
-          <span>
-            {lastWord}
-            <span className="ml-1 text-[11px] font-normal text-[#8790a0]">
-              {optionalText}
-            </span>
-          </span>
-        </>
-      );
-    }
-    return (
-      <span>
-        {trimmed}
-        <span className="ml-1 text-[11px] font-normal text-[#8790a0]">
-          {optionalText}
         </span>
       </span>
     );
@@ -291,6 +264,21 @@ export function KybFieldInput({
         indiaOnly
       />
     );
+  } else if (field.code === "city" && field.type === "TEXT") {
+    control = (
+      <CityCombobox
+        id={id}
+        value={value === undefined || value === null ? "" : String(value)}
+        placeholder="Search your city"
+        maxLength={field.max_length ?? 100}
+        disabled={disabled}
+        invalid={invalid}
+        describedBy={describedBy}
+        autoComplete={AUTOCOMPLETE.city}
+        onChange={(next) => onChange(inputValue(field, next))}
+        inputClassName={`${kybInputClass} ${inputBorder(invalid)}`}
+      />
+    );
   } else {
     const type =
       field.type === "EMAIL"
@@ -322,7 +310,7 @@ export function KybFieldInput({
   }
 
   return (
-    <div>
+    <div data-field-invalid={invalid || undefined}>
       <div className="mb-1.5 flex items-center justify-between gap-1.5">
         <label
           id={`${id}-label`}

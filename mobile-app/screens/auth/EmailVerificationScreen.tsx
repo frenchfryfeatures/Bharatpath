@@ -102,10 +102,10 @@ export function EmailVerificationScreen({
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -155,7 +155,7 @@ export function EmailVerificationScreen({
             {errorMsg ? (
               <View style={styles.errorContainer}>
                 <WarningCircle size={18} color={Colors.red.fg} weight="fill" />
-                <Text style={styles.errorText}>{errorMsg}</Text>
+                <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -187,6 +187,7 @@ export function EmailVerificationScreen({
 
               {/* Master TextInput: overlays code boxes with full dimensions, opacity 0.01 & zIndex 10 for direct native touch response */}
               <TextInput
+                    accessibilityLabel="6-digit verification code"
                 ref={inputRef}
                 style={styles.hiddenInput}
                 value={code}
@@ -316,7 +317,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   title: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.4,

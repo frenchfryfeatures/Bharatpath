@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
   TextInput,
   Pressable,
   ScrollView,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, ClipboardText, Trash, Sparkle, WarningCircle } from 'phosphor-react-native';
@@ -100,10 +99,10 @@ export function PasteTextModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
         >
           {/* Header */}
           <View style={styles.header}>
@@ -275,7 +274,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 17,
     color: '#0A1931',
   },
@@ -407,7 +406,7 @@ const styles = StyleSheet.create({
     borderColor: '#EFEAE0',
   },
   tipTitle: {
-    fontFamily: 'GeneralSans-SemiBold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 12,
     color: '#0A1931',
   },

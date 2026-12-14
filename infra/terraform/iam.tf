@@ -18,8 +18,13 @@ data "aws_iam_policy_document" "app" {
     actions = [
       "s3:GetObject",
       "s3:GetObjectVersion",
+      # The malware-scan gate reads the tag GuardDuty writes (BP-36).
+      "s3:GetObjectTagging",
       "s3:PutObject",
       "s3:DeleteObject",
+      # Erasure removes every version of an object, not just the current one:
+      # a delete on a versioned bucket otherwise leaves the old bytes (BP-30).
+      "s3:DeleteObjectVersion",
       "s3:AbortMultipartUpload",
     ]
     resources = [for b in aws_s3_bucket.this : "${b.arn}/*"]
@@ -29,7 +34,7 @@ data "aws_iam_policy_document" "app" {
   statement {
     sid       = "BucketListing"
     effect    = "Allow"
-    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+    actions   = ["s3:ListBucket", "s3:ListBucketVersions", "s3:GetBucketLocation"]
     resources = [for b in aws_s3_bucket.this : b.arn]
   }
 

@@ -503,3 +503,145 @@ def shortlist_invite_refusal(existing: str | None) -> str | None:
     if existing == "DECLINED":
         return "shortlist_declined"
     return "shortlist_already_accepted"
+
+
+# ---------------------------------------------------------------------------
+# Screening answers (2026-11-26)
+# ---------------------------------------------------------------------------
+#: Longest answer each free-text type takes. Choice answers are bounded by
+#: their options; a number by `MAX_NUMBER_CHARS`.
+MAX_SHORT_ANSWER_CHARS: Final = 300
+MAX_LONG_ANSWER_CHARS: Final = 3000
+MAX_NUMBER_CHARS: Final = 20
+
+#: What can be wrong with one answer, as a code the client words. Keyed by
+#: question id on `screening_answers_invalid`.
+ScreeningProblem = Literal[
+    "required",
+    "unknown_question",
+    "duplicate_answer",
+    "not_an_option",
+    "expects_one",
+    "expects_list",
+    "too_long",
+    "not_a_number",
+]
+
+
+@dataclass(frozen=True)
+class AskedQuestion:
+    """A question as the candidate was asked it. Built by the service from the
+    job's document, so this module needs nothing from `jobs`."""
+
+    id: str
+    question: str
+    type: str
+    options: tuple[str, ...]
+    mandatory: bool
+    knockout: bool = False
+    accepted_answers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ScreeningResult:
+    #: What is stored on the application: every question asked, the words and
+    #: options as the candidate saw them, and their answer (None if skipped).
+    items: tuple[dict[str, object], ...]
+    problems: dict[str, ScreeningProblem]
+
+
+AnswerValue = str | list[str] | None
+_CHOICE_ONE: Final = frozenset({"YES_NO", "SINGLE_CHOICE"})
+
+
+def _normalise(
+    question: AskedQuestion, value: AnswerValue
+) -> tuple[AnswerValue, ScreeningProblem | None]:
+    """The stored form of one answer, or the problem with it. Blank text and
+    an empty selection are no answer, so `required` decides them."""
+    if value is None:
+        return None, None
+    if question.type == "MULTIPLE_CHOICE":
+        if not isinstance(value, list):
+            return None, "expects_list"
+        chosen = [v.strip() for v in value if v.strip()]
+        if not chosen:
+            return None, None
+        if any(v not in question.options for v in chosen) or len(set(chosen)) != len(chosen):
+            return None, "not_an_option"
+        # The order of the options, not of the taps.
+        return [o for o in question.options if o in chosen], None
+    if isinstance(value, list):
+        return None, "expects_one"
+    text = value.strip()
+    if not text:
+        return None, None
+    if question.type in _CHOICE_ONE:
+        return (text, None) if text in question.options else (None, "not_an_option")
+    if question.type == "NUMERIC":
+        if len(text) > MAX_NUMBER_CHARS:
+            return None, "too_long"
+        try:
+            number = float(text)
+        except ValueError:
+            return None, "not_a_number"
+        if number != number or number in (float("inf"), float("-inf")):
+            return None, "not_a_number"
+        return text, None
+    limit = MAX_LONG_ANSWER_CHARS if question.type == "LONG_ANSWER" else MAX_SHORT_ANSWER_CHARS
+    return (text, None) if len(text) <= limit else (None, "too_long")
+
+
+def _meets_knockout(question: AskedQuestion, answer: AnswerValue) -> bool | None:
+    """Whether a knockout question got a passing answer; None when it is not
+    one. **Recorded, never enforced**: the employer reads it beside the
+    answer, and nobody is refused for it."""
+    if not question.knockout:
+        return None
+    if answer is None:
+        return False
+    chosen = answer if isinstance(answer, list) else [answer]
+    return any(a in question.accepted_answers for a in chosen)
+
+
+def check_screening(
+    questions: list[AskedQuestion], answers: list[tuple[str, AnswerValue]]
+) -> ScreeningResult:
+    """Every answer checked against the question it names.
+
+    The server is the authority on all of it -- the type of each answer, that
+    a choice is one of the options, the lengths and that every mandatory
+    question has an answer -- because a client's form is only a hint. An
+    answer to a question that is not asked is refused rather than dropped:
+    it means the form the candidate filled in is not the one on the job.
+    """
+    by_id = {q.id: q for q in questions}
+    problems: dict[str, ScreeningProblem] = {}
+    given: dict[str, AnswerValue] = {}
+    for question_id, value in answers:
+        if question_id not in by_id:
+            problems[question_id] = "unknown_question"
+        elif question_id in given or question_id in problems:
+            problems[question_id] = "duplicate_answer"
+        else:
+            stored, problem = _normalise(by_id[question_id], value)
+            if problem is not None:
+                problems[question_id] = problem
+            given[question_id] = stored
+    items: list[dict[str, object]] = []
+    for question in questions:
+        answer = given.get(question.id)
+        if question.mandatory and answer is None and question.id not in problems:
+            problems[question.id] = "required"
+        items.append(
+            {
+                "question_id": question.id,
+                "question": question.question,
+                "type": question.type,
+                "options": list(question.options),
+                "mandatory": question.mandatory,
+                "answer": answer,
+                "meets_knockout": _meets_knockout(question, answer),
+            }
+        )
+    return ScreeningResult(items=tuple(items), problems=problems)

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useGetEmployerApplicationQuery } from "@/store/employer/applications/applications.api";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { ResumeShowcase } from "@/features/employer/components/resume-showcase";
+import { ScreeningAnswers } from "./screening-answers";
 
 import type { EmployerApplication, ApplicationStage } from "../types";
 import { getScoreBand } from "../band";
@@ -33,6 +34,9 @@ export function ApplicationDrawer({
 }: ApplicationDrawerProps) {
   useScrollLock(application !== null);
   const detail = useGetEmployerApplicationQuery(application?.id ?? "", { skip: !application });
+  // `data` survives a refetch; `currentData` does not. Only this application's.
+  const detailForThis = detail.data && application && detail.data.id === application.id ? detail.data : undefined;
+  const screeningAnswers = detailForThis?.screeningAnswers;
   const [isExpanded, setIsExpanded] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   useEffect(() => {
@@ -136,6 +140,28 @@ export function ApplicationDrawer({
               currentStageLabel={currentStageLabel}
             />
 
+            {/* BP-27: answers already shown stay during a background refresh,
+                and a failed fetch says so instead of looking like "no answers". */}
+            {screeningAnswers?.length ? (
+              <ScreeningAnswers answers={screeningAnswers} />
+            ) : detail.isError ? (
+              <div role="alert" className="text-xs">
+                <h3 className="mb-1 text-sm font-semibold text-[#151b2b]">Screening answers</h3>
+                <p>Screening answers could not be loaded. The candidate may have answered.</p>
+                <button
+                  type="button"
+                  onClick={() => void detail.refetch()}
+                  className="mt-2 font-semibold text-[#51449a]"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : detail.isFetching && !detailForThis ? (
+              <p role="status" className="text-xs text-[#777f90]">
+                Loading screening answers...
+              </p>
+            ) : null}
+
             <div>
               <h3 className="mb-1 text-sm font-semibold text-[#151b2b]">Resume</h3>
               {detail.isFetching ? (
@@ -155,6 +181,8 @@ export function ApplicationDrawer({
                 </div>
               ) : (
                 <ResumeShowcase
+                  candidateId={application.candidate.id}
+                  applicationId={application.id}
                   resume={resume}
                   currentTime={currentTime}
                   onRefresh={() => void detail.refetch()}

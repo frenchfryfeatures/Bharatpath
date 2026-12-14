@@ -327,19 +327,6 @@ export type DisputeDetail = DisputeRow & {
   };
 };
 
-export type AuditEventRow = {
-  id: number;
-  actor_id: string | null;
-  actor_role: string;
-  action: string;
-  target_type: string;
-  target_id: string | null;
-  tenant_id: string | null;
-  request_id: string | null;
-  metadata: Record<string, unknown>;
-  occurred_at: string;
-};
-
 type CreatedRange = { created_from?: string; created_to?: string };
 type AdminSearchParams = { q?: string };
 type KybListParams = AdminListParams & CreatedRange & AdminSearchParams & { state?: string; sort?: "created_at" | "submitted_at" | "organisation" };
@@ -912,10 +899,6 @@ export const adminApi = baseApi.injectEndpoints({
       query: ({ disputeId, ...body }) => ({ url: `/admin/disputes/${disputeId}/resolve`, method: "POST", body }),
       invalidatesTags: ["Admin"],
     }),
-    getAdminAuditEvents: builder.query<CursorPage<AuditEventRow>, AdminListParams & { actor_id?: string; action?: string; target_type?: string; target_id?: string; tenant_id?: string; from?: string; to?: string }>({
-      query: (params) => ({ url: "/admin/audit-events", params }),
-      providesTags: ["Admin"],
-    }),
   }),
 });
 
@@ -977,6 +960,4 @@ export const {
   useGetAdminDisputeQuery,
   useAssignAdminDisputeMutation,
   useResolveAdminDisputeMutation,
-  useGetAdminAuditEventsQuery,
-  useLazyGetAdminAuditEventsQuery,
 } = adminApi;

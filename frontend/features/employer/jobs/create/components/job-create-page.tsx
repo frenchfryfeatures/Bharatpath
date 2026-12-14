@@ -64,6 +64,7 @@ import {
   Field,
   FieldGrid,
   inputClasses,
+  invalidClasses,
   LinesInput,
   NumberInput,
   SectionCard,
@@ -74,6 +75,7 @@ import {
   TextInput,
 } from "./job-form-fields";
 import { JobSkillsField } from "./job-skills-field";
+import { ApplicationInfoHint } from "./application-info-hint";
 import { ScreeningQuestionsField } from "./screening-questions-field";
 import {
   useCloseEmployerJobMutation,
@@ -83,6 +85,7 @@ import {
   usePreviewEmployerJobThresholdQuery,
   useUpdateEmployerJobMutation,
 } from "@/store/employer/jobs";
+import { CityCombobox } from "@/components/ui/city-combobox";
 import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
 import type { ApiJobStatus, JobWorkMode } from "../../types";
 
@@ -448,14 +451,15 @@ export function JobCreatePage({
             </Field>
 
             <Field label="Job location" required reserveHintSpace error={errors.location}>
-              <TextInput
+              <CityCombobox
                 value={values.location}
                 maxLength={255}
                 disabled={disabled}
                 invalid={Boolean(errors.location)}
                 ariaLabel="Job location"
-                placeholder="Kothrud, Pune"
+                placeholder="Search a city, or type an area, e.g. Kothrud, Pune"
                 onChange={(location) => setValue("location", location)}
+                inputClassName={`${inputClasses} ${errors.location ? invalidClasses : ""}`}
               />
             </Field>
 
@@ -465,7 +469,8 @@ export function JobCreatePage({
                 max={20}
                 disabled={disabled}
                 ariaLabel="Additional locations"
-                placeholder="Add a city"
+                placeholder="Search a city to add"
+                cities
                 onChange={(places) => setDetail("location", "additional_locations", places)}
               />
             </Field>
@@ -972,7 +977,7 @@ export function JobCreatePage({
         </SectionCard>
 
         {/* 9. SCREENING QUESTIONS */}
-        <SectionCard number={9} title="Screening questions">
+        <SectionCard number={9} title="Screening questions" titleAside={<ApplicationInfoHint />}>
           <ScreeningQuestionsField
             value={details.screening_questions}
             errors={errors}
@@ -1080,7 +1085,7 @@ export function JobCreatePage({
 
             {/* MINIMUM SCORE - unchanged from the original composer */}
             <Field
-              label="Minimum score threshold"
+              label="Minimum Bharatpath Score threshold"
               trailing={
                 <span className="text-[15px] font-bold text-[#151b2b]">
                   {hasThreshold(values.minScore) ? values.minScore : "No minimum"}
@@ -1095,8 +1100,8 @@ export function JobCreatePage({
                 step={THRESHOLD_STEP}
                 value={values.minScore}
                 disabled={disabled}
-                aria-label="Minimum score threshold"
-                aria-valuetext={hasThreshold(values.minScore) ? `Selected score ${values.minScore}` : "No minimum score"}
+                aria-label="Minimum Bharatpath Score threshold"
+                aria-valuetext={hasThreshold(values.minScore) ? `Selected Bharatpath Score ${values.minScore}` : "No minimum Bharatpath Score"}
                 onChange={(event) =>
                   setValue(
                     "minScore",
@@ -1125,7 +1130,7 @@ export function JobCreatePage({
                 {isThresholdPreviewLoading ? (
                   <span className="flex items-center gap-2 text-[13px] font-medium leading-[17px] text-[#28578f]">
                     <Loader2 size={15} className="shrink-0 animate-spin" aria-hidden="true" />
-                    Fetching candidates that meet this score…
+                    Fetching candidates that meet this Bharatpath Score…
                   </span>
                 ) : (
                   <span className="text-[13px] font-medium leading-[17px] text-[#28578f]">

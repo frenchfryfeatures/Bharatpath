@@ -91,7 +91,7 @@ export const studentResumeBuilderApi = baseApi.injectEndpoints({
         });
         if (result.error) return { error: result.error };
         const disposition = result.meta?.response?.headers.get("content-disposition") ?? "";
-        const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? "Resume.pdf";
+        const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? "Resume_BharatPath.pdf";
         return { data: { url: URL.createObjectURL(result.data as Blob), filename } };
       },
     }),

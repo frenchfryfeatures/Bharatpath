@@ -15,8 +15,10 @@ import pytest
 
 from app.modules.resume.domain import (
     DOCX,
+    LEGACY_DOC,
     MAX_FILENAME_CHARS,
     clean_filename,
+    download_filename,
     normalise_pasted_text,
     sniff_mime,
     upload_key,
@@ -220,6 +222,24 @@ def test_a_long_filename_keeps_its_extension() -> None:
 
 def test_a_long_name_with_no_extension_is_cut() -> None:
     assert clean_filename("b" * 400) == "b" * MAX_FILENAME_CHARS
+
+
+@pytest.mark.parametrize(
+    ("name", "mime", "expected"),
+    [
+        ("Priya Sharma", None, "Priya_Sharma_BharatPath.pdf"),
+        ("priya kumari sharma", "application/pdf", "Priya_Sharma_BharatPath.pdf"),
+        ("  Ravi  ", DOCX, "Ravi_BharatPath.docx"),
+        ("Anaïs D'Souza", LEGACY_DOC, "Anais_Souza_BharatPath.doc"),
+        ("प्रिया शर्मा", None, "Resume_BharatPath.pdf"),
+        (None, None, "Resume_BharatPath.pdf"),
+        ("", "text/plain", "Resume_BharatPath.pdf"),
+    ],
+)
+def test_every_download_is_named_first_last_bharatpath(
+    name: object, mime: str | None, expected: str
+) -> None:
+    assert download_filename(name, mime=mime) == expected
 
 
 def test_cleaning_a_filename_is_idempotent() -> None:

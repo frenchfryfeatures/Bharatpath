@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.modules.applications.domain import STAGES, TERMINAL_STAGES, withdrawal
 from app.modules.applications.schemas import ApplicationResponse, ApplyRequest
-from app.modules.jobs.domain import eligibility
+from app.modules.jobs.domain import eligibility, meets_experience
 from app.modules.jobs.schemas import BoardJobDetail, BoardJobSummary
 
 
@@ -29,6 +29,22 @@ from app.modules.jobs.schemas import BoardJobDetail, BoardJobSummary
 )
 def test_eligibility(min_score: int | None, score: int | None, expected: str) -> None:
     assert eligibility(min_score=min_score, score=score) == expected
+
+
+@pytest.mark.parametrize(
+    ("have", "minimum", "expected"),
+    [
+        (None, None, True),
+        (0, None, True),
+        (0, 0, True),
+        (None, 12, True),
+        (0, 12, False),
+        (12, 12, True),
+        (11, 12, False),
+    ],
+)
+def test_meets_experience(have: int | None, minimum: int | None, expected: bool) -> None:
+    assert meets_experience(have_months=have, minimum_months=minimum) is expected
 
 
 def test_a_threshold_is_met_exactly_when_the_score_reaches_it() -> None:
@@ -88,8 +104,11 @@ def test_nothing_a_candidate_reads_carries_a_threshold_or_a_score(
     assert not leaked, f"{model.__name__} exposes {sorted(leaked)}"
 
 
-def test_an_apply_request_is_a_job_id_and_nothing_else() -> None:
-    assert set(ApplyRequest.model_fields) == {"job_id"}
+def test_an_apply_request_is_a_job_id_and_its_answers_and_nothing_else() -> None:
+    """Widened 2026-11-26 by `screening` -- the change the old docstring on
+    `ScreeningQuestion` said collecting answers would be. Still nothing that
+    names a stage, a tenant or a score."""
+    assert set(ApplyRequest.model_fields) == {"job_id", "screening"}
     for smuggled in ({"tenant_id": str(uuid.uuid4())}, {"stage": "HIRED"}, {"score": 990}):
         with pytest.raises(ValidationError):
             ApplyRequest.model_validate({"job_id": str(uuid.uuid4()), **smuggled})

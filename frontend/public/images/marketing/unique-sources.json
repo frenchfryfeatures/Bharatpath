@@ -1,0 +1,156 @@
+{
+  "license": "https://www.pexels.com/license/",
+  "note": "Illustrative stock photography. Each image is assigned to exactly one placement across the public website.",
+  "photos": [
+    {
+      "file": "homeBusiness.webp",
+      "source": "https://www.pexels.com/photo/business-meeting-collaboration-in-ahmedabad-office-31786661/",
+      "alt": "Colleagues discussing a project in an Ahmedabad office"
+    },
+    {
+      "file": "homeHiring.webp",
+      "source": "https://www.pexels.com/photo/people-working-in-front-of-the-computer-3184357/",
+      "alt": "A business team collaborating around a computer"
+    },
+    {
+      "file": "homeCollege.webp",
+      "source": "https://www.pexels.com/photo/students-studying-in-a-library-in-india-33745692/",
+      "alt": "Students working together in an Indian library"
+    },
+    {
+      "file": "homeApp.webp",
+      "source": "https://www.pexels.com/photo/smiling-woman-using-smartphone-outdoors-33235949/",
+      "alt": "A woman using her smartphone outdoors in Mumbai"
+    },
+    {
+      "file": "studentHero.webp",
+      "source": "https://www.pexels.com/photo/women-in-office-by-laptop-at-table-18067562/",
+      "alt": "Young women collaborating at a laptop in Jaipur"
+    },
+    {
+      "file": "studentStudy.webp",
+      "source": "https://www.pexels.com/photo/college-student-taking-notes-5538616/",
+      "alt": "A college student taking notes while studying with a laptop"
+    },
+    {
+      "file": "studentInterview.webp",
+      "source": "https://www.pexels.com/photo/woman-in-video-call-with-laptop-in-office-34225007/",
+      "alt": "A young woman speaking on a video call with a laptop and headphones"
+    },
+    {
+      "file": "studentTrade.webp",
+      "source": "https://www.pexels.com/photo/industrial-worker-operating-machine-in-workshop-33339847/",
+      "alt": "A skilled worker operating workshop machinery"
+    },
+    {
+      "file": "studentPreparation.webp",
+      "source": "https://www.pexels.com/photo/young-woman-sitting-on-a-sofa-looking-at-her-phone-and-smiling-20183111/",
+      "alt": "A young woman checking her phone while seated on a sofa"
+    },
+    {
+      "file": "studentGraduate.webp",
+      "source": "https://www.pexels.com/photo/students-relaxing-at-campus-in-nature-39006411/",
+      "alt": "Students spending time on a green campus in Santiniketan"
+    },
+    {
+      "file": "studentTechnician.webp",
+      "source": "https://www.pexels.com/photo/a-man-operating-an-industrial-machinery-11765538/",
+      "alt": "A technician concentrating on industrial machinery"
+    },
+    {
+      "file": "studentCareer.webp",
+      "source": "https://www.pexels.com/photo/people-using-a-computer-at-work-4623313/",
+      "alt": "Two professionals working together at a computer"
+    },
+    {
+      "file": "studentApp.webp",
+      "source": "https://www.pexels.com/photo/smiling-woman-with-bindi-in-burgundy-patterned-dress-and-scarf-holding-a-smartphone-20367223/",
+      "alt": "A woman holding a smartphone outdoors in Mumbai"
+    },
+    {
+      "file": "employerHero.webp",
+      "source": "https://www.pexels.com/photo/people-working-on-computers-in-an-office-12903173/",
+      "alt": "Professionals working together in an office"
+    },
+    {
+      "file": "employerRetail.webp",
+      "source": "https://www.pexels.com/photo/cashier-at-supermarket-checkout-counter-36772947/",
+      "alt": "A cashier working at a supermarket checkout"
+    },
+    {
+      "file": "employerFactory.webp",
+      "source": "https://www.pexels.com/photo/worker-operating-machinery-in-industrial-factory-32407077/",
+      "alt": "A factory employee operating production machinery"
+    },
+    {
+      "file": "employerShop.webp",
+      "source": "https://www.pexels.com/photo/young-ethnic-female-employee-standing-at-counter-in-creative-gift-shop-5490917/",
+      "alt": "A shop employee at a gift store counter"
+    },
+    {
+      "file": "employerStartup.webp",
+      "source": "https://www.pexels.com/photo/men-sitting-at-the-desks-in-an-office-and-using-computers-6804068/",
+      "alt": "Developers working at their desks in a technology office"
+    },
+    {
+      "file": "employerHospital.webp",
+      "source": "https://www.pexels.com/photo/crop-doctor-in-medical-uniform-with-stethoscope-standing-in-clinic-corridor-4173251/",
+      "alt": "A healthcare professional in a hospital corridor"
+    },
+    {
+      "file": "employerEnterprise.webp",
+      "source": "https://www.pexels.com/photo/people-working-in-the-office-7689864/",
+      "alt": "Coworkers collaborating in a busy office"
+    },
+    {
+      "file": "collegeHero.webp",
+      "source": "https://www.pexels.com/photo/young-students-preparing-for-exams-using-laptops-in-library-5940705/",
+      "alt": "University students preparing together in a library"
+    },
+    {
+      "file": "collegeCollaboration.webp",
+      "source": "https://www.pexels.com/photo/people-in-office-working-in-front-of-a-computer-4623328/",
+      "alt": "Colleagues discussing their work at a computer"
+    },
+    {
+      "file": "collegeEngineering.webp",
+      "source": "https://www.pexels.com/photo/people-sitting-in-front-of-computers-8867243/",
+      "alt": "Professionals developing computer skills in an office"
+    },
+    {
+      "file": "collegeCommerce.webp",
+      "source": "https://www.pexels.com/photo/college-students-researching-at-the-library-6549627/",
+      "alt": "College students researching in a bright library"
+    },
+    {
+      "file": "collegeTrade.webp",
+      "source": "https://www.pexels.com/photo/worker-in-factory-17937671/",
+      "alt": "A manufacturing worker focused on factory equipment"
+    },
+    {
+      "file": "collegeNursing.webp",
+      "source": "https://www.pexels.com/photo/an-optometrist-with-a-stethoscope-6749765/",
+      "alt": "A healthcare professional in a clinical setting"
+    },
+    {
+      "file": "collegeManagement.webp",
+      "source": "https://www.pexels.com/photo/men-using-computers-in-the-office-8866734/",
+      "alt": "Two professionals coordinating work in an office"
+    },
+    {
+      "file": "aboutLearning.webp",
+      "source": "https://www.pexels.com/photo/people-studying-in-library-8199762/",
+      "alt": "Students studying with books and laptops in a library"
+    },
+    {
+      "file": "aboutCraft.webp",
+      "source": "https://www.pexels.com/photo/skilled-artisan-crafting-chair-in-mumbai-workshop-36817303/",
+      "alt": "A skilled craftsman making a chair in a Mumbai workshop"
+    },
+    {
+      "file": "jobsApp.webp",
+      "source": "https://www.pexels.com/photo/melodies-in-motion-a-young-girl-immersed-in-a-world-of-music-lost-in-the-rhythm-of-her-favorite-tunes-as-she-joyfully-navigates-her-smartphone-17602816/",
+      "alt": "A young woman using her smartphone in New Delhi"
+    }
+  ]
+}

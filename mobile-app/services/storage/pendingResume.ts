@@ -55,6 +55,22 @@ export async function getPendingResume(): Promise<PendingResume | null> {
   }
 }
 
+/**
+ * The pending resume, if it belongs to `email`; otherwise it is deleted
+ * (BP-01). A file picked during a sign-up that was never submitted carries
+ * no owner, and on a shared phone the next person to sign in is not that
+ * owner: it used to be accepted for anyone and uploaded as their resume.
+ * Only the sign-up submit stamps an owner (`updatePendingResume`).
+ */
+export async function claimPendingResume(email: string | null | undefined): Promise<PendingResume | null> {
+  const pending = await getPendingResume();
+  if (!pending) return null;
+  const owner = pending.email?.trim().toLowerCase();
+  if (owner && email && owner === email.trim().toLowerCase()) return pending;
+  await clearPendingResume();
+  return null;
+}
+
 export async function updatePendingResume(change: Partial<Omit<PendingResume, 'file'>>): Promise<void> {
   const pending = await getPendingResume();
   if (pending) await AsyncStorage.setItem(KEY, JSON.stringify({ ...pending, ...change }));

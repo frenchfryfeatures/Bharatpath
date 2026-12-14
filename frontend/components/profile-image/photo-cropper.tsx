@@ -79,7 +79,7 @@ export function PhotoCropper({ file, busy, shape = "circle", onCancel, onSave }:
           aria-label={shape === "circle" ? "Profile photo crop preview" : "Logo crop preview"}
           tabIndex={0}
           aria-description="Drag to reposition, or use the arrow keys."
-          className="block aspect-square w-full touch-none cursor-grab outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--photo-accent)] active:cursor-grabbing"
+          className="block aspect-square w-full touch-none cursor-grab grayscale outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--photo-accent)] active:cursor-grabbing"
           onKeyDown={(event) => {
             if (!ready || disabled) return;
             const directions: Record<string, [number, number]> = {

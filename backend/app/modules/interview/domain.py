@@ -17,10 +17,10 @@ this is the layer the invariant property tests exercise directly.
      in `scoring/domain.py`. This module records that a session finished and
      what one is worth; clamping the total is scoring's job, so a fourth
      completion still records +20 and scoring folds in none of it.
-  3. **Whether a purchase can still earn points is decided before payment**
-     (`purchase_earns_points`), so the app can say "this session will not
-     increase your score" and require it to be acknowledged. Without that a
-     fourth session is a refund request.
+  3. **A purchase never earns score points** (`purchase_earns_points`).
+     The app says "this session will not increase your score" and requires
+     that to be acknowledged before payment. Completing a session still
+     records its own points for history; scoring does not add them.
   4. **An answer is judged by what was stored**, not by what the client says
      it uploaded: size from S3, format sniffed from the bytes.
 """
@@ -41,7 +41,6 @@ from app.modules.interview.bank import (
     QUESTIONS_PER_SESSION,
     RATING_MAX,
     RATING_MIN,
-    SESSIONS_THAT_EARN_POINTS,
     InterviewQuestion,
     set_for_session,
 )
@@ -60,7 +59,10 @@ CONTRIBUTION_VERSION: Final = "interview-1"
 # ---------------------------------------------------------------------------
 # The device check
 # ---------------------------------------------------------------------------
-DEVICE_CHECK_RULE_VERSION: Final = "device-1"
+DEVICE_CHECK_RULE_VERSION: Final = "device-2"
+DEVICE_PROBE_BYTES: Final = 16 * 1024
+DEVICE_PROBE_TTL_SECONDS: Final = 300
+DEVICE_PROBE_PREFIX: Final = "device-probes"
 
 #: Opus mono at 16 kHz is 16-24 kbps. Answers upload after each one is
 #: recorded, so the link only has to carry one ~20 KB-per-30s file at a time;
@@ -129,18 +131,14 @@ def device_check_is_fresh(*, checked_at: datetime, now: datetime) -> bool:
 # Buying a session
 # ---------------------------------------------------------------------------
 def purchase_earns_points(*, sessions_held: int) -> bool:
-    """Whether one more session can still move the score.
+    """A mock interview never moves the Resume Score.
 
-    `sessions_held` is every session the candidate has already paid for that
-    has not been thrown away: completed ones, the one in progress, and
-    purchases not yet started. An abandoned session earned nothing and is not
-    counted, so abandoning one does not use up a place under the cap.
-
-    Mirrors the cap in `scoring/domain.py` for the purpose of *telling the
-    candidate before they pay*. It decides nothing about the score: scoring
-    applies its own cap to what was actually completed.
+    `sessions_held` stays in the signature so checkout does not change shape.
+    It does not affect the answer. The candidate is told, and must acknowledge,
+    that the session will not increase the score. Completions are still stored.
+    A score written under the older formula still replays with its points.
     """
-    return max(0, sessions_held) < SESSIONS_THAT_EARN_POINTS
+    return False
 
 
 # ---------------------------------------------------------------------------

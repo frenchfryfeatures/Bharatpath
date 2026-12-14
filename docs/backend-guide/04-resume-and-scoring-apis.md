@@ -420,11 +420,26 @@ The original file, for "Download my CV".
 
 **Response** — `200 OK`:
 ```json
-{ "url": "https://...s3...presigned..." }
+{
+  "url": "https://...s3...presigned...",
+  "mime": "application/pdf",
+  "filename": "my cv final (2).pdf",
+  "download_filename": "Priya_Sharma_BharatPath.pdf"
+}
 ```
 A presigned GET that expires (15 minutes by default): open it, don't store
-it. `url` is `null` for a version with no file (pasted text or the manual
-form).
+it. `url`, `mime` and `filename` are `null` for a version with no file
+(pasted text, the manual form, the builder); clients then download
+`…/render`.
+
+**`download_filename` is what the client saves the file as, and is never
+null** (client, 2026-11-30): `FirstName_LastName_BharatPath.<ext>` -- the
+first and last words of the name on that version, ASCII only, the
+extension from `mime` (`.pdf`, `.docx`, `.doc`), and `Resume_BharatPath`
+when the version carries no usable name. `…/render` and the builder's
+`POST /download` send the same name in `Content-Disposition`, which CORS
+now exposes. One rule, `resume.domain.download_filename`; the mobile app's
+`resumeDownloadName` is its fallback copy.
 
 ---
 

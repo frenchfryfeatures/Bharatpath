@@ -50,7 +50,7 @@ async def read_document(content: bytes) -> tuple[str, ExtractedDocument]:
     return mime, extracted
 
 
-async def preview(content: bytes) -> dict[str, Any]:
+async def preview(content: bytes, session: AsyncSession | None = None) -> dict[str, Any]:
     _, extracted = await read_document(content)
     try:
         facts = await extract_career(extracted.text)
@@ -58,6 +58,13 @@ async def preview(content: bytes) -> dict[str, Any]:
         # The reason only (`max_output_tokens`, `http_429`, ...), never the CV.
         logger.warning("resume_prefill_unavailable", reason=exc.reason)
         raise ResumePrefillUnavailableError() from exc
+    if session is not None:
+        # The catalogue's options, as the signed-in prefill does
+        # (`education_taxonomy.service.match_education`). Reading the
+        # catalogue needs no account.
+        from app.modules.education_taxonomy.service import match_education
+
+        facts = await match_education(session, facts)
     values = facts.model_dump()
     full_name = values.pop("full_name")
     email = values.pop("email")
@@ -83,10 +90,24 @@ async def intake(
         Body=content,
         ContentType=mime,
     )
-    scan_status = await get_document_scanner(settings).scan(
-        bucket=settings.s3_bucket_resumes, key=key
-    )
-    if not may_process(scan_status):
+    scanner = get_document_scanner(settings)
+    scan_status = await scanner.scan(bucket=settings.s3_bucket_resumes, key=key)
+    # This intake reads the file in the request, so with a scanner on it
+    # waits -- briefly -- for the verdict rather than reading bytes nobody
+    # has checked (BP-36). Too slow, and the upload is refused as retryable.
+    waited = 0.0
+    while (
+        settings.resume_scan_enabled
+        and scan_status == "PENDING"
+        and waited < settings.resume_scan_wait_seconds
+    ):
+        await asyncio.sleep(2.0)
+        waited += 2.0
+        scan_status = await scanner.scan(bucket=settings.s3_bucket_resumes, key=key)
+    if settings.resume_scan_enabled and scan_status == "PENDING":
+        await storage.delete_object(bucket=settings.s3_bucket_resumes, key=key)
+        raise UploadRejectedError(code="resume_scan_pending")
+    if not may_process(scan_status, scanning_enabled=settings.resume_scan_enabled):
         await storage.delete_object(bucket=settings.s3_bucket_resumes, key=key)
         raise UploadRejectedError(code="resume_scan_blocked")
     # Before any row is written: the model call is the slow part of this

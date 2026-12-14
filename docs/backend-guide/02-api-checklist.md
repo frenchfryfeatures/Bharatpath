@@ -227,6 +227,7 @@ console (`/admin/integrity/*`, listed below).
 | Method | Path | What it's for | Guide |
 |---|---|---|---|
 | GET | `/candidate/interview/offer` | Price, the device check, and whether a session would increase the score | [09](09-questionnaire-and-interview-apis.md) |
+| POST | `/candidate/interview/device-checks/upload` | Issue an interview upload probe | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/device-checks` | Record a device check (before payment) | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/checkout` | Buy a mock interview session | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/sessions` | Start a session, or resume the one in progress | [09](09-questionnaire-and-interview-apis.md) |
@@ -467,22 +468,22 @@ console (`/admin/integrity/*`, listed below).
 | POST | `/admin/course-lessons/{lesson_id}/upload` | A presigned URL to PUT a lesson's video (MP4 or WebM) | [08](08-billing-subscriptions-courses-apis.md) |
 | POST | `/admin/course-lessons/{lesson_id}/upload/confirm` | Check the uploaded video and make the lesson playable | [08](08-billing-subscriptions-courses-apis.md) |
 | PUT | `/admin/courses/{code}/published` | Put a course on sale, or take it off | [08](08-billing-subscriptions-courses-apis.md) |
-| GET | `/admin/access/me` | The caller's own roles and permissions | [19](19-access-management-apis.md) |
-| GET | `/admin/access/permissions` | The permission catalogue, grouped by module | [19](19-access-management-apis.md) |
-| GET | `/admin/access/roles` | List Roles | [19](19-access-management-apis.md) |
-| POST | `/admin/access/roles` | Create Role | [19](19-access-management-apis.md) |
-| GET | `/admin/access/roles/{role_id}` | Get Role | [19](19-access-management-apis.md) |
-| PUT | `/admin/access/roles/{role_id}` | Update Role | [19](19-access-management-apis.md) |
-| POST | `/admin/access/roles/{role_id}/impact` | What saving these permissions would change, without saving | [19](19-access-management-apis.md) |
-| POST | `/admin/access/roles/{role_id}/duplicate` | Duplicate Role | [19](19-access-management-apis.md) |
-| POST | `/admin/access/roles/{role_id}/archive` | Archive Role | [19](19-access-management-apis.md) |
-| GET | `/admin/access/staff` | List Staff | [19](19-access-management-apis.md) |
-| POST | `/admin/access/staff` | Invite Staff | [19](19-access-management-apis.md) |
-| GET | `/admin/access/staff/{user_id}` | Get Staff | [19](19-access-management-apis.md) |
-| POST | `/admin/access/staff/{user_id}/roles` | Assign Role | [19](19-access-management-apis.md) |
-| POST | `/admin/access/staff/{user_id}/roles/{assignment_id}/revoke` | Revoke Role | [19](19-access-management-apis.md) |
-| POST | `/admin/access/staff/{user_id}/suspend` | Suspend Staff | [19](19-access-management-apis.md) |
-| POST | `/admin/access/staff/{user_id}/reinstate` | Reinstate Staff | [19](19-access-management-apis.md) |
-| GET | `/admin/access/history` | Access History | [19](19-access-management-apis.md) |
+| GET | `/admin/access/me` | The caller's own roles and permissions | [20](20-access-management-apis.md) |
+| GET | `/admin/access/permissions` | The permission catalogue, grouped by module | [20](20-access-management-apis.md) |
+| GET | `/admin/access/roles` | List Roles | [20](20-access-management-apis.md) |
+| POST | `/admin/access/roles` | Create Role | [20](20-access-management-apis.md) |
+| GET | `/admin/access/roles/{role_id}` | Get Role | [20](20-access-management-apis.md) |
+| PUT | `/admin/access/roles/{role_id}` | Update Role | [20](20-access-management-apis.md) |
+| POST | `/admin/access/roles/{role_id}/impact` | What saving these permissions would change, without saving | [20](20-access-management-apis.md) |
+| POST | `/admin/access/roles/{role_id}/duplicate` | Duplicate Role | [20](20-access-management-apis.md) |
+| POST | `/admin/access/roles/{role_id}/archive` | Archive Role | [20](20-access-management-apis.md) |
+| GET | `/admin/access/staff` | List Staff | [20](20-access-management-apis.md) |
+| POST | `/admin/access/staff` | Invite Staff | [20](20-access-management-apis.md) |
+| GET | `/admin/access/staff/{user_id}` | Get Staff | [20](20-access-management-apis.md) |
+| POST | `/admin/access/staff/{user_id}/roles` | Assign Role | [20](20-access-management-apis.md) |
+| POST | `/admin/access/staff/{user_id}/roles/{assignment_id}/revoke` | Revoke Role | [20](20-access-management-apis.md) |
+| POST | `/admin/access/staff/{user_id}/suspend` | Suspend Staff | [20](20-access-management-apis.md) |
+| POST | `/admin/access/staff/{user_id}/reinstate` | Reinstate Staff | [20](20-access-management-apis.md) |
+| GET | `/admin/access/history` | Access History | [20](20-access-management-apis.md) |
 
 <!-- END GENERATED -->

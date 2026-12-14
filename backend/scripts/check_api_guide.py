@@ -81,9 +81,10 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Candidate — profile and career details (`candidate`)", ("/candidate/profile",)),
     (
         "Candidate — job board and recommendations (`jobs`, `candidate`)",
-        ("/candidate/jobs", "/candidate/recommended-jobs"),
+        ("/candidate/jobs", "/candidate/recommended-jobs", "/candidate/saved-jobs"),
     ),
     ("Candidate — job-search chat (`assistant`)", ("/candidate/assistant",)),
+    ("Candidate — support conversations (`support`)", ("/candidate/support",)),
     ("Candidate — applications (`applications`)", ("/candidate/applications",)),
     ("Candidate — shortlist invitations (`applications`)", ("/candidate/shortlist-invitations",)),
     ("Candidate — subscription (`subscriptions`)", ("/candidate/subscription",)),
@@ -106,6 +107,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Employer — candidate search, filters and the reveal (`discovery`, `candidate`)",
         ("/employer/discovery",),
     ),
+    ("Shared — reference data (`discovery`, `/reference`)", ("/reference",)),
     (
         "Employer — pipeline and dashboard (`applications`)",
         ("/employer/applications", "/employer/dashboard"),

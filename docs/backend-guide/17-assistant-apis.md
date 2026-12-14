@@ -77,8 +77,17 @@ as the next `message`. **Always keep the new `state`** for the next message.
 | `MY_APPLICATIONS` | `applications`: up to 5 `ApplicationResponse`, newest first, as on the Application Board. |
 | `REPLY` | Words only: a greeting, advice, or a clarifying question. |
 
+**Every list holds only jobs the candidate can apply to** (`eligibility`
+is always `ELIGIBLE`) **and only close matches**: the job engine must rate a
+job at least `min_relevance` (config `assistant.match_threshold`, default
+20 of 100) against what was asked. Both hold whatever the model asked for
+(2026-11-30). A search by place or work mode alone has nothing to be similar
+to, so only the eligibility rule applies to it.
+
 An empty list (nothing found) is still a 200: `jobs: []` with a `reply`
-that says so. In that case the jobs in view and `state` stay as they were.
+that says so -- politely, that nothing fits right now and to check back as
+new jobs are posted, never why. In that case the jobs in view and `state`
+stay as they were.
 
 ### Jobs in view
 

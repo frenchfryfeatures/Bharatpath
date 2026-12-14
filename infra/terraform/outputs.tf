@@ -235,11 +235,12 @@ output "host_env_file" {
     # `none` keeps them text only.
     INTERVIEW_QUESTION_SPEECH_PROVIDER=none
 
-    # ---- malware scanning: off (blockers E1) ----
-    # There is no scanner behind the seam. Off records PENDING, which is what
-    # an unscanned file honestly is; it does NOT block parsing. See
-    # docs/malware-scanning.md.
-    RESUME_SCAN_ENABLED=false
+    # ---- malware scanning (blockers E1, BP-36) ----
+    # Off records PENDING, which is what an unscanned file honestly is, and
+    # does NOT block parsing. True reads GuardDuty's tag and parses only a
+    # CLEAN file -- set it only with var.resume_malware_scan applied
+    # (guardduty.tf). See docs/malware-scanning.md.
+    RESUME_SCAN_ENABLED=${var.resume_malware_scan}
 
     # ---- OCR: on, and harmless while Textract is not activated (E2) ----
     # Local parsers read a normal CV for nothing. Textract is called only when

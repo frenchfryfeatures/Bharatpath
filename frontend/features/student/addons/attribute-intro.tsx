@@ -80,14 +80,24 @@ function QuestionnaireForm({
     () => questionnaire.sections.flatMap((section) => section.questions),
     [questionnaire.sections],
   );
-  const sectionRanges = useMemo(() => {
-    let next = 1;
-    return questionnaire.sections.map((section) => {
-      const start = next;
-      next += section.questions.length;
-      return { section, start, end: next - 1 };
-    });
-  }, [questionnaire.sections]);
+
+
+
+
+  const sectionRanges = useMemo(
+    () =>
+      questionnaire.sections.reduce<
+        { section: (typeof questionnaire.sections)[number]; start: number; end: number }[]
+      >((acc, section) => {
+        const start = acc.length === 0 ? 1 : acc[acc.length - 1].end + 1;
+        acc.push({ section, start, end: start + section.questions.length - 1 });
+        return acc;
+      }, []),
+    [questionnaire.sections],
+  );
+
+
+
   const missingRequired = questions.some((question) => {
     const answer = answers[question.code];
     return (
@@ -204,7 +214,7 @@ function QuestionnaireForm({
 
             <div className="flex max-w-3xl items-center gap-3 rounded-xl bg-[#F7EFD9] px-4 py-3 text-[14px] text-[#3A4761]">
               <Info size={18} aria-hidden="true" className="shrink-0" />
-              These answers never change your resume score.
+              These answers never change your Bharatpath Score.
             </div>
 
             {actionError ? (
@@ -370,7 +380,7 @@ function SectionHeader({ code, start, end, total }: { code: string; start: numbe
       <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#A67C12]">
         {sectionTitle(code)}
       </p>
-      <h2 className="text-[22px] font-bold leading-tight text-[#0A1931]">
+      <h2 className="text-[22px] font-semibold leading-tight text-[#0A1931]">
         {sectionTitle(code)}
       </h2>
       <p className="text-[14px] text-[#5F6B80]">

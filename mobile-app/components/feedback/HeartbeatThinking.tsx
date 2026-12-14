@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 export function HeartbeatThinking({
   message = 'Thinking about your next question…',
@@ -13,8 +14,14 @@ export function HeartbeatThinking({
   const heartScale = useRef(new Animated.Value(1)).current;
   const rippleScale = useRef(new Animated.Value(1)).current;
   const rippleOpacity = useRef(new Animated.Value(0.4)).current;
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reduceMotion) {
+      heartScale.setValue(1);
+      rippleOpacity.setValue(0); // a still dot beside the words (BP-16)
+      return;
+    }
     // Heartbeat pattern: lub-dub pulse then rest
     const heartbeatAnim = Animated.loop(
       Animated.sequence([
@@ -77,7 +84,7 @@ export function HeartbeatThinking({
 
     heartbeatAnim.start();
     return () => heartbeatAnim.stop();
-  }, [heartScale, rippleScale, rippleOpacity]);
+  }, [heartScale, rippleScale, rippleOpacity, reduceMotion]);
 
   return (
     <View style={styles.container} accessibilityRole="progressbar" accessibilityLabel={message}>

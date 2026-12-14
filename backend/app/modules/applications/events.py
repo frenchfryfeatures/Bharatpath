@@ -43,3 +43,9 @@ SHORTLIST_INVITED: Final = f"{MODULE}.shortlist_invited"
 #: The candidate answered an invitation: ACCEPTED (an application now exists)
 #: or DECLINED.
 SHORTLIST_ANSWERED: Final = f"{MODULE}.shortlist_answered"
+
+#: A candidate tried to apply and is held back by a HIGH integrity signal
+#: awaiting a human (2026-11-26). Notifications posts one in-app notice a
+#: day pointing at support. Payload: `candidate_id`, `day` (IST). Never the
+#: rule, the signal or the job.
+APPLY_HELD_FOR_REVIEW: Final = f"{MODULE}.apply_held_for_review"

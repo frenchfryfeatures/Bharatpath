@@ -1,10 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
   TextInput,
   Pressable,
-  Modal,
   FlatList,
   StyleSheet,
   StyleProp,
@@ -22,6 +22,7 @@ import {
 } from 'libphonenumber-js';
 import { CaretDown, Check, MagnifyingGlass, X } from 'phosphor-react-native';
 import { Colors } from '@/theme/tokens';
+import { indianMobileDigits } from '@/utils/indianMobile';
 
 export interface PhoneNumberInputProps {
   value: string;
@@ -34,10 +35,12 @@ export interface PhoneNumberInputProps {
   onFocus?: () => void;
   onBlur?: () => void;
   indiaOnly?: boolean;
+  indianMobile?: boolean;
   style?: StyleProp<ViewStyle>;
   containerStyle?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   autoFocus?: boolean;
+  inputRef?: React.RefObject<TextInput | null>;
 }
 
 export interface CountryItem {
@@ -130,17 +133,20 @@ export function PhoneNumberInput({
   onFocus,
   onBlur,
   indiaOnly = false,
+  indianMobile = false,
   style,
   containerStyle,
   accessibilityLabel = 'Mobile number',
   autoFocus = false,
+  inputRef: providedInputRef,
 }: PhoneNumberInputProps) {
   const [modalVisible, setModalVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const fallbackInputRef = useRef<TextInput>(null);
+  const inputRef = providedInputRef ?? fallbackInputRef;
 
-  const initialCountry = countryFromValue(value) ?? ('IN' as CountryCode);
+  const initialCountry = indianMobile ? 'IN' : countryFromValue(value) ?? 'IN';
   const [selectedCountry, setSelectedCountry] =
     useState<CountryCode>(initialCountry);
   const [nationalDigits, setNationalDigits] = useState<string>(() =>
@@ -149,11 +155,11 @@ export function PhoneNumberInput({
 
   // Sync state if external value changes (e.g. from resume parsing or reset)
   useEffect(() => {
-    const derivedCountry = countryFromValue(value) ?? selectedCountry;
+    const derivedCountry = indianMobile ? 'IN' : countryFromValue(value) ?? selectedCountry;
     const derivedNational = nationalFromValue(value, derivedCountry);
     setSelectedCountry(derivedCountry);
     setNationalDigits(derivedNational);
-  }, [value]);
+  }, [value, indianMobile]);
 
   const dialCode = getCountryCallingCode(selectedCountry);
 
@@ -168,8 +174,8 @@ export function PhoneNumberInput({
   };
 
   const handleNationalChange = (rawText: string) => {
-    // Only accept numbers, max 15 digits according to E.164
-    const digits = rawText.replace(/\D/g, '').slice(0, 15);
+    const digits = indianMobile ? indianMobileDigits(rawText) : rawText.replace(/\D/g, '').slice(0, 15);
+    if (digits === undefined) return;
     setNationalDigits(digits);
     emitChange(selectedCountry, digits);
   };
@@ -220,8 +226,9 @@ export function PhoneNumberInput({
           style,
         ]}
       >
-        {/* Country Code Trigger */}
-        <Pressable
+        {indianMobile ? (
+          <View style={styles.countryButton}><Text style={styles.dialCodeText}>+91</Text></View>
+        ) : <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Country calling code: +${dialCode}`}
           disabled={disabled}
@@ -233,7 +240,7 @@ export function PhoneNumberInput({
         >
           <Text style={styles.dialCodeText}>+{dialCode}</Text>
           <CaretDown size={14} color="#5F6B80" weight="regular" />
-        </Pressable>
+        </Pressable>}
 
         {/* Divider Line */}
         <View style={styles.divider} />
@@ -252,8 +259,8 @@ export function PhoneNumberInput({
             onBlur?.();
           }}
           placeholder={placeholder}
-          placeholderTextColor="#9AA1AE"
-          keyboardType="phone-pad"
+          placeholderTextColor="#6B7385"
+          keyboardType={indianMobile ? "number-pad" : "phone-pad"}
           editable={!disabled}
           autoFocus={autoFocus}
           accessibilityLabel={accessibilityLabel}
@@ -283,7 +290,7 @@ export function PhoneNumberInput({
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.modalOverlay}
         >
           <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
@@ -405,7 +412,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E7E0D4',
+    // >= 3:1 against white, so the field's edge is visible (BP-13).
+    borderColor: '#8E8676',
     borderRadius: 16,
     height: 52,
     minHeight: 52,
@@ -518,7 +526,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     color: '#0F172A',
   },
   closeButton: {

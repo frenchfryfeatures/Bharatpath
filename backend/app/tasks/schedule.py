@@ -37,6 +37,11 @@ from celery.schedules import crontab, schedule
 #: wrong beyond the interval. `tests/unit/test_beat_schedule.py` asserts it
 #: against the registered task signatures.
 BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
+    "profile-insights": {
+        "task": "insights.aggregate",
+        "schedule": schedule(run_every=60.0),
+        "options": {"expires": 55.0},
+    },
     # -- the one that is not really periodic -------------------------------
     # The relay is the heart of the system: nothing is granted, sent,
     # re-scored or dispatched until it runs, because every one of those is
@@ -110,6 +115,14 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         "task": "notifications.send_orphaned",
         "schedule": crontab(minute="55"),
         "options": {"expires": 3000.0},
+    },
+    # End-of-day reminder (2026-11-23). 14:30-17:00 UTC is 20:00-22:30 IST;
+    # the task enforces the window itself and sends each person at most one
+    # a day, so the repeats only catch anyone a failed tick missed.
+    "daily-reminder": {
+        "task": "notifications.daily_reminder",
+        "schedule": crontab(hour="14-17", minute="0,30"),
+        "options": {"expires": 1500.0},
     },
     # -- daily -------------------------------------------------------------
     # `candidate_view_events` is partitioned by month and the baseline created

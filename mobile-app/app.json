@@ -12,6 +12,11 @@
     },
     "scheme": "bharatpath",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#FFFCF7",
+    "androidNavigationBar": {
+      "backgroundColor": "#FFFFFF",
+      "barStyle": "dark-content"
+    },
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -66,7 +71,17 @@
           "defaultChannel": "default"
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-secure-store",
+      [
+        "expo-navigation-bar",
+        {
+          "backgroundColor": "#FFFFFF",
+          "barStyle": "dark",
+          "visibility": "visible"
+        }
+      ],
+      "./plugins/with-system-navigation"
     ],
     "experiments": {
       "typedRoutes": true
@@ -74,9 +89,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "df62c601-df79-4743-9167-7666f4a705f5"
+        "projectId": "a78f1c69-a76b-468b-8fc3-d38cc3ad179a"
       }
     },
-    "owner": "ritik6g"
+    "owner": "rdrishabh"
   }
 }

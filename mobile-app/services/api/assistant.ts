@@ -33,6 +33,8 @@ export interface AssistantReplyJob {
   min_salary_minor?: number | null;
   max_salary_minor?: number | null;
   eligibility?: 'ELIGIBLE' | 'SCORE_PENDING' | 'BELOW_THRESHOLD' | string | null;
+  /** The candidate's application on this job, any stage; null if none. */
+  application_stage?: string | null;
   matched_skills?: string[];
   department?: string | null;
   created_at?: string | null;
@@ -84,6 +86,7 @@ export async function sendAssistantMessage(
   try {
     return await apiRequest<AssistantReply>('/candidate/assistant/messages', {
       method: 'POST',
+      timeoutMs: 90_000,
       body: {
         message: payload.message,
         history: payload.history ?? [],
@@ -95,6 +98,7 @@ export async function sendAssistantMessage(
       // Per doc §5: The state was edited or truncated. Drop state and resend.
       return apiRequest<AssistantReply>('/candidate/assistant/messages', {
         method: 'POST',
+        timeoutMs: 90_000,
         body: {
           message: payload.message,
           history: [],

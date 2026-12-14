@@ -6,6 +6,7 @@ import {
   ApiError,
   getBaseUrl,
 } from './client';
+import { logger } from '@/utils/logger';
 import { UserProfile } from '@/types/user';
 import { rememberUnsavedName } from '@/services/profile/pendingName';
 import {
@@ -13,6 +14,7 @@ import {
   getStoredSession,
   clearAllAuthData,
 } from '@/services/storage/authStorage';
+import { clearPendingResume } from '@/services/storage/pendingResume';
 
 export interface AuthSession {
   accessToken: string;
@@ -119,6 +121,10 @@ function shouldUseDevToken(): boolean {
 
 async function cognitoRequest<T>(action: string, payload: Record<string, any>): Promise<T> {
   const url = `https://cognito-idp.${COGNITO_REGION}.amazonaws.com/`;
+  const startedAt = Date.now();
+  // The payload is never logged: it holds the password, the refresh token or
+  // a one-time code, whatever the key is called (BP-28).
+  logger.step('Cognito', `--> ${action}`, { region: COGNITO_REGION });
   let response: Response;
   try {
     response = await fetch(url, {
@@ -130,6 +136,7 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
       body: JSON.stringify(payload),
     });
   } catch (err: any) {
+    logger.error('Cognito', `<-- NETWORK FAILURE on ${action} (${Date.now() - startedAt}ms)`, err);
     throw new ApiError({
       type: 'https://bharatpath.example/problems/network_error',
       title: 'Cannot connect to authentication service. Please check your internet connection.',
@@ -139,9 +146,11 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
   }
 
   const data = await response.json();
+  const durationMs = Date.now() - startedAt;
   if (!response.ok) {
     const errorType = (data.__type || data.code || '').split('#').pop() || 'CognitoError';
     const message = data.message || 'Authentication request failed';
+    logger.error('Cognito', `<-- ${action} FAILED (${response.status} ${errorType}, ${durationMs}ms)`);
 
     if (errorType === 'NotAuthorizedException' || errorType === 'UserNotFoundException') {
       throw new ApiError({
@@ -216,6 +225,7 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
     });
   }
 
+  logger.info('Cognito', `<-- ${action} OK (${durationMs}ms)`);
   return data as T;
 }
 
@@ -455,6 +465,7 @@ export type SignUpResult = AuthSession | { unconfirmed: true; email: string };
  */
 export async function signUpWithEmail(params: SignUpParams): Promise<SignUpResult> {
   const normalizedEmail = params.email.trim().toLowerCase();
+  logger.step('Auth', 'signUpWithEmail starting', { devTokenMode: shouldUseDevToken() });
 
   if (shouldUseDevToken()) {
     const devSubject = emailToDevSubject(normalizedEmail);
@@ -568,6 +579,9 @@ export async function signInWithEmail(params: SignInParams): Promise<{
   profile: CandidateProfileResponse | null;
 }> {
   const normalizedEmail = params.email.trim().toLowerCase();
+  logger.step('Auth', 'signInWithEmail starting', {
+    devTokenMode: shouldUseDevToken(),
+  });
   let accessToken: string;
   let refreshToken: string | undefined;
   let idToken: string | undefined;
@@ -650,6 +664,12 @@ export async function signInWithEmail(params: SignInParams): Promise<{
   currentSession = session;
   await saveStoredSession(session);
   notifySessionListeners(session);
+  logger.step('Auth', 'signInWithEmail succeeded', {
+    userId: session.userId,
+    role: session.role,
+    pool: session.pool,
+    hasProfile: Boolean(profile),
+  });
   return { session, profile };
 }
 
@@ -812,7 +832,10 @@ export { getProfileViews } from './profile';
 export async function signOut(): Promise<void> {
   setAccessToken(null);
   currentSession = null;
-  await clearAllAuthData();
+  await Promise.all([
+    clearAllAuthData(),
+    clearPendingResume().catch(() => undefined),
+  ]);
   notifySessionListeners(null);
 }
 

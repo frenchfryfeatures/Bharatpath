@@ -21,6 +21,21 @@ type NotificationsModule = typeof import('expo-notifications');
 let cachedModule: NotificationsModule | null | undefined;
 let configured = false;
 const PUSH_TOKEN_KEY = '@bharatpath:push_token';
+const PUSH_REGISTERED_AT_KEY = '@bharatpath:push_registered_at';
+/** Which account the cached registration was made for (BP-10). */
+const PUSH_OWNER_KEY = '@bharatpath:push_owner';
+
+let pushOwner: string | null = null;
+/**
+ * The signed-in account, set by `PushNotificationBridge`. A registration is
+ * reused only for the account it was made for: after an offline sign-out the
+ * token and its "registered at" time used to survive, so the next account on
+ * the phone was told it was registered and never was.
+ */
+export function setPushOwner(userId: string | null): void {
+  pushOwner = userId;
+}
+const PUSH_REREGISTER_MS = 24 * 60 * 60 * 1000;
 
 /** True in the Expo Go sandbox, false in a development or production build. */
 export const isExpoGo =
@@ -71,7 +86,12 @@ export function configureNotificationPresentation(): void {
 }
 
 export type NotificationPermissionResult =
-  | { status: 'granted'; remotePushAvailable: boolean }
+  /**
+   * `registered`: this phone is set up to receive pushes for the account.
+   * Only `enablePushNotifications` reports it; the OS permission alone says
+   * nothing about delivery (BP-11).
+   */
+  | { status: 'granted'; remotePushAvailable: boolean; registered?: boolean }
   | { status: 'denied'; canAskAgain: boolean }
   /** No notification capability on this runtime (web, or the module is absent). */
   | { status: 'unsupported'; reason: 'web' | 'runtime' };
@@ -105,9 +125,26 @@ export async function syncPushDevice(): Promise<boolean> {
   }
   try {
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    // Ran on every app start and every return to the foreground. The token
+    // rarely changes, so register only when it did or the last registration
+    // is over a day old (2026-11-23). Sign-out clears both keys, so another
+    // account on the same phone still registers.
+    const registeredAt = Number(await AsyncStorage.getItem(PUSH_REGISTERED_AT_KEY)) || 0;
+    const registeredFor = await AsyncStorage.getItem(PUSH_OWNER_KEY);
+    if (
+      previous === token &&
+      registeredFor !== null &&
+      registeredFor === pushOwner &&
+      Date.now() - registeredAt < PUSH_REREGISTER_MS
+    ) return true;
+    // Registering a token another account held moves it to this one on the
+    // server (`register_push_device` upserts on the token).
     await registerPushDevice(token, Platform.OS as 'android' | 'ios');
     if (previous && previous !== token) await unregisterPushDevice(previous).catch(() => undefined);
     await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
+    await AsyncStorage.setItem(PUSH_REGISTERED_AT_KEY, String(Date.now()));
+    if (pushOwner) await AsyncStorage.setItem(PUSH_OWNER_KEY, pushOwner);
+    else await AsyncStorage.removeItem(PUSH_OWNER_KEY);
     return true;
   } catch (error) {
     console.warn('[Notifications] Failed to fetch or register Expo push token:', error);
@@ -116,6 +153,13 @@ export async function syncPushDevice(): Promise<boolean> {
 }
 
 export async function unregisterCurrentPushDevice(): Promise<void> {
+  // Forget the registration before asking the server, so an offline
+  // sign-out still leaves the next account to register this phone afresh
+  // (which moves the token to it). Only the token itself waits for a
+  // successful request (BP-10).
+  await AsyncStorage.removeItem(PUSH_REGISTERED_AT_KEY);
+  await AsyncStorage.removeItem(PUSH_OWNER_KEY);
+  pushOwner = null;
   const token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
   if (!token) return;
   await unregisterPushDevice(token);
@@ -177,18 +221,72 @@ export async function enablePushNotifications(): Promise<NotificationPermissionR
   } catch (error) {
     console.warn('[Notifications] Failed to update push preference on server:', error);
   }
+  let registered = false;
   try {
-    await syncPushDevice();
+    registered = await syncPushDevice();
   } catch (error) {
     console.warn('[Notifications] Failed to sync push device with server:', error);
   }
-  return result;
+  return { ...result, registered };
 }
 
-export function subscribeToPushEvents(onOpen: () => void): () => void {
+/** What a tapped push carries for the app: its inbox id and destination. */
+export interface PushOpen {
+  notificationId: string | null;
+  destination: unknown;
+}
+
+const HANDLED_PUSH_KEY = '@bharatpath:handled_push_ids';
+const MAX_REMEMBERED = 50;
+/** A notification delivered longer ago than this is not what launched us. */
+const STALE_RESPONSE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether this tap has been acted on before. Android keeps the "last
+ * notification response" across cold starts, and `clearLastNotification-
+ * ResponseAsync` does not reliably clear it there, so without this an old tap
+ * re-opened the inbox on every launch -- and again on every sign-in, because
+ * the bridge re-runs when the user changes (email verification included).
+ */
+async function claimResponse(identifier: string): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(HANDLED_PUSH_KEY);
+    const seen: string[] = raw ? JSON.parse(raw) : [];
+    if (seen.includes(identifier)) return false;
+    await AsyncStorage.setItem(
+      HANDLED_PUSH_KEY,
+      JSON.stringify([identifier, ...seen].slice(0, MAX_REMEMBERED)),
+    );
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function toPushOpen(response: any): PushOpen {
+  const data = response?.notification?.request?.content?.data ?? {};
+  return {
+    notificationId: typeof data.notificationId === 'string' ? data.notificationId : null,
+    destination: data.destination,
+  };
+}
+
+function isOpenTap(Notifications: NotificationsModule, response: any): boolean {
+  // Only the notification body being tapped opens something. A dismissal or
+  // a custom action button is not a request to navigate.
+  return response?.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER;
+}
+
+export function subscribeToPushEvents(onOpen: (open: PushOpen) => void): () => void {
   const Notifications = loadNotifications();
   if (!Notifications) return () => undefined;
-  const response = Notifications.addNotificationResponseReceivedListener(onOpen);
+  const response = Notifications.addNotificationResponseReceivedListener((tap) => {
+    if (!isOpenTap(Notifications, tap)) return;
+    const identifier = tap.notification.request.identifier;
+    claimResponse(identifier)
+      .then((fresh) => { if (fresh) onOpen(toPushOpen(tap)); })
+      .catch(() => undefined);
+  });
   const token = Notifications.addPushTokenListener(() => {
     syncPushDevice().catch((error) => console.warn('[Notifications] token refresh failed', error));
   });
@@ -198,12 +296,24 @@ export function subscribeToPushEvents(onOpen: () => void): () => void {
   };
 }
 
-export async function openInitialPushResponse(onOpen: () => void): Promise<void> {
+/**
+ * The tap that launched the app, if there was one and it is new. Called once
+ * per process; a response already handled, or older than a launch tap could
+ * be, is cleared and ignored rather than replayed.
+ */
+export async function openInitialPushResponse(onOpen: (open: PushOpen) => void): Promise<void> {
   const Notifications = loadNotifications();
   if (!Notifications) return;
   const response = await Notifications.getLastNotificationResponseAsync();
-  if (response) {
-    await Notifications.clearLastNotificationResponseAsync();
-    onOpen();
+  if (!response) return;
+  await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+  if (!isOpenTap(Notifications, response)) return;
+  const fresh = await claimResponse(response.notification.request.identifier);
+  if (!fresh) return;
+  const sentAt = response.notification.date;
+  if (typeof sentAt === 'number' && sentAt > 0 && Date.now() - sentAt > STALE_RESPONSE_MS) {
+    // Older than a day: a stale response a launcher start replayed.
+    return;
   }
+  onOpen(toPushOpen(response));
 }

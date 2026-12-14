@@ -1,4 +1,5 @@
 import { baseApi } from "@/store/api/base-api";
+import type { CandidateScreening, ScreeningSubmission } from "@/features/jobs/screening";
 import {
   candidateDetailsWithDefaults,
   type CandidateJobDetails,
@@ -117,10 +118,15 @@ export interface JobResponse {
   can_apply_externally?: boolean;
   published_at: string;
   eligibility: JobListing["eligibility"];
+  experience_met?: boolean;
+  application_id?: string | null;
+  application_stage?: JobListing["applicationStage"];
+  screening?: CandidateScreening;
+  saved?: boolean;
 }
 
 interface RecommendedJobsResponse {
-  items: Array<JobResponse & { matched_skills: string[] }>;
+  items: Array<JobResponse & { matched_skills: string[]; match_reasons?: string[] }>;
   has_basis: boolean;
 }
 
@@ -286,6 +292,11 @@ export function mapJob(response: JobResponse): JobListing {
     canApplyExternally: response.can_apply_externally ?? false,
     publishedAt: response.published_at,
     eligibility: response.eligibility,
+    experienceMet: response.experience_met,
+    applicationId: response.application_id,
+    applicationStage: response.application_stage,
+    screening: response.screening,
+    saved: response.saved ?? false,
   };
 }
 
@@ -294,6 +305,7 @@ function mapRecommendedJobs(response: RecommendedJobsResponse): RecommendedJobs 
     items: response.items.map((job) => ({
       ...mapJob(job),
       matchedSkills: job.matched_skills,
+      matchReasons: job.match_reasons ?? [],
     })),
     hasBasis: response.has_basis,
   };
@@ -504,7 +516,23 @@ export const studentApi = baseApi.injectEndpoints({
         nextCursor: response.next_cursor,
         total: response.total,
       }),
-      providesTags: [{ type: "Job", id: "STUDENT_LIST" }],
+      providesTags: [{ type: "Job", id: "STUDENT_LIST" }, { type: "Application", id: "STUDENT_LIST" }],
+    }),
+    // The curated Indian city catalogue for city fields (2026-11-23). Public.
+    getReferenceCities: builder.query<Array<{ key: string; label: string; state_code: string }>, string>({
+      query: (q) => ({ url: "/reference/cities", params: { q, limit: 8 } }),
+      transformResponse: (response: { items: Array<{ key: string; label: string; state_code: string }> }) =>
+        response.items,
+      keepUnusedDataFor: 600,
+    }),
+    // Skills live jobs ask for, for the board's skill filter (2026-11-23).
+    getStudentJobSkills: builder.query<string[], { q?: string; limit?: number } | void>({
+      query: (args) => ({
+        url: "/candidate/jobs/skills",
+        params: { q: args?.q || undefined, limit: args?.limit ?? 40 },
+      }),
+      transformResponse: (response: { items: string[] }) => response.items,
+      providesTags: [{ type: "Job", id: "STUDENT_SKILLS" }],
     }),
     getJobsSimilarToApplied: builder.query<RecommendedJobs, { limit: number; eligibleOnly?: boolean }>({
       query: ({ limit, eligibleOnly }) => ({
@@ -534,7 +562,34 @@ export const studentApi = baseApi.injectEndpoints({
       transformResponse: mapJob,
       providesTags: (_result, _error, jobId) => [
         { type: "Job", id: jobId },
+        { type: "Application", id: "STUDENT_LIST" },
       ],
+    }),
+    /**
+     * The bookmark (2026-12-01): `PUT`/`DELETE /candidate/jobs/{id}/saved`.
+     * Optimistic: the job's cached `saved` flips at once and is put back if
+     * the request fails. Saving needs a subscription; removing never does.
+     */
+    setStudentJobSaved: builder.mutation<
+      { job_id: string; saved: boolean; saved_at: string | null },
+      { jobId: string; saved: boolean }
+    >({
+      query: ({ jobId, saved }) => ({
+        url: `/candidate/jobs/${jobId}/saved`,
+        method: saved ? "PUT" : "DELETE",
+      }),
+      async onQueryStarted({ jobId, saved }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          studentApi.util.updateQueryData("getStudentJob", jobId, (draft) => {
+            draft.saved = saved;
+          }),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patch.undo();
+        }
+      },
     }),
     getStudentApplications: builder.query<
       Page<JobApplication>,
@@ -573,14 +628,25 @@ export const studentApi = baseApi.injectEndpoints({
         { type: "Application", id: applicationId },
       ],
     }),
-    applyToStudentJob: builder.mutation<JobApplication, string>({
-      query: (jobId) => ({
-        url: "/candidate/applications",
-        method: "POST",
-        body: { job_id: jobId },
-      }),
+    /** A job id alone for a job with no questions, or the id and the
+     * answers (`toSubmission`). A repeat is safe: 200 and the same one. */
+    applyToStudentJob: builder.mutation<
+      JobApplication,
+      string | { jobId: string; screening?: ScreeningSubmission | null }
+    >({
+      query: (arg) => {
+        const { jobId, screening } = typeof arg === "string" ? { jobId: arg, screening: null } : arg;
+        return {
+          url: "/candidate/applications",
+          method: "POST",
+          body: screening ? { job_id: jobId, screening } : { job_id: jobId },
+        };
+      },
       transformResponse: mapApplication,
-      invalidatesTags: [{ type: "Application", id: "STUDENT_LIST" }],
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "Application", id: "STUDENT_LIST" },
+        { type: "Job", id: typeof arg === "string" ? arg : arg.jobId },
+      ],
     }),
     withdrawStudentApplication: builder.mutation<JobApplication, string>({
       query: (applicationId) => ({
@@ -643,8 +709,11 @@ export const studentApi = baseApi.injectEndpoints({
       transformResponse: mapQuestionnaire,
       invalidatesTags: [{ type: "Student", id: "QUESTIONNAIRE" }],
     }),
-    getInterviewOffer: builder.query<InterviewOffer, void>({
-      query: () => "/candidate/interview/offer",
+    getInterviewOffer: builder.query<InterviewOffer, string | void>({
+      query: (scope) => ({
+        url: "/candidate/interview/offer",
+        headers: scope ? { "X-Interview-Device": scope } : undefined,
+      }),
       transformResponse: (response: InterviewOfferResponse) => ({
         onSale: response.on_sale,
         priceMinor: response.price_minor,
@@ -749,15 +818,19 @@ export const {
   useGetStudentStreakCalendarQuery,
   useGetStudentProfileViewsQuery,
   useGetStudentJobsQuery,
+  useGetStudentJobSkillsQuery,
+  useGetReferenceCitiesQuery,
   useGetJobsSimilarToAppliedQuery,
   useGetJobsMatchingProfileQuery,
   useLazyGetStudentJobsQuery,
   useGetStudentJobQuery,
+  useLazyGetStudentJobQuery,
   useGetStudentApplicationsQuery,
   useGetStudentApplicationCountQuery,
   useLazyGetStudentApplicationsQuery,
   useGetStudentApplicationQuery,
   useApplyToStudentJobMutation,
+  useSetStudentJobSavedMutation,
   useWithdrawStudentApplicationMutation,
   useConfirmStudentHireMutation,
   useDisputeStudentHireMutation,

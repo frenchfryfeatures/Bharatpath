@@ -74,6 +74,7 @@ class InterviewQuestion:
     #: answer, never before -- it is the feedback, and showing it first turns
     #: the exercise into reading aloud.
     looking_for: str
+    audio_offered: bool = False
 
 
 @dataclass(frozen=True, slots=True)

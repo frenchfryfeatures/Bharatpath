@@ -205,27 +205,38 @@ candidate plainly *before* the payment screen — that's what makes
 
 **Auth required:** `CANDIDATE` role + active subscription.
 
+Generate a UUID for the browser tab or app runtime. Send it as
+`X-Interview-Device` on the offer, upload probe, check, checkout and session-start requests.
+Keep the UUID through checkout and start. An explicit retest can start a new scope
+to clear the prior result on that client immediately.
+
+`POST /candidate/interview/device-checks/upload` issues an `id`, presigned `url`,
+and `size_bytes`. PUT exactly that many bytes of dummy data directly to the URL
+within five minutes. Time the PUT in milliseconds. The backend verifies the
+object's size and freshness in interview storage before it uses the timing.
+
 **Request body** (`DeviceCheckRequest`):
 ```json
-{ "mic_ok": true, "audio_out_ok": true, "network_kbps": 2500, "storage_mb": 500, "quiet_env_ok": true }
+{
+  "mic_ok": true, "audio_out_ok": true, "storage_mb": 500, "quiet_env_ok": true,
+  "probe_id": "90da18a0-4d50-4e52-a12a-f5dd484fa131", "upload_elapsed_ms": 1000
+}
 ```
-**Notice what's absent: no camera, no lighting, anything visual.** This
-product's mock interview is audio-only — there is no video field anywhere
-in this module, in a request or a response.
+Send a failed check without probe data when a required measurement fails.
 
 **Response** — `201 Created` (`DeviceCheckResponse`):
 ```json
 {
   "id": "9f2e...", "passed": true, "failures": [],
-  "rule_version": "v1", "checked_at": "2026-09-17T10:00:00Z",
+  "rule_version": "device-2", "checked_at": "2026-09-17T10:00:00Z",
   "valid_until": "2026-09-17T11:00:00Z"
 }
 ```
 `201` regardless of whether it passed — **a failed check is recorded too**,
 not rejected as a bad request; failing a device check is a normal, expected
 outcome, not a client error. A passed check stays valid for a limited
-window (`valid_until`) — checkout and starting a session both require one
-that's still fresh, so a check from yesterday doesn't clear you today.
+window (`valid_until`). Checkout and starting a new session require the latest
+check for that client session to be a current-version pass within this window.
 
 ## 7. `POST /candidate/interview/checkout` — buy one session
 

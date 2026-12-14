@@ -9,18 +9,21 @@
  * - Individual visibility toggling and college disconnection
  * - Consent terms dialog before linking, accepting invitations, or sharing by name
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useScreenRefresh } from '@/hooks/useScreenRefresh';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  KeyboardAvoidingView,
   Pressable,
   TextInput,
-  Modal,
   ActivityIndicator,
   Platform,
   Image,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -89,32 +92,45 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
   const [termsError, setTermsError] = useState<string | null>(null);
 
   // Load links and invitations
+  const loadedOnce = useRef(false);
+  // BP-14: each list remembers whether its own request failed. A failure used
+  // to read as "no college linked yet" / "nothing waiting", which told a
+  // linked student they had lost the link. Known data stays on screen.
+  const [linksFailed, setLinksFailed] = useState(false);
+  const [invitesFailed, setInvitesFailed] = useState(false);
   const loadData = useCallback(async () => {
-    setLoading(true);
+    // Spinners only before anything has loaded; refetches swap data in place.
+    if (!loadedOnce.current) setLoading(true);
     setError(null);
-    try {
-      const [linksData, invitesData] = await Promise.all([
-        getStudentCollegeLinks().catch((err) => {
-          console.warn('Failed to load college links:', err);
-          return [] as CollegeLinkResponse[];
-        }),
-        getCollegeInvitations().catch((err) => {
-          console.warn('Failed to load college invitations:', err);
-          return [] as CandidateInvitationResponse[];
-        }),
-      ]);
-      setLinks(linksData || []);
-      setInvitations(invitesData || []);
-    } catch (err) {
-      setError('Could not load college information.');
-    } finally {
-      setLoading(false);
+    const [linksResult, invitesResult] = await Promise.allSettled([
+      getStudentCollegeLinks(),
+      getCollegeInvitations(),
+    ]);
+    if (linksResult.status === 'fulfilled') {
+      setLinks(linksResult.value || []);
+      setLinksFailed(false);
+    } else {
+      console.warn('Failed to load college links');
+      setLinksFailed(true);
     }
+    if (invitesResult.status === 'fulfilled') {
+      setInvitations(invitesResult.value || []);
+      setInvitesFailed(false);
+    } else {
+      console.warn('Failed to load college invitations');
+      setInvitesFailed(true);
+    }
+    if (linksResult.status === 'fulfilled' || invitesResult.status === 'fulfilled') {
+      loadedOnce.current = true;
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+  // Pull-to-refresh and a quiet refetch on every return (2026-11-23).
+  const { refreshing: pulling, onRefresh: pullToRefresh } = useScreenRefresh(loadData);
 
   // Load consent terms whenever a pending consent action begins
   useEffect(() => {
@@ -259,7 +275,7 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
 
   const consentTitle =
     pending?.kind === 'link'
-      ? 'Link this college?'
+      ? `Check code ${pending.code}?`
       : pending?.kind === 'accept'
         ? `Accept invitation from ${pending.college}?`
         : pending
@@ -269,11 +285,13 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor="#5F4DB2" colors={['#5F4DB2']} />}
         >
           {/* Top Bar */}
           <View style={styles.topBar}>
@@ -413,6 +431,19 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
               <View style={styles.centerLoading}>
                 <ActivityIndicator size="small" color="#5F4DB2" />
               </View>
+            ) : invitesFailed && inviteCount === 0 ? (
+              <View style={styles.emptyNoticeBox} accessibilityRole="alert">
+                <Text style={styles.emptyNoticeText}>
+                  Could not load your invitations. Check your connection and try again.
+                </Text>
+                <Pressable
+                  onPress={() => void loadData()}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text style={[styles.emptyNoticeText, { fontWeight: '700', textDecorationLine: 'underline', marginTop: 6 }]}>Try again</Text>
+                </Pressable>
+              </View>
             ) : inviteCount === 0 ? (
               <View style={styles.emptyNoticeBox}>
                 <Text style={styles.emptyNoticeText}>
@@ -508,6 +539,19 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
             {loading ? (
               <View style={styles.centerLoading}>
                 <ActivityIndicator size="small" color="#5F4DB2" />
+              </View>
+            ) : linksFailed && colleges.length === 0 ? (
+              <View style={styles.emptyNoticeBox} accessibilityRole="alert">
+                <Text style={styles.emptyNoticeText}>
+                  Could not load your linked colleges. Check your connection and try again.
+                </Text>
+                <Pressable
+                  onPress={() => void loadData()}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text style={[styles.emptyNoticeText, { fontWeight: '700', textDecorationLine: 'underline', marginTop: 6 }]}>Try again</Text>
+                </Pressable>
               </View>
             ) : colleges.length === 0 ? (
               <View style={styles.emptyDashedCard}>
@@ -653,6 +697,7 @@ export function CollegeScreen({ onBack }: CollegeScreenProps) {
             )}
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
 
       {/* Consent Modal Dialog */}
@@ -952,7 +997,7 @@ const styles = StyleSheet.create({
     color: '#5F4DB2',
   },
   heroHeadline: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 24,
     lineHeight: 30,
     letterSpacing: -0.5,
@@ -1015,7 +1060,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionHeaderTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 1.2,
@@ -1107,7 +1152,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   invitationTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     lineHeight: 18,
     color: Colors.navy,
@@ -1175,7 +1220,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   emptyTitle: {
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 17,
     lineHeight: 22,
     letterSpacing: -0.3,
@@ -1418,7 +1463,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     flex: 1,
-    fontFamily: 'GeneralSans-Bold',
+    fontFamily: 'GeneralSans-Semibold',
     fontSize: 18,
     lineHeight: 24,
     letterSpacing: -0.3,

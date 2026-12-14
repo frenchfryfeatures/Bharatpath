@@ -20,6 +20,7 @@ Three decisions live here, each one a table or a function a test can read:
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
 from typing import Final, Literal
@@ -70,11 +71,17 @@ Audience = Literal[
     #: our staff who decide KYB: active staff holding `KYB_REVIEWER_PERMISSION`
     #: for every organisation (2026-11-19, was two hardcoded roles)
     "KYB_REVIEWERS",
+    #: our staff who answer support: active staff holding `SUPPORT_PERMISSION`
+    "SUPPORT_AGENTS",
 ]
 
 #: The staff a submission waiting for review is announced to. The roles
 #: holding the console's `kyb` capability; a test holds the two equal.
 KYB_REVIEWER_PERMISSION: Final = "employers.approve_kyb"
+
+#: The staff a candidate's support message is announced to: whoever may answer
+#: it; a test holds this equal to `support.domain.SUPPORT_PERMISSION`.
+SUPPORT_PERMISSION: Final = "support.manage"
 
 #: Variables the service resolves from identifiers in the payload.
 #: `message`, `when` and `link` belong to an employer's message to an applicant
@@ -92,6 +99,11 @@ class Planned:
     #: Sent whatever the recipient's channel preferences say. Only for a
     #: notice the law requires: the UPI pre-debit notice. Never for a nudge.
     mandatory: bool = False
+    #: Payload keys that, with the recipient and template, make a message
+    #: unique instead of the event. Empty: one message per event. Set for a
+    #: notice that many events may raise but a person should read once, such
+    #: as "your profile is under review" once a day however many jobs they try.
+    once_per: tuple[str, ...] = ()
 
 
 #: Stages a candidate hears about. VIEWED is not one: it is recorded when an
@@ -123,6 +135,9 @@ NOTIFYING_EVENTS: Final = frozenset(
         "college.invitation_sent",
         "interview.session_evaluated",
         "admin.dispute_closed",
+        "applications.apply_held_for_review",
+        "support.user_message",
+        "support.staff_replied",
     }
 )
 
@@ -234,6 +249,20 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
         return (Planned("USER", ("IN_APP_INTERVIEW_FEEDBACK_READY",)),)
     if event_type == "admin.dispute_closed":
         return (Planned("DISPUTE_RAISER", ("IN_APP_DISPUTE_ANSWERED",)),)
+    if event_type == "applications.apply_held_for_review":
+        # Never names the rule, the signal or the job (2026-11-26).
+        return (
+            Planned(
+                "CANDIDATE",
+                ("IN_APP_PROFILE_UNDER_REVIEW",),
+                once_per=("candidate_id", "day"),
+            ),
+        )
+    if event_type == "support.user_message":
+        return (Planned("SUPPORT_AGENTS", ("IN_APP_SUPPORT_MESSAGE",)),)
+    if event_type == "support.staff_replied":
+        # The words stay in the app: the email says only that there is a reply.
+        return (Planned("USER", ("EMAIL_SUPPORT_REPLIED", "IN_APP_SUPPORT_REPLIED")),)
     return ()
 
 
@@ -394,6 +423,21 @@ NUDGE_TEMPLATES: Final = (
     "EMAIL_PROFILE_INCOMPLETE",
 )
 
+#: The end-of-day reminder (2026-11-23): in-app, and so a push to every
+#: device the person has opted in. One per person per IST day, by its
+#: dedupe key; sent no earlier than this hour IST, whenever beat runs it.
+DAILY_REMINDER_TEMPLATE: Final = "IN_APP_DAILY_REMINDER"
+DAILY_REMINDER_FROM_HOUR_IST: Final = 20
+DAILY_REMINDER_UNTIL_HOUR_IST: Final = 23
+
+
+def daily_reminder_due(now: datetime) -> bool:
+    """Inside the evening window, IST. Outside it the sweep sends nothing,
+    so a late or repeated beat tick never wakes someone at 3 a.m."""
+    hour = now.astimezone(IST).hour
+    return DAILY_REMINDER_FROM_HOUR_IST <= hour < DAILY_REMINDER_UNTIL_HOUR_IST
+
+
 #: Hard limits a config row cannot cross. A row may make nudging rarer or stop
 #: it; it may not make it daily or endless.
 MIN_INTERVAL_FLOOR_HOURS: Final = 24
@@ -500,3 +544,99 @@ def message_plan(payload: dict[str, object]) -> Planned:
     return Planned(
         "CANDIDATE", ("EMAIL_EMPLOYER_MESSAGE", "IN_APP_EMPLOYER_MESSAGE"), ("employer", "message")
     )
+
+
+# ---------------------------------------------------------------------------
+# Where a message leads (2026-11-23)
+# ---------------------------------------------------------------------------
+#: What a client opens when an inbox row or its push is tapped. Decided here,
+#: from the template and the ids on the event that caused it -- never from
+#: the rendered text, which is translated.
+DestinationKind = Literal[
+    "APPLICATION",
+    "APPLICATIONS",
+    "JOB",
+    "INTERVIEW_REPORT",
+    "SUBSCRIPTION",
+    "PROFILE",
+    "STREAK",
+    #: The candidate's support conversations, or one of them (2026-11-26).
+    "SUPPORT",
+    "INBOX",
+]
+
+_APPLICATION_TEMPLATES: Final = frozenset(
+    {
+        "IN_APP_APPLICATION_SENT",
+        "IN_APP_APPLICATION_UPDATE",
+        "IN_APP_INTERVIEW_INVITATION",
+        "IN_APP_ASSESSMENT_INVITATION",
+        "IN_APP_EMPLOYER_MESSAGE",
+    }
+)
+_SUBSCRIPTION_TEMPLATES: Final = frozenset(
+    {
+        "IN_APP_PAYMENT_RECEIVED",
+        "IN_APP_PAYMENT_FAILED",
+        "IN_APP_ACCESS_ENDED",
+        "IN_APP_PRE_DEBIT",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Destination:
+    kind: DestinationKind
+    #: The entity to open, when there is one. Always an id the reader may
+    #: already read (their own application, a job, their own session).
+    id: str | None = None
+
+
+def _uuid_text(value: object) -> str | None:
+    try:
+        return str(uuid.UUID(str(value))) if value is not None else None
+    except ValueError:
+        return None
+
+
+def destination_for(
+    template_code: str,
+    *,
+    aggregate_type: str | None,
+    aggregate_id: str | None,
+    payload: dict[str, object] | None,
+) -> Destination:
+    """The screen a message opens. Falls back to the inbox, never guesses.
+
+    The id comes from the source event: the application for an application
+    event, the session for interview feedback, the job for a shortlist
+    invitation. A message whose event is gone still gets its kind of screen.
+    """
+    data = payload or {}
+    if template_code in _APPLICATION_TEMPLATES:
+        app_id = _uuid_text(data.get("application_id")) or (
+            _uuid_text(aggregate_id) if aggregate_type == "application" else None
+        )
+        return Destination("APPLICATION", app_id) if app_id else Destination("APPLICATIONS")
+    if template_code == "IN_APP_SHORTLIST_INVITED":
+        job_id = _uuid_text(data.get("job_id"))
+        return Destination("JOB", job_id) if job_id else Destination("APPLICATIONS")
+    if template_code == "IN_APP_INTERVIEW_FEEDBACK_READY":
+        session_id = _uuid_text(data.get("session_id")) or (
+            _uuid_text(aggregate_id) if aggregate_type == "interview_session" else None
+        )
+        return Destination("INTERVIEW_REPORT", session_id)
+    if template_code in _SUBSCRIPTION_TEMPLATES:
+        return Destination("SUBSCRIPTION")
+    if template_code == "IN_APP_PROFILE_INCOMPLETE":
+        return Destination("PROFILE")
+    if template_code == "IN_APP_DAILY_REMINDER":
+        return Destination("STREAK")
+    if template_code == "IN_APP_SUPPORT_REPLIED":
+        thread_id = _uuid_text(data.get("thread_id")) or (
+            _uuid_text(aggregate_id) if aggregate_type == "support_thread" else None
+        )
+        return Destination("SUPPORT", thread_id)
+    if template_code == "IN_APP_PROFILE_UNDER_REVIEW":
+        return Destination("SUPPORT")
+    return Destination("INBOX")

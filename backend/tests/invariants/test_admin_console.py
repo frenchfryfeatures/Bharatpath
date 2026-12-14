@@ -156,15 +156,16 @@ def _all_routes(routes: Any) -> list[Any]:
     return out
 
 
-def _declared(app: Any) -> dict[str, tuple[tuple[str, ...], str | None]]:
-    """What each console route's guard actually declares: its permissions and
-    the path parameter naming the organisation it acts on."""
-    out: dict[str, tuple[tuple[str, ...], str | None]] = {}
+def _declared(app: Any) -> list[tuple[str, tuple[str, ...], str | None]]:
+    """What each console route's guard actually declares, one row per route:
+    its endpoint, its permissions and the path parameter naming the
+    organisation it acts on."""
+    out: list[tuple[str, tuple[str, ...], str | None]] = []
     for route in _all_routes(app.routes):
         for dep in getattr(route, "dependencies", []):
             needed = getattr(dep.dependency, "permissions", None)
             if needed is not None:
-                out[route.name] = (needed, dep.dependency.tenant_param)
+                out.append((route.name, needed, dep.dependency.tenant_param))
     return out
 
 
@@ -250,23 +251,93 @@ ROUTE_PERMISSION: dict[str, frozenset[str]] = {
         "suspend_staff": {"admins.manage"},
         "reinstate_staff": {"admins.manage"},
         "access_history": {"audit.view"},
+        # The job and education lists (from `uat`, 2026-11).
+        "others": {"catalogues.manage"},
+        "resolve": {"catalogues.manage"},
+        "priorities": {"catalogues.manage"},
+        "save_priorities": {"catalogues.manage"},
+        "export_options": {"catalogues.manage"},
+        "import_options": {"catalogues.manage"},
+        "options": {"catalogues.manage"},
+        "reorder": {"catalogues.manage"},
+        "create": {"catalogues.manage"},
+        "update": {"catalogues.manage"},
+        "delete": {"catalogues.manage"},
+        "links": {"catalogues.manage"},
+        "change_links": {"catalogues.manage"},
+        "revision": {"catalogues.manage"},
+        # Candidate insights.
+        "insights_config": {"insights.configure"},
+        "set_insights_config": {"insights.configure"},
+        "insights_volumes": {"insights.configure"},
+        # Support tickets.
+        "support_queue": {"support.manage"},
+        "support_counts": {"support.manage"},
+        "support_thread": {"support.manage"},
+        "support_reply": {"support.manage"},
+        "support_close": {"support.manage"},
+        "support_reopen": {"support.manage"},
+        "support_agents": {"support.manage"},
+        "support_update": {"support.manage"},
+        "support_note": {"support.manage"},
+        # Analytics, and the strip of figures each other page carries.
+        "analytics_overview": {"analytics.view"},
+        "analytics_growth": {"analytics.view"},
+        "analytics_revenue": {"analytics.view"},
+        "analytics_marketplace": {"analytics.view"},
+        "analytics_addons": {"analytics.view"},
+        "analytics_colleges": {"analytics.view"},
+        "analytics_people": {"analytics.view"},
+        "analytics_employers": {"analytics.view"},
+        "analytics_employer_table": {"analytics.view"},
+        "analytics_pulse": {"dashboard.view"},
+        "analytics_kyb_strip": {"kyb.view"},
+        "analytics_integrity_strip": {"integrity.view"},
+        "analytics_dispute_strip": {"disputes.view"},
+        "analytics_support_strip": {"support.manage"},
+        "analytics_organisations_strip": {"organisations.view"},
+        "analytics_candidates_strip": {"candidates.view"},
+        "analytics_courses_strip": {"courses.view"},
+        "analytics_discounts_strip": {"discounts.view"},
+        "analytics_leads_strip": {"candidates.leads", "candidate_contact.view"},
     }.items()
 }
 
 
+#: The job and education list routers name their endpoints alike, so one table
+#: entry covers each pair. The driven test still sends every role to each path.
+SHARED_NAMES = frozenset(
+    {
+        "others",
+        "resolve",
+        "priorities",
+        "save_priorities",
+        "export_options",
+        "import_options",
+        "options",
+        "reorder",
+        "create",
+        "update",
+        "delete",
+        "links",
+        "change_links",
+        "revision",
+    }
+)
+
+
 def test_every_console_endpoint_names_its_permission(app: Any) -> None:
     endpoints = [_endpoint(app, method, path) for method, path in _console_operations(app)]
-    assert len(endpoints) == len(set(endpoints)), "two console endpoints share a name"
+    repeated = {e for e in endpoints if endpoints.count(e) > 1}
+    assert repeated <= SHARED_NAMES, "two console endpoints share a name"
     assert set(endpoints) == set(ROUTE_PERMISSION)
 
 
 def test_the_router_declares_what_the_table_says(app: Any) -> None:
     declared = _declared(app)
-    for endpoint, needed in ROUTE_PERMISSION.items():
-        if not needed:
-            assert endpoint not in declared, endpoint
-        else:
-            assert frozenset(declared[endpoint][0]) == needed, endpoint
+    assert {name for name, _, _ in declared} == {e for e, n in ROUTE_PERMISSION.items() if n}
+    for name, needed, _ in declared:
+        assert frozenset(needed) == ROUTE_PERMISSION[name], name
 
 
 def test_every_permission_is_enforced_somewhere() -> None:
@@ -279,7 +350,7 @@ def test_every_permission_is_enforced_somewhere() -> None:
 def test_scopable_means_a_route_names_the_organisation(app: Any) -> None:
     scoped = {
         permission
-        for needed, param in _declared(app).values()
+        for _, needed, param in _declared(app)
         if param is not None
         for permission in needed
     }

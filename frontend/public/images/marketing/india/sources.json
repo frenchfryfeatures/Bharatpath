@@ -1,0 +1,383 @@
+{
+  "note": "Premium, aspirational stock photography of India: professional teams, leadership, research, modern campuses and workplaces. Used illustratively without implying endorsement. Each image has one placement.",
+  "photos": [
+    {
+      "name": "manufacturing",
+      "id": 35977252,
+      "location": "India",
+      "alt": "A business professional in a tailored suit in a contemporary Indian office",
+      "source": "https://www.pexels.com/photo/professional-businessman-standing-in-modern-office-35977252/",
+      "download": "https://images.pexels.com/photos/35977252/pexels-photo-35977252.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employers",
+      "id": 39342696,
+      "location": "India",
+      "alt": "A software developer writing code in a bright, modern office in India",
+      "source": "https://www.pexels.com/photo/software-developer-working-in-modern-office-space-39342696/",
+      "download": "https://images.pexels.com/photos/39342696/pexels-photo-39342696.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "mobile",
+      "id": 3924870,
+      "location": "Hyderabad, Telangana, India",
+      "alt": "A woman checking her phone outdoors in Hyderabad",
+      "source": "https://www.pexels.com/photo/woman-in-white-top-using-a-phone-3924870/",
+      "download": "https://images.pexels.com/photos/3924870/pexels-photo-3924870.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "campus",
+      "id": 40350770,
+      "location": "Kharagpur, West Bengal, India",
+      "alt": "University students together on campus in Kharagpur",
+      "source": "https://www.pexels.com/photo/friends-enjoying-a-day-outdoors-at-kharagpur-campus-40350770/",
+      "download": "https://images.pexels.com/photos/40350770/pexels-photo-40350770.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "homeHiring",
+      "id": 35964702,
+      "location": "India",
+      "alt": "An Indian business professional considering his next decision at a laptop",
+      "source": "https://www.pexels.com/photo/contemplative-businessman-at-a-desk-indoors-35964702/",
+      "download": "https://images.pexels.com/photos/35964702/pexels-photo-35964702.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "homeApp",
+      "id": 33235949,
+      "location": "Mumbai, Maharashtra, India",
+      "alt": "A woman using her smartphone outdoors in Mumbai",
+      "source": "https://www.pexels.com/photo/smiling-woman-using-smartphone-outdoors-33235949/",
+      "download": "https://images.pexels.com/photos/33235949/pexels-photo-33235949.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "jaipur",
+      "id": 38985966,
+      "location": "Jaipur, Rajasthan, India",
+      "alt": "The pink sandstone facade of Hawa Mahal in Jaipur",
+      "source": "https://www.pexels.com/photo/hawa-mahal-s-intricate-facade-in-jaipur-38985966/",
+      "download": "https://images.pexels.com/photos/38985966/pexels-photo-38985966.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "hyderabad",
+      "id": 34422579,
+      "location": "Hyderabad, Telangana, India",
+      "alt": "The towers and arches of Charminar in Hyderabad",
+      "source": "https://www.pexels.com/photo/historic-charminar-monument-in-hyderabad-34422579/",
+      "download": "https://images.pexels.com/photos/34422579/pexels-photo-34422579.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "bengaluru",
+      "id": 6057333,
+      "location": "Bengaluru, Karnataka, India",
+      "alt": "The entrance and towers of Bangalore Palace",
+      "source": "https://www.pexels.com/photo/historical-bangalore-palace-with-towers-6057333/",
+      "download": "https://images.pexels.com/photos/6057333/pexels-photo-6057333.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentHero",
+      "id": 18067562,
+      "location": "Jaipur, Rajasthan, India",
+      "alt": "College students working together at a laptop in Jaipur",
+      "source": "https://www.pexels.com/photo/women-in-office-by-laptop-at-table-18067562/",
+      "download": "https://images.pexels.com/photos/18067562/pexels-photo-18067562.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentStudy",
+      "id": 16562728,
+      "location": "Delhi, India",
+      "alt": "A college student studying for exams in Delhi",
+      "source": "https://www.pexels.com/photo/college-girl-studying-for-her-exams-16562728/",
+      "download": "https://images.pexels.com/photos/16562728/pexels-photo-16562728.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentGraduate",
+      "id": 13019686,
+      "location": "India",
+      "alt": "Two Indian graduates smiling on convocation day",
+      "source": "https://www.pexels.com/photo/man-and-woman-smiling-at-the-camera-13019686/",
+      "download": "https://images.pexels.com/photos/13019686/pexels-photo-13019686.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentTechnician",
+      "id": 37371667,
+      "location": "India",
+      "alt": "An electronics engineer testing equipment in an Indian research laboratory",
+      "source": "https://www.pexels.com/photo/young-engineer-working-in-research-laboratory-37371667/",
+      "download": "https://images.pexels.com/photos/37371667/pexels-photo-37371667.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "healthcare",
+      "id": 5738735,
+      "location": "Delhi, India",
+      "alt": "A healthcare professional in a medical laboratory in Delhi",
+      "source": "https://www.pexels.com/photo/photo-of-a-doctor-standing-with-her-arms-crossed-5738735/",
+      "download": "https://images.pexels.com/photos/5738735/pexels-photo-5738735.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentCareer",
+      "id": 16659308,
+      "location": "India",
+      "alt": "A young Indian professional smiling at his laptop in a modern office lounge",
+      "source": "https://www.pexels.com/photo/young-indian-corporate-man-is-looking-and-smiling-infront-of-camera-young-man-working-on-his-laptop-16659308/",
+      "download": "https://images.pexels.com/photos/16659308/pexels-photo-16659308.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentApp",
+      "id": 39432825,
+      "location": "Ranchi, Jharkhand, India",
+      "alt": "A confident professional in a black suit in Ranchi",
+      "source": "https://www.pexels.com/photo/confident-business-woman-in-formal-attire-39432825/",
+      "download": "https://images.pexels.com/photos/39432825/pexels-photo-39432825.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employerHero",
+      "id": 16749987,
+      "location": "Kerala, India",
+      "alt": "A business professional in a tailored suit in Kerala",
+      "source": "https://www.pexels.com/photo/a-businessman-in-an-elegant-suit-16749987/",
+      "download": "https://images.pexels.com/photos/16749987/pexels-photo-16749987.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "technology",
+      "id": 8721803,
+      "location": "Chennai, Tamil Nadu, India",
+      "alt": "A team lead explaining an idea at a bright office desk in Chennai",
+      "source": "https://www.pexels.com/photo/man-in-blue-and-white-checkered-button-up-shirt-8721803/",
+      "download": "https://images.pexels.com/photos/8721803/pexels-photo-8721803.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employerFactory",
+      "id": 8246481,
+      "location": "India",
+      "alt": "A large Indian manufacturing plant with precision machinery and a bright central aisle",
+      "source": "https://www.pexels.com/photo/people-walking-inside-the-factory-8246481/",
+      "download": "https://images.pexels.com/photos/8246481/pexels-photo-8246481.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employerShop",
+      "id": 15227142,
+      "location": "Bhopal, Madhya Pradesh, India",
+      "alt": "The elegant reception lounge of an upscale hotel in Bhopal",
+      "source": "https://www.pexels.com/photo/luxury-hotel-foyer-15227142/",
+      "download": "https://images.pexels.com/photos/15227142/pexels-photo-15227142.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employerStartup",
+      "id": 40857903,
+      "location": "Srinagar, India",
+      "alt": "A developer focused on work in a Srinagar studio",
+      "source": "https://www.pexels.com/photo/professional-developer-at-work-in-dark-studio-40857903/",
+      "download": "https://images.pexels.com/photos/40857903/pexels-photo-40857903.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employerHospital",
+      "id": 31844508,
+      "location": "New Delhi, Delhi, India",
+      "alt": "A contemporary healthcare reception and waiting lounge in New Delhi",
+      "source": "https://www.pexels.com/photo/modern-luxury-clinic-reception-interior-design-31844508/",
+      "download": "https://images.pexels.com/photos/31844508/pexels-photo-31844508.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "employerEnterprise",
+      "id": 17391304,
+      "location": "Ahmedabad, Gujarat, India",
+      "alt": "Modern commercial office buildings in Ahmedabad",
+      "source": "https://www.pexels.com/photo/view-of-modern-office-buildings-in-ahmedabad-india-17391304/",
+      "download": "https://images.pexels.com/photos/17391304/pexels-photo-17391304.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "collegeCommerce",
+      "id": 16461275,
+      "location": "Delhi, India",
+      "alt": "A student reading in a library in Delhi",
+      "source": "https://www.pexels.com/photo/portrait-of-a-smiling-young-indian-student-reading-a-book-in-a-library-16461275/",
+      "download": "https://images.pexels.com/photos/16461275/pexels-photo-16461275.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "collegeTrade",
+      "id": 37765899,
+      "location": "India",
+      "alt": "Two students in lab coats running an experiment in an Indian college laboratory",
+      "source": "https://www.pexels.com/photo/young-scientists-conducting-laboratory-experiment-37765899/",
+      "download": "https://images.pexels.com/photos/37765899/pexels-photo-37765899.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "collegeNursing",
+      "id": 34297951,
+      "location": "New Delhi, Delhi, India",
+      "alt": "Medical professionals collaborating during a clinical procedure in New Delhi",
+      "source": "https://www.pexels.com/photo/professional-aesthetic-treatment-in-clinic-setting-34297951/",
+      "download": "https://images.pexels.com/photos/34297951/pexels-photo-34297951.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "collegeManagement",
+      "id": 20552542,
+      "location": "Sahibzada Ajit Singh Nagar, Punjab, India",
+      "alt": "A business professional working at her laptop in Punjab",
+      "source": "https://www.pexels.com/photo/elegant-woman-working-on-laptop-20552542/",
+      "download": "https://images.pexels.com/photos/20552542/pexels-photo-20552542.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "aboutCraft",
+      "id": 31851560,
+      "location": "Bangalore, Karnataka, India",
+      "alt": "A confident professional in a bright, modern Bengaluru office",
+      "source": "https://www.pexels.com/photo/confident-business-professional-in-office-setting-31851560/",
+      "download": "https://images.pexels.com/photos/31851560/pexels-photo-31851560.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "studentInterview",
+      "id": 8134707,
+      "location": "India",
+      "alt": "A confident young professional ready for an interview",
+      "source": "https://www.pexels.com/photo/man-in-blue-long-sleeves-shirt-with-his-hands-crossed-8134707/",
+      "download": "https://images.pexels.com/photos/8134707/pexels-photo-8134707.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "jobsApp",
+      "id": 18766134,
+      "location": "Ooty, Tamil Nadu, India",
+      "alt": "A professional taking a call on her phone in Ooty",
+      "source": "https://www.pexels.com/photo/smiling-brunette-woman-sitting-and-talking-on-phone-18766134/",
+      "download": "https://images.pexels.com/photos/18766134/pexels-photo-18766134.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "students",
+      "id": "cW4lLTavU80",
+      "location": "Bellandur, Bengaluru, Karnataka, India",
+      "alt": "Indian colleagues sharing ideas during a team presentation in a Bengaluru office",
+      "source": "https://unsplash.com/photos/men-and-women-having-a-meeting-cW4lLTavU80",
+      "download": "https://images.unsplash.com/photo-1577962917302-cd874c4e31d2?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "logistics",
+      "id": "ereEoYDIl20",
+      "location": "Jaipur, Rajasthan, India",
+      "alt": "An instructor guiding college students at computers in Jaipur",
+      "source": "https://unsplash.com/photos/teacher-guiding-students-on-computer-in-classroom-ereEoYDIl20",
+      "download": "https://images.unsplash.com/photo-1778489769184-45868633c527?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "collegeHero",
+      "id": "qLvhyVUE0NM",
+      "location": "IIM Ahmedabad, Vastrapur, Ahmedabad, Gujarat, India",
+      "alt": "Louis Kahn's exposed-brick buildings on the IIM Ahmedabad campus",
+      "source": "https://unsplash.com/photos/brown-brick-building-with-green-trees-qLvhyVUE0NM",
+      "download": "https://images.unsplash.com/photo-1602231206872-fdbed9416eb6?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "collegeCollaboration",
+      "id": "2wBXRWHpbMg",
+      "location": "Indian Institute of Technology Kharagpur, Kharagpur, West Bengal, India",
+      "alt": "A campus building beside open lawns at IIT Kharagpur",
+      "source": "https://unsplash.com/photos/white-and-brown-concrete-building-near-green-grass-field-during-daytime-2wBXRWHpbMg",
+      "download": "https://images.unsplash.com/photo-1611743503489-09f50e0be8e4?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "collegeEngineering",
+      "id": "01UI2XltGjM",
+      "location": "Indian Institute of Technology Roorkee, Roorkee, Uttarakhand, India",
+      "alt": "A colonnaded walkway leading to a historic building at IIT Roorkee",
+      "source": "https://unsplash.com/photos/a-large-building-with-columns-and-a-walkway-leading-to-it-01UI2XltGjM",
+      "download": "https://images.unsplash.com/photo-1721208518918-0ea95b7979fd?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "homeCollege",
+      "id": "gtuvEcI3gcA",
+      "location": "Indian Institute of Management Bangalore, Bannerghatta Road, Bengaluru, Karnataka, India",
+      "alt": "Stone buildings among green trees on the IIM Bangalore campus",
+      "source": "https://unsplash.com/photos/a-large-white-building-surrounded-by-lush-green-trees-gtuvEcI3gcA",
+      "download": "https://images.unsplash.com/photo-1709746386030-2076b45e6c12?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "aboutLearning",
+      "id": "6OjBbqsOUiY",
+      "location": "Indian Institute of Management Bangalore, Bannerghatta Road, Bengaluru, Karnataka, India",
+      "alt": "A flowering tree in front of a stone building at IIM Bangalore",
+      "source": "https://unsplash.com/photos/a-stone-building-with-a-pink-tree-in-the-foreground-6OjBbqsOUiY",
+      "download": "https://images.unsplash.com/photo-1709746383972-bb73affa0609?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "homeBusiness",
+      "id": "Uz8THWPXwhI",
+      "location": "Nehru Place, New Delhi, Delhi, India",
+      "alt": "A team meeting around a table in a modern Nehru Place office, New Delhi",
+      "source": "https://unsplash.com/photos/people-sitting-at-the-table-looking-to-another-person-standing-in-front-of-them-Uz8THWPXwhI",
+      "download": "https://images.unsplash.com/flagged/photo-1576485436509-a7d286952b65?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    },
+    {
+      "name": "employerRetail",
+      "id": 36926207,
+      "location": "Hyderabad, Telangana, India",
+      "alt": "Glass office towers in a landscaped Hyderabad tech park",
+      "source": "https://www.pexels.com/photo/modern-office-buildings-in-hyderabad-tech-park-36926207/",
+      "download": "https://images.pexels.com/photos/36926207/pexels-photo-36926207.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "test01Office",
+      "id": 33827322,
+      "location": "Sahibzada Ajit Singh Nagar, Punjab, India",
+      "alt": "A modern conference room with a long table and chairs in Mohali, Punjab",
+      "source": "https://www.pexels.com/photo/modern-office-interior-with-conference-table-and-chairs-33827322/",
+      "download": "https://images.pexels.com/photos/33827322/pexels-photo-33827322.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "test01Skyline",
+      "id": 38340685,
+      "location": "Hyderabad, Telangana, India",
+      "alt": "Modern office skyscrapers in Hyderabad seen from below",
+      "source": "https://www.pexels.com/photo/modern-skyscrapers-in-hyderabad-cityscape-38340685/",
+      "download": "https://images.pexels.com/photos/38340685/pexels-photo-38340685.jpeg?w=2400&q=95&cs=srgb",
+      "license": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "test01Campus",
+      "id": "ZtFunirDrvk",
+      "location": "James Thomason Building, Indian Institute of Technology Roorkee, Roorkee, Uttarakhand, India",
+      "alt": "The James Thomason Building across the lawns of IIT Roorkee",
+      "source": "https://unsplash.com/photos/a-large-white-building-sitting-on-top-of-a-lush-green-field-ZtFunirDrvk",
+      "download": "https://images.unsplash.com/photo-1695204651916-a300caba0d7e?w=2400&q=95&fit=max",
+      "license": "https://unsplash.com/license"
+    }
+  ]
+}

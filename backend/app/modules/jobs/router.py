@@ -38,10 +38,14 @@ from app.modules.jobs.domain import THRESHOLD_STEP
 from app.modules.jobs.schemas import (
     BoardJobDetail,
     BoardJobSummary,
+    BoardSkillOptions,
     CreateJobRequest,
     JobListItem,
     JobResponse,
     JobStatus,
+    PublicJobSummary,
+    SavedJob,
+    SavedJobState,
     ThresholdPreviewResponse,
     UpdateJobRequest,
     WorkMode,
@@ -216,13 +220,17 @@ async def search_board(
     user: CurrentUser,
     session: DbSession,
     q: Annotated[
-        str | None, Query(max_length=100, description="Words in the title or description")
+        str | None, Query(max_length=100, description="Title, text, place, skill, employer")
     ] = None,
-    location: Annotated[str | None, Query(max_length=100)] = None,
+    location: Annotated[str | None, Query(max_length=300)] = None,
     work_mode: WorkMode | None = None,
-    skill: Annotated[str | None, Query(max_length=80)] = None,
+    skill: Annotated[str | None, Query(max_length=300)] = None,
     min_salary_minor: Annotated[int | None, Query(ge=0, description="Paise")] = None,
     eligible_only: bool = False,
+    exclude_applied: Annotated[
+        bool,
+        Query(description="Leave out jobs this candidate already applied to"),
+    ] = False,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
     limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
 ) -> Page[BoardJobSummary]:
@@ -244,6 +252,26 @@ async def search_board(
         eligible_only=eligible_only,
         cursor=cursor,
         limit=limit,
+        exclude_applied=exclude_applied,
+    )
+
+
+@candidate_router.get(
+    "/skills",
+    response_model=BoardSkillOptions,
+    dependencies=PayingCandidate,
+    summary="Skills to filter the board by",
+)
+async def board_skills(
+    user: CurrentUser,
+    session: DbSession,
+    q: Annotated[str | None, Query(max_length=80, description="Part of a skill")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> BoardSkillOptions:
+    """Skills published jobs ask for, most asked-for first. Declared before
+    `/{job_id}` so the literal path is not read as a job id."""
+    return BoardSkillOptions(
+        items=await service.board_skills(session, ctx=user, query=q, limit=limit)
     )
 
 
@@ -257,3 +285,70 @@ async def get_board_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession
     """404 for anything not on the board -- a draft, a paused or closed job, or
     no job at all look the same."""
     return await service.get_board_job(session, ctx=user, job_id=job_id)
+
+
+# ---------------------------------------------------------------------------
+# Saved jobs (2026-12-01)
+# ---------------------------------------------------------------------------
+# Saving is a board action, so it is paid for like the board. Reading the
+# list and removing a bookmark are not: a lapsed subscriber loses access,
+# not their data -- the rule applications follow.
+Candidates = [Depends(require_role(CANDIDATE))]
+
+
+@candidate_router.put(
+    "/{job_id}/saved",
+    response_model=SavedJobState,
+    dependencies=PayingCandidate,
+    summary="Save a job",
+)
+async def save_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> SavedJobState:
+    """Bookmark a job on the board. Idempotent. 404 for a job not on the
+    board, as its detail screen answers."""
+    return await service.save_job(session, ctx=user, job_id=job_id)
+
+
+@candidate_router.delete(
+    "/{job_id}/saved",
+    response_model=SavedJobState,
+    dependencies=Candidates,
+    summary="Remove a saved job",
+)
+async def unsave_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> SavedJobState:
+    """Idempotent, and works for a job that has since closed."""
+    return await service.unsave_job(session, ctx=user, job_id=job_id)
+
+
+#: Mounted at `/candidate/saved-jobs` (see `jobs/__init__.py`).
+saved_router = APIRouter()
+
+
+@saved_router.get(
+    "",
+    response_model=Page[SavedJob],
+    dependencies=Candidates,
+    summary="The candidate's saved jobs",
+)
+async def list_saved_jobs(
+    user: CurrentUser,
+    session: DbSession,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
+) -> Page[SavedJob]:
+    """Most recently saved first. A job that has closed stays, with
+    `is_open: false`. No total, as on the board."""
+    return await service.list_saved(session, ctx=user, cursor=cursor, limit=limit)
+
+
+public_router = APIRouter()
+
+
+@public_router.get(
+    "", response_model=Page[PublicJobSummary], summary="Public published job summaries"
+)
+async def public_job_summaries(
+    session: DbSession,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
+) -> Page[PublicJobSummary]:
+    return await service.public_job_summaries(session, cursor=cursor, limit=limit)

@@ -427,6 +427,14 @@ EMAIL_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
         subject="Your payment did not go through",
     ),
     MessageTemplate(
+        "EMAIL_SUPPORT_REPLIED",
+        "EMAIL",
+        "email.support_replied",
+        "BharatPath support replied to your message. Open Support in the app to read it and reply.",
+        (),
+        subject="Support replied to your message",
+    ),
+    MessageTemplate(
         "EMAIL_ACCESS_ENDED",
         "EMAIL",
         "email.access_ended",
@@ -636,11 +644,41 @@ IN_APP_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
         "in_app.dispute_answered",
         "We have answered your dispute. Open it to read our reply.",
     ),
+    # A candidate held back by an integrity review tried to apply
+    # (2026-11-26). Never which rule, nor what was found.
+    MessageTemplate(
+        "IN_APP_PROFILE_UNDER_REVIEW",
+        "IN_APP",
+        "in_app.profile_under_review",
+        "Your profile is being reviewed, so you can't apply to jobs right now. "
+        "Contact support from the app and we'll help.",
+    ),
+    # Support conversations (2026-11-26). The words stay in the app.
+    MessageTemplate(
+        "IN_APP_SUPPORT_REPLIED",
+        "IN_APP",
+        "in_app.support_replied",
+        "BharatPath support replied to your message. Open Support to read it.",
+    ),
+    MessageTemplate(
+        "IN_APP_SUPPORT_MESSAGE",
+        "IN_APP",
+        "in_app.support_message",
+        "A candidate wrote to support. Open the support inbox to answer.",
+    ),
     MessageTemplate(
         "IN_APP_PROFILE_INCOMPLETE",
         "IN_APP",
         "in_app.profile_incomplete",
         "Upload your CV or type your details in to build your profile.",
+    ),
+    # End-of-day reminder to a student who has not opened the app today
+    # (2026-11-23). It names nothing and carries no number.
+    MessageTemplate(
+        "IN_APP_DAILY_REMINDER",
+        "IN_APP",
+        "in_app.daily_reminder",
+        "You have not opened BharatPath today. Log in now to keep your streak going.",
     ),
     # 2026-09-29. Short: the message itself is on the application.
     MessageTemplate(

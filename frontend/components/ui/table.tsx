@@ -436,6 +436,10 @@ export interface DataTableProps<T> {
   itemLabel?: string;
   className?: string;
   header?: ReactNode;
+  /** Extra attributes for a row, e.g. drag-and-drop handlers for reordering. */
+  rowProps?: (row: T, index: number) => HTMLAttributes<HTMLTableRowElement>;
+  /** For a short list shown whole (a settings table): no page controls. */
+  hidePagination?: boolean;
 }
 
 export function DataTable<T>({
@@ -459,6 +463,8 @@ export function DataTable<T>({
   itemLabel = "items",
   className = "",
   header,
+  rowProps,
+  hidePagination = false,
 }: Readonly<DataTableProps<T>>) {
   const [localPage, setLocalPage] = useState(1);
   const [localPageSize, setLocalPageSize] = useState(pageSize);
@@ -485,7 +491,7 @@ export function DataTable<T>({
 
   const startIndex = (page - 1) * effectivePageSize;
   const rowsToDisplay =
-    paginationMode === "cursor" || onPageChange
+    paginationMode === "cursor" || onPageChange || hidePagination
       ? data
       : data.slice(startIndex, startIndex + effectivePageSize);
 
@@ -511,7 +517,7 @@ export function DataTable<T>({
     ));
   } else if (rowsToDisplay.length > 0) {
     bodyContent = rowsToDisplay.map((row, rowIdx) => (
-      <TableRow key={keyExtractor(row, rowIdx)}>
+      <TableRow key={keyExtractor(row, rowIdx)} {...rowProps?.(row, rowIdx)}>
         {columns.map((col, colIdx) => {
           let content: ReactNode = null;
           if (col.cell) {
@@ -544,7 +550,7 @@ export function DataTable<T>({
       className={className}
       header={header}
       footer={
-        paginationMode === "cursor" ? (
+        hidePagination ? undefined : paginationMode === "cursor" ? (
           <CursorPagination
             currentPage={currentPage}
             itemCount={data.length}

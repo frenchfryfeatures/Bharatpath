@@ -110,6 +110,36 @@ def test_the_reviewers_told_are_the_ones_who_can_decide() -> None:
     assert KYB_REVIEWER_PERMISSION in BY_KEY
 
 
+def test_the_staff_told_of_a_support_message_are_the_ones_who_can_answer() -> None:
+    from app.core.staff_permissions import BY_KEY
+    from app.modules.notifications.domain import SUPPORT_PERMISSION
+    from app.modules.support import domain as support
+
+    assert SUPPORT_PERMISSION == support.SUPPORT_PERMISSION
+    # The queue shows a whole email: nobody holds it without reading contacts.
+    assert "candidate_contact.view" in BY_KEY[SUPPORT_PERMISSION].requires
+
+
+def test_a_held_candidate_is_told_once_a_day_and_never_why() -> None:
+    [plan] = plan_for(
+        "applications.apply_held_for_review", {"candidate_id": "c", "day": "2026-11-26"}
+    )
+    assert plan.audience == "CANDIDATE"
+    assert plan.templates == ("IN_APP_PROFILE_UNDER_REVIEW",)
+    assert plan.variables == ()
+    assert plan.once_per == ("candidate_id", "day")
+
+
+def test_support_messages_reach_staff_in_app_and_replies_reach_the_candidate() -> None:
+    [incoming] = plan_for("support.user_message", {"thread_id": "t"})
+    [reply] = plan_for("support.staff_replied", {"thread_id": "t", "user_id": "u"})
+    assert incoming.audience == "SUPPORT_AGENTS"
+    assert incoming.templates == ("IN_APP_SUPPORT_MESSAGE",)
+    assert reply.audience == "USER"
+    assert reply.templates == ("EMAIL_SUPPORT_REPLIED", "IN_APP_SUPPORT_REPLIED")
+    assert reply.variables == ()
+
+
 def test_a_college_learns_that_a_student_left_and_never_which() -> None:
     [roster] = plan_for("college.consent_revoked", {"scopes": ["ROSTER", "INDIVIDUAL"]})
     [individual] = plan_for("college.consent_revoked", {"scopes": ["INDIVIDUAL"]})

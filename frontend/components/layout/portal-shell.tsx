@@ -74,6 +74,10 @@ export function PortalShell({
     `/${portal}/applications`,
   );
 
+  // A section's figures page (`/admin/queue/analytics`, ...) has no sticky
+  // tabs, so it takes the ordinary padding rather than its list's flush top.
+  const isFiguresPage = pathname.endsWith("/analytics");
+
   return (
     <HeaderProvider>
       <div className="flex h-full min-h-0 overflow-hidden bg-[#f8f9fb]">
@@ -147,11 +151,12 @@ export function PortalShell({
 
               isCandidatesPage || isApplicationsPage
                 ? "overflow-hidden p-0"
-                : isSettingsPage ||
+                : !isFiguresPage &&
+                    (isSettingsPage ||
                     isQueuePage ||
                     isUsersPage ||
                     isOrganisationsPage ||
-                    isDisputesPage
+                    isDisputesPage)
                   ? "overflow-y-auto px-4 pt-0 pb-4"
                   : "overflow-y-auto p-4",
             ].join(" ")}

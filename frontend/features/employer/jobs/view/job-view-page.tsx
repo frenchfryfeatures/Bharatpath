@@ -94,7 +94,7 @@ export function JobViewPage({ jobId }: { jobId: string }) {
             <>
               <InternalCard title="Hiring team">
                 <Row label="Hiring manager">{details.hiring.hiring_manager || "Not set"}</Row>
-                <Row label="Minimum score">
+                <Row label="Minimum Bharatpath Score">
                   {job.min_score ? `${job.min_score}` : "No threshold"}
                 </Row>
                 <Row label="Created">{formatJobDate(job.created_at)}</Row>
@@ -112,14 +112,14 @@ export function JobViewPage({ jobId }: { jobId: string }) {
                 ) : (
                   <ol className="flex list-decimal flex-col gap-3 pl-4">
                     {details.screening_questions.map((question, index) => (
-                      <li key={index} className="text-[13px] leading-5 text-[#283247]">
+                      <li key={question.id ?? index} className="text-[13px] leading-5 text-[#283247]">
                         <span className="font-semibold text-[#151b2b]">{question.question}</span>
                         <span className="mt-0.5 block text-[12px] text-[#687386]">
                           {[
                             QUESTION_TYPE_LABELS[question.type],
                             question.mandatory ? "Mandatory" : "Optional",
                             question.knockout
-                              ? `Knockout · passes on ${question.accepted_answers.join(", ")}`
+                              ? `Flags answers other than ${question.accepted_answers.join(", ")}`
                               : null,
                           ]
                             .filter(Boolean)
@@ -146,7 +146,7 @@ export function JobViewPage({ jobId }: { jobId: string }) {
 function InternalCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-[14px] border border-[#e1e5ea] bg-white p-5 shadow-[0_4px_12px_rgba(19,26,38,0.025)]">
-      <h2 className="mb-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#687386]">
+      <h2 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#687386]">
         {title}
       </h2>
       <p className="mb-3 text-[11px] text-[#98a1b0]">Only your team sees this.</p>

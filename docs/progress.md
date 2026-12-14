@@ -9,6 +9,1085 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-14 — `uat` merged into `feat/admin-rbac`, and the branch re-aimed at `uat`
+
+`uat` was 60 commits ahead. Its newer console features still checked the old
+role names, which nobody holds after the RBAC migration, so they moved to
+permissions **with the access they had**: `analytics.view`, `support.manage`,
+`catalogues.manage`, `insights.configure`.
+
+* The staff migration is `0036_staff_access` (was `0022`, a number `uat` had
+  used), after `0035_taxonomy_neutral_names`.
+* `uat`'s `taxonomy_is_admin` database function asked for the membership role
+  `PLATFORM_ADMIN`; `0036` replaces it with a permission check.
+* The access guide is `backend-guide/20` (`19` is support).
+
+**Not done:** the web portal still gates pages by role name and sends no
+`X-Access-Reason`, so HIGH and CRITICAL actions are refused from it.
+
+## 2026-12-04 — `uat` CI: lint, types and boundaries fixed (branch `fix/uat-lint-types-imports`)
+
+The `lint, types, boundaries` job was failing on `uat` before PR #109 and
+after it. Fixed with no intended change in behaviour: `openapi.json` and the
+Postman export are byte-identical to `uat`'s.
+
+- **ruff:** formatting, import order, over-long lines.
+- **Import boundary (invariant 4′):** add-ons reached scoring through
+  `resume.service → resume.document → scoring.domain`.
+  `render_structured_resume` now lives in `resume/structured_text.py`; its
+  body is unchanged.
+- **mypy (107 errors):** `profile_insights` was untyped. Annotated, with
+  `response_model=None` on its routes so the schema does not move; its purge
+  uses `delete(Model)`. Small type fixes in jobs, resume, onboarding policy,
+  applications and discovery.
+
+The five lint checks and invariants 5 and 6 pass. 3,978 tests pass locally.
+**On Windows** `test_profile_images.py` hangs under the default (proactor)
+event loop; all 19 pass under the selector loop.
+
+---
+
+## 2026-12-04 — English only for now: language choice hidden
+
+The student apps focus on English only for now (owner's request in review).
+
+- **Mobile:** the "Pick your language" step (added back by BP-22) is skipped
+  and the profile's Language row is hidden. One switch,
+  `LANGUAGE_CHOICE_ENABLED` in `mobile-app/services/storage/locale.ts`;
+  while off, a choice saved on a device is not written to the account.
+- **Web:** the Language card is removed from the student profile. Sign-up
+  never showed a picker (`intro-steps.tsx` is imported nowhere).
+- **Unchanged:** backend locales and bundles; new accounts default to `en`.
+  The public site still says nine languages.
+
+Mobile typecheck and 34/34 tests, web typecheck pass. Get started → sign-up
+checked in the browser build; the profile screens (signed in) were not.
+
+---
+
+## 2026-12-02 — Design: external jobs from company career sites (not built)
+
+`docs/external-jobs.md`. Companies' own career sites, read nightly through
+their hiring systems' JSON (Greenhouse, Lever, Ashby, Workday, …) or the
+pages' JSON-LD, into a separate `external_jobs` table, never `jobs` (no
+tenant, no KYB, no stated salary, no applications). Apply-out link only.
+JobSpy (job-board scraping) was looked at and not adopted: board terms forbid
+it and it extracts recruiters' emails. Seven decisions (§13) are the
+client's, legal sign-off first. Nothing in code yet.
+
+---
+
+## 2026-12-02 — Student release audit (27 Nov): P0–P3 resolved, branch `BackendBugResolution`
+
+The audit PDF's register, checked against `uat` (37 true, BP-23 and BP-42
+partly, BP-21 already fixed, BP-37 not applicable), then fixed. Committed on
+2026-12-04 for the merge into `uat`. CI then found one more `uat` failure the
+local runs missed: the public city list test needed the seeded catalogue, which
+a fresh database lacks. It now creates its own city.
+
+**Backend**
+- **BP-38** `other_submissions` / `education_other_submissions` are ERASE,
+  in the export (`taxonomy_submissions`), and deleted by `erase_candidate`
+  (migration `0034_erase_taxonomy_submissions`, patched onto 0033's). Ten
+  taxonomy catalogue tables classified NOT_PERSONAL.
+- **BP-30** `storage.delete_object` deletes every version and delete marker
+  of the key (versioned buckets kept the "deleted" CV). IAM gains
+  `DeleteObjectVersion`, `ListBucketVersions`, `GetObjectTagging`; profile
+  images expire noncurrent versions after a day. **Resumes are not given a
+  lifecycle rule**: invariant 1 replays from them.
+- **BP-35** `resume.parse`, `score_resume`, `evaluate_session` retry
+  transient faults (`app/tasks/retry_policy.py`: network, DB, botocore,
+  `OpenAIUnavailableError` timeouts/429/5xx, 30 s doubling to 10 min). A
+  parse that gives up is FAILED `resume_parse_unavailable`, not PENDING
+  forever.
+- **BP-36** GuardDuty scanning behind `var.resume_malware_scan` -- see
+  `malware-scanning.md` §0. Off everywhere.
+- **BP-19** names and cities fold `‘ ’ ʼ` to `'` (API, web, mobile).
+
+**Mobile** BP-01/02 (pending resume and Saathi batch are owner-checked and
+cleared on sign-out), BP-03/28 (no PII or tokens in logs; release builds
+log nothing verbose), BP-04/05/40 (job pagination generations; a failed
+refresh keeps the list; a 402 leads to membership), BP-06/07/39 (uploaded
+lessons play; real player position is reported; checkout errors show),
+BP-08/09 (a timed stop keeps the clip; "saved" and "next question failed"
+are separate), BP-10/11 (push registration is owner-bound and honest),
+BP-12/13/16/20 (labels, contrast, reduced motion, field-level errors),
+BP-14/32 (college and applications keep data and say when a load failed),
+BP-15 (Android back inside support, drafts protected), BP-22 (language step
+after Get started, all nine locales, written to the account's `locale`),
+BP-24 (tokens in SecureStore), BP-31, BP-41 (home price from the offer),
+BP-42 (notification copy matches what is sent).
+
+**Web** BP-23 (open support threads poll, student and staff), BP-25 (sample
+rows say Preview, no fake dates), BP-26 (consent refusal vs load failure on
+a college student), BP-27 (screening answers kept, errors shown), BP-33
+(close/reopen reports and can be retried).
+
+**Tooling** BP-17: `npm test` runs every `tests/*.cjs` (34/34 pass; five
+stale tests aligned with the server's current rules, one alias loader
+fixed), `npm run ci`, and `.github/workflows/mobile-ci.yml`. BP-18: `npm run
+dev` is `scripts/dev.cjs`, which works on Windows. `career-contract` web test
+aligned with the server's notice-period rule.
+
+**Not fixed in code, by nature**: BP-29 (no live payment gateway -- D3, the
+client's choice), BP-34 (load and failover testing needs an environment and
+a plan, not a patch). Native build smoke in CI needs EAS credentials; CI
+runs `expo export` instead.
+
+**Backend suite, 2026-12-03:** 3,894 passed, 21 failed, 3 deselected
+(serial, about 7 minutes). All 21 fail identically on a clean checkout of
+`7838a04` (uat), so none come from this branch: 11 invariant tests (schema
+guards, admin console, masked card, route authorisation, vocabulary,
+export), 6 integration (admin candidate page, interview replay, job
+recommendations, masked search, two resume builder) and 4 unit (career
+profile, career prefill, resume document contract). The pre-existing
+failures listed in the entry below are unchanged.
+
+**The 21 uat failures, fixed (2026-12-03).** Every one was a feature merged
+without its guard or its test catching up; no invariant was relaxed.
+
+- *Schema guards (3).* The job and education taxonomies and profile insights
+  (0023, 0025, 0026) were never added to the baseline, so a fresh database
+  and an upgraded one were built differently. All 17 tables are now in
+  `_create_platform_tables`; the revisions already create only when missing.
+  `profile_insight_events` / `_receipts` carry `tenant_id` under 0026's own
+  candidate-or-tenant policy, now written into `RLS_EXEMPT` with that reason.
+- *Admin console (2).* The taxonomy admin routes checked `PLATFORM_ADMIN` by
+  hand. They now use a console capability, `taxonomy` (admin only), and
+  their endpoints are in `ROUTE_CAPABILITY`.
+- *Route authorisation (1).* The taxonomy and education option lists
+  answered anyone; they are read only on signed-in profile screens, so both
+  routers now require a user. `/public/jobs` is the marketing board by
+  design and is in `PUBLIC` with its reason.
+- *Export (1).* The two admin catalogue CSV exports are named in
+  `REFERENCE_EXPORTS`; for them the test checks that no candidate or
+  applicant schema is reachable, instead of refusing every file.
+- *Vocabulary (1).* Four catalogue names broke invariant 6. The seed now says
+  SAP FI/CO Consultant, Insurance Risk Assessor, Credit & Risk and Retail
+  Credit Officer, and `0035_taxonomy_neutral_names` renames the existing rows
+  in place by their seeded ids, because the deploy re-runs the seeder and
+  would otherwise add the new names beside the old. Tested on a database
+  built from uat: renamed, and the seeder then inserted nothing.
+- *Masked card (3).* `impression_receipt` (profile insights) is a random,
+  15-minute, per-recruiter token that names nobody; it is now in the agreed
+  field list with that reason.
+- *Stale tests (10).* Profile saves stopped writing CVs on 2026-11-18
+  (14bb50b), phones lose spaces since 2026-11-19, freshers have no job role,
+  the interview needs `X-Interview-Device` since 0030, profile answers given
+  as names land in `taxonomy_others` / `education_others`, the builder's
+  profile needs notice period and specialization, and the resume editor
+  contracts were regenerated after dates widened to `YYYY-MM-DD`. CLAUDE.md
+  still said completing a profile creates a MANUAL version; corrected.
+- *Follow-ons.* Requiring sign-in on the option lists broke 13 calls in
+  `test_job_taxonomy.py` / `test_education_taxonomy.py`, which now send the
+  staff headers. `tests/conftest.py` sets dummy AWS keys (setdefault):
+  presigning is local signing, but on a reused local database an admin list
+  walking every candidate presigned earlier runs' photos and raised
+  `NoCredentialsError` on a machine with no AWS profile.
+
+**Education prefill: cosine matching, and nothing under Others (2026-12-03).**
+A CV's qualification, course and specialization were matched to the
+catalogue by exact name, so "Bachelor of Technology" found nothing, became
+Others, and the course and specialization under it were filled with the
+CV's text.
+
+- `education_taxonomy/matching.py` (pure): cosine similarity over word and
+  character-trigram counts, after spelled-out degrees become short forms
+  ("Bachelor of Technology" -> btech), level words become the catalogue's
+  (HSC -> 12th) and subject abbreviations expand (CSE, IT, ECE, AI & ML). A
+  match needs 0.55 and a 0.05 lead over the runner-up; a tie is no answer.
+  A course phrase is also read before its separator and, for a degree code
+  only, as its first word, with the rest as a specialization guess.
+- `service.match_education` runs on both drafts: the signed-in prefill and
+  the sign-up `/auth/resume-preview` (which now takes a DB session to read
+  the catalogue). A degree with no level written finds the level from the
+  course's parent. **A qualification that matches nothing stays as its
+  text (Others) and course and specialization are left empty**; a course
+  that matches nothing leaves the specialization empty.
+- Prefill keeps the candidate's own education whole if they had any,
+  rather than mixing it with the CV's (a course under another parent).
+- Typed answers are unchanged: `validate_profile` still matches by exact
+  name, so a deliberate Others is never re-mapped.
+- Tests: `tests/unit/test_education_matching.py` (against the seed CSV) and
+  `tests/integration/test_education_prefill.py` (drafts saved through the
+  real route).
+
+
+**The jobs tab said "No jobs in your area yet" beside a full home screen**
+**(2026-12-03).** The board ranks jobs the candidate can apply to and that
+match their profile first -- exactly the ones they have applied to -- and
+the app hides applied jobs after the page arrives. A first page of 20
+applied jobs therefore showed nothing, the empty state ignored that more
+pages existed, and an empty list never scrolls to ask for one. The
+recommendation sections leave applied jobs out in SQL, so they still had
+jobs to show.
+
+- `GET /candidate/jobs?exclude_applied=true` leaves them out before the pool
+  and the page (`repository.search_board(exclude_applied_by=)`). Default
+  off: the web board and older apps are unchanged.
+- The app always sends it; if jobs applied to during the visit still empty
+  the screen, it fetches the next page and shows a spinner, not the empty
+  state, until the board is exhausted.
+
+
+**Suite after both (2026-12-03, local):** 3,917 passed, 1 failed -- the
+`test_profile_images` fake-jpeg case, a Windows asyncio `WinError 995` in
+teardown; the file passed three runs in a row on its own.
+
+**BP-36 in UAT: not applied.** This checkout has no Terraform, AWS CLI, AWS
+credentials or `uat.tfvars`. The steps are in `docs/malware-scanning.md` §0.1.
+
+---
+
+## 2026-12-02 — Analytics: checked every endpoint, two figures fixed
+
+All 19 analytics endpoints answered 200 over six windows (default, 7 days,
+1 day, an empty 2020 month, a range ending in the future, a year); bad
+windows are 422 `analytics_window_invalid`. Daily series were summed against
+their totals (revenue, sign-ups, applications, jobs, hires, every strip) and
+all agree; every status literal the queries filter on was checked against
+the live CHECK constraints. The employer table sorts, pages and escapes `%`
+and `_` correctly.
+
+Two figures were wrong, both fixed with a test that failed first:
+
+- **"Hidden from employers" left out CONFIRMED signals.** The candidates and
+  integrity strips counted HIGH signals in OPEN only; discovery hides OPEN
+  *or* CONFIRMED (only CLEARED restores). Now one constant, `_HELD_BACK`,
+  shared with the People tab, which already had it right.
+- **Net revenue would have taken a refund off twice.** Gross summed
+  SUCCEEDED only, and a refund moves a payment to REFUNDED, so its money
+  left gross *and* was subtracted as a refund. Gross now counts
+  SUCCEEDED and REFUNDED by `settled_at` (`_SETTLED`). No refund flow exists
+  yet (`billing.domain`), so no live figure was wrong today; it would have
+  been the day refunds ship.
+
+Not this branch's, found on the way (all arrived with the `uat` merges): the
+vocabulary check fails on `data/job_taxonomy.json` (FICO, Underwriter,
+Lending, Loan); 11 invariant tests fail on the taxonomy, education-taxonomy,
+public-jobs and profile-insights routes and tables; `lint-imports` reports
+`resume.document -> scoring.domain` breaking invariant 4′; mypy reports 107
+errors in `profile_insights`, `jobs`, `applications` and others. None is in
+an analytics file.
+
+Same-named figures that differ on purpose: the overview's sign-up-to-paid
+counts settled payments; the leads strip's conversion is the follow-up
+list's stage (any subscription row, or a college seat).
+
+---
+
+## 2026-12-02 — Analytics: restyled after the client's reference
+
+Frontend only. `features/admin/analytics/ui.tsx` holds the look in one
+place: warm neutral cards (`CARD`), a grey inner panel, label/value pills
+(`MetaPill`), tinted status chips that always carry words (`Chip`), a dark
+"View details" button (`PrimaryLink`). Strips show their period as a pill and
+a segmented 7d/30d/90d control; drill-down pages open with a pill back link
+and the range; section headings are two-tone sentences. No figure, query or
+rule changed; bands are still never drawn as a gauge.
+
+## 2026-12-02 — Analytics: Phases 2 and 3, drill-down pages, and a calmer look
+
+The rest of the People and Employers approach, and the client's three asks
+on the analytics UI: no inline "Week by week" folds, a page to drill into
+instead, and a look that is no longer "very poor".
+
+- **Every strip has a "View details" page** under its own section
+  (`/admin/<section>/analytics`), carrying the strip's range. The page has
+  the strip's figures, the day-by-day chart (strips now return `daily`) and
+  what the strip used to fold away: the rule table, disputes by kind, help
+  topics, the weekly sign-up table with a funnel, one table of courses with
+  the lesson drop-off of the one picked (the repeated "Test course" blocks
+  are gone; idle courses are one line), most used codes. People and
+  Companies & colleges also carry the in-depth tabs. Home's strip links to
+  Analytics.
+- **Phase 2/3 figures** (`backend-guide/13` §10, "Phase 2 and 3"):
+  candidate visibility from `profile_insight_days`, CV and parse quality,
+  flags, privacy and help per 1,000, weekly return cohorts, supply against
+  demand by city and skill; for employers, job outcomes and applicant
+  bands, pace through the stages, search and the shortlist, subscription
+  health, trust. Segment filters on both tabs and the employer table.
+- **Floors**: free text and medians as before; a cohort cell needs 10 people
+  whose week has finished; supply rows print "Under 10" rather than a count.
+  The employer search keyword in `profile_insight_days` is not read, and
+  search-term logging is not built: it needs a client decision.
+- **The look**: strips have a sentence-case title with a caption, figures in
+  one divided row, range pills and the details button; KPI tiles drop the
+  "new" chips (nothing is said when there is nothing to compare);
+  Prettier applied to the analytics files.
+
+Checked: analytics unit and integration tests pass, mypy clean for the
+admin analytics modules, ruff clean, age check passes; vocabulary still
+fails only on the UAT job taxonomy. Every drill-down page, both segment
+bars and the new sections were checked in the browser against the local
+database. No route was added, so `ROUTE_CAPABILITY` is unchanged. Nothing
+committed.
+
+---
+
+## 2026-12-02 — Analytics: People and Employers tabs in depth (Phase 1)
+
+Two new tabs on the admin Analytics page, built to Phase 1 of the approach
+doc (`claude.ai/artifact/2k7j5XfGYnb4KMKwAut8sw`). **People**: KPIs, the
+journey of the range's sign-ups with median days to score and to first
+application, who candidates are (work status, experience, education, how
+long ago the course ended, courses), their field and skills, what they want
+(expected pay and its median by experience, notice, modes, types, roles,
+relocation), where they are, and bands overall and by experience and
+education. **Employers**: KPIs, the journey to first hire, who they are
+(type, industry, size, state and city from approved KYB, team), the mix of
+jobs published in the range, and a sortable, searchable employer table.
+
+- **Backend**: `admin/analytics_depth_{repository,service}.py`, three routes
+  (`/admin/analytics/people`, `/employers`, `/employers/table`), capability
+  `analytics`, one `_reveal` audit row each. Dimensions are grouped by the
+  stored value in SQL and banded in Python by `admin.domain`, so band edges
+  live once and are unit-tested. `backend-guide/13` §10.
+- **Floors, and one deliberate departure from the doc**: the doc said every
+  cell under 10 folds. Free text does (skills, courses, cities, roles); a
+  closed vocabulary (work status, notice period, a band) is a count over the
+  whole population and is shown as is, as the Growth tab already shows
+  bands. Medians and band splits need 10. Gender is not read.
+- **Two data findings**: a job's blank pay period is per month (the board's
+  rule, `jobs.domain._PERIODS_PER_YEAR`, now held equal by a test), and
+  "open to relocation" exists only for candidates who saved the preferences
+  tab -- everyone else is not given, not "no".
+- **Frontend**: `features/admin/analytics/depth-tabs.tsx`; shared pieces
+  moved to `parts.tsx`. "Not given" is left off the bars (it was 96% of
+  every bar while profiles are mostly empty) and stated under them.
+- **The employer table pages by offset**, not the console's keyset cursor:
+  each row is a set of aggregates over the range. `test_admin_list_sorts`
+  holds its sort list equal to the router's in a test of its own.
+
+Checked: unit 63 pass, `test_admin_analytics` 29 pass, every admin route is
+in `ROUTE_CAPABILITY`; the console invariants still fail only on the
+taxonomy routes, as on UAT. Both tabs verified in the browser against the
+local database (sort, search, bands). Not done: the table rows do not link
+to an organisation (the console has no deep link to one yet);
+`check_api_guide.py --write` and `check_vocabulary.py` still blocked by UAT
+as before. Nothing committed.
+
+---
+
+## 2026-12-01 — Admin Analytics page, and a strip of figures on eight console pages
+
+The admin could see queues but not the business. Now there is an
+**Analytics** page (Overview group, PLATFORM_ADMIN only) and a strip of
+figures above the list on Home, Approvals & flags (KYB and flags tabs),
+Disputes, Help requests, People (lead tabs and All candidates), Companies &
+colleges (employers and institutions), Courses and Discount codes. The
+approach and the market reasoning are in the Claude Doc written before this
+work (`claude.ai/artifact/DX9hnMWGiLN5V5y3QBpvjY`).
+
+- **Backend**: `admin/analytics_{repository,service,schemas}.py`, 16 routes
+  under `/admin/analytics/*` (`backend-guide/13` §10). Six page views under
+  a new capability `analytics` (PLATFORM_ADMIN), ten strips each under the
+  capability of the page it sits on. Every load is one audit row and reads
+  on the read-only bypass session (`_reveal`). Counts, rates and money only;
+  bands, never a score; cities under 10 people fold into Other.
+- **Range**: `start`/`end` as IST dates, default the last 30 days, at most
+  366; each response carries the previous range of equal length. A rate
+  with nothing to divide by is `null` (no data), never 0% -- the overview
+  had `or 0.0` on two rates at first; a unit test now holds it.
+- **Frontend**: `features/admin/analytics/` -- hand-drawn SVG charts (no
+  chart library), palette checked with the dataviz validator, a legend with
+  values beside every multi-series chart, CSV download of each tab's
+  aggregates. Strips hide themselves from a role without the capability;
+  their role sets are held equal to `CONSOLE_ROLES` by hand.
+- **Two things that looked like bugs and were not**: `globals.css` greys
+  every `svg[role="img"]` (the site's photo look), so charts opt out with
+  an inline `filter: none`. And activation steps are *not* nested (an
+  employer may pay unverified), so those panels show each step as a share of
+  sign-ups, not "carried on" from the step before.
+
+Checked: 37 new tests pass; console invariants 39 pass, and 2 fail exactly
+as on clean UAT (taxonomy and education-taxonomy routes missing from
+`ROUTE_CAPABILITY`). Every page and strip verified in the browser against
+the local test database. Not done because UAT itself blocks it:
+`check_api_guide.py --write` stops on 12 UAT routes with no checklist
+section (public jobs, insights, taxonomies), and `check_vocabulary.py`
+fails on four job titles in `data/job_taxonomy.json` ("SAP FICO",
+"Underwriter", "Lending & Risk", "Loan Officer"). Nothing committed.
+
+---
+
+## 2026-12-01 — Job details redesigned, mobile and web (branch `Rishabh/MobileUpdates1Dec`)
+
+Both job pages now follow the client's mockup: lavender backdrop with a
+briefcase illustration, round back and bookmark buttons, logo tile, title
+and company, chips (job type, employment type, department, urgent), an
+eligibility banner, a "Job details" card, a deadline strip, then the
+description sections. The apply button is pinned at the bottom on a soft wave.
+
+- **Mobile**: `screens/jobs/JobDetailScreen.tsx`, with the art in
+  `components/jobs/JobHeroArt.tsx`. `JobDescriptionSections` now starts with
+  the details card and deadline, so the application detail page reads the same.
+  The apply logic, screening sheet and resume preview are unchanged.
+- **Web**: `features/student/jobs/job-hero.tsx` (`JobHero`, `JobFacts`),
+  `job-hero-art.tsx` and `job-locations.ts`. `JobDescriptionView` has a new
+  optional `header` prop that replaces its header card. Only the student page
+  passes it; the employer pages are unchanged. The web bookmark is now real:
+  `setStudentJobSaved` (PUT/DELETE `/candidate/jobs/{id}/saved`, optimistic
+  patch of `getStudentJob`). The old local `savedJobIds` in the slice is still
+  there but unused by this page.
+- **Changes from the mockup**: a salary row (rupee icon), which the mockup
+  left out. Places are de-duplicated by city (`uniqueLocations`, mobile and
+  web twins, tested in `mobile-app/tests/job-locations.cjs`). "Permanent" uses
+  a handshake icon rather than a pin.
+- **Not shown**: `min_score`, a gap, or any age or gender field. A banner the
+  candidate cannot pass is neutral, never red.
+- **Verified**: tsc and eslint on both apps, plus the mobile `saved-jobs`,
+  `job-locations` and `job-application-flow` tests. **Not checked by eye** on
+  either app: the web preview needs a real sign-in.
+
+---
+
+## 2026-12-01 — Saved jobs (the bookmark works)
+
+The bookmark on the mobile job screen did nothing: no endpoint or table
+existed. Now:
+
+- **Backend.** `saved_jobs` (`jobs.models.SavedJob`; baseline list +
+  `0033_saved_jobs`, idempotent): candidate, job, `created_at`, unique pair.
+  `PUT`/`DELETE /candidate/jobs/{id}/saved`, `GET /candidate/saved-jobs`
+  (`backend-guide/05` §7). Saving is paywalled like the board; listing and
+  removing are not (a lapsed subscriber keeps their data). RLS under
+  `bind_candidate`: a candidate reads/deletes only their own rows and may
+  insert only for a job `job_accepts_applications`; **no tenant can read the
+  table**, so no employer learns who bookmarked them. `jobs_candidate_board`
+  now also admits jobs the candidate saved (as it admits jobs applied to),
+  so a saved job that closes stays listed with `is_open: false`. Every board,
+  detail and recommended-job response carries `saved`. ERASE in
+  `privacy/domain.py`, deleted by `erase_candidate` (replaced in 0033), and a
+  `saved_jobs` export section. 10 integration tests
+  (`tests/integration/test_saved_jobs.py`), RLS included.
+- **Mobile.** `services/api/savedJobs.ts`: one app-wide store, optimistic
+  toggle that reverts on failure, safe under rapid taps
+  (`tests/saved-jobs.cjs`). The job screen's bookmark uses it. Job cards have
+  no bookmark, so none was added there.
+- **The job screen keeps its old layout.** A redesign was made and then
+  reverted at the user's request; the only change to `JobDetailScreen.tsx`
+  is the bookmark button on the right of the top bar ("Job details"), using
+  `useSavedJob`. `utils/jobLocations.ts` went with the redesign.
+- **Fixes after review (same day).** (1) The widened board policy admits a
+  saved -- or applied-to -- job whatever its organisation's state, and the
+  board queries filtered only `status = 'PUBLISHED'`, so a suspended
+  employer's job came back on the board and its detail screen for anyone who
+  had saved it. `repository._employer_active()` (`job_accepts_applications`)
+  is now part of `_listed()` and `get_board_job`; test
+  `test_saving_a_job_does_not_bring_a_suspended_employer_back`. (2) The
+  mobile store outlived sign-out, so the next account on the phone saw the
+  last one's bookmarks: `forgetSavedJobs()` is called from `AuthContext`'s
+  sign-out, and the cjs test covers it.
+
+- **Saved jobs screen** (`app/saved-jobs.tsx`,
+  `screens/profile/SavedJobsScreen.tsx`), from the profile menu between
+  Bharatpath Builder and Subscription. Most recent first, paged, pull to
+  refresh, fetched again on every visit. The filled bookmark removes a job at
+  once with Undo (no Undo for a closed job, which cannot be saved again). A
+  closed job stays as "No longer open" and does not open. Unsaving anywhere
+  else takes it off the list through the store.
+- **"Not open" on every save.** The app read any 404 as `job_not_found`. The
+  real cause: the save route is not on any server the app talks to --
+  production and UAT answer 404 before auth (a known route answers 401), and
+  the local API was started before the code existed, on a database still
+  stamped `0028_public_job_summaries` (the pre-renumbering name) with no
+  `saved_jobs`. The app now says "not available yet" for a 404 without a
+  `code`, and keeps "no longer open" for `job_not_found`. **Saving works
+  only once the backend is deployed with 0033.**
+- **UAT deployed** (2026-12-01, `35b4c48`). UAT's database was stamped
+  `0028_public_job_summaries`, a revision that no longer exists after the
+  renumbering, so a plain deploy would have failed in `migrate` and kept the
+  API down. Fixed by backing up
+  (`/opt/bharatpath/backups/uat_before_0033_202612010930.dump` on the host),
+  re-stamping `0027_insights_privacy` and dropping `public_job_summaries`
+  (0032 recreates it), then `ship.sh 13.235.1.169`: 0028 -> 0033 applied,
+  API healthy, 19 users / 28 jobs unchanged. **Production has not been
+  checked or deployed; it may carry the same stale stamp.** The local
+  databases (`bharatpath`, `bharatpath_uat_copy`) were fixed the same way.
+
+Verified: `tsc` clean; ruff/mypy/lint-imports clean for the files touched;
+backend tests on a fresh database (`bp_saved_jobs_test`; the upgrade path was
+checked by downgrading 0033 and re-applying it). Not yet seen on a device.
+**Already failing on this branch, not caused by this work:**
+`test_schema_guards` / `test_erasure_plan` (taxonomy and profile-insight
+tables missing from the baseline and the erasure plan),
+`test_route_authorisation` (public taxonomy routes and `/public/jobs`),
+`test_job_recommendations::test_jobs_that_fit_the_profile_best_first` (a
+role-only match no longer listed), and `check_api_guide.py --write`, which
+refuses to write while ~20 insights/taxonomy routes have no section.
+
+---
+
+## 2026-12-01 — The Bharatpath Card is shared as an image
+
+Share used to send one line of text. Now `ShareResultScreen` captures the
+card as a JPEG (`react-native-view-shot` 4.0.3, a **new native module: needs
+a new dev/EAS build**) and `services/share/shareCard.ts` hands it to the
+share sheet. iOS sends the image with the caption; Android sends the image
+alone (RN `Share` cannot attach a file there and `expo-sharing` cannot add
+text). If capture fails, as on a build without the module, the old text goes
+instead. The image is the on-screen card, so it shows the exact score only
+when the toggle is on. The onboarding share step (`app/index.tsx`) used to go
+home without sharing; it now shares too. The unused `onSave` prop is gone.
+`tsc` clean. Not yet tried on a device.
+
+---
+
+## 2026-11-30 — Activity log page removed; Discount codes tidied
+
+- **The console's Activity log page is gone** (client: it did not help
+  anyone). Removed: the sidebar item, `features/admin/audit`, the
+  `AuditTrail` timeline it alone used, the `getAdminAuditEvents` query and
+  the `audit` filter kind. `/admin/audit` redirects to the dashboard.
+- **The audit trail itself is unchanged, deliberately.** `audit_events`
+  rows back invariant 7′ (every reveal), the college and applicant read
+  audits, the admin `_reveal` and the privacy RETAIN carve-out, all held by
+  tests in `backend/tests/invariants`. The backend `GET /admin/audit-events`
+  route still exists; it has no caller in the web console now.
+- Discount codes: search, Filters and *Create code* on one row; status as
+  `StatusBadge`; *View* is a `Button`; an empty-state line; the policy
+  version footer dropped.
+- **No breadcrumbs anywhere** in the web portals: the header no longer draws
+  them and `Breadcrumb` is gone from `header-context`. The admin candidate
+  page has a *Back to People* link in their place.
+
+## 2026-11-30 — One layout for every admin page
+
+Client request: tables, tabs and headers looked different on every page.
+`features/admin/shared/layout.tsx` is now the frame every admin page is
+built from -- add a page with it, not beside it:
+
+- `useAdminHeader(key, subtitle, {trail, action})`: the title is the
+  sidebar's name, breadcrumbs are Admin › Group › Page [› detail]. The
+  candidate profile's back link became a breadcrumb.
+- `AdminTabs` (page / sub) replaces five copies of the underline bar and
+  the taxonomy pills; `useTabParam` keeps the tab in `?tab=`.
+- `AdminToolbar`: search and filters left, actions right. `AdminCard` for
+  non-table blocks. `ADMIN_STYLE`, `formatAdminDate` ("30 Nov 2026").
+- Every list is `DataTable` (now with `rowProps`, for drag-to-reorder, and
+  `hidePagination`): the job and education lists, the insights counts and
+  the skills import preview moved onto it. Errors are `ErrorState` with
+  Retry; badges are the one `StatusBadge` (a `danger` tone added); buttons
+  are `Button`. Outer borders are one grey.
+- Queue tabs read "Employer approvals (KYB)" and "Flagged candidates".
+
+## 2026-11-30 — The admin console, regrouped and renamed for management
+
+Client request: the tab names were hard to follow, and taxonomy and the
+insights settings were scattered. Front end only; no endpoint, permission or
+audit row changed.
+
+- **Sidebar: 14 flat tabs become 11 in five groups** (`config/navigation.ts`,
+  headings drawn by `portal-sidebar.tsx`): Overview (Home), Reviews
+  (Approvals & flags, Disputes, Help requests), People (People, Companies &
+  colleges), Content (Lists & options, Courses, Discount codes), Admin
+  (Activity log, Settings). Page titles match. The hard-coded badges (10, 3)
+  and the unused second list in `admin-shell.tsx` are gone.
+- **Lists & options** (`/admin/lists?tab=`) holds Job roles, Education,
+  Skills, Cities and Suggestions to review. The two "Others Submissions"
+  queues are one tab, with the waiting count. Tabs are filtered by role
+  (`route-access.ts` `LISTS_TAB_ROLES`, held to the backend: taxonomy is
+  PLATFORM_ADMIN, skills and cities `search_filters`). The two taxonomy
+  pages stay separate components -- departments carry a type and an
+  industry priority, education carries ranks and course links -- but read
+  alike: plain level names, the hierarchy in one line, plain columns.
+- **Insights is Settings → Candidate insights.** Plain names for every
+  key, each step's weight shown as its share of profile strength (the
+  backend's rule: suggestions-only steps count only when nothing else is
+  on), order moved by arrows.
+- Old paths (`/admin/search-filters`, `/admin/job-taxonomy`,
+  `/admin/education-taxonomy`, `/admin/insights`) redirect.
+
+## 2026-11-30 — Resume downloads are named First_Last_BharatPath
+
+Client request. Every resume a candidate downloads -- the uploaded file,
+the rendered review PDF and the builder's PDF, on the app and the website --
+is saved as `FirstName_LastName_BharatPath.<ext>` (`Priya_Sharma_BharatPath.pdf`),
+never the name the file was uploaded under. One rule on the server,
+`resume.domain.download_filename`: first and last word of the version's
+name, capitalised, ASCII only, `Resume_BharatPath` without one. It reaches
+clients as `download_filename` on `GET …/versions/{id}/document` and in the
+`Content-Disposition` of `…/render` and the builder download; CORS now
+exposes that header, so the website no longer falls back to `Resume.pdf`.
+A builder push stores the same name as the file's label.
+
+## 2026-11-30 — Jobs open to the candidate come first, everywhere
+
+Client-approved (via Rishabh, 2026-11-30), reversing the rule written
+2026-10-09 that eligibility never orders a list (R11). The cards already
+said which jobs were open; now the order does too, never the threshold.
+
+- `jobs.domain.eligibility_rank`: ELIGIBLE 0, SCORE_PENDING 1,
+  BELOW_THRESHOLD 2. A candidate with no score sees one group.
+- `search_board` (main Jobs tab, web and mobile) sorts by
+  `(eligibility_rank, -rerank_board_score)`. Its first page is now always
+  ranked over the 300-job pool, so candidates with no profile terms get it
+  too (newest first within a group, by the recency bonus). A keyset cursor
+  from an older client still pages newest-first.
+- `recommend` (both home sections) and `search_ranked` (Saathi) regroup the
+  relevance ranking with a stable sort, `_eligible_first`.
+- Test: `test_jobs_open_to_the_candidate_come_first` (section and board).
+
+## 2026-11-30 — Saathi lists only jobs open to you, and only close matches
+
+Client request. Branch `Rishabh/BugResolution27`.
+
+- **Ineligible jobs never appear in a chat list.** `assistant.service._listing`
+  passes `eligible_only=True` to search, profile matches and similar-to-applied,
+  whatever `only_jobs_open_to_me` the model set. A candidate with no score yet
+  sees no jobs (SCORE_PENDING is not ELIGIBLE). Filtering, not ordering, so R11
+  is unchanged; the board already offers the same filter.
+- **A similarity floor.** `min_relevance` threads through `jobs.service`
+  (`_ranked`, `recommend`, `search_ranked`, `similar_to_applied`) and
+  `career_service.jobs_matching_profile`, default 0 so the home screen is
+  untouched. The chat reads it from new config key `assistant.match_threshold`
+  (`{"min_relevance": 20}`, strict, seeded by `seed_config.py`). 20 is ours:
+  a title-only role match rates ~25, all skills but no role ~42, one of four
+  skills ~10. Not applied to place-only searches, which have no terms.
+- **Nothing to show** is the planner's `reply_if_no_results`, now prompted to
+  be warm and to invite them back as new jobs are posted (prompt v4). If the
+  model leaves it empty the fallback is `NO_JOBS_REPLY`, no longer the
+  "here are jobs" reply.
+- Tests: `test_assistant.py` (15 pass), `test_assistant_domain.py`,
+  `test_config_seed.py`. `test_job_recommendations.py::test_jobs_that_fit_the_profile_best_first`
+  fails on uat without this change too. Not checked against the live model.
+
+## 2026-11-30 — City dropdowns that open, inputs above the keyboard, days left
+
+Frontend and mobile only; no backend change. Branch `fix/uat-city-keyboard-days-left`, off `uat`.
+
+- **The web city `<datalist>` never opened.** Its options came from
+  `GET /reference/cities`, answered *after* the keystroke, so the browser had
+  nothing to show when it decided and the list stayed shut; phones barely show
+  a datalist at all. Replaced by `components/ui/city-combobox.tsx`, a real
+  dropdown on the same endpoint (signup both steps, profile current city and
+  preferred locations, job preferences), and added where there was nothing:
+  admin invite, employer KYB city, job posting location and extra locations,
+  the job feed filter, the resume builder. `city-datalist.tsx` is gone.
+  **Still suggestions only**: any town can be typed, as `normalise_city`
+  allows. Picking a city fills the state where the form has one.
+- **Mobile `CitySuggestions` is a vertical list**, not the sideways chip row,
+  which did not read as something to pick from. Same endpoint and API; also
+  under the review screen's basics city. `IndianCityDropdown` is unchanged.
+- **Inputs stay above the keyboard on Android.** Expo SDK 54 draws
+  edge-to-edge, so the window no longer resizes for the keyboard, and every
+  `KeyboardAvoidingView` passed `undefined` (or `height`) on Android. All now
+  use `"padding"` on both platforms, as the assistant's (keyboard-controller)
+  already did; college, subscribe and subscription screens got one. **Not yet
+  tried on a device.**
+- **Days left on the plan** on the student subscription page, web and mobile.
+- **Languages read "English · Fluent"** on the web resume view, and the review
+  editor labels the field "Language", not "Name". Mobile already said Language.
+- To try the web app locally against UAT, run it on **port 3000**: UAT's CORS
+  admits `localhost:3000` and not other ports.
+
+---
+
+## 2026-11-27 — Support becomes tickets; why it "did not work" on mobile
+
+**Why mobile support failed.** Not the app: production
+(`bharatpath-api.duckdns.org`) has no support routes. Everything from
+2026-11-26 (module, migration 0029, screens) was still uncommitted, so the
+release build's `GET /candidate/support/threads` answered a framework 404
+(`{"detail":"Not Found"}`), which the screen showed as "We could not load
+your messages". Locally (`.env.local` → :8099) it worked. It needs 0029,
+0030 and 0031 deployed. The screen now says "Support is not available on
+this server yet" for that 404 rather than a generic failure.
+
+**Tickets** (migration `0031_support_tickets`, `backend-guide/19`):
+- `support_threads` gains `ticket_number` (identity, unique; printed
+  `BP-000042`), `priority` (LOW/NORMAL/HIGH/URGENT, staff only) and
+  `assigned_to`. Existing rows are numbered by age.
+- `support_thread_events`: append-only history (opened, each message by
+  kind, closed, reopened, priority, assignment, internal notes). App role
+  has no UPDATE/DELETE. Existing threads got their CREATED row. ERASE;
+  `erase_candidate` replaced on 0029's.
+- Candidate: `POST .../threads/{id}/close` ("my issue is solved"; 409 if
+  already closed). The thread carries `reference` and a `history` limited to
+  CREATED/CLOSED/REOPENED by `CANDIDATE_VISIBLE_EVENTS` (allow-list, in the
+  query). Never priority, assignee or notes; an integration test checks the
+  response text.
+- Staff: queue filters `priority` and `assignee` (`me`/`none`/id), search by
+  ticket number, counts `unassigned`/`mine`/`urgent`, `GET /agents`,
+  `PATCH /threads/{id}` (triage, audited `support_thread_updated`, no-op
+  writes nothing, assignee must hold `support`), `POST /threads/{id}/notes`
+  (audited `support_note_added`, never the words). Replying to an unowned
+  ticket takes it. The detail adds `history` and `other_tickets`.
+  `support.domain.SUPPORT_STAFF_ROLES` is held equal to
+  `CONSOLE_ROLES["support"]` by `tests/unit/test_support_domain.py`.
+- Mobile: ticket list with Active/Closed/All, ticket number on every row,
+  conversation shows history lines in line with messages, refreshes every
+  10 s while focused and in the foreground (list every 30 s), "My issue is
+  solved". No new native dependency (the number is selectable text, not a
+  clipboard button: `expo-clipboard` is not installed).
+- Web console `/admin/support`: owner and priority filters, ticket number and
+  owner on each row, priority and owner selectors, a History & notes pane
+  with internal notes and the candidate's other tickets.
+
+**Verified.** `test_support.py` (8) and `test_support_domain.py` pass
+against a fresh database built to 0031 (`bharatpath_support_test` on :5433,
+a scratch database), and the backfill was exercised by downgrading to 0030
+over 8 threads and upgrading again. Mobile and web type-check and lint
+clean. **Not verified in a browser or on a device** (the console needs a
+real Cognito sign-in). Local dev database `bharatpath_uat_local_20261127_app`
+is now at 0031.
+
+**Found failing and left alone** (not support): `test_erasure_plan`,
+`test_schema_guards` and `test_admin_console` fail on the
+`education_taxonomy` / `taxonomy` / `profile_insight_*` tables and routes,
+which have no disposition, baseline entry or `ROUTE_CAPABILITY`; and
+`lint-imports` reports `resume.document → scoring.domain`. Separately,
+`.test-env.sh` points at :5432 while the compose Postgres is on :5433, and
+the `bharatpath` test database is at `0028_public_job_summaries`, a revision
+from another branch.
+
+---
+
+## 2026-11-27 — Hidden-text detector revision 3: judged by rendering
+
+Asked for: a detector that checks *all* hidden text, not only white -- the
+case in hand was blue keywords on a blue sidebar, which revision 2 never
+looked at. No migration.
+
+- **The PDF pass renders the page** (`resume/hidden_text_render.py`).
+  pdfium draws it, every text object is set to invisible render mode in
+  memory (nested in forms too), it is drawn again, and each character's
+  glyph box is compared. A change of at most `MIN_VISIBLE_DIFFERENCE` (24 of
+  255 in any channel) is invisible. Reasons for a reviewer: `NEAR_WHITE_FILL`,
+  new `MATCHES_BACKGROUND` (blue on blue), `COVERED` (painted over),
+  `TRANSPARENT_FILL` (`/ca 0`), plus `INVISIBLE_RENDER_MODE`; `TINY_FONT`
+  and `OFF_PAGE` stay structural. Judged per character, so a line that runs
+  off a band onto bare page reports only the bare part.
+- **Still built to miss**: a character with no silenceable text object, no
+  glyph area, or a box off the bitmap but within the inch margin is visible;
+  clip-mode text (4-7) with anything varying in its box is visible (pdfium
+  keeps the clip on later objects, so silencing it changes nothing); the OCR
+  discriminator now drops both invisible-mode and `COVERED` findings when
+  over 90% of characters are hidden that way. Colour findings are never
+  dropped.
+- **Clip-mode headings are no longer reported**: text in mode 7 with an
+  image or colour painted through it is visible, and revisions 1-2 called it
+  invisible.
+- **The operator pass is the fallback** when pdfium cannot open or draw a
+  file; the stored analysis gains `method` (`render`, `operators`,
+  `structure` for .docx).
+- **.docx** compares a run's colour with what is behind it -- highlight, run,
+  paragraph, cell, table shading, page background, else white -- with the
+  same 24 (a test holds them equal). Shading from a style, a pattern or an
+  unresolved theme colour is never judged.
+- **`PDFIUM_LOCK`** (`resume/pdfium_lock.py`): pdfium is not thread-safe and
+  the parser and preview both run in the API's thread pool.
+- Checked against reality: the builder's four templates (a test now) and the
+  78 pages of PDF under `docs/` produce no finding; 55-100 ms a page.
+- `DETECTOR_REVISION` is "3". As with revision 2, **nothing analysed before
+  is re-checked**, and the pypdf 6.4 failure noted below is gone with it --
+  off-page is now read from pdfium's glyph boxes.
+
+---
+
+## 2026-11-26 — "Profile under review" on apply, and support conversations
+
+**Why.** A UAT candidate could not apply: a revision-1 HIDDEN_TEXT false
+positive (white text on a coloured template band) held them back, the API
+answered 409 `application_unavailable`, and the mobile app read that as
+"this job is no longer open" and went back. Nobody told them anything, and
+there was nowhere to ask. The detector fix is the entry below; this one is
+what the candidate sees, and a way to reach us.
+
+**Applying while held** (`applications.service._require_visible`):
+- 409 `profile_under_review` when a HIGH signal waits on a person;
+  `application_unavailable` now means only "the check has not run yet".
+  This reverses the old "say nothing about why" (client decision, this
+  session): still never the rule or what was found.
+- An in-app notice, `IN_APP_PROFILE_UNDER_REVIEW`, written on its own
+  transaction (the apply rolls back), once per candidate per IST day via
+  the new `Planned.once_per` dedupe.
+- Web (job page, Saathi batch) and mobile (job detail, Saathi batch) show a
+  toast with a **Contact support** action; both toasts gained an optional
+  action. Mobile `isJobGoneError` is now 404 only. The batch outcome
+  `under_review` is in both copies of `apply-batch` (held identical by the
+  test).
+
+**Support conversations** (`app/modules/support`, migration
+`0029_support_conversations`, `backend-guide/19`):
+- Candidate: `/candidate/support/threads` (list, start, open, reply). Not
+  paywalled; rate limit `support.message` 40/hour.
+- Staff: `/admin/support/*`, capability `support` (PLATFORM_ADMIN,
+  SUPPORT_AGENT = `candidate_contact`; `notifications.SUPPORT_ROLES` held
+  equal by a test). Queue pages and opens audited; replies, close and
+  reopen audited. The thread view shows live integrity signals.
+- Candidates never see which staff member wrote. Email on a reply says only
+  that there is one. Notification destination `SUPPORT` (thread id).
+- Not under RLS; ERASE in the privacy plan, `erase_candidate` replaced in
+  0029 (on 0027's), and in the export as `support`.
+- Web: `/student/support` (sidebar "Support") and `/admin/support`. Mobile:
+  `/support` route, "Contact support" row on You (not a fifth bottom tab:
+  the bar is two tabs either side of Saathi).
+- The console's own page gate (`frontend/lib/auth/route-access.ts`
+  `ADMIN_SECTIONS`) needs every new section: without `support` there, a
+  SUPPORT_AGENT was bounced to the dashboard and saw no nav entry, while the
+  API let them in. Hold it equal to `CONSOLE_ROLES["support"]`. The thread's
+  integrity warning links to the queue only for roles that can open it.
+- Browser-checked locally (2026-11-26): held apply shows the toast and
+  inline notice, Contact support opens a prefilled message, the agent sees
+  and answers it, the candidate's thread turns ANSWERED and unread.
+
+**Clean-up.** `scripts/recheck_hidden_text.py` re-runs the current detector
+over each OPEN HIDDEN_TEXT signal's file; dry run lists, `--apply
+--reviewer-email` clears the ones now below the threshold through
+`integrity.resolve_signal` (audited, noted). Local: 0 signals. **UAT and
+production not yet run**: SSH to UAT timed out, and production waits on the
+UAT list being reviewed.
+
+**Pre-existing, not from this work:** taxonomy tables missing from the
+erasure plan and taxonomy admin routes missing from `ROUTE_CAPABILITY`
+(three invariant tests); `interview -> resume.document -> scoring.domain`
+breaks the add-ons import contract; banned words in
+`data/job_taxonomy.json`; six mobile onboarding/resume-builder node tests.
+
+## 2026-11-26 — Screening questions at apply time, and Saathi batch apply
+
+No commit, push or deployment. **Migration `0028_application_screening`**
+must run on every shared database before the new API is deployed.
+
+- **Backend.** A job's screening questions now carry a stable server `id`
+  (random on write, `legacy-<n>` when read from a pre-id document) and a new
+  `LONG_ANSWER` type. `GET /candidate/jobs/{id}` carries `screening`
+  (version hash + candidate-safe questions, no knockout data). `POST
+  /candidate/applications` takes `screening`; `applications.domain.
+  check_screening` validates required, type, options and length on the
+  server; a stale version is 409 `screening_questions_changed`, a bad answer
+  422 `screening_answers_invalid` with a problem per question. The snapshot
+  goes into the new immutable `applications.screening` JSONB in the same
+  INSERT, and is in the data export. The opened employer application shows
+  `screening_answers` only when `candidate` is shown. Retries stay safe: the
+  duplicate check still runs before the answers. Knockouts are recorded
+  (`meets_knockout`), never enforced -- unchanged policy, now visible.
+- `test_an_apply_request_is_a_job_id_and_nothing_else` widened to
+  `{job_id, screening}` on purpose (the `ScreeningQuestion` docstring had
+  said this change would be needed).
+- **Employer web.** The question editor reorders questions and options, adds
+  Long text, and the section heading has an ⓘ listing what an application
+  already carries (`ApplicantProfile`, contact/CV for owners and
+  recruiters). The application drawer shows the answers as asked.
+- **Candidate web and app.** Job pages ask the questions on Apply and send
+  them with the application; jobs without questions are unchanged. Saathi
+  job cards that are eligible and not applied get a checkbox; "Apply to
+  selected jobs" runs `apply-batch.ts` / `applyBatch.ts` (one file, two
+  copies, held equal by a test) one job at a time, asking each job's
+  questions one by one in chat. Only job ids and outcomes are stored locally
+  for recovery, never answers. The model is never shown questions or answers.
+- Verified: 7 new integration and 19 unit backend tests, 163 existing
+  job/marketplace/pipeline tests, 21 shared-logic tests (both copies), web
+  and app typecheck and lint on touched files.
+- **Walked through in a browser** (web portal against a scratch database):
+  the employer editor and its ⓘ list; applying on the job page, with the
+  employer editing the questions mid-answer (409, compatible answers kept,
+  the new question flagged); a four-job Saathi batch (skip, direct apply,
+  closed job, a job whose questions changed before Submit); recovery after a
+  reload mid-batch; the employer drawer showing the wording the candidate
+  saw after a later edit, and the knockout flag. Fixed on the way: a new
+  option or question now takes the cursor; "Change" on Saathi's review
+  returns straight to the review; a required question with no answer reads
+  "Not answered yet", not "Skipped". **The mobile app was not run.**
+- **Two files on `uat` (and this branch) did not build**: `student/jobs/job-feed.tsx` and
+  `student/board/application-board.tsx` held a Windows-1252 `…` byte (0x85)
+  from commit 9e54974, so `next dev` refused the job page and the board.
+  Replaced with a UTF-8 `…`.
+
+---
+
+## 2026-11-26 — Hidden-text detector: white on a dark band is visible
+
+Asked for: stop the hidden-text pass flagging designed CVs. On UAT a real
+candidate's two-column template (white summary, job titles and headings on
+a navy sidebar) raised a HIGH `HIDDEN_TEXT` signal on 38 of 429 chunks, so
+they vanished from search and every apply answered 409
+`application_unavailable` until staff cleared it. No migration.
+
+- **Revision 1 read only the text's fill colour.** `NEAR_WHITE_FILL` now
+  also asks what is painted under the chunk (`hidden_text._Backdrop`):
+  filled paths (`re` exactly, `m`/`l`/`c` shapes by bounding box) with their
+  fill colour and CTM, images, inline images and `sh`, in paint order.
+  Near-white text is reported only when the topmost paint under its start is
+  near-white too, or nothing is painted there. White on a bare or white page
+  is still reported; invisible mode, tiny type and off-page are unchanged.
+- **Undecidable counts as dark** -- pattern/ICC fills, images, a shading
+  (it fills an untracked clip, so the whole page), curved shapes, too many
+  paints. A white paint restores a white background only when it is an
+  exact axis-aligned rectangle. A chunk is judged at its start, so one that
+  starts on a band and runs off it is not reported. All misses, by design.
+- **.docx**: a white run counts as visible on a dark `w:shd` (cell,
+  paragraph, run, table, or anywhere in the paragraph/table style chain), a
+  non-white `w:highlight`, or a dark `w:background`. Pattern shadings and
+  unresolved theme fills count as dark.
+- **`DETECTOR_REVISION` is "2".** Versions analysed under "1" are **not
+  re-checked**: their stored analysis and any signal it raised stay as they
+  are, and staff clear those by hand in the console as before. Re-running the
+  pass over live candidates is a decision, not a migration.
+- Which rules may reach HIGH is unchanged, and `raw_text` is untouched: the
+  pass still identifies and never subtracts.
+- **Found in passing, not fixed:** `test_hidden_text_is_found_and_says_why
+  [parked far to the right]` fails on HEAD with pypdf 6.4, which delivers a
+  second chunk on the same line with an identity text matrix, losing its
+  origin. CI was last green on 2026-10-26, with an older pypdf.
+
+---
+## 2026-11-26 — /test01 layout experiment; IIT/IIM and corporate photography
+
+- **`/test01`** (`frontend/app/test01/`): a standalone, unlinked, `noindex` page
+  that reproduces a consultancy home page's layout and type scale (Montserrat,
+  teal/lime, measured at 1568px and scaled with `cqw`). All words, photos, icons
+  and shapes are ours; the reference site's photos, client/certification logos
+  and product logos were deliberately not copied.
+- **Seven main-site placements swapped** for premium campuses and corporate
+  India, through `scripts/collect-indian-marketing-images.mjs` (same names, so no
+  page code changed): `collegeHero` IIM Ahmedabad, `collegeCollaboration` IIT
+  Kharagpur, `collegeEngineering` IIT Roorkee, `homeCollege` and `aboutLearning`
+  IIM Bangalore, `homeBusiness` a Nehru Place office meeting, `employerRetail` a
+  Hyderabad tech park. Three `test01*` entries (office, skyline, campus) serve
+  `/test01` only; its hero rotates IIT Kharagpur students and two photos the
+  BharatPath team supplied (`public/images/marketing/test01/`, no stock licence
+  record -- they are ours to vouch for, not the registry's).
+- `/test01` follow-ups: CTA text white like the reference, wordmark in brand
+  colours (`#05255C` / `#FF8A26`), lucide icons instead of the repeated logo
+  in "Our Solutions".
+  `check-marketing-photography.mjs`: PASS, 28 placements, 28 unique.
+- **Campus photos show public architecture only.** Nothing claims a partnership
+  with any IIT or IIM; keep captions that way. The superseded `.webp` files are
+  still in `public/images/marketing/india/` (that folder is untracked).
+- One Unsplash image is served from `/flagged/photo-…`, not `/photo-…`; the
+  generator's URL says so.
+
+---
+
+## 2026-11-25 — Marketing site: industry index and premium photography
+
+- **"Explore by industry" has no photographs now.** Twelve photo tiles read as
+  a photo album; it is a typographic index (icon, industry, sample roles) in
+  `home-sections.tsx`, styled by `.bp-industry-*` in `globals.css`. The twelve
+  `industry*` photos left the registry.
+- **Nine weak photos replaced** with premium, India-sourced Pexels images: the
+  dim Ahmedabad event series (home hero "Room to grow", employers hero), the
+  thumbs-up group, the CRT computer lab, a dark phone shot, a rural portrait,
+  a duplicate factory frame, schoolchildren on the home "colleges" door.
+  `docs/marketing-photography.md` records what to reject.
+- Placements are 39 (was 51); `check-marketing-photography.mjs` passes against
+  a running site. Unused older downloads still sit in `public/images/marketing/`.
+- **"Built for..." on Employers and Colleges is one photo and a general
+  introduction** (`audience-intro.tsx`), like Students, not five sector or
+  institution flip cards: no list of types is ever complete. The flip-card
+  components and CSS are gone; placements are 28 and the audit expects 28.
+- **Sections load as you scroll** (`reveal-on-scroll.tsx`): every top-level
+  section and its cards fade and rise in on first view. State is the
+  `data-in` attribute (React rewrites `className`), what is on screen at load
+  shows at once, anything scrolled past is shown, reduced motion turns it off.
+  The cleanup un-marks pending blocks: without it React's second effect run
+  in development skipped them all and they stayed hidden.
+- Employers "Why hiring teams switch" is one comparison table with short
+  lines, replacing four cards of 14px grey text in tinted boxes.
+- **Five dark photos swapped for bright ones** (India-located Pexels):
+  the About glass tower and dim library (`aboutCraft`, `aboutLearning`), the
+  near-black laptop shot (`studentInterview`, now Pexels, not Unsplash), the
+  dim reading shot (`collegeCollaboration`) and a hotel lobby passed off as
+  `technology`. Audit still 28/28.
+- **Buttons sweep to the logo's saffron (#ff8a26) on hover and keyboard
+  focus** (`.bp-btn` in `globals.css`, added by `buttonClass`). Text turns
+  ink, not white: white on that orange is 2.3:1 and fails WCAG, ink is 7.5:1.
+  Big link cards (sign-up chooser, contact) keep their own hover on purpose.
+
+---
+
+## 2026-11-23 — Web parity and verification follow-up
+
+Implementation and verification: [round report, section H](bugfix-round-2026-11-23.md#h-web-parity-follow-up-2026-11-23).
+No commit, push or deployment.
+
+- Web notifications use server destinations with business/old-row fallbacks.
+  Jobs retain and dim results during search; obsolete responses cannot append
+  to the new list. Both API slices refresh on focus/reconnect and stale mounts;
+  accumulated jobs, board and invitations refresh explicitly.
+- Skill courses has Refresh and the purchase-gated +30 list banner. Course
+  opening starts the server clock, progress writes are serialized, and Complete
+  advances only after the server agrees. No watched or score rule changed.
+- Build resume warns about uploaded templates like Edit resume. Sign-up locks
+  and skeletons CV fields, preserves typed values, rejects obsolete responses,
+  offers retry and a different-name warning, and keeps a password-free draft.
+- Logout clears both API caches, student state/storage and onboarding drafts.
+  Browser restores recheck identity; delayed auth refresh cannot restore a
+  logged-out account. Original resume viewers reset when the file changes.
+- Included original viewers, read-only resume tiles/Edit resume, Add-ons,
+  profile labels, application job description, preview-500 fallback and the
+  local demo-job seeder in the report. Nine new web regression tests pass.
+- Browser QA: the available account redirects to incomplete onboarding.
+  Authenticated viewers/Edit resume/Add-ons/application pages remain visually
+  unverified; no account data was changed to bypass onboarding.
+- Final verification: backend **3,612 pass / 22 inherited failures / 3
+  deselected**, using the temporary Windows selector runner after an IOCP
+  teardown stall. Both client TypeScript checks pass. Web has **72 pass / 2
+  inherited failures** (all 9 new tests pass) and no lint errors; mobile has
+  **25 passing scripts / 5 inherited failures**. The report lists remaining
+  static-check failures and clean-HEAD reproductions; no assertions weakened.
+- Restored **600 local published jobs from 27 roles** after integration tests.
+  Fixed the demo seeder's direct-script import path; its real run, ruff and
+  formatting checks pass. No app code changed after the full-suite run.
+- Exact verification commands, 5433 database fix and final results are in the
+  round report. Open decisions remain: leaderboard, share-card image saving,
+  mobile course-detail +30 wording, provider keys and UAT/production deploy.
+
+## 2026-11-23 — Job preferences missing fields investigation
+
+- Follow-up: switched mobile `.env.local` to
+  `http://192.168.1.10:8099/api/v1` for testing over the host's Wi-Fi network.
+  Started the local API on `0.0.0.0:8099`; its LAN health endpoint returns
+  200 and OpenAPI includes preferences GET/PUT and GET options. The phone
+  must share the host's network; restart Expo to pick up the environment.
+- At investigation start, mobile `.env.local` selected UAT. Live UAT and production OpenAPI schemas
+  both omit `/api/v1/candidate/profile/preferences` (GET/PUT) and its
+  `/options` route; both GETs return 404, while the existing profile details
+  route returns 401 without authentication. The routes already exist in the
+  working tree: the running backend needs the preferences implementation
+  deployed. Web uses these same routes; its local configuration points to
+  localhost:8099, where no API was listening during this check.
+- Removed the mobile header subtitle “What you want from your next job”.
+  A missing preferences route now offers retry instead of claiming the feature
+  is coming in an app update. No fake defaults or unsaved local form added.
+- Mobile TypeScript check, all nine preferences unit tests, and all four
+  preferences integration tests against local Postgres pass (load, options,
+  save/persistence, completion gate, and recommendation ranking).
+- UAT SSH access timed out; no backend deployment performed.
+
+## 2026-11-23 — 31-item bug-fix round and the job engine
+
+Full table, root causes and deploy steps: [`bugfix-round-2026-11-23.md`](bugfix-round-2026-11-23.md).
+Nothing committed or deployed.
+
+- **Job engine**: `jobs.domain.score_job`, nine weighted dimensions over
+  what both sides fill; weights in config `jobs.match_weights`; reason codes
+  out, never a number. `MatchTerms` gained preference fields (preferred
+  salary, industry, education, fresher) -- never gender, age or current pay.
+- **Search** reads employer, place and skills; **skill filter** options at
+  `/candidate/jobs/skills`; **cities** at public `/reference/cities`.
+- **Notifications** carry a server-decided `destination`; the push bridge
+  no longer replays stale taps (the "opens on Notifications" bug).
+  **End-of-day reminder** on Beat, 20:00-22:30 IST.
+- **Taxonomies were never seeded on UAT**: data not shipped, seeders manual.
+  Now in the deploy's `migrate` step with `--seed-only`.
+- **Mock interview**: the app was inventing a report while evaluation was
+  PENDING; removed. Hosts still need the providers set.
+- **Course completion**: client now honours the server's watched rule
+  instead of pretending; the rule itself is unchanged.
+- Pre-existing red, unchanged here: 11 invariant tests, 5 unit, 1
+  integration, 5 mobile `.cjs`, and the `interview -> scoring` import path.
+- **Job preferences screen** (opened from the web and mobile profile): roles, industries, work
+  mode, job type, locations, relocation, salary. `career.preferences`, kept
+  across onboarding saves; read by the engine. See the report's section G.
+- **Local tests**: a native Postgres holds 5432; the compose DB is on
+  5433, so `.test-env.sh` URLs need the port swapped.
+
+---
+
 ## 2026-11-19 — Admin RBAC: staff roles, permissions and access management
 
 Asked for: a configurable Admin Role and Access Management module in place of
@@ -16,7 +1095,7 @@ the four hardcoded staff roles. Branch `feat/admin-rbac` (from `main`).
 Decisions taken with the user: staff are invited through a route; permissions
 for features that do not exist (refunds, job moderation, export) are left out
 until those are built; login sessions are not built. Reference:
-`docs/backend-guide/19-access-management-apis.md`.
+`docs/backend-guide/20-access-management-apis.md`.
 
 - **Permissions, not roles, guard every console route.** 35 permissions in
   `app/core/staff_permissions.py`; all 57 `/admin` routes moved from
@@ -25,7 +1104,7 @@ until those are built; login sessions are not built. Reference:
 - **Nine system roles** (permissions in code) and custom roles (rows);
   multiple roles per person, union of permissions. `PLATFORM_ADMIN` →
   `SUPER_ADMIN`; KYB/Integrity/Support keep their names and exactly their
-  old access. Migration `0022_staff_access` moves every staff membership to
+  old access. Migration `0036_staff_access` moves every staff membership to
   `PLATFORM_STAFF` plus an assignment. **Verified on a database at 0021 with
   legacy staff**, a suspended one included: downgrade, seed, upgrade.
 - **SUPER_ADMIN alone** manages roles, invites and manages staff, reads the
@@ -85,6 +1164,40 @@ full mirror of it. Branch `infra/uat-environment`. `aws-deployment.md` §0.5.
   production, `/auth/me` 401, worker ready, beat sending.
 - The home IP had changed again; the SSH rule was updated and applied in both workspaces.
 - **Still open:** no staff account on UAT yet.
+
+---
+
+## 2026-11-03 (later) — Website restyled to the student portal; government jobs bulletin
+
+- `website/` now uses the student portal's look (purple `#5F4DB2`, ink
+  `#0A1931`, cream grounds, tinted cards, pill buttons) and a modular
+  listing-site layout: search hero, categories, featured roles, cities,
+  per-role detail pages (`/jobs/<id>/`). Reviewed with impeccable's detector
+  against the running site at 390/820/1024/1440/1920px.
+- **Government jobs bulletin** at `/government-jobs/`, linked from the
+  footer. `scripts/fetch-gov-jobs.mjs` runs before every build and reads
+  `content/gov-sources.json`, which is **empty until the client sends the
+  source links**. Keeps title, link and dates only; descriptions (which carry
+  age limits) are dropped. Needs a scheduled rebuild to stay current.
+
+---
+
+## 2026-11-03 — Public website (`website/`), and one sign-in per audience
+
+A separate Next.js static export at `website/` (branch `Rishabh/WebsiteWork`):
+home, jobs with filters, students, employers, colleges, about, FAQ, contact,
+privacy/terms drafts, and sign-in / sign-up pages per audience. Sitemap and
+placeholders are in `website/README.md`.
+
+- **No admin route on the website.** Only student/employer/college auth
+  pages are generated. They hand over to the portal.
+- **Portal `LoginForm` reads `?as=student|employer|college`**, preselects
+  that account type and hides the selector (and with it the Admin tab).
+  Bare `/login` is unchanged, so staff sign-in still works.
+- **The listed jobs are examples**, labelled on the page: the API has no
+  public jobs endpoint.
+- App Store URL is empty until the iOS listing exists
+  (`NEXT_PUBLIC_APP_STORE_URL`); the badge says "Coming soon".
 
 ---
 

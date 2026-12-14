@@ -1,9 +1,10 @@
 "use client";
 
+import { DisputeStrip } from "@/features/admin/analytics/strips";
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { useAdminHeader } from "@/features/admin/shared/layout";
 import { Skeleton } from "@/components/common/loading";
 import { ErrorState } from "@/components/ui";
 import { useAppDispatch } from "@/store/hooks";
@@ -32,8 +33,8 @@ export function DisputesPage() {
     }
   }, [dispatch, requestedTab, requestedReview]);
 
-  usePageHeader(
-    "Disputes",
+  useAdminHeader(
+    "disputes",
     "Investigate and resolve disputes raised by candidates, employers and colleges",
   );
 
@@ -65,12 +66,15 @@ export function DisputesPage() {
   return (
     <>
       <div className="min-w-0 space-y-0">
+        <div className="mb-4 pt-4">
+          <DisputeStrip />
+        </div>
         {filterControls}
         {/* ============================================================
             TABS
             ============================================================ */}
 
-        <div className="border-b border-[#e7e9ee]">
+        <div className="border-b border-[#e5e8ee]">
           <div className="flex items-center gap-1">
             {(
               [

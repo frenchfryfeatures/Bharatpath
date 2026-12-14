@@ -178,6 +178,21 @@ def _not_personal(why: str) -> TablePlan:
 #: here fails `tests/invariants/test_erasure_plan.py`, which reads the live
 #: database rather than this file.
 ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
+    "profile_insight_events": _erase(
+        "candidate_id", "Personal activity receipts expire after a year and are removed on erasure."
+    ),
+    "profile_insight_receipts": _erase(
+        "candidate_id", "Short-lived personal search receipts are removed on erasure."
+    ),
+    "profile_insight_days": _erase(
+        "candidate_id", "Candidate-linked daily activity is removed on erasure."
+    ),
+    "profile_insight_rollup": _not_personal(
+        "Only the global summary job timestamp; no person is named."
+    ),
+    "profile_insight_anonymous_totals": _not_personal(
+        "Lifetime anonymous metric totals, without candidate, actor or company identifiers."
+    ),
     # -- the anchor ------------------------------------------------------
     "users": TablePlan(
         Disposition.ANONYMISE,
@@ -197,6 +212,19 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "user_id",
         "The resume they were building, and when they downloaded it (2026-10-13). "
         "A pushed draft's PDF is a `resume_files` object and goes with that row.",
+    ),
+    "support_threads": _erase(
+        "user_id", "Their conversations with support (2026-11-26): subjects and state."
+    ),
+    "support_thread_events": _erase(
+        "thread_id",
+        "Their tickets' history (2026-11-27): when each was opened, answered, "
+        "closed, triaged, and staff's internal notes about them.",
+    ),
+    "support_messages": _erase(
+        "thread_id",
+        "Their words to support, and ours to them, in their conversations. Staff "
+        "replies go too: they are part of the person's conversation.",
     ),
     "scores": _erase(
         "user_id",
@@ -247,6 +275,23 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "their answer (2026-10-05). About the person, in a third party's workspace, "
         "like their applications; deleted before the applications an accepted "
         "invitation points at.",
+    ),
+    "other_submissions": _erase(
+        "user_id",
+        "An industry, department, role category or job role they typed as "
+        "'Other' (0023), in their own words, waiting for staff. Theirs: deleted, "
+        "and in the export (BP-38). An option staff approved from it is the "
+        "catalogue's and stays -- it names nobody.",
+    ),
+    "education_other_submissions": _erase(
+        "user_id",
+        "A qualification, course or specialisation they typed as 'Other' (0025). "
+        "Same reasoning as other_submissions.",
+    ),
+    "saved_jobs": _erase(
+        "candidate_id",
+        "The jobs they bookmarked on the board (2026-12-01): what they were "
+        "looking for. Theirs alone -- no employer ever reads the table.",
     ),
     "application_events": _erase(
         "application_id",
@@ -345,6 +390,17 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         link="candidate_id",
     ),
     # -- not the candidate's ---------------------------------------------
+    # -- the job and education catalogues (0023, 0025) -------------------
+    "industries": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "departments": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "role_categories": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "job_roles": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "industry_department_priority": _not_personal("Ordering of the job taxonomy."),
+    "taxonomy_revision": _not_personal("A counter the catalogue bumps on every change."),
+    "qualifications": _not_personal("The education taxonomy: reference data."),
+    "education_courses": _not_personal("The education taxonomy: reference data."),
+    "specializations": _not_personal("The education taxonomy: reference data."),
+    "course_specializations": _not_personal("Which specialisations a course offers."),
     "tenants": _not_personal("An organisation."),
     "discount_codes": _not_personal(
         "A code staff created. Names the member of staff who made it, never a payer."
@@ -422,11 +478,13 @@ def tables_with_disposition(disposition: Disposition) -> tuple[str, ...]:
 #: breakdown handed over in an export is the explanation, delivered by another
 #: door. The value is included; the reasoning is not.
 EXPORT_SECTIONS: Final = (
+    "profile_insights",
     "account",
     "profile",
     "resumes",
     "resume_files",
     "resume_builder",
+    "support",
     "scores",
     "applications",
     "subscriptions",
@@ -436,6 +494,8 @@ EXPORT_SECTIONS: Final = (
     "courses",
     "messages",
     "shortlists",
+    "saved_jobs",
+    "taxonomy_submissions",
     "questionnaire",
     "streaks",
     "streak_days",

@@ -1,6 +1,6 @@
 """access - persistence
 
-Three tables (migration 0022, 2026-11-19). The guards that hold them for every
+Three tables (migration 0036, 2026-11-19). The guards that hold them for every
 writer are in that migration; what they refuse is listed on each class.
 """
 
@@ -119,7 +119,7 @@ class StaffRoleAssignment(Base, UUIDPrimaryKey):
     scope_tenant_ids: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(PGUUID(as_uuid=True)))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reason: Mapped[str | None] = mapped_column(Text)
-    #: NULL for the assignments migration 0022 wrote from `memberships.role`.
+    #: NULL for the assignments migration 0036 wrote from `memberships.role`.
     granted_by: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )

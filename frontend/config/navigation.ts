@@ -11,10 +11,10 @@ import {
   ShieldCheck,
   LayoutDashboard,
   Gavel,
-  ScrollText,
-  Tags,
+  ListTree,
   BadgePercent,
   BookOpen,
+  LifeBuoy,
 } from "lucide-react";
 
 export const employerNavigation = [
@@ -77,67 +77,23 @@ export const collegeNavigation = [
   },
 ] as const;
 
+/**
+ * The admin console (restructured 2026-11-30 so management can read it):
+ * five groups, plain names. `group` draws a heading above the first item of
+ * each group. Paths stay as they were; Lists & options and Settings hold
+ * the pages that used to be their own tabs (taxonomy, insights), and the
+ * old paths redirect there.
+ */
 export const adminNavigation = [
-  {
-    key: "operations",
-    label: "Operations",
-    href: "/admin/dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    key: "kyb-integrity",
-    label: "KYB & Integrity",
-    href: "/admin/queue",
-    icon: ShieldCheck,
-    badge: 10,
-  },
-  {
-    key: "users",
-    label: "Users",
-    href: "/admin/users",
-    icon: Users,
-  },
-  {
-    key: "organisations",
-    label: "Organisation",
-    href: "/admin/organisations",
-    icon: Building2,
-  },
-  {
-    key: "disputes",
-    label: "Disputes",
-    href: "/admin/disputes",
-    icon: Gavel,
-    badge: 3,
-  },
-  {
-    key: "audit",
-    label: "Audit trail",
-    href: "/admin/audit",
-    icon: ScrollText,
-  },
-  {
-    key: "search-filters",
-    label: "Attributes",
-    href: "/admin/search-filters",
-    icon: Tags,
-  },
-  {
-    key: "courses",
-    label: "Courses",
-    href: "/admin/courses",
-    icon: BookOpen,
-  },
-  {
-    key: "discount-codes",
-    label: "Discount codes",
-    href: "/admin/discount-codes",
-    icon: BadgePercent,
-  },
-  {
-    key: "settings",
-    label: "Settings",
-    href: "/admin/settings",
-    icon: Settings,
-  },
-];
+  { key: "dashboard", group: "Overview", label: "Home", href: "/admin/dashboard", icon: LayoutDashboard },
+  { key: "analytics", group: "Overview", label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
+  { key: "queue", group: "Reviews", label: "Approvals & flags", href: "/admin/queue", icon: ShieldCheck },
+  { key: "disputes", group: "Reviews", label: "Disputes", href: "/admin/disputes", icon: Gavel },
+  { key: "support", group: "Reviews", label: "Help requests", href: "/admin/support", icon: LifeBuoy },
+  { key: "users", group: "People", label: "People", href: "/admin/users", icon: Users },
+  { key: "organisations", group: "People", label: "Companies & colleges", href: "/admin/organisations", icon: Building2 },
+  { key: "lists", group: "Content", label: "Lists & options", href: "/admin/lists", icon: ListTree },
+  { key: "courses", group: "Content", label: "Courses", href: "/admin/courses", icon: BookOpen },
+  { key: "discount-codes", group: "Content", label: "Discount codes", href: "/admin/discount-codes", icon: BadgePercent },
+  { key: "settings", group: "Admin", label: "Settings", href: "/admin/settings", icon: Settings },
+] as const;

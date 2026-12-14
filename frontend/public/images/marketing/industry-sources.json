@@ -1,0 +1,79 @@
+{
+  "license": "https://www.pexels.com/license/",
+  "note": "Illustrative stock photography. No customer endorsement implied.",
+  "photos": [
+    {
+      "file": "industryManufacturing.webp",
+      "source": "https://www.pexels.com/photo/a-man-operating-a-machine-9242287/",
+      "width": 2048,
+      "height": 1365
+    },
+    {
+      "file": "industryHealthcare.webp",
+      "source": "https://www.pexels.com/photo/portrait-clinic-doctor-healthcare-27298085/",
+      "width": 1600,
+      "height": 2400
+    },
+    {
+      "file": "industryTechnology.webp",
+      "source": "https://www.pexels.com/photo/close-up-photo-of-person-typing-on-laptop-1181675/",
+      "width": 2048,
+      "height": 1367
+    },
+    {
+      "file": "industryRetail.webp",
+      "source": "https://www.pexels.com/photo/cashier-in-store-3735168/",
+      "width": 1600,
+      "height": 2400
+    },
+    {
+      "file": "industryEducation.webp",
+      "source": "https://www.pexels.com/photo/teacher-and-students-in-classroom-8419196/",
+      "width": 2048,
+      "height": 1365
+    },
+    {
+      "file": "industryLogistics.webp",
+      "source": "https://www.pexels.com/photo/workers-walking-along-aisle-in-warehouse-4487383/",
+      "width": 2048,
+      "height": 1365
+    },
+    {
+      "file": "industryAccounts.webp",
+      "source": "https://www.pexels.com/photo/financial-analysis-with-calculator-and-documents-33175651/",
+      "width": 2048,
+      "height": 1365
+    },
+    {
+      "file": "industryMarketing.webp",
+      "source": "https://www.pexels.com/photo/marketing-specialist-giving-presentation-at-the-meeting-17713776/",
+      "width": 2048,
+      "height": 1374
+    },
+    {
+      "file": "industryConstruction.webp",
+      "source": "https://www.pexels.com/photo/engineer-in-helmet-7937365/",
+      "width": 2048,
+      "height": 1367
+    },
+    {
+      "file": "industryFood.webp",
+      "source": "https://www.pexels.com/photo/woman-in-uniform-working-on-food-industry-factory-5953687/",
+      "width": 2048,
+      "height": 1365
+    },
+    {
+      "file": "industryHospitality.webp",
+      "source": "https://www.pexels.com/photo/woman-behind-the-desk-at-the-reception-in-a-luxurious-hotel-14036251/",
+      "width": 2048,
+      "height": 1366
+    },
+    {
+      "file": "industryAutomotiveRepair.webp",
+      "source": "https://www.pexels.com/photo/mechanic-working-with-car-6123522/",
+      "width": 1800,
+      "height": 2400
+    }
+  ]
+}
+

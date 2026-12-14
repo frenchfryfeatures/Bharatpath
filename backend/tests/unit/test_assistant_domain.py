@@ -21,13 +21,16 @@ from pydantic import SecretStr
 from app.core import openai_responses as oa
 from app.modules.assistant import openai_planner
 from app.modules.assistant.domain import (
+    DEFAULT_MIN_RELEVANCE,
     MAX_HISTORY_CHARS,
     MAX_OFFSET,
     MAX_SUGGESTIONS,
+    NO_JOBS_REPLY,
     RESULTS_PER_TURN,
     ConversationState,
     JobInView,
     Listing,
+    MatchThresholdError,
     PlanContext,
     PlanRefusedError,
     SearchRequest,
@@ -36,6 +39,8 @@ from app.modules.assistant.domain import (
     decode_state,
     encode_state,
     excerpt,
+    match_threshold_document,
+    match_threshold_from_config,
     parse_plan,
     salary_words,
     scrub,
@@ -155,8 +160,9 @@ def test_a_search_is_normalised_not_refused() -> None:
         experience_years=None,
         eligible_only=True,
     )
-    # No results falls back to the reply itself.
-    assert plan.reply_if_empty == "Hello!"
+    # No words for "nothing found" falls back to the polite come-back-later
+    # line, never to the reply, which introduces cards that are not there.
+    assert plan.reply_if_empty == NO_JOBS_REPLY
 
 
 def test_a_search_only_comes_with_the_search_action() -> None:
@@ -421,3 +427,34 @@ def test_the_stub_is_refused_where_candidates_are(environment: str) -> None:
             auth_allow_local_tokens=False,
             cognito_candidate_pool_id="ap-south-1_x",
         )
+
+
+# --- the match threshold (2026-11-30) ------------------------------------------------
+def test_the_default_threshold_document_is_one_the_reader_accepts() -> None:
+    assert match_threshold_from_config(match_threshold_document()) == DEFAULT_MIN_RELEVANCE
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        None,
+        [],
+        {},
+        {"min_relevance": -1},
+        {"min_relevance": 101},
+        {"min_relevance": 40.5},
+        {"min_relevance": "40"},
+        {"min_relevance": True},
+        {"min_relevance": 40, "extra": 1},
+    ],
+)
+def test_a_bad_threshold_row_is_refused_not_defaulted(document: object) -> None:
+    with pytest.raises(MatchThresholdError):
+        match_threshold_from_config(document)
+
+
+def test_the_no_jobs_reply_is_polite_and_says_nothing_about_why() -> None:
+    lowered = NO_JOBS_REPLY.lower()
+    assert "check back" in lowered
+    for word in ("score", "eligible", "threshold", "profile"):
+        assert word not in lowered

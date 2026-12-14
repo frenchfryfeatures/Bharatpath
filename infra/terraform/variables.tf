@@ -295,3 +295,15 @@ variable "cognito_email_via_ses" {
   type        = bool
   default     = false
 }
+
+variable "resume_malware_scan" {
+  description = <<-DESC
+    Turn on GuardDuty Malware Protection for S3 on the buckets that take an
+    upload (guardduty.tf). Off by default: GuardDuty needs account activation
+    on this account (blockers E2) and bills per GB scanned. When on, set
+    RESUME_SCAN_ENABLED=true on the host too -- the API then parses only files
+    GuardDuty tagged NO_THREATS_FOUND (BP-36, docs/malware-scanning.md).
+  DESC
+  type        = bool
+  default     = false
+}

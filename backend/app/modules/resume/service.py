@@ -22,7 +22,7 @@ from app.core import storage
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
-from app.modules.resume import repository
+from app.modules.resume import domain, repository
 from app.modules.resume.domain import (
     DEFAULT_SCORING_INTERVAL,
     ScoringInterval,
@@ -47,7 +47,7 @@ from app.modules.resume.schemas import (
 from app.modules.resume.sections import split_sections
 from app.modules.resume.structuring import SCHEMA_VERSION as STRUCTURED_SCHEMA_VERSION
 from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
-from app.modules.resume.structuring import structure_resume, structured_view
+from app.modules.resume.structuring import StructuredResume, structure_resume, structured_view
 from app.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -337,6 +337,25 @@ async def create_manual_version(
     return row
 
 
+async def create_document_version(
+    session: AsyncSession, *, user_id: uuid.UUID, document: StructuredResume
+) -> Any:
+    """A full manual resume, preserved without an AI structuring round trip."""
+    from app.modules.resume.document import document_payload
+
+    parsed = document_payload(document)
+    parsed["extractor"] = {"parser": "manual_document", "parser_version": "1"}
+    row = await repository.create_version(session, user_id=user_id, source="MANUAL", parsed=parsed)
+    await emit(
+        session,
+        event_type=f"{MODULE}.version_created",
+        aggregate_type="resume_version",
+        aggregate_id=row.id,
+        payload={"user_id": str(user_id), "source": "MANUAL"},
+    )
+    return row
+
+
 async def create_builder_version(
     session: AsyncSession,
     *,
@@ -350,7 +369,7 @@ async def create_builder_version(
     """The resume-builder path (2026-10-13): a version and its PDF, together.
 
     * `fields` -- what Layer 1 reads, in the manual form's shape: rendered to
-      text by `scoring.domain.render_structured_resume`, as a form-built
+      text by `resume.structured_text.render_structured_resume`, as a form-built
       version always has been. No `raw_text`, so no name or contact reaches
       the scored text.
     * `structured` -- the builder's document, stored as this version's
@@ -592,8 +611,13 @@ async def edit_version(
     if previous.source == "BUILDER":
         raise BuiltVersionEditError()
 
-    if payload.structured is not None:
-        replacement: dict[str, Any] = {
+    replacement: dict[str, Any]
+    if payload.structured_resume is not None:
+        from app.modules.resume.document import document_payload
+
+        replacement = document_payload(payload.structured_resume)
+    elif payload.structured is not None:
+        replacement = {
             "full_name": payload.structured.full_name,
             "headline": payload.structured.headline,
             "experience": [e.model_dump() for e in payload.structured.experience],
@@ -854,6 +878,72 @@ async def latest_version_for_profile(
     return row
 
 
+async def profile_resume_file(
+    session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
+) -> dict[str, str | None]:
+    """The version's original uploaded file (2026-11-23): a link that expires,
+    its real type and the name it was uploaded under, so a download keeps
+    the candidate's own format. All null for a version with no file.
+    `download_filename` is what the client saves it as
+    (`First_Last_BharatPath.<ext>`), whichever file it ends up saving."""
+    url = await profile_resume_url(session, user_id=user_id, resume_version_id=resume_version_id)
+    version = await get_version_for_profile(
+        session, user_id=user_id, resume_version_id=resume_version_id
+    )
+    name = version_full_name(version.parsed)
+    if url is None:
+        return {
+            "url": None,
+            "mime": None,
+            "filename": None,
+            "download_filename": domain.download_filename(name),
+        }
+    assert version.resume_file_id is not None
+    row = await repository.get_resume_file(
+        session, resume_file_id=version.resume_file_id, user_id=user_id
+    )
+    # A link to an object that is gone would hand the client a storage error;
+    # say there is no original instead, and clients use the rendered PDF.
+    if (
+        row is None
+        or await storage.head_object(bucket=get_settings().s3_bucket_resumes, key=row.s3_key)
+        is None
+    ):
+        logger.warning("resume_original_missing", resume_file_id=str(version.resume_file_id))
+        return {
+            "url": None,
+            "mime": None,
+            "filename": None,
+            "download_filename": domain.download_filename(name),
+        }
+    return {
+        "url": url,
+        "mime": row.mime,
+        "filename": row.original_filename,
+        "download_filename": domain.download_filename(name, mime=row.mime),
+    }
+
+
+def version_full_name(parsed: object) -> str | None:
+    """The name on a version, for its download's file name only: the read
+    CV's (the owner's own screen), else the form's."""
+    document, _ = structured_view(parsed)
+    if document is not None and document.full_name:
+        return document.full_name
+    name = parsed.get("full_name") if isinstance(parsed, dict) else None
+    return name if isinstance(name, str) else None
+
+
+async def version_download_filename(
+    session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
+) -> str:
+    """`First_Last_BharatPath.pdf` for a rendered version."""
+    version = await get_version_for_profile(
+        session, user_id=user_id, resume_version_id=resume_version_id
+    )
+    return domain.download_filename(version_full_name(version.parsed))
+
+
 async def profile_resume_url(
     session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
 ) -> str | None:
@@ -904,7 +994,20 @@ async def profile_resume_preview(
     content = await storage.read_whole_object(
         bucket=get_settings().s3_bucket_resumes, key=row.s3_key
     )
-    pages, truncated = await asyncio.to_thread(render_pdf, content)
+    # A missing object (`b""`) or one PDFium cannot open is not the
+    # candidate's error and must not be a 500 (2026-11-23): answer with no
+    # pages, and clients draw the rendered layout instead. Local storage
+    # (LocalStack) loses every object on restart, which is how this was found.
+    if not content:
+        logger.warning("resume_original_missing", resume_file_id=str(row.id))
+        return {"pages": [], "text": text, "truncated": False, **fields}
+    try:
+        pages, truncated = await asyncio.to_thread(render_pdf, content)
+    except Exception as exc:  # PDFium raises its own error types
+        logger.warning(
+            "resume_original_unreadable", resume_file_id=str(row.id), error=type(exc).__name__
+        )
+        return {"pages": [], "text": text, "truncated": False, **fields}
     return {"pages": pages, "text": "", "truncated": truncated, **fields}
 
 
@@ -916,3 +1019,36 @@ async def users_with_any_resume(
     read**: it says whether a version exists, never what one holds, so it does
     not go near the confirm gate."""
     return await repository.users_with_any_resume(session, user_ids=user_ids)
+
+
+async def render_review_document(
+    session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID, preview: bool
+) -> bytes | dict[str, Any]:
+    """Render exactly the reviewed version, without saving a draft or scoring."""
+    from app.modules.resume_builder import domain as builder_domain
+    from app.modules.resume_builder import rendering
+
+    version = await get_version_for_profile(
+        session, user_id=user_id, resume_version_id=resume_version_id
+    )
+    parsed = version.parsed or {}
+    document, _ = structured_view(parsed)
+    if document is None:
+        # Keep the read-only export available for legacy text resumes too.
+        text = str(parsed.get("raw_text") or "")
+        chunks = [text[index : index + 5000] for index in range(0, len(text), 5000)]
+        document = StructuredResume(
+            summary=chunks[0] if chunks else "",
+            other_sections=[
+                {"heading": "Resume details", "items": chunks[index : index + 60]}
+                for index in range(1, len(chunks), 60)
+            ],
+        )
+    template = (parsed.get("extractor") or {}).get("template_key", builder_domain.DEFAULT_TEMPLATE)
+    if template not in builder_domain.TEMPLATE_KEYS:
+        template = builder_domain.DEFAULT_TEMPLATE
+    view = builder_domain.template_view(document.model_dump(mode="json"))
+    if preview:
+        pages, total = await rendering.preview(template, view)
+        return {"pages": pages, "truncated": total > len(pages)}
+    return await rendering.pdf(template, view)

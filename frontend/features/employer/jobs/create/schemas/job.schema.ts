@@ -34,10 +34,10 @@ export function screeningQuestionError(question: ScreeningQuestion): string | nu
   }
   if (question.knockout) {
     if (!CHOICE.has(question.type) && question.type !== "YES_NO") {
-      return "Only yes/no and choice questions can be knockout questions.";
+      return "Only yes/no and choice questions can flag answers.";
     }
     if (!passingAnswers(question.type, options, question.accepted_answers).length) {
-      return "Pick the answers that pass this knockout question.";
+      return "Pick the answers you are looking for.";
     }
   }
   return null;

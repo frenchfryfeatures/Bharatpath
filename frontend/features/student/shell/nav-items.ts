@@ -7,6 +7,7 @@ import {
   BookOpen,
   User,
   CreditCard,
+  LifeBuoy,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ export const studentNavItems: StudentNavItem[] = [
   { key: "interview", label: "Interview", href: "/student/interview", icon: MicVocal },
   { key: "courses", label: "Courses", href: "/student/courses", icon: BookOpen },
   { key: "subscription", label: "Subscription", href: "/student/subscription", icon: CreditCard },
+  { key: "support", label: "Support", href: "/student/support", icon: LifeBuoy },
   { key: "profile", label: "Profile", href: "/student/profile", icon: User },
 ];
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { usePageHeader } from "@/components/layout/header-context";
+import { PulseStrip } from "@/features/admin/analytics/strips";
+import { useAdminHeader } from "@/features/admin/shared/layout";
 
 import {
   DashboardMetrics,
@@ -15,9 +16,9 @@ import { useDashboard } from "../hooks/use-dashboard";
 import { CardSkeletonGrid, ListSkeleton } from "@/components/common/loading";
 
 export function AdminDashboard() {
-  usePageHeader(
-    "Operations dashboard",
-    "Monitor verification, integrity and platform activity from one place.",
+  useAdminHeader(
+    "dashboard",
+    "What needs attention today: approvals, flags and platform activity.",
   );
 
   const {
@@ -35,6 +36,8 @@ export function AdminDashboard() {
       {/* ================================================================ */}
 
       {isLoading ? <CardSkeletonGrid count={4} /> : <DashboardMetrics metrics={metrics} />}
+
+      <PulseStrip />
 
       {/* ================================================================ */}
       {/* Main content                                                     */}
