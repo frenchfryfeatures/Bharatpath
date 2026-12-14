@@ -13,8 +13,16 @@ states. Newest entries first.
 
 `uat` was 60 commits ahead. Its newer console features still checked the old
 role names, which nobody holds after the RBAC migration, so they moved to
-permissions **with the access they had**: `analytics.view`, `support.manage`,
-`catalogues.manage`, `insights.configure`.
+permissions **with the access they had**: `analytics.view`,
+`insights.configure`, and the two below, split the same day (the user's call,
+before deployment because a later rename needs a migration):
+
+* `support.view` / `support.reply`. A view-only reader opening a ticket does
+  not mark it read for the team.
+* `catalogues.view` / `.edit` / `.import` / `.resolve`. **Taxonomy Manager
+  gained all four**, the one widening; without `candidate_contact.view` the
+  suggester's email is masked. Suggestions have a row policy, so `0036` also
+  adds a read-only one for view-only roles.
 
 * The staff migration is `0036_staff_access` (was `0022`, a number `uat` had
   used), after `0035_taxonomy_neutral_names`.

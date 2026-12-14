@@ -81,7 +81,7 @@ KYB_REVIEWER_PERMISSION: Final = "employers.approve_kyb"
 
 #: The staff a candidate's support message is announced to: whoever may answer
 #: it; a test holds this equal to `support.domain.SUPPORT_PERMISSION`.
-SUPPORT_PERMISSION: Final = "support.manage"
+SUPPORT_PERMISSION: Final = "support.reply"
 
 #: Variables the service resolves from identifiers in the payload.
 #: `message`, `when` and `link` belong to an employer's message to an applicant

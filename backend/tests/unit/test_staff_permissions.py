@@ -110,13 +110,33 @@ def test_the_old_four_roles_keep_exactly_what_they_had() -> None:
 
 
 def test_uats_console_features_kept_the_access_they_had() -> None:
-    """Merged from `uat` on 2026-12-14. Its `CONSOLE_ROLES` gave analytics, the
-    job and education lists and candidate insights to PLATFORM_ADMIN alone,
-    and support to PLATFORM_ADMIN and SUPPORT_AGENT."""
+    """Merged from `uat` on 2026-12-14 and split the same day. Its
+    `CONSOLE_ROLES` gave analytics, the job and education lists and candidate
+    insights to PLATFORM_ADMIN alone, and support to PLATFORM_ADMIN and
+    SUPPORT_AGENT. Taxonomy Manager is the one role the lists were added to."""
     admins = {SUPER_ADMIN, "OPERATIONS_ADMIN"}
-    for key in ("analytics.view", "catalogues.manage", "insights.configure"):
+    for key in ("analytics.view", "insights.configure"):
         assert roles_granting(key) == admins, key
-    assert roles_granting("support.manage") == admins | {"SUPPORT_AGENT"}
+    for action in ("view", "edit", "import", "resolve"):
+        assert roles_granting(f"catalogues.{action}") == admins | {"TAXONOMY_MANAGER"}, action
+    for action in ("view", "reply"):
+        assert roles_granting(f"support.{action}") == admins | {"SUPPORT_AGENT"}, action
+
+
+@pytest.mark.parametrize(
+    ("permissions", "refusal"),
+    [
+        ({"support.view"}, "role_permission_requires_another"),
+        ({"support.reply", "candidate_contact.view"}, "role_permission_requires_another"),
+        ({"support.view", "candidate_contact.view"}, None),
+        ({"support.reply", "support.view", "candidate_contact.view"}, None),
+        ({"catalogues.view"}, None),
+    ],
+)
+def test_reading_tickets_needs_contacts_and_answering_needs_reading(
+    permissions: set[str], refusal: str | None
+) -> None:
+    assert role_permission_refusal(permissions) == refusal
 
 
 def test_the_database_and_the_catalogue_agree_on_who_resolves_suggestions() -> None:
@@ -127,7 +147,7 @@ def test_the_database_and_the_catalogue_agree_on_who_resolves_suggestions() -> N
     assert spec is not None and spec.loader is not None
     revision = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(revision)
-    assert set(revision.CATALOGUE_SYSTEM_ROLES) == roles_granting("catalogues.manage")
+    assert set(revision.CATALOGUE_SYSTEM_ROLES) == roles_granting("catalogues.resolve")
 
 
 def test_the_read_only_auditor_reads_and_sees_no_whole_contact() -> None:

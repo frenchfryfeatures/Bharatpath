@@ -117,7 +117,8 @@ def test_the_staff_told_of_a_support_message_are_the_ones_who_can_answer() -> No
 
     assert SUPPORT_PERMISSION == support.SUPPORT_PERMISSION
     # The queue shows a whole email: nobody holds it without reading contacts.
-    assert "candidate_contact.view" in BY_KEY[SUPPORT_PERMISSION].requires
+    assert "support.view" in BY_KEY[SUPPORT_PERMISSION].requires
+    assert "candidate_contact.view" in BY_KEY["support.view"].requires
 
 
 def test_a_held_candidate_is_told_once_a_day_and_never_why() -> None:

@@ -1073,12 +1073,13 @@ counts cover the whole shared database.
   every other staff member kept the role of their old name, so nobody's access
   changed.
 - **`uat`'s newer console features are on permissions too** (merged
-  2026-12-14, same access as before): `analytics.view`, `support.manage`
-  (requires `candidate_contact.view`), `catalogues.manage` (job and education
-  lists -- not `taxonomy.*`, which is the employer search filters) and
-  `insights.configure`. `taxonomy_is_admin`, the database check behind
-  resolving an "Other" answer, reads the assignments; its system roles are
-  frozen in 0036 and a test holds them equal to `roles_granting`.
+  2026-12-14): `analytics.view`, `insights.configure`, `support.view` /
+  `support.reply`, and `catalogues.view` / `.edit` / `.import` / `.resolve`
+  (job and education lists -- not `taxonomy.*`, which is the employer search
+  filters; Taxonomy Manager holds all four). Suggestions are under a row
+  policy: `taxonomy_is_admin` is "may resolve" and `taxonomy_staff_can_read`
+  is "may view", both reading the assignments, with their system roles frozen
+  in 0036. **A suggester's email is masked without `candidate_contact.view`.**
 - **A permission exists only where a route enforces it.** No refund, job
   moderation or export permission until those routes exist (the user,
   2026-11-19). A test fails on a permission no route names.

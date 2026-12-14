@@ -4,7 +4,7 @@
 candidate binds no tenant, and staff read across every candidate. Isolation
 is the query: every candidate-side read in `repository` takes the caller's
 `user_id`, from the token and never from the request, and staff reach these
-tables only through console routes guarded by the `support.manage` permission.
+tables only through console routes guarded by the `support.view` and `support.reply` permissions.
 
 Both tables are personal data (the person's own words) and are erased with
 them (`privacy/domain.py`, `erase_candidate` from 0029).

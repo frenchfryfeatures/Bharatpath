@@ -64,13 +64,17 @@ SUPER_ADMIN can hold it.
 | Institutes | `institutes.manage_seats` | HIGH | Change a college's seat allocation. Scopable |
 | Support | `disputes.view`, `disputes.resolve` | LOW | `resolve` covers assign and resolve |
 | Support | `notifications.suppress` | LOW | |
-| Support | `support.manage` | LOW | Support tickets: queue, thread, reply, close, triage, notes. A role holding it must hold `candidate_contact.view` |
+| Support | `support.view` | LOW | Support tickets: queue, counts, a thread, who can be assigned. A role holding it must hold `candidate_contact.view`. Opening a ticket does not mark it read unless the caller may also answer |
+| Support | `support.reply` | LOW | Answer, triage, note, close and reopen tickets; being assigned one and hearing of a new message. Requires `support.view` |
 | Accounts | `accounts.create` | HIGH | Create candidate, employer and college accounts; add an organisation member (that route is scopable) |
 | Accounts | `accounts.resend_invitation` | LOW | |
 | Payments | `discounts.view` | LOW | |
 | Payments | `discounts.manage` | HIGH | Create and switch off discount codes |
 | Taxonomies | `taxonomy.view`, `taxonomy.create`, `taxonomy.edit`, `taxonomy.import` | LOW | The employer search filters (`/admin/search-filters`) |
-| Taxonomies | `catalogues.manage` | LOW | The job and education lists (`/admin/taxonomy`, `/admin/education-taxonomy`) and resolving suggestions |
+| Taxonomies | `catalogues.view` | LOW | Read the job and education lists (`/admin/taxonomy`, `/admin/education-taxonomy`), export them, see suggestions. The suggester's email is masked without `candidate_contact.view` |
+| Taxonomies | `catalogues.edit` | LOW | Add, change, reorder, link and remove entries. Requires `catalogues.view` |
+| Taxonomies | `catalogues.import` | LOW | Import a list from CSV or XLSX. Requires `catalogues.view` |
+| Taxonomies | `catalogues.resolve` | LOW | Approve, merge or reject suggestions. Requires `catalogues.view`; the database checks it too |
 | Candidate insights | `insights.configure` | LOW | `/admin/insights`: settings and event volumes |
 | Courses | `courses.view`, `courses.manage`, `courses.publish` | LOW | |
 | Administration | `audit.view` | HIGH | The complete audit log, and §4's history. **SA only** |
@@ -94,7 +98,7 @@ on any permission that no route uses.
 | `INTEGRITY_REVIEWER` | Same access as before: dashboard, integrity, candidates, CVs |
 | `SUPPORT_AGENT` | Same access as before: organisations, candidates, employer and college drill-downs, disputes, suppression, resend invitation, discount view, taxonomy, CVs, contacts, recordings, leads, support tickets |
 | `CONTENT_MANAGER` | Courses |
-| `TAXONOMY_MANAGER` | Taxonomies |
+| `TAXONOMY_MANAGER` | The employer search filters, and the job and education lists including suggestions |
 | `FINANCE_MANAGER` | Discounts (view and manage), organisations, colleges, seat allocation |
 | `READ_ONLY_AUDITOR` | Every LOW `.view` permission; no contacts, CVs or recordings, and not the audit log (SA only) |
 

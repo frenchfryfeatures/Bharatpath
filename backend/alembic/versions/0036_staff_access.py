@@ -63,11 +63,14 @@ depends_on = None
 APP_ROLE = "bharatpath_app"
 LEGACY_ROLES = ("PLATFORM_ADMIN", "KYB_REVIEWER", "INTEGRITY_REVIEWER", "SUPPORT_AGENT")
 _LOCK = "PERFORM pg_advisory_xact_lock(hashtext('staff_access'));"
-#: The system roles holding `catalogues.manage` when this was written. A
-#: system role's permissions are code and SQL cannot read them, so the list is
-#: frozen here; a test holds it equal to `roles_granting`. Granting the
-#: permission to another system role needs a revision replacing the function.
-CATALOGUE_SYSTEM_ROLES = ("OPERATIONS_ADMIN", "SUPER_ADMIN")
+#: The system roles holding `catalogues.view` and `catalogues.resolve` when
+#: this was written. A system role's permissions are code and SQL cannot read
+#: them, so the list is frozen here; a test holds it equal to
+#: `roles_granting`. Granting either to another system role needs a revision
+#: replacing the functions.
+CATALOGUE_SYSTEM_ROLES = ("OPERATIONS_ADMIN", "SUPER_ADMIN", "TAXONOMY_MANAGER")
+#: The two tables of user-entered suggestions, each with a row policy.
+SUGGESTION_TABLES = ("other_submissions", "education_other_submissions")
 
 
 def _quoted(values: object) -> str:
@@ -313,12 +316,12 @@ def _move_staff_memberships() -> None:
 # ---------------------------------------------------------------------------
 # The job and education catalogues (0023, 0025)
 # ---------------------------------------------------------------------------
-def _taxonomy_is_admin(who: str) -> None:
-    """`taxonomy_is_admin`, which `taxonomy_resolve` and `education_resolve`
-    call: the actor is an active member of our staff and `who` holds."""
+def _taxonomy_actor_function(name: str, who: str) -> None:
+    """`name(actor)`: the actor is an active member of our staff and `who`
+    holds."""
     op.execute(
         f"""
-        CREATE OR REPLACE FUNCTION taxonomy_is_admin(p_actor uuid) RETURNS boolean
+        CREATE OR REPLACE FUNCTION {name}(p_actor uuid) RETURNS boolean
         LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
           SELECT EXISTS(SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
             JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=p_actor AND {who}
@@ -329,9 +332,9 @@ def _taxonomy_is_admin(who: str) -> None:
     )
 
 
-def _taxonomy_guard_reads_permissions() -> None:
-    _taxonomy_is_admin(
-        f"""m.role='PLATFORM_STAFF' AND EXISTS(
+def _holds(permission: str) -> str:
+    """A live, unscoped grant of `permission`, from a system or a custom role."""
+    return f"""m.role='PLATFORM_STAFF' AND EXISTS(
               SELECT 1 FROM staff_role_assignments a
                 JOIN staff_roles r ON r.id=a.role_id AND r.status='ACTIVE'
                WHERE a.user_id=p_actor AND a.revoked_at IS NULL
@@ -340,12 +343,31 @@ def _taxonomy_guard_reads_permissions() -> None:
                  AND ((r.is_system AND r.key IN ({_quoted(CATALOGUE_SYSTEM_ROLES)}))
                       OR (NOT r.is_system AND EXISTS(
                             SELECT 1 FROM staff_role_permissions p
-                             WHERE p.role_id=r.id AND p.permission='catalogues.manage'))))"""
-    )
+                             WHERE p.role_id=r.id AND p.permission='{permission}'))))"""
+
+
+def _taxonomy_guard_reads_permissions() -> None:
+    """`taxonomy_is_admin`, which `taxonomy_resolve` and `education_resolve`
+    call, becomes "may resolve". Seeing suggestions is a permission of its own,
+    so it gets a read-only policy beside the existing one."""
+    _taxonomy_actor_function("taxonomy_is_admin", _holds("catalogues.resolve"))
+    _taxonomy_actor_function("taxonomy_staff_can_read", _holds("catalogues.view"))
+    op.execute("REVOKE ALL ON FUNCTION taxonomy_staff_can_read(uuid) FROM PUBLIC")
+    op.execute(f"GRANT EXECUTE ON FUNCTION taxonomy_staff_can_read(uuid) TO {APP_ROLE}")
+    for table in SUGGESTION_TABLES:
+        op.execute(f"DROP POLICY IF EXISTS {table}_staff_read ON {table}")
+        op.execute(
+            f"""CREATE POLICY {table}_staff_read ON {table} FOR SELECT
+              USING (taxonomy_staff_can_read(
+                NULLIF(current_setting('app.taxonomy_actor',true),'')::uuid))"""
+        )
 
 
 def _taxonomy_guard_reads_membership_role() -> None:
-    _taxonomy_is_admin("m.role='PLATFORM_ADMIN'")
+    for table in SUGGESTION_TABLES:
+        op.execute(f"DROP POLICY IF EXISTS {table}_staff_read ON {table}")
+    op.execute("DROP FUNCTION IF EXISTS taxonomy_staff_can_read(uuid)")
+    _taxonomy_actor_function("taxonomy_is_admin", "m.role='PLATFORM_ADMIN'")
 
 
 # ---------------------------------------------------------------------------

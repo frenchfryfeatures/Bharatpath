@@ -154,10 +154,16 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("disputes.resolve", "Support", "Assign and resolve disputes"),
     _p("notifications.suppress", "Support", "Stop messages to a person"),
     _p(
-        "support.manage",
+        "support.view",
         "Support",
-        "Read, answer and triage candidates' support tickets",
+        "Read candidates' support tickets",
         requires=("candidate_contact.view",),
+    ),
+    _p(
+        "support.reply",
+        "Support",
+        "Answer, triage and close support tickets",
+        requires=("support.view",),
     ),
     # --- accounts made on someone's behalf
     _p(
@@ -176,10 +182,24 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("taxonomy.create", "Taxonomies", "Add a skill or city"),
     _p("taxonomy.edit", "Taxonomies", "Edit or switch off a skill or city"),
     _p("taxonomy.import", "Taxonomies", "Import skills and cities in bulk"),
+    _p("catalogues.view", "Taxonomies", "See the job and education lists and suggestions"),
     _p(
-        "catalogues.manage",
+        "catalogues.edit",
         "Taxonomies",
-        "Manage the job and education lists, and resolve suggestions",
+        "Add, change, reorder and remove list entries",
+        requires=("catalogues.view",),
+    ),
+    _p(
+        "catalogues.import",
+        "Taxonomies",
+        "Import the job and education lists in bulk",
+        requires=("catalogues.view",),
+    ),
+    _p(
+        "catalogues.resolve",
+        "Taxonomies",
+        "Approve, merge or reject suggested entries",
+        requires=("catalogues.view",),
     ),
     # --- candidate insights
     _p(
@@ -326,7 +346,8 @@ SYSTEM_ROLES: Final[Mapping[str, SystemRole]] = {
                 "candidate_contact.view",
                 "recordings.listen",
                 "candidates.leads",
-                "support.manage",
+                "support.view",
+                "support.reply",
             ),
         ),
         _role(
@@ -338,13 +359,17 @@ SYSTEM_ROLES: Final[Mapping[str, SystemRole]] = {
         _role(
             "TAXONOMY_MANAGER",
             "Taxonomy Manager",
-            "Curates the skills and cities employers filter by.",
+            "Curates the employer search filters and the job and education lists.",
             (
                 "dashboard.view",
                 "taxonomy.view",
                 "taxonomy.create",
                 "taxonomy.edit",
                 "taxonomy.import",
+                "catalogues.view",
+                "catalogues.edit",
+                "catalogues.import",
+                "catalogues.resolve",
             ),
         ),
         _role(

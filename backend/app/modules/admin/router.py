@@ -497,7 +497,7 @@ async def analytics_dispute_strip(
 @router.get(
     "/analytics/strips/support",
     response_model=SupportStrip,
-    dependencies=can("support.manage"),
+    dependencies=can("support.view"),
     summary="Help requests: volume, first reply and time to close (audited)",
 )
 async def analytics_support_strip(
@@ -1301,7 +1301,7 @@ async def resolve_dispute(
 @router.get(
     "/support/threads",
     response_model=StaffSupportThreadsPage,
-    dependencies=can("support.manage"),
+    dependencies=can("support.view"),
     summary="Support conversations, newest activity first (audited)",
 )
 async def support_queue(
@@ -1340,7 +1340,7 @@ async def support_queue(
 @router.get(
     "/support/counts",
     response_model=SupportCounts,
-    dependencies=can("support.manage"),
+    dependencies=can("support.view"),
     summary="How many tickets wait on staff: open, unread, unassigned, mine, urgent",
 )
 async def support_counts(user: CurrentUser, session: DbSession) -> SupportCounts:
@@ -1350,7 +1350,7 @@ async def support_counts(user: CurrentUser, session: DbSession) -> SupportCounts
 @router.get(
     "/support/agents",
     response_model=list[SupportAgent],
-    dependencies=can("support.manage"),
+    dependencies=can("support.view"),
     summary="Staff a ticket can be assigned to",
 )
 async def support_agents(session: DbSession) -> list[SupportAgent]:
@@ -1360,7 +1360,7 @@ async def support_agents(session: DbSession) -> list[SupportAgent]:
 @router.get(
     "/support/threads/{thread_id}",
     response_model=StaffSupportThreadDetail,
-    dependencies=can("support.manage"),
+    dependencies=can("support.view"),
     summary="One conversation, every message (audited); marks it read",
 )
 async def support_thread(
@@ -1374,7 +1374,7 @@ async def support_thread(
 @router.post(
     "/support/threads/{thread_id}/reply",
     response_model=StaffSupportThreadDetail,
-    dependencies=can("support.manage"),
+    dependencies=can("support.reply"),
     summary="Answer the candidate (in-app and an email that there is a reply)",
 )
 async def support_reply(
@@ -1399,7 +1399,7 @@ async def support_reply(
 @router.post(
     "/support/threads/{thread_id}/close",
     response_model=StaffSupportThreadDetail,
-    dependencies=can("support.manage"),
+    dependencies=can("support.reply"),
     summary="Close a conversation without writing",
 )
 async def support_close(
@@ -1414,7 +1414,7 @@ async def support_close(
 @router.post(
     "/support/threads/{thread_id}/reopen",
     response_model=StaffSupportThreadDetail,
-    dependencies=can("support.manage"),
+    dependencies=can("support.reply"),
     summary="Reopen a closed conversation",
 )
 async def support_reopen(
@@ -1428,7 +1428,7 @@ async def support_reopen(
 @router.patch(
     "/support/threads/{thread_id}",
     response_model=StaffSupportThreadDetail,
-    dependencies=can("support.manage"),
+    dependencies=can("support.reply"),
     summary="Triage a ticket: priority, assign or unassign (audited)",
 )
 async def support_update(
@@ -1454,7 +1454,7 @@ async def support_update(
     "/support/threads/{thread_id}/notes",
     response_model=StaffSupportThreadDetail,
     status_code=status.HTTP_201_CREATED,
-    dependencies=can("support.manage"),
+    dependencies=can("support.reply"),
     summary="Add an internal note the candidate never sees (audited)",
 )
 async def support_note(
