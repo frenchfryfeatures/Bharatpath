@@ -477,9 +477,9 @@ async def match_education(session: AsyncSession, details: Any) -> Any:
     else:
         # The level is rarely written out; the degree usually is.
         courses = (await session.scalars(repo.option_query("course"))).all()
-        for text in (c_text, q_text):
-            if text:
-                course, guess = matching.match_course(text, [(row.name, row) for row in courses])
+        for typed in (c_text, q_text):
+            if typed:
+                course, guess = matching.match_course(typed, [(row.name, row) for row in courses])
                 if course is not None:
                     break
         if course is not None:
