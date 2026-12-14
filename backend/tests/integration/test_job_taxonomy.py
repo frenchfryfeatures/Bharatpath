@@ -4,7 +4,9 @@ import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 
+from app.modules.admin.domain import mask_email
 from app.modules.taxonomy.seed import load_source, seed
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import _staff
@@ -361,3 +363,93 @@ async def test_submission_limit_and_repeated_save_idempotence(client, mint_token
     assert (await client.get(CAREER, headers=candidate["headers"])).json()["details"][
         "industry"
     ] == value
+
+
+async def _give_email(candidate):
+    """`_candidate` signs up by phone; a suggestion shows the email."""
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text("UPDATE users SET email=:e WHERE id=:u"),
+            {"e": f"cand-{uuid.uuid4().hex[:10]}@example.test", "u": str(candidate["id"])},
+        )
+
+
+async def test_a_taxonomy_manager_resolves_a_suggestion_without_the_whole_email(client, mint_token):
+    admin = await _staff(mint_token)
+    manager = await _staff(mint_token, "TAXONOMY_MANAGER")
+    industry = await add(client, manager, "industry")
+    candidate = await _candidate(mint_token, scored=False, subscribed=False)
+    await _give_email(candidate)
+    custom = f"Emerging department {uuid.uuid4().hex}"
+    details = {
+        "work_status": "EXPERIENCED",
+        "industry_id": industry["id"],
+        "industry": industry["name"],
+        "department": custom,
+        "role_category": "Specialty",
+        "taxonomy_others": {"department": custom, "role_category": "Specialty"},
+    }
+    saved = await client.put(
+        CAREER, headers=candidate["headers"], json={"details": details, "complete": False}
+    )
+    assert saved.status_code == 200, saved.text
+
+    async def suggestion(staff):
+        response = await client.get(
+            f"{ADMIN}/others", params={"q": custom}, headers=staff["headers"]
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["items"][0]
+
+    email = (await suggestion(admin))["user_email"]
+    assert "***" not in email
+    pending = await suggestion(manager)
+    assert pending["user_email"] == mask_email(email)
+    approved = await client.post(
+        f"{ADMIN}/others/{pending['id']}/resolve",
+        headers=manager["headers"],
+        json={"action": "approve", "version": pending["version"], "name": custom, "type": "Tech"},
+    )
+    assert approved.status_code == 200, approved.text
+
+
+async def test_a_view_only_role_reads_suggestions_and_changes_nothing(client, mint_token):
+    """The database has its own read rule on suggestions: without one for
+    view-only roles the list comes back empty rather than refused."""
+    admin = await _staff(mint_token)
+    role = await client.post(
+        "/api/v1/admin/access/roles",
+        json={"name": f"List reader {uuid.uuid4().hex[:8]}", "permissions": ["catalogues.view"]},
+        headers=admin["headers"],
+    )
+    assert role.status_code == 201, role.text
+    reader = await _staff(mint_token, roles=(role.json()["key"],))
+    industry = await add(client, admin, "industry")
+    candidate = await _candidate(mint_token, scored=False, subscribed=False)
+    custom = f"Emerging department {uuid.uuid4().hex}"
+    details = {
+        "work_status": "EXPERIENCED",
+        "industry_id": industry["id"],
+        "industry": industry["name"],
+        "department": custom,
+        "role_category": "Specialty",
+        "taxonomy_others": {"department": custom, "role_category": "Specialty"},
+    }
+    saved = await client.put(
+        CAREER, headers=candidate["headers"], json={"details": details, "complete": False}
+    )
+    assert saved.status_code == 200, saved.text
+
+    listed = await client.get(f"{ADMIN}/others", params={"q": custom}, headers=reader["headers"])
+    assert listed.status_code == 200, listed.text
+    (row,) = listed.json()["items"]
+    resolved = await client.post(
+        f"{ADMIN}/others/{row['id']}/resolve",
+        headers=reader["headers"],
+        json={"action": "reject", "version": row["version"]},
+    )
+    assert resolved.status_code == 403, resolved.text
+    added = await client.post(
+        f"{ADMIN}/industry", headers=reader["headers"], json={"name": "Not allowed"}
+    )
+    assert added.status_code == 403, added.text

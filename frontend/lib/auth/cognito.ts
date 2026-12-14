@@ -11,6 +11,7 @@ import {
   signUp,
   updatePassword,
 } from "aws-amplify/auth";
+import { confirmAnyCase, normaliseEmail, sendToEverySpelling, signInAnyCase } from "./email";
 
 export type CognitoPoolType = "CANDIDATE" | "BUSINESS";
 
@@ -154,11 +155,10 @@ export async function signInWithCognito({
   // sign-in always starts clean.
   await signOutCognito();
 
-  const trimmedEmail = email.trim();
-  const response = await signIn({
-    username: trimmedEmail,
-    password,
-  });
+  const { username, response } = await signInAnyCase(email, async (username) => ({
+    username,
+    response: await signIn({ username, password }),
+  }));
 
   const { nextStep } = response;
 
@@ -185,7 +185,7 @@ export async function signInWithCognito({
     // would call `fetchAuthSession()` for an access token, and there is no
     // session yet: the user hasn't finished signing in.
     const totpDetails = nextStep.totpSetupDetails;
-    const setupUri = totpDetails.getSetupUri("BharatPath", trimmedEmail);
+    const setupUri = totpDetails.getSetupUri("BharatPath", username);
     return {
       status: "TOTP_SETUP_REQUIRED",
       sharedSecret: totpDetails.sharedSecret,
@@ -274,11 +274,11 @@ export async function signUpWithCognito({
 }: CognitoSignInParams): Promise<void> {
   configureAmplify(pool);
 
-  const trimmedEmail = email.trim();
+  const address = normaliseEmail(email);
   await signUp({
-    username: trimmedEmail,
+    username: address,
     password,
-    options: { userAttributes: { email: trimmedEmail } },
+    options: { userAttributes: { email: address } },
   });
 }
 
@@ -286,16 +286,13 @@ export async function confirmSignUpCognito(
   email: string,
   confirmationCode: string,
 ): Promise<void> {
-  await confirmSignUp({
-    username: email.trim(),
-    confirmationCode: confirmationCode.trim(),
-  });
+  await confirmAnyCase(email, (username) =>
+    confirmSignUp({ username, confirmationCode: confirmationCode.trim() }),
+  );
 }
 
 export async function resendSignUpCodeCognito(email: string): Promise<void> {
-  await resendSignUpCode({
-    username: email.trim(),
-  });
+  await sendToEverySpelling(email, (username) => resendSignUpCode({ username }));
 }
 
 export async function signOutCognito(): Promise<void> {
@@ -315,7 +312,7 @@ export async function requestPasswordResetCognito(
   pool: CognitoPoolType,
 ): Promise<void> {
   configureAmplify(pool);
-  await resetPassword({ username: email.trim() });
+  await sendToEverySpelling(email, (username) => resetPassword({ username }));
 }
 
 /** Forgot password, step 2: the emailed code plus the new password. */
@@ -326,11 +323,9 @@ export async function confirmPasswordResetCognito(
   pool: CognitoPoolType,
 ): Promise<void> {
   configureAmplify(pool);
-  await confirmResetPassword({
-    username: email.trim(),
-    confirmationCode: confirmationCode.trim(),
-    newPassword,
-  });
+  await confirmAnyCase(email, (username) =>
+    confirmResetPassword({ username, confirmationCode: confirmationCode.trim(), newPassword }),
+  );
 }
 
 /**

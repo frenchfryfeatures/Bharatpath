@@ -433,10 +433,10 @@ async def list_redemptions(
     params: dict[str, Any] = {}
     if payer_email is not None:
         if partial_contact:
-            payer.append("u.email LIKE CAST(:payer_email AS text) ESCAPE '\\'")
+            payer.append("u.email ILIKE CAST(:payer_email AS text) ESCAPE '\\'")
             params["payer_email"] = contains(payer_email)
         else:
-            payer.append("u.email = CAST(:payer_email AS text)")
+            payer.append("lower(u.email) = CAST(:payer_email AS text)")
             params["payer_email"] = payer_email
     if payer_phone is not None:
         if partial_contact:

@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import text
 
-from app.core.deps import DbSession, current_user, require_role
+from app.core.deps import DbSession, current_user, require_permission
 from app.core.tenant import TenantContext
-from app.modules.admin.domain import CONSOLE_ROLES
+from app.modules.admin.domain import mask_email
 
 from . import service
 from .schemas import Level, Links, OptionWrite, Reorder, Resolve
@@ -18,19 +18,36 @@ from .schemas import Level, Links, OptionWrite, Reorder, Resolve
 # sign-up, and nothing before an account reads them.
 router = APIRouter(tags=["Education taxonomy"], dependencies=[Depends(current_user)])
 admin_router = APIRouter(tags=["Admin education taxonomy"])
+# One guard object per permission, so a request runs it once: the route
+# declares it (the console's invariant test reads it there) and the context
+# dependency takes its result.
+_view = require_permission("catalogues.view")
+_edit = require_permission("catalogues.edit")
+_import = require_permission("catalogues.import")
+_resolve = require_permission("catalogues.resolve")
 
 
-async def admin_context(
-    session: DbSession,
-    ctx: Annotated[TenantContext, Depends(require_role(*CONSOLE_ROLES["taxonomy"]))],
-) -> Any:
-    await session.execute(
-        text("SELECT set_config('app.taxonomy_actor', :actor, true)"), {"actor": str(ctx.user_id)}
-    )
-    return ctx
+def _acting(guard: Any) -> Any:
+    """The guard's caller, named to the database: suggestions are under a row
+    policy that asks who is acting."""
+
+    async def context(
+        session: DbSession,
+        ctx: Annotated[TenantContext, Depends(guard)],
+    ) -> TenantContext:
+        await session.execute(
+            text("SELECT set_config('app.taxonomy_actor', :actor, true)"),
+            {"actor": str(ctx.user_id)},
+        )
+        return ctx
+
+    return context
 
 
-Admin = Annotated[TenantContext, Depends(admin_context)]
+Viewer = Annotated[TenantContext, Depends(_acting(_view))]
+Editor = Annotated[TenantContext, Depends(_acting(_edit))]
+Importer = Annotated[TenantContext, Depends(_acting(_import))]
+Resolver = Annotated[TenantContext, Depends(_acting(_resolve))]
 
 
 @router.get("/qualifications")
@@ -69,10 +86,10 @@ async def specializations(
     )
 
 
-@admin_router.get("/others")
+@admin_router.get("/others", dependencies=[Depends(_view)])
 async def others(
     session: DbSession,
-    ctx: Admin,
+    ctx: Viewer,
     status: Literal["pending", "approved", "rejected", "merged"] = "pending",
     level: Level | None = None,
     q: str = Query("", max_length=160),
@@ -80,34 +97,39 @@ async def others(
     limit: int = Query(50, ge=1, le=200),
 ) -> Any:
     await service.changed(session, ctx, "read_submissions", "others")
-    return await service.others(
+    result = await service.others(
         session, status=status, level=level, q=q, offset=offset, limit=limit
     )
+    if not ctx.can("candidate_contact.view"):
+        # Curating a list does not need to say whose suggestion it was.
+        for item in result["items"]:
+            item["user_email"] = mask_email(item["user_email"])
+    return result
 
 
-@admin_router.post("/others/{submission_id}/resolve")
-async def resolve(session: DbSession, ctx: Admin, submission_id: UUID, payload: Resolve) -> Any:
+@admin_router.post("/others/{submission_id}/resolve", dependencies=[Depends(_resolve)])
+async def resolve(session: DbSession, ctx: Resolver, submission_id: UUID, payload: Resolve) -> Any:
     return await service.resolve_other(session, submission_id, payload, ctx)
 
 
-@admin_router.get("/revision")
-async def revision(session: DbSession, ctx: Admin) -> Any:
+@admin_router.get("/revision", dependencies=[Depends(_view)])
+async def revision(session: DbSession, ctx: Viewer) -> Any:
     return {"revision": await service.revision(session)}
 
 
-@admin_router.get("/links/{specialization_id}")
-async def links(session: DbSession, ctx: Admin, specialization_id: UUID) -> Any:
+@admin_router.get("/links/{specialization_id}", dependencies=[Depends(_view)])
+async def links(session: DbSession, ctx: Viewer, specialization_id: UUID) -> Any:
     return await service.links_for(session, specialization_id)
 
 
-@admin_router.put("/links")
-async def change_links(session: DbSession, ctx: Admin, payload: Links) -> Any:
+@admin_router.put("/links", dependencies=[Depends(_edit)])
+async def change_links(session: DbSession, ctx: Editor, payload: Links) -> Any:
     return await service.change_links(session, payload, ctx)
 
 
-@admin_router.get("/{level}/export")
+@admin_router.get("/{level}/export", dependencies=[Depends(_view)])
 async def export_options(
-    session: DbSession, ctx: Admin, level: Level, format: Literal["csv", "xlsx"] = "csv"
+    session: DbSession, ctx: Viewer, level: Level, format: Literal["csv", "xlsx"] = "csv"
 ) -> Any:
     from .transfer import export_rows
 
@@ -120,9 +142,9 @@ async def export_options(
     )
 
 
-@admin_router.post("/{level}/import")
+@admin_router.post("/{level}/import", dependencies=[Depends(_import)])
 async def import_options(
-    session: DbSession, ctx: Admin, level: Level, file: UploadFile = File()
+    session: DbSession, ctx: Importer, level: Level, file: UploadFile = File()
 ) -> Any:
     from .transfer import import_rows
 
@@ -130,10 +152,10 @@ async def import_options(
     return await import_rows(session, level, content, file.filename or "", ctx)
 
 
-@admin_router.get("/{level}")
+@admin_router.get("/{level}", dependencies=[Depends(_view)])
 async def options(
     session: DbSession,
-    ctx: Admin,
+    ctx: Viewer,
     level: Level,
     parent_id: UUID | None = None,
     q: str = Query("", max_length=160),
@@ -145,27 +167,27 @@ async def options(
     )
 
 
-@admin_router.post("/{level}/reorder")
-async def reorder(session: DbSession, ctx: Admin, level: Level, payload: Reorder) -> Any:
+@admin_router.post("/{level}/reorder", dependencies=[Depends(_edit)])
+async def reorder(session: DbSession, ctx: Editor, level: Level, payload: Reorder) -> Any:
     return await service.reorder(session, level, payload, ctx)
 
 
-@admin_router.post("/{level}", status_code=201)
-async def create(session: DbSession, ctx: Admin, level: Level, payload: OptionWrite) -> Any:
+@admin_router.post("/{level}", status_code=201, dependencies=[Depends(_edit)])
+async def create(session: DbSession, ctx: Editor, level: Level, payload: OptionWrite) -> Any:
     return await service.write_option(session, level, payload, ctx)
 
 
-@admin_router.put("/{level}/{option_id}")
+@admin_router.put("/{level}/{option_id}", dependencies=[Depends(_edit)])
 async def update(
-    session: DbSession, ctx: Admin, level: Level, option_id: UUID, payload: OptionWrite
+    session: DbSession, ctx: Editor, level: Level, option_id: UUID, payload: OptionWrite
 ) -> Any:
     return await service.write_option(session, level, payload, ctx, option_id)
 
 
-@admin_router.delete("/{level}/{option_id}")
+@admin_router.delete("/{level}/{option_id}", dependencies=[Depends(_edit)])
 async def delete(
     session: DbSession,
-    ctx: Admin,
+    ctx: Editor,
     level: Level,
     option_id: UUID,
     version: int = Query(ge=1),

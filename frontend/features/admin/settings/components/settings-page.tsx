@@ -5,6 +5,7 @@ import { ProfileImageEditor } from "@/components/profile-image/profile-image-edi
 import { ErrorState } from "@/components/ui";
 import { InsightsConfigPanel } from "@/features/admin/insights/page";
 import { AdminCard, AdminTabs, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
+import { canSeeSettingsTab } from "@/lib/auth/staff-access";
 import { identityDisplayLabel, useSessionIdentity } from "@/lib/auth/use-session-identity";
 
 import { useSettings } from "../hooks/use-settings";
@@ -20,14 +21,16 @@ const TABS: readonly { key: SettingsTab; label: string }[] = [
 /** Settings: three tabs, the open one kept in `?tab=` (2026-11-30). */
 export function SettingsPage() {
   const { user } = useSessionIdentity();
-  const [tab, setTab] = useTabParam<SettingsTab>(TABS.map((item) => item.key), "approval");
+  // Everybody has "My account" -- the authenticator is set up there.
+  const tabs = TABS.filter((item) => canSeeSettingsTab(user?.staff, item.key));
+  const [tab, setTab] = useTabParam<SettingsTab>(tabs.map((item) => item.key), tabs[0]?.key ?? "account");
   useAdminHeader("settings", "How employers are approved, what candidates see in Insights, and your own account");
 
   const { state, isLoading, error, isSaving, saveError, canChangeKybMode, setKybMode } = useSettings();
 
   return (
     <div className="min-w-0">
-      <AdminTabs label="Settings" tabs={TABS} active={tab} onChange={setTab} />
+      <AdminTabs label="Settings" tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === "approval" && (
         <>

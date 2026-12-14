@@ -3,6 +3,7 @@ import {
   Building2,
   LayoutGrid,
   Settings,
+  UserCog,
   Users,
   BriefcaseBusiness,
   Grid2X2,
@@ -95,5 +96,6 @@ export const adminNavigation = [
   { key: "lists", group: "Content", label: "Lists & options", href: "/admin/lists", icon: ListTree },
   { key: "courses", group: "Content", label: "Courses", href: "/admin/courses", icon: BookOpen },
   { key: "discount-codes", group: "Content", label: "Discount codes", href: "/admin/discount-codes", icon: BadgePercent },
+  { key: "access", group: "Admin", label: "Staff & roles", href: "/admin/access", icon: UserCog },
   { key: "settings", group: "Admin", label: "Settings", href: "/admin/settings", icon: Settings },
 ] as const;

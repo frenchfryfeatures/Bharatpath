@@ -23,7 +23,7 @@ import {
   useAdminHeader,
   useTabParam,
 } from "@/features/admin/shared/layout";
-import { canAccessAdminQueueTab } from "@/lib/auth/route-access";
+import { canSeeQueueTab } from "@/lib/auth/staff-access";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import {
   type DayValues,
@@ -176,8 +176,8 @@ const QUEUE_TABS = ["kyb", "integrity"] as const;
 
 export function QueueAnalyticsPage() {
   const { user } = useSessionIdentity();
-  const role = user?.backendRole;
-  const allowed = QUEUE_TABS.filter((t) => canAccessAdminQueueTab(role, t));
+  const staff = user?.staff;
+  const allowed = QUEUE_TABS.filter((t) => canSeeQueueTab(staff, t));
   const [tab, setTab] = useTabParam(
     allowed.length ? allowed : QUEUE_TABS,
     allowed[0] ?? "kyb",

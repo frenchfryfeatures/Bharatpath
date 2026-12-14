@@ -27,7 +27,7 @@ async def configuration(session: AsyncSession) -> dict[str, Any]:
 async def configure(
     session: AsyncSession, ctx: TenantContext, payload: ConfigRequest
 ) -> dict[str, Any]:
-    if ctx.role != "PLATFORM_ADMIN":
+    if not ctx.can("insights.configure"):
         raise PermissionDeniedError()
     value = payload.model_dump(exclude={"version"})
     version = await repo.append_config(session, value, payload.version)
@@ -279,7 +279,7 @@ async def application_page(
 
 
 async def event_volumes(session: AsyncSession, ctx: TenantContext) -> dict[str, Any]:
-    if ctx.role != "PLATFORM_ADMIN":
+    if not ctx.can("insights.configure"):
         raise PermissionDeniedError()
     async with get_admin_session_factory()() as reader, reader.begin():
         return await repo.volumes(reader)

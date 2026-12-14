@@ -7,7 +7,8 @@
     "fetch:gov": "node scripts/fetch-gov-jobs.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --experimental-strip-types --test lib/auth/staff-access.test.mjs lib/auth/step-up.test.mjs lib/auth/access-admin.test.mjs features/admin/courses/lesson-length.test.mjs features/admin/courses/course-price.test.mjs features/admin/courses/order.test.mjs lib/auth/email.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

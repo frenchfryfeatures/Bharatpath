@@ -31,6 +31,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -48,10 +49,9 @@ ROLES = (
     "EMPLOYER_VIEWER",
     "COLLEGE_ADMIN",
     "COLLEGE_STAFF",
-    "PLATFORM_ADMIN",
-    "KYB_REVIEWER",
-    "INTEGRITY_REVIEWER",
-    "SUPPORT_AGENT",
+    # Our staff (2026-11-19): one membership role; what they may do is their
+    # role assignments in `staff_role_assignments`.
+    "PLATFORM_STAFF",
 )
 
 
@@ -103,6 +103,8 @@ class User(Base, UUIDPrimaryKey, Timestamps):
         ),
         # The console's candidate list (`GET /admin/candidates`), newest first.
         Index("ix_users_pool_created", "pool", "created_at", "id"),
+        # A whole address, in any case (2026-12-14).
+        Index("ix_users_email_lower", text("lower(email)")),
         # Part of an email, in the console's lists (2026-10-21). Trigram, so
         # "sharma@" is an index scan; pg_trgm is created with the database.
         Index(

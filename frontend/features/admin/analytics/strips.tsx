@@ -13,7 +13,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { CalendarDays } from "lucide-react";
 
-import { useSessionIdentity } from "@/lib/auth/use-session-identity";
+import { useStaff } from "@/features/admin/shared/use-staff";
+import { holds } from "@/lib/auth/staff-access";
 import {
   type AnalyticsRange,
   type CandidatesStrip as CandidatesStripData,
@@ -50,31 +51,26 @@ import {
 import { istToday } from "./range";
 
 /* ------------------------------------------------------------------------ */
-/* Who sees which strip (held equal to admin.domain.CONSOLE_ROLES)          */
+/* Who sees which strip (the permissions its route asks for)                */
 /* ------------------------------------------------------------------------ */
 
-const ADMIN = "PLATFORM_ADMIN";
-const STRIP_ROLES = {
-  analytics: [ADMIN],
-  dashboard: [ADMIN, "KYB_REVIEWER", "INTEGRITY_REVIEWER", "SUPPORT_AGENT"],
-  kyb: [ADMIN, "KYB_REVIEWER"],
-  integrity: [ADMIN, "INTEGRITY_REVIEWER"],
-  disputes: [ADMIN, "SUPPORT_AGENT"],
-  support: [ADMIN, "SUPPORT_AGENT"],
-  sales_leads: [ADMIN, "SUPPORT_AGENT"],
-  tenants: [ADMIN, "KYB_REVIEWER", "SUPPORT_AGENT"],
-  candidate_drilldown: [ADMIN, "SUPPORT_AGENT", "INTEGRITY_REVIEWER"],
-  courses: [ADMIN],
-  discounts_read: [ADMIN, "SUPPORT_AGENT"],
+const STRIP_PERMISSIONS = {
+  analytics: ["analytics.view"],
+  dashboard: ["dashboard.view"],
+  kyb: ["kyb.view"],
+  integrity: ["integrity.view"],
+  disputes: ["disputes.view"],
+  support: ["support.view"],
+  sales_leads: ["candidates.leads", "candidate_contact.view"],
+  tenants: ["organisations.view"],
+  candidate_drilldown: ["candidates.view"],
+  courses: ["courses.view"],
+  discounts_read: ["discounts.view"],
 } as const satisfies Record<string, readonly string[]>;
-type StripCapability = keyof typeof STRIP_ROLES;
+type StripCapability = keyof typeof STRIP_PERMISSIONS;
 
 export function useCan(capability: StripCapability): boolean {
-  const { user } = useSessionIdentity();
-  const role = user?.backendRole;
-  return Boolean(
-    role && (STRIP_ROLES[capability] as readonly string[]).includes(role),
-  );
+  return holds(useStaff(), ...STRIP_PERMISSIONS[capability]);
 }
 
 /* ------------------------------------------------------------------------ */

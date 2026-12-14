@@ -14,10 +14,11 @@ def test_all_modules_registered() -> None:
     what is mounted. Twenty modules from the plan, plus `engagement` (streaks),
     `profile_images` (photos and logos, 2026-10-09), `assistant` (the
     candidate's job-search chat, 2026-10-13), `resume_builder` (2026-10-13),
-    the moderated `taxonomy` (2026-11-17), `education_taxonomy`, and
-    `support` (candidate conversations with staff, 2026-11-26).
+    the moderated `taxonomy` (2026-11-17), `education_taxonomy`,
+    `profile_insights`, `support` (candidate conversations with staff,
+    2026-11-26) and `access` (staff roles and permissions, 2026-11-19).
     """
-    assert len(ALL_MODULES) == 28
+    assert len(ALL_MODULES) == 29
     for module in ALL_MODULES:
         assert isinstance(module.name, str) and module.name
         assert module.prefix.startswith("/")

@@ -9,6 +9,8 @@ import { Skeleton } from "@/components/common/loading";
 import { type StructuredResume } from "@/components/resume/structured-resume";
 import { useAdminHeader } from "@/features/admin/shared/layout";
 import { ErrorState } from "@/components/ui";
+import { useStaff } from "@/features/admin/shared/use-staff";
+import { holds } from "@/lib/auth/staff-access";
 import { CandidatePageSkeleton } from "@/features/admin/users/components/candidate-page-skeleton";
 import { CandidateOnboardingDetails } from "@/features/admin/users/components/candidate-onboarding-details";
 import { PracticeInterviews } from "@/features/admin/users/components/practice-interviews";
@@ -81,8 +83,11 @@ function ResumeContent({ version, showFileLink = true }: { version: ResumeVersio
 export default function AdminCandidatePage() {
   const id = useParams<{ userId: string }>().userId;
   const summary = useGetAdminCandidateQuery(id);
-  const onboarding = useGetAdminCandidateOnboardingQuery(id);
-  const resume = useGetAdminCandidateResumeQuery(id);
+  const staff = useStaff();
+  const canSeeContact = holds(staff, "candidate_contact.view");
+  const canSeeResume = holds(staff, "resume.download");
+  const onboarding = useGetAdminCandidateOnboardingQuery(id, { skip: !canSeeContact });
+  const resume = useGetAdminCandidateResumeQuery(id, { skip: !canSeeResume });
   const scores = useGetAdminCandidateScoreTimelineQuery(id);
   const interviews = useGetAdminCandidateInterviewsQuery(id);
   const courses = useGetAdminCandidateCoursesQuery(id);
@@ -122,7 +127,7 @@ export default function AdminCandidatePage() {
     <div className="flex flex-col gap-5 xl:flex-row xl:items-stretch">
       <div className="flex min-w-0 flex-col gap-5 xl:flex-1">
         {onboarding.isLoading ? <SectionSkeleton /> : <Section title="Onboarding details" detail={onboarding.data?.questionnaire.length ? `${onboarding.data.questionnaire.length} answers` : undefined} scrollable>
-          {onboarding.error ? <Empty>Onboarding details are unavailable for this account.</Empty> : onboarding.data && <>
+          {!canSeeContact ? <Empty>Your role can&apos;t see contact details.</Empty> : onboarding.error ? <Empty>Onboarding details are unavailable for this account.</Empty> : onboarding.data && <>
             <CandidateOnboardingDetails onboarding={onboarding.data} />
             <div className="mt-5 border-t border-[#edf0f3] pt-4"><h3 className="mb-3 text-[12px] font-semibold">Onboarding answers</h3>{onboarding.data.questionnaire.length ? <dl className="space-y-3">{onboarding.data.questionnaire.map((answer) => <div key={answer.code}><dt className="text-[11px] text-[#7b8494]">{answer.question}</dt><dd className="mt-0.5 text-[12px] font-medium text-[#172033]">{answer.answer}</dd></div>)}</dl> : <Empty>No questionnaire answers submitted.</Empty>}</div>
             {onboarding.data.college_links.length > 0 && <div className="mt-5 border-t border-[#edf0f3] pt-4"><h3 className="mb-3 text-[12px] font-semibold">College links</h3><div className="space-y-2">{onboarding.data.college_links.map((link) => <div key={link.tenant_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f9fb] px-3 py-2 text-[12px]"><span className="font-semibold">{link.college}</span><span className="text-[#7b8494]">{humanise(link.scope)} · {formatDate(link.granted_at)}</span></div>)}</div></div>}
@@ -139,7 +144,7 @@ export default function AdminCandidatePage() {
           <SectionSkeleton />
         ) : (
           <Section title="Resume" detail={latestResume ? "Latest version" : undefined} headerAction={latestResume?.file_url ? <UploadedResumeLink url={latestResume.file_url} /> : undefined} scrollable>
-            {resume.error ? (
+            {!canSeeResume ? <Empty>Your role can&apos;t see resumes.</Empty> : resume.error ? (
               <Empty>Resume details are unavailable.</Empty>
             ) : latestResume ? (
               <div className="space-y-5">

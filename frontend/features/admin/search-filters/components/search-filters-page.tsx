@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { SearchInput } from "@/components/ui/search-input";
 import { AdminTabs, AdminToolbar } from "@/features/admin/shared/layout";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 
 import {
   Button,
@@ -159,6 +160,9 @@ export function SearchFiltersPanel({ kind: fixedKind }: { readonly kind?: Search
     useImportAdminSearchFiltersMutation();
   const [updateOption, updateState] =
     useUpdateAdminSearchFilterMutation();
+  const canEdit = useMayAct("taxonomy.edit");
+  const canCreate = useMayAct("taxonomy.create");
+  const canImport = useMayAct("taxonomy.import");
   const isSaving =
     createState.isLoading ||
     importState.isLoading ||
@@ -363,39 +367,41 @@ export function SearchFiltersPanel({ kind: fixedKind }: { readonly kind?: Search
       headerClassName: "min-w-[190px] text-right",
       cellClassName: "min-w-[190px]",
       cell: (option) => (
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setEditor({
-                optionId: option.id,
-                form: formFor(option),
-              });
-              setImportOpen(false);
-              setPendingToggle(null);
-              setFormError(null);
-              setRequestError(null);
-            }}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#d9dee7] px-2 py-1.5 font-semibold text-[#43516a] hover:bg-[#f7f8fa]"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Edit
-          </button>
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={() => {
-              setPendingToggle(option);
-              setEditor(null);
-              setImportOpen(false);
-              setFormError(null);
-              setRequestError(null);
-            }}
-            className="rounded-lg border border-[#d9dee7] px-2 py-1.5 font-semibold text-[#43516a] hover:bg-[#f7f8fa] disabled:opacity-50"
-          >
-            {option.active ? "Switch off" : "Reactivate"}
-          </button>
-        </div>
+        canEdit ? (
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditor({
+                  optionId: option.id,
+                  form: formFor(option),
+                });
+                setImportOpen(false);
+                setPendingToggle(null);
+                setFormError(null);
+                setRequestError(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#d9dee7] px-2 py-1.5 font-semibold text-[#43516a] hover:bg-[#f7f8fa]"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => {
+                setPendingToggle(option);
+                setEditor(null);
+                setImportOpen(false);
+                setFormError(null);
+                setRequestError(null);
+              }}
+              className="rounded-lg border border-[#d9dee7] px-2 py-1.5 font-semibold text-[#43516a] hover:bg-[#f7f8fa] disabled:opacity-50"
+            >
+              {option.active ? "Switch off" : "Reactivate"}
+            </button>
+          </div>
+        ) : null
       ),
     },
   ];
@@ -426,33 +432,37 @@ export function SearchFiltersPanel({ kind: fixedKind }: { readonly kind?: Search
       <AdminToolbar
         actions={
           <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Upload size={14} />}
-              onClick={() => {
-                setImportOpen(true);
-                setEditor(null);
-                setPendingToggle(null);
-                setFormError(null);
-                setRequestError(null);
-              }}
-            >
-              Import
-            </Button>
-            <Button
-              size="sm"
-              icon={<Plus size={14} />}
-              onClick={() => {
-                setEditor({ optionId: null, form: EMPTY_FORM });
-                setImportOpen(false);
-                setPendingToggle(null);
-                setFormError(null);
-                setRequestError(null);
-              }}
-            >
-              Add {kind === "SKILL" ? "skill" : "city"}
-            </Button>
+            {canImport ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Upload size={14} />}
+                onClick={() => {
+                  setImportOpen(true);
+                  setEditor(null);
+                  setPendingToggle(null);
+                  setFormError(null);
+                  setRequestError(null);
+                }}
+              >
+                Import
+              </Button>
+            ) : null}
+            {canCreate ? (
+              <Button
+                size="sm"
+                icon={<Plus size={14} />}
+                onClick={() => {
+                  setEditor({ optionId: null, form: EMPTY_FORM });
+                  setImportOpen(false);
+                  setPendingToggle(null);
+                  setFormError(null);
+                  setRequestError(null);
+                }}
+              >
+                Add {kind === "SKILL" ? "skill" : "city"}
+              </Button>
+            ) : null}
           </>
         }
       >

@@ -34,6 +34,7 @@ import {
 
 import { authService } from "@/features/auth/services/auth.service";
 import { canAccessPortalPath } from "@/lib/auth/route-access";
+import { staffRoleLabel } from "@/lib/auth/staff-access";
 import {
   identityDisplayLabel,
   identityInitials,
@@ -102,7 +103,7 @@ export function PortalSidebar({
           ? "BharatPath operations"
           : null;
 
-  const accountRole = roleLabel(identity?.backendRole);
+  const accountRole = identity?.staff ? staffRoleLabel(identity.staff) : roleLabel(identity?.backendRole);
   const accountTitle = identityDisplayLabel(
     identity,
     accountRole ?? (portal === "admin" ? "Staff account" : "Signed-in account"),

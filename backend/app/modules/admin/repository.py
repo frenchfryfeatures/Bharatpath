@@ -139,10 +139,10 @@ def _person_where(
         params["_person_name"] = contains(search.name)
     if search.email is not None:
         if search.partial_contact:
-            clauses.append(f"{email_sql} LIKE CAST(:_person_email AS text) ESCAPE '\\'")
+            clauses.append(f"{email_sql} ILIKE CAST(:_person_email AS text) ESCAPE '\\'")
             params["_person_email"] = contains(search.email)
         else:
-            clauses.append(f"{email_sql} = CAST(:_person_email AS text)")
+            clauses.append(f"lower({email_sql}) = CAST(:_person_email AS text)")
             params["_person_email"] = search.email
     if search.phone is not None:
         if search.partial_contact:

@@ -24,6 +24,7 @@ import {
   useGetAdminDisputeQuery,
   useResolveAdminDisputeMutation,
 } from "@/store/api/admin-api";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 
 import { useDisputes } from "../hooks/use-disputes";
 
@@ -39,6 +40,7 @@ export function DisputeDrawer() {
   const detailQuery = useGetAdminDisputeQuery(openId ?? "", { skip: !openId });
   const [assignDispute, assignState] = useAssignAdminDisputeMutation();
   const [resolveDispute, resolveState] = useResolveAdminDisputeMutation();
+  const canResolve = useMayAct("disputes.resolve");
 
   const { closeDispute: closeDisputeState } = useDisputes();
   const closeDispute = () => {
@@ -237,68 +239,74 @@ export function DisputeDrawer() {
               RESOLUTION NOTE
               ========================================================== */}
 
-          <label className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold leading-[17px] text-[#172033]">
-              Resolution note
-            </span>
+          {canResolve ? (
+            <label className="flex flex-col gap-2">
+              <span className="text-[13px] font-semibold leading-[17px] text-[#172033]">
+                Resolution note
+              </span>
 
-            <textarea
-              rows={3}
-              value={resolutionNote}
-              onChange={(event) => {
-                setResolutionNote(event.target.value);
-                setNoteError(undefined);
-              }}
-              placeholder="Shared with both parties and written to the audit trail"
-              aria-label="Resolution note"
-              aria-invalid={noteError ? true : undefined}
-              aria-describedby={noteError ? "resolution-note-error" : undefined}
-              className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f] focus:ring-1 focus:ring-[#315c9f]"}`}
-            />
-            <FieldError id="resolution-note-error" message={noteError} />
-          </label>
+              <textarea
+                rows={3}
+                value={resolutionNote}
+                onChange={(event) => {
+                  setResolutionNote(event.target.value);
+                  setNoteError(undefined);
+                }}
+                placeholder="Shared with both parties and written to the audit trail"
+                aria-label="Resolution note"
+                aria-invalid={noteError ? true : undefined}
+                aria-describedby={noteError ? "resolution-note-error" : undefined}
+                className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f] focus:ring-1 focus:ring-[#315c9f]"}`}
+              />
+              <FieldError id="resolution-note-error" message={noteError} />
+            </label>
+          ) : null}
         </div>
 
         {/* ============================================================
             FOOTER
             ============================================================ */}
 
-        <div className="flex flex-none flex-col gap-[10px] border-t border-[#e5e8ee] p-4">
-          {actionError ? <ErrorState error={actionError} fallback="The action could not be completed. Try again." /> : null}
+        {canResolve ? (
+          <div className="flex flex-none flex-col gap-[10px] border-t border-[#e5e8ee] p-4">
+            {actionError ? <ErrorState error={actionError} fallback="The action could not be completed. Try again." /> : null}
 
-          <div className="flex gap-[10px]">
-          {/* Request Evidence */}
+            <div className="flex gap-[10px]">
+            {/* Request Evidence */}
 
-          <button
-            type="button"
-            disabled={actionLoading || !detail || detail.state !== "OPEN"}
-            onClick={() => void assign()}
-            className="flex-1 cursor-pointer rounded-lg border border-[#e5e8ee] bg-white px-3 py-3 text-[13px] font-semibold leading-[17px] text-[#172033] transition-colors hover:bg-[#f8f9fb]"
-          >
-            {assignState.isLoading ? "Assigning..." : "Assign to me"}
-          </button>
+            <button
+              type="button"
+              disabled={actionLoading || !detail || detail.state !== "OPEN"}
+              onClick={() => void assign()}
+              className="flex-1 cursor-pointer rounded-lg border border-[#e5e8ee] bg-white px-3 py-3 text-[13px] font-semibold leading-[17px] text-[#172033] transition-colors hover:bg-[#f8f9fb]"
+            >
+              {assignState.isLoading ? "Assigning..." : "Assign to me"}
+            </button>
 
-          <button
-            type="button"
-            disabled={actionLoading || !detail || ["RESOLVED", "REJECTED"].includes(detail.state)}
-            onClick={() => void finish("REJECTED")}
-            className="flex-1 cursor-pointer rounded-lg border border-[#c92f3f] bg-white px-3 py-3 text-[13px] font-semibold leading-[17px] text-[#c92f3f] transition-colors hover:bg-[#fff7f7] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Reject
-          </button>
+            <button
+              type="button"
+              disabled={actionLoading || !detail || ["RESOLVED", "REJECTED"].includes(detail.state)}
+              onClick={() => void finish("REJECTED")}
+              className="flex-1 cursor-pointer rounded-lg border border-[#c92f3f] bg-white px-3 py-3 text-[13px] font-semibold leading-[17px] text-[#c92f3f] transition-colors hover:bg-[#fff7f7] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Reject
+            </button>
 
-          {/* Record Resolution */}
+            {/* Record Resolution */}
 
-          <button
-            type="button"
-            disabled={actionLoading || !detail || ["RESOLVED", "REJECTED"].includes(detail.state)}
-            onClick={() => void finish("RESOLVED")}
-            className="flex-[1.4] cursor-pointer rounded-lg border-0 bg-[#5b4fcf] px-3 py-3 text-[13px] font-semibold leading-[17px] text-white transition-colors hover:bg-[#4f44bc]"
-          >
-            {resolveState.isLoading ? "Saving..." : "Resolve"}
-          </button>
+            <button
+              type="button"
+              disabled={actionLoading || !detail || ["RESOLVED", "REJECTED"].includes(detail.state)}
+              onClick={() => void finish("RESOLVED")}
+              className="flex-[1.4] cursor-pointer rounded-lg border-0 bg-[#5b4fcf] px-3 py-3 text-[13px] font-semibold leading-[17px] text-white transition-colors hover:bg-[#4f44bc]"
+            >
+              {resolveState.isLoading ? "Saving..." : "Resolve"}
+            </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <p className="flex-none border-t border-[#e5e8ee] p-4 text-[12px] text-[#687182]">Your role can view disputes, not work them.</p>
+        )}
       </aside>
     </div>
   );
