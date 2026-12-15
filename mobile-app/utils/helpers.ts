@@ -158,6 +158,42 @@ export function formatPostedAgo(iso: string | null | undefined): string {
   return then.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+const IST_OFFSET_MS = 19_800_000; // UTC+5:30, and India keeps no daylight saving.
+const DAY_MS = 86_400_000;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The Indian calendar day of a `YYYY-MM-DD` date or an ISO timestamp, as days since 1970. */
+function indianDay(value: string): number {
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? Date.parse(`${value}T00:00:00Z`)
+    : Date.parse(value) + IST_OFFSET_MS;
+  return Math.floor(ms / DAY_MS);
+}
+
+/**
+ * When applications close, for a job card: "Closes in 3 days", "Closes 30 Dec 2026", or
+ * null when there is no deadline. `soon` is true inside a week. A deadline is a day in
+ * India, whoever reads it and wherever they are.
+ */
+export function formatClosing(
+  value: string | null | undefined,
+  nowMs: number = Date.now(),
+): { label: string; soon: boolean } | null {
+  if (!value) return null;
+  const closes = indianDay(value);
+  if (Number.isNaN(closes)) return null;
+  const left = closes - Math.floor((nowMs + IST_OFFSET_MS) / DAY_MS);
+  if (left < 0) return { label: 'Deadline passed', soon: false };
+  if (left === 0) return { label: 'Closes today', soon: true };
+  if (left === 1) return { label: 'Closes tomorrow', soon: true };
+  if (left <= 7) return { label: `Closes in ${left} days`, soon: true };
+  const day = new Date(closes * DAY_MS);
+  return {
+    label: `Closes ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}`,
+    soon: false,
+  };
+}
+
 /**
  * Format date and time for candidate messages / scheduled interviews.
  *

@@ -45,6 +45,8 @@ class AuditAction(StrEnum):
     PROFILE_INSIGHTS_READ = "profile_insights_read"
 
     # Candidate PII reveals - invariant 7'
+    EXTERNAL_JOBS_CHANGED = "external_jobs_changed"
+    GOVERNMENT_JOB_SOURCE_CHANGED = "government_job_source_changed"
     TAXONOMY_CHANGED = "taxonomy_changed"
     CANDIDATE_PROFILE_VIEWED = "candidate_profile_viewed"
     CANDIDATE_CONTACT_REVEALED = "candidate_contact_revealed"

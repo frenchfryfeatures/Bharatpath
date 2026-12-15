@@ -158,7 +158,7 @@ services:
     # The image's HEALTHCHECK curls the API port, which this service does not
     # serve; left on, it reports a working process as unhealthy.
     healthcheck: { disable: true }
-    command: ["celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2"]
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2", "-Q", "celery"]
     depends_on:
       <<: *app-depends
       migrate: { condition: service_completed_successfully }
@@ -167,6 +167,15 @@ services:
   #
   # Its state file lives on the mounted volume so a restart does not make beat
   # think every sweep is overdue (`Settings.celery_beat_schedule_path`).
+  worker-ingest:
+    <<: *app-image
+    healthcheck: { disable: true }
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=info",
+              "--concurrency=1", "-Q", "ingest", "--hostname=ingest@%h"]
+    depends_on:
+      <<: *app-depends
+      migrate: { condition: service_completed_successfully }
+
   beat:
     <<: *app-image
     # The image's HEALTHCHECK curls the API port, which this service does not

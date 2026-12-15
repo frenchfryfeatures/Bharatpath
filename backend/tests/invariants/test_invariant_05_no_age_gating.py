@@ -66,6 +66,7 @@ def test_scan_detects_violations(tmp_path: Path, offending_line: str) -> None:
         "max_age=600,  # CORS preflight cache",
         "message_age_seconds = 42",
         "cache_control = 'max-age=600'",
+        "homepage = 'https://www.rrbcdg.gov.in/notice.pdf#page=18'",
     ],
 )
 def test_scan_does_not_flag_innocent_age_words(innocent_line: str) -> None:

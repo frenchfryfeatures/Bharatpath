@@ -214,6 +214,17 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("courses.view", "Courses", "See courses"),
     _p("courses.manage", "Courses", "Create courses and build their modules and lessons"),
     _p("courses.publish", "Courses", "Put a course on sale or take it off"),
+    # --- jobs read from other places (2026-12-15; the old map gave both to the admin alone)
+    _p(
+        "external_jobs.manage",
+        "Job listings",
+        "Manage company career-site listings, the sources they are read from, and their places",
+    ),
+    _p(
+        "government_sources.manage",
+        "Job listings",
+        "Manage the government recruitment directory",
+    ),
     # --- administration: SUPER_ADMIN's alone
     _p(
         "audit.view",

@@ -1,5 +1,1480 @@
 {
-  "fetchedAt": null,
-  "sources": [],
-  "notices": []
+  "fetchedAt": "2026-12-11T14:23:20.015Z",
+  "sources": [
+    {
+      "id": "national-career-service-government-jobs",
+      "name": "National Career Service — Government jobs",
+      "homepage": "https://ncs.gov.in/job-listing?isGovernmentJob=true",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "national-career-service-latest-updates",
+      "name": "National Career Service — Latest updates",
+      "homepage": "https://ncs.gov.in/latest-update",
+      "state": "All India",
+      "ok": true,
+      "count": 5
+    },
+    {
+      "id": "employment-news-rozgar-samachar-employment-news-weekly",
+      "name": "Employment News / Rozgar Samachar — Employment News Weekly",
+      "homepage": "https://www.india.gov.in/category/business-self-employed/subcategory/career-information-jobs/details/official-website-of-employment-news-weekly",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "union-public-service-commission-recruitment-advertisements",
+      "name": "Union Public Service Commission — Recruitment advertisements",
+      "homepage": "https://www.upsc.gov.in/advertisements/",
+      "state": "All India",
+      "ok": true,
+      "count": 2
+    },
+    {
+      "id": "union-public-service-commission-active-examinations",
+      "name": "Union Public Service Commission — Active examinations",
+      "homepage": "https://www.upsc.gov.in/active-examinations/",
+      "state": "All India",
+      "ok": true,
+      "count": 3
+    },
+    {
+      "id": "staff-selection-commission-ssc-notice-board-and-portal",
+      "name": "Staff Selection Commission — SSC notice board and portal",
+      "homepage": "https://ssc.gov.in/home/notice-board",
+      "state": "All India",
+      "ok": true,
+      "count": 2
+    },
+    {
+      "id": "railway-recruitment-boards-railway-recruitment-board-chandigarh",
+      "name": "Railway Recruitment Boards — Railway Recruitment Board Chandigarh",
+      "homepage": "https://www.rrbcdg.gov.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "official-rrb-website-directory",
+      "name": "Official RRB website directory",
+      "homepage": "https://www.rrbcdg.gov.in/uploads/202407/2024-07%20-%20CEN%20Min%20%26%20Iso.pdf#page=18",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "india-post-gds-engagement",
+      "name": "India Post — GDS engagement",
+      "homepage": "https://www.indiapost.gov.in/gdsonlineengagement",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "integrated-government-online-directory-district-directory",
+      "name": "Integrated Government Online Directory — District directory",
+      "homepage": "https://igod.gov.in/districts",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "ncs-government-portal-directory-government-portals",
+      "name": "NCS government portal directory — Government portals",
+      "homepage": "https://ncs.gov.in/devPortalList",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "public-enterprises-selection-board-advertised-vacancies",
+      "name": "Public Enterprises Selection Board — Advertised vacancies",
+      "homepage": "https://pesb.gov.in/?lang=en",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "ecourts-high-court-directory",
+      "name": "eCourts — High Court directory",
+      "homepage": "https://hcservices.ecourts.gov.in/hcservices/static/highcourts.php",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "supreme-court-of-india-recruitment",
+      "name": "Supreme Court of India — Recruitment",
+      "homepage": "https://www.sci.gov.in/recruitments/",
+      "state": "All India",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "andhra-pradesh-public-service-commission",
+      "name": "Andhra Pradesh Public Service Commission",
+      "homepage": "https://psc.ap.gov.in/",
+      "state": "Andhra Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "arunachal-pradesh-public-service-commission",
+      "name": "Arunachal Pradesh Public Service Commission",
+      "homepage": "https://appsc.gov.in/",
+      "state": "Arunachal Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "The operation was aborted due to timeout"
+    },
+    {
+      "id": "arunachal-pradesh-staff-selection-board-advertisements",
+      "name": "Arunachal Pradesh — Staff Selection Board advertisements",
+      "homepage": "https://apssb.nic.in/Index/advertisement",
+      "state": "Arunachal Pradesh",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "assam-public-service-commission",
+      "name": "Assam Public Service Commission",
+      "homepage": "https://apsc.nic.in/",
+      "state": "Assam",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "bihar-public-service-commission",
+      "name": "Bihar Public Service Commission",
+      "homepage": "https://bpsc.bihar.gov.in/",
+      "state": "Bihar",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "bihar-staff-selection-commission",
+      "name": "Bihar — Staff Selection Commission",
+      "homepage": "https://bssc.bihar.gov.in/NoticeBoard.htm",
+      "state": "Bihar",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "bihar-technical-service-commission",
+      "name": "Bihar — Technical Service Commission",
+      "homepage": "https://btsc.bihar.gov.in/",
+      "state": "Bihar",
+      "ok": false,
+      "count": 0,
+      "error": "robots.txt HTTP 403"
+    },
+    {
+      "id": "bihar-state-health-society",
+      "name": "Bihar — State Health Society",
+      "homepage": "https://shs.bihar.gov.in/Advertisement",
+      "state": "Bihar",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "chhattisgarh-public-service-commission",
+      "name": "Chhattisgarh Public Service Commission",
+      "homepage": "https://psc.cg.gov.in/",
+      "state": "Chhattisgarh",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "goa-public-service-commission",
+      "name": "Goa Public Service Commission",
+      "homepage": "https://gpsc.goa.gov.in/",
+      "state": "Goa",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "goa-staff-selection-commission-advertisements",
+      "name": "Goa — Staff Selection Commission advertisements",
+      "homepage": "https://www.gssc.goa.gov.in/recruitment/candidates/advertisements/",
+      "state": "Goa",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_TLS_CERT_ALTNAME_INVALID"
+    },
+    {
+      "id": "gujarat-public-service-commission",
+      "name": "Gujarat Public Service Commission",
+      "homepage": "https://gpsc.gujarat.gov.in/",
+      "state": "Gujarat",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "gujarat-online-job-application-system",
+      "name": "Gujarat — Online Job Application System",
+      "homepage": "https://ojas.gujarat.gov.in/",
+      "state": "Gujarat",
+      "ok": true,
+      "count": 10
+    },
+    {
+      "id": "haryana-public-service-commission",
+      "name": "Haryana Public Service Commission",
+      "homepage": "https://hpsc.gov.in/",
+      "state": "Haryana",
+      "ok": false,
+      "count": 0,
+      "error": "Recruitment page disallowed by robots.txt"
+    },
+    {
+      "id": "haryana-staff-selection-commission-advertisements",
+      "name": "Haryana — Staff Selection Commission advertisements",
+      "homepage": "https://www.hssc.gov.in/advertisement",
+      "state": "Haryana",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "himachal-pradesh-public-service-commission",
+      "name": "Himachal Pradesh Public Service Commission",
+      "homepage": "https://hppsc.hp.gov.in/",
+      "state": "Himachal Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED"
+    },
+    {
+      "id": "himachal-pradesh-rajya-chayan-aayog",
+      "name": "Himachal Pradesh — Rajya Chayan Aayog",
+      "homepage": "https://hprca.hp.gov.in/",
+      "state": "Himachal Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "jharkhand-public-service-commission",
+      "name": "Jharkhand Public Service Commission",
+      "homepage": "https://www.jpsc.gov.in/",
+      "state": "Jharkhand",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "karnataka-public-service-commission",
+      "name": "Karnataka Public Service Commission",
+      "homepage": "https://kpsc.kar.nic.in/",
+      "state": "Karnataka",
+      "ok": false,
+      "count": 0,
+      "error": "fetch failed"
+    },
+    {
+      "id": "kerala-public-service-commission",
+      "name": "Kerala Public Service Commission",
+      "homepage": "https://www.keralapsc.gov.in/",
+      "state": "Kerala",
+      "ok": true,
+      "count": 2
+    },
+    {
+      "id": "madhya-pradesh-public-service-commission",
+      "name": "Madhya Pradesh Public Service Commission",
+      "homepage": "https://mppsc.mp.gov.in/",
+      "state": "Madhya Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED"
+    },
+    {
+      "id": "madhya-pradesh-employees-selection-board-recruitment-rulebooks",
+      "name": "Madhya Pradesh — Employees Selection Board recruitment rulebooks",
+      "homepage": "https://esb.mp.gov.in/rulebooks/rule_books.htm",
+      "state": "Madhya Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED"
+    },
+    {
+      "id": "maharashtra-public-service-commission",
+      "name": "Maharashtra Public Service Commission",
+      "homepage": "https://mpsc.gov.in/",
+      "state": "Maharashtra",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "manipur-public-service-commission",
+      "name": "Manipur Public Service Commission",
+      "homepage": "https://mpscmanipur.gov.in/",
+      "state": "Manipur",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "meghalaya-public-service-commission",
+      "name": "Meghalaya Public Service Commission",
+      "homepage": "https://mpsc.meghalaya.gov.in/",
+      "state": "Meghalaya",
+      "ok": true,
+      "count": 3
+    },
+    {
+      "id": "mizoram-public-service-commission",
+      "name": "Mizoram Public Service Commission",
+      "homepage": "https://mpsc.mizoram.gov.in/",
+      "state": "Mizoram",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "nagaland-public-service-commission",
+      "name": "Nagaland Public Service Commission",
+      "homepage": "https://npsc.nagaland.gov.in/",
+      "state": "Nagaland",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "odisha-public-service-commission",
+      "name": "Odisha Public Service Commission",
+      "homepage": "https://www.opsc.gov.in/",
+      "state": "Odisha",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "odisha-staff-selection-commission",
+      "name": "Odisha — Staff Selection Commission",
+      "homepage": "https://www.ossc.gov.in/Public/OSSC/Default.aspx",
+      "state": "Odisha",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "odisha-sub-ordinate-staff-selection-commission",
+      "name": "Odisha — Sub-ordinate Staff Selection Commission",
+      "homepage": "https://www.osssc.gov.in/Public/OSSSC/Default.aspx",
+      "state": "Odisha",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "punjab-public-service-commission",
+      "name": "Punjab Public Service Commission",
+      "homepage": "https://www.ppsc.gov.in/",
+      "state": "Punjab",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "punjab-department-of-school-education-recruitment",
+      "name": "Punjab — Department of School Education recruitment",
+      "homepage": "https://ssapunjab.org/subpages/recruitments.html",
+      "state": "Punjab",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "rajasthan-public-service-commission",
+      "name": "Rajasthan Public Service Commission",
+      "homepage": "https://rpsc.rajasthan.gov.in/",
+      "state": "Rajasthan",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "rajasthan-staff-selection-board",
+      "name": "Rajasthan — Staff Selection Board",
+      "homepage": "https://rsmssb.rajasthan.gov.in/page?menuName=Home",
+      "state": "Rajasthan",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED"
+    },
+    {
+      "id": "sikkim-public-service-commission",
+      "name": "Sikkim Public Service Commission",
+      "homepage": "https://spsc.sikkim.gov.in/",
+      "state": "Sikkim",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "tamil-nadu-public-service-commission",
+      "name": "Tamil Nadu Public Service Commission",
+      "homepage": "https://www.tnpsc.gov.in/",
+      "state": "Tamil Nadu",
+      "ok": true,
+      "count": 1
+    },
+    {
+      "id": "tamil-nadu-teachers-recruitment-board",
+      "name": "Tamil Nadu — Teachers Recruitment Board",
+      "homepage": "https://trb.tn.nic.in/",
+      "state": "Tamil Nadu",
+      "ok": false,
+      "count": 0,
+      "error": "The operation was aborted due to timeout"
+    },
+    {
+      "id": "tamil-nadu-medical-services-recruitment-board",
+      "name": "Tamil Nadu — Medical Services Recruitment Board",
+      "homepage": "https://www.mrb.tn.gov.in/",
+      "state": "Tamil Nadu",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "telangana-public-service-commission",
+      "name": "Telangana Public Service Commission",
+      "homepage": "https://www.tgpsc.gov.in/",
+      "state": "Telangana",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "telangana-police-recruitment-board",
+      "name": "Telangana — Police Recruitment Board",
+      "homepage": "https://www.tgprb.in/",
+      "state": "Telangana",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "telangana-medical-and-health-services-recruitment-board",
+      "name": "Telangana — Medical and Health Services Recruitment Board",
+      "homepage": "https://mhsrb.telangana.gov.in/",
+      "state": "Telangana",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "tripura-public-service-commission",
+      "name": "Tripura Public Service Commission",
+      "homepage": "https://tpsc.tripura.gov.in/",
+      "state": "Tripura",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "uttar-pradesh-public-service-commission",
+      "name": "Uttar Pradesh Public Service Commission",
+      "homepage": "https://uppsc.up.nic.in/",
+      "state": "Uttar Pradesh",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "uttar-pradesh-upsssc",
+      "name": "Uttar Pradesh — UPSSSC",
+      "homepage": "https://upsssc.gov.in/",
+      "state": "Uttar Pradesh",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED"
+    },
+    {
+      "id": "uttarakhand-public-service-commission",
+      "name": "Uttarakhand Public Service Commission",
+      "homepage": "https://psc.uk.gov.in/",
+      "state": "Uttarakhand",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "uttarakhand-subordinate-service-selection-commission",
+      "name": "Uttarakhand — Subordinate Service Selection Commission",
+      "homepage": "https://sssc.uk.gov.in/",
+      "state": "Uttarakhand",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "west-bengal-public-service-commission",
+      "name": "West Bengal Public Service Commission",
+      "homepage": "https://psc.wb.gov.in/",
+      "state": "West Bengal",
+      "ok": false,
+      "count": 0,
+      "error": "ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED"
+    },
+    {
+      "id": "andaman-and-nicobar-islands-common-recruitment",
+      "name": "Andaman and Nicobar Islands — Common recruitment",
+      "homepage": "https://erecruitment.andamannicobar.gov.in/",
+      "state": "Andaman and Nicobar Islands",
+      "ok": true,
+      "count": 1
+    },
+    {
+      "id": "andaman-and-nicobar-islands-administration-vacancy-notices",
+      "name": "Andaman and Nicobar Islands — Administration vacancy notices",
+      "homepage": "https://andamannicobar.gov.in/",
+      "state": "Andaman and Nicobar Islands",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "chandigarh-administration-vacancies",
+      "name": "Chandigarh — Administration vacancies",
+      "homepage": "https://www.chandigarh.gov.in/public-notices/vacancies",
+      "state": "Chandigarh",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "dadra-and-nagar-haveli-and-daman-and-diu-ut-recruitment-notices",
+      "name": "Dadra and Nagar Haveli and Daman and Diu — UT recruitment notices",
+      "homepage": "https://ddd.gov.in/notice-category/recruitments/",
+      "state": "Dadra and Nagar Haveli and Daman and Diu",
+      "ok": true,
+      "count": 4
+    },
+    {
+      "id": "delhi-dsssb-vacancies",
+      "name": "Delhi — DSSSB vacancies",
+      "homepage": "https://dsssb.delhi.gov.in/vacancies",
+      "state": "Delhi",
+      "ok": false,
+      "count": 0,
+      "error": "robots.txt HTTP 403"
+    },
+    {
+      "id": "jammu-and-kashmir-public-service-commission",
+      "name": "Jammu and Kashmir — Public Service Commission",
+      "homepage": "https://jkpsc.nic.in/",
+      "state": "Jammu and Kashmir",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+    },
+    {
+      "id": "jammu-and-kashmir-services-selection-board",
+      "name": "Jammu and Kashmir — Services Selection Board",
+      "homepage": "https://jkssb.nic.in/",
+      "state": "Jammu and Kashmir",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+    },
+    {
+      "id": "ladakh-subordinate-services-staff-selection-board",
+      "name": "Ladakh — Subordinate Services Staff Selection Board",
+      "homepage": "https://lssssb.ladakh.gov.in/",
+      "state": "Ladakh",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "ladakh-ut-notifications",
+      "name": "Ladakh — UT notifications",
+      "homepage": "https://ladakh.gov.in/document-category/notification/",
+      "state": "Ladakh",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "lakshadweep-administration-recruitment",
+      "name": "Lakshadweep — Administration recruitment",
+      "homepage": "https://lakshadweep.gov.in/recruitment/",
+      "state": "Lakshadweep",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "puducherry-ut-recruitment-notices",
+      "name": "Puducherry — UT recruitment notices",
+      "homepage": "https://py.gov.in/recruitment",
+      "state": "Puducherry",
+      "ok": true,
+      "count": 2
+    },
+    {
+      "id": "indian-army-recruitment",
+      "name": "Indian Army recruitment",
+      "homepage": "https://joinindianarmy.nic.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "indian-navy-careers",
+      "name": "Indian Navy careers",
+      "homepage": "https://indiannavy.gov.in/content/join-indian-navy-7",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "indian-air-force-notifications",
+      "name": "Indian Air Force notifications",
+      "homepage": "https://careerairforce.gov.in/advertisement-notification",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "The operation was aborted due to timeout"
+    },
+    {
+      "id": "indian-coast-guard-recruitment",
+      "name": "Indian Coast Guard recruitment",
+      "homepage": "https://www.indiancoastguard.gov.in/recruitment",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "ministry-of-home-affairs-vacancies",
+      "name": "Ministry of Home Affairs vacancies",
+      "homepage": "https://mha.gov.in/vacancies?page=0",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "isro-current-opportunities",
+      "name": "ISRO current opportunities",
+      "homepage": "https://www.isro.gov.in/ISRO_EN/ViewAllOpportunities.html",
+      "state": "All India",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "drdo-vacancies",
+      "name": "DRDO vacancies",
+      "homepage": "https://drdo.gov.in/drdo/en/offerings/vacancies?page=0",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "barc-recruitment",
+      "name": "BARC recruitment",
+      "homepage": "https://barc.gov.in/careers/recruitment.html",
+      "state": "All India",
+      "ok": true,
+      "count": 1
+    },
+    {
+      "id": "aiims-recruitment-examinations",
+      "name": "AIIMS recruitment examinations",
+      "homepage": "https://www.aiimsexams.ac.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "esic-recruitments",
+      "name": "ESIC recruitments",
+      "homepage": "https://esic.gov.in/recruitments",
+      "state": "All India",
+      "ok": true,
+      "count": 5
+    },
+    {
+      "id": "icmr-employment-opportunities",
+      "name": "ICMR employment opportunities",
+      "homepage": "https://www.icmr.gov.in/employment-opportunities",
+      "state": "All India",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "csir-recruitment-portal",
+      "name": "CSIR recruitment portal",
+      "homepage": "https://recruitment.csir.res.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "agricultural-scientists-recruitment-board",
+      "name": "Agricultural Scientists Recruitment Board",
+      "homepage": "https://asrb.gov.in/index",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "asrb-application-portal",
+      "name": "ASRB application portal",
+      "homepage": "https://oasis.asrb.gov.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "kendriya-vidyalaya-sangathan-recruitment",
+      "name": "Kendriya Vidyalaya Sangathan recruitment",
+      "homepage": "https://kvs.gov.in/en/recruitment/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "ibps-recruitment-exams",
+      "name": "IBPS recruitment exams",
+      "homepage": "https://www.ibps.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "ibps-other-ongoing-recruitments",
+      "name": "IBPS other ongoing recruitments",
+      "homepage": "https://www.ibps.in/recruitment/",
+      "state": "All India",
+      "ok": true,
+      "count": 8
+    },
+    {
+      "id": "sbi-current-openings",
+      "name": "SBI current openings",
+      "homepage": "https://sbi.bank.in/web/careers/current-openings",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "robots.txt HTTP 301"
+    },
+    {
+      "id": "rbi-vacancies",
+      "name": "RBI vacancies",
+      "homepage": "https://opportunities.rbi.org.in/scripts/vacancies.aspx",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "sebi-vacancies",
+      "name": "SEBI vacancies",
+      "homepage": "https://sebi.gov.in/sebiweb/about/AboutAction.do?doVacancies=yes",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "robots.txt HTTP 301"
+    },
+    {
+      "id": "lic-careers",
+      "name": "LIC careers",
+      "homepage": "https://licindia.in/careers",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "ntpc-jobs",
+      "name": "NTPC jobs",
+      "homepage": "https://ntpc.co.in/jobs-ntpc",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "robots.txt HTTP 403"
+    },
+    {
+      "id": "powergrid-opportunities",
+      "name": "POWERGRID opportunities",
+      "homepage": "https://powergrid.in/en/job-opportunities",
+      "state": "All India",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "indianoil-openings",
+      "name": "IndianOil openings",
+      "homepage": "https://iocl.com/latest-job-opening",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "HTTP 307"
+    },
+    {
+      "id": "ongc-recruitment",
+      "name": "ONGC recruitment",
+      "homepage": "https://ongcindia.com/web/eng/career/recruitment-notice",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "sail-careers",
+      "name": "SAIL careers",
+      "homepage": "https://sailcareers.com/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "robots.txt HTTP 500"
+    },
+    {
+      "id": "hal-careers",
+      "name": "HAL careers",
+      "homepage": "https://hal-india.co.in/career",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "bel-job-notifications",
+      "name": "BEL job notifications",
+      "homepage": "https://bel-india.in/job-notifications/?page_num=1",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    },
+    {
+      "id": "delhi-metro-careers",
+      "name": "Delhi Metro careers",
+      "homepage": "https://delhimetrorail.com/careers",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "No vacancy rows recognised"
+    },
+    {
+      "id": "apprenticeship-india",
+      "name": "Apprenticeship India",
+      "homepage": "https://apprenticeshipindia.gov.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "national-apprenticeship-training-scheme",
+      "name": "National Apprenticeship Training Scheme",
+      "homepage": "https://nats.education.gov.in/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    },
+    {
+      "id": "indianoil-apprenticeships",
+      "name": "IndianOil apprenticeships",
+      "homepage": "https://iocl.com/Apprenticeships",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "error": "HTTP 307"
+    },
+    {
+      "id": "powergrid-apprenticeships",
+      "name": "POWERGRID apprenticeships",
+      "homepage": "https://powergrid.in/en/rolling-advertisement-for-enagagement-of-apprentices",
+      "state": "All India",
+      "ok": true,
+      "count": 0
+    },
+    {
+      "id": "upsc-state-commission-directory",
+      "name": "UPSC state commission directory",
+      "homepage": "https://cms.upsc.gov.in/state-public-service-commissions/",
+      "state": "All India",
+      "ok": false,
+      "count": 0,
+      "directory": true
+    }
+  ],
+  "notices": [
+    {
+      "id": "197a513cd46769de",
+      "title": "Applications are invited for the post of Associate Professor and Assistant Professor on Contractual Basis for a period of 1 year extendable another 2 years on the basis of satisfactory performance or till the joining of regular incumbent / ",
+      "link": "https://esic.gov.in/attachments/recruitmentfile/H_1796985005.pdf",
+      "sourceId": "esic-recruitments",
+      "sourceName": "ESIC recruitments",
+      "state": "All India",
+      "category": "Health",
+      "publishedAt": "2026-12-10T18:30:00.000Z",
+      "lastDate": "2026-12-23T18:30:00.000Z"
+    },
+    {
+      "id": "b19ac21821f26147",
+      "title": "Advertisement for Engagement of Engineers on Contract Basis",
+      "link": "https://esic.gov.in/attachments/recruitmentfile/Advertisement_for_Engagement_of_Engineers_on_Contract_Basis_1796973718.pdf",
+      "sourceId": "esic-recruitments",
+      "sourceName": "ESIC recruitments",
+      "state": "All India",
+      "category": "Health",
+      "publishedAt": "2026-12-10T18:30:00.000Z",
+      "lastDate": "2026-12-23T18:30:00.000Z"
+    },
+    {
+      "id": "d88492ea045a1981",
+      "title": "Walk in Interview for Full Time Specialist - Part Time Specialist - Senior Resident at ESIC Hospital Tirunelveli",
+      "link": "https://esic.gov.in/attachments/recruitmentfile/Walk_in_Interview_for_Full_Time_Specialist_Part_Time_Specialist_Senior_Resident_at_ESIC_Hospital_Tirunelveli_1796985069.pdf",
+      "sourceId": "esic-recruitments",
+      "sourceName": "ESIC recruitments",
+      "state": "All India",
+      "category": "Health",
+      "publishedAt": "2026-12-10T18:30:00.000Z",
+      "lastDate": "2026-12-30T18:30:00.000Z"
+    },
+    {
+      "id": "bc02726b6f1b74f8",
+      "title": "WALK IN INTERVIEW ON 16 TH DECEMBER 2026 FOR THE POST OF FULL TIME/ PART TIME CONTRACTUAL SPECIALISTSAT AND CONTRACTUAL SENIOR RESIDENT (3 YEARS / 1 YEAR TENURE) ESIC HOSPITAL KOLHAPUR",
+      "link": "https://esic.gov.in/attachments/recruitmentfile/WALK_IN_INTERVIEW_ON_16_TH_DECEMBER_2026_FOR_THE_POST_OF_FULL_TIME_PART_TIME_CONTRACTUAL_SPECIALISTSAT_AND_CONTRACTUAL_SENIOR_RESIDENT_3_YEARS_1_YEAR_TENURE_ESIC_HOSPITAL_KOLHAPUR_1796877752.pdf",
+      "sourceId": "esic-recruitments",
+      "sourceName": "ESIC recruitments",
+      "state": "All India",
+      "category": "Health",
+      "publishedAt": "2026-12-09T18:30:00.000Z",
+      "lastDate": "2026-12-15T18:30:00.000Z"
+    },
+    {
+      "id": "410da334c8639538",
+      "title": "Walk-in Interview for Engagement of Full-Time Specialists and Senior Residents on Contract Basis",
+      "link": "https://esic.gov.in/attachments/recruitmentfile/Walk_in_Interview_for_Engagement_of_Full_Time_Specialists_and_Senior_Residents_on_Contract_Basis_1796895823.pdf",
+      "sourceId": "esic-recruitments",
+      "sourceName": "ESIC recruitments",
+      "state": "All India",
+      "category": "Health",
+      "publishedAt": "2026-12-09T18:30:00.000Z",
+      "lastDate": "2026-12-27T18:30:00.000Z"
+    },
+    {
+      "id": "14344490fe346843",
+      "title": "Namo Hospital, Daman: To fill up the post of the Medical Officer on Short Term Contract Basis at Namo Hospital, Daman",
+      "link": "https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2026/12/202612081971515459.pdf",
+      "sourceId": "dadra-and-nagar-haveli-and-daman-and-diu-ut-recruitment-notices",
+      "sourceName": "Dadra and Nagar Haveli and Daman and Diu — UT recruitment notices",
+      "state": "Dadra and Nagar Haveli and Daman and Diu",
+      "category": "State services",
+      "publishedAt": "2026-12-07T18:30:00.000Z",
+      "lastDate": "2026-12-21T18:30:00.000Z"
+    },
+    {
+      "id": "3fab36f453eea39f",
+      "title": "COMBINED TECHNICAL SERVICES EXAMINATION (NON - INTERVIEW POSTS - II)",
+      "link": "https://www.tnpsc.gov.in/Document/english/CTS%20-Non%20Interview-II%20English.pdf",
+      "sourceId": "tamil-nadu-public-service-commission",
+      "sourceName": "Tamil Nadu Public Service Commission",
+      "state": "Tamil Nadu",
+      "category": "State services",
+      "publishedAt": "2026-12-07T18:30:00.000Z",
+      "lastDate": "2027-01-05T18:30:00.000Z"
+    },
+    {
+      "id": "26cca744bc2bc35b",
+      "title": "DIRECTORATE OF EDUCATION:",
+      "link": "https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2026/12/20261208338484894.pdf",
+      "sourceId": "dadra-and-nagar-haveli-and-daman-and-diu-ut-recruitment-notices",
+      "sourceName": "Dadra and Nagar Haveli and Daman and Diu — UT recruitment notices",
+      "state": "Dadra and Nagar Haveli and Daman and Diu",
+      "category": "State services",
+      "publishedAt": "2026-12-06T18:30:00.000Z",
+      "lastDate": "2026-12-20T18:30:00.000Z"
+    },
+    {
+      "id": "17e372ca8a4762a7",
+      "title": "Puducherry Distilleries Ltd. - Engagement of four Consultants on contract basis - Application - Called for - Reg.",
+      "link": "https://py.gov.in/sites/default/files/pdl05122026rect.pdf",
+      "sourceId": "puducherry-ut-recruitment-notices",
+      "sourceName": "Puducherry — UT recruitment notices",
+      "state": "Puducherry",
+      "category": "State services",
+      "publishedAt": "2026-12-04T18:30:00.000Z",
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "c0dc2d508a289cb9",
+      "title": "RCF Recruitment of Various Posts",
+      "link": "https://ibpsreg.ibps.in/rcfvpjul26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-12-04T18:30:00.000Z",
+      "lastDate": "2026-12-20T18:30:00.000Z"
+    },
+    {
+      "id": "2e8156eb018304d5",
+      "title": "IPPB Recruitment of Cyber Security Experts",
+      "link": "https://ibpsreg.ibps.in/ippbcsenov26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-12-04T18:30:00.000Z",
+      "lastDate": "2026-12-24T18:30:00.000Z"
+    },
+    {
+      "id": "ade80c2d554b0fb6",
+      "title": "Economics & Statistics - Notification - Engagement of one Consultant on Contract basis - Applications from the retired Officials - Called for - Reg.",
+      "link": "https://py.gov.in/sites/default/files/des04122026rect.pdf",
+      "sourceId": "puducherry-ut-recruitment-notices",
+      "sourceName": "Puducherry — UT recruitment notices",
+      "state": "Puducherry",
+      "category": "State services",
+      "publishedAt": "2026-12-03T18:30:00.000Z",
+      "lastDate": "2026-12-17T18:30:00.000Z"
+    },
+    {
+      "id": "0d9d65ef0ca648d5",
+      "title": "RBI Recruitment for the Post of Officers",
+      "link": "https://ibpsreg.ibps.in/rbiocsgaug26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-12-03T18:30:00.000Z",
+      "lastDate": "2026-12-23T18:30:00.000Z"
+    },
+    {
+      "id": "b6ed7dfe4565c8cb",
+      "title": "National Health Mission, Department of Health and Family welfare : Walk in Interview for Short Term Contractual Position under National Health Mission Daman District",
+      "link": "https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2026/12/202612031742406965.pdf",
+      "sourceId": "dadra-and-nagar-haveli-and-daman-and-diu-ut-recruitment-notices",
+      "sourceName": "Dadra and Nagar Haveli and Daman and Diu — UT recruitment notices",
+      "state": "Dadra and Nagar Haveli and Daman and Diu",
+      "category": "State services",
+      "publishedAt": "2026-12-02T18:30:00.000Z",
+      "lastDate": "2026-12-18T18:30:00.000Z"
+    },
+    {
+      "id": "edff72f499d478c3",
+      "title": "PSB Lateral Recruitment of Specialist Officers",
+      "link": "https://ibpsreg.ibps.in/psbltoct26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-11-30T18:30:00.000Z",
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "974ed17fa7356953",
+      "title": "SBI Recruitment of SCO (Rajbhasha Adhikari (JMGS-I))",
+      "link": "https://ibpsreg.ibps.in/sbirajmoct26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-11-29T18:30:00.000Z",
+      "lastDate": "2026-12-19T18:30:00.000Z"
+    },
+    {
+      "id": "077b92e8d8f20e60",
+      "title": "Department of Tourism, DNH & DD : APPLICATIONS INVITED FOR THE POST OF MANAGER ON CONTRACT BASIS – SOCIETY FOR PROMOTION OF TOURISM, ART AND CULTURE (SPOTAC), DNH & DD",
+      "link": "https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2026/11/20261130977947664.pdf",
+      "sourceId": "dadra-and-nagar-haveli-and-daman-and-diu-ut-recruitment-notices",
+      "sourceName": "Dadra and Nagar Haveli and Daman and Diu — UT recruitment notices",
+      "state": "Dadra and Nagar Haveli and Daman and Diu",
+      "category": "State services",
+      "publishedAt": "2026-11-29T18:30:00.000Z",
+      "lastDate": "2026-12-20T18:30:00.000Z"
+    },
+    {
+      "id": "441c50e9a083691d",
+      "title": "EXTRA ORDINARY GAZETTE DATE 30/11/2026",
+      "link": "https://www.keralapsc.gov.in/index.php/extra-ordinary-gazette-date-30112026",
+      "sourceId": "kerala-public-service-commission",
+      "sourceName": "Kerala Public Service Commission",
+      "state": "Kerala",
+      "category": "State services",
+      "publishedAt": "2026-11-29T18:30:00.000Z",
+      "lastDate": "2026-12-29T18:30:00.000Z"
+    },
+    {
+      "id": "66a80b7c14ea4329",
+      "title": "IEB Direct Recruitment Drive for Management Trainees and Managers",
+      "link": "https://ibpsreg.ibps.in/iebmtmnov26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-11-26T18:30:00.000Z",
+      "lastDate": "2026-12-10T18:30:00.000Z"
+    },
+    {
+      "id": "5ce2a7e13665c863",
+      "title": "Recruitment for the post of Group C (Industrial) Mazdoor under Nicobar Forest Division ( Start Date: 26-11-2026 and Last Date: 26-12-2026)",
+      "link": "https://erecruitment.andamannicobar.gov.in/Advertisement/1056_d552c9c5-4ac0-4e4c-9dcf-f63d7cb30b4c.pdf",
+      "sourceId": "andaman-and-nicobar-islands-common-recruitment",
+      "sourceName": "Andaman and Nicobar Islands — Common recruitment",
+      "state": "Andaman and Nicobar Islands",
+      "category": "State services",
+      "publishedAt": "2026-11-25T18:30:00.000Z",
+      "lastDate": "2026-12-25T18:30:00.000Z"
+    },
+    {
+      "id": "250baf7968e5add5",
+      "title": "SIDBI Recruitment of Officers",
+      "link": "https://ibpsreg.ibps.in/sidbimay26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-11-20T18:30:00.000Z",
+      "lastDate": "2026-12-10T18:30:00.000Z"
+    },
+    {
+      "id": "31d35acea44e800c",
+      "title": "EXTRA ORDINARY GAZETTE DATE 16/11/2026",
+      "link": "https://www.keralapsc.gov.in/index.php/extra-ordinary-gazette-date-16112026",
+      "sourceId": "kerala-public-service-commission",
+      "sourceName": "Kerala Public Service Commission",
+      "state": "Kerala",
+      "category": "State services",
+      "publishedAt": "2026-11-15T18:30:00.000Z",
+      "lastDate": "2026-12-15T18:30:00.000Z"
+    },
+    {
+      "id": "5d9db11cc3068993",
+      "title": "SBI Recruitment of Specialist Cadre Officers (Manager (Security) / Deputy Manager (Security))",
+      "link": "https://ibpsreg.ibps.in/sbirscooct26/",
+      "sourceId": "ibps-other-ongoing-recruitments",
+      "sourceName": "IBPS other ongoing recruitments",
+      "state": "All India",
+      "category": "Banking",
+      "publishedAt": "2026-11-03T18:30:00.000Z",
+      "lastDate": "2026-12-11T18:30:00.000Z"
+    },
+    {
+      "id": "a384ebdb33966eb4",
+      "title": "CISF AC(EXE) LDCE-2027",
+      "link": "https://www.upsc.gov.in/active-examinations/cisf-acexe-ldce-2027/",
+      "sourceId": "union-public-service-commission-active-examinations",
+      "sourceName": "Union Public Service Commission — Active examinations",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": null,
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "8962def4ce1ebda0",
+      "title": "SPIPA - Sardar Patel Good Governance C.M. Fellowship Program 2027-28 - 202627",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=hLkb6T4awQw=&yr=iNSQ32x8ipg=&ano=zlkvQxSZgjY=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "1efb2242e4cd6392",
+      "title": "GSSSB - Manager Grade- II (PwD SRD)",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=K3JOsteln/k=&yr=iNSQ32x8ipg=&ano=+9cDOi7MY0o=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "1f7277f710663ee5",
+      "title": "GSSSB - Overseer (PwD SRD)",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=K3JOsteln/k=&yr=iNSQ32x8ipg=&ano=aQdpzknj2BQ=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "c88fd13faa248183",
+      "title": "GSSSB - Laboratory Technician",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=K3JOsteln/k=&yr=iNSQ32x8ipg=&ano=FN5cYLxuofw=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-14T18:30:00.000Z"
+    },
+    {
+      "id": "1d87c756362e263c",
+      "title": "GPRB - ગુજરાત પોલીસ દળમાં વર્ગ-૩ સંવર્ગમાં લોકરક્ષક કેડર - 202627",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=RsbhRsc9uvM=&yr=iNSQ32x8ipg=&ano=a2GSpnDbruI=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-15T18:30:00.000Z"
+    },
+    {
+      "id": "156557612706d1af",
+      "title": "GPRB - HEAD CONSTABLE DRIVER MECHANIC (GRADE-II) - 202627",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=RsbhRsc9uvM=&yr=iNSQ32x8ipg=&ano=K3JOsteln/k=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-15T18:30:00.000Z"
+    },
+    {
+      "id": "afa9066f82901437",
+      "title": "GPRB - MOTOR TRANSPORT SUPERVISOR (GRADE-II) - 202627",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=RsbhRsc9uvM=&yr=iNSQ32x8ipg=&ano=zlkvQxSZgjY=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-15T18:30:00.000Z"
+    },
+    {
+      "id": "52985d6072335f96",
+      "title": "GPRB - ગુજરાત પોલીસ દળમાં વર્ગ-૩ સંવર્ગમાં પો.સ.ઇ. કેડર - 202627",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=RsbhRsc9uvM=&yr=iNSQ32x8ipg=&ano=5yBwBg+oqQY=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-15T18:30:00.000Z"
+    },
+    {
+      "id": "8df4827df2199220",
+      "title": "Combined Defence Services Examination (I), 2027",
+      "link": "https://www.upsc.gov.in/active-examinations/combined-defence-services-examination-i-2027/",
+      "sourceId": "union-public-service-commission-active-examinations",
+      "sourceName": "Union Public Service Commission — Active examinations",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": null,
+      "lastDate": "2026-12-21T18:30:00.000Z"
+    },
+    {
+      "id": "cf559df0ea5d4353",
+      "title": "National Defence Academy and Naval Academy Examination (I), 2027",
+      "link": "https://www.upsc.gov.in/active-examinations/national-defence-academy-and-naval-academy-examination-i-2027/",
+      "sourceId": "union-public-service-commission-active-examinations",
+      "sourceName": "Union Public Service Commission — Active examinations",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": null,
+      "lastDate": "2026-12-21T18:30:00.000Z"
+    },
+    {
+      "id": "5e8cd9ce800609db",
+      "title": "GSSSB - Food Safety Officer",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=K3JOsteln/k=&yr=iNSQ32x8ipg=&ano=0CiKuII4jdY=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-27T18:30:00.000Z"
+    },
+    {
+      "id": "e41a2499e8b0a310",
+      "title": "GSSSB - Food Safety Officer (SRD)",
+      "link": "https://ojas.gujarat.gov.in/AdvtDetails.aspx?sid=K3JOsteln/k=&yr=iNSQ32x8ipg=&ano=X2uTqNb1qLY=",
+      "sourceId": "gujarat-online-job-application-system",
+      "sourceName": "Gujarat — Online Job Application System",
+      "state": "Gujarat",
+      "category": "State services",
+      "publishedAt": null,
+      "lastDate": "2026-12-27T18:30:00.000Z"
+    },
+    {
+      "id": "6facb31e07aa0aef",
+      "title": "Bhabha Atomic Research Centre (BARC) Training Schools Invite Engineering Graduates and Science Postgraduates to apply for recruitment as Scientific Officers (Group-A post of Government of India) through its training programmes OCES-2027 and",
+      "link": "https://barc.gov.in/careers/vacancy30.pdf",
+      "sourceId": "barc-recruitment",
+      "sourceName": "BARC recruitment",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "publishedAt": null,
+      "lastDate": "2027-01-11T18:30:00.000Z"
+    },
+    {
+      "id": "849a8915d6a96469",
+      "title": "Advertisement No. - 15 - 2026",
+      "link": "https://www.upsc.gov.in/uploads/2026/12/AdvtNo-15-2026-Engl-111226.pdf",
+      "sourceId": "union-public-service-commission-recruitment-advertisements",
+      "sourceName": "Union Public Service Commission — Recruitment advertisements",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": "2026-12-10T18:30:00.000Z",
+      "lastDate": null
+    },
+    {
+      "id": "79fcb2992d60719f",
+      "title": "Consequent upon receipt of Letter No. PW/Admn/1/2023/151, Dated Shillong, the 7th December, 2026 from the Under Secretary to the Government of Meghalaya, Public Works (R&B) Department, Administration Branch and in continuation to Advt. No. ",
+      "link": "https://mpsc.meghalaya.gov.in/notify/Notice09Dec2026b.pdf",
+      "sourceId": "meghalaya-public-service-commission",
+      "sourceName": "Meghalaya Public Service Commission",
+      "state": "Meghalaya",
+      "category": "State services",
+      "publishedAt": "2026-12-08T18:30:00.000Z",
+      "lastDate": null
+    },
+    {
+      "id": "9082bea37584d01a",
+      "title": "Specialist Grade-III (Microbiology or Bacteriology) and Specialist Grade-II (Radio-diagnosis) — Union Public Service Commission (UPSC)",
+      "link": "https://ncs.gov.in/latest-update",
+      "sourceId": "national-career-service-latest-updates",
+      "sourceName": "National Career Service — Latest updates",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": "2026-11-27T18:30:00.000Z",
+      "lastDate": null,
+      "vacancies": 8,
+      "sourcePage": true
+    },
+    {
+      "id": "825b451f25fb1248",
+      "title": "Advertisement No. - 14 - 2026",
+      "link": "https://www.upsc.gov.in/uploads/2026/11/AdvtNo-14-2026-Engl-271126.pdf",
+      "sourceId": "union-public-service-commission-recruitment-advertisements",
+      "sourceName": "Union Public Service Commission — Recruitment advertisements",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": "2026-11-26T18:30:00.000Z",
+      "lastDate": null
+    },
+    {
+      "id": "afcacdc578610e9c",
+      "title": "On behalf of the Government of Meghalaya, Applications are invited on (Online-mode) from citizens of India as per the terms and conditions of this Advertisement for recruitment to the post(s) mentioned below :- Stenographer Grade III under ",
+      "link": "https://mpsc.meghalaya.gov.in/advt/Advt26Nov2026.pdf",
+      "sourceId": "meghalaya-public-service-commission",
+      "sourceName": "Meghalaya Public Service Commission",
+      "state": "Meghalaya",
+      "category": "State services",
+      "publishedAt": "2026-11-25T18:30:00.000Z",
+      "lastDate": null
+    },
+    {
+      "id": "d702f226677270ac",
+      "title": "Chief General Manager, Deputy General Manager, Chief Manager, Manager, Deputy Manager and Assistant Manager — The National Small Industries Corporation Limited (NSIC)",
+      "link": "https://ncs.gov.in/latest-update",
+      "sourceId": "national-career-service-latest-updates",
+      "sourceName": "National Career Service — Latest updates",
+      "state": "All India",
+      "category": "Other",
+      "publishedAt": "2026-11-20T18:30:00.000Z",
+      "lastDate": null,
+      "vacancies": 41,
+      "sourcePage": true
+    },
+    {
+      "id": "e1bce62ae1e5833f",
+      "title": "General Manager, Deputy General Manager, Chief Manager, Deputy Manager and Assistant Manager — The National Small Industries Corporation Limited (NSIC)",
+      "link": "https://ncs.gov.in/latest-update",
+      "sourceId": "national-career-service-latest-updates",
+      "sourceName": "National Career Service — Latest updates",
+      "state": "All India",
+      "category": "Other",
+      "publishedAt": "2026-11-20T18:30:00.000Z",
+      "lastDate": null,
+      "vacancies": 42,
+      "sourcePage": true
+    },
+    {
+      "id": "92d381f300d8e8c0",
+      "title": "Financial Adviser and Chief Accounts Officer, Deputy Controller of Accounts, Private Secretary, Tribunal Master/Stenographer Grade-I, Accounts Officer and Junior Accounts Officer — Armed Forces Tribunal, Principal Bench, New Delhi",
+      "link": "https://ncs.gov.in/latest-update",
+      "sourceId": "national-career-service-latest-updates",
+      "sourceName": "National Career Service — Latest updates",
+      "state": "All India",
+      "category": "Other",
+      "publishedAt": "2026-11-19T18:30:00.000Z",
+      "lastDate": null,
+      "vacancies": 10,
+      "sourcePage": true
+    },
+    {
+      "id": "19c60c867b0d90fc",
+      "title": "Notice of Grade 'C' Stenographers Limited Departmental Competitive Examination, 2026",
+      "link": "https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_STENO-LDC_2026.pdf",
+      "sourceId": "staff-selection-commission-ssc-notice-board-and-portal",
+      "sourceName": "Staff Selection Commission — SSC notice board and portal",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": "2026-11-17T11:30:22.772Z",
+      "lastDate": null
+    },
+    {
+      "id": "fc25c093892b71c7",
+      "title": "On behalf of the Government of Meghalaya, Applications are invited on (Online-mode) from citizens of India as per the terms and conditions of this Advertisement for recruitment to the post(s) mentioned below :- Assistant Engineer (Mechanica",
+      "link": "https://mpsc.meghalaya.gov.in/advt/Advt12Nov2026.pdf",
+      "sourceId": "meghalaya-public-service-commission",
+      "sourceName": "Meghalaya Public Service Commission",
+      "state": "Meghalaya",
+      "category": "State services",
+      "publishedAt": "2026-11-11T18:30:00.000Z",
+      "lastDate": null
+    },
+    {
+      "id": "93a41fc693c3cc95",
+      "title": "Technical Assistant (T-3) & Senior Technical Assistant (T-4) — Agricultural Scientists Recruitment Board (ASRB), ICAR",
+      "link": "https://ncs.gov.in/latest-update",
+      "sourceId": "national-career-service-latest-updates",
+      "sourceName": "National Career Service — Latest updates",
+      "state": "All India",
+      "category": "Other",
+      "publishedAt": "2026-11-10T18:30:00.000Z",
+      "lastDate": null,
+      "vacancies": 1393,
+      "sourcePage": true
+    },
+    {
+      "id": "e282babcd1c56b59",
+      "title": "Engagement of retired Central Government Officer as Consultant in Staff Selection Commission (HQ)",
+      "link": "https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/circular_04112026.pdf",
+      "sourceId": "staff-selection-commission-ssc-notice-board-and-portal",
+      "sourceName": "Staff Selection Commission — SSC notice board and portal",
+      "state": "All India",
+      "category": "Central services",
+      "publishedAt": "2026-11-04T12:05:30.550Z",
+      "lastDate": null
+    }
+  ]
 }

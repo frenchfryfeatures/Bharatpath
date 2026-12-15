@@ -57,6 +57,8 @@ const SECTIONS: Record<string, string[][]> = {
   "education-taxonomy": CATALOGUES,
   "search-filters": SEARCH_FILTERS,
   courses: [["courses.view"]],
+  "external-jobs": [["external_jobs.manage"]],
+  "government-job-sources": [["government_sources.manage"]],
   "discount-codes": [["discounts.view"]],
   insights: [["insights.configure"]],
   access: [["admins.view"]],

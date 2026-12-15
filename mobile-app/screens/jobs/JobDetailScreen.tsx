@@ -22,12 +22,12 @@
  *      404 → back to feed
  *      402 → paywall (subscription required)
  */
+import { JobDescriptionLinks, openJobWebsite } from '@/components/jobs/JobDescriptionLinks';
 import React, { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
 import { ApplyResumePreview } from '@/components/jobs/ApplyResumePreview';
 import { isActiveStage, stageLabel, type ApplicationStage } from '@/types/application';
-import { AppAlert } from "@/components/feedback/AppAlert";
 import {
   View,
   Text,
@@ -37,7 +37,7 @@ import {
   Pressable,
   ActivityIndicator,
   Image,
-  Linking,
+
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -410,17 +410,7 @@ export function JobDetailScreen({
 
   const handleApply = useCallback(async () => {
     if (isExternalApply && job.details?.application?.external_url) {
-      try {
-        const canOpen = await Linking.canOpenURL(job.details.application.external_url);
-        if (canOpen) {
-          await Linking.openURL(job.details.application.external_url);
-          setPreviewOpen(false);
-        } else {
-          AppAlert.alert('External Link', 'Could not open the application link.');
-        }
-      } catch {
-        AppAlert.alert('External Link', 'Could not open the application link.');
-      }
+      await openJobWebsite(job.details.application.external_url);
       return;
     }
     if ((job.screening?.questions.length ?? 0) > 0) {
@@ -577,7 +567,11 @@ export function JobDetailScreen({
             applied={applied}
             applyState={applyState}
             isExternal={isExternalApply}
-            onApply={() => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
+            onApply={() => {
+              setApplyState({ kind: 'idle' });
+              if (isExternalApply) void handleApply();
+              else setPreviewOpen(true);
+            }}
             onBack={onBack}
             onViewApplication={onViewApplication}
           />
@@ -688,7 +682,7 @@ export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
 
       {job.description ? (
         <Section title="About the role">
-          <Text style={styles.bodyText}>{job.description}</Text>
+          <JobDescriptionLinks text={job.description} style={styles.bodyText} />
         </Section>
       ) : null}
 
@@ -1095,7 +1089,7 @@ function BottomCTA({
           style={({ pressed }) => [styles.applyBtn, pressed && styles.buttonPressed]}
           onPress={onApply}
           accessibilityRole="button"
-          accessibilityLabel="Review resume before applying on company site"
+          accessibilityLabel="Apply on company site"
         >
           <Text style={styles.applyBtnText}>Apply on company site</Text>
           <ArrowSquareOut size={20} color="#FFFFFF" weight="bold" />

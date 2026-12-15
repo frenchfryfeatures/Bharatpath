@@ -143,6 +143,7 @@ TASK_MODULES: Final = (
     "app.tasks.detect_integrity",
     "app.tasks.evaluate_interview",
     "app.tasks.expire_applications",
+    "app.tasks.external_jobs",
     "app.tasks.notify",
     "app.tasks.open_hire_dispute",
     "app.tasks.outbox_relay",

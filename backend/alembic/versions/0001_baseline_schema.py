@@ -403,6 +403,12 @@ def _create_platform_tables() -> None:
         "profile_insight_days",
         "profile_insight_rollup",
         "profile_insight_anonymous_totals",
+        "external_job_sources",
+        "external_jobs",
+        "external_job_runs",
+        "external_job_clicks",
+        "external_places",
+        "government_job_sources",
     )
 
 

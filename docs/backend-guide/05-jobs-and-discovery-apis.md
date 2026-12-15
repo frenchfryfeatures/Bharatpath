@@ -927,3 +927,58 @@ places and experience only.
 | Band | ✅ | ✅ | — |
 | Costs a "view" / counted against caps | No | Yes (first open only) | — |
 | Audited | No | Yes, every open | — |
+
+## External career-site listings
+
+See [External jobs](../external-jobs.md) for source setup and the sync lifecycle.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | /candidate/job-feed | Read the subscribed student feed with marketplace and company listings, in the order asked for (`sort`) |
+| GET | /candidate/job-feed/count | How many jobs the feed lists for the same filters, for the filter sheet's button |
+| GET | /public/external-jobs | Public summaries with optional title/company, location and cursor filters |
+| GET | /public/external-jobs/{job_id} | Public listing details and original application destination |
+| POST | /public/external-jobs/{job_id}/apply-click | Count an outbound click without a candidate identifier |
+| GET | /admin/external-jobs/analytics | Read daily totals, portal-surface counts, and the most-clicked listings |
+| GET | /admin/external-jobs/sources | List career sites |
+| POST | /admin/external-jobs/sources | Save a career site in paused status |
+| POST | /admin/external-jobs/sources/import | Import up to 5,000 career sites from `Company \| URL` rows; boards of a company already on BharatPath are saved held back |
+| PATCH | /admin/external-jobs/sources/{source_id} | Update status, full-description publication, or `employer_match` (`auto`, `same`, `different`) |
+| POST | /admin/external-jobs/sources/sync | Queue a read of every enabled site that is not held back |
+| GET | /admin/external-jobs/sources/{source_id}/jobs | Every listing of one site with status, search, counts and cursor paging |
+| POST | /admin/external-jobs/sources/{source_id}/jobs | Add a listing by hand; never changed by a read |
+| GET | /admin/external-jobs/sources/{source_id}/jobs/{job_id} | One listing in full |
+| PATCH | /admin/external-jobs/sources/{source_id}/jobs/{job_id} | Edit a listing; a read can then close it but not overwrite it |
+| DELETE | /admin/external-jobs/sources/{source_id}/jobs/{job_id} | Delete a listing; a read does not bring it back |
+| POST | /admin/external-jobs/sources/{source_id}/jobs/{job_id}/restore | Undo a delete |
+| GET | /admin/external-jobs/places | Cities the imports recognise, with search and cursor paging |
+| POST | /admin/external-jobs/places | Add an Indian city the imports have not met |
+| DELETE | /admin/external-jobs/places/{name_key} | Remove a city |
+| POST | /admin/external-jobs/sources/{source_id}/sync | Queue ingestion for an enabled site |
+| GET | /admin/external-jobs/sources/{source_id}/runs | Read recent sync outcomes |
+| POST | /admin/external-jobs/preview | Read a sample without importing it |
+| GET | /admin/external-jobs/moderation | List postings awaiting review |
+| PATCH | /admin/external-jobs/moderation/{job_id} | Approve or hide a flagged posting |
+
+## Government Jobs Bulletin sources
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | /public/government-job-sources | List published websites and the labels used to display their notices |
+| GET | /admin/government-job-sources | List published and archived websites |
+| POST | /admin/government-job-sources | Add a published website link |
+| PUT | /admin/government-job-sources/{source_id} | Update the name, URL, state or category |
+| DELETE | /admin/government-job-sources/{source_id} | Archive a source and hide its notices from the public bulletin |
+| POST | /admin/government-job-sources/{source_id}/restore | Publish an archived source again |
+
+Admin endpoints require the platform administrator role and record changes in the audit log. The public route only exposes display data from published sources. See [the source directory and operation notes](../india-government-job-sources.md).
+
+Admin routes require the platform admin role. A detail route returns 404 for an unavailable posting, including a paused, closed or held listing. An outbound click is a count of site exits, not a submitted application.
+
+`GET /candidate/job-feed` serves the unified student jobs list for subscribed candidates. The response mixes marketplace job summaries with external summaries identified by `provider`. Use the returned cursor to continue both sources. The eligibility-only filter applies to jobs whose eligibility BharatPath can evaluate. External listings have a separate detail route and apply on the company site.
+
+**Order.** `sort` is `relevant` (the default), `newest` or `deadline`. `relevant` is the job engine's ranking of BharatPath's own jobs, eligible ones first, with company listings, which the engine does not rank, slotted in newest first (about one in four). `newest` is by posted date, latest first. `deadline` is closing soonest first (by the Indian calendar day), then jobs with no deadline, then jobs whose day has passed, newest first within each. `newest` and `deadline` are one order across BharatPath's jobs and company listings together, with no eligibility grouping; each card still says whether the candidate can apply. A cursor belongs to the order it came from: one used with another `sort` is `422 invalid_cursor`, and an unknown `sort` is a 422. A BharatPath job's deadline is `deadline` on its summary (`details.application.deadline`, `null` when none); a company listing's is `valid_through`. A BharatPath job's deadline is shown and sorted on but not enforced: past its day the job is still listed and can still be applied to. A company listing past its `valid_through` is already not shown. The count takes no `sort`; the number of jobs does not depend on their order.
+
+`GET /candidate/job-feed/count` returns `{"count": n}` for the same filters the feed takes (`q`, `location`, `work_mode`, `skill`, `min_salary_minor`, `eligible_only`, `exclude_applied`) and no `cursor` or `limit`; a test holds the two parameter lists equal. It is the number on the filter sheet's header and button, so it is the number of jobs scrolling the feed reaches: BharatPath's own jobs are counted from the same 300-job pool the first page ranks, so the count stops at 300 of them, and company listings are counted in full. `eligible_only=true` leaves company listings out, as the feed does. It is never the score, a threshold or the gap. `location` and `skill` take several values separated by commas, for company listings as for BharatPath's own jobs.
+
+**Company listings older than three months are not shown** (`domain.MAX_LISTING_AGE_MONTHS`, 2026-12-15). Age is the company's own posted date, else the day BharatPath first read the listing. The public list, detail, apply-click, the candidate feed and the count all follow it, and a recent twin is never hidden by an old one. Staff still see an old listing under the status `aged` ("Posted more than 3 months ago") and can filter by it. BharatPath employers' own jobs have no such rule.

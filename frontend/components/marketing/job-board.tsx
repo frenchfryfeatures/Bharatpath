@@ -121,7 +121,7 @@ function PillGroup({ legend, options, value, onChange }: { legend: string; optio
 
 
 export function JobBoard() {
-  const { jobs, loading, error, retry } = usePublicJobs();
+  const { jobs, loading, error, partialError, retry } = usePublicJobs({ includeExternal: true });
   const INDUSTRIES = Array.from(new Set(jobs.map(job => job.industry).filter(Boolean))).sort();
   const JOB_TYPES = Array.from(new Set(jobs.map(job => job.type).filter(Boolean))).sort();
   const ORG_SIZES = Array.from(new Set(jobs.map(job => job.orgSize).filter(Boolean))).sort();
@@ -207,6 +207,9 @@ export function JobBoard() {
           <AppSelect id="jobs-sort" ariaLabel="Sort" value={f.sort} onChange={(value) => set("sort", value as Filters["sort"])} options={[{ value: "newest", label: "Newest first" }, { value: "pay", label: "Highest pay" }]} variant="student-compact" className="bp-job-select bp-job-sort flex-1 md:w-[180px] md:flex-none" menuClassName="bp-job-select-menu" portal menuPlacement="auto" />
         </div>
       </form>
+      {partialError && <p className="mt-3 text-sm" role="status">
+        Some job listings could not be loaded. <button type="button" className="underline" onClick={retry}>Try again</button>
+      </p>}
 
 
 

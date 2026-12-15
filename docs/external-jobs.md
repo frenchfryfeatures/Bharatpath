@@ -1,5 +1,7 @@
 # External jobs — company career pages on the BharatPath board
 
+See [External Jobs pilot operations](external-jobs-pilot.md) for the local pilot's adapters, sync and analytics.
+
 **Status:** design, not built (2026-12-02). Nothing in this document exists
 in code yet. §13 lists the decisions that are the client's before Phase 1
 ships; §12 is the build order.
@@ -491,9 +493,12 @@ competing with copies of themselves.
 
 ## 8. The admin console
 
-Capability `external_sources` in `admin.domain.CONSOLE_ROLES`:
-PLATFORM_ADMIN to change, SUPPORT_AGENT to read. Each route goes in
-`ROUTE_CAPABILITY` in `tests/invariants/test_admin_console.py`.
+Permission `external_jobs.manage` (`app/core/staff_permissions.py`, since the
+2026-12-15 merge with `uat`'s staff roles; before that, a `PLATFORM_ADMIN` check).
+SUPER_ADMIN and OPERATIONS_ADMIN hold it by default; a custom or edited role gets
+it from the role editor. The government directory is its own permission,
+`government_sources.manage`. Each route goes in `ROUTE_PERMISSION` in
+`tests/invariants/test_admin_console.py`.
 
 | Route | What |
 |---|---|

@@ -2,14 +2,16 @@
  * BharatPath - JobFiltersSheet
  *
  * Implements S17a (Filters) from `docs/screen-flows.md`, wired to the backend
- * `JobFilters` type. The board has no total count, so the CTA reads "Show jobs"
- * (no count).
+ * `JobFilters` type. The header and the CTA say how many jobs the feed lists with
+ * the choices made so far (`GET /candidate/job-feed/count`, 2026-12-15), asked with
+ * the screen's own search text, so "Show N jobs" is what the list will hold. The
+ * number is never the score, a threshold or a gap (R11): only how many jobs match.
  *
  * Sections (per S17a):
- *  - Show me: All jobs / Only jobs I can apply to  (eligible_only)
+ *  - Show me: All jobs / BharatPath verified jobs  (eligible_only)
  *  - Location: free text                          (location)
  *  - Work mode: Onsite / Hybrid / Remote           (work_mode)
- *  - Minimum monthly salary: ₹10k / ₹15k / ₹20k / ₹25k+  (min_salary_minor, paise)
+ *  - Minimum monthly salary: ₹10k / ₹15k / ₹20k / ₹25k+  (min_salary_minor, paise a month)
  *  - Skill: free text                             (skill)
  *
  * No distance slider - the API has no geo search.
@@ -45,6 +47,7 @@ import {
 import { Colors } from '@/theme/tokens';
 import { JobFilters, DEFAULT_JOB_FILTERS, WorkMode } from '@/types/job';
 import { getBoardSkills } from '@/services/api/jobs';
+import { useJobCount } from '@/hooks/useJobCount';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 
 export interface JobFiltersSheetProps {
@@ -54,16 +57,22 @@ export interface JobFiltersSheetProps {
   onReset: () => void;
   /** Current filters from the parent, to seed the sheet state. */
   currentFilters: JobFilters;
+  /** The search box's text, which the list is also filtered by. */
+  search?: string;
 }
 
-// Salary options in paise (integer minor units). "₹25k+" is represented as
-// 25000 paise; the backend treats min_salary_minor as a floor.
+// Salary options in paise (integer minor units) PER MONTH, as the API stores and
+// compares them: ₹10,000 a month is 1,000,000 paise. These were 10000..25000 -
+// a hundred times too small, so every job passed the "₹25k+" filter (2026-12-15).
+// The backend treats min_salary_minor as a floor on a job's top pay.
 const SALARY_OPTIONS: { label: string; minor: number }[] = [
-  { label: '₹10k', minor: 10000 },
-  { label: '₹15k', minor: 15000 },
-  { label: '₹20k', minor: 20000 },
-  { label: '₹25k+', minor: 25000 },
+  { label: '₹10k', minor: 1_000_000 },
+  { label: '₹15k', minor: 1_500_000 },
+  { label: '₹20k', minor: 2_000_000 },
+  { label: '₹25k+', minor: 2_500_000 },
 ];
+
+const COUNT_FORMAT = new Intl.NumberFormat('en-IN');
 
 const WORK_MODE_OPTIONS: { label: string; value: WorkMode }[] = [
   { label: 'Onsite', value: 'ONSITE' },
@@ -77,8 +86,25 @@ export function JobFiltersSheet({
   onApply,
   onReset,
   currentFilters,
+  search = '',
 }: JobFiltersSheetProps) {
   const [draft, setDraft] = useState<JobFilters>(currentFilters);
+  // How many jobs the choices so far would list; see the header and the CTA.
+  const jobCount = useJobCount(visible, search, draft);
+  const hasCount = jobCount.count !== null && !jobCount.error;
+  const noMatches = hasCount && jobCount.count === 0 && !jobCount.loading;
+  const countLabel = !hasCount
+    ? jobCount.error
+      ? null
+      : 'Counting jobs…'
+    : noMatches
+      ? 'No jobs match these filters'
+      : `${COUNT_FORMAT.format(jobCount.count ?? 0)} ${jobCount.count === 1 ? 'job matches' : 'jobs match'}`;
+  const ctaLabel = !hasCount
+    ? 'Show jobs'
+    : noMatches
+      ? 'No jobs match these filters'
+      : `Show ${COUNT_FORMAT.format(jobCount.count ?? 0)} ${jobCount.count === 1 ? 'job' : 'jobs'}`;
   const [skillQuery, setSkillQuery] = useState('');
   const scrollRef = useRef<ScrollView>(null);
 
@@ -191,7 +217,17 @@ export function JobFiltersSheet({
 
           {/* Header */}
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Filters</Text>
+            <View style={styles.sheetHeaderText}>
+              <Text style={styles.sheetTitle}>Filters</Text>
+              {countLabel ? (
+                <Text
+                  style={[styles.countText, noMatches && styles.countTextNone]}
+                  accessibilityLiveRegion="polite"
+                >
+                  {countLabel}
+                </Text>
+              ) : null}
+            </View>
             <Pressable onPress={handleReset} accessibilityRole="button">
               <Text style={styles.resetButtonText}>Reset</Text>
             </Pressable>
@@ -215,12 +251,12 @@ export function JobFiltersSheet({
               onPress={() => update({ eligible_only: !draft.eligible_only })}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: draft.eligible_only }}
-              accessibilityLabel="Only jobs I can apply to"
+              accessibilityLabel="BharatPath verified jobs"
             >
               <View style={[styles.checkbox, draft.eligible_only && styles.checkboxChecked]}>
                 {draft.eligible_only ? <Check size={13} color="#FFFFFF" weight="bold" /> : null}
               </View>
-              <Text style={styles.checkboxLabel}>Only jobs I can apply to</Text>
+              <Text style={styles.checkboxLabel}>BharatPath verified jobs</Text>
             </Pressable>
           </View>
 
@@ -399,16 +435,22 @@ export function JobFiltersSheet({
           </View>
           </ScrollView>
 
-          {/* Bottom Action - no count (board has no total) */}
+          {/* Bottom Action: says how many jobs it will show */}
           <Pressable
             style={({ pressed }) => [
               styles.applyButton,
-              pressed && styles.buttonPressed,
+              noMatches && styles.applyButtonDisabled,
+              pressed && !noMatches && styles.buttonPressed,
             ]}
             onPress={handleApply}
+            disabled={noMatches}
             accessibilityRole="button"
+            accessibilityState={{ disabled: noMatches, busy: jobCount.loading }}
           >
-            <Text style={styles.applyButtonText}>Show jobs</Text>
+            {jobCount.loading && hasCount ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : null}
+            <Text style={styles.applyButtonText}>{ctaLabel}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -460,6 +502,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  sheetHeaderText: {
+    flexShrink: 1,
+    gap: 2,
+  },
+  countText: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#5F6B80',
+  },
+  countTextNone: {
+    color: '#9A4B12',
   },
   sheetTitle: {
     fontFamily: 'GeneralSans-Semibold',
@@ -618,9 +673,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#5F4DB2',
     borderRadius: 999,
     paddingVertical: 18,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 6,
+  },
+  applyButtonDisabled: {
+    backgroundColor: '#B9B2D6',
   },
   applyButtonText: {
     fontFamily: 'GeneralSans-Semibold',

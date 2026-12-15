@@ -17,7 +17,7 @@ import {
   stageLabel as applicationStageLabel,
 } from "@/features/student/formatters";
 
-import { interactiveCardClass, MonogramTile, StatusChip } from "./primitives";
+import { ClosingNote, interactiveCardClass, MonogramTile, StatusChip } from "./primitives";
 
 export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing; matchedSkills?: string[]; matchReasons?: string[] }) {
   const reason = matchReasonText(matchReasons);
@@ -76,6 +76,7 @@ export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing;
         <Clock size={14} className="text-[#5F6B80]" />
         <span className="flex-1 text-[12px] leading-4 text-[#5F6B80]">
           Posted {formatDate(job.publishedAt)}
+          <ClosingNote value={job.deadline} />
         </span>
         {job.applicationStage ? (
           <StatusChip tone={job.applicationStage === "HIRED" ? "match" : "waiting"} icon={<CheckCircle2 size={12} />}>

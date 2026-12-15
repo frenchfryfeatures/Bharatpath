@@ -70,6 +70,44 @@ export function formatDate(value: string): string {
   }).format(new Date(value));
 }
 
+const INDIA_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const BARE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The Indian calendar day of a date or a timestamp, as whole days since the epoch. */
+function indianDay(value: string): number {
+  const day = BARE_DAY.test(value) ? value : INDIA_DAY.format(new Date(value));
+  return Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
+}
+
+/**
+ * When applications close, for a job card: "Closes in 3 days", "Closes 30 Dec 2026", or null
+ * when the job has no deadline. `soon` is true inside a week, for a warmer colour. A deadline
+ * is a day in India, whoever is reading it and wherever they are.
+ */
+export function closingLabel(
+  value?: string | null,
+  now: Date = new Date(),
+): { text: string; soon: boolean } | null {
+  if (!value) return null;
+  const left = indianDay(value) - indianDay(now.toISOString());
+  if (left < 0) return { text: "Deadline passed", soon: false };
+  if (left === 0) return { text: "Closes today", soon: true };
+  if (left === 1) return { text: "Closes tomorrow", soon: true };
+  if (left <= 7) return { text: `Closes in ${left} days`, soon: true };
+  const date = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: BARE_DAY.test(value) ? "UTC" : "Asia/Kolkata",
+  }).format(new Date(value));
+  return { text: `Closes ${date}`, soon: false };
+}
+
 export function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",

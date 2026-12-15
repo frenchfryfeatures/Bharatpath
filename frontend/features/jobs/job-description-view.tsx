@@ -1,3 +1,4 @@
+import { JobDescriptionLinks } from "@/features/jobs/job-description-links";
 import { LoadingImage } from "@/components/common/loading/loading-image";
 import { humanizeCode } from "@/lib/format/labels";
 import {
@@ -368,9 +369,9 @@ function JobDescriptionCard({ job, t }: { job: JobDescriptionData; t: Tone }) {
     <section className={`min-w-0 ${t.card}`}>
       <h2 className={`mb-3 ${t.heading}`}>Job description</h2>
 
-      <p className={`whitespace-pre-line ${t.body}`}>
-        {job.description || "No description was provided."}
-      </p>
+      <div className={`whitespace-pre-line ${t.body}`}>
+        <JobDescriptionLinks text={job.description || "No description was provided."} />
+      </div>
 
       <ListSection title="Key responsibilities" items={content.responsibilities} t={t} />
       <ListSection title="Required qualifications" items={content.required_qualifications} t={t} />
