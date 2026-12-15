@@ -10,6 +10,8 @@ export interface GovNotice {
   category: string;
   publishedAt: string | null;
   lastDate: string | null;
+  vacancies?: number;
+  sourcePage?: boolean;
 }
 
 export interface GovSource {
@@ -17,9 +19,7 @@ export interface GovSource {
   name: string;
   homepage: string | null;
   state: string;
-  ok: boolean;
   count: number;
-  error?: string;
 }
 
 export interface GovBulletinData {
@@ -28,5 +28,5 @@ export interface GovBulletinData {
   notices: GovNotice[];
 }
 
-/** Written by scripts/fetch-gov-jobs.mjs before every build. */
+/** Snapshot written by npm run fetch:gov. */
 export const GOV_BULLETIN = data as GovBulletinData;

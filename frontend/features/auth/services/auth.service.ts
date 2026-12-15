@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api/errors";
 import { backendBaseUrl, portalForRole } from "@/lib/auth/backend-auth";
+import { readStaffAccess } from "@/lib/auth/staff-access";
 import { handleSessionExpired } from "@/lib/auth/handle-session-expired";
 import {
   configureAmplify,
@@ -141,6 +142,7 @@ async function resolveSession(
     tenant_id?: string | null;
     email?: string | null;
     full_name?: string | null;
+    staff?: unknown;
   };
 
   const role = typeof me.role === "string" ? me.role : "CANDIDATE";
@@ -162,6 +164,7 @@ async function resolveSession(
       name: accountName,
       role: mapping.authRole,
       tenantId: me.tenant_id ?? undefined,
+      staff: readStaffAccess(me.staff),
     },
     portal: mapping.portal,
     path: mapping.path,

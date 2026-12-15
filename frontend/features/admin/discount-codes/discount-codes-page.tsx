@@ -7,13 +7,13 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAdminHeader } from "@/features/admin/shared/layout";
 import { useAdminListFilters } from "@/features/admin/shared/list-filters";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 import { ErrorState } from "@/components/ui";
 import { StatusBadge, type StatusBadgeTone } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import {
   type DiscountCode,
   useGetAdminDiscountCodesQuery,
-  useGetAdminIdentityQuery,
 } from "@/store/api/admin-api";
 
 import { CodeDrawer } from "./code-drawer";
@@ -44,8 +44,7 @@ export function DiscountCodesPage() {
     setCursors([undefined]);
   }
   const page = cursors.length;
-  const { data: identity } = useGetAdminIdentityQuery();
-  const canWrite = identity?.role === "PLATFORM_ADMIN";
+  const canWrite = useMayAct("discounts.manage");
   const { data, isLoading, isFetching, error } = useGetAdminDiscountCodesQuery({
     ...filters.params,
     limit: pageSize,
@@ -171,7 +170,7 @@ export function DiscountCodesPage() {
             ? "Try a different code or clear the filters."
             : canWrite
               ? "Create a code to offer a discount at checkout."
-              : "Codes appear here once a platform admin creates one."
+              : "Codes appear here once somebody who manages discounts creates one."
         }
         isLoading={isLoading || isFetching}
       />

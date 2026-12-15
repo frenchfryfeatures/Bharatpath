@@ -30,6 +30,7 @@ publish it with at least one playable lesson (`set_published`).
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
@@ -38,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
 from app.core.audit import AuditAction, audit_event
-from app.core.deps import PLATFORM_ADMIN
+from app.core.deps import PLATFORM_STAFF
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.errors import ValidationError as AppValidationError
 from app.core.logging import get_logger
@@ -55,6 +56,7 @@ from app.modules.courses.domain import (
     CourseProgress,
     clamp_contribution,
     clamp_position,
+    course_code,
     evaluate_completion,
     lesson_media_key,
     lesson_watched,
@@ -81,7 +83,7 @@ logger = get_logger(__name__)
 SYSTEM_ACTOR: Final = "SYSTEM"
 
 #: Who may record a completion. Never CANDIDATE.
-COMPLETION_WRITER_ROLES: Final = frozenset({SYSTEM_ACTOR, PLATFORM_ADMIN})
+COMPLETION_WRITER_ROLES: Final = frozenset({SYSTEM_ACTOR, PLATFORM_STAFF})
 
 
 class CourseNotFoundError(NotFoundError):
@@ -115,6 +117,16 @@ class CourseLessonMediaInvalidError(AppValidationError):
 
     code = "course_lesson_media_invalid"
     title = "The lesson's video cannot be used"
+
+
+class CourseTitleTakenError(ConflictError):
+    code = "course_title_taken"
+    title = "A course with this title already exists"
+
+
+class CourseOrderStaleError(ConflictError):
+    code = "course_order_stale"
+    title = "The list has changed since it was loaded"
 
 
 class CourseNotPublishableError(ConflictError):
@@ -627,9 +639,16 @@ async def _course_by_code(session: AsyncSession, code: str) -> Course:
 
 
 async def create_module(
-    session: AsyncSession, *, code: str, title: str, sort_order: int, created_by: uuid.UUID
+    session: AsyncSession,
+    *,
+    code: str,
+    title: str,
+    sort_order: int | None,
+    created_by: uuid.UUID,
 ) -> CourseModule:
     await _course_by_code(session, code)
+    if sort_order is None:
+        sort_order = await repository.last_module_order(session, course_code=code) + 1
     return await repository.insert_module(
         session, course_code=code, title=title, sort_order=sort_order, created_by=created_by
     )
@@ -656,6 +675,41 @@ async def update_module(
     return row, moved
 
 
+async def _renumber(
+    session: AsyncSession, rows: Sequence[CourseModule | CourseLesson], ids: list[uuid.UUID]
+) -> None:
+    """`ids` names every row once, in the new order. Anything else means the
+    sender's list is out of date, and nothing moves."""
+    by_id = {row.id: row for row in rows}
+    if len(ids) != len(by_id) or set(ids) != set(by_id):
+        raise CourseOrderStaleError()
+    for position, item_id in enumerate(ids, start=1):
+        row = by_id[item_id]
+        if row.sort_order != position:
+            row.sort_order = position
+            await repository.save(session, row)
+
+
+async def reorder_modules(session: AsyncSession, *, code: str, ids: list[uuid.UUID]) -> Course:
+    course = await _course_by_code(session, code)
+    rows = await repository.modules_for(session, course_code=code, include_inactive=True, lock=True)
+    await _renumber(session, rows, ids)
+    return course
+
+
+async def reorder_lessons(
+    session: AsyncSession, *, module_id: uuid.UUID, ids: list[uuid.UUID]
+) -> CourseModule:
+    module = await repository.get_module(session, module_id=module_id)
+    if module is None:
+        raise CourseModuleNotFoundError()
+    rows = await repository.lessons_for(
+        session, module_ids=[module_id], include_inactive=True, lock=True
+    )
+    await _renumber(session, rows, ids)
+    return module
+
+
 def _youtube_id_or_refuse(url: str) -> str:
     video_id = youtube_video_id(url)
     if video_id is None:
@@ -670,7 +724,7 @@ async def create_lesson(
     title: str,
     description: str | None,
     duration_seconds: int,
-    sort_order: int,
+    sort_order: int | None,
     youtube_url: str | None,
     created_by: uuid.UUID,
     now: datetime | None = None,
@@ -681,6 +735,8 @@ async def create_lesson(
     module = await repository.get_module(session, module_id=module_id)
     if module is None:
         raise CourseModuleNotFoundError()
+    if sort_order is None:
+        sort_order = await repository.last_lesson_order(session, module_id=module_id) + 1
     lesson_id = uuid.uuid4()
     if youtube_url is not None:
         media: dict[str, object] = {
@@ -802,6 +858,25 @@ async def confirm_lesson_upload(
     row.mime, row.size_bytes, row.media_ready_at = mime, size, now or datetime.now(UTC)
     await repository.save(session, row)
     return row
+
+
+async def create_course(session: AsyncSession, *, title: str, price_minor: int) -> Course:
+    """A new course: off sale and empty until staff add a playable lesson and
+    publish it. **Its title and price cannot be changed, nor the course
+    removed, yet**, so a title another course has is refused: that is a double
+    entry, and it would stay for good."""
+    title = " ".join(title.split())
+    if await repository.course_title_exists(session, title=title):
+        raise CourseTitleTakenError()
+    return await repository.insert_course(
+        session,
+        code=course_code(title, uuid.uuid4().hex[:6]),
+        title=title,
+        price_minor=price_minor,
+        contribution_points=MAX_COURSE_CONTRIBUTION,
+        active=False,
+        version=1,
+    )
 
 
 async def set_published(session: AsyncSession, *, code: str, published: bool) -> Course:

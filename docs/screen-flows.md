@@ -452,8 +452,10 @@ Home.
 #### S17 · Job feed — mockup 34
 - Header: city from `profile.location`, filter icon → S17a.
 - **Delete the "28 MATCHES · Open to your score of 706 · Nine more unlock at
-  734" banner.** Replace it with a count-free toggle: **"Only jobs I can
-  apply to"** (`eligible_only`).
+  734" banner.** Replace it with a toggle: **"BharatPath verified
+  jobs"** (`eligible_only`; since 2026-12-15 the label, not the rule). The
+  banner's score and "unlock" wording stay gone; a plain job count is allowed
+  again (2026-12-15, below) because it names no score and no threshold.
 - Search "Role, company or skill" → `q` (debounce 400ms).
 - Each card: title, employer, salary range (convert `*_minor` paise to ₹),
   location, work mode, posted date, and an **eligibility chip**:
@@ -464,17 +466,38 @@ Home.
 | `BELOW_THRESHOLD` | "Not eligible" (neutral grey, **not red**) |
 | `SCORE_PENDING` | "Score updating" |
 
-- **Cursor pagination with infinite scroll** (`cursor`, `limit`). There is
-  **no total count**; don't show "Showing X of Y".
+- **Cursor pagination with infinite scroll** (`cursor`, `limit`). A page has
+  no total; the count comes from `GET /candidate/job-feed/count` and is
+  shown in the filters (S17a). The web list's heading reads "N jobs" from the
+  same call. Never "Showing X of Y", and never a number about the score.
+- **Sort** (2026-12-15, client): three options under the search box, beside the
+  job count -- **Relevant** (default, the job engine), **Newest** (posted, latest
+  first), **Closing soon** (closing soonest first, then jobs with no deadline,
+  then jobs whose day has passed). One order across BharatPath's jobs and
+  company listings. Choosing one starts again from the first page; Reset
+  filters leaves the order alone, because it is how the list is read, not a
+  filter. A card shows when applications close after its posted date ("Closes
+  in 3 days", warm inside a week; "Deadline passed"); a job with no deadline
+  shows none. A BharatPath job's deadline is not enforced: the card still opens
+  and applies. (A company listing past its closing date is not shown at all.)
+- **Job description** (2026-12-15): sub-headings ("Key Responsibilities",
+  "About the role", "Why join us?") and "Label:" lead-ins ("Company:") are bold,
+  found from the shape of the lines. List items stay plain. Same on web and app,
+  and on company listings and BharatPath's own jobs.
 - Empty with filters: "No jobs match these filters" with **Reset filters**.
   Empty without filters: "No jobs in your area yet."
 - API: `GET /candidate/jobs`.
 
 #### S17a · Filters — mockup 35
 Show me (all, or only eligible) · Location · Work mode (Onsite / Hybrid /
-Remote) · Minimum monthly salary · Skill. **"Show jobs"** applies them (no
-count on the button, because there is no total). **Reset** clears them. Remove
-the distance slider; the API has no geo search.
+Remote) · Minimum monthly salary · Skill. **How many jobs match is shown in
+the sheet itself** (2026-12-15, client): under the title ("887 jobs match") and
+on the button ("Show 887 jobs"), recounted a moment after each choice with the
+search text the list already has. Nothing matching: "No jobs match these
+filters" and the button is off. **Reset** clears them. Location is the same
+multi-city dropdown the onboarding uses: popular cities on open, any Indian
+town by typing, up to five. Remove the distance slider; the API has no geo
+search. Web: a right-hand drawer with the same sections.
 
 #### S18 · Job detail — mockups 36 and 37 merged into one screen with states
 `GET /candidate/jobs/{id}`

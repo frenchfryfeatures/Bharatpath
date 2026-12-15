@@ -263,3 +263,179 @@ async def test_watching_every_lesson_completes_the_course_as_the_system(
     assert (
         await _scalar("SELECT count(*) FROM course_completions WHERE user_id = :u", u=me["id"]) == 1
     )
+
+
+# ===========================================================================
+# Creating one (2026-12-14)
+# ===========================================================================
+async def test_staff_create_a_course_off_sale_then_build_and_sell_it(
+    client: Any, mint_token: Any
+) -> None:
+    staff = await _staff(mint_token)
+    title = f"Interview basics {uuid.uuid4().hex[:8]}"
+
+    made = await client.post(
+        f"{ADMIN}/courses", json={"title": title, "price_minor": 79900}, headers=staff["headers"]
+    )
+    assert made.status_code == 201, made.text
+    course = made.json()
+    assert (course["title"], course["price_minor"], course["version"]) == (title, 79900, 1)
+    assert course["published"] is False and course["modules"] == []
+    assert course["code"].startswith("COURSE_INTERVIEW_BASICS_")
+    listed = (await client.get(f"{ADMIN}/courses", headers=staff["headers"])).json()
+    assert course["code"] in [c["code"] for c in listed]
+
+    me = await _candidate(mint_token)
+    await _subscribe(me["id"])
+    on_sale = (await client.get(COURSES, headers=me["headers"])).json()
+    assert course["code"] not in [c["code"] for c in on_sale], "not on sale until published"
+
+    await _youtube_lesson(client, staff, course["code"])
+    published = await client.put(
+        f"{ADMIN}/courses/{course['code']}/published",
+        json={"published": True},
+        headers=staff["headers"],
+    )
+    assert published.status_code == 200, published.text
+    [bought] = [
+        c
+        for c in (await client.get(COURSES, headers=me["headers"])).json()
+        if c["code"] == course["code"]
+    ]
+    assert bought["price_minor"] == 79900
+    assert (
+        await _scalar(
+            "SELECT count(*) FROM audit_events WHERE target_id = :i AND target_type = 'course' "
+            "AND metadata ->> 'change' = 'created'",
+            i=course["id"],
+        )
+        == 1
+    )
+
+
+async def test_a_title_another_course_has_is_refused(client: Any, mint_token: Any) -> None:
+    """A course cannot be deleted, so a double entry would stay for good."""
+    staff = await _staff(mint_token)
+    title = f"Writing a CV {uuid.uuid4().hex[:8]}"
+    first = await client.post(
+        f"{ADMIN}/courses", json={"title": title, "price_minor": 100}, headers=staff["headers"]
+    )
+    assert first.status_code == 201, first.text
+
+    again = await client.post(
+        f"{ADMIN}/courses",
+        json={"title": f"  {title.upper()}  ", "price_minor": 200},
+        headers=staff["headers"],
+    )
+    assert again.status_code == 409 and again.json()["code"] == "course_title_taken"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"title": "   ", "price_minor": 100},
+        {"title": "Priced at nothing", "price_minor": 0},
+        {"title": "Under a rupee", "price_minor": 99},
+        {"title": "Over a lakh", "price_minor": 10_000_001},
+        {"title": "No price"},
+        {"title": "Sold at once", "price_minor": 100, "published": True},
+    ],
+)
+async def test_a_course_needs_a_title_and_a_real_price(
+    client: Any, mint_token: Any, body: dict[str, Any]
+) -> None:
+    staff = await _staff(mint_token)
+    refused = await client.post(f"{ADMIN}/courses", json=body, headers=staff["headers"])
+    assert refused.status_code == 422, refused.text
+
+
+# ===========================================================================
+# Ordering it by dragging (2026-12-14)
+# ===========================================================================
+async def _built(client: Any, staff: dict[str, Any], code: str) -> list[dict[str, Any]]:
+    """Two modules, two lessons in the first, none given a position."""
+    for title in ("First", "Second"):
+        made = await client.post(
+            f"{ADMIN}/courses/{code}/modules", json={"title": title}, headers=staff["headers"]
+        )
+        assert made.status_code == 201, made.text
+    module_id = made.json()["modules"][0]["id"]
+    for title in ("One", "Two"):
+        lesson = await client.post(
+            f"{ADMIN}/course-modules/{module_id}/lessons",
+            json={
+                "title": title,
+                "duration_seconds": 60,
+                "youtube_url": f"https://youtu.be/{VIDEO}",
+            },
+            headers=staff["headers"],
+        )
+        assert lesson.status_code == 201, lesson.text
+    listed = (await client.get(f"{ADMIN}/courses", headers=staff["headers"])).json()
+    [course] = [c for c in listed if c["code"] == code]
+    return list(course["modules"])
+
+
+def _order(items: list[dict[str, Any]]) -> list[tuple[str, int]]:
+    return [(item["title"], item["sort_order"]) for item in items]
+
+
+async def test_new_modules_and_lessons_join_the_end(client: Any, mint_token: Any) -> None:
+    staff = await _staff(mint_token)
+    _, code = await _course(active=False)
+
+    modules = await _built(client, staff, code)
+
+    assert _order(modules) == [("First", 1), ("Second", 2)]
+    assert _order(modules[0]["lessons"]) == [("One", 1), ("Two", 2)]
+
+
+async def test_the_new_order_is_what_a_candidate_sees(client: Any, mint_token: Any) -> None:
+    staff = await _staff(mint_token)
+    course_id, code = await _course(active=True)
+    first, second = await _built(client, staff, code)
+    one, two = first["lessons"]
+
+    moved = await client.post(
+        f"{ADMIN}/courses/{code}/modules/reorder",
+        json={"ids": [second["id"], first["id"]]},
+        headers=staff["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert _order(moved.json()["modules"]) == [("Second", 1), ("First", 2)]
+
+    moved = await client.post(
+        f"{ADMIN}/course-modules/{first['id']}/lessons/reorder",
+        json={"ids": [two["id"], one["id"]]},
+        headers=staff["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert _order(moved.json()["modules"][1]["lessons"]) == [("Two", 1), ("One", 2)]
+
+    me = await _candidate(mint_token)
+    await _subscribe(me["id"])
+    seen = (await client.get(f"{COURSES}/{course_id}", headers=me["headers"])).json()
+    [only] = [m for m in seen["modules"] if m["lessons"]]
+    assert [x["title"] for x in only["lessons"]] == ["Two", "One"]
+
+
+async def test_an_out_of_date_list_changes_nothing(client: Any, mint_token: Any) -> None:
+    """Someone else added or moved one since the page was loaded."""
+    staff = await _staff(mint_token)
+    _, code = await _course(active=False)
+    first, second = await _built(client, staff, code)
+
+    for ids in (
+        [second["id"]],
+        [second["id"], second["id"]],
+        [second["id"], first["id"], str(uuid.uuid4())],
+    ):
+        refused = await client.post(
+            f"{ADMIN}/courses/{code}/modules/reorder", json={"ids": ids}, headers=staff["headers"]
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "course_order_stale"
+
+    listed = (await client.get(f"{ADMIN}/courses", headers=staff["headers"])).json()
+    [course] = [c for c in listed if c["code"] == code]
+    assert _order(course["modules"]) == [("First", 1), ("Second", 2)]

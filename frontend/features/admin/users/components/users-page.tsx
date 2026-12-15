@@ -8,6 +8,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 
 import { AdminTabs, useAdminHeader } from "@/features/admin/shared/layout";
+import { useMayAct, useStaff } from "@/features/admin/shared/use-staff";
+import { canSeeLeads, holds } from "@/lib/auth/staff-access";
 import { useAppDispatch } from "@/store/hooks";
 import { setUserSegment } from "@/store/admin/users/slice";
 
@@ -30,7 +32,11 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
   const [drawerMode, setDrawerMode] = useState<"create" | "invite" | null>(null);
   const searchParams = useSearchParams();
   const requestedSegment = searchParams.get("segment");
-  const isAllCandidates = !isOrganisations && searchParams.get("tab") === "all";
+  const staff = useStaff();
+  const canCreate = useMayAct("accounts.create");
+  const showLeads = canSeeLeads(staff);
+  const showAll = holds(staff, "candidates.view");
+  const isAllCandidates = !isOrganisations && showAll && (searchParams.get("tab") === "all" || !showLeads);
   const leadTab: LeadTab = searchParams.get("tab") === "signed_up" ? "signed_up" : "others";
   const selectedSegment: UserSegment = isOrganisations
     ? requestedSegment === "institutions" ? "institutions" : "employers"
@@ -61,7 +67,7 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
     goToPreviousPage,
   } = useUsers(selectedSegment, isOrganisations || isAllCandidates);
 
-  const leads = useLeads(leadTab, !isOrganisations && !isAllCandidates);
+  const leads = useLeads(leadTab, !isOrganisations && !isAllCandidates && showLeads);
 
   // Organisation links can select a tab; old Users links still reach it.
   const dispatch = useAppDispatch();
@@ -136,8 +142,8 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
         <AdminTabs
           label="Candidates"
           tabs={[
-            { key: "all", label: "All candidates" },
-            ...LEAD_TABS.map(({ key, label }) => ({ key, label, count: leads.counts[key], countTone: "total" as const })),
+            ...(showAll ? [{ key: "all" as const, label: "All candidates" }] : []),
+            ...(showLeads ? LEAD_TABS : []).map(({ key, label }) => ({ key, label, count: leads.counts[key], countTone: "total" as const })),
           ]}
           active={isAllCandidates ? "all" : leadTab}
           onChange={(key) => router.replace(`/admin/users?tab=${key}`, { scroll: false })}
@@ -149,18 +155,20 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
       {/* ================================================================ */}
 
       {(isOrganisations || isAllCandidates ? renderFilterControls : leads.renderFilterControls)(
-        <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setDrawerMode("invite")}
-            className="inline-flex h-[36px] shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#dfe2e8] bg-white px-3.5 text-[13px] font-semibold text-[#303747] transition-colors hover:bg-[#f8f9fb]"
-          >
-            Invite {segment === "candidates" ? "candidate" : segment === "employers" ? "employer" : "institution"}
-          </button>
-          <Button type="button" icon={<Plus size={15} aria-hidden="true" />} onClick={() => setDrawerMode("create")}>
-            Create {segment === "candidates" ? "candidate" : segment === "employers" ? "employer" : "institution"}
-          </Button>
-        </div>
+        canCreate ? (
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDrawerMode("invite")}
+              className="inline-flex h-[36px] shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#dfe2e8] bg-white px-3.5 text-[13px] font-semibold text-[#303747] transition-colors hover:bg-[#f8f9fb]"
+            >
+              Invite {segment === "candidates" ? "candidate" : segment === "employers" ? "employer" : "institution"}
+            </button>
+            <Button type="button" icon={<Plus size={15} aria-hidden="true" />} onClick={() => setDrawerMode("create")}>
+              Create {segment === "candidates" ? "candidate" : segment === "employers" ? "employer" : "institution"}
+            </Button>
+          </div>
+        ) : null
       )}
 
       {/* ================================================================ */}

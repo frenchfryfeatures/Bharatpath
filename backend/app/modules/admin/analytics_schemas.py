@@ -1,8 +1,8 @@
 """admin - the analytics responses (2026-12-01)
 
-The Analytics page (`/admin/analytics/*`, capability `analytics`) and the
+The Analytics page (`/admin/analytics/*`, permission `analytics.view`) and the
 small metric strips on the other console pages, each gated by that page's
-own capability.
+own permission.
 
 **Nothing here names a person.** Counts, rates, money and organisation names
 only -- an organisation is named on every console list already. Score
@@ -295,8 +295,8 @@ class CollegeAnalytics(_Base):
 # Strips on the other pages
 # ---------------------------------------------------------------------------
 class PulseStrip(_Base):
-    """Home: is the business moving this week. Money is null for every role
-    but PLATFORM_ADMIN, which alone holds `analytics`."""
+    """Home: is the business moving this week. Money is null for anyone
+    without `analytics.view`."""
 
     signups_7_days: int
     signups_previous_7_days: int

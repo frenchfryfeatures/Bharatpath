@@ -7,6 +7,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { ADMIN_STYLE, AdminTabs, AdminToolbar, formatAdminDate } from "@/features/admin/shared/layout";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import { educationAdminApi as api, type Level, type Option, type Submission } from "./api";
@@ -25,6 +26,9 @@ const payload = (row: Option) => ({name: row.name, parent_id: row.parent_id, lev
  * under "Other" for them. Shown inside Lists & options (2026-11-30). */
 export function EducationTaxonomyPanel({view = "options"}: {readonly view?: "options" | "suggestions"}) {
   const [tab, setTab] = useState<Level | "others">(view === "suggestions" ? "others" : "qualification");
+  const canEdit = useMayAct("catalogues.edit");
+  const canImport = useMayAct("catalogues.import");
+  const canResolve = useMayAct("catalogues.resolve");
   const [search, setSearch] = useState("");
   const q = useDebouncedSearch(search);
   const [parent, setParent] = useState("");
@@ -59,7 +63,7 @@ export function EducationTaxonomyPanel({view = "options"}: {readonly view?: "opt
   const parentOptions = (level: Level) => level === "course" ? qualifications.currentData?.items ?? [] : level === "specialization" ? courses.currentData?.items ?? [] : [];
   const rows = options.currentData?.items ?? [];
   const busy = saving.isLoading;
-  const canReorder = !q && tab !== "others" && (!(tab === "course" || tab === "specialization") || !!parent) && !reorderList.currentData?.has_more && !reorderList.isFetching;
+  const canReorder = canEdit && !q && tab !== "others" && (!(tab === "course" || tab === "specialization") || !!parent) && !reorderList.currentData?.has_more && !reorderList.isFetching;
   const begin = (value: Editor) => {
     setEditor(value); setName(value.option?.name || value.submission?.raw_text || "");
     setEditParent(value.option?.parent_id || value.submission?.parent_id || parent); setRank(String(value.option?.level_rank || 1)); setMergeId(""); setError("");
@@ -105,7 +109,7 @@ export function EducationTaxonomyPanel({view = "options"}: {readonly view?: "opt
     {id: "shown", header: "Shown", cell: (row) => <StatusBadge label={row.is_visible ? "Shown" : "Hidden"} tone={row.is_visible ? "success" : "muted"} />},
     {id: "waiting", header: "Suggestions waiting", cell: (row) => row.others_pending || "—"},
     {id: "updated", header: "Last updated", cell: (row) => formatAdminDate(row.updated_at)},
-    {id: "actions", header: <span className="sr-only">Actions</span>, headerClassName: "text-right", cellClassName: "text-right", cell: (row, index) => <div className="flex items-center justify-end gap-1">
+    {id: "actions", header: <span className="sr-only">Actions</span>, headerClassName: "text-right", cellClassName: "text-right", cell: (row, index) => canEdit && <div className="flex items-center justify-end gap-1">
       {tab === "specialization" && <button type="button" className={iconButton} title="Linked courses" aria-label={`Manage courses for ${row.name}`} disabled={busy} onClick={() => {setLinkSpecializations([row.id]); setLinkCourses(row.courses?.map((c) => c.id) || []); setLinksOpen(true);}}><Link2 size={15} /></button>}
       <button type="button" className={iconButton} title="Edit" aria-label={`Edit ${row.name}`} disabled={busy} onClick={() => begin({level: tab as Level, action: "edit", option: row})}><Pencil size={15} /></button>
       <button type="button" className={iconButton} title={row.is_visible ? "Hide from dropdowns" : "Show in dropdowns"} aria-label={`${row.is_visible ? "Hide" : "Show"} ${row.name}`} disabled={busy} onClick={() => perform(`${tab}/${row.id}`, {...payload(row), is_visible: !row.is_visible}, "PUT")}>{row.is_visible ? <Eye size={15} /> : <EyeOff size={15} />}</button>
@@ -121,7 +125,7 @@ export function EducationTaxonomyPanel({view = "options"}: {readonly view?: "opt
     {id: "date", header: "Date", cell: (row) => formatAdminDate(row.created_at)},
     {id: "count", header: "People who typed it", cell: (row) => row.count},
     {id: "status", header: "Status", cell: (row) => <StatusBadge label={STATUS_LABEL[row.status] ?? row.status} tone={row.status === "pending" ? "warning" : row.status === "rejected" ? "muted" : "success"} />},
-    {id: "actions", header: <span className="sr-only">Actions</span>, cell: (row) => row.status === "pending" && <div className="flex flex-wrap gap-2">
+    {id: "actions", header: <span className="sr-only">Actions</span>, cell: (row) => canResolve && row.status === "pending" && <div className="flex flex-wrap gap-2">
       <Button size="sm" disabled={busy} onClick={() => begin({level: row.level, action: "approve", submission: row})}>Add to list</Button>
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => begin({level: row.level, action: "merge", submission: row})}>Merge</Button>
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRejecting(row)}>Reject</Button>
@@ -145,13 +149,13 @@ export function EducationTaxonomyPanel({view = "options"}: {readonly view?: "opt
       actions={tab !== "others" && <>
         <Button variant="secondary" size="sm" disabled={exporting.isLoading} icon={<Download size={14} />} onClick={() => download("csv")}>CSV</Button>
         <Button variant="secondary" size="sm" disabled={exporting.isLoading} icon={<Download size={14} />} onClick={() => download("xlsx")}>Excel</Button>
-        <label className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-[#dfe2e8] bg-white px-3 text-[13px] font-semibold text-[#303747] hover:bg-[#f8f9fb] ${busy ? "pointer-events-none opacity-50" : ""}`}><Upload size={14} />Import
+        {canImport && <label className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-[#dfe2e8] bg-white px-3 text-[13px] font-semibold text-[#303747] hover:bg-[#f8f9fb] ${busy ? "pointer-events-none opacity-50" : ""}`}><Upload size={14} />Import
           <input aria-label="Import a file" type="file" className="sr-only" accept=".csv,.xlsx" disabled={busy} onChange={async (event) => {
             const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
             const body = new FormData(); body.append("file", file); await perform(`${tab}/import`, body);
-          }} /></label>
-        {tab === "specialization" && <Button variant="secondary" size="sm" disabled={busy} icon={<Link2 size={14} />} onClick={() => {setLinksOpen(true); setLinkCourses([]); setLinkSpecializations([]);}}>Manage links</Button>}
-        <Button size="sm" disabled={busy} icon={<Plus size={14} />} onClick={() => begin({level: tab, action: "edit"})}>Add {(levelLabel[tab] ?? "option").toLowerCase()}</Button>
+          }} /></label>}
+        {canEdit && tab === "specialization" && <Button variant="secondary" size="sm" disabled={busy} icon={<Link2 size={14} />} onClick={() => {setLinksOpen(true); setLinkCourses([]); setLinkSpecializations([]);}}>Manage links</Button>}
+        {canEdit && <Button size="sm" disabled={busy} icon={<Plus size={14} />} onClick={() => begin({level: tab, action: "edit"})}>Add {(levelLabel[tab] ?? "option").toLowerCase()}</Button>}
       </>}
     >
       <SearchInput aria-label="Search the list" placeholder={tab === "others" ? "Search what they typed" : "Search by name"} containerClassName="w-full max-w-xs" value={search} onChange={(event) => {setSearch(event.target.value); setPage(0);}} onClear={() => {setSearch(""); setPage(0);}} />

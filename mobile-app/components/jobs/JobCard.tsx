@@ -14,8 +14,9 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Typography } from '@/theme/tokens';
 import type { ApplicationStage } from '@/types/application';
-import type { BoardJobSummary } from '@/types/job';
+import type { BoardJobSummary, ExternalJobSummary } from '@/types/job';
 import {
+  formatClosing,
   formatExperienceMonths,
   formatPostedAgo,
   formatSalaryRangePaise,
@@ -78,6 +79,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
     ? formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)
     : 'Salary not disclosed';
   const posted = formatPostedAgo(job.published_at);
+  const closing = formatClosing(job.deadline);
   const action = canApply ? 'Apply now' : 'View details';
   const compact = carouselLayout !== undefined;
   const visibleSkills = job.skills.slice(0, compact ? 3 : 4);
@@ -207,12 +209,73 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
           </View>
           <View style={styles.fact}>
             <Clock size={13} color={MUTED} />
-            <Text style={styles.footerText}>{posted}</Text>
+            <Text style={styles.footerText}>
+              {posted}
+              {closing ? <Text style={closing.soon ? styles.closingSoon : undefined}>{' · ' + closing.label}</Text> : null}
+            </Text>
           </View>
         </View>
         <View style={[styles.action, !canApply && styles.detailAction]}>
           <Text style={[styles.actionText, !canApply && styles.detailActionText]}>{action}</Text>
           <ArrowRight size={14} color={canApply ? '#FFFFFF' : PURPLE} weight="bold" />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onPress: () => void }) {
+  const date = job.posted_at ? formatPostedAgo(job.posted_at) : job.posted_label;
+  const closing = formatClosing(job.valid_through);
+  const pay = job.compensation;
+  const money = (minor: number) => '₹' + (minor / 100).toLocaleString('en-IN');
+  const min = pay?.minimum_minor;
+  const max = pay?.maximum_minor;
+  const salary = min != null && max != null && min !== max
+    ? money(min) + '–' + money(max)
+    : min != null ? money(min) : max != null ? 'Up to ' + money(max) : 'Salary not disclosed';
+
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+      <View style={styles.body}>
+        <View style={styles.header}>
+          <View style={[styles.monogram, { backgroundColor: pickFromString(job.company, MONOGRAM_BG) }]}>
+            <Text style={[styles.initials, { color: pickFromString(job.company, MONOGRAM_FG) }]}>
+              {getInitials(job.company)}
+            </Text>
+          </View>
+          <View style={styles.heading}>
+            <Text style={styles.title} numberOfLines={2}>{job.title}</Text>
+            <Text style={styles.company} numberOfLines={1}>{job.company}</Text>
+          </View>
+        </View>
+        <View style={styles.facts}>
+          <View style={styles.fact}>
+            <Wallet size={16} color={MUTED} weight="fill" />
+            <Text style={styles.factText}>{salary}{pay?.period ? ' · ' + pay.period : ''}</Text>
+          </View>
+          {job.locations.length > 0 && <View style={styles.fact}>
+            <MapPin size={16} color={MUTED} weight="fill" />
+            <Text style={styles.factText}>{job.locations.join(' · ')}</Text>
+          </View>}
+        </View>
+      </View>
+      <View style={styles.footer}>
+        <View style={styles.footerInfo}>
+          <View style={styles.fact}><Briefcase size={14} color={MUTED} />
+            <Text style={styles.footerText}>Company site</Text>
+          </View>
+          {date && <View style={styles.fact}><Clock size={13} color={MUTED} />
+            <Text style={styles.footerText}>
+              {date}
+              {closing ? <Text style={closing.soon ? styles.closingSoon : undefined}>{' · ' + closing.label}</Text> : null}
+            </Text>
+          </View>}
+        </View>
+        <View style={[styles.action, styles.detailAction]}>
+          <Text style={[styles.actionText, styles.detailActionText]}>View details</Text>
+          <ArrowRight size={14} color={PURPLE} />
         </View>
       </View>
     </Pressable>
@@ -289,6 +352,7 @@ const styles = StyleSheet.create({
   },
   footerInfo: { flexGrow: 1, flexShrink: 1, gap: 4 },
   footerText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 16, color: MUTED },
+  closingSoon: { fontFamily: 'GeneralSans-Semibold', color: '#9A4B12' },
   action: {
     marginLeft: 'auto',
     flexDirection: 'row',

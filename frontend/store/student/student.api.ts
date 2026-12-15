@@ -1,3 +1,4 @@
+import type { ExternalJobSummary } from "@/features/jobs/external-job-summary";
 import { baseApi } from "@/store/api/base-api";
 import type { CandidateScreening, ScreeningSubmission } from "@/features/jobs/screening";
 import {
@@ -10,6 +11,7 @@ import type {
   InterviewOffer,
   JobApplication,
   JobListing,
+  JobSort,
   Page,
   ProfileView,
   QuestionnaireView,
@@ -117,6 +119,7 @@ export interface JobResponse {
   salary_disclosed?: boolean;
   can_apply_externally?: boolean;
   published_at: string;
+  deadline?: string | null;
   eligibility: JobListing["eligibility"];
   experience_met?: boolean;
   application_id?: string | null;
@@ -291,6 +294,7 @@ export function mapJob(response: JobResponse): JobListing {
     salaryDisclosed: response.salary_disclosed ?? true,
     canApplyExternally: response.can_apply_externally ?? false,
     publishedAt: response.published_at,
+    deadline: response.deadline ?? null,
     eligibility: response.eligibility,
     experienceMet: response.experience_met,
     applicationId: response.application_id,
@@ -513,6 +517,72 @@ export const studentApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: ApiPage<JobResponse>) => ({
         items: response.items.map(mapJob),
+        nextCursor: response.next_cursor,
+        total: response.total,
+      }),
+      providesTags: [{ type: "Job", id: "STUDENT_LIST" }, { type: "Application", id: "STUDENT_LIST" }],
+    }),
+    // How many jobs the feed lists for a set of filters (2026-12-15): the number on the filter
+    // sheet's button. The same filters as the feed, so it is what scrolling will reach.
+    getStudentJobFeedCount: builder.query<
+      number,
+      {
+        q?: string;
+        location?: string;
+        workMode?: string;
+        skill?: string;
+        minSalaryMinor?: number;
+        eligibleOnly?: boolean;
+      }
+    >({
+      query: (args) => ({
+        url: "/candidate/job-feed/count",
+        params: {
+          q: args.q || undefined,
+          location: args.location || undefined,
+          work_mode: args.workMode || undefined,
+          skill: args.skill || undefined,
+          min_salary_minor: args.minSalaryMinor,
+          eligible_only: args.eligibleOnly,
+        },
+      }),
+      transformResponse: (response: { count: number }) => response.count,
+      keepUnusedDataFor: 30,
+      providesTags: [{ type: "Job", id: "STUDENT_LIST" }, { type: "Application", id: "STUDENT_LIST" }],
+    }),
+    getStudentJobFeed: builder.query<
+      Page<JobListing | ExternalJobSummary>,
+      {
+        q?: string;
+        location?: string;
+        workMode?: string;
+        skill?: string;
+        minSalaryMinor?: number;
+        eligibleOnly?: boolean;
+        /** The order to read in; the job engine's own ("relevant") when left out. */
+        sort?: JobSort;
+        cursor?: string;
+        limit?: number;
+      } | void
+    >({
+      query: (args) => ({
+        url: "/candidate/job-feed",
+        params: args
+          ? {
+              q: args.q || undefined,
+              location: args.location || undefined,
+              work_mode: args.workMode || undefined,
+              skill: args.skill || undefined,
+              min_salary_minor: args.minSalaryMinor,
+              eligible_only: args.eligibleOnly,
+              sort: args.sort && args.sort !== "relevant" ? args.sort : undefined,
+              cursor: args.cursor,
+              limit: args.limit,
+            }
+          : undefined,
+      }),
+      transformResponse: (response: ApiPage<JobResponse | ExternalJobSummary>) => ({
+        items: response.items.map((job) => "provider" in job ? job : mapJob(job)),
         nextCursor: response.next_cursor,
         total: response.total,
       }),
@@ -823,6 +893,8 @@ export const {
   useGetJobsSimilarToAppliedQuery,
   useGetJobsMatchingProfileQuery,
   useLazyGetStudentJobsQuery,
+  useLazyGetStudentJobFeedQuery,
+  useGetStudentJobFeedCountQuery,
   useGetStudentJobQuery,
   useLazyGetStudentJobQuery,
   useGetStudentApplicationsQuery,

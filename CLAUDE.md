@@ -173,6 +173,16 @@ class, one `Literal`, no route or schema change.
   authority: a revoked membership that stayed valid until token expiry is the
   tenant-isolation failure SRS §2.24.7 forbids.
 - `cognito_sub` is stored on `users` but **must never appear in an API response.**
+- **Email is case-insensitive; the pools are not** (2026-12-14). Every address
+  stored is lower case (`identity.service.normalise_email`, and the same in
+  `core/auth/users.py` for what Cognito reports), and every app lower-cases it
+  before a Cognito call. The web also tries the typed spelling, for accounts
+  registered with capitals before (`frontend/lib/auth/email.ts`).
+- **Never compare `users.email` as stored.** Older rows can hold capitals:
+  a whole address is `lower(email) = :lowered` (`ix_users_email_lower`), part
+  of one is `ILIKE` (the trigram index). `tests/integration/test_email_case.py`
+  seeds such rows. Two rows may differ only in case, so a lookup picks one:
+  the signed-in one first (`identity.repository.user_by_email`).
 - Two pools: candidates (email + password) and business (email + password,
   plus software-token MFA **only if the user turns it on** -- optional and off
   by default since 2026-10-07, closing E37; the API never checks it). **No phone OTP and no SMS** (client,
@@ -402,8 +412,8 @@ is where a third one would have to be argued for.
   which is how `changed_since_last_review` is computed -- never by diffing
   against the submission's own mutable row.
 - **Who hears**: `kyb.submitted` (manual mode only) → `KYB_REVIEWERS`
-  (PLATFORM_ADMIN + KYB_REVIEWER, in-app only; held equal to
-  `CONSOLE_ROLES["kyb"]` by a test). `kyb.reviewed` → the owners, email and
+  (PLATFORM_ADMIN + KYB_REVIEWER, in-app only; from the permission
+  `employers.approve_kyb`). `kyb.reviewed` → the owners, email and
   in-app, with `{reason}` read at dispatch by
   `kyb.service.decision_reason_for_delivery`, which binds the event's tenant
   and **unbinds it** (`clear_transaction_tenant`) before returning.
@@ -870,6 +880,114 @@ SUPPORT_AGENT).
   `candidate_view_events`: that would expose `actor_id` and still not reach
   the names of employers with no job on the board.
 
+## Company career-site listings — 2026-12-15
+
+`app/modules/external_jobs` (`docs/external-jobs-pilot.md`, `backend-guide/05`).
+Public jobs read from companies' own career pages. They are **not** BharatPath
+jobs: no application, no eligibility, no score. Six providers (Lever, Ashby,
+SmartRecruiters, Recruitee, Greenhouse, Workday), read nightly by Celery Beat on
+the `ingest` queue.
+
+- **India is the only limit, and there is no city list.** `domain.is_india_location`:
+  the provider's country field is decisive; otherwise the text must say India, name
+  a state or union territory, end `, IN` or carry a PIN; a bare city counts once a
+  posting has named it with India (`external_places`, learned). **Another country
+  named is always no**, and a country is never a place: learning `United States` from
+  the label `United States, Portugal, India` once let 44 US postings through. The
+  city filter catalogue in `discovery/catalogue.py` only seeds bare-name recognition.
+- **An approved employer's career site is never read or shown.** `kyb_status =
+  'APPROVED'` on an ACTIVE employer tenant, matched by company key or by website
+  domain, through the SECURITY DEFINER `onboarded_employer_names()` (`employers` is
+  FORCE RLS; the app role cannot read it). Stored as `blocked` on the source,
+  refreshed every 120 s and before the nightly run, enforced again in
+  `sync_source` and in the public read. A release leaves the source empty until the
+  next read. Staff override a wrong match with `employer_match`.
+- **One job is shown once, decided at read time** (`repository.publishable`,
+  `_better_twins`): same fingerprint (company + title + cities), or same apply page
+  and company, across *different* sources. Staff-added beats imported, then the
+  earlier `first_seen_at`. Never dedupe on the apply page alone: two companies can
+  share one.
+- **The admin routes need `external_jobs.manage`** (the government directory,
+  `government_sources.manage`), added to `staff_permissions.py` and the CHECK on
+  `staff_role_permissions` by `0040_job_listing_permissions`. A built-in role someone
+  has edited keeps the set it was given, so the two are ticked in the role editor.
+- **Staff own a source's listings.** `origin` import|manual, `admin_edited` locks a
+  row from the read, `deleted_at` is a soft delete the read never undoes. The read
+  reconciles `origin = 'import'` rows only. Manual rows must be India, https and
+  not on `BLOCKED_LINK_HOSTS`, and still pass the age/gender screen (invariant 5).
+- **A route must not `commit()`** (`get_db` holds the transaction). Import therefore
+  queues no reads; `POST /sources/sync` does.
+- Workday could not be read from the Windows dev machine on 2026-12-15 (HTTP 429
+  to the Python client, 200 to curl). It is tested against recorded responses
+  only: check one real board from the server before relying on it.
+- The ingest user agent has no contact address: set `EXTERNAL_JOBS_USER_AGENT`.
+- **The full description is shown by default** (2026-12-15, `0039_publish_external_text`).
+  The text was always stored; `publish_description` defaulted to false, so every
+  board served `""` and the page said to read it on the career site. It is now
+  true for new sources and the migration set existing ones true **except a
+  source with a `hide_descriptions` audit row**. Staff switch one company off
+  with the board's **Descriptions** button. Legal sign-off (D1,
+  `docs/external-jobs.md`) is still open; the switch is the remedy.
+  `adapters.description_text` strips tags, decodes entities once more (before
+  contact removal) and keeps one block per line.
+- **A company listing older than three months is not shown** (2026-12-15,
+  client: "external job posts older than 3 months should not be visible").
+  `domain.MAX_LISTING_AGE_MONTHS`; age is the company's own `posted_at`, else
+  `first_seen_at` (`repository.posted_on`). It sits inside `repository.publishable`,
+  the one "what is shown" predicate, so the public list, detail, apply-click, the
+  candidate feed, the count and the duplicate check all follow it -- and an aged
+  twin never hides a current one. Staff see it as status `aged`. **BharatPath
+  employers' own jobs have no age rule, by decision "as of now"**: do not add one
+  to `jobs`. Nothing is deleted; a listing the company re-posts with a new date
+  simply reappears.
+- **`GET /candidate/job-feed/count`** (2026-12-15) is the number on the filters
+  sheet (web drawer, app sheet) and the web list's heading. **It reverses the
+  earlier "the board has no count" decision on the client's request**; what stays
+  forbidden is a number about the score (no `min_score`, no gap, R11). It takes
+  the feed's filters and no paging (`test_the_count_takes_the_filters_the_feed_takes`
+  holds the lists equal) and is built on the same chains: `jobs.repository._board_filters`
+  for BharatPath's jobs, `external_jobs.repository._filters` for company listings.
+  BharatPath's jobs are counted from the same 300-job pool the first page ranks, so
+  the count stops at 300 of them. `eligible_only` leaves company listings out of
+  both the feed and the count. A change to a feed filter is a change to the count.
+- **The feed has three orders, `sort=relevant|newest|deadline`** (2026-12-15,
+  client: "provide sorting ... posted, deadline"). `relevant`, the default, is the
+  job engine and ranks **BharatPath's own jobs only**; company listings, which it
+  cannot rank, are slotted in newest first (`posted_on desc, id desc`; they were
+  in random uuid order until then -- `public_rows` still is, for the public
+  board). `newest` and `deadline` are **one order across both sources, with no
+  eligibility grouping**: each page asks both sources for `limit` rows after their
+  own position, merges on `jobs.domain.feed_sort_key`, keeps `limit`, and moves each
+  source on by what was kept (`feed._sorted`). Both sources must produce the same
+  key: Python in `feed_sort_key`, SQL in `external_jobs.repository.ordered_rows` --
+  change one, change the other (integer microseconds for posted, days since
+  2000-01-01 for a deadline, never floats). `deadline` sorts by Indian calendar
+  day: still to come soonest first, then no deadline, then passed. **A cursor
+  belongs to its order** (`invalid_cursor` across orders); `/count` takes no
+  `sort`. A BharatPath job's deadline is `details.application.deadline`
+  (`BoardJobSummary.deadline`), a company listing's is `valid_through`. **A BharatPath
+  job's deadline is shown and sorted on, not enforced**: past its day it is still
+  listed and still takes applications (nothing in `jobs` or `applications` reads
+  it) -- a product decision, not a gap to close quietly. A company listing past
+  its `valid_through` is already not shown (`publishable`). The sorted orders read BharatPath's jobs from the same 300-job
+  pool as the ranked first page. The engine's recency bonus reads `created_at`,
+  not `published_at`.
+- **`location` and `skill` take comma-separated values** for company listings too
+  (the app sends several cities and skills that way). Before 2026-12-15 only
+  BharatPath's own jobs split them, so a multi-city search silently dropped every
+  company listing.
+- **Salaries are paise per month**, on the web and in the app alike: ₹10,000 a
+  month is `1_000_000`. The app's filter sheet had them as 10000..25000, a
+  hundred times too small, until 2026-12-15.
+- **Sub-headings in a description are found from the shape of the lines**
+  (2026-12-15), not from markup: the stored text is plain, one block per line.
+  `describeLines` exists twice, `frontend/features/jobs/description-lines.ts` and
+  `mobile-app/utils/descriptionLines.ts`, with no imports, and
+  `mobile-app/tests/description-headings.cjs` fails if they differ. The rule is
+  cautious on purpose (a bold list item is worse than a plain heading); it was
+  measured on the stored descriptions, so change it against that corpus, not one
+  posting. Only `JobDescriptionLinks` draws it, on both clients.
+
 ## Payments, subscriptions and courses — Day 15
 
 - **An entitlement is granted only by `billing.service.process_callback`,
@@ -1022,15 +1140,15 @@ SUPPORT_AGENT).
 
 ## Admin console, suspension, disputes — Day 19
 
-- **Staff are members of the one PLATFORM tenant** (E10). Provision with
-  `scripts/create_platform_staff.py` (or `identity.service.provision_platform_staff`
-  as the migrator in tests -- `_staff` in `tests/integration/test_admin_console.py`);
-  there is no route. `guard_membership_tenant_type` refuses a staff role in any
-  other tenant and a customer role in ours, **generated from
-  `identity.domain.ROLE_TENANT_TYPE`**.
-- **Who may call what is `admin.domain.CONSOLE_ROLES`.** A new console route
-  needs its endpoint in `ROUTE_CAPABILITY` in `tests/invariants/test_admin_console.py`,
-  which drives every route with every staff role and every outsider. `/admin`
+- **Staff are members of the one PLATFORM tenant** (E10), all with membership
+  role `PLATFORM_STAFF` since 2026-11-19. What they may do is their console
+  roles -- see _Access management_ below. `guard_membership_tenant_type`
+  refuses a staff role in any other tenant and a customer role in ours,
+  **generated from `identity.domain.ROLE_TENANT_TYPE`**.
+- **Who may call what is permissions, not roles** (2026-11-19; `CONSOLE_ROLES`
+  is gone). A new console route uses `can("perm")` (`require_permission`) and
+  needs its endpoint in `ROUTE_PERMISSION` in `tests/invariants/test_admin_console.py`,
+  which drives every route with every system role and every outsider. `/admin`
   is no longer a cross-tenant surface; that test replaces it.
 - **Every cross-tenant read goes through `admin.service._reveal`**: audit row on
   the request's session first, then the read-only bypass session
@@ -1082,6 +1200,80 @@ the digits of `ravi 2024` would match every number holding a 2024.
 new queue section means a new entry there and never a check written by
 hand. It is one `_reveal` per load. Its tests assert deltas, because the
 counts cover the whole shared database.
+
+## Access management: staff roles and permissions — 2026-11-19
+
+`app/core/staff_permissions.py` (catalogue, system roles), `app/modules/access`
+(`/admin/access`), `app/core/auth/staff_access.py` (resolution), migrations
+`0036_staff_access` and `0037_editable_built_in_roles`,
+`docs/backend-guide/20`. Replaced `CONSOLE_ROLES`.
+
+- **Roles hold permissions; staff hold roles; access is the union.** No deny
+  rules. Nine system roles whose permissions start as **code**; custom roles
+  are rows. `PLATFORM_ADMIN` became `SUPER_ADMIN` and every other staff member
+  kept the role of their old name, so nobody's access changed.
+- **Built-in roles are editable (the user, 2026-12-14), never archived or
+  renamed.** An edited one holds `staff_role_permissions` rows, which replace
+  the code's set; saving the code's own set deletes them, so it follows the
+  code again. An edited role **does not get permissions added to the code
+  later**. **SUPER_ADMIN's set is never editable** (409
+  `super_admin_permissions_fixed`, and the row guard). Read a role's set with
+  `staff_permissions.permissions_of`, never `system_role_permissions` alone;
+  SQL that asks who holds one reads the rows first (`holders_of`, the two
+  functions in 0037).
+- **Asking why is per role and per permission** (2026-12-14). Every role asks
+  for a reason on HIGH and CRITICAL unless unticked; **SUPER_ADMIN does not
+  unless ticked**. `staff_roles.reason_exceptions` stores only the difference
+  from that default (`waived_reasons`). Roles add up: **asked only when every
+  grant covering the use asks** (`StaffAccess.asks_reason`). Only the question
+  is configurable -- the authenticator, the recent sign-in and the audit row
+  are not.
+- **`uat`'s newer console features are on permissions too** (merged
+  2026-12-14): `analytics.view`, `insights.configure`, `support.view` /
+  `support.reply`, and `catalogues.view` / `.edit` / `.import` / `.resolve`
+  (job and education lists -- not `taxonomy.*`, which is the employer search
+  filters; Taxonomy Manager holds all four). Suggestions are under a row
+  policy: `taxonomy_is_admin` is "may resolve" and `taxonomy_staff_can_read`
+  is "may view", both reading the assignments, with their system roles frozen
+  in 0037 for those nobody has edited. **A suggester's email is masked without
+  `candidate_contact.view`.**
+- **A permission exists only where a route enforces it.** No refund, job
+  moderation or export permission until those routes exist (the user,
+  2026-11-19). A test fails on a permission no route names.
+- **SUPER_ADMIN alone** holds `roles.manage`, `admins.invite`,
+  `admins.manage`, `audit.view` and `kyb.configure` (`super_admin_only`). A
+  CHECK generated from `GRANTABLE` stops one being stored on a custom role.
+  `candidates.leads` **requires** `candidate_contact.view` (the role is refused
+  without it, and its route checks both).
+- **The last active SUPER_ADMIN cannot be revoked or suspended**: the service
+  says 409 `last_super_admin`, and two triggers hold it for every writer
+  under the `staff_access` advisory lock. SUPER_ADMIN is never scoped or
+  expiring. **Nobody changes their own access** (`staff_self_change`).
+- **There is a route that grants staff access now** (`POST /admin/access/staff`,
+  the user's decision 2026-11-19, reversing "no route, deliberately"). What
+  makes that acceptable is the step-up below. Keep every access write CRITICAL.
+- **The step-up** (`require_permission`): HIGH and CRITICAL need
+  `X-Access-Reason` (percent-encoded) where the caller's roles ask one, an enrolled Cognito authenticator
+  (`directory.mfa_enabled`, cached one TTL; off only via
+  `STAFF_MFA_REQUIRED=false` locally), and CRITICAL a sign-in within
+  `STAFF_RECENT_AUTH_SECONDS` (`auth_time`, kept across refreshes). Each use
+  writes `staff_sensitive_access` with the reason if any, IP and user agent.
+- **Scope is fail-closed.** An organisation-scoped grant counts only on a route
+  declared with `tenant_param`; everywhere else it grants nothing. Expiry is
+  evaluated per request, not per cache fill.
+- **A change bites on the next request**: every write calls
+  `staff_access.mark_changed` before commit (the tenant-suspension flag
+  technique). Suspending staff also ends their Cognito sessions
+  (`AdminUserGlobalSignOut`, best effort after the rows).
+- **`/auth/me`'s `role` is kept for the current portal** (`legacy_role`:
+  PLATFORM_ADMIN for SUPER_ADMIN, else the old name, else PLATFORM_STAFF); the
+  `staff` object is the real answer. Drop `legacy_role` when the portal reads it.
+- **Tests:** `_staff(mint_token, role)` takes a system key or an old name,
+  enrols MFA in `LocalAccountDirectory` and sends a reason; pass `mfa=False`
+  / `reason=False` to test the refusals. A service-level `ctx` for staff
+  needs `staff=StaffAccess.from_grants(...)`. **A test that edits a built-in
+  role takes the `built_in` fixture** (`test_access_management.py`): every
+  other test shares that row.
 
 ## Notifications and the relay — Day 19
 
@@ -1270,6 +1462,9 @@ Client requests for all four portals (answers-log Round 11); migration
   real OpenAI + Sarvam loop (costs a few cents).
   The CV goes to the model through the confirm gate with contacts stripped
   (`redact_contacts`); the accessibility answer never goes.
+- **Staff create courses too** (`POST /admin/courses`, `courses.manage`,
+  2026-12-14): off sale, code made by the server. **Title and price cannot be
+  changed or the course removed**, so a repeated title is 409.
 - **Courses are built in the console** (`course_modules`, `course_lessons`:
   YouTube id or an S3 upload checked by magic bytes), keyed on course
   **code**, not the version row. A course is on sale only when staff publish it

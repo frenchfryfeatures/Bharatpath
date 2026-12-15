@@ -6,7 +6,7 @@
  *
  * Key rules enforced here (R11 / invariants):
  *  - NO "28 matches / 706 / 734 unlock" banner. Replaced with a count-free
- *    "Only jobs I can apply to" toggle (`eligible_only`).
+ *    "BharatPath verified jobs" toggle (`eligible_only`).
  *  - NO total count anywhere. The board returns `total: null`; we use
  *    `next_cursor` for infinite scroll and never render "Showing X of Y".
  *  - Each card shows an `eligibility` chip: ELIGIBLE → ✓ "You can apply",
@@ -41,10 +41,10 @@ import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
 import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
-import { JobCard } from '@/components/jobs/JobCard';
+import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
 import { useFocusEffect, useRouter } from 'expo-router';
-import type { JobFilters } from '@/types/job';
+import { JOB_SORT_OPTIONS, type JobFilters } from '@/types/job';
 
 export { JobCard } from '@/components/jobs/JobCard';
 
@@ -55,6 +55,7 @@ const TXT_NO_JOBS_SUB = "We'll tell you when one opens.";
 
 export interface JobsFeedScreenProps {
   activeTab?: TabName;
+  onExternalJobPress?: (jobId: string) => void;
   onTabPress?: (tab: TabName, href: string) => void;
   /** Called with the job id when a card is tapped. */
   onJobPress?: (jobId: string) => void;
@@ -65,6 +66,7 @@ export interface JobsFeedScreenProps {
 export function JobsFeedScreen({
   activeTab = 'jobs',
   onTabPress,
+  onExternalJobPress,
   onJobPress,
   candidateCity,
 }: JobsFeedScreenProps) {
@@ -80,6 +82,8 @@ export function JobsFeedScreen({
     search,
     setFilters,
     filters,
+    sort,
+    setSort,
     hasActiveFilters,
     reset,
     reload,
@@ -143,6 +147,7 @@ export function JobsFeedScreen({
   const visibleJobs = React.useMemo(
     () =>
       jobs.filter((item) => {
+        if ('provider' in item) return true;
         const stage = applications.byJob[item.id]?.stage ?? item.application_stage;
         return !stage;
       }),
@@ -293,6 +298,7 @@ export function JobsFeedScreen({
             </View>
           </View>
 
+
           {/* Search bar */}
           <View style={styles.searchBar}>
             {searching ? (
@@ -322,15 +328,42 @@ export function JobsFeedScreen({
             )}
           </View>
 
+
+          {/* Order: the job engine's own, or by posted date, or by closing date. */}
+          <View style={styles.sortRow} accessibilityRole="radiogroup" accessibilityLabel="Sort jobs">
+            <Text style={styles.sortLabel}>Sort by</Text>
+            {JOB_SORT_OPTIONS.map((option) => {
+              const selected = sort === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => setSort(option.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Sort by ${option.label}`}
+                  style={({ pressed }) => [
+                    styles.sortChip,
+                    selected && styles.sortChipSelected,
+                    pressed && styles.btnPressed,
+                  ]}
+                >
+                  <Text style={[styles.sortChipText, selected && styles.sortChipTextSelected]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {/* Job list with infinite scroll */}
         <Animated.View style={{ flex: 1, opacity: listOpacity }}>
         <FlatList
           data={visibleJobs}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => ('provider' in item ? 'external:' : 'native:') + item.id}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => (
+          renderItem={({ item }) => ('provider' in item ?
+            <ExternalJobCard job={item} onPress={() => onExternalJobPress?.(item.id)} /> :
             <JobCard job={item} onPress={() => handleJobPress(item.id)}
               applicationStage={applications.byJob[item.id]?.stage ?? item.application_stage}
               statusLoading={applications.loading && !applications.byJob[item.id] && item.application_stage === undefined}
@@ -373,6 +406,7 @@ export function JobsFeedScreen({
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
         currentFilters={filters}
+        search={search}
       />
 
 
@@ -489,6 +523,40 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.navy,
     padding: 0,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sortLabel: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#5F6B80',
+    marginRight: 2,
+  },
+  sortChip: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.surface.border,
+    backgroundColor: '#FFFFFF',
+  },
+  sortChipSelected: {
+    borderColor: Colors.brandAccent,
+    backgroundColor: Colors.brandAccent,
+  },
+  sortChipText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: Colors.navy,
+  },
+  sortChipTextSelected: {
+    color: '#FFFFFF',
   },
   listContent: {
     paddingHorizontal: 20,

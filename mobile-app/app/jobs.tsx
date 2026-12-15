@@ -6,7 +6,7 @@
  * `/job-detail?id=<jobId>`.
  */
 import { navigateToTab } from '@/utils/tabNavigation';
-import React, { useState } from 'react';
+import React from 'react';
 import { useRouter } from 'expo-router';
 import { JobsFeedScreen } from '@/screens/jobs/JobsFeedScreen';
 import { TabName } from '@/components/navigation/BottomTabBar';
@@ -29,6 +29,7 @@ export default function JobsRoute() {
       activeTab="jobs"
       onTabPress={handleTabPress}
       onJobPress={handleJobPress}
+      onExternalJobPress={(id) => router.push({ pathname: '/external-jobs', params: { id } })}
       candidateCity={profile?.city ?? null}
     />
   );

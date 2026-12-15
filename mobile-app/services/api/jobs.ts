@@ -1,6 +1,6 @@
 /**
  * BharatPath - Jobs Service
- * Integrates with Backend /api/v1/candidate/jobs endpoints.
+ * Integrates with the candidate jobs and mixed feed endpoints.
  *
  * The candidate job board. Both endpoints require CANDIDATE role + an active
  * subscription (R13/R15). A lapsed subscriber gets 402 `subscription_required`.
@@ -20,14 +20,19 @@ import type { ApplyFailure } from '@/utils/applyBatch';
 import {
   BoardJobSummary,
   BoardJobDetail,
-  JobPage,
+  JobFeedPage,
   JobBoardQuery,
   WorkMode,
 } from '@/types/job';
 
-/** Build the query string for `GET /candidate/jobs`, omitting empty params. */
-function buildJobQuery(opts?: JobBoardQuery): string {
+/**
+ * Build the query string for `GET /candidate/job-feed` (or its `/count`), omitting
+ * empty params. A count takes the same filters and no paging, so `cursor` and `limit`
+ * are left out of it.
+ */
+function buildJobQuery(opts?: JobBoardQuery, path = '/candidate/job-feed'): string {
   const params = new URLSearchParams();
+  const counting = path.endsWith('/count');
   if (opts?.q && opts.q.trim()) params.set('q', opts.q.trim());
   if (opts?.location && opts.location.trim())
     params.set('location', opts.location.trim());
@@ -37,10 +42,12 @@ function buildJobQuery(opts?: JobBoardQuery): string {
     params.set('min_salary_minor', String(opts.min_salary_minor));
   if (opts?.eligible_only) params.set('eligible_only', 'true');
   if (opts?.exclude_applied) params.set('exclude_applied', 'true');
-  if (opts?.cursor) params.set('cursor', opts.cursor);
-  if (opts?.limit != null) params.set('limit', String(opts.limit));
+  // A count is the same whatever the order, so only the feed is sent one.
+  if (!counting && opts?.sort && opts.sort !== 'relevant') params.set('sort', opts.sort);
+  if (!counting && opts?.cursor) params.set('cursor', opts.cursor);
+  if (!counting && opts?.limit != null) params.set('limit', String(opts.limit));
   const qs = params.toString();
-  return qs ? `/candidate/jobs?${qs}` : '/candidate/jobs';
+  return qs ? `${path}?${qs}` : path;
 }
 
 /**
@@ -48,11 +55,24 @@ function buildJobQuery(opts?: JobBoardQuery): string {
  *
  * Pass a `cursor` from a previous response's `next_cursor` to load the next
  * page. `limit` caps a page (1–100, backend default 50). The response's
- * `total` is `null` - do not render a count.
+ * `total` is `null`: a count comes from `getJobCount`, which the filter sheet shows.
  */
-export async function searchJobs(opts?: JobBoardQuery): Promise<JobPage> {
+export async function searchJobs(opts?: JobBoardQuery): Promise<JobFeedPage> {
   const endpoint = buildJobQuery(opts);
-  return apiRequest<JobPage>(endpoint);
+  return apiRequest<JobFeedPage>(endpoint);
+}
+
+/**
+ * How many jobs the feed lists for these filters - `GET /candidate/job-feed/count`
+ * (2026-12-15). Takes the filters `searchJobs` takes and no paging; the number is
+ * what scrolling the feed would reach, so it is what "Show N jobs" delivers. The
+ * filter sheet is the one place it is shown.
+ */
+export async function getJobCount(opts?: JobBoardQuery): Promise<number> {
+  const body = await apiRequest<{ count: number }>(
+    buildJobQuery(opts, '/candidate/job-feed/count'),
+  );
+  return body.count;
 }
 
 /**
@@ -201,7 +221,7 @@ export const PROFILE_REVIEW_SUPPORT_ROUTE = '/support?new=PROFILE_REVIEW';
 export type {
   BoardJobSummary,
   BoardJobDetail,
-  JobPage,
+  JobFeedPage,
   JobBoardQuery,
   WorkMode,
 };

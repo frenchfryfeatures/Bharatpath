@@ -122,6 +122,9 @@ export type JobWorkMode =
   | "REMOTE"
   | null;
 
+/** The order the job feed is read in: the job engine, by posted date, or by closing date. */
+export type JobSort = "relevant" | "newest" | "deadline";
+
 export interface JobListing {
   id: string;
   title: string;
@@ -145,6 +148,8 @@ export interface JobListing {
    */
   canApplyExternally: boolean;
   publishedAt: string;
+  /** The last day applications are taken (an Indian calendar day, `YYYY-MM-DD`); null when none was set. */
+  deadline?: string | null;
   eligibility: JobEligibility;
   experienceMet?: boolean;
   applicationId?: string | null;

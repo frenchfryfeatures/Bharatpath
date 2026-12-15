@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import ModuleType
 
 from . import (
+    access,
     admin,
     analytics,
     applications,
@@ -17,6 +18,8 @@ from . import (
     education_taxonomy,
     employer,
     engagement,
+    external_jobs,
+    government_jobs,
     identity,
     integrity,
     interview,
@@ -54,10 +57,13 @@ ALL_MODULES: tuple[ModuleType, ...] = (
     college,
     analytics,
     admin,
+    access,
     notifications,
     privacy,
     profile_insights,
     engagement,
+    external_jobs,
+    government_jobs,
     profile_images,
     assistant,
     resume_builder,

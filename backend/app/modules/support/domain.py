@@ -38,9 +38,9 @@ MAX_NOTE: Final = 2000
 Priority = Literal["LOW", "NORMAL", "HIGH", "URGENT"]
 PRIORITIES: Final[tuple[Priority, ...]] = ("LOW", "NORMAL", "HIGH", "URGENT")
 
-#: The roles that answer support: the console's `support` capability. A
-#: ticket is assigned only to one of them; a test holds the two equal.
-SUPPORT_STAFF_ROLES: Final = frozenset({"PLATFORM_ADMIN", "SUPPORT_AGENT"})
+#: Who a ticket can be assigned to, and who hears of a new message: active
+#: staff holding this permission.
+SUPPORT_PERMISSION: Final = "support.reply"
 
 #: A ticket's history (2026-11-27), one append-only row per thing that
 #: happened to it. Messages are their own rows; the history says *that*

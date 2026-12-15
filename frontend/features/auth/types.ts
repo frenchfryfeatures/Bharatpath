@@ -1,3 +1,5 @@
+import type { StaffAccess } from "@/lib/auth/staff-access";
+
 export type UserRole =
   | "STUDENT"
   | "ADMIN"
@@ -11,6 +13,8 @@ export interface AuthUser {
   role: UserRole;
   /** The backend membership role (e.g. EMPLOYER_OWNER, PLATFORM_ADMIN). */
   backendRole?: string;
+  /** A member of staff's console access; absent for everybody else. */
+  staff?: StaffAccess;
   tenantId?: string;
   tenantSlug?: string;
   tenantName?: string;

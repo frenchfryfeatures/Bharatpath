@@ -52,10 +52,23 @@ export function isTokenFresh(token: string): boolean {
 }
 
 let inFlight: Promise<RefreshResult> | null = null;
+let held = 0;
+
+/**
+ * While somebody confirms their password the Cognito session is briefly empty.
+ * Nobody should be signed out for that: the stored token stays in use.
+ */
+export function holdRefresh(): () => void {
+  held += 1;
+  return () => {
+    held -= 1;
+  };
+}
 
 async function refresh(force: boolean): Promise<RefreshResult> {
   const stored = getStoredToken();
   if (!stored) return { status: "EXPIRED" };
+  if (held) return { status: "UNAVAILABLE" };
 
   const pool = poolOfToken(stored);
   if (!pool) {

@@ -44,6 +44,7 @@ from app.core.errors import (
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.pagination import (
+    IST,
     Page,
     clamp_limit,
     decode_cursor,
@@ -64,6 +65,7 @@ from app.modules.jobs.details import (
 )
 from app.modules.jobs.domain import (
     DEFAULT_MATCH_WEIGHTS,
+    OWN_JOBS,
     RECOMMENDATIONS_DEFAULT,
     RECOMMENDATIONS_MAX,
     JobFacts,
@@ -73,6 +75,7 @@ from app.modules.jobs.domain import (
     coarse_count,
     eligibility,
     eligibility_rank,
+    feed_sort_key,
     is_editable,
     match_weights_from_config,
     meets_experience,
@@ -88,6 +91,7 @@ from app.modules.jobs.schemas import (
     CreateJobRequest,
     JobListItem,
     JobResponse,
+    JobSort,
     PublicJobSummary,
     RecommendedJob,
     RecommendedJobs,
@@ -468,6 +472,7 @@ def _summary(
     saved: set[uuid.UUID] | frozenset[uuid.UUID] = frozenset(),
     experience_months: int | None = None,
 ) -> dict[str, Any]:
+    stored = parse_stored(job.details)
     return {
         "id": job.id,
         "title": job.title,
@@ -479,7 +484,8 @@ def _summary(
         "experience_min_months": job.experience_min_months,
         "salary_min_minor": job.salary_min_minor,
         "salary_max_minor": job.salary_max_minor,
-        "salary_disclosed": parse_stored(job.details).compensation.disclosed,
+        "salary_disclosed": stored.compensation.disclosed,
+        "deadline": stored.application.deadline,
         # A saved job that closed keeps its stamp; one never published has
         # none, and its creation time stands in.
         "published_at": job.published_at or job.created_at,
@@ -610,6 +616,7 @@ async def search_board(
     cursor: str | None = None,
     limit: int | None = None,
     exclude_applied: bool = False,
+    sort: JobSort = "relevant",
 ) -> Page[BoardJobSummary]:
     """Published jobs from every employer, re-ranked by the candidate's profile,
     Job Preferences, and recently applied jobs, with eligibility against the stored score.
@@ -624,13 +631,23 @@ async def search_board(
     A first page is always ranked (2026-11-30), so the eligible-first order
     holds for everyone; a keyset cursor from an older client still pages
     newest-first.
+
+    `sort` `newest` or `deadline` (2026-12-15) is the candidate's own choice of order, so it
+    is exactly that order -- no eligibility grouping, no ranking -- over the same pool of up
+    to `RECOMMENDATION_POOL` jobs, paged by offset like a ranked list. Each card still says
+    whether the candidate can apply.
     """
     user_id = await bind_candidate(session, ctx)
     score = await current_score(session, user_id=user_id)
     page_size = clamp_limit(limit)
 
     rank_offset = _rank_offset(cursor)
-    keyset_after = None if rank_offset is not None else _after(cursor)
+    if sort != "relevant":
+        if cursor and rank_offset is None:
+            raise ValidationError(code="invalid_cursor")
+        keyset_after = None
+    else:
+        keyset_after = None if rank_offset is not None else _after(cursor)
 
     # Load personalization signals (profile + Job Preferences + recent applications).
     city, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
@@ -663,6 +680,31 @@ async def search_board(
                     minimum_months=job.experience_min_months,
                 )
             ]
+        if sort != "relevant":
+            today = datetime.now(IST).date()
+            ordered = sorted(
+                pool,
+                key=lambda job: feed_sort_key(
+                    sort,
+                    posted=job.published_at or job.created_at,
+                    deadline=parse_stored(job.details).application.deadline,
+                    source=OWN_JOBS,
+                    ident=job.id,
+                    today=today,
+                ),
+            )
+            page = ordered[offset : offset + page_size]
+            more = len(ordered) > offset + page_size
+            next_cursor = f"rank:{offset + page_size}" if more and page else None
+            return await _board_page(
+                session,
+                ctx=ctx,
+                user_id=user_id,
+                score=score,
+                have_months=have_months,
+                page=page,
+                next_cursor=next_cursor,
+            )
         weights = await load_match_weights(session)
         now = datetime.now(UTC)
         scored = [
@@ -719,6 +761,29 @@ async def search_board(
         page, more = rows[:page_size], len(rows) > page_size
         next_cursor = _cursor_of(page[-1]) if more and page else None
 
+    return await _board_page(
+        session,
+        ctx=ctx,
+        user_id=user_id,
+        score=score,
+        have_months=have_months,
+        page=page,
+        next_cursor=next_cursor,
+    )
+
+
+async def _board_page(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    user_id: uuid.UUID,
+    score: int | None,
+    have_months: int | None,
+    page: list[Any],
+    next_cursor: str | None,
+) -> Page[BoardJobSummary]:
+    """The candidate's view of one page of jobs: employer names and logos, where they
+    stand on each job, and whether each is saved."""
     tenant_ids = list({job.tenant_id for job in page})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
@@ -747,6 +812,45 @@ async def search_board(
         ],
         next_cursor=next_cursor,
     )
+
+
+async def count_board(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    query: str | None = None,
+    location: str | None = None,
+    work_mode: str | None = None,
+    skill: str | None = None,
+    min_salary_minor: int | None = None,
+    eligible_only: bool = False,
+    exclude_applied: bool = False,
+) -> int:
+    """How many jobs `search_board` lists for these filters, all pages (2026-12-15): the
+    number on the filter sheet's button.
+
+    A first page ranks at most `RECOMMENDATION_POOL` jobs, so that is as many as scrolling
+    can reach, and the count stops there too -- never promise a job the list will not show.
+    The same candidate binding, the same filter chain, the same experience rule."""
+    user_id = await bind_candidate(session, ctx)
+    score = await current_score(session, user_id=user_id)
+    asks = await repository.board_experience_asks(
+        session,
+        query=query,
+        location=location,
+        work_mode=work_mode,
+        skill=skill,
+        min_salary_minor=min_salary_minor,
+        eligible_at_score=score,
+        eligible_only=eligible_only,
+        limit=RECOMMENDATION_POOL,
+        exclude_applied_by=user_id if exclude_applied else None,
+    )
+    if not eligible_only:
+        return len(asks)
+    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    have_months = candidate_experience_months(career)
+    return sum(meets_experience(have_months=have_months, minimum_months=ask) for ask in asks)
 
 
 async def board_skills(

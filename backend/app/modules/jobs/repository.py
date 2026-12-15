@@ -25,6 +25,7 @@ from typing import Any, Final
 
 from sqlalchemy import (
     DateTime,
+    Select,
     String,
     Text,
     and_,
@@ -401,6 +402,50 @@ def _listed() -> Any:
     )
 
 
+def _board_filters(
+    stmt: Select[Any],
+    *,
+    query: str | None,
+    location: str | None,
+    work_mode: str | None,
+    skill: str | None,
+    min_salary_minor: int | None,
+    eligible_at_score: int | None,
+    eligible_only: bool,
+    exclude_applied_by: uuid.UUID | None,
+) -> Select[Any]:
+    """The candidate's filters on published jobs. One chain for the page of jobs and for
+    the count behind the filter sheet, so a number never answers another question than the
+    list under it."""
+    if query:
+        stmt = stmt.where(_matches_query(query))
+    if location:
+        cities = [part.strip() for part in location.split(",") if part.strip()]
+        if len(cities) == 1:
+            stmt = stmt.where(Job.location.ilike(_contains(cities[0]), escape="\\"))
+        elif len(cities) > 1:
+            stmt = stmt.where(or_(*[Job.location.ilike(_contains(c), escape="\\") for c in cities]))
+    if work_mode:
+        stmt = stmt.where(Job.work_mode == work_mode)
+    if skill:
+        stmt = stmt.where(_has_skill(skill))
+    if min_salary_minor is not None:
+        # A range that reaches the asked-for figure, not one that starts at it.
+        stmt = stmt.where(Job.salary_max_minor >= min_salary_minor)
+    if eligible_only:
+        if eligible_at_score is None:
+            stmt = stmt.where(false())
+        else:
+            stmt = stmt.where(or_(Job.min_score.is_(None), Job.min_score <= eligible_at_score))
+    if exclude_applied_by is not None:
+        applied = select(_applications.c.job_id).where(
+            _applications.c.candidate_id == exclude_applied_by,
+            _applications.c.job_id == Job.id,
+        )
+        stmt = stmt.where(~applied.exists())
+    return stmt
+
+
 async def search_board(
     session: AsyncSession,
     *,
@@ -428,38 +473,55 @@ async def search_board(
     what it is. The indexed search is for candidates, which is the
     query that grows; this one is bounded by how many jobs are live.
     """
-    stmt = select(Job).where(Job.status == "PUBLISHED", _listed())
-    if query:
-        stmt = stmt.where(_matches_query(query))
-    if location:
-        cities = [part.strip() for part in location.split(",") if part.strip()]
-        if len(cities) == 1:
-            stmt = stmt.where(Job.location.ilike(_contains(cities[0]), escape="\\"))
-        elif len(cities) > 1:
-            stmt = stmt.where(or_(*[Job.location.ilike(_contains(c), escape="\\") for c in cities]))
-    if work_mode:
-        stmt = stmt.where(Job.work_mode == work_mode)
-    if skill:
-        stmt = stmt.where(_has_skill(skill))
-    if min_salary_minor is not None:
-        # A range that reaches the asked-for figure, not one that starts at it.
-        stmt = stmt.where(Job.salary_max_minor >= min_salary_minor)
-    if eligible_only:
-        if eligible_at_score is None:
-            stmt = stmt.where(false())
-        else:
-            stmt = stmt.where(or_(Job.min_score.is_(None), Job.min_score <= eligible_at_score))
-    if exclude_applied_by is not None:
-        applied = select(_applications.c.job_id).where(
-            _applications.c.candidate_id == exclude_applied_by,
-            _applications.c.job_id == Job.id,
-        )
-        stmt = stmt.where(~applied.exists())
+    stmt = _board_filters(
+        select(Job).where(Job.status == "PUBLISHED", _listed()),
+        query=query,
+        location=location,
+        work_mode=work_mode,
+        skill=skill,
+        min_salary_minor=min_salary_minor,
+        eligible_at_score=eligible_at_score,
+        eligible_only=eligible_only,
+        exclude_applied_by=exclude_applied_by,
+    )
     if after is not None:
         stmt = stmt.where(
             tuple_(Job.published_at, Job.id)
             < tuple_(literal(after[0], Job.published_at.type), literal(after[1], Job.id.type))
         )
+    result = await session.execute(
+        stmt.order_by(Job.published_at.desc(), Job.id.desc()).limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def board_experience_asks(
+    session: AsyncSession,
+    *,
+    query: str | None,
+    location: str | None,
+    work_mode: str | None,
+    skill: str | None,
+    min_salary_minor: int | None,
+    eligible_at_score: int | None,
+    eligible_only: bool,
+    limit: int,
+    exclude_applied_by: uuid.UUID | None = None,
+) -> list[int | None]:
+    """What each job `search_board` would return asks of a candidate's experience, newest
+    first and no more than `limit` of them. The count behind the filters needs only these:
+    whether the candidate meets the ask is the domain's rule, applied by the caller."""
+    stmt = _board_filters(
+        select(Job.experience_min_months).where(Job.status == "PUBLISHED", _listed()),
+        query=query,
+        location=location,
+        work_mode=work_mode,
+        skill=skill,
+        min_salary_minor=min_salary_minor,
+        eligible_at_score=eligible_at_score,
+        eligible_only=eligible_only,
+        exclude_applied_by=exclude_applied_by,
+    )
     result = await session.execute(
         stmt.order_by(Job.published_at.desc(), Job.id.desc()).limit(limit)
     )

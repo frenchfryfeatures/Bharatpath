@@ -68,19 +68,20 @@ Audience = Literal[
     "ROSTER_CONTACT",
     #: `payload.raised_by`
     "DISPUTE_RAISER",
-    #: our staff who review KYB: `KYB_REVIEWER_ROLES` in the platform tenant
+    #: our staff who decide KYB: active staff holding `KYB_REVIEWER_PERMISSION`
+    #: for every organisation (2026-11-19, was two hardcoded roles)
     "KYB_REVIEWERS",
-    #: our staff who answer support: `SUPPORT_ROLES` in the platform tenant
+    #: our staff who answer support: active staff holding `SUPPORT_PERMISSION`
     "SUPPORT_AGENTS",
 ]
 
 #: The staff a submission waiting for review is announced to. The roles
 #: holding the console's `kyb` capability; a test holds the two equal.
-KYB_REVIEWER_ROLES: Final = frozenset({"PLATFORM_ADMIN", "KYB_REVIEWER"})
+KYB_REVIEWER_PERMISSION: Final = "employers.approve_kyb"
 
-#: The staff a candidate's support message is announced to: the roles
-#: holding the console's `support` capability; a test holds the two equal.
-SUPPORT_ROLES: Final = frozenset({"PLATFORM_ADMIN", "SUPPORT_AGENT"})
+#: The staff a candidate's support message is announced to: whoever may answer
+#: it; a test holds this equal to `support.domain.SUPPORT_PERMISSION`.
+SUPPORT_PERMISSION: Final = "support.reply"
 
 #: Variables the service resolves from identifiers in the payload.
 #: `message`, `when` and `link` belong to an employer's message to an applicant

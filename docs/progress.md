@@ -9,6 +9,369 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-15 (merge) — `uat` merged into `Rishabh/ScrapeJobs`
+
+`uat`'s staff roles and permissions (0036-0038) replaced the `CONSOLE_ROLES` capability
+map this branch's admin routes were written against. What changed here:
+
+- **The two admin route groups moved onto permissions**: `/admin/external-jobs`
+  (every company-listing route) needs `external_jobs.manage`, and
+  `/admin/government-job-sources` needs `government_sources.manage`
+  (`app/core/staff_permissions.py`, module "Job listings", LOW risk). SUPER_ADMIN and
+  OPERATIONS_ADMIN hold both and no other built-in role does, which is what the old
+  `PLATFORM_ADMIN` check allowed. **A built-in role someone has edited keeps the set it
+  was given**: tick the two in the role editor.
+- **`0040_job_listing_permissions`** joins the two migration heads (0039 here, 0038 there)
+  and adds the two keys to the CHECK on `staff_role_permissions`. One head again.
+- The console menu and `canSeeAdminPath` read the same two keys
+  (`frontend/lib/auth/staff-access.ts`); `test_admin_console.py` lists every new endpoint.
+- `0001_baseline_schema.py` merged without a conflict.
+
+## 2026-12-15 — Sub-headings in job descriptions are bold (branch `Rishabh/ScrapeJobs`)
+
+No migration, no backend change. Web and app.
+
+- **Why a pattern:** a description is stored as plain text, one block per line;
+  the company's markup is stripped at ingestion, so no line says it was a
+  heading. `describeLines` (web `features/jobs/description-lines.ts`, app
+  `utils/descriptionLines.ts`, identical, no imports) reads the shape of each
+  line instead. Measured on all 1,184 stored company descriptions (about 49,000
+  lines) before it was written.
+- **Bold:** a line ending in a colon or in ALL CAPS; a Title Case line unless it
+  is in a run of three or more short lines (a list); a sentence-case line only
+  when alone and starting like a heading (What/Why/About..., Key/Required/
+  Preferred..., or a topic word such as Responsibilities, at most three words).
+  Never a bullet, a link, a line ending in a full stop, or the last line.
+  **"Label: value" lines** (label up to four words) get a bold label.
+- **Plain on purpose:** isolated sentence-case lines with no heading word
+  ("Competitive salary", "Parental leave options") -- in the data they are list
+  items, and a bold list item is worse than a plain heading.
+- Rendered by `JobDescriptionLinks` on both clients, so BharatPath employers'
+  own descriptions get it too (they are single paragraphs today, so nothing
+  changes for them). Links still work per line.
+- `mobile-app/tests/description-headings.cjs` pins the rule, and loads the web
+  copy too: the two files must read a text identically.
+- **Later option, not done:** keep `<h*>`/`<strong>` at ingestion
+  (`adapters.DescriptionText`) so the source's own markup decides.
+
+## 2026-12-15 — Sorting the job feed: Relevant, Newest, Closing soon (branch `Rishabh/ScrapeJobs`)
+
+Not committed. No migration: query and UI changes.
+
+- **Why the list looked unarranged:** the job engine ranks BharatPath's own jobs
+  only (eligible first, then profile fit, applied-job fit and recency, from the
+  newest 300). Company listings are not ranked by anything: they were read in
+  random uuid order and slotted in about one in four, so the list looked shuffled.
+- **Now:** `GET /candidate/job-feed?sort=relevant|newest|deadline`. `relevant`
+  is the engine as before, with company listings newest first. `newest` and
+  `deadline` are one order across both sources (a merge of two sorted reads,
+  `feed._sorted`, keys in `jobs.domain.feed_sort_key` and
+  `external_jobs.repository.ordered_rows`). `deadline`: still to come soonest
+  first, then no deadline, then passed. Cursors carry their order; the count has
+  none. New fields: `BoardJobSummary.deadline`, and `valid_through` was already on
+  company listings.
+- **Web:** Relevant / Newest / Closing soon on the Jobs page, "Closes in 3 days"
+  on cards. **App:** the same row on the Jobs screen and the same card line.
+  Checked in the browser against a disposable API and database: a 9-job demo set
+  came back in the right order in each mode, 9 jobs in all three, matching count.
+- **Decisions to confirm:** the two explicit orders are pure -- no "eligible
+  first" -- unlike Relevant. A BharatPath job's deadline is shown and sorted on
+  but not enforced: past its day it stays listed and open to applications (this
+  was already so; nothing in `jobs` or `applications` reads it). Company listings
+  past their closing date are already hidden. Posted/closing sorts read BharatPath's jobs from
+  the same 300-job pool as the ranked list. The public marketing board
+  (`/public/external-jobs`) is still in random uuid order -- not touched.
+- **Tests:** `tests/integration/test_job_feed_sort.py` (10), written red first
+  (7 failed) and mutation-checked (marketplace offset and posted direction each
+  broken: 3 tests fail each); app `tests/job-sort.cjs` (checked by sending a sort
+  to the count: fails). Backend: ruff, mypy, import-linter, 127 integration tests
+  and 3,136 unit/invariant tests pass; web and app `tsc` and `eslint` clean; app
+  35/35 test files.
+- **Not done:** ranking company listings by profile fit (they have no
+  eligibility and the engine's inputs are BharatPath's); the app's sort row was
+  not run on a device.
+
+## 2026-12-15 — Three-month limit on company listings, job counts in the filters (branch `Rishabh/ScrapeJobs`)
+
+Not committed. No migration: both are query changes.
+
+- **Rule:** a company listing posted more than three months ago is not shown
+  (`domain.MAX_LISTING_AGE_MONTHS`, `repository.posted_on` / `is_recent`, inside
+  `publishable`). Staff see it as status `aged`. BharatPath employers' jobs have
+  no such rule. On the UAT copy 458 of 1,184 listings are over the limit.
+- **Count:** `GET /candidate/job-feed/count` returns how many jobs the feed lists
+  for the same filters. The filters drawer (web, redesigned) and the filter sheet
+  (app) show it under the title and on the button ("Show 197 jobs", or "No jobs
+  match these filters" with the button off); the web list heading uses it too.
+  This reverses the earlier "no count" note on the client's request; no number
+  about the score is shown. Marketplace jobs are counted from the 300-job pool the
+  first page ranks.
+- **Web filters:** a drawer rebuilt around the count: a verified-jobs switch card,
+  a multi-city dropdown (the shared `CityCombobox`, now opening with popular cities,
+  up to five, removable chips), work-mode cards, salary and skill chips, a sticky
+  footer with Clear all and Show N jobs. Checked in the browser against a disposable
+  copy of the company listings: count 887, Pune 197 (equal to the feed's own
+  total), and the empty state.
+- **Found on the way:** company listings ignored a comma-separated multi-city or
+  multi-skill filter (the app sends them that way), so any multi-city search
+  dropped every company listing -- fixed; and the app's salary chips were a
+  hundred times too small (10000 paise, not 1,000,000) -- fixed.
+- **Tests:** `tests/integration/test_external_job_age_and_count.py` (10), written
+  red first and mutation-checked (age rule and multi-city split each removed: the
+  tests fail). Backend: ruff, mypy, import-linter, invariants, 107 integration
+  tests across the board, feed, recommendations, assistant and external jobs, and
+  3,136 unit/invariant tests pass (`test_cors.py` deselected: the local `.env`
+  overrides its origins).
+- **Not done / for the client:** `docs/backend-guide/02-api-checklist.md` is stale
+  and `check_api_guide.py` fails on the committed `education_taxonomy` routes, which
+  predate this work; the app's sheet was not run on a device.
+
+## 2026-12-15 (later) — Scraped jobs now show their full description (branch `Rishabh/ScrapeJobs`)
+
+Not committed. Migration `0039_publish_external_text`.
+
+- **Why it was empty:** the descriptions were read and stored (6,000–10,000
+  characters for Fivetran's 25 jobs) but every source had `publish_description =
+  false`, and `public_job` then returned `""`. All 100 local sources were on the
+  default; staff had never switched one.
+- **Fix:** the default is true (`SourceInput`, the admin form's box is ticked),
+  and `0039` sets existing sources true **except** any with a
+  `hide_descriptions` audit row (a person's choice). Tested on a fresh database
+  and on four source states (default off, hidden by staff, already on, key
+  missing). The per-company **Descriptions** switch stays.
+- **Cleaner:** a board that escapes twice left `&amp;` in 2 of 1,166 texts;
+  `description_text` now decodes once more, before contact removal.
+- **Open:** legal sign-off D1 (`docs/external-jobs.md`) was never given.
+  Showing full text rests on it; the switch is how a company is taken off.
+
+## 2026-12-15 — External jobs: every Indian city, four more providers, no duplicates, no onboarded companies, staff CRUD (branch `Rishabh/ScrapeJobs`)
+
+Not committed. Migration `0038_external_jobs_pipeline` (idempotent; backfills existing rows).
+
+**Built**
+- **Providers:** Lever, Ashby, SmartRecruiters and Recruitee beside Greenhouse and Workday. Workable was dropped: no live account could be found, and its endpoint answers 200 with no jobs for a company that does not exist, so its shape could not be checked.
+- **Any city in India, no fixed list** (`domain.is_india_location`): the provider's country field, or text naming India, an Indian state or union territory, `, IN` or a PIN, or a bare city already seen with India (`external_places`, learned; staff add and remove in **Cities**). A named other country always wins. The product's filter-panel city catalogue seeds bare names and gates nothing.
+- **An approved employer's career site is never read or shown** (KYB `APPROVED`, ACTIVE employer tenant): by company key or website domain, through the SECURITY DEFINER `onboarded_employer_names()`. Enforced at creation and import, in `sync_source`, in the public read, by beat every 120 s and before the nightly run. Staff override with `employer_match`.
+- **No job shown twice across sources**, at read time: same company + title + cities, or same apply page + company. Staff-added wins, then the earlier first seen. Never dedupe on the apply page alone.
+- **Staff CRUD on one source's listings** (`/admin/external-jobs/sources/{id}/jobs`): add, edit, soft delete, restore; edits lock a listing from the read, deletes are never undone by it. Admin console: **Listings**, **Cities**, **Company match**, **Sync all enabled**, bulk import up to 5,000 rows.
+
+**Checked** (throwaway Postgres 16 and Redis, bare `pytest`)
+- Full backend suite: 4,120 passed, 3 failed, 3 deselected (the `contract` fuzz tests). The 3 are `test_cors.py`: the local, gitignored `backend/.env` sets `CORS_ALLOWED_ORIGINS`, which overrides the defaults the tests assume. With the defaults restored they pass. After the last code change, unit + invariants + every external-jobs, feed and government-sources test: 3,163 passed.
+- ruff, `ruff format --check`, mypy (340 files), `lint-imports` (13 kept), `gen_modules --check`, both invariant scripts: clean. Frontend and mobile `tsc --noEmit` and ESLint on the admin feature: clean. **The admin screens were compiled and linted, not driven in a browser.**
+- **Live, real boards, polite pace, 90 seconds:** 67 boards (4 Lever, 1 Ashby, 1 SmartRecruiters, 1 Recruitee, 60 Greenhouse) gave **1,370 listings in India** from 65 boards, across 91 distinct place names, with 54 cities learned. Lever 286 (Meesho 64, Paytm 187, CRED 8, Zeta 27), Ashby 46, SmartRecruiters 25, Greenhouse 1,013. bunq (Recruitee, Netherlands) correctly gave none.
+- **The live run found a real bug, now fixed:** SingleStore labels one posting `United States, Portugal, India`; the learner took its first piece, so `United States` became an Indian place and 44 US postings were kept. A country is never a place now, a label naming other countries teaches nothing and is shown as `India`, and work-mode words and office codes (`Remote - Bangalore`, `Bangalore - DD`, `Pune or Bangalore`) are cleaned first. Tests added for each.
+- A second finding from reading the edit form against the API: a cleared "Listing page" sent `null` and left a listing with no page address. It now falls back to the apply link (`test_the_admin_forms_full_save_with_empty_optional_fields_is_accepted`).
+
+**Not verified, and open**
+- **Workday could not be read from the Windows dev machine**: HTTP 429 to the Python client for every board tried, 200 to curl at the same moment. Not a rate limit (it persisted at one request every 1.5 s) and not HTTP/2. The only way round would be disguising the client, which was not attempted. The adapter is tested against recorded responses only; try one real board from the server.
+- The vocabulary screen the design doc proposes (hide listings with lending words) was not built: it would hide most banking and insurance roles. A decision for the client and counsel.
+- A city catalogue from the mobile app's `country-state-city` package was not copied: it is GPL-3.0. GeoNames' India file (CC BY 4.0) is an option if a full seed is wanted; downloading needs a yes.
+- `02-api-checklist.md` cannot be regenerated: routes from other modules (insights, taxonomy) have no checklist section. The external-jobs routes are described in `backend-guide/05`.
+- Merge: this branch has migration heads that differ from `uat`'s (`0036_staff_access`, `0037_editable_built_in_roles`, `0038_lower_case_emails`), and the admin routes still use `require_role("PLATFORM_ADMIN")`; port them to `uat`'s permissions after merging.
+- Set `EXTERNAL_JOBS_USER_AGENT` to include a contact page. robots.txt is read for Workday only. A sync holds one transaction for the whole fetch.
+
+---
+
+## 2026-12-14 — An email address is the same in any case (uncommitted)
+
+Cognito's pools are case-sensitive (checked on UAT's), and the web app sent
+the address as typed, so a capital letter meant "Incorrect password". The
+server kept a self-registered address as typed while invitations were lower
+case, so one address could become two accounts. The mobile app already
+lower-cased.
+
+* Server: the address from Cognito is lower-cased before it is matched or
+  stored (`core/auth/users.py`), and invitations are sent in lower case.
+  Migration `0038` lowers existing rows; two accounts differing only in case
+  are **left for a person**.
+* Every database check also compares in lower case, so an older row is found
+  whether or not it was converted: sign-in, invitations, account creation,
+  staff invite and the console searches. Before this, an old capitals row got a
+  second account beside it (staff invite included). Index
+  `ix_users_email_lower`, in `0038`. Where two rows differ only in case, the
+  signed-in one is used, and a new sign-in for that address is refused.
+* Web: sign-up, sign-in and codes send lower case (`lib/auth/email.ts`). An
+  account already registered with capitals is still tried as typed.
+* The pools themselves cannot be made case-insensitive without replacing them
+  (every account lost), so this stays a client rule.
+* UAT today: 0 accounts with capitals. **Production not checked.**
+
+## 2026-12-14 — Modules and lessons are ordered by dragging (uncommitted)
+
+The order boxes let several items share a number (ties fell back to creation
+order).
+
+* Admin → Courses: a drag handle on each module and lesson, arrow keys too.
+  No order boxes, no "Order N". Lessons stay within their module.
+* `POST /admin/courses/{code}/modules/reorder` and
+  `.../course-modules/{id}/lessons/reorder`: the whole list of ids, numbered
+  from 1; 409 `course_order_stale` otherwise. A new item joins the end (it
+  used to get 0, so it came first).
+* Existing duplicate numbers need no migration: the first drag renumbers.
+* Drag events and arrow keys tried on the real cards with made-up data. **A
+  mouse drag by hand is not yet tried**, and touch screens cannot drag.
+
+## 2026-12-14 — Staff can create a course (uncommitted)
+
+The console had no way to make a course; only the seed script could.
+
+* `POST /admin/courses` (`courses.manage`): title and price; off sale, empty,
+  code made by the server. 409 `course_title_taken` for a repeated title. No
+  migration: the app role could already insert.
+* Admin → Courses has a **New course** button, also when there are none.
+* **So Content Manager now sets a course's price.** Nothing edits a title or
+  price, or removes a course.
+* Checked as Content Manager on the local UAT copy and rolled back.
+
+## 2026-12-14 — The course form sends a lesson's length (uncommitted)
+
+Adding a lesson in Admin → Courses always failed: the server requires
+`duration_seconds` and the form never sent it (`uat` has the same gap).
+
+* The lesson drawer has **Video length** (minutes and seconds), required, and
+  shown filled in when editing. `features/admin/courses/lesson-length.ts`.
+* `CourseLessonInput.duration_seconds` is now required, so dropping it again
+  fails the type check.
+* Checked against the API as Content Manager and rolled back: the old body
+  422, the new body 201, an edited length 200. Frontend tests 52 passed, types
+  and lint clean. **Not clicked through in a signed-in browser.**
+* **Seen, not fixed**: editing a lesson offers to switch between YouTube and
+  upload, which the server refuses (`media_kind_mismatch`).
+
+## 2026-12-14 — AWS credit activities completed; the account is still short-lived
+
+Done in the console for account `335345888157`, at the user's request. All
+$100 of activity credit is now earned (5 of 7; the other two pay nothing
+now). Credits went from **$3.92 to $63.92**. Budget and RDS were already
+complete; Lambda, Bedrock and EC2 were done today.
+
+- **AWS forecast $84.54 for December** (production and UAT together), so
+  $63.92 is about three weeks — **around early January 2027**, not the
+  2027-04-01 plan end. The Free plan account closes when credit runs out.
+  Upgrading to the paid plan, or cutting spend, is still undecided
+  (`blockers.md` E45).
+- Test resources were made in `us-east-1` and deleted: the instance, its
+  security group, the function, its role, policy and log group. Nothing in
+  `ap-south-1` was touched.
+
+## 2026-12-14 — Built-in roles are editable, and asking why is a box per role (uncommitted)
+
+Asked for by the user: built-in roles can be edited but not deleted, Super
+Admin sees sensitive lists with no popup, and the popup is a checkbox in a
+role's permissions.
+
+* **Built-in roles**: permissions and reason boxes are editable; never
+  archived or renamed. **Super Admin keeps every permission** (narrowing it
+  could lock everyone out), so only its boxes change. An edited built-in role
+  stops picking up permissions added to the code; saving the shipped set
+  again restores that.
+* **"Ask for a reason"** beside every sensitive permission a role holds.
+  Super Admin starts with all unticked, every other role with all ticked. A
+  person with several roles is asked only when every one granting the
+  permission asks.
+* **Unchanged**: the authenticator check, the recent sign-in for critical
+  actions, and the audit row for every sensitive use (reason empty when none
+  was asked).
+* Migration `0037_editable_built_in_roles`; applied to the local UAT copy.
+  Deploy the backend with or before the web app, as before.
+* **Local copy**: sensitive lists answered 503, because the authenticator
+  check calls Cognito and LocalStack has none. With the user's yes,
+  `STAFF_MFA_REQUIRED=false` is now set in the gitignored
+  `.claude/uat-local-env.sh`; the lead list, its counts and the sign-up
+  figures then answered 200.
+* Whole backend suite: 4053 passed.
+* Local run: `BugResolution`'s provider keys, the UAT business sign-in pool
+  and the first run's UAT data copy (`bharatpath`). Invites use a UAT app
+  key the user created, kept in the gitignored `.claude/cognito-keys.sh`
+  and read by the API only. Delete that key when testing is over.
+* **`ap-south-1_YlPonHUV6`, the pool in `BugResolution`'s env, is
+  production's business pool** (see 2026-10-07). Don't test invites on it.
+* **Seen, not fixed**: the People list shows "No paid candidates yet" when the
+  list failed to load.
+
+---
+
+## 2026-12-14 — Staff and roles are managed from the console (RBAC phase 3, uncommitted)
+
+The backend's `/admin/access/*` API had no screen, so nobody could see or
+change staff access, Super Admin included. **Admin → Staff & roles**
+(`/admin/access`, needs `admins.view`) now does:
+
+* **Staff**: list, search, invite by email with roles and an optional end
+  date, add and remove roles, suspend and restore, and what each person can do.
+* **Roles & permissions**: the nine built-in roles (read-only), and custom
+  roles: create, edit (says what changes for the people holding it),
+  duplicate, archive.
+* **History** (Super Admin only): every access change and sensitive action.
+
+Limiting a grant to named organisations is not in the UI; an existing limit is
+shown read-only.
+
+**Why a Super Admin is asked for a reason:** the step-up applies to every
+staff member, Super Admin included. People opens on the sales follow-up tab,
+which carries whole phone numbers and emails (HIGH), and History is HIGH too.
+Offered, not done: open People on the masked *All candidates* tab instead.
+
+**Checked** in the browser with fake staff on a throwaway database: invite,
+add a role, suspend, create, edit, duplicate and archive a role, History, a
+Super Admin's own record, and the view-only auditor. Frontend tests 44/44,
+type check, lint and build pass.
+**Not checked:** removing a role, restoring a suspended person, and anything
+that asks for a password or authenticator code.
+
+**On a local copy with LocalStack**, HIGH and CRITICAL actions answer 503:
+LocalStack has no `cognito-idp`, so the authenticator check cannot run.
+Invitations fail for the same reason.
+
+## 2026-12-14 — The admin console follows permissions (RBAC phase 1, uncommitted)
+
+* Pages, menus, tabs and buttons are shown by permission, from the `staff`
+  block of `/auth/me` (`frontend/lib/auth/staff-access.ts`), not by old role
+  names. **Ship the backend before or with the web app**: without that block
+  the console offers no pages.
+* HIGH and CRITICAL actions ask for a reason. For reading, a reason is reused
+  for 15 minutes for the same staff member and subject; every change asks.
+* A CRITICAL action on an old sign-in asks for the password (and code) in
+  place, without signing out.
+* `mfa_required` leads to authenticator setup, which every staff role can now
+  reach (Settings, My account).
+* New: `npm test` in `frontend/` (Node's own test runner, 29 tests). No CI
+  workflow runs anything for the frontend.
+
+**Checked** in the browser with test staff on a throwaway database: menus for
+Super Admin, Taxonomy Manager and Finance Manager, the reason box, the
+authenticator box and the password box (opened and cancelled).
+**Not checked:** confirming with a real password or code, and enrolling an
+authenticator. Both need Cognito.
+
+**Open:** the *Invite* button on People calls `POST
+/admin/accounts/invitations`, which no backend route serves (so on `uat` too).
+Screens to manage staff and roles were built next (entry above).
+
+## 2026-12-14 — `uat` merged into `feat/admin-rbac`, and the branch re-aimed at `uat`
+
+`uat` was 60 commits ahead. Its newer console features still checked the old
+role names, which nobody holds after the RBAC migration, so they moved to
+permissions **with the access they had**: `analytics.view`,
+`insights.configure`, and the two below, split the same day (the user's call,
+before deployment because a later rename needs a migration):
+
+* `support.view` / `support.reply`. A view-only reader opening a ticket does
+  not mark it read for the team.
+* `catalogues.view` / `.edit` / `.import` / `.resolve`. **Taxonomy Manager
+  gained all four**, the one widening; without `candidate_contact.view` the
+  suggester's email is masked. Suggestions have a row policy, so `0036` also
+  adds a read-only one for view-only roles.
+
+* The staff migration is `0036_staff_access` (was `0022`, a number `uat` had
+  used), after `0035_taxonomy_neutral_names`.
+* `uat`'s `taxonomy_is_admin` database function asked for the membership role
+  `PLATFORM_ADMIN`; `0036` replaces it with a permission check.
+* The access guide is `backend-guide/20` (`19` is support).
+
+**Not done at the time** (done the same day, above): the web portal gated pages
+by role name and sent no `X-Access-Reason`.
+
 ## 2026-12-12 — `uat` merged into the resume builder branch (`0df9825`)
 
 - Merged the two newer `uat` commits (website variants C2/T2, self-hosted
@@ -1234,6 +1597,48 @@ Nothing committed or deployed.
   5433, so `.test-env.sh` URLs need the port swapped.
 
 ---
+
+## 2026-11-19 — Admin RBAC: staff roles, permissions and access management
+
+Asked for: a configurable Admin Role and Access Management module in place of
+the four hardcoded staff roles. Branch `feat/admin-rbac` (from `main`).
+Decisions taken with the user: staff are invited through a route; permissions
+for features that do not exist (refunds, job moderation, export) are left out
+until those are built; login sessions are not built. Reference:
+`docs/backend-guide/20-access-management-apis.md`.
+
+- **Permissions, not roles, guard every console route.** 35 permissions in
+  `app/core/staff_permissions.py`; all 57 `/admin` routes moved from
+  `CONSOLE_ROLES` capabilities to `require_permission`. 17 new routes at
+  `/admin/access` (staff, roles, permissions, impact preview, history, me).
+- **Nine system roles** (permissions in code) and custom roles (rows);
+  multiple roles per person, union of permissions. `PLATFORM_ADMIN` →
+  `SUPER_ADMIN`; KYB/Integrity/Support keep their names and exactly their
+  old access. Migration `0036_staff_access` moves every staff membership to
+  `PLATFORM_STAFF` plus an assignment. **Verified on a database at 0021 with
+  legacy staff**, a suspended one included: downgrade, seed, upgrade.
+- **SUPER_ADMIN alone** manages roles, invites and manages staff, reads the
+  audit log and flips the KYB switch. The last active one cannot be revoked or
+  suspended: the service says 409, and two triggers hold it for every writer.
+- **Scope**: organisation-scoped grants count only on the seven routes
+  addressed by an organisation id, and grant nothing elsewhere (fail closed).
+  Expiry is checked per request. Region scope and "assigned records only"
+  are not built, because neither a region field nor queue assignment exists.
+- **Step-up on HIGH/CRITICAL**: `X-Access-Reason`, an enrolled Cognito
+  authenticator, and (CRITICAL) a sign-in within 15 minutes. Each use writes
+  `staff_sensitive_access` with the reason, IP and user agent. Every
+  access-management change is audited with before/after.
+- **`/auth/me` keeps `role`** as the old name for the current portal, which
+  still routes on it (`frontend/lib/auth/route-access.ts`); the new `staff`
+  object is the real answer.
+- **Not built:** Access Requests (two-person approval) and Login Sessions.
+- **Before deploying:** (1) `terraform apply` for
+  `cognito-idp:AdminUserGlobalSignOut` (`iam.tf`); (2) every staff member who
+  uses a HIGH permission (support: contacts, CVs, recordings, leads) enrols
+  an authenticator app; (3) the admin portal sends `X-Access-Reason` and
+  handles `access_reason_required`, `mfa_required` and
+  `reauthentication_required`. Without (2) and (3), those actions return 403
+  in production.
 
 ## 2026-11-19 — Production and UAT
 
@@ -7160,3 +7565,13 @@ Worth reading before trusting a green local run:
 - **Day 2** (2026-08-30) — baseline schema, RLS, append-only audit grants,
   idempotency, outbox, OpenAPI stub publish. 40 tables, 12 RLS policies.
 - **Day 1** (2026-08-30) — scaffold, CI, 20 module skeletons, invariants 5 and 6.
+
+## 2026-12-03 — external jobs pilot
+
+Added a public listing catalogue for Greenhouse and Workday, admin source setup and moderation, and company career-site listings on student web, mobile and the public jobs page. Description links confirm before opening a website. The dedicated external Apply action opens the employer's site directly. See [External jobs](external-jobs.md) for source setup and the ingestion worker.
+
+The External jobs admin page now reports outbound Apply clicks by day, portal surface, and listing, with selectable date ranges. Existing clicks are retained as unattributed.
+
+Company career-site jobs now share the main jobs list on student web, mobile and the public jobs page. Imported cards show a company-site badge. The candidate feed keeps the existing marketplace ranking and tracks each source independently during pagination.
+
+Configured the local UAT copy to refresh approved external job boards every day at 02:30 IST. The local Beat instance schedules ingestion only, using the existing dedicated ingestion queue.

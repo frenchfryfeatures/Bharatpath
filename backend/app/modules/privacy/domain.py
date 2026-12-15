@@ -314,6 +314,13 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "notifications": _erase("user_id", "Messages addressed to them, with what was rendered."),
     "push_deliveries": _erase("notification_id", "Attempts to alert their registered phones."),
     "push_devices": _erase("user_id", "Their phone push tokens and installation records."),
+    # 2026-11-19: access management. A candidate never holds a staff role.
+    "staff_roles": _not_personal("A named set of console permissions."),
+    "staff_role_permissions": _not_personal("Which permissions a custom role grants."),
+    "staff_role_assignments": _retain(
+        "Who on our staff could see and do what, when, and who granted it: the security "
+        "record behind every audited console action. Never a candidate's."
+    ),
     "application_messages": _erase(
         "application_id",
         "An employer's messages to them about an application (2026-09-29): invitations "
@@ -388,6 +395,22 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "departments": _not_personal("The job taxonomy: reference data. Staff columns only."),
     "role_categories": _not_personal("The job taxonomy: reference data. Staff columns only."),
     "job_roles": _not_personal("The job taxonomy: reference data. Staff columns only."),
+    "government_job_sources": _not_personal("Public recruitment website directory. No user data."),
+    "external_job_sources": _not_personal(
+        "Approved public company career boards configured by staff. No personal data."
+    ),
+    "external_jobs": _not_personal(
+        "Public vacancy listings imported from company career sites, with contact details stripped."
+    ),
+    "external_job_runs": _not_personal(
+        "Per-source ingestion run outcomes and counts. Holds no personal data."
+    ),
+    "external_places": _not_personal(
+        "Indian city names seen on public job postings, or added by staff. No personal data."
+    ),
+    "external_job_clicks": _not_personal(
+        "Daily outbound apply-click counts per listing and portal surface, with no user identifier."
+    ),
     "industry_department_priority": _not_personal("Ordering of the job taxonomy."),
     "taxonomy_revision": _not_personal("A counter the catalogue bumps on every change."),
     "qualifications": _not_personal("The education taxonomy: reference data."),

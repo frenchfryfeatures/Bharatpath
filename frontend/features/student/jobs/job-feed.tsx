@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BriefcaseBusiness, Check, Funnel, IndianRupee, MapPin, Loader2, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
+import { BriefcaseBusiness, Loader2, Search, SlidersHorizontal } from "lucide-react";
 
 import { StudentJobCardSkeleton, StudentJobGridSkeleton } from "@/features/student/loading";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -18,17 +18,26 @@ import {
   selectJobWorkMode,
   setJobWorkMode,
   toggleQualifiedOnly,
-  useGetStudentJobSkillsQuery,
-  useLazyGetStudentJobsQuery,
+  useGetStudentJobFeedCountQuery,
+  useLazyGetStudentJobFeedQuery,
 } from "@/store/student";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useCursorLoadMore } from "@/lib/pagination/use-cursor-load-more";
 import { EmptyState, JobCard, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
-import { CityCombobox } from "@/components/ui/city-combobox";
+import type { JobSort } from "@/features/student/types";
+import { ExternalJobCard } from "./external-job-card";
+import { JobFiltersDrawer } from "./job-filters-drawer";
 
-const WORK_MODES = ["ONSITE", "HYBRID", "REMOTE"] as const;
 const JOBS_PAGE_SIZE = 10;
+const number = new Intl.NumberFormat("en-IN");
+
+/** What a candidate can order the feed by. "Relevant" is the job engine's own ranking. */
+const SORTS: ReadonlyArray<{ value: JobSort; label: string; hint: string }> = [
+  { value: "relevant", label: "Relevant", hint: "Jobs that suit you first" },
+  { value: "newest", label: "Newest", hint: "Most recently posted first" },
+  { value: "deadline", label: "Closing soon", hint: "Closing soonest first, then jobs with no deadline" },
+];
 
 export function JobFeed() {
   const dispatch = useAppDispatch();
@@ -36,12 +45,22 @@ export function JobFeed() {
   const debouncedSearch = useDebouncedSearch(search);
   const qualifiedOnly = useAppSelector(selectJobQualifiedOnly);
   const workMode = useAppSelector(selectJobWorkMode);
-  const [fetchJobs] = useLazyGetStudentJobsQuery();
+  const [fetchJobs] = useLazyGetStudentJobFeedQuery();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [location, setLocation] = useState("");
   const [skill, setSkill] = useState("");
   const [minSalaryMinor, setMinSalaryMinor] = useState<number | null>(null);
+  const [sort, setSort] = useState<JobSort>("relevant");
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
+  // How many jobs the feed lists in all, so the label is not just what has loaded so far.
+  const total = useGetStudentJobFeedCountQuery({
+    q: debouncedSearch || undefined,
+    location: location || undefined,
+    workMode: workMode ?? undefined,
+    skill: skill || undefined,
+    minSalaryMinor: minSalaryMinor ?? undefined,
+    eligibleOnly: qualifiedOnly || undefined,
+  });
 
   const jobs = useCursorLoadMore(
     useCallback(
@@ -53,12 +72,14 @@ export function JobFeed() {
           skill: skill || undefined,
           minSalaryMinor: minSalaryMinor ?? undefined,
           eligibleOnly: qualifiedOnly,
+          sort,
           cursor,
           limit: JOBS_PAGE_SIZE,
         }).unwrap(),
-      [fetchJobs, debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly],
+      [fetchJobs, debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort],
     ),
-    [debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly],
+    // A new order starts again from the first page: a cursor belongs to the order it came from.
+    [debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort],
     true,
     { keepPreviousData: true, refreshOnFocus: true },
   );
@@ -108,10 +129,33 @@ export function JobFeed() {
           </div>
         </div>
 
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <span className="text-[11px] font-bold uppercase leading-4 tracking-[0.12em] text-[#5F6B80]">
-            {jobs.isLoading ? "Finding jobs" : `${jobs.items.length} jobs`}
+            {jobs.isLoading ? "Finding jobs" : `${number.format(total.data ?? jobs.items.length)} jobs`}
           </span>
+          <div role="radiogroup" aria-label="Sort jobs" className="flex items-center gap-1.5">
+            <span className="mr-0.5 hidden text-[12px] font-medium text-[#5F6B80] sm:inline">Sort by</span>
+            {SORTS.map((option) => {
+              const selected = sort === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  title={option.hint}
+                  onClick={() => setSort(option.value)}
+                  className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold leading-4 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30 ${
+                    selected
+                      ? "border-[#5F4DB2] bg-[#5F4DB2] text-white"
+                      : "border-[#E7E0D4] bg-white text-[#0A1931] hover:border-[#C9BEEB] hover:bg-[#F7F4EC]"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {jobs.isLoading ? (
@@ -126,9 +170,9 @@ export function JobFeed() {
         ) : jobs.items.length ? (
           <>
             <div aria-busy={jobs.isRefreshing} className={`grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
-              {jobs.items.map((job) => (
-                <JobCard key={job.id} job={job} />
-              ))}
+              {jobs.items.map((job) => "provider" in job
+                ? <ExternalJobCard key={"external:" + job.id} job={job} />
+                : <JobCard key={"native:" + job.id} job={job} />)}
               {jobs.isLoadingMore ? (
                 <>
                   <span role="status" className="sr-only">Loading more jobs</span>
@@ -169,6 +213,7 @@ export function JobFeed() {
       </div>
       {filtersOpen && (
         <JobFiltersDrawer
+          search={debouncedSearch}
           qualifiedOnly={qualifiedOnly}
           workMode={workMode}
           location={location}
@@ -186,100 +231,5 @@ export function JobFeed() {
         />
       )}
     </StudentPage>
-  );
-}
-
-interface JobFilterValues {
-  qualifiedOnly: boolean;
-  workMode: string | null;
-  location: string;
-  skill: string;
-  minSalaryMinor: number | null;
-}
-
-const SALARIES = [
-  { label: "₹1.2 LPA", value: 1_000_000 },
-  { label: "₹1.8 LPA", value: 1_500_000 },
-  { label: "₹2.4 LPA", value: 2_000_000 },
-  { label: "₹3 LPA+", value: 2_500_000 },
-];
-
-function JobFiltersDrawer({ onClose, onApply, ...initial }: JobFilterValues & {
-  onClose: () => void;
-  onApply: (filters: JobFilterValues) => void;
-}) {
-  const [draft, setDraft] = useState<JobFilterValues>(initial);
-  // Skills live jobs ask for: every suggestion leads to at least one job.
-  const skillOptions = useGetStudentJobSkillsQuery({ limit: 60 });
-
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
-  const update = <K extends keyof JobFilterValues>(key: K, value: JobFilterValues[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
-  const reset = () => setDraft({ qualifiedOnly: false, workMode: null, location: "", skill: "", minSalaryMinor: null });
-
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#0A1931]/35" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <aside role="dialog" aria-modal="true" aria-label="Job filters" className="flex h-full w-full max-w-[460px] flex-col bg-[#FFFCF7] font-sans text-[13px] leading-5 shadow-[-16px_0_48px_rgba(10,25,49,0.18)] lg:text-[14px]">
-        <header className="flex shrink-0 items-center justify-between border-b border-[#E7E0D4] px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-2.5"><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#F1EAF7] text-[#5F4DB2]"><Funnel size={17} /></span><h2 className="text-[18px] font-semibold text-[#0A1931]">Filters</h2></div>
-          <div className="flex items-center gap-2"><button type="button" onClick={reset} className="cursor-pointer px-2 py-2 text-[12px] font-semibold text-[#5F6B80] hover:text-[#0A1931] lg:text-[13px]">Reset</button><button type="button" onClick={onClose} aria-label="Close filters" className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] bg-white"><X size={16} /></button></div>
-        </header>
-
-        <div className="bp-scrollbar flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
-          <FilterGroup icon={<Funnel size={16} />} label="Show me">
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#E7E0D4] bg-[#F7F4EC] px-3.5 py-3 text-[13px] font-semibold text-[#0A1931] lg:text-[14px]">
-              <input type="checkbox" checked={draft.qualifiedOnly} onChange={(event) => update("qualifiedOnly", event.target.checked)} className="peer sr-only" />
-              <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border ${draft.qualifiedOnly ? "border-[#5F4DB2] bg-[#5F4DB2] text-white" : "border-[#9AA2AF] bg-white"}`}>{draft.qualifiedOnly ? <Check size={13} strokeWidth={3} /> : null}</span>
-              Only jobs I can apply to
-            </label>
-          </FilterGroup>
-
-          <FilterGroup icon={<MapPin size={16} />} label="Location">
-            <CityCombobox value={draft.location} ariaLabel="Location" onChange={(next) => update("location", next)} placeholder="Search a city" inputClassName="w-full rounded-xl border border-[#E7E0D4] bg-white px-3.5 py-3 text-[13px] text-[#0A1931] outline-none placeholder:text-[#8891A0] focus:border-[#5F4DB2] lg:text-[14px]" />
-          </FilterGroup>
-
-          <FilterGroup icon={<BriefcaseBusiness size={16} />} label="Work mode">
-            <div className="flex flex-wrap gap-2">{WORK_MODES.map((mode) => <Choice key={mode} active={draft.workMode === mode} onClick={() => update("workMode", draft.workMode === mode ? null : mode)}>{mode[0] + mode.slice(1).toLowerCase()}</Choice>)}</div>
-          </FilterGroup>
-
-          <FilterGroup icon={<IndianRupee size={16} />} label="Minimum salary">
-            <div className="flex flex-wrap gap-2">{SALARIES.map((salary) => <Choice key={salary.value} active={draft.minSalaryMinor === salary.value} onClick={() => update("minSalaryMinor", draft.minSalaryMinor === salary.value ? null : salary.value)}>{salary.label}</Choice>)}</div>
-          </FilterGroup>
-
-          <FilterGroup icon={<Wrench size={16} />} label="Skill">
-            <input value={draft.skill} maxLength={80} list="student-job-skill-options" onChange={(event) => update("skill", event.target.value)} placeholder="e.g. React, Nursing, Tally" className="w-full rounded-xl border border-[#E7E0D4] bg-white px-3.5 py-3 text-[13px] text-[#0A1931] outline-none placeholder:text-[#8891A0] focus:border-[#5F4DB2] lg:text-[14px]" />
-            <datalist id="student-job-skill-options">
-              {(skillOptions.data ?? []).map((option) => <option key={option} value={option} />)}
-            </datalist>
-          </FilterGroup>
-        </div>
-
-        <footer className="shrink-0 border-t border-[#E7E0D4] bg-white p-4 sm:px-6">
-          <button type="button" onClick={() => onApply(draft)} className="w-full cursor-pointer rounded-full bg-[#5F4DB2] px-5 py-3.5 text-[13px] font-bold text-white transition hover:bg-[#4A3E8F] lg:text-[14px]">Show jobs</button>
-        </footer>
-      </aside>
-    </div>
-  );
-}
-
-function FilterGroup({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
-  return <section className="flex flex-col gap-2.5"><div className="flex items-center gap-2 text-[#A77B0D]">{icon}<h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5F6B80] lg:text-[12px]">{label}</h3></div>{children}</section>;
-}
-
-function Choice({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className={`cursor-pointer rounded-xl border px-3.5 py-2.5 text-[12px] font-semibold transition lg:text-[13px] ${active ? "border-[#C9BEEB] bg-[#F1EAF7] text-[#4A3E8F]" : "border-transparent bg-[#F7EFD6] text-[#3A4761] hover:border-[#E0D5B5]"}`}>
-      {children}
-    </button>
   );
 }

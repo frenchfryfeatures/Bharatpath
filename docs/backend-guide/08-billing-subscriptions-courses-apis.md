@@ -483,19 +483,25 @@ in the system.
 
 ## 7. Building the course — the admin console
 
-Staff (PLATFORM_ADMIN only) build courses; the routes live under `/admin`
+Staff with `courses.manage` build courses; the routes live under `/admin`
 and are listed with the console in [13](13-admin-console-and-disputes-apis.md).
 The order of operations:
 
-1. `POST /admin/courses/{code}/modules` `{ "title": "Writing Practice" }`
-2. `POST /admin/course-modules/{module_id}/lessons` with either
+1. **`POST /admin/courses`** `{ "title": "Interview preparation", "price_minor": 49900 }`
+   — `201`, the new course as `AdminCourseView`, off sale and empty. The
+   server makes the `code`. `title` is 1–200 characters; `price_minor` is
+   100–10000000 (₹1 to ₹1,00,000). **Neither can be changed, nor the course
+   removed, yet**, so a title another course has, whatever the capitals, is
+   `409 course_title_taken`.
+2. `POST /admin/courses/{code}/modules` `{ "title": "Writing Practice" }`
+3. `POST /admin/course-modules/{module_id}/lessons` with either
    - `{ "title", "duration_seconds", "youtube_url": "https://youtu.be/…" }` —
      playable at once (YouTube hosts only; anything else is `422`), or
    - `{ "title", "duration_seconds" }` then
      `POST /admin/course-lessons/{id}/upload` → PUT the MP4/WebM to the URL →
      `POST /admin/course-lessons/{id}/upload/confirm` (the server checks the
      bytes really are a video, and deletes them if not).
-3. `PUT /admin/courses/{code}/published` `{ "published": true }` — refused
+4. `PUT /admin/courses/{code}/published` `{ "published": true }` — refused
    (`409 course_not_publishable`) until at least one lesson can play.
 
 Reading and changing what exists:
@@ -513,6 +519,12 @@ Reading and changing what exists:
   ```
   `media_ready` is whether the lesson can play: a YouTube id, or an upload
   the server has checked.
+- **`POST /admin/courses/{code}/modules/reorder`** and
+  **`POST /admin/course-modules/{module_id}/lessons/reorder`** `{ "ids": [...] }`
+  — every module of the course, or lesson of the module (switched-off ones
+  too), once, in its new order. They are numbered from 1. Anything else is
+  `409 course_order_stale` and nothing moves: the sender's list is out of date.
+  A new module or lesson sent without `sort_order` joins the end.
 - **`PATCH /admin/course-modules/{module_id}`** — any of `title`,
   `sort_order` (0–10000, lower first) and `active`. Returns the whole
   `AdminCourseView`.

@@ -1,4 +1,919 @@
 {
-  "$comment": "Official government websites the bulletin reads. Empty until the list of sources is confirmed. See website/README.md -> Government jobs bulletin for the fields. Only official (gov.in / nic.in) or openly licensed sources belong here.",
-  "sources": []
+  "sources": [
+    {
+      "id": "national-career-service-government-jobs",
+      "name": "National Career Service — Government jobs",
+      "homepage": "https://ncs.gov.in/job-listing?isGovernmentJob=true",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "national-career-service-latest-updates",
+      "name": "National Career Service — Latest updates",
+      "homepage": "https://ncs.gov.in/latest-update",
+      "state": "All India",
+      "format": "html",
+      "html": {
+        "layout": "ncs"
+      }
+    },
+    {
+      "id": "employment-news-rozgar-samachar-employment-news-weekly",
+      "name": "Employment News / Rozgar Samachar — Employment News Weekly",
+      "homepage": "https://www.india.gov.in/category/business-self-employed/subcategory/career-information-jobs/details/official-website-of-employment-news-weekly",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "union-public-service-commission-recruitment-advertisements",
+      "name": "Union Public Service Commission — Recruitment advertisements",
+      "homepage": "https://www.upsc.gov.in/advertisements/",
+      "state": "All India",
+      "format": "html",
+      "html": {
+        "layout": "upsc"
+      },
+      "category": "Central services"
+    },
+    {
+      "id": "union-public-service-commission-active-examinations",
+      "name": "Union Public Service Commission — Active examinations",
+      "homepage": "https://www.upsc.gov.in/active-examinations/",
+      "state": "All India",
+      "format": "html",
+      "category": "Central services",
+      "html": {
+        "tableTitleLink": true
+      }
+    },
+    {
+      "id": "staff-selection-commission-ssc-notice-board-and-portal",
+      "name": "Staff Selection Commission — SSC notice board and portal",
+      "homepage": "https://ssc.gov.in/home/notice-board",
+      "state": "All India",
+      "format": "json",
+      "category": "Central services",
+      "feed": "https://ssc.gov.in/api/general-website/portal/notice-boards?page=1&limit=10&contentType=notice-boards&key=createdAt&order=DESC&pageType=filter&isAttachment=true&attributes=id%2Cheadline%2CexamId%2CcontentType%2CredirectUrl%2CstartDate%2CendDate%2Clanguage%2CcreatedAt&queryKey=startDate%2CendDate&customKey=createdAt&exams=false&date=false&language=english",
+      "json": {
+        "items": "data",
+        "title": "headline",
+        "link": "attachments.0.fileName",
+        "attachmentBase": "https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/",
+        "published": "createdAt",
+        "recruitmentOnly": true,
+        "pages": 4
+      }
+    },
+    {
+      "id": "railway-recruitment-boards-railway-recruitment-board-chandigarh",
+      "name": "Railway Recruitment Boards — Railway Recruitment Board Chandigarh",
+      "homepage": "https://www.rrbcdg.gov.in/",
+      "state": "All India",
+      "format": "html",
+      "category": "Railways"
+    },
+    {
+      "id": "official-rrb-website-directory",
+      "name": "Official RRB website directory",
+      "homepage": "https://www.rrbcdg.gov.in/uploads/202407/2024-07%20-%20CEN%20Min%20%26%20Iso.pdf#page=18",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "india-post-gds-engagement",
+      "name": "India Post — GDS engagement",
+      "homepage": "https://www.indiapost.gov.in/gdsonlineengagement",
+      "state": "All India",
+      "format": "html"
+    },
+    {
+      "id": "integrated-government-online-directory-district-directory",
+      "name": "Integrated Government Online Directory — District directory",
+      "homepage": "https://igod.gov.in/districts",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "ncs-government-portal-directory-government-portals",
+      "name": "NCS government portal directory — Government portals",
+      "homepage": "https://ncs.gov.in/devPortalList",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "public-enterprises-selection-board-advertised-vacancies",
+      "name": "Public Enterprises Selection Board — Advertised vacancies",
+      "homepage": "https://pesb.gov.in/?lang=en",
+      "state": "All India",
+      "format": "html"
+    },
+    {
+      "id": "ecourts-high-court-directory",
+      "name": "eCourts — High Court directory",
+      "homepage": "https://hcservices.ecourts.gov.in/hcservices/static/highcourts.php",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "supreme-court-of-india-recruitment",
+      "name": "Supreme Court of India — Recruitment",
+      "homepage": "https://www.sci.gov.in/recruitments/",
+      "state": "All India",
+      "format": "html"
+    },
+    {
+      "id": "andhra-pradesh-public-service-commission",
+      "name": "Andhra Pradesh Public Service Commission",
+      "homepage": "https://psc.ap.gov.in/",
+      "state": "Andhra Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "arunachal-pradesh-public-service-commission",
+      "name": "Arunachal Pradesh Public Service Commission",
+      "homepage": "https://appsc.gov.in/",
+      "state": "Arunachal Pradesh",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://appsc.gov.in/Index/sub_page/doc2195/Advertisements"
+    },
+    {
+      "id": "arunachal-pradesh-staff-selection-board-advertisements",
+      "name": "Arunachal Pradesh — Staff Selection Board advertisements",
+      "homepage": "https://apssb.nic.in/Index/advertisement",
+      "state": "Arunachal Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "assam-public-service-commission",
+      "name": "Assam Public Service Commission",
+      "homepage": "https://apsc.nic.in/",
+      "state": "Assam",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "bihar-public-service-commission",
+      "name": "Bihar Public Service Commission",
+      "homepage": "https://bpsc.bihar.gov.in/",
+      "state": "Bihar",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://bpsc.bihar.gov.in/advertisement/"
+    },
+    {
+      "id": "bihar-staff-selection-commission",
+      "name": "Bihar — Staff Selection Commission",
+      "homepage": "https://bssc.bihar.gov.in/NoticeBoard.htm",
+      "state": "Bihar",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "bihar-technical-service-commission",
+      "name": "Bihar — Technical Service Commission",
+      "homepage": "https://btsc.bihar.gov.in/",
+      "state": "Bihar",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "bihar-state-health-society",
+      "name": "Bihar — State Health Society",
+      "homepage": "https://shs.bihar.gov.in/Advertisement",
+      "state": "Bihar",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "chhattisgarh-public-service-commission",
+      "name": "Chhattisgarh Public Service Commission",
+      "homepage": "https://psc.cg.gov.in/",
+      "state": "Chhattisgarh",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://psc.cg.gov.in/Advertisement.php"
+    },
+    {
+      "id": "goa-public-service-commission",
+      "name": "Goa Public Service Commission",
+      "homepage": "https://gpsc.goa.gov.in/",
+      "state": "Goa",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://gpsc.goa.gov.in/advertisements/"
+    },
+    {
+      "id": "goa-staff-selection-commission-advertisements",
+      "name": "Goa — Staff Selection Commission advertisements",
+      "homepage": "https://www.gssc.goa.gov.in/recruitment/candidates/advertisements/",
+      "state": "Goa",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "gujarat-public-service-commission",
+      "name": "Gujarat Public Service Commission",
+      "homepage": "https://gpsc.gujarat.gov.in/",
+      "state": "Gujarat",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "gujarat-online-job-application-system",
+      "name": "Gujarat — Online Job Application System",
+      "homepage": "https://ojas.gujarat.gov.in/",
+      "state": "Gujarat",
+      "category": "State services",
+      "format": "html",
+      "html": {
+        "layout": "ojas"
+      }
+    },
+    {
+      "id": "haryana-public-service-commission",
+      "name": "Haryana Public Service Commission",
+      "homepage": "https://hpsc.gov.in/",
+      "state": "Haryana",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "haryana-staff-selection-commission-advertisements",
+      "name": "Haryana — Staff Selection Commission advertisements",
+      "homepage": "https://www.hssc.gov.in/advertisement",
+      "state": "Haryana",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "himachal-pradesh-public-service-commission",
+      "name": "Himachal Pradesh Public Service Commission",
+      "homepage": "https://hppsc.hp.gov.in/",
+      "state": "Himachal Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "himachal-pradesh-rajya-chayan-aayog",
+      "name": "Himachal Pradesh — Rajya Chayan Aayog",
+      "homepage": "https://hprca.hp.gov.in/",
+      "state": "Himachal Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "jharkhand-public-service-commission",
+      "name": "Jharkhand Public Service Commission",
+      "homepage": "https://www.jpsc.gov.in/",
+      "state": "Jharkhand",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://jpsc.gov.in/online.php"
+    },
+    {
+      "id": "karnataka-public-service-commission",
+      "name": "Karnataka Public Service Commission",
+      "homepage": "https://kpsc.kar.nic.in/",
+      "state": "Karnataka",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "kerala-public-service-commission",
+      "name": "Kerala Public Service Commission",
+      "homepage": "https://www.keralapsc.gov.in/",
+      "state": "Kerala",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://www.keralapsc.gov.in/index.php/notifications",
+      "html": {
+        "tableTitleLink": true
+      }
+    },
+    {
+      "id": "madhya-pradesh-public-service-commission",
+      "name": "Madhya Pradesh Public Service Commission",
+      "homepage": "https://mppsc.mp.gov.in/",
+      "state": "Madhya Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "madhya-pradesh-employees-selection-board-recruitment-rulebooks",
+      "name": "Madhya Pradesh — Employees Selection Board recruitment rulebooks",
+      "homepage": "https://esb.mp.gov.in/rulebooks/rule_books.htm",
+      "state": "Madhya Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "maharashtra-public-service-commission",
+      "name": "Maharashtra Public Service Commission",
+      "homepage": "https://mpsc.gov.in/",
+      "state": "Maharashtra",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "manipur-public-service-commission",
+      "name": "Manipur Public Service Commission",
+      "homepage": "https://mpscmanipur.gov.in/",
+      "state": "Manipur",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://mpscmanipur.gov.in/Recruitment_Advertisement.html"
+    },
+    {
+      "id": "meghalaya-public-service-commission",
+      "name": "Meghalaya Public Service Commission",
+      "homepage": "https://mpsc.meghalaya.gov.in/",
+      "state": "Meghalaya",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://mpsc.meghalaya.gov.in/advertisements.html"
+    },
+    {
+      "id": "mizoram-public-service-commission",
+      "name": "Mizoram Public Service Commission",
+      "homepage": "https://mpsc.mizoram.gov.in/",
+      "state": "Mizoram",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://mpsc.mizoram.gov.in/page/advertisement-2026-2027"
+    },
+    {
+      "id": "nagaland-public-service-commission",
+      "name": "Nagaland Public Service Commission",
+      "homepage": "https://npsc.nagaland.gov.in/",
+      "state": "Nagaland",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://npsc.nagaland.gov.in/advertisement",
+      "html": {
+        "cards": {
+          "selector": "a[href*='/advertisement/']"
+        }
+      }
+    },
+    {
+      "id": "odisha-public-service-commission",
+      "name": "Odisha Public Service Commission",
+      "homepage": "https://www.opsc.gov.in/",
+      "state": "Odisha",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://www.opsc.gov.in/Public/OPSC/Default.aspx"
+    },
+    {
+      "id": "odisha-staff-selection-commission",
+      "name": "Odisha — Staff Selection Commission",
+      "homepage": "https://www.ossc.gov.in/Public/OSSC/Default.aspx",
+      "state": "Odisha",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "odisha-sub-ordinate-staff-selection-commission",
+      "name": "Odisha — Sub-ordinate Staff Selection Commission",
+      "homepage": "https://www.osssc.gov.in/Public/OSSSC/Default.aspx",
+      "state": "Odisha",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "punjab-public-service-commission",
+      "name": "Punjab Public Service Commission",
+      "homepage": "https://www.ppsc.gov.in/",
+      "state": "Punjab",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "punjab-department-of-school-education-recruitment",
+      "name": "Punjab — Department of School Education recruitment",
+      "homepage": "https://ssapunjab.org/subpages/recruitments.html",
+      "state": "Punjab",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "rajasthan-public-service-commission",
+      "name": "Rajasthan Public Service Commission",
+      "homepage": "https://rpsc.rajasthan.gov.in/",
+      "state": "Rajasthan",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "rajasthan-staff-selection-board",
+      "name": "Rajasthan — Staff Selection Board",
+      "homepage": "https://rsmssb.rajasthan.gov.in/page?menuName=Home",
+      "state": "Rajasthan",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "sikkim-public-service-commission",
+      "name": "Sikkim Public Service Commission",
+      "homepage": "https://spsc.sikkim.gov.in/",
+      "state": "Sikkim",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "tamil-nadu-public-service-commission",
+      "name": "Tamil Nadu Public Service Commission",
+      "homepage": "https://www.tnpsc.gov.in/",
+      "state": "Tamil Nadu",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://www.tnpsc.gov.in/English/Notification1.aspx",
+      "html": {
+        "table": {
+          "title": 2,
+          "titleSelector": "a.viewlink",
+          "published": 3,
+          "lastDate": 4,
+          "link": "a.viewlink"
+        }
+      }
+    },
+    {
+      "id": "tamil-nadu-teachers-recruitment-board",
+      "name": "Tamil Nadu — Teachers Recruitment Board",
+      "homepage": "https://trb.tn.nic.in/",
+      "state": "Tamil Nadu",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "tamil-nadu-medical-services-recruitment-board",
+      "name": "Tamil Nadu — Medical Services Recruitment Board",
+      "homepage": "https://www.mrb.tn.gov.in/",
+      "state": "Tamil Nadu",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "telangana-public-service-commission",
+      "name": "Telangana Public Service Commission",
+      "homepage": "https://www.tgpsc.gov.in/",
+      "state": "Telangana",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "telangana-police-recruitment-board",
+      "name": "Telangana — Police Recruitment Board",
+      "homepage": "https://www.tgprb.in/",
+      "state": "Telangana",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "telangana-medical-and-health-services-recruitment-board",
+      "name": "Telangana — Medical and Health Services Recruitment Board",
+      "homepage": "https://mhsrb.telangana.gov.in/",
+      "state": "Telangana",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "tripura-public-service-commission",
+      "name": "Tripura Public Service Commission",
+      "homepage": "https://tpsc.tripura.gov.in/",
+      "state": "Tripura",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "uttar-pradesh-public-service-commission",
+      "name": "Uttar Pradesh Public Service Commission",
+      "homepage": "https://uppsc.up.nic.in/",
+      "state": "Uttar Pradesh",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://uppsc.up.nic.in/CandidatePages/Notifications.aspx",
+      "html": {
+        "table": {
+          "title": 1,
+          "published": 3,
+          "lastDate": 4,
+          "link": "a[href*='View_Advertisement.aspx']"
+        }
+      }
+    },
+    {
+      "id": "uttar-pradesh-upsssc",
+      "name": "Uttar Pradesh — UPSSSC",
+      "homepage": "https://upsssc.gov.in/",
+      "state": "Uttar Pradesh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "uttarakhand-public-service-commission",
+      "name": "Uttarakhand Public Service Commission",
+      "homepage": "https://psc.uk.gov.in/",
+      "state": "Uttarakhand",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://psc.uk.gov.in/candidate-corner/recruitment"
+    },
+    {
+      "id": "uttarakhand-subordinate-service-selection-commission",
+      "name": "Uttarakhand — Subordinate Service Selection Commission",
+      "homepage": "https://sssc.uk.gov.in/",
+      "state": "Uttarakhand",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "west-bengal-public-service-commission",
+      "name": "West Bengal Public Service Commission",
+      "homepage": "https://psc.wb.gov.in/",
+      "state": "West Bengal",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://psc.wb.gov.in/advertisement.jsp"
+    },
+    {
+      "id": "andaman-and-nicobar-islands-common-recruitment",
+      "name": "Andaman and Nicobar Islands — Common recruitment",
+      "homepage": "https://erecruitment.andamannicobar.gov.in/",
+      "state": "Andaman and Nicobar Islands",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "andaman-and-nicobar-islands-administration-vacancy-notices",
+      "name": "Andaman and Nicobar Islands — Administration vacancy notices",
+      "homepage": "https://andamannicobar.gov.in/",
+      "state": "Andaman and Nicobar Islands",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "chandigarh-administration-vacancies",
+      "name": "Chandigarh — Administration vacancies",
+      "homepage": "https://www.chandigarh.gov.in/public-notices/vacancies",
+      "state": "Chandigarh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "dadra-and-nagar-haveli-and-daman-and-diu-ut-recruitment-notices",
+      "name": "Dadra and Nagar Haveli and Daman and Diu — UT recruitment notices",
+      "homepage": "https://ddd.gov.in/notice-category/recruitments/",
+      "state": "Dadra and Nagar Haveli and Daman and Diu",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "delhi-dsssb-vacancies",
+      "name": "Delhi — DSSSB vacancies",
+      "homepage": "https://dsssb.delhi.gov.in/vacancies",
+      "state": "Delhi",
+      "category": "State services",
+      "format": "html",
+      "feed": "https://dsssb.delhi.gov.in/dsssb-vacancies"
+    },
+    {
+      "id": "jammu-and-kashmir-public-service-commission",
+      "name": "Jammu and Kashmir — Public Service Commission",
+      "homepage": "https://jkpsc.nic.in/",
+      "state": "Jammu and Kashmir",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "jammu-and-kashmir-services-selection-board",
+      "name": "Jammu and Kashmir — Services Selection Board",
+      "homepage": "https://jkssb.nic.in/",
+      "state": "Jammu and Kashmir",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "ladakh-subordinate-services-staff-selection-board",
+      "name": "Ladakh — Subordinate Services Staff Selection Board",
+      "homepage": "https://lssssb.ladakh.gov.in/",
+      "state": "Ladakh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "ladakh-ut-notifications",
+      "name": "Ladakh — UT notifications",
+      "homepage": "https://ladakh.gov.in/document-category/notification/",
+      "state": "Ladakh",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "lakshadweep-administration-recruitment",
+      "name": "Lakshadweep — Administration recruitment",
+      "homepage": "https://lakshadweep.gov.in/recruitment/",
+      "state": "Lakshadweep",
+      "category": "State services",
+      "format": "html"
+    },
+    {
+      "id": "puducherry-ut-recruitment-notices",
+      "name": "Puducherry — UT recruitment notices",
+      "homepage": "https://py.gov.in/recruitment",
+      "state": "Puducherry",
+      "category": "State services",
+      "format": "html",
+      "html": {
+        "cards": {
+          "selector": ".views-row:has(.views-field-field-upload-pdf)",
+          "title": ".views-field-title",
+          "link": ".views-field-field-upload-pdf a[href]",
+          "published": ".views-field-field-important-notice-date .date-display-single",
+          "lastDate": ".views-field-field-expiry-date .date-display-single"
+        }
+      }
+    },
+    {
+      "id": "indian-army-recruitment",
+      "name": "Indian Army recruitment",
+      "homepage": "https://joinindianarmy.nic.in/",
+      "state": "All India",
+      "category": "Defence",
+      "format": "html"
+    },
+    {
+      "id": "indian-navy-careers",
+      "name": "Indian Navy careers",
+      "homepage": "https://indiannavy.gov.in/content/join-indian-navy-7",
+      "state": "All India",
+      "category": "Defence",
+      "format": "html"
+    },
+    {
+      "id": "indian-air-force-notifications",
+      "name": "Indian Air Force notifications",
+      "homepage": "https://careerairforce.gov.in/advertisement-notification",
+      "state": "All India",
+      "category": "Defence",
+      "format": "html"
+    },
+    {
+      "id": "indian-coast-guard-recruitment",
+      "name": "Indian Coast Guard recruitment",
+      "homepage": "https://www.indiancoastguard.gov.in/recruitment",
+      "state": "All India",
+      "category": "Defence",
+      "format": "html"
+    },
+    {
+      "id": "ministry-of-home-affairs-vacancies",
+      "name": "Ministry of Home Affairs vacancies",
+      "homepage": "https://mha.gov.in/vacancies?page=0",
+      "state": "All India",
+      "category": "Central services",
+      "format": "html"
+    },
+    {
+      "id": "isro-current-opportunities",
+      "name": "ISRO current opportunities",
+      "homepage": "https://www.isro.gov.in/ISRO_EN/ViewAllOpportunities.html",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html",
+      "html": {
+        "layout": "isro"
+      }
+    },
+    {
+      "id": "drdo-vacancies",
+      "name": "DRDO vacancies",
+      "homepage": "https://drdo.gov.in/drdo/en/offerings/vacancies?page=0",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html",
+      "feed": "https://drdo.gov.in/drdo/offerings/vacancies"
+    },
+    {
+      "id": "barc-recruitment",
+      "name": "BARC recruitment",
+      "homepage": "https://barc.gov.in/careers/recruitment.html",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "aiims-recruitment-examinations",
+      "name": "AIIMS recruitment examinations",
+      "homepage": "https://www.aiimsexams.ac.in/",
+      "state": "All India",
+      "category": "Health",
+      "format": "html"
+    },
+    {
+      "id": "esic-recruitments",
+      "name": "ESIC recruitments",
+      "homepage": "https://esic.gov.in/recruitments",
+      "state": "All India",
+      "category": "Health",
+      "format": "html"
+    },
+    {
+      "id": "icmr-employment-opportunities",
+      "name": "ICMR employment opportunities",
+      "homepage": "https://www.icmr.gov.in/employment-opportunities",
+      "state": "All India",
+      "category": "Health",
+      "format": "html"
+    },
+    {
+      "id": "csir-recruitment-portal",
+      "name": "CSIR recruitment portal",
+      "homepage": "https://recruitment.csir.res.in/",
+      "state": "All India",
+      "category": "Health",
+      "format": "html"
+    },
+    {
+      "id": "agricultural-scientists-recruitment-board",
+      "name": "Agricultural Scientists Recruitment Board",
+      "homepage": "https://asrb.gov.in/index",
+      "state": "All India",
+      "format": "html"
+    },
+    {
+      "id": "asrb-application-portal",
+      "name": "ASRB application portal",
+      "homepage": "https://oasis.asrb.gov.in/",
+      "state": "All India",
+      "format": "directory"
+    },
+    {
+      "id": "kendriya-vidyalaya-sangathan-recruitment",
+      "name": "Kendriya Vidyalaya Sangathan recruitment",
+      "homepage": "https://kvs.gov.in/en/recruitment/",
+      "state": "All India",
+      "category": "Teaching",
+      "format": "html"
+    },
+    {
+      "id": "ibps-recruitment-exams",
+      "name": "IBPS recruitment exams",
+      "homepage": "https://www.ibps.in/",
+      "state": "All India",
+      "category": "Banking",
+      "format": "html"
+    },
+    {
+      "id": "ibps-other-ongoing-recruitments",
+      "name": "IBPS other ongoing recruitments",
+      "homepage": "https://www.ibps.in/recruitment/",
+      "state": "All India",
+      "category": "Banking",
+      "format": "html",
+      "html": {
+        "layout": "ibps"
+      }
+    },
+    {
+      "id": "sbi-current-openings",
+      "name": "SBI current openings",
+      "homepage": "https://sbi.bank.in/web/careers/current-openings",
+      "state": "All India",
+      "category": "Banking",
+      "format": "html",
+      "feed": "https://sbi.co.in/web/careers/current-openings"
+    },
+    {
+      "id": "rbi-vacancies",
+      "name": "RBI vacancies",
+      "homepage": "https://opportunities.rbi.org.in/scripts/vacancies.aspx",
+      "state": "All India",
+      "category": "Banking",
+      "format": "html"
+    },
+    {
+      "id": "sebi-vacancies",
+      "name": "SEBI vacancies",
+      "homepage": "https://sebi.gov.in/sebiweb/about/AboutAction.do?doVacancies=yes",
+      "state": "All India",
+      "category": "Banking",
+      "format": "html"
+    },
+    {
+      "id": "lic-careers",
+      "name": "LIC careers",
+      "homepage": "https://licindia.in/careers",
+      "state": "All India",
+      "category": "Banking",
+      "format": "html"
+    },
+    {
+      "id": "ntpc-jobs",
+      "name": "NTPC jobs",
+      "homepage": "https://ntpc.co.in/jobs-ntpc",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "powergrid-opportunities",
+      "name": "POWERGRID opportunities",
+      "homepage": "https://powergrid.in/en/job-opportunities",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "indianoil-openings",
+      "name": "IndianOil openings",
+      "homepage": "https://iocl.com/latest-job-opening",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "ongc-recruitment",
+      "name": "ONGC recruitment",
+      "homepage": "https://ongcindia.com/web/eng/career/recruitment-notice",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "sail-careers",
+      "name": "SAIL careers",
+      "homepage": "https://sailcareers.com/",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "hal-careers",
+      "name": "HAL careers",
+      "homepage": "https://hal-india.co.in/career",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "bel-job-notifications",
+      "name": "BEL job notifications",
+      "homepage": "https://bel-india.in/job-notifications/?page_num=1",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "delhi-metro-careers",
+      "name": "Delhi Metro careers",
+      "homepage": "https://delhimetrorail.com/careers",
+      "state": "All India",
+      "category": "Engineering & PSU",
+      "format": "html"
+    },
+    {
+      "id": "apprenticeship-india",
+      "name": "Apprenticeship India",
+      "homepage": "https://apprenticeshipindia.gov.in/",
+      "state": "All India",
+      "category": "Apprenticeships",
+      "format": "directory"
+    },
+    {
+      "id": "national-apprenticeship-training-scheme",
+      "name": "National Apprenticeship Training Scheme",
+      "homepage": "https://nats.education.gov.in/",
+      "state": "All India",
+      "category": "Apprenticeships",
+      "format": "directory"
+    },
+    {
+      "id": "indianoil-apprenticeships",
+      "name": "IndianOil apprenticeships",
+      "homepage": "https://iocl.com/Apprenticeships",
+      "state": "All India",
+      "category": "Apprenticeships",
+      "format": "html"
+    },
+    {
+      "id": "powergrid-apprenticeships",
+      "name": "POWERGRID apprenticeships",
+      "homepage": "https://powergrid.in/en/rolling-advertisement-for-enagagement-of-apprentices",
+      "state": "All India",
+      "category": "Apprenticeships",
+      "format": "html"
+    },
+    {
+      "id": "upsc-state-commission-directory",
+      "name": "UPSC state commission directory",
+      "homepage": "https://cms.upsc.gov.in/state-public-service-commissions/",
+      "state": "All India",
+      "format": "directory"
+    }
+  ]
 }

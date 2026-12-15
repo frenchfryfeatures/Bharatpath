@@ -235,6 +235,7 @@ export type CourseModuleUpdate = { title?: string; sort_order?: number; active?:
 export type CourseLessonInput = {
   title: string;
   description?: string | null;
+  duration_seconds: number;
   sort_order?: number;
   youtube_url?: string | null;
 };
@@ -655,6 +656,18 @@ export const adminApi = baseApi.injectEndpoints({
       query: () => "/admin/courses",
       providesTags: [{ type: "Admin", id: "COURSES" }],
     }),
+    createAdminCourse: builder.mutation<AdminCourse, { title: string; price_minor: number }>({
+      query: (body) => ({ url: "/admin/courses", method: "POST", body }),
+      invalidatesTags: [{ type: "Admin", id: "COURSES" }],
+    }),
+    reorderAdminCourseModules: builder.mutation<AdminCourse, { code: string; ids: string[] }>({
+      query: ({ code, ids }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/modules/reorder`, method: "POST", body: { ids } }),
+      invalidatesTags: [{ type: "Admin", id: "COURSES" }],
+    }),
+    reorderAdminCourseLessons: builder.mutation<AdminCourse, { moduleId: string; ids: string[] }>({
+      query: ({ moduleId, ids }) => ({ url: `/admin/course-modules/${moduleId}/lessons/reorder`, method: "POST", body: { ids } }),
+      invalidatesTags: [{ type: "Admin", id: "COURSES" }],
+    }),
     createAdminCourseModule: builder.mutation<AdminCourse, { code: string; body: CourseModuleInput }>({
       query: ({ code, body }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/modules`, method: "POST", body }),
       invalidatesTags: [{ type: "Admin", id: "COURSES" }],
@@ -913,6 +926,9 @@ export const {
   useLazyGetAdminIdentityQuery,
   useGetAdminDashboardQuery,
   useGetAdminCoursesQuery,
+  useCreateAdminCourseMutation,
+  useReorderAdminCourseModulesMutation,
+  useReorderAdminCourseLessonsMutation,
   useCreateAdminCourseModuleMutation,
   useUpdateAdminCourseModuleMutation,
   useCreateAdminCourseLessonMutation,

@@ -18,6 +18,8 @@ const STAFF_ROLES = new Set([
   "KYB_REVIEWER",
   "INTEGRITY_REVIEWER",
   "SUPPORT_AGENT",
+  // Every role added since: what they may do is in `/auth/me`'s `staff`.
+  "PLATFORM_STAFF",
 ]);
 
 /** Map a backend membership role to the portal that serves it. */

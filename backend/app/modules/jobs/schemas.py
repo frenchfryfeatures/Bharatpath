@@ -18,7 +18,7 @@ sending `"status": "PUBLISHED"` in an edit -- `extra="forbid"` makes that a 422.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -34,6 +34,9 @@ from app.modules.jobs.details import (
 )
 
 WorkMode = Literal["ONSITE", "HYBRID", "REMOTE"]
+#: The orders a candidate can read the job feed in (2026-12-15). `relevant` is the job engine;
+#: `newest` is by posted date; `deadline` is closing soonest first.
+JobSort = Literal["relevant", "newest", "deadline"]
 JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
 
 #: The `jobs` salary columns are 32-bit integers. Refused here rather than
@@ -186,6 +189,9 @@ class BoardJobSummary(_Base):
     #: the range mandatory); a client draws "Not disclosed" instead.
     salary_disclosed: bool = True
     published_at: datetime
+    #: The last day applications are taken, as the employer set it (an Indian calendar day);
+    #: null when they set none. Shown on the card, and what the "closing soon" order sorts by.
+    deadline: date | None = None
     eligibility: EligibilityStatus
     #: False when the role asks for more experience than the profile shows.
     experience_met: bool = True

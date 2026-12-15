@@ -10,8 +10,10 @@ this is the layer the invariant property tests exercise directly.
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Final, Literal
 
 #: SRS 1.20.6: `DRAFT -> PUBLISHED -> PAUSED -> PUBLISHED -> CLOSED`.
@@ -41,6 +43,71 @@ def refuse_transition(current: str, target: str) -> str | None:
 
 def is_editable(status: str) -> bool:
     return status in EDITABLE_STATES
+
+
+# ---------------------------------------------------------------------------
+# The order of a candidate's feed (2026-12-15)
+# ---------------------------------------------------------------------------
+# `relevant` is the job engine's own ranking (`rerank_board_score`, below). The other two are
+# plain orders a candidate picks, and they are ONE order across BharatPath's jobs and company
+# listings together, so both sources need the same key. This is it, in one place:
+#
+#   newest    posted, latest first.
+#   deadline  jobs that can still be applied to by the day they close, soonest first; then jobs
+#             with no deadline, newest first; then jobs whose day has gone, newest first, so a
+#             closed one never crowds out an open one.
+#
+# Ties end on the source (BharatPath's own jobs first) and then the id, both descending, which
+# is exactly how each source orders itself, so a merge of two sorted lists is a sorted list.
+
+#: Where each source's jobs sort when everything else ties.
+OWN_JOBS: Final = 0
+COMPANY_LISTINGS: Final = 1
+
+UPCOMING: Final = 0
+NO_DEADLINE: Final = 1
+PASSED: Final = 2
+
+_DAY_ZERO: Final = date(2000, 1, 1)
+_EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def deadline_bucket(deadline: date | None, *, today: date) -> int:
+    """UPCOMING (today counts), NO_DEADLINE or PASSED; `today` is the Indian day."""
+    if deadline is None:
+        return NO_DEADLINE
+    return UPCOMING if deadline >= today else PASSED
+
+
+def deadline_day(deadline: date | None, *, today: date) -> int:
+    """Days since 2000-01-01 for a deadline still to come; 0 for the rest, which sort by
+    posted date instead. A plain integer, so the database can compute the same number."""
+    if deadline is None or deadline < today:
+        return 0
+    return (deadline - _DAY_ZERO).days
+
+
+def posted_micros(posted: datetime) -> int:
+    """Exact whole microseconds since the epoch; a float would blur two close postings."""
+    return (posted - _EPOCH) // timedelta(microseconds=1)
+
+
+def feed_sort_key(
+    sort: str,
+    *,
+    posted: datetime,
+    deadline: date | None,
+    source: int,
+    ident: uuid.UUID,
+    today: date,
+) -> tuple[int, int, int, int, int]:
+    """Lower sorts first. `sort` is `newest` or `deadline`; `relevant` is not a key."""
+    if sort == "deadline":
+        bucket = deadline_bucket(deadline, today=today)
+        day = deadline_day(deadline, today=today)
+    else:
+        bucket, day = 0, 0
+    return (bucket, day, -posted_micros(posted), source, -ident.int)
 
 
 # ---------------------------------------------------------------------------

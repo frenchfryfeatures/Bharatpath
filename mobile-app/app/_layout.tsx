@@ -84,6 +84,7 @@ export default function RootLayout() {
             <Stack.Screen name="interview-report" />
             <Stack.Screen name="jobs" options={TAB_SCREEN} />
             <Stack.Screen name="job-detail" />
+            <Stack.Screen name="external-jobs" />
             <Stack.Screen name="application-sent" />
             <Stack.Screen name="board" options={TAB_SCREEN} />
             <Stack.Screen name="application-detail" />

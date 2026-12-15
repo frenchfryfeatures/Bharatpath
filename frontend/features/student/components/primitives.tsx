@@ -1,6 +1,7 @@
 "use client";
 
 import { LoadingImage } from "@/components/common/loading/loading-image";
+import { closingLabel } from "@/features/student/formatters";
 import { useState, type ReactNode } from "react";
 
 /*
@@ -94,6 +95,21 @@ const CHIP_TONES: Record<ChipTone, string> = {
   neutral: "bg-[#F7F4EC] text-[#5F6B80]",
   band: "bg-[rgba(244,214,133,0.16)] text-[#B9891A]",
 };
+
+/**
+ * " · Closes in 3 days", after a job card's posted date. Nothing when the job has no deadline.
+ * Warmer inside a week, so what is about to close stands out among a list of dates.
+ */
+export function ClosingNote({ value }: { value?: string | null }) {
+  const closing = closingLabel(value);
+  if (!closing) return null;
+  return (
+    <>
+      <span aria-hidden="true"> · </span>
+      <span className={closing.soon ? "font-semibold text-[#9A4B12]" : undefined}>{closing.text}</span>
+    </>
+  );
+}
 
 export function StatusChip({
   children,

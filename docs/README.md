@@ -68,3 +68,5 @@ as a bug without checking `answers-log.md` first — it is usually a decision.
    score, and nobody has said who produces it or **what counts as completing
    it** — that last one is a rule the backend has to encode. Not in any
    estimate given. `questions.txt` §3I1.
+
+- [External jobs](external-jobs.md) — career board ingestion, staff review and student listing surfaces.

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from app.modules.admin.domain import CONSOLE_ROLES
+from app.core.staff_permissions import roles_granting
 from app.modules.support.domain import (
     CANDIDATE_VISIBLE_EVENTS,
     EVENT_KINDS,
-    SUPPORT_STAFF_ROLES,
+    SUPPORT_PERMISSION,
     parse_ticket_reference,
     ticket_reference,
 )
@@ -34,7 +34,11 @@ def test_anything_else_is_not_a_ticket_number(text: str) -> None:
 
 
 def test_a_ticket_is_assigned_only_to_someone_who_can_answer_it() -> None:
-    assert CONSOLE_ROLES["support"] == SUPPORT_STAFF_ROLES
+    assert roles_granting(SUPPORT_PERMISSION) == {
+        "SUPER_ADMIN",
+        "OPERATIONS_ADMIN",
+        "SUPPORT_AGENT",
+    }
 
 
 def test_the_candidate_never_sees_triage_or_internal_notes() -> None:

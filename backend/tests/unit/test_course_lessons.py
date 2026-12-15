@@ -15,6 +15,7 @@ import pytest
 from app.modules.courses.domain import (
     YOUTUBE_EMBED_BASE,
     clamp_position,
+    course_code,
     lesson_media_key,
     lesson_watched,
     sniff_video,
@@ -122,3 +123,13 @@ def test_a_video_is_known_by_its_bytes() -> None:
 
 def test_staff_never_name_the_key_a_video_is_stored_under() -> None:
     assert lesson_media_key(course_code="C1", lesson_id="abc") == "course-media/C1/abc"
+
+
+def test_a_course_code_is_readable_and_fits_the_column() -> None:
+    assert course_code("Interview basics: round 1", "a1b2c3") == (
+        "COURSE_INTERVIEW_BASICS_ROUND_1_A1B2C3"
+    )
+    # A title with no Latin letters still gets a code.
+    hindi = "\u0938\u093e\u0915\u094d\u0937\u093e\u0924\u094d\u0915\u093e\u0930"
+    assert course_code(hindi, "a1b2c3") == "COURSE_A1B2C3"
+    assert len(course_code("word " * 60, "a1b2c3")) <= 64

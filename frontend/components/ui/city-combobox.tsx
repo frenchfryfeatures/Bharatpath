@@ -35,6 +35,13 @@ interface CityComboboxProps {
   leading?: ReactNode;
   /** Rendered inside the wrapper after the input, e.g. an add button. */
   trailing?: ReactNode;
+  /**
+   * Cities offered while the box is empty and open, so it opens as a dropdown at once
+   * instead of waiting for two letters. Optional: sign-up and profile still start empty.
+   */
+  popular?: readonly ReferenceCity[];
+  /** Labels the caller has already chosen (a multi-select), ticked wherever they are listed. */
+  chosen?: readonly string[];
 }
 
 /**
@@ -64,6 +71,8 @@ export function CityCombobox({
   className = "",
   leading,
   trailing,
+  popular,
+  chosen,
 }: Readonly<CityComboboxProps>) {
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -82,7 +91,14 @@ export function CityCombobox({
   const matches = enough && typed.length >= 2 ? (data ?? []) : [];
   const exact = matches.some((city) => city.label.toLowerCase() === typed.toLowerCase());
   const settled = exact && matches.length === 1;
-  const showList = open && !disabled && typed.length >= 2 && !settled && (matches.length > 0 || isFetching);
+  const browsing = typed.length === 0 && (popular?.length ?? 0) > 0;
+  const options: readonly ReferenceCity[] = browsing ? (popular ?? []) : matches;
+  const showList =
+    open &&
+    !disabled &&
+    (browsing || (typed.length >= 2 && !settled && (matches.length > 0 || isFetching)));
+  const isChosen = (city: ReferenceCity) =>
+    (chosen ?? []).some((label) => label.toLowerCase() === city.label.toLowerCase());
 
   const choose = (city: ReferenceCity) => {
     onChange(city.label);
@@ -125,13 +141,13 @@ export function CityCombobox({
           if (event.key === "ArrowDown") {
             event.preventDefault();
             setOpen(true);
-            setActive((index) => Math.min(index + 1, matches.length - 1));
+            setActive((index) => Math.min(index + 1, options.length - 1));
           } else if (event.key === "ArrowUp") {
             event.preventDefault();
             setActive((index) => Math.max(index - 1, 0));
-          } else if (event.key === "Enter" && showList && active >= 0 && matches[active]) {
+          } else if (event.key === "Enter" && showList && active >= 0 && options[active]) {
             event.preventDefault();
-            choose(matches[active]);
+            choose(options[active]);
           } else if (event.key === "Enter" && onEnter) {
             event.preventDefault();
             setOpen(false);
@@ -149,13 +165,21 @@ export function CityCombobox({
           role="listbox"
           className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#E7E0D4] bg-white p-1 text-left shadow-lg"
         >
-          {matches.length === 0 ? (
+          {browsing ? (
+            <li
+              role="presentation"
+              className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5F6B80]"
+            >
+              Popular cities
+            </li>
+          ) : null}
+          {options.length === 0 ? (
             <li className="flex items-center gap-2 px-3 py-2 text-[13px] text-[#5F6B80]" aria-live="polite">
               <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Finding cities…
             </li>
           ) : (
-            matches.map((city, index) => {
-              const selected = city.label.toLowerCase() === typed.toLowerCase();
+            options.map((city, index) => {
+              const selected = isChosen(city) || city.label.toLowerCase() === typed.toLowerCase();
               return (
                 <li
                   key={city.key}

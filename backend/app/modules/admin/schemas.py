@@ -27,9 +27,9 @@ from __future__ import annotations
 import uuid
 from datetime import date as date_
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.core.schemas import ApiSchema
 from app.modules.admin.domain import (
@@ -39,6 +39,7 @@ from app.modules.admin.domain import (
     LeadStage,
 )
 from app.modules.candidate.career import CareerResponse, form_fields
+from app.modules.courses.domain import MAX_COURSE_PRICE_MINOR, MIN_COURSE_PRICE_MINOR
 from app.modules.kyb.schemas import KybReviewFlag
 from app.modules.resume.structuring import StructuredResume, StructuredStatus
 
@@ -1077,9 +1078,18 @@ class AdminCourseView(_Base):
     modules: list[AdminModuleView]
 
 
+class CreateCourseRequest(_Base):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    price_minor: int = Field(
+        ge=MIN_COURSE_PRICE_MINOR, le=MAX_COURSE_PRICE_MINOR, description="Paise."
+    )
+
+
 class CreateCourseModuleRequest(_Base):
     title: str = Field(min_length=1, max_length=200)
-    sort_order: int = Field(default=0, ge=0, le=10_000)
+    sort_order: int | None = Field(
+        default=None, ge=0, le=10_000, description="Leave out to add it at the end."
+    )
 
 
 class UpdateCourseModuleRequest(_Base):
@@ -1092,7 +1102,9 @@ class CreateCourseLessonRequest(_Base):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     duration_seconds: int = Field(gt=0, le=14_400)
-    sort_order: int = Field(default=0, ge=0, le=10_000)
+    sort_order: int | None = Field(
+        default=None, ge=0, le=10_000, description="Leave out to add it at the end."
+    )
     youtube_url: str | None = Field(
         default=None,
         max_length=500,
@@ -1109,6 +1121,14 @@ class UpdateCourseLessonRequest(_Base):
     active: bool | None = None
     youtube_url: str | None = Field(
         default=None, max_length=500, description="A new video for a YouTube lesson."
+    )
+
+
+class ReorderCourseItemsRequest(_Base):
+    ids: list[uuid.UUID] = Field(
+        min_length=1,
+        max_length=500,
+        description="Every module of the course, or lesson of the module, once, in its new order.",
     )
 
 

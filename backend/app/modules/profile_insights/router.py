@@ -9,15 +9,15 @@ from app.core.deps import (
     EMPLOYER_VIEWER,
     CurrentUser,
     DbSession,
+    require_permission,
     require_role,
 )
-from app.modules.admin.domain import CONSOLE_ROLES
 
 from . import service
 from .schemas import ConfigRequest, ImpressionRequest, RecruiterAction
 
 router = APIRouter(dependencies=[Depends(require_role(CANDIDATE))])
-admin_router = APIRouter(dependencies=[Depends(require_role(*CONSOLE_ROLES["insights_config"]))])
+admin_router = APIRouter(dependencies=[Depends(require_permission("insights.configure"))])
 employer_router = APIRouter(
     dependencies=[Depends(require_role(EMPLOYER_OWNER, EMPLOYER_RECRUITER, EMPLOYER_VIEWER))]
 )
