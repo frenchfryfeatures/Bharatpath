@@ -4,7 +4,9 @@ import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 
+from app.modules.admin.domain import mask_email
 from app.modules.education_taxonomy.seed import load_csv, seed
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import _staff
@@ -400,3 +402,48 @@ async def test_others_merge_reject_and_submission_limit(client, mint_token):
         },
     )
     assert response.status_code == 429, response.text
+
+
+async def _give_email(candidate):
+    """`_candidate` signs up by phone; a suggestion shows the email."""
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text("UPDATE users SET email=:e WHERE id=:u"),
+            {"e": f"cand-{uuid.uuid4().hex[:10]}@example.test", "u": str(candidate["id"])},
+        )
+
+
+async def test_a_taxonomy_manager_resolves_a_suggestion_without_the_whole_email(client, mint_token):
+    admin = await _staff(mint_token)
+    manager = await _staff(mint_token, "TAXONOMY_MANAGER")
+    q = await add(client, manager, "qualification", level_rank=8)
+    course = await add(client, manager, "course", parent_id=q["id"])
+    name = f"Unlisted specialty {uuid.uuid4().hex}"
+    candidate = await _candidate(mint_token, scored=False, subscribed=False)
+    await _give_email(candidate)
+    await save(
+        client,
+        candidate,
+        {
+            "highest_qualification_id": q["id"],
+            "course_id": course["id"],
+            "specialization": name,
+            "education_others": {"specialization": name},
+        },
+    )
+
+    async def suggestion(staff):
+        response = await client.get(f"{ADMIN}/others", params={"q": name}, headers=staff["headers"])
+        assert response.status_code == 200, response.text
+        return response.json()["items"][0]
+
+    email = (await suggestion(admin))["user_email"]
+    assert "***" not in email
+    pending = await suggestion(manager)
+    assert pending["user_email"] == mask_email(email)
+    approved = await client.post(
+        f"{ADMIN}/others/{pending['id']}/resolve",
+        headers=manager["headers"],
+        json={"action": "approve", "version": pending["version"]},
+    )
+    assert approved.status_code == 200, approved.text

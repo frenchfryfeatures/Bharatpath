@@ -7,7 +7,7 @@ its own.
 * **Candidate side**: every read takes `user_id` from the token, and a
   thread that is not theirs is a 404 (`repository` filters on it -- these
   tables are not under RLS).
-* **Staff side**: callers are the admin router's `support` capability
+* **Staff side**: callers are the admin router's `support.view` and `support.reply`
   routes. The queue page and every open are audited on the request's
   session, ids only; a reply or a close is audited as a write. The text of
   a message never enters an audit row or an event.
@@ -31,12 +31,13 @@ from app.core.outbox import emit
 from app.core.pagination import clamp_limit, decode_cursor, encode_cursor
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
+from app.modules.access import service as access_service
 from app.modules.identity import service as identity_service
 from app.modules.integrity import service as integrity_service
 from app.modules.support import repository
 from app.modules.support.domain import (
     STAFF_REPLY_EVENT,
-    SUPPORT_STAFF_ROLES,
+    SUPPORT_PERMISSION,
     THREAD_STATES,
     USER_MESSAGE_EVENT,
     Author,
@@ -396,7 +397,7 @@ async def staff_counts(session: AsyncSession, *, ctx: TenantContext) -> SupportC
 
 async def support_agents(session: AsyncSession) -> list[SupportAgent]:
     """Who a ticket can be assigned to: active staff holding `support`."""
-    ids = await identity_service.staff_ids(session, roles=SUPPORT_STAFF_ROLES)
+    ids = await access_service.staff_holding(session, permission=SUPPORT_PERMISSION)
     emails = await repository.emails_of(session, user_ids=ids)
     agents = [SupportAgent(user_id=i, email=emails.get(i)) for i in ids]
     return sorted(agents, key=lambda a: (a.email or "", str(a.user_id)))
@@ -481,7 +482,9 @@ async def staff_open(
         request_id=request_id,
         metadata={"candidate_id": str(row.user_id)},
     )
-    await repository.update_thread(session, thread_id=row.id, staff_read_at=_now(now))
+    # Only whoever can answer clears it: the flag is the team's, not a reader's.
+    if ctx.can("support.reply"):
+        await repository.update_thread(session, thread_id=row.id, staff_read_at=_now(now))
     return await _staff_detail(session, row.id)
 
 
@@ -618,7 +621,7 @@ async def staff_update(
 ) -> StaffSupportThreadDetail:
     """Triage: set the priority, assign or unassign. Each change that
     actually changes something is a history row and an audit row; a no-op
-    writes neither. An assignee must hold the `support` capability."""
+    writes neither. An assignee must hold `support.reply`."""
     row = await _staff_thread(session, thread_id, lock=True)
     values: dict[str, Any] = {}
     changes: dict[str, Any] = {}
@@ -637,7 +640,9 @@ async def staff_update(
     if unassign:
         target = None
     elif assigned_to is not None:
-        if assigned_to not in await identity_service.staff_ids(session, roles=SUPPORT_STAFF_ROLES):
+        if assigned_to not in await access_service.staff_holding(
+            session, permission=SUPPORT_PERMISSION
+        ):
             raise SupportAssigneeInvalidError()
         target = assigned_to
     if target != row.assigned_to:

@@ -173,6 +173,16 @@ class, one `Literal`, no route or schema change.
   authority: a revoked membership that stayed valid until token expiry is the
   tenant-isolation failure SRS §2.24.7 forbids.
 - `cognito_sub` is stored on `users` but **must never appear in an API response.**
+- **Email is case-insensitive; the pools are not** (2026-12-14). Every address
+  stored is lower case (`identity.service.normalise_email`, and the same in
+  `core/auth/users.py` for what Cognito reports), and every app lower-cases it
+  before a Cognito call. The web also tries the typed spelling, for accounts
+  registered with capitals before (`frontend/lib/auth/email.ts`).
+- **Never compare `users.email` as stored.** Older rows can hold capitals:
+  a whole address is `lower(email) = :lowered` (`ix_users_email_lower`), part
+  of one is `ILIKE` (the trigram index). `tests/integration/test_email_case.py`
+  seeds such rows. Two rows may differ only in case, so a lookup picks one:
+  the signed-in one first (`identity.repository.user_by_email`).
 - Two pools: candidates (email + password) and business (email + password,
   plus software-token MFA **only if the user turns it on** -- optional and off
   by default since 2026-10-07, closing E37; the API never checks it). **No phone OTP and no SMS** (client,
@@ -402,8 +412,8 @@ is where a third one would have to be argued for.
   which is how `changed_since_last_review` is computed -- never by diffing
   against the submission's own mutable row.
 - **Who hears**: `kyb.submitted` (manual mode only) → `KYB_REVIEWERS`
-  (PLATFORM_ADMIN + KYB_REVIEWER, in-app only; held equal to
-  `CONSOLE_ROLES["kyb"]` by a test). `kyb.reviewed` → the owners, email and
+  (PLATFORM_ADMIN + KYB_REVIEWER, in-app only; from the permission
+  `employers.approve_kyb`). `kyb.reviewed` → the owners, email and
   in-app, with `{reason}` read at dispatch by
   `kyb.service.decision_reason_for_delivery`, which binds the event's tenant
   and **unbinds it** (`clear_transaction_tenant`) before returning.
@@ -875,6 +885,10 @@ the `ingest` queue.
   and company, across *different* sources. Staff-added beats imported, then the
   earlier `first_seen_at`. Never dedupe on the apply page alone: two companies can
   share one.
+- **The admin routes need `external_jobs.manage`** (the government directory,
+  `government_sources.manage`), added to `staff_permissions.py` and the CHECK on
+  `staff_role_permissions` by `0040_job_listing_permissions`. A built-in role someone
+  has edited keeps the set it was given, so the two are ticked in the role editor.
 - **Staff own a source's listings.** `origin` import|manual, `admin_edited` locks a
   row from the read, `deleted_at` is a soft delete the read never undoes. The read
   reconciles `origin = 'import'` rows only. Manual rows must be India, https and
@@ -1104,15 +1118,15 @@ the `ingest` queue.
 
 ## Admin console, suspension, disputes — Day 19
 
-- **Staff are members of the one PLATFORM tenant** (E10). Provision with
-  `scripts/create_platform_staff.py` (or `identity.service.provision_platform_staff`
-  as the migrator in tests -- `_staff` in `tests/integration/test_admin_console.py`);
-  there is no route. `guard_membership_tenant_type` refuses a staff role in any
-  other tenant and a customer role in ours, **generated from
-  `identity.domain.ROLE_TENANT_TYPE`**.
-- **Who may call what is `admin.domain.CONSOLE_ROLES`.** A new console route
-  needs its endpoint in `ROUTE_CAPABILITY` in `tests/invariants/test_admin_console.py`,
-  which drives every route with every staff role and every outsider. `/admin`
+- **Staff are members of the one PLATFORM tenant** (E10), all with membership
+  role `PLATFORM_STAFF` since 2026-11-19. What they may do is their console
+  roles -- see _Access management_ below. `guard_membership_tenant_type`
+  refuses a staff role in any other tenant and a customer role in ours,
+  **generated from `identity.domain.ROLE_TENANT_TYPE`**.
+- **Who may call what is permissions, not roles** (2026-11-19; `CONSOLE_ROLES`
+  is gone). A new console route uses `can("perm")` (`require_permission`) and
+  needs its endpoint in `ROUTE_PERMISSION` in `tests/invariants/test_admin_console.py`,
+  which drives every route with every system role and every outsider. `/admin`
   is no longer a cross-tenant surface; that test replaces it.
 - **Every cross-tenant read goes through `admin.service._reveal`**: audit row on
   the request's session first, then the read-only bypass session
@@ -1164,6 +1178,80 @@ the digits of `ravi 2024` would match every number holding a 2024.
 new queue section means a new entry there and never a check written by
 hand. It is one `_reveal` per load. Its tests assert deltas, because the
 counts cover the whole shared database.
+
+## Access management: staff roles and permissions — 2026-11-19
+
+`app/core/staff_permissions.py` (catalogue, system roles), `app/modules/access`
+(`/admin/access`), `app/core/auth/staff_access.py` (resolution), migrations
+`0036_staff_access` and `0037_editable_built_in_roles`,
+`docs/backend-guide/20`. Replaced `CONSOLE_ROLES`.
+
+- **Roles hold permissions; staff hold roles; access is the union.** No deny
+  rules. Nine system roles whose permissions start as **code**; custom roles
+  are rows. `PLATFORM_ADMIN` became `SUPER_ADMIN` and every other staff member
+  kept the role of their old name, so nobody's access changed.
+- **Built-in roles are editable (the user, 2026-12-14), never archived or
+  renamed.** An edited one holds `staff_role_permissions` rows, which replace
+  the code's set; saving the code's own set deletes them, so it follows the
+  code again. An edited role **does not get permissions added to the code
+  later**. **SUPER_ADMIN's set is never editable** (409
+  `super_admin_permissions_fixed`, and the row guard). Read a role's set with
+  `staff_permissions.permissions_of`, never `system_role_permissions` alone;
+  SQL that asks who holds one reads the rows first (`holders_of`, the two
+  functions in 0037).
+- **Asking why is per role and per permission** (2026-12-14). Every role asks
+  for a reason on HIGH and CRITICAL unless unticked; **SUPER_ADMIN does not
+  unless ticked**. `staff_roles.reason_exceptions` stores only the difference
+  from that default (`waived_reasons`). Roles add up: **asked only when every
+  grant covering the use asks** (`StaffAccess.asks_reason`). Only the question
+  is configurable -- the authenticator, the recent sign-in and the audit row
+  are not.
+- **`uat`'s newer console features are on permissions too** (merged
+  2026-12-14): `analytics.view`, `insights.configure`, `support.view` /
+  `support.reply`, and `catalogues.view` / `.edit` / `.import` / `.resolve`
+  (job and education lists -- not `taxonomy.*`, which is the employer search
+  filters; Taxonomy Manager holds all four). Suggestions are under a row
+  policy: `taxonomy_is_admin` is "may resolve" and `taxonomy_staff_can_read`
+  is "may view", both reading the assignments, with their system roles frozen
+  in 0037 for those nobody has edited. **A suggester's email is masked without
+  `candidate_contact.view`.**
+- **A permission exists only where a route enforces it.** No refund, job
+  moderation or export permission until those routes exist (the user,
+  2026-11-19). A test fails on a permission no route names.
+- **SUPER_ADMIN alone** holds `roles.manage`, `admins.invite`,
+  `admins.manage`, `audit.view` and `kyb.configure` (`super_admin_only`). A
+  CHECK generated from `GRANTABLE` stops one being stored on a custom role.
+  `candidates.leads` **requires** `candidate_contact.view` (the role is refused
+  without it, and its route checks both).
+- **The last active SUPER_ADMIN cannot be revoked or suspended**: the service
+  says 409 `last_super_admin`, and two triggers hold it for every writer
+  under the `staff_access` advisory lock. SUPER_ADMIN is never scoped or
+  expiring. **Nobody changes their own access** (`staff_self_change`).
+- **There is a route that grants staff access now** (`POST /admin/access/staff`,
+  the user's decision 2026-11-19, reversing "no route, deliberately"). What
+  makes that acceptable is the step-up below. Keep every access write CRITICAL.
+- **The step-up** (`require_permission`): HIGH and CRITICAL need
+  `X-Access-Reason` (percent-encoded) where the caller's roles ask one, an enrolled Cognito authenticator
+  (`directory.mfa_enabled`, cached one TTL; off only via
+  `STAFF_MFA_REQUIRED=false` locally), and CRITICAL a sign-in within
+  `STAFF_RECENT_AUTH_SECONDS` (`auth_time`, kept across refreshes). Each use
+  writes `staff_sensitive_access` with the reason if any, IP and user agent.
+- **Scope is fail-closed.** An organisation-scoped grant counts only on a route
+  declared with `tenant_param`; everywhere else it grants nothing. Expiry is
+  evaluated per request, not per cache fill.
+- **A change bites on the next request**: every write calls
+  `staff_access.mark_changed` before commit (the tenant-suspension flag
+  technique). Suspending staff also ends their Cognito sessions
+  (`AdminUserGlobalSignOut`, best effort after the rows).
+- **`/auth/me`'s `role` is kept for the current portal** (`legacy_role`:
+  PLATFORM_ADMIN for SUPER_ADMIN, else the old name, else PLATFORM_STAFF); the
+  `staff` object is the real answer. Drop `legacy_role` when the portal reads it.
+- **Tests:** `_staff(mint_token, role)` takes a system key or an old name,
+  enrols MFA in `LocalAccountDirectory` and sends a reason; pass `mfa=False`
+  / `reason=False` to test the refusals. A service-level `ctx` for staff
+  needs `staff=StaffAccess.from_grants(...)`. **A test that edits a built-in
+  role takes the `built_in` fixture** (`test_access_management.py`): every
+  other test shares that row.
 
 ## Notifications and the relay — Day 19
 
@@ -1352,6 +1440,9 @@ Client requests for all four portals (answers-log Round 11); migration
   real OpenAI + Sarvam loop (costs a few cents).
   The CV goes to the model through the confirm gate with contacts stripped
   (`redact_contacts`); the accessibility answer never goes.
+- **Staff create courses too** (`POST /admin/courses`, `courses.manage`,
+  2026-12-14): off sale, code made by the server. **Title and price cannot be
+  changed or the course removed**, so a repeated title is 409.
 - **Courses are built in the console** (`course_modules`, `course_lessons`:
   YouTube id or an S3 upload checked by magic bytes), keyed on course
   **code**, not the version row. A course is on sale only when staff publish it

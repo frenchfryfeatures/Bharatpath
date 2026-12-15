@@ -11,6 +11,7 @@ import {
   CircleOff,
   Clock3,
   FileVideo,
+  GripVertical,
   Pencil,
   Play,
   Plus,
@@ -33,31 +34,40 @@ import {
   useCreateAdminCourseModuleMutation,
   useGetAdminCoursesQuery,
   useIssueAdminLessonUploadMutation,
+  useCreateAdminCourseMutation,
   usePublishAdminCourseMutation,
   useUpdateAdminCourseLessonMutation,
   useUpdateAdminCourseModuleMutation,
+  useReorderAdminCourseLessonsMutation,
+  useReorderAdminCourseModulesMutation,
 } from "@/store/api/admin-api";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 import { useAppDispatch } from "@/store/hooks";
 
 import { FormField, INPUT_HEIGHT, a11y, inputClass } from "../shared/form";
+import { MAX_COURSE_RUPEES, MIN_COURSE_RUPEES, toPaise } from "./course-price";
+import { MAX_LESSON_SECONDS, fromSeconds, toSeconds } from "./lesson-length";
+import { useDragOrder, type RowOrder } from "./use-drag-order";
 
-type ModuleDraft = { title: string; sortOrder: string };
+type ModuleDraft = { title: string };
 type LessonDraft = {
   title: string;
   description: string;
-  sortOrder: string;
   media: "YOUTUBE" | "UPLOAD";
   youtubeUrl: string;
+  minutes: string;
+  seconds: string;
   file: File | null;
 };
 
-const emptyModule = (): ModuleDraft => ({ title: "", sortOrder: "0" });
+const emptyModule = (): ModuleDraft => ({ title: "" });
 const emptyLesson = (): LessonDraft => ({
   title: "",
   description: "",
-  sortOrder: "0",
   media: "YOUTUBE",
   youtubeUrl: "",
+  minutes: "",
+  seconds: "",
   file: null,
 });
 
@@ -65,11 +75,11 @@ function lessonDraft(lesson: AdminCourseLesson): LessonDraft {
   return {
     title: lesson.title,
     description: lesson.description ?? "",
-    sortOrder: String(lesson.sort_order),
     media: lesson.media_kind,
     youtubeUrl: lesson.youtube_video_id
       ? `https://www.youtube.com/watch?v=${lesson.youtube_video_id}`
       : "",
+    ...fromSeconds(lesson.duration_seconds),
     file: null,
   };
 }
@@ -99,6 +109,14 @@ export function CoursesPage() {
   const [moduleEditor, setModuleEditor] = useState<AdminCourseModule | "new" | null>(null);
   const [lessonEditor, setLessonEditor] = useState<{ moduleId: string; lesson: AdminCourseLesson | null } | null>(null);
   const [publishTarget, setPublishTarget] = useState<AdminCourse | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [reorderModules, moduleOrder] = useReorderAdminCourseModulesMutation();
+  const [reorderLessons, lessonOrder] = useReorderAdminCourseLessonsMutation();
+  const savingOrder = moduleOrder.isLoading || lessonOrder.isLoading;
+  const canManage = useMayAct("courses.manage");
+  const canPublish = useMayAct("courses.publish");
+  // Not while saving or refreshing: the next drag must start from the saved list.
+  const row = useDragOrder(canManage && !savingOrder && !isFetching);
   const [requestError, setRequestError] = useState<unknown>(null);
 
   const course = courses.find((item) => item.code === selectedCode) ?? courses[0];
@@ -119,13 +137,26 @@ export function CoursesPage() {
     return (
       <div className="mt-4 rounded-xl border border-dashed border-[#dfe2e8] bg-white px-6 py-14 text-center">
         <BookOpen className="mx-auto h-8 w-8 text-[#98a0ae]" />
-        <h2 className="mt-3 text-[14px] font-semibold text-[#172033]">No course catalogue configured</h2>
+        <h2 className="mt-3 text-[14px] font-semibold text-[#172033]">No courses yet</h2>
         <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[#7b8494]">
-          Course records are supplied by the platform catalogue. Once one is configured, you can build its modules and lessons here.
+          Create a course, then add its modules and lessons.
         </p>
+        {canManage ? (
+          <div className="mt-4 flex justify-center">
+            <Button type="button" icon={<Plus size={15} />} onClick={() => setCreating(true)}>New course</Button>
+          </div>
+        ) : null}
+        {creating ? <CourseEditor onClose={() => setCreating(false)} onCreated={setSelectedCode} /> : null}
       </div>
     );
   }
+
+  async function saveOrder(save: () => Promise<unknown>) {
+    setRequestError(null);
+    // A refused order also refreshes the list: the mutation invalidates it.
+    try { await save(); } catch (error) { setRequestError(error); }
+  }
+  const moduleIds = course.modules.map((item) => item.id);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -140,13 +171,20 @@ export function CoursesPage() {
             className="h-10 rounded-lg text-[12px]"
           />
         </div>
-        <Button
-          type="button"
-          icon={<Plus size={15} />}
-          onClick={() => { setRequestError(null); setModuleEditor("new"); }}
-        >
-          Add module
-        </Button>
+        {canManage ? (
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" icon={<Plus size={15} />} onClick={() => setCreating(true)}>
+              New course
+            </Button>
+            <Button
+              type="button"
+              icon={<Plus size={15} />}
+              onClick={() => { setRequestError(null); setModuleEditor("new"); }}
+            >
+              Add module
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {requestError ? <ErrorState error={requestError} fallback={editorError(requestError)} /> : null}
@@ -160,13 +198,15 @@ export function CoursesPage() {
             </div>
             <p className="mt-1 text-[11px] text-[#7b8494]">{course.code} · Version {course.version} · {money(course.price_minor)}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setPublishTarget(course)}
-            className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-lg border px-4 text-[12px] font-semibold ${course.published ? "border-[#f1c8c8] text-[#a83d44] hover:bg-[#fff6f6]" : "border-[#c8d8f0] text-[#315c9f] hover:bg-[#f4f7fb]"}`}
-          >
-            {course.published ? "Unpublish course" : "Publish course"}
-          </button>
+          {canPublish ? (
+            <button
+              type="button"
+              onClick={() => setPublishTarget(course)}
+              className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-lg border px-4 text-[12px] font-semibold ${course.published ? "border-[#f1c8c8] text-[#a83d44] hover:bg-[#fff6f6]" : "border-[#c8d8f0] text-[#315c9f] hover:bg-[#f4f7fb]"}`}
+            >
+              {course.published ? "Unpublish course" : "Publish course"}
+            </button>
+          ) : null}
         </div>
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Metric label="Active modules" value={totals.modules} />
@@ -177,10 +217,18 @@ export function CoursesPage() {
       </section>
 
       <div className="space-y-3">
+        {canManage && course.modules.length ? (
+          <p className="text-[11px] text-[#7b8494]" role="status">
+            {savingOrder ? "Saving the new order…" : "Students see modules and lessons in this order. Drag them to change it."}
+          </p>
+        ) : null}
         {course.modules.length ? course.modules.map((module) => (
           <ModuleCard
             key={module.id}
             module={module}
+            canManage={canManage}
+            order={row("modules", module.id, moduleIds, (ids) => void saveOrder(() => reorderModules({ code: course.code, ids }).unwrap()))}
+            lessonOrder={(lessonId) => row(module.id, lessonId, module.lessons.map((item) => item.id), (ids) => void saveOrder(() => reorderLessons({ moduleId: module.id, ids }).unwrap()))}
             onEdit={() => { setRequestError(null); setModuleEditor(module); }}
             onAddLesson={() => { setRequestError(null); setLessonEditor({ moduleId: module.id, lesson: null }); }}
             onEditLesson={(lesson) => { setRequestError(null); setLessonEditor({ moduleId: module.id, lesson }); }}
@@ -193,6 +241,7 @@ export function CoursesPage() {
         )}
       </div>
 
+      {creating ? <CourseEditor onClose={() => setCreating(false)} onCreated={setSelectedCode} /> : null}
       {moduleEditor ? (
         <ModuleEditor
           course={course}
@@ -221,16 +270,40 @@ export function CoursesPage() {
   );
 }
 
-function ModuleCard({ module, onEdit, onAddLesson, onEditLesson }: {
+function DragHandle({ label, onStep }: { label: string; onStep: (by: -1 | 1) => void }) {
+  return (
+    // A span, not a button: Firefox will not start a drag from a button.
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={`Move ${label}: drag it, or press the up and down arrow keys`}
+      title="Drag to reorder"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        onStep(event.key === "ArrowUp" ? -1 : 1);
+      }}
+      className="grid h-8 w-5 shrink-0 cursor-grab place-items-center text-[#98a0ae] active:cursor-grabbing"
+    >
+      <GripVertical size={15} />
+    </span>
+  );
+}
+
+function ModuleCard({ module, canManage, order, lessonOrder, onEdit, onAddLesson, onEditLesson }: {
   module: AdminCourseModule;
+  canManage: boolean;
+  order: RowOrder;
+  lessonOrder: (lessonId: string) => RowOrder;
   onEdit: () => void;
   onAddLesson: () => void;
   onEditLesson: (lesson: AdminCourseLesson) => void;
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className={`overflow-hidden rounded-xl border bg-white ${module.active ? "border-[#e5e8ee]" : "border-[#e5e8ee] opacity-65"}`}>
-      <div className="flex items-center gap-3 px-4 py-3.5">
+    <section {...order.target} className={`overflow-hidden rounded-xl border bg-white ${module.active ? "border-[#e5e8ee]" : "border-[#e5e8ee] opacity-65"}`}>
+      <div {...order.source} className="flex items-center gap-3 px-4 py-3.5">
+        {canManage ? <DragHandle label={module.title} onStep={order.step} /> : null}
         <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-[#687182] hover:bg-[#f5f6f8]">
           <ChevronDown size={17} className={`transition-transform ${open ? "" : "-rotate-90"}`} />
         </button>
@@ -239,35 +312,83 @@ function ModuleCard({ module, onEdit, onAddLesson, onEditLesson }: {
             <h3 className="truncate text-[13px] font-semibold text-[#172033]">{module.title}</h3>
             {!module.active ? <StatusPill active={false} activeText="" inactiveText="Inactive" /> : null}
           </div>
-          <p className="mt-0.5 text-[11px] text-[#7b8494]">{module.lessons.length} lesson{module.lessons.length === 1 ? "" : "s"} · Order {module.sort_order}</p>
+          <p className="mt-0.5 text-[11px] text-[#7b8494]">{module.lessons.length} lesson{module.lessons.length === 1 ? "" : "s"}</p>
         </div>
-        <button type="button" onClick={onEdit} aria-label={`Edit ${module.title}`} className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-[#e5e8ee] text-[#687182] hover:bg-[#f8f9fb]"><Pencil size={14} /></button>
-        <button type="button" onClick={onAddLesson} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#dfe2e8] px-3 text-[11px] font-semibold text-[#344054] hover:bg-[#f8f9fb]"><Plus size={14} /> Lesson</button>
+        {canManage ? <button type="button" onClick={onEdit} aria-label={`Edit ${module.title}`} className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-[#e5e8ee] text-[#687182] hover:bg-[#f8f9fb]"><Pencil size={14} /></button> : null}
+        {canManage ? <button type="button" onClick={onAddLesson} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#dfe2e8] px-3 text-[11px] font-semibold text-[#344054] hover:bg-[#f8f9fb]"><Plus size={14} /> Lesson</button> : null}
       </div>
       {open ? (
         <div className="border-t border-[#edf0f3]">
-          {module.lessons.length ? module.lessons.map((lesson, index) => (
-            <button key={lesson.id} type="button" onClick={() => onEditLesson(lesson)} className={`flex w-full cursor-pointer items-center gap-3 px-5 py-3 text-left hover:bg-[#fafbfc] ${index ? "border-t border-[#f0f1f3]" : ""}`}>
-              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${lesson.media_kind === "YOUTUBE" ? "bg-[#fff0f0] text-[#c43c42]" : "bg-[#eef3fa] text-[#315c9f]"}`}>
-                {lesson.media_kind === "YOUTUBE" ? <Play size={16} /> : <FileVideo size={16} />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-semibold text-[#344054]">{lesson.title}</span>
-                <span className="mt-0.5 flex items-center gap-1 text-[10px] text-[#7b8494]"><Clock3 size={11} /> {durationLabel(lesson.duration_seconds)} · Order {lesson.sort_order}</span>
-              </span>
-              {!lesson.active ? <StatusPill active={false} activeText="" inactiveText="Inactive" /> : lesson.media_ready ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#2f7b4b]"><CheckCircle2 size={13} /> Ready</span> : <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#9a6b18]"><Upload size={13} /> Upload needed</span>}
-              <Pencil size={13} className="text-[#98a0ae]" />
-            </button>
-          )) : <p className="px-5 py-5 text-center text-[11px] text-[#7b8494]">No lessons in this module yet.</p>}
+          {module.lessons.length ? module.lessons.map((lesson, index) => {
+            const row = lessonOrder(lesson.id);
+            return (
+              <div key={lesson.id} {...row.source} {...row.target} className={`flex items-center gap-2 pl-4 ${index ? "border-t border-[#f0f1f3]" : ""}`}>
+                {canManage ? <DragHandle label={lesson.title} onStep={row.step} /> : null}
+                <button type="button" disabled={!canManage} onClick={() => onEditLesson(lesson)} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-1 pr-5 text-left enabled:cursor-pointer enabled:hover:bg-[#fafbfc]">
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${lesson.media_kind === "YOUTUBE" ? "bg-[#fff0f0] text-[#c43c42]" : "bg-[#eef3fa] text-[#315c9f]"}`}>
+                    {lesson.media_kind === "YOUTUBE" ? <Play size={16} /> : <FileVideo size={16} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-semibold text-[#344054]">{lesson.title}</span>
+                    <span className="mt-0.5 flex items-center gap-1 text-[10px] text-[#7b8494]"><Clock3 size={11} /> {durationLabel(lesson.duration_seconds)}</span>
+                  </span>
+                  {!lesson.active ? <StatusPill active={false} activeText="" inactiveText="Inactive" /> : lesson.media_ready ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#2f7b4b]"><CheckCircle2 size={13} /> Ready</span> : <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#9a6b18]"><Upload size={13} /> Upload needed</span>}
+                  {canManage ? <Pencil size={13} className="text-[#98a0ae]" /> : null}
+                </button>
+              </div>
+            );
+          }) : <p className="px-5 py-5 text-center text-[11px] text-[#7b8494]">No lessons in this module yet.</p>}
         </div>
       ) : null}
     </section>
   );
 }
 
+function CourseEditor({ onClose, onCreated }: { onClose: () => void; onCreated: (code: string) => void }) {
+  const dispatch = useAppDispatch();
+  const [title, setTitle] = useState("");
+  const [price, setPrice] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [create, { isLoading }] = useCreateAdminCourseMutation();
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setFormError(null);
+    if (!title.trim()) return setFormError("Enter a course title.");
+    const paise = toPaise(price);
+    if (paise === null) return setFormError(`Enter a price from ₹${MIN_COURSE_RUPEES} to ₹${MAX_COURSE_RUPEES.toLocaleString("en-IN")}.`);
+    try {
+      const created = await create({ title: title.trim(), price_minor: paise }).unwrap();
+      dispatch(showAdminFeedback("Course created. Add a module and a lesson, then publish it."));
+      onCreated(created.code);
+      onClose();
+    } catch (error) {
+      setFormError(editorError(error));
+    }
+  }
+
+  return (
+    <CourseDrawer title="New course" description="It stays off sale until you publish it." onClose={onClose} closeDisabled={isLoading}>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        {formError ? <p role="alert" className="rounded-lg border border-[#f2c8c5] bg-[#fff7f6] px-3 py-2.5 text-[12px] text-[#b42318]">{formError}</p> : null}
+        <FormField id="course-title" label="Course title">
+          <input id="course-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={inputClass(false, INPUT_HEIGHT)} placeholder="e.g. Interview preparation" autoFocus />
+        </FormField>
+        <FormField id="course-price" label="Price (₹)" hint="The title and price can't be changed later.">
+          <input id="course-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} className={inputClass(false, INPUT_HEIGHT)} placeholder="499" />
+        </FormField>
+        <div className="flex justify-end gap-2 border-t border-[#edf0f3] pt-4">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>Cancel</Button>
+          <Button type="submit" disabled={isLoading}>{isLoading ? "Creating…" : "Create course"}</Button>
+        </div>
+      </form>
+    </CourseDrawer>
+  );
+}
+
 function ModuleEditor({ course, module, onClose, onError }: { course: AdminCourse; module: AdminCourseModule | null; onClose: () => void; onError: (error: unknown) => void }) {
   const dispatch = useAppDispatch();
-  const [draft, setDraft] = useState<ModuleDraft>(module ? { title: module.title, sortOrder: String(module.sort_order) } : emptyModule());
+  const [draft, setDraft] = useState<ModuleDraft>(module ? { title: module.title } : emptyModule());
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [create, createState] = useCreateAdminCourseModuleMutation();
   const [update, updateState] = useUpdateAdminCourseModuleMutation();
@@ -276,12 +397,10 @@ function ModuleEditor({ course, module, onClose, onError }: { course: AdminCours
   async function submit(event: FormEvent) {
     event.preventDefault();
     const title = draft.title.trim();
-    const order = Number(draft.sortOrder);
     if (!title || title.length > 200) return setFieldError(!title ? "Enter a module title." : "Use 200 characters or fewer.");
-    if (!Number.isInteger(order) || order < 0 || order > 10_000) return setFieldError("Order must be a whole number from 0 to 10,000.");
     try {
-      if (module) await update({ moduleId: module.id, body: { title, sort_order: order } }).unwrap();
-      else await create({ code: course.code, body: { title, sort_order: order } }).unwrap();
+      if (module) await update({ moduleId: module.id, body: { title } }).unwrap();
+      else await create({ code: course.code, body: { title } }).unwrap();
       dispatch(showAdminFeedback(module ? "Module updated." : "Module added."));
       onClose();
     } catch (error) { onError(error); }
@@ -301,9 +420,6 @@ function ModuleEditor({ course, module, onClose, onError }: { course: AdminCours
       <form onSubmit={submit} noValidate className="space-y-4">
         <FormField id="module-title" label="Module title" error={fieldError ?? undefined}>
           <input {...a11y("module-title", fieldError ?? undefined)} value={draft.title} onChange={(e) => { setDraft({ ...draft, title: e.target.value }); setFieldError(null); }} maxLength={200} className={inputClass(Boolean(fieldError), INPUT_HEIGHT)} placeholder="e.g. Getting started" autoFocus />
-        </FormField>
-        <FormField id="module-order" label="Display order" hint="Lower numbers appear first.">
-          <input id="module-order" type="number" min={0} max={10000} value={draft.sortOrder} onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })} className={inputClass(false, INPUT_HEIGHT)} />
         </FormField>
         <div className="flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">
           {module ? <button type="button" onClick={toggleActive} disabled={saving} className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#a83d44] disabled:opacity-50"><CircleOff size={14} /> {module.active ? "Deactivate" : "Activate"} module</button> : <span />}
@@ -345,16 +461,16 @@ function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId: string
     setFormError(null);
     const title = draft.title.trim();
     const description = draft.description.trim();
-    const order = Number(draft.sortOrder);
     if (!title) return setFormError("Enter a lesson title.");
     if (title.length > 200) return setFormError("The lesson title must be 200 characters or fewer.");
     if (description.length > 2000) return setFormError("The description must be 2,000 characters or fewer.");
-    if (!Number.isInteger(order) || order < 0 || order > 10_000) return setFormError("Order must be a whole number from 0 to 10,000.");
     if (draft.media === "YOUTUBE" && !draft.youtubeUrl.trim()) return setFormError("Enter a YouTube video URL.");
     if (draft.media === "UPLOAD" && (!lesson || lesson.media_kind !== "UPLOAD") && !draft.file) return setFormError("Choose an MP4 or WebM video to upload.");
+    const length = toSeconds(draft.minutes, draft.seconds);
+    if (length === null) return setFormError(`Enter the video length, from 1 second to ${MAX_LESSON_SECONDS / 60} minutes.`);
     try {
       let lessonId = lesson?.id;
-      const body = { title, description: description || null, sort_order: order };
+      const body = { title, description: description || null, duration_seconds: length };
       if (lesson) {
         await update({ lessonId: lesson.id, body: { ...body, ...(draft.media === "YOUTUBE" ? { youtube_url: draft.youtubeUrl.trim() } : {}) } }).unwrap();
       } else {
@@ -390,9 +506,6 @@ function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId: string
         <FormField id="lesson-description" label="Description" hint={`${draft.description.length}/2,000 characters`}>
           <textarea id="lesson-description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} maxLength={2000} rows={3} className={inputClass(false, "resize-y py-2.5")} placeholder="What will the student learn?" />
         </FormField>
-        <FormField id="lesson-order" label="Display order">
-          <input id="lesson-order" type="number" min={0} max={10000} value={draft.sortOrder} onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })} className={inputClass(false, INPUT_HEIGHT)} />
-        </FormField>
         <fieldset>
           <legend className="mb-2 text-[12px] font-semibold text-[#344054]">Video source</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -412,6 +525,18 @@ function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId: string
             <input id="lesson-file" type="file" accept="video/mp4,video/webm" onChange={(e) => setDraft({ ...draft, file: e.target.files?.[0] ?? null })} className="block w-full cursor-pointer rounded-lg border border-[#dfe2e8] bg-white text-[12px] text-[#687182] file:mr-3 file:h-10 file:border-0 file:border-r file:border-[#dfe2e8] file:bg-[#f7f8fa] file:px-3 file:text-[11px] file:font-semibold file:text-[#344054]" />
           </FormField>
         )}
+        <fieldset>
+          <legend className="mb-2 text-[12px] font-semibold text-[#344054]">Video length</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <FormField id="lesson-minutes" label="Minutes">
+              <input id="lesson-minutes" type="number" min={0} max={MAX_LESSON_SECONDS / 60} value={draft.minutes} onChange={(e) => setDraft({ ...draft, minutes: e.target.value })} className={inputClass(false, INPUT_HEIGHT)} placeholder="0" />
+            </FormField>
+            <FormField id="lesson-seconds" label="Seconds">
+              <input id="lesson-seconds" type="number" min={0} max={59} value={draft.seconds} onChange={(e) => setDraft({ ...draft, seconds: e.target.value })} className={inputClass(false, INPUT_HEIGHT)} placeholder="0" />
+            </FormField>
+          </div>
+          <p className="mt-1.5 text-[11px] text-[#7b8494]">Enter the exact length. Students must watch 90% of it to finish the lesson.</p>
+        </fieldset>
         {uploadProgress ? <p role="status" className="text-[11px] font-semibold text-[#315c9f]">{uploadProgress}</p> : null}
         <div className="flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">
           {lesson ? <button type="button" onClick={toggleActive} disabled={saving} className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#a83d44] disabled:opacity-50"><CircleOff size={14} /> {lesson.active ? "Deactivate" : "Activate"} lesson</button> : <span />}

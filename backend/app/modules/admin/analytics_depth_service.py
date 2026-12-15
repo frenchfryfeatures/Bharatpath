@@ -1,7 +1,7 @@
 """admin - the People and Employers analytics tabs (2026-12-01)
 
-The two in-depth tabs of the Analytics page, capability `analytics`
-(PLATFORM_ADMIN). Each load is one `_reveal`: one audit row naming the view,
+The two in-depth tabs of the Analytics page, permission
+`analytics.view`. Each load is one `_reveal`: one audit row naming the view,
 then the read-only bypass session, exactly as the other tabs.
 
 **Banded here, floored here.** `analytics_depth_repository` returns counts

@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { AdminTabs, useAdminHeader } from "@/features/admin/shared/layout";
-import { canAccessAdminQueueTab } from "@/lib/auth/route-access";
+import { canSeeQueueTab } from "@/lib/auth/staff-access";
 import { useAppDispatch } from "@/store/hooks";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { closeReview, openReview as openReviewAction, setQueueTab } from "@/store/admin/queue/slice";
@@ -101,7 +101,7 @@ export function QueuePage() {
   const requestedTab = searchParams.get("tab");
   const requestedReview = searchParams.get("review");
   useEffect(() => {
-    if ((requestedTab === "kyb" || requestedTab === "integrity") && canAccessAdminQueueTab(user?.backendRole, requestedTab)) {
+    if ((requestedTab === "kyb" || requestedTab === "integrity") && canSeeQueueTab(user?.staff, requestedTab)) {
       dispatch(setQueueTab(requestedTab));
       if (requestedReview) {
         dispatch(openReviewAction(requestedReview));
@@ -111,7 +111,7 @@ export function QueuePage() {
     } else if (!requestedReview) {
       dispatch(closeReview());
     }
-  }, [dispatch, requestedTab, requestedReview, user?.backendRole]);
+  }, [dispatch, requestedTab, requestedReview, user?.staff]);
 
   const RISK_COLUMN: ColumnDef<QueueItem> = {
       id: "risk",

@@ -16,6 +16,13 @@ app and web teams; the API reference is `openapi.json` / `docs/APIs.md`.
 | Discount codes | Staff create them in the console. Payers apply them to a subscription checkout. A code may be up to 100% (client, 2026-10-09); a free checkout settles at once. Two of the three policy questions are still open (below). |
 | Profile scoring | **No change** for now. |
 
+## Email addresses are lower case
+
+An address is the same address in any case. **Every app lower-cases and trims
+it before any Cognito call** (sign-up, sign-in, confirm, reset): the pools are
+case-sensitive and cannot be changed without replacing them. The API lower-cases
+whatever Cognito reports.
+
 ## The four ways in
 
 ### 1. Standard sign-up (self-registration)

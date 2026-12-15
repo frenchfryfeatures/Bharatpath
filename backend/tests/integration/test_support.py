@@ -283,3 +283,42 @@ async def test_replying_to_an_unowned_ticket_takes_it(client: Any, mint_token: A
     ).json()
     opened = await client.get(f"{STAFF}/{other['id']}", headers=agent["headers"])
     assert [t["id"] for t in opened.json()["other_tickets"]] == [thread["id"]]
+
+
+async def test_a_view_only_reader_sees_a_ticket_and_changes_nothing(
+    client: Any, mint_token: Any
+) -> None:
+    me = await _candidate(mint_token)
+    admin = await _staff(mint_token)
+    role = await client.post(
+        "/api/v1/admin/access/roles",
+        json={
+            "name": f"Ticket reader {uuid.uuid4().hex[:8]}",
+            "permissions": ["support.view", "candidate_contact.view"],
+        },
+        headers=admin["headers"],
+    )
+    assert role.status_code == 201, role.text
+    reader = await _staff(mint_token, roles=(role.json()["key"],))
+    agent = await _staff(mint_token, role="SUPPORT_AGENT")
+    started = await client.post(
+        THREADS,
+        json={"topic": "PROFILE_REVIEW", "subject": "A question", "body": "Hello."},
+        headers=me["headers"],
+    )
+    assert started.status_code == 201, started.text
+    thread_id = started.json()["id"]
+
+    opened = await client.get(f"{STAFF}/{thread_id}", headers=reader["headers"])
+    assert opened.status_code == 200, opened.text
+    queue = await client.get(STAFF, params={"q": me["email"]}, headers=agent["headers"])
+    assert queue.json()["items"][0]["unread"] is True, "a reader must not clear it for the team"
+
+    reply = await client.post(
+        f"{STAFF}/{thread_id}/reply", json={"body": "x"}, headers=reader["headers"]
+    )
+    assert reply.status_code == 403, reply.text
+    agents = await client.get("/api/v1/admin/support/agents", headers=reader["headers"])
+    assignable = {a["user_id"] for a in agents.json()}
+    assert str(agent["user_id"]) in assignable
+    assert str(reader["user_id"]) not in assignable

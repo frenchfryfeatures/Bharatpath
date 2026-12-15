@@ -9,6 +9,7 @@ from app.core.deps import (
     CurrentUser,
     DbSession,
     require_active_subscription,
+    require_permission,
     require_role,
 )
 from app.core.pagination import Page
@@ -52,7 +53,7 @@ candidate_router = APIRouter(
         Depends(require_active_subscription),
     ]
 )
-admin_router = APIRouter(dependencies=[Depends(require_role("PLATFORM_ADMIN"))])
+admin_router = APIRouter(dependencies=[Depends(require_permission("external_jobs.manage"))])
 
 
 @candidate_router.get("", response_model=Page[FeedJob])

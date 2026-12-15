@@ -6,14 +6,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from app.core.staff_permissions import roles_granting
 from app.modules.admin import domain
 from app.modules.admin.analytics_service import fold_cities
 from app.modules.admin.domain import (
     ANALYTICS_DEFAULT_DAYS,
     ANALYTICS_MAX_DAYS,
     ANALYTICS_MIN_CITY_COUNT,
-    CONSOLE_ROLES,
-    PLATFORM_ADMIN,
     analytics_window,
     change_ratio,
     monthly_value,
@@ -87,7 +86,7 @@ def test_monthly_value_uses_the_catalogues_months() -> None:
 
 
 def test_the_analytics_page_is_the_admins_alone() -> None:
-    assert CONSOLE_ROLES["analytics"] == frozenset({PLATFORM_ADMIN})
+    assert roles_granting("analytics.view") == {"SUPER_ADMIN", "OPERATIONS_ADMIN"}
 
 
 def test_a_small_city_is_never_named() -> None:

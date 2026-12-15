@@ -33,6 +33,7 @@ import {
   useResolveAdminIntegritySignalMutation,
   type IntegritySignalDetail,
 } from "@/store/api/admin-api";
+import { useMayAct } from "@/features/admin/shared/use-staff";
 
 import { useQueue } from "../hooks/use-queue";
 import type { QueueItem } from "../types";
@@ -437,6 +438,7 @@ function QueueDrawerBody() {
   });
   const [decideKyb, kybDecision] = useDecideAdminKybMutation();
   const [resolveSignal, signalDecision] = useResolveAdminIntegritySignalMutation();
+  const canDecide = useMayAct(isKyb ? "employers.approve_kyb" : "integrity.resolve");
 
   // The oldest dashboard item may be beyond the queue's current page.
   // Build its drawer header from the detail request in that case.
@@ -1113,42 +1115,44 @@ function QueueDrawerBody() {
                 DECISION NOTE
                 ====================================================== */}
 
-            <label className="flex flex-col gap-2">
-              <span className="text-[13px] font-semibold leading-[17px] text-[#172033]">
-                {isKyb ? "Remark to the employer" : "Decision note"}
-              </span>
-
-              <textarea
-                rows={3}
-                value={note}
-                onChange={(event) => { setNote(event.target.value); setNoteError(undefined); }}
-                placeholder={
-                  isKyb
-                    ? "Required for Send back and Reject. The employer reads this."
-                    : "Recorded in the audit trail against your operator ID"
-                }
-                aria-label={isKyb ? "Remark to the employer" : "Decision note"}
-                aria-invalid={noteError ? true : undefined}
-                aria-describedby={noteError ? "decision-note-error" : undefined}
-                className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none transition-colors placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f]"}`}
-              />
-              {isKyb && flagCodes.length > 0 ? (
-                <span className="text-[11px] leading-[15px] text-[#9a6b18]">
-                  {flagCodes.length} {flagCodes.length === 1 ? "item" : "items"} will be marked for the employer to fix
-                  (Send back or Reject only).
+            {canDecide ? (
+              <label className="flex flex-col gap-2">
+                <span className="text-[13px] font-semibold leading-[17px] text-[#172033]">
+                  {isKyb ? "Remark to the employer" : "Decision note"}
                 </span>
-              ) : null}
-              {actionError ? (
-                <>
-                  <ErrorState error={actionError} fallback="The decision could not be saved. Try again." />
-                  {refused.length > 0 ? (
-                    <p className="text-[11px] leading-[15px] text-[#c92f3f]">
-                      Refused: {refused.map(fieldLabel).join(", ")}
-                    </p>
-                  ) : null}
-                </>
-              ) : null}
-            </label>
+
+                <textarea
+                  rows={3}
+                  value={note}
+                  onChange={(event) => { setNote(event.target.value); setNoteError(undefined); }}
+                  placeholder={
+                    isKyb
+                      ? "Required for Send back and Reject. The employer reads this."
+                      : "Recorded in the audit trail against your operator ID"
+                  }
+                  aria-label={isKyb ? "Remark to the employer" : "Decision note"}
+                  aria-invalid={noteError ? true : undefined}
+                  aria-describedby={noteError ? "decision-note-error" : undefined}
+                  className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none transition-colors placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f]"}`}
+                />
+                {isKyb && flagCodes.length > 0 ? (
+                  <span className="text-[11px] leading-[15px] text-[#9a6b18]">
+                    {flagCodes.length} {flagCodes.length === 1 ? "item" : "items"} will be marked for the employer to fix
+                    (Send back or Reject only).
+                  </span>
+                ) : null}
+                {actionError ? (
+                  <>
+                    <ErrorState error={actionError} fallback="The decision could not be saved. Try again." />
+                    {refused.length > 0 ? (
+                      <p className="text-[11px] leading-[15px] text-[#c92f3f]">
+                        Refused: {refused.map(fieldLabel).join(", ")}
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+              </label>
+            ) : null}
           </div>
         </div>
 
@@ -1161,44 +1165,48 @@ function QueueDrawerBody() {
             <FieldError id="decision-note-error" message={noteError} />
           </div>
         ) : null}
-        <div className="flex shrink-0 gap-2 border-t border-[#e5e8ee] px-2 py-3">
-          {/* Reject / Confirm */}
+        {canDecide ? (
+          <div className="flex shrink-0 gap-2 border-t border-[#e5e8ee] px-2 py-3">
+            {/* Reject / Confirm */}
 
-          <button
-            type="button"
-            disabled={actionLoading || detailLoading}
-            onClick={() => isKyb ? requestDecision("REJECTED") : void submitDecision("CONFIRMED")}
-            title={isKyb ? "Final. The employer starts a new submission, pre-filled." : undefined}
-            className={`${footerButton} flex-1 border border-[#c92f3f] bg-white text-[#c92f3f] hover:bg-[#fff7f7]`}
-          >
-            {pending === "REJECTED" || pending === "CONFIRMED" ? "Saving..." : isKyb ? "Reject" : "Confirm"}
-          </button>
-
-          {/* Send back (KYB only) */}
-
-          {isKyb ? (
             <button
               type="button"
               disabled={actionLoading || detailLoading}
-              onClick={() => requestDecision("MORE_INFO_REQUIRED")}
-              title="The employer fixes this same submission and resubmits."
-              className={`${footerButton} flex-1 border border-[#9a6b18] bg-white text-[#9a6b18] hover:bg-[#fffaf0]`}
+              onClick={() => isKyb ? requestDecision("REJECTED") : void submitDecision("CONFIRMED")}
+              title={isKyb ? "Final. The employer starts a new submission, pre-filled." : undefined}
+              className={`${footerButton} flex-1 border border-[#c92f3f] bg-white text-[#c92f3f] hover:bg-[#fff7f7]`}
             >
-              {pending === "MORE_INFO_REQUIRED" ? "Saving..." : "Send back"}
+              {pending === "REJECTED" || pending === "CONFIRMED" ? "Saving..." : isKyb ? "Reject" : "Confirm"}
             </button>
-          ) : null}
 
-          {/* Approve / Clear */}
+            {/* Send back (KYB only) */}
 
-          <button
-            type="button"
-            disabled={actionLoading || detailLoading}
-            onClick={() => isKyb ? requestDecision("APPROVED") : void submitDecision("CLEARED")}
-            className={`${footerButton} flex-[1.4] bg-[#5b4fcf] text-white hover:bg-[#4f44bc]`}
-          >
-            {pending === "APPROVED" || pending === "CLEARED" ? "Saving..." : isKyb ? "Approve" : "Clear"}
-          </button>
-        </div>
+            {isKyb ? (
+              <button
+                type="button"
+                disabled={actionLoading || detailLoading}
+                onClick={() => requestDecision("MORE_INFO_REQUIRED")}
+                title="The employer fixes this same submission and resubmits."
+                className={`${footerButton} flex-1 border border-[#9a6b18] bg-white text-[#9a6b18] hover:bg-[#fffaf0]`}
+              >
+                {pending === "MORE_INFO_REQUIRED" ? "Saving..." : "Send back"}
+              </button>
+            ) : null}
+
+            {/* Approve / Clear */}
+
+            <button
+              type="button"
+              disabled={actionLoading || detailLoading}
+              onClick={() => isKyb ? requestDecision("APPROVED") : void submitDecision("CLEARED")}
+              className={`${footerButton} flex-[1.4] bg-[#5b4fcf] text-white hover:bg-[#4f44bc]`}
+            >
+              {pending === "APPROVED" || pending === "CLEARED" ? "Saving..." : isKyb ? "Approve" : "Clear"}
+            </button>
+          </div>
+        ) : (
+          <p className="shrink-0 border-t border-[#e5e8ee] px-4 py-3 text-[12px] text-[#687182]">Your role can view this, not decide it.</p>
+        )}
         </>}
       </aside>
       <ConfirmModal

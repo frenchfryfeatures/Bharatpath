@@ -59,15 +59,17 @@ async def resolve_or_create_user(
     # First sign-in. Access tokens carry no contact attributes, so ask the
     # provider rather than inventing them.
     profile = await provider.fetch_profile(raw_token, token)
+    # The provider keeps the address as it was typed. Every address we store is
+    # lower case, as invitations are, or "Asha@..." would miss hers and get a
+    # second account.
+    email = profile.email.strip().lower() if profile.email else None
 
     # A phone or email may already exist against a row created by another
     # route into the product -- a college roster import, an employer inviting
     # a colleague. Adopting that row is the difference between one account and
     # two accounts for the same person, and two accounts means a candidate
     # whose score history silently splits in half.
-    adopted = await _adopt_unlinked(
-        session, token.subject, token.pool, profile.phone, profile.email
-    )
+    adopted = await _adopt_unlinked(session, token.subject, token.pool, profile.phone, email)
     if adopted is not None:
         logger.info("user_linked_to_existing_row", user_id=str(adopted.id))
         return adopted
@@ -77,7 +79,11 @@ async def resolve_or_create_user(
             text(
                 """
                 INSERT INTO users (id, cognito_sub, pool, phone, email, status, locale)
-                VALUES (gen_random_uuid(), :sub, :pool, :phone, :email, 'ACTIVE', 'en')
+                SELECT gen_random_uuid(), CAST(:sub AS text), CAST(:pool AS text),
+                       CAST(:phone AS text), CAST(:email AS text), 'ACTIVE', 'en'
+                 WHERE NOT EXISTS (
+                       SELECT 1 FROM users WHERE lower(email) = CAST(:email AS text)
+                 )
                 ON CONFLICT DO NOTHING
                 RETURNING id, pool, status
                 """
@@ -86,7 +92,7 @@ async def resolve_or_create_user(
                 "sub": token.subject,
                 "pool": token.pool,
                 "phone": profile.phone,
-                "email": profile.email,
+                "email": email,
             },
         )
     ).first()
@@ -164,10 +170,16 @@ async def _adopt_unlinked(
                 UPDATE users
                    SET cognito_sub = :sub
                  WHERE cognito_sub IS NULL
-                   AND pool = :pool
-                   AND (
-                         phone = CAST(:phone AS text)
-                      OR email = CAST(:email AS text)
+                   AND id = (
+                       SELECT id FROM users
+                        WHERE cognito_sub IS NULL
+                          AND pool = :pool
+                          AND (
+                                phone = CAST(:phone AS text)
+                             OR lower(email) = CAST(:email AS text)
+                          )
+                        ORDER BY (email = CAST(:email AS text)) DESC NULLS LAST, created_at
+                        LIMIT 1
                    )
              RETURNING id, pool, status
                 """

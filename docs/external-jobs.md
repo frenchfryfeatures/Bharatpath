@@ -493,9 +493,12 @@ competing with copies of themselves.
 
 ## 8. The admin console
 
-Capability `external_sources` in `admin.domain.CONSOLE_ROLES`:
-PLATFORM_ADMIN to change, SUPPORT_AGENT to read. Each route goes in
-`ROUTE_CAPABILITY` in `tests/invariants/test_admin_console.py`.
+Permission `external_jobs.manage` (`app/core/staff_permissions.py`, since the
+2026-12-15 merge with `uat`'s staff roles; before that, a `PLATFORM_ADMIN` check).
+SUPER_ADMIN and OPERATIONS_ADMIN hold it by default; a custom or edited role gets
+it from the role editor. The government directory is its own permission,
+`government_sources.manage`. Each route goes in `ROUTE_PERMISSION` in
+`tests/invariants/test_admin_console.py`.
 
 | Route | What |
 |---|---|

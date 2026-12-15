@@ -14,7 +14,8 @@ import {
   useSetAdminKybApprovalModeMutation,
 } from "@/store/api/admin-api";
 
-import { useSessionIdentity } from "@/lib/auth/use-session-identity";
+import { useMayAct, useStaff } from "@/features/admin/shared/use-staff";
+import { canSeeSettingsTab } from "@/lib/auth/staff-access";
 
 import type {
   KybMode,
@@ -27,7 +28,8 @@ export function useSettings() {
   const state = useAppSelector(
     selectAdminSettings,
   );
-  const configQuery = useGetAdminKybApprovalModeQuery();
+  const canSeeApproval = canSeeSettingsTab(useStaff(), "approval");
+  const configQuery = useGetAdminKybApprovalModeQuery(undefined, { skip: !canSeeApproval });
   const [setApprovalMode, modeMutation] = useSetAdminKybApprovalModeMutation();
 
   const setTab = (
@@ -36,10 +38,9 @@ export function useSettings() {
     dispatch(setSettingsTab(tab));
   };
 
-  // Anyone with the kyb capability can read the switch; only a platform
-  // admin can flip it (capability `kyb_policy`).
-  const canChangeKybMode =
-    useSessionIdentity().user?.backendRole === "PLATFORM_ADMIN";
+  // Anyone who reviews employers can read the switch; flipping it is
+  // `kyb.configure`, which only a super admin holds.
+  const canChangeKybMode = useMayAct("kyb.configure");
 
   const setKybMode = async (mode: KybMode) => {
     await setApprovalMode(mode === "manual").unwrap();

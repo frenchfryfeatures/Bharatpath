@@ -10,9 +10,9 @@ view's name in metadata, never a figure), then the read-only bypass session.
 reviewer clears an item, and the figures are cheap at the platform's size.
 If they stop being cheap, the answer is a nightly table, not a cache.
 
-**Money is the admin's alone.** The page holds capability `analytics`
-(PLATFORM_ADMIN). The Home strip is for every staff role, so its payment
-figures are null for anyone without `analytics`.
+**Money needs `analytics.view`,** which the page requires. The Home strip is
+for every member of staff, so its payment figures are null for anyone without
+it.
 """
 
 from __future__ import annotations
@@ -69,7 +69,6 @@ from app.modules.admin.analytics_schemas import (
 )
 from app.modules.admin.domain import (
     ANALYTICS_MIN_CITY_COUNT,
-    CONSOLE_ROLES,
     IST,
     AnalyticsWindow,
     analytics_window,
@@ -508,7 +507,7 @@ async def pulse(
 ) -> PulseStrip:
     now = _now(now)
     today_start = datetime.combine(now.astimezone(IST).date(), time.min, IST)
-    money = ctx.role in CONSOLE_ROLES["analytics"]
+    money = ctx.can("analytics.view")
     async with _read(session, ctx, "pulse", request_id) as reader:
         row = await repo.pulse(reader, now=now, today_start=today_start)
         health = await repo.health(reader)

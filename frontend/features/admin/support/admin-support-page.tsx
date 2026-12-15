@@ -34,7 +34,8 @@ import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge, type StatusBadgeTone } from "@/components/ui/status-badge";
 import { AdminTabs, AdminToolbar, useAdminHeader } from "@/features/admin/shared/layout";
 import { getApiErrorMessage } from "@/lib/api/error-message";
-import { canAccessAdminQueueTab } from "@/lib/auth/route-access";
+import { useMayAct } from "@/features/admin/shared/use-staff";
+import { canSeeQueueTab } from "@/lib/auth/staff-access";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useAppSelector } from "@/store/hooks";
@@ -345,8 +346,8 @@ function ThreadRow({ row, active, onOpen }: { row: StaffSupportThreadRow; active
 }
 
 function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
-  const role = useAppSelector((state) => state.auth.user?.backendRole);
-  const canReviewIntegrity = canAccessAdminQueueTab(role, "integrity");
+  const staff = useAppSelector((state) => state.auth.user?.staff);
+  const canReviewIntegrity = canSeeQueueTab(staff, "integrity");
   // BP-23: the open conversation refreshes too, so a student's reply shows
   // while staff are reading it, not only after the queue moved.
   const thread = useGetStaffSupportThreadQuery(id, {
@@ -357,6 +358,7 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const [reply, replying] = useReplyStaffSupportMutation();
   const [setClosed, closing] = useSetStaffSupportClosedMutation();
   const [update, updating] = useUpdateStaffSupportTicketMutation();
+  const canReply = useMayAct("support.reply");
   const agents = useGetSupportAgentsQuery();
   const [pane, setPane] = useState<"conversation" | "history">("conversation");
   const [body, setBody] = useState("");
@@ -464,15 +466,17 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
             opened {when(data.created_at)}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={closing.isLoading}
-          onClick={() => void toggleClosed()}
-        >
-          {data.state === "CLOSED" ? "Reopen" : "Close ticket"}
-        </Button>
+        {canReply ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={closing.isLoading}
+            onClick={() => void toggleClosed()}
+          >
+            {data.state === "CLOSED" ? "Reopen" : "Close ticket"}
+          </Button>
+        ) : null}
       </header>
 
       {/* Triage and the pane switch: fixed. */}
@@ -481,7 +485,7 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
           Priority
           <select
             value={data.priority}
-            disabled={updating.isLoading}
+            disabled={updating.isLoading || !canReply}
             onChange={(event) => void triage({ priority: event.target.value as SupportPriority })}
             className={smallSelect}
           >
@@ -496,7 +500,7 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
           Owner
           <select
             value={data.assigned_to ?? ""}
-            disabled={updating.isLoading}
+            disabled={updating.isLoading || !canReply}
             onChange={(event) =>
               void triage(event.target.value ? { assigned_to: event.target.value } : { unassign: true })
             }
@@ -594,61 +598,65 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
 
           {/* The reply box: a fixed size, pinned to the bottom. */}
-          <form
-            className="shrink-0 border-t border-[#eef0f4] bg-white px-5 py-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void send(false);
-            }}
-          >
-            <label htmlFor={`staff-reply-${id}`} className="sr-only">
-              Reply as BharatPath support
-            </label>
-            <textarea
-              id={`staff-reply-${id}`}
-              value={body}
-              maxLength={4000}
-              rows={3}
-              placeholder="Write a reply. The candidate sees it from BharatPath support, never your name."
-              onChange={(event) => setBody(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                  event.preventDefault();
-                  void send(false);
-                }
+          {canReply ? (
+            <form
+              className="shrink-0 border-t border-[#eef0f4] bg-white px-5 py-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void send(false);
               }}
-              className="block h-[84px] w-full resize-none overflow-y-auto rounded-xl border border-[#dfe2e8] px-3.5 py-2.5 text-[14px] leading-5 text-[#172033] outline-none placeholder:text-[#8a93a3] focus:border-[#5b4fcf] focus:ring-2 focus:ring-[#5b4fcf]/15"
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {error ? (
-                <p role="alert" className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#b42318]">
-                  {error}
-                </p>
-              ) : (
-                <p className="min-w-0 flex-1 truncate text-[11px] text-[#8a93a3]">
-                  Ctrl + Enter to send · {body.length}/4000
-                </p>
-              )}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={replying.isLoading || !body.trim()}
-                onClick={() => void send(true)}
-              >
-                Reply and close
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!body.trim()}
-                isLoading={replying.isLoading}
-                icon={<Send size={14} aria-hidden="true" />}
-              >
-                Send reply
-              </Button>
-            </div>
-          </form>
+            >
+              <label htmlFor={`staff-reply-${id}`} className="sr-only">
+                Reply as BharatPath support
+              </label>
+              <textarea
+                id={`staff-reply-${id}`}
+                value={body}
+                maxLength={4000}
+                rows={3}
+                placeholder="Write a reply. The candidate sees it from BharatPath support, never your name."
+                onChange={(event) => setBody(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault();
+                    void send(false);
+                  }
+                }}
+                className="block h-[84px] w-full resize-none overflow-y-auto rounded-xl border border-[#dfe2e8] px-3.5 py-2.5 text-[14px] leading-5 text-[#172033] outline-none placeholder:text-[#8a93a3] focus:border-[#5b4fcf] focus:ring-2 focus:ring-[#5b4fcf]/15"
+              />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {error ? (
+                  <p role="alert" className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#b42318]">
+                    {error}
+                  </p>
+                ) : (
+                  <p className="min-w-0 flex-1 truncate text-[11px] text-[#8a93a3]">
+                    Ctrl + Enter to send · {body.length}/4000
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={replying.isLoading || !body.trim()}
+                  onClick={() => void send(true)}
+                >
+                  Reply and close
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!body.trim()}
+                  isLoading={replying.isLoading}
+                  icon={<Send size={14} aria-hidden="true" />}
+                >
+                  Send reply
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <p className="shrink-0 border-t border-[#eef0f4] bg-white px-5 py-3 text-[12px] text-[#687182]">Your role can read tickets, not reply.</p>
+          )}
         </>
       )}
     </div>
@@ -682,6 +690,7 @@ function historyText(item: StaffSupportHistoryItem, candidate: string): string {
 }
 
 function HistoryPane({ thread }: { thread: StaffSupportThread }) {
+  const canReply = useMayAct("support.reply");
   const [addNote, adding] = useAddStaffSupportNoteMutation();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -727,37 +736,39 @@ function HistoryPane({ thread }: { thread: StaffSupportThread }) {
           </ol>
         </div>
 
-        <form
-          className="shrink-0 border-t border-[#f0e3c0] bg-[#fffbf0] px-5 py-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <label
-            htmlFor={`support-note-${thread.id}`}
-            className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-[#7a5c0e]"
+        {canReply ? (
+          <form
+            className="shrink-0 border-t border-[#f0e3c0] bg-[#fffbf0] px-5 py-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
           >
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            Internal note: staff only, the candidate never sees it
-          </label>
-          <textarea
-            id={`support-note-${thread.id}`}
-            value={note}
-            maxLength={2000}
-            rows={2}
-            onChange={(event) => setNote(event.target.value)}
-            className="block h-[64px] w-full resize-none overflow-y-auto rounded-lg border border-[#e8dcc0] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#b8902a]"
-          />
-          <div className="mt-2 flex items-center gap-2">
-            <p role={error ? "alert" : undefined} className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#b42318]">
-              {error}
-            </p>
-            <Button type="submit" variant="dark" size="sm" disabled={!note.trim()} isLoading={adding.isLoading}>
-              Add note
-            </Button>
-          </div>
-        </form>
+            <label
+              htmlFor={`support-note-${thread.id}`}
+              className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-[#7a5c0e]"
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Internal note: staff only, the candidate never sees it
+            </label>
+            <textarea
+              id={`support-note-${thread.id}`}
+              value={note}
+              maxLength={2000}
+              rows={2}
+              onChange={(event) => setNote(event.target.value)}
+              className="block h-[64px] w-full resize-none overflow-y-auto rounded-lg border border-[#e8dcc0] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#b8902a]"
+            />
+            <div className="mt-2 flex items-center gap-2">
+              <p role={error ? "alert" : undefined} className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#b42318]">
+                {error}
+              </p>
+              <Button type="submit" variant="dark" size="sm" disabled={!note.trim()} isLoading={adding.isLoading}>
+                Add note
+              </Button>
+            </div>
+          </form>
+        ) : null}
       </div>
 
       {/* Their other tickets: a side column with its own scroll. */}

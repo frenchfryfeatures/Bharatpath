@@ -2,14 +2,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from app.core.deps import CurrentUser, DbSession, require_role
+from app.core.deps import CurrentUser, DbSession, require_permission
 
 from . import service
 from .models import GovernmentJobSource
 from .schemas import AdminSource, PublicSource, SourceFields
 
 public_router = APIRouter()
-admin_router = APIRouter(dependencies=[Depends(require_role("PLATFORM_ADMIN"))])
+admin_router = APIRouter(dependencies=[Depends(require_permission("government_sources.manage"))])
 
 
 @public_router.get("", response_model=list[PublicSource])
