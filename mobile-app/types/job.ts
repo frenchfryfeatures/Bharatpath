@@ -63,6 +63,8 @@ export interface BoardJobSummary {
   salary_disclosed?: boolean;
   /** When the job was published (ISO 8601). */
   published_at: string;
+  /** The last day applications are taken, `YYYY-MM-DD` (an Indian calendar day); null when none was set. */
+  deadline?: string | null;
   /** Eligibility of the signed-in candidate for this job. */
   eligibility: EligibilityStatus;
   /** False when the role asks for more experience than the profile shows. */
@@ -199,7 +201,7 @@ export interface BoardJobDetail extends BoardJobSummary {
  */
 export interface ExternalJobSummary {
   id: string;
-  provider: 'greenhouse' | 'workday';
+  provider: 'greenhouse' | 'workday' | 'lever' | 'ashby' | 'smartrecruiters' | 'recruitee';
   title: string;
   company: string;
   locations: string[];
@@ -208,6 +210,8 @@ export interface ExternalJobSummary {
   employment_type: string | null;
   posted_at: string | null;
   posted_label: string | null;
+  /** When the company stops taking applications (ISO 8601); null when it gave no date. */
+  valid_through?: string | null;
   compensation: {
     minimum_minor: number | null;
     maximum_minor: number | null;
@@ -227,6 +231,16 @@ export interface JobPage {
   next_cursor: string | null;
   total: number | null;
 }
+
+/** `relevant` (the job engine), `newest` (posted, latest first) or `deadline` (closing soonest first). */
+export type JobSort = 'relevant' | 'newest' | 'deadline';
+
+/** What a candidate can pick, in the order they are shown. */
+export const JOB_SORT_OPTIONS: readonly { value: JobSort; label: string }[] = [
+  { value: 'relevant', label: 'Relevant' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'deadline', label: 'Closing soon' },
+];
 
 /**
  * Query parameters for `GET /candidate/jobs`. All optional.
@@ -250,6 +264,12 @@ export interface JobBoardQuery {
    * applied jobs reads as an empty board.
    */
   exclude_applied?: boolean;
+  /**
+   * The order to read the feed in (2026-12-15). Left out, it is `relevant`, the job
+   * engine's own ranking. Sent to the feed only: a count has no order. A cursor belongs
+   * to the order it came from, so a new order always starts from the first page.
+   */
+  sort?: JobSort;
   /** Keyset cursor from a previous page's `next_cursor`. */
   cursor?: string;
   /** Page size, 1–100. Backend default is 50. */

@@ -7,7 +7,7 @@ from app.core.db import tenant_session
 from app.modules.external_jobs.models import ExternalSource
 from app.modules.external_jobs.schemas import Compensation, ImportedJob, SourceInput
 from app.modules.external_jobs.service import apply_snapshot
-from tests.integration.test_candidate_marketplace import _candidate, _employer, _job
+from tests.integration.test_candidate_marketplace import APPLICATIONS, _candidate, _employer, _job
 
 pytestmark = pytest.mark.integration
 
@@ -84,3 +84,54 @@ async def test_native_and_external_jobs_share_one_feed_and_cursor(
     )
     assert response.status_code == 200, response.text
     assert all("provider" not in row for row in response.json()["items"])
+
+
+async def test_exclude_applied_hides_applied_marketplace_jobs_only(
+    client: Any, mint_token: Any
+) -> None:
+    tag = uuid4().hex[:10]
+    employer = await _employer(client, mint_token)
+    applied_job = await _job(client, employer, title=f"Applied role {tag}")
+    open_job = await _job(client, employer, title=f"Unapplied role {tag}")
+    candidate = await _candidate(mint_token)
+    config = SourceInput(company=f"External employer {tag}", provider="greenhouse", board=tag)
+    async with tenant_session(None) as session:
+        source = ExternalSource(key=tag, config=config.model_dump(mode="json"), enabled=True)
+        session.add(source)
+        await session.flush()
+        await apply_snapshot(
+            session,
+            source.id,
+            {
+                "ext-1": ImportedJob(
+                    external_id="ext-1",
+                    title=f"External role {tag}",
+                    locations=["Pune"],
+                    source_url="https://example.com/job",
+                    apply_url="https://example.com/apply",
+                )
+            },
+        )
+
+    apply_resp = await client.post(
+        APPLICATIONS, headers=candidate["headers"], json={"job_id": applied_job["id"]}
+    )
+    assert apply_resp.status_code == 201, apply_resp.text
+
+    default_resp = await client.get(FEED, headers=candidate["headers"], params={"q": tag})
+    assert default_resp.status_code == 200, default_resp.text
+    default_ids = {row["id"] for row in default_resp.json()["items"]}
+    assert applied_job["id"] in default_ids
+    assert open_job["id"] in default_ids
+
+    filtered_resp = await client.get(
+        FEED,
+        headers=candidate["headers"],
+        params={"q": tag, "exclude_applied": "true"},
+    )
+    assert filtered_resp.status_code == 200, filtered_resp.text
+    filtered_items = filtered_resp.json()["items"]
+    filtered_ids = {row["id"] for row in filtered_items}
+    assert applied_job["id"] not in filtered_ids
+    assert open_job["id"] in filtered_ids
+    assert sum("provider" in row for row in filtered_items) == 1

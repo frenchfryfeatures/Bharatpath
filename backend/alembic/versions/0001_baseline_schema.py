@@ -396,6 +396,7 @@ def _create_platform_tables() -> None:
         "external_jobs",
         "external_job_runs",
         "external_job_clicks",
+        "external_places",
         "government_job_sources",
     )
 

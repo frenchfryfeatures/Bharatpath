@@ -324,6 +324,10 @@ class Settings(BaseSettings):
     # deployment -- `docs/aws-deployment.md`.
     # A local copy can refresh external listings without running other app sweeps.
     celery_beat_external_jobs_only: bool = False
+    # What the external-jobs reader calls itself to a company's career site. Set it to
+    # `BharatPathJobs/1.0 (+https://<our site>/crawler)` once that page exists, so a
+    # company that wants to ask about or stop the reading knows where to write.
+    external_jobs_user_agent: str = "BharatPathJobs/1.0"
     celery_beat_schedule_path: str = "/var/run/bharatpath/celerybeat-schedule"
 
     # -- cognito -----------------------------------------------------------

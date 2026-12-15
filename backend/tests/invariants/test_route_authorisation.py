@@ -51,6 +51,18 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/public/government-job-sources"): (
         "Only published recruitment website links and their display labels."
     ),
+    ("GET", "/api/v1/public/external-jobs"): (
+        "Public company career-site summaries for the marketing site and "
+        "anonymous job pages. Read-only, cursor-paged, holds no candidate data."
+    ),
+    ("GET", "/api/v1/public/external-jobs/{job_id}"): (
+        "Public company career-site listing detail and outbound application URL. "
+        "Read-only, returns only approved active listings, holds no candidate data."
+    ),
+    ("POST", "/api/v1/public/external-jobs/{job_id}/apply-click"): (
+        "Counts outbound exits to a company career site by listing, day and "
+        "portal surface, with no user identifier stored."
+    ),
     ("GET", "/api/v1/public/jobs"): (
         "The marketing site's job listing (0032), shown before anyone signs "
         "in. PublicJobSummary carries what the employer published for the "

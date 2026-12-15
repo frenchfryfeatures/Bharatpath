@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ExternalLink, History, Plus, RefreshCw, Upload } from "lucide-react";
+import { ExternalLink, History, ListChecks, MapPin, Plus, RefreshCw, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ErrorState } from "@/components/ui/error-state";
 import { Modal } from "@/components/ui/modal";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { ADMIN_STYLE, AdminTabs, formatAdminDateTime, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
@@ -16,16 +17,29 @@ import { baseApi } from "@/store/api/base-api";
 import { CareerSiteForm, providerLabels, type PreviewItem, type SourceConfig } from "./career-site-form";
 import { ExternalClickAnalytics } from "./external-click-analytics";
 import { ImportCareerSites, type CareerSiteImport } from "./import-career-sites";
+import { listingsApi } from "./listings-api";
+import { ListingsPanel } from "./listings-panel";
+import { PlacesPanel } from "./places-panel";
 
-type Source = SourceConfig & { id: string; enabled: boolean };
+type EmployerMatch = "auto" | "same" | "different";
+type Source = SourceConfig & {
+  id: string;
+  enabled: boolean;
+  /** The company is already an approved employer on BharatPath, so nothing is read or shown. */
+  blocked: boolean;
+  blocked_by: string | null;
+  employer_match: EmployerMatch;
+  /** Open listings this board holds. */
+  listings: number;
+};
 type Review = { id: string; title: string; description: string; source_url: string; review_reason: string };
-type Run = { started_at: string; found: number; held: number; closed: number; error: string | null };
+type Run = { started_at: string; found: number; held: number; closed: number; skipped: number; error: string | null };
 
 const prefix = "/admin/external-jobs";
 const api = baseApi.injectEndpoints({
   endpoints: (build) => ({
     externalSources: build.query<Source[], void>({ query: () => prefix + "/sources" }),
-    importExternalSources: build.mutation<{ created: number; existing: number; enabled: number }, CareerSiteImport>({
+    importExternalSources: build.mutation<{ created: number; existing: number; enabled: number; blocked: number }, CareerSiteImport>({
       query: (body) => ({ url: prefix + "/sources/import", method: "POST", body }),
     }),
     createExternalSource: build.mutation<Source, SourceConfig>({
@@ -34,7 +48,7 @@ const api = baseApi.injectEndpoints({
     previewExternalSource: build.mutation<PreviewItem[], SourceConfig>({
       query: (body) => ({ url: prefix + "/preview", method: "POST", body }),
     }),
-    updateExternalSource: build.mutation<Source, { id: string; enabled?: boolean; publish_description?: boolean }>({
+    updateExternalSource: build.mutation<Source, { id: string; enabled?: boolean; publish_description?: boolean; employer_match?: EmployerMatch }>({
       query: ({ id, ...body }) => ({ url: prefix + "/sources/" + id, method: "PATCH", body }),
     }),
     syncExternalSource: build.mutation<void, string>({
@@ -55,6 +69,25 @@ const api = baseApi.injectEndpoints({
 const tabs = ["analytics", "career-sites", "review"] as const;
 const count = new Intl.NumberFormat("en-IN");
 
+/** The company's public career page, as the provider itself serves it. */
+function careerPortal(source: Source): string {
+  const board = encodeURIComponent(source.board);
+  switch (source.provider) {
+    case "workday": return "https://" + source.workday_host + "/" + source.board;
+    case "lever": return "https://jobs.lever.co/" + board;
+    case "ashby": return "https://jobs.ashbyhq.com/" + board;
+    case "smartrecruiters": return "https://jobs.smartrecruiters.com/" + board;
+    case "recruitee": return "https://" + board + ".recruitee.com";
+    default: return "https://job-boards.greenhouse.io/" + board;
+  }
+}
+
+const matchOptions: { value: EmployerMatch; label: string }[] = [
+  { value: "auto", label: "Automatic: compare names and websites" },
+  { value: "same", label: "Same company: hide it, it is on BharatPath" },
+  { value: "different", label: "Different company: show it despite a similar name" },
+];
+
 const runColumns: ColumnDef<Run>[] = [
   { header: "Started", accessorKey: "started_at", cell: (run) => formatAdminDateTime(run.started_at) },
   { header: "Result", id: "result", cell: (run) => (
@@ -62,7 +95,9 @@ const runColumns: ColumnDef<Run>[] = [
   ) },
   { header: "Listings", id: "listings", cell: (run) => run.error
     ? <span className="whitespace-normal text-[#b42318]">{run.error}</span>
-    : <span className="whitespace-nowrap">{count.format(run.found)} found · {count.format(run.held)} held · {count.format(run.closed)} closed</span> },
+    : <span className="whitespace-nowrap">
+      {count.format(run.found)} in India · {count.format(run.held)} held · {count.format(run.closed)} closed · {count.format(run.skipped)} outside India
+    </span> },
 ];
 
 export function AdminExternalJobsPage() {
@@ -70,6 +105,10 @@ export function AdminExternalJobsPage() {
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
+  const [listingSource, setListingSource] = useState<Source | null>(null);
+  const [matchSource, setMatchSource] = useState<Source | null>(null);
+  const [matchChoice, setMatchChoice] = useState<EmployerMatch>("auto");
+  const [places, setPlaces] = useState(false);
   const [descriptionSource, setDescriptionSource] = useState<Source | null>(null);
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,6 +132,7 @@ export function AdminExternalJobsPage() {
   const [preview] = api.usePreviewExternalSourceMutation();
   const [updateSource] = api.useUpdateExternalSourceMutation();
   const [sync] = api.useSyncExternalSourceMutation();
+  const [syncAll] = listingsApi.useSyncAllExternalSourcesMutation();
   const [moderate] = api.useUpdateExternalModerationMutation();
 
   async function sourceAction(task: () => Promise<unknown>, success: string) {
@@ -128,9 +168,7 @@ export function AdminExternalJobsPage() {
       <div>
         <p className="font-semibold text-[#172033]">{source.company}</p>
         <a
-          href={source.workday_host
-            ? "https://" + source.workday_host + "/" + source.board
-            : "https://job-boards.greenhouse.io/" + source.board}
+          href={careerPortal(source)}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-1 inline-flex items-center gap-1 text-[12px] text-[#315c9f] hover:underline"
@@ -141,7 +179,25 @@ export function AdminExternalJobsPage() {
     ) },
     { header: "Provider", accessorKey: "provider", cell: (source) => providerLabels[source.provider] },
     { header: "Status", id: "status", cell: (source) => (
-      <StatusBadge label={source.enabled ? "Enabled" : "Paused"} tone={source.enabled ? "success" : "muted"} />
+      <div className="flex max-w-[240px] flex-col items-start gap-1">
+        {source.blocked
+          ? <StatusBadge label="On BharatPath" tone="danger" />
+          : <StatusBadge label={source.enabled ? "Enabled" : "Paused"} tone={source.enabled ? "success" : "muted"} />}
+        {source.blocked && source.blocked_by && (
+          <span className="whitespace-normal text-[12px] text-[#b43e45]">
+            {source.blocked_by}. Nothing is read or shown while this holds.
+          </span>
+        )}
+        {!source.blocked && source.employer_match === "different" && (
+          <span className="text-[12px] text-[#687182]">Shown despite a name match</span>
+        )}
+      </div>
+    ) },
+    { header: "Listings", id: "listings", cell: (source) => (
+      <Button size="sm" variant="ghost" icon={<ListChecks size={14} aria-hidden="true" />}
+        onClick={() => setListingSource(source)}>
+        {count.format(source.listings)}
+      </Button>
     ) },
     { header: "Descriptions", id: "descriptions", cell: (source) => (
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDescriptionSource(source)}>
@@ -156,13 +212,19 @@ export function AdminExternalJobsPage() {
             onClick={() => setSelectedSource(source)}>
             Run history
           </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+            setMatchChoice(source.employer_match);
+            setMatchSource(source);
+          }}>
+            Company match
+          </Button>
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => void sourceAction(async () => {
             await updateSource({ id: source.id, enabled: !source.enabled }).unwrap();
             void sources.refetch();
           }, source.enabled ? "Career site paused." : "Career site enabled.")}>
             {source.enabled ? "Pause" : "Enable"}
           </Button>
-          <Button size="sm" variant="secondary" disabled={busy || !source.enabled} onClick={() => void sourceAction(async () => {
+          <Button size="sm" variant="secondary" disabled={busy || !source.enabled || source.blocked} onClick={() => void sourceAction(async () => {
             await sync(source.id).unwrap();
             setSelectedSource(source);
             if (selectedSource?.id === source.id) void history.refetch();
@@ -203,7 +265,17 @@ export function AdminExternalJobsPage() {
       {tab === "analytics" && <ExternalClickAnalytics />}
       {tab === "career-sites" && (
         <>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" icon={<MapPin size={15} aria-hidden="true" />} onClick={() => setPlaces(true)}>
+              Cities
+            </Button>
+            <Button variant="secondary" disabled={busy} icon={<RefreshCw size={15} aria-hidden="true" />}
+              onClick={() => void sourceAction(async () => {
+                const result = await syncAll().unwrap();
+                showSuccessFeedback(`${result.queued} career sites queued to read.`);
+              }, "Sync requested.")}>
+              Sync all enabled
+            </Button>
             <Button variant="secondary" icon={<Upload size={15} aria-hidden="true" />} onClick={() => setImporting(true)}>
               Import career sites
             </Button>
@@ -213,7 +285,7 @@ export function AdminExternalJobsPage() {
             onRetry={() => void sources.refetch()} /> : (
             <DataTable columns={sourceColumns} data={sources.data ?? []} keyExtractor={(source) => source.id}
               isLoading={sources.isLoading} itemLabel="career sites" emptyTitle="No career sites configured"
-              emptySubtitle="Add a public Workday or Greenhouse board to import listings." />
+              emptySubtitle="Add a public Lever, Ashby, SmartRecruiters, Recruitee, Greenhouse or Workday board to import listings." />
           )}
         </>
       )}
@@ -231,7 +303,8 @@ export function AdminExternalJobsPage() {
         onImport={async (request) => {
           const result = await importSites(request).unwrap();
           void sources.refetch();
-          showSuccessFeedback(`${result.created} added, ${result.existing} already present, ${result.enabled} enabled.`);
+          const held = result.blocked ? `, ${count.format(result.blocked)} held back as companies already on BharatPath` : "";
+          showSuccessFeedback(`${count.format(result.created)} added, ${count.format(result.existing)} already present, ${count.format(result.enabled)} enabled${held}.`);
         }}
       />}
       {adding && <CareerSiteForm
@@ -249,8 +322,8 @@ export function AdminExternalJobsPage() {
         title={descriptionSource.publish_description ? "Hide full descriptions?" : "Publish full descriptions?"}
         description={descriptionSource.publish_description
           ? `Visitors can still find the full description for ${descriptionSource.company} jobs on the career site.`
-          : `Publish the full descriptions for ${descriptionSource.company} jobs if the company allows republication.`}
-        confirmLabel={descriptionSource.publish_description ? "Hide descriptions" : "Publish descriptions"}
+          : `Show the full descriptions of ${descriptionSource.company} jobs on BharatPath again.`}
+        confirmLabel={descriptionSource.publish_description ? "Hide descriptions" : "Show descriptions"}
         confirmLoading={busy}
         onClose={() => setDescriptionSource(null)}
         onConfirm={() => void sourceAction(async () => {
@@ -260,6 +333,34 @@ export function AdminExternalJobsPage() {
           void sources.refetch();
         }, "Description setting saved.")}
       />}
+      {places && <PlacesPanel onClose={() => setPlaces(false)} />}
+      {listingSource && <ListingsPanel
+        sourceId={listingSource.id}
+        company={listingSource.company}
+        onClose={() => setListingSource(null)}
+        onChanged={() => void sources.refetch()}
+      />}
+      {matchSource && (
+        <Modal open title="Is this a company already on BharatPath?" description={matchSource.company}
+          onClose={() => setMatchSource(null)} closeDisabled={busy}>
+          <p className={ADMIN_STYLE.muted}>
+            A career site is hidden when its company is an approved employer here. Names and websites are compared on their own;
+            use this when that gets it wrong.
+          </p>
+          <div className="mt-3">
+            <SelectDropdown ariaLabel="Company match" value={matchChoice} options={matchOptions}
+              onChange={(value) => setMatchChoice(value as EmployerMatch)} />
+          </div>
+          <div className="mt-4 flex justify-end gap-2 border-t border-[#e5e8ee] pt-4">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setMatchSource(null)}>Cancel</Button>
+            <Button size="sm" isLoading={busy} onClick={() => void sourceAction(async () => {
+              await updateSource({ id: matchSource.id, employer_match: matchChoice }).unwrap();
+              setMatchSource(null);
+              void sources.refetch();
+            }, "Company match saved.")}>Save</Button>
+          </div>
+        </Modal>
+      )}
       {selectedSource && (
         <Modal open title="Run history" description={selectedSource.company}
           onClose={() => setSelectedSource(null)} panelClassName="max-w-[720px]">

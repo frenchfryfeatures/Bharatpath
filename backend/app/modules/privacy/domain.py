@@ -389,6 +389,21 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "role_categories": _not_personal("The job taxonomy: reference data. Staff columns only."),
     "job_roles": _not_personal("The job taxonomy: reference data. Staff columns only."),
     "government_job_sources": _not_personal("Public recruitment website directory. No user data."),
+    "external_job_sources": _not_personal(
+        "Approved public company career boards configured by staff. No personal data."
+    ),
+    "external_jobs": _not_personal(
+        "Public vacancy listings imported from company career sites, with contact details stripped."
+    ),
+    "external_job_runs": _not_personal(
+        "Per-source ingestion run outcomes and counts. Holds no personal data."
+    ),
+    "external_places": _not_personal(
+        "Indian city names seen on public job postings, or added by staff. No personal data."
+    ),
+    "external_job_clicks": _not_personal(
+        "Daily outbound apply-click counts per listing and portal surface, with no user identifier."
+    ),
     "industry_department_priority": _not_personal("Ordering of the job taxonomy."),
     "taxonomy_revision": _not_personal("A counter the catalogue bumps on every change."),
     "qualifications": _not_personal("The education taxonomy: reference data."),

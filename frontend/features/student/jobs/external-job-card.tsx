@@ -3,7 +3,7 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 
 import { externalSalaryLabel, type ExternalJobSummary } from "@/features/jobs/external-job-summary";
 import { formatDate, employerMonogram } from "@/features/student/formatters";
-import { interactiveCardClass, MonogramTile, StatusChip } from "@/features/student/components/primitives";
+import { ClosingNote, interactiveCardClass, MonogramTile, StatusChip } from "@/features/student/components/primitives";
 
 export function ExternalJobCard({ job }: { job: ExternalJobSummary }) {
   return (
@@ -26,6 +26,7 @@ export function ExternalJobCard({ job }: { job: ExternalJobSummary }) {
       <div className="mt-auto flex items-center gap-2 border-t border-[#F0EBDF] pt-3">
         <span className="flex-1 text-[12px] text-[#5F6B80]">
           {job.posted_at ? "Posted " + formatDate(job.posted_at) : job.posted_label}
+          <ClosingNote value={job.valid_through} />
         </span>
         <StatusChip tone="waiting" icon={<ExternalLink size={12} />}>Company site</StatusChip>
         <ChevronRight size={13} className="text-[#6E7889]" />

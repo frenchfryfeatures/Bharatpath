@@ -1,0 +1,344 @@
+{
+ "offers": [
+  {
+   "locations": [
+    {
+     "id": 39979,
+     "name": "Amsterdam",
+     "state": "Noord-Holland",
+     "country": "Netherlands",
+     "city": "Amsterdam",
+     "translations": {
+      "en": {
+       "name": "Amsterdam",
+       "city": "Amsterdam",
+       "postal_code": null,
+       "street": null,
+       "note": null
+      }
+     },
+     "country_code": "NL",
+     "state_code": "NH",
+     "postal_code": null,
+     "street": null,
+     "note": null
+    }
+   ],
+   "position": 1680,
+   "cover_image": null,
+   "highlight": null,
+   "postal_code": null,
+   "options_cover_letter": "off",
+   "location": "Amsterdam, Noord-Holland, Netherlands",
+   "country_code": "NL",
+   "hybrid": true,
+   "state_name": "Noord-Holland",
+   "locations_question_required": true,
+   "min_hours_per_week": "40",
+   "employment_type_code": "fulltime_permanent",
+   "requirements": "<ul><li><p>You have a strong grasp of finance, and can judge the commercial trade-offs behind rate decisions.</p></li><li><p>You build models and automations in code yourself (e.g. Python, SQL, Claude Code), and you never take AI output at face value.</p></li><li><p>You pick up new concepts fast, from new AI tools to new treasury topics.</p></li><li><p>You explain numbers and model logic in plain words to colleagues outside Finance.</p></li><li><p>You're based in Amsterdam, with the rest of the FP&amp;A team.</p></li><li><p>Bonus: SQL and Looker, econometrics or regression, or knowledge of ban",
+   "salary": {
+    "max": null,
+    "min": null,
+    "period": null,
+    "currency": null
+   },
+   "sharing_image": null,
+   "max_hours": 40,
+   "title": "Finance AI & Automation Analyst",
+   "options_title": "off",
+   "sharing_title": "Finance AI & Automation Analyst",
+   "state_code": "NH",
+   "careers_apply_url": "https://careers.bunq.com/o/finance-ai-automation-analyst/c/new",
+   "location_question_visible": false,
+   "category_code": "banking",
+   "locations_question_type": "single_choice",
+   "country": "Netherlands",
+   "mailbox_email": "job.cpbnl@bunq.recruitee.com",
+   "dynamic_fields": [],
+   "guid": "cpbnl",
+   "updated_at": "2026-12-09 16:26:12 UTC",
+   "experience_code": "experienced",
+   "sharing_description": "At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. The savings rates our users see depend on getting our numbers right, and on ",
+   "min_hours": 40,
+   "description": "<p style=\"text-align:start;\">At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. The savings rates our users see depend on getting our numbers right, and on getting them fast. That's why our Finance team runs AI-first.</p><p style=\"text-align:start;\">That's where you come in. As our&nbsp;<strong>Finance AI &amp; Automation Analyst</strong>&nbsp;specialist, you'll own the model behind our net interest income (NII), turn rate decisions into clear numbers for Product and management, and automate how Finance works. AI does a l",
+   "options_phone": "required",
+   "careers_url": "https://careers.bunq.com/o/finance-ai-automation-analyst",
+   "options_cv": "off",
+   "remote": false,
+   "tags": [],
+   "city": "Amsterdam",
+   "options_photo": "off",
+   "id": 2861327,
+   "department": "Finance & Treasury",
+   "on_site": false,
+   "company_name": "bunq",
+   "translations": {
+    "en": {
+     "description": "<p style=\"text-align:start;\">At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. The savings rates our users see depend on getting our numbers right, and on getting them fast. That's why our Finance team runs AI-first.</p><p style=\"text-align:start;\">That's where you come in. As our&nbsp;<strong>Finance AI &amp; Automation Analyst</strong>&nbsp;specialist, you'll own the model behind our net interest income (NII), turn rate decisions into clear numbers for Product and management, and automate how Finance works. AI does a l",
+     "title": "Finance AI & Automation Analyst",
+     "highlight": null,
+     "requirements": "<ul><li><p>You have a strong grasp of finance, and can judge the commercial trade-offs behind rate decisions.</p></li><li><p>You build models and automations in code yourself (e.g. Python, SQL, Claude Code), and you never take AI output at face value.</p></li><li><p>You pick up new concepts fast, from new AI tools to new treasury topics.</p></li><li><p>You explain numbers and model logic in plain words to colleagues outside Finance.</p></li><li><p>You're based in Amsterdam, with the rest of the FP&amp;A team.</p></li><li><p>Bonus: SQL and Looker, econometrics or regression, or knowledge of ban",
+     "sharing_image": null,
+     "locations_question": "What is your preferred work location?",
+     "sharing_description": "At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. The savings rates our users see depend on getting our numbers right, and on ",
+     "sharing_title": "Finance AI & Automation Analyst"
+    }
+   },
+   "max_hours_per_week": "40",
+   "open_questions": [
+    {
+     "id": 4559911,
+     "position": 1,
+     "options": {},
+     "required": true,
+     "body": "What country do you currently live in?",
+     "kind": "string",
+     "translations": {
+      "en": {
+       "body": "What country do you currently live in?"
+      }
+     },
+     "open_question_options": []
+    },
+    {
+     "id": 4559912,
+     "position": 2,
+     "options": {},
+     "required": false,
+     "body": "<p>\ud83d\udca1 Each country has different rules for eligibility to work without requiring sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1 <strong>Netherlands</strong>: You must be a Dutch/EU/EEA/Swiss citizen, or hold a valid Dutch residence permit with full work rights (e.g., refugee status, spousal visa, or permanent residence).<br /></p>\n\n<p><br /><strong>For this role, we are not sponsoring visas at the moment. But take a look at <strong><a target=\"_blank\" href=\"http://careers.bunq.com/\" rel=\"noopener\">careers.bunq.com</a>\u00a0</strong>- you might find another exciting role that\u2019s a great fit!\u00a0<strong>\ud83c\udf08</strong></strong><",
+     "kind": "infobox",
+     "translations": {
+      "en": {
+       "body": "<p>\ud83d\udca1 Each country has different rules for eligibility to work without requiring sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1 <strong>Netherlands</strong>: You must be a Dutch/EU/EEA/Swiss citizen, or hold a valid Dutch residence permit with full work rights (e.g., refugee status, spousal visa, or permanent residence).<br /></p>\n\n<p><br /><strong>For this role, we are not sponsoring visas at the moment. But take a look at <strong><a target=\"_blank\" href=\"http://careers.bunq.com/\" rel=\"noopener\">careers.bunq.com</a>\u00a0</strong>- you might find another exciting role that\u2019s a great fit!\u00a0<strong>\ud83c\udf08</strong></strong><"
+      }
+     },
+     "open_question_options": []
+    },
+    {
+     "id": 4559913,
+     "position": 3,
+     "options": {},
+     "required": true,
+     "body": "Which visa situation fits you best?",
+     "kind": "single_choice",
+     "translations": {
+      "en": {
+       "body": "Which visa situation fits you best?"
+      }
+     },
+     "open_question_options": [
+      {
+       "id": 7028661,
+       "position": 0,
+       "body": "NL: I am a EU/EEA/Swiss citizen",
+       "translations": {
+        "en": {
+         "body": "NL: I am a EU/EEA/Swiss citizen"
+        }
+       }
+      },
+      {
+       "id": 7028662,
+       "position": 1,
+       "body": "NL: I am on a spousal visa / search year visa / under the reduced salary criterion",
+       "translations": {
+        "en": {
+         "body": "NL: I am on a spousal visa / search year visa / under the reduced salary criterion"
+        }
+       }
+      },
+      {
+       "id": 7028663,
+       "position": 2,
+       "body": "NL: I require visa sponsorship and I am under 29 years of age",
+       "translations": {
+        "en": {
+         "body": "NL: I require visa sponsorship and I am under 29 years of age"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "created_at": "2026-12-08 20:56:42 UTC",
+   "published_at": "2026-12-09 10:27:30 UTC",
+   "status": "published",
+   "options_salutation": "off",
+   "close_at": null,
+   "slug": "finance-ai-automation-analyst",
+   "locations_question": "What is your preferred work location?",
+   "education_code": "professional"
+  },
+  {
+   "locations": [
+    {
+     "id": 39977,
+     "name": "Istanbul",
+     "state": "\u0130stanbul",
+     "country": "T\u00fcrkiye",
+     "city": "\u0130stanbul",
+     "translations": {
+      "en": {
+       "name": "Istanbul",
+       "city": "\u0130stanbul",
+       "postal_code": null,
+       "street": null,
+       "note": null
+      }
+     },
+     "country_code": "TR",
+     "state_code": "34",
+     "postal_code": null,
+     "street": null,
+     "note": null
+    }
+   ],
+   "position": 1678,
+   "cover_image": null,
+   "highlight": null,
+   "postal_code": null,
+   "options_cover_letter": "off",
+   "location": "\u0130stanbul, \u0130stanbul, T\u00fcrkiye",
+   "country_code": "TR",
+   "hybrid": true,
+   "state_name": "\u0130stanbul",
+   "locations_question_required": true,
+   "min_hours_per_week": "40",
+   "employment_type_code": "fulltime_permanent",
+   "requirements": "<ul><li><p>You've investigated financial activity or assessed the risk of users or transactions, and can explain your decisions clearly.</p></li><li><p>You're precise, and catch errors before they go out.</p></li><li><p>You spot the same problem coming back and propose a fix instead of working around it.</p></li><li><p>You use AI tools to simplify your routine work, and you check what they produce.</p></li><li><p>You are fluent in English.</p></li><li><p>Bonus: experience with FIU reporting, knowing how money laundering, fraud and sanctions cases differ, or speaking Dutch, Italian, Spanish or ",
+   "salary": {
+    "max": null,
+    "min": null,
+    "period": null,
+    "currency": null
+   },
+   "sharing_image": null,
+   "max_hours": 40,
+   "title": "Reporting Agent",
+   "options_title": "off",
+   "sharing_title": "Reporting Agent",
+   "state_code": "34",
+   "careers_apply_url": "https://careers.bunq.com/o/reporting-agent-3/c/new",
+   "location_question_visible": false,
+   "category_code": "banking",
+   "locations_question_type": "single_choice",
+   "country": "T\u00fcrkiye",
+   "mailbox_email": "job.tepal@bunq.recruitee.com",
+   "dynamic_fields": [],
+   "guid": "tepal",
+   "updated_at": "2026-12-09 16:33:32 UTC",
+   "experience_code": "experienced",
+   "sharing_description": "At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. That means a bank where fraudsters and criminals are flagged, reported and s",
+   "min_hours": 40,
+   "description": "<p style=\"text-align:start;\">At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. That means a bank where fraudsters and criminals are flagged, reported and stopped fast. As we launch in more countries, the number of cases we need to report is growing quickly.</p><p style=\"text-align:start;\">That's where you come in. As our&nbsp;<strong>Reporting Agent</strong>, you'll decide whether suspicious activity needs to be reported to the authorities, and make sure every report is accurate and on time. AI helps with the routine wor",
+   "options_phone": "required",
+   "careers_url": "https://careers.bunq.com/o/reporting-agent-3",
+   "options_cv": "off",
+   "remote": false,
+   "tags": [],
+   "city": "\u0130stanbul",
+   "options_photo": "off",
+   "id": 2861202,
+   "department": "Support & Operations",
+   "on_site": false,
+   "company_name": "bunq",
+   "translations": {
+    "en": {
+     "description": "<p style=\"text-align:start;\">At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. That means a bank where fraudsters and criminals are flagged, reported and stopped fast. As we launch in more countries, the number of cases we need to report is growing quickly.</p><p style=\"text-align:start;\">That's where you come in. As our&nbsp;<strong>Reporting Agent</strong>, you'll decide whether suspicious activity needs to be reported to the authorities, and make sure every report is accurate and on time. AI helps with the routine wor",
+     "title": "Reporting Agent",
+     "highlight": null,
+     "requirements": "<ul><li><p>You've investigated financial activity or assessed the risk of users or transactions, and can explain your decisions clearly.</p></li><li><p>You're precise, and catch errors before they go out.</p></li><li><p>You spot the same problem coming back and propose a fix instead of working around it.</p></li><li><p>You use AI tools to simplify your routine work, and you check what they produce.</p></li><li><p>You are fluent in English.</p></li><li><p>Bonus: experience with FIU reporting, knowing how money laundering, fraud and sanctions cases differ, or speaking Dutch, Italian, Spanish or ",
+     "sharing_image": null,
+     "locations_question": "What is your preferred work location?",
+     "sharing_description": "At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out there. That means a bank where fraudsters and criminals are flagged, reported and s",
+     "sharing_title": "Reporting Agent"
+    }
+   },
+   "max_hours_per_week": "40",
+   "open_questions": [
+    {
+     "id": 4559716,
+     "position": 1,
+     "options": {},
+     "required": true,
+     "body": "What country do you currently live in?",
+     "kind": "string",
+     "translations": {
+      "en": {
+       "body": "What country do you currently live in?"
+      }
+     },
+     "open_question_options": []
+    },
+    {
+     "id": 4559717,
+     "position": 2,
+     "options": {},
+     "required": false,
+     "body": "<p>\ud83d\udca1 Each country has different rules for eligibility to work without requiring sponsorship.<br /><br /></p>\n\n<p>\ud83c\uddf9\ud83c\uddf7 <strong>Turkey</strong>: You must be a Turkish citizen, hold a Turquoise Card, refugee status, or a permanent residency/work permit (student/family/temporary residencies are not eligible to work without company sponsorship).</p>\n<p><br /><strong>For this role, we are not sponsoring visas at the moment. But take a look at <strong><a target=\"_blank\" href=\"http://careers.bunq.com/\" rel=\"noopener\">careers.bunq.com</a>\u00a0</strong>- you might find another exciting role that\u2019s a great fit",
+     "kind": "infobox",
+     "translations": {
+      "en": {
+       "body": "<p>\ud83d\udca1 Each country has different rules for eligibility to work without requiring sponsorship.<br /><br /></p>\n\n<p>\ud83c\uddf9\ud83c\uddf7 <strong>Turkey</strong>: You must be a Turkish citizen, hold a Turquoise Card, refugee status, or a permanent residency/work permit (student/family/temporary residencies are not eligible to work without company sponsorship).</p>\n<p><br /><strong>For this role, we are not sponsoring visas at the moment. But take a look at <strong><a target=\"_blank\" href=\"http://careers.bunq.com/\" rel=\"noopener\">careers.bunq.com</a>\u00a0</strong>- you might find another exciting role that\u2019s a great fit"
+      }
+     },
+     "open_question_options": []
+    },
+    {
+     "id": 4559718,
+     "position": 3,
+     "options": {},
+     "required": true,
+     "body": "Which visa situation fits you best?",
+     "kind": "single_choice",
+     "translations": {
+      "en": {
+       "body": "Which visa situation fits you best?"
+      }
+     },
+     "open_question_options": [
+      {
+       "id": 7028408,
+       "position": 0,
+       "body": "TR: I am Turkish citizen",
+       "translations": {
+        "en": {
+         "body": "TR: I am Turkish citizen"
+        }
+       }
+      },
+      {
+       "id": 7028409,
+       "position": 1,
+       "body": "TR: I have a Turkish permanent residency / working permit / Turquoise Card / official refugee or subsidiary protection status",
+       "translations": {
+        "en": {
+         "body": "TR: I have a Turkish permanent residency / working permit / Turquoise Card / official refugee or subsidiary protection status"
+        }
+       }
+      },
+      {
+       "id": 7028410,
+       "position": 2,
+       "body": "TR: I need visa sponsorship / I have a short-term, long-term, family or student permit",
+       "translations": {
+        "en": {
+         "body": "TR: I need visa sponsorship / I have a short-term, long-term, family or student permit"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "created_at": "2026-12-08 17:34:11 UTC",
+   "published_at": "2026-12-09 10:28:00 UTC",
+   "status": "published",
+   "options_salutation": "off",
+   "close_at": null,
+   "slug": "reporting-agent-3",
+   "locations_question": "What is your preferred work location?",
+   "education_code": "professional"
+  }
+ ]
+}

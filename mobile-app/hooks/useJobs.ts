@@ -3,7 +3,8 @@
  *
  * Cursor-paginated loader for the candidate job board (`GET /candidate/job-feed`).
  * Supports infinite scroll via `next_cursor`, debounced text search, and
- * filter changes. The board has no total count - callers render cards only.
+ * filter changes. A page carries no total: the filter sheet asks for the count
+ * separately (`useJobCount`), and the list itself renders cards only.
  *
  * `eligibility` is the only signal a candidate gets (R11). Never show the
  * threshold or the gap.
@@ -16,6 +17,7 @@ import {
   JobFeedEntry,
   JobBoardQuery,
   JobFilters,
+  JobSort,
   DEFAULT_JOB_FILTERS,
 } from '@/types/job';
 
@@ -47,6 +49,10 @@ export interface UseJobsResult {
   setFilters: (filters: JobFilters) => void;
   /** Current filters. */
   filters: JobFilters;
+  /** The order the list is in. An order is a choice of view, not a filter. */
+  sort: JobSort;
+  /** Read the list in another order, from page 1. */
+  setSort: (sort: JobSort) => void;
   /** Whether any non-default filter is active. */
   hasActiveFilters: boolean;
   /** Reset filters and search to defaults and reload. */
@@ -58,10 +64,11 @@ export interface UseJobsResult {
 }
 
 /** Map the UI filter state to the backend query params. */
-function filtersToQuery(
+export function filtersToQuery(
   search: string,
   filters: JobFilters,
   cursor?: string,
+  sort: JobSort = 'relevant',
 ): JobBoardQuery {
   // The jobs tab never shows a job already applied to (those live on the
   // Applications board), so the server leaves them out before paging.
@@ -73,6 +80,7 @@ function filtersToQuery(
   if (filters.min_salary_minor != null)
     query.min_salary_minor = filters.min_salary_minor;
   if (filters.skill.trim()) query.skill = filters.skill.trim();
+  if (sort !== 'relevant') query.sort = sort;
   if (cursor) query.cursor = cursor;
   return query;
 }
@@ -95,8 +103,8 @@ function isMembershipError(error: unknown): boolean {
   return error instanceof ApiError && (error.code === 'subscription_required' || error.status === 402);
 }
 
-function queryKey(search: string, filters: JobFilters): string {
-  return JSON.stringify(filtersToQuery(search, filters));
+function queryKey(search: string, filters: JobFilters, sort: JobSort): string {
+  return JSON.stringify(filtersToQuery(search, filters, undefined, sort));
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -125,6 +133,7 @@ export function useJobs(): UseJobsResult {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearchState] = useState('');
   const [filters, setFiltersState] = useState<JobFilters>(DEFAULT_JOB_FILTERS);
+  const [sort, setSortState] = useState<JobSort>('relevant');
 
   // The cursor for the next page. Stored in a ref so loadMore doesn't need it
   // as a dependency and doesn't re-trigger the load effect.
@@ -139,11 +148,11 @@ export function useJobs(): UseJobsResult {
   // The query whose results `jobs` holds, so a failed refresh of the same
   // query keeps them (BP-05) while a failed new search does not pretend the
   // old results answer it.
-  const shownQueryRef = useRef<string | null>(cachedFirstPage ? queryKey('', DEFAULT_JOB_FILTERS) : null);
+  const shownQueryRef = useRef<string | null>(cachedFirstPage ? queryKey('', DEFAULT_JOB_FILTERS, 'relevant') : null);
   const [membershipRequired, setMembershipRequired] = useState(false);
 
   const loadFirstPage = useCallback(
-    async (searchText: string, currentFilters: JobFilters, silent = false) => {
+    async (searchText: string, currentFilters: JobFilters, currentSort: JobSort, silent = false) => {
       const generation = ++generationRef.current;
       // A new search owns its own pagination: whatever page an older search
       // was fetching is abandoned, and its spinner with it (BP-04).
@@ -156,10 +165,10 @@ export function useJobs(): UseJobsResult {
       if (!hasLoadedOnce.current) setLoading(true);
       else if (!silent) setSearching(true);
       setError(null);
-      const key = queryKey(searchText, currentFilters);
+      const key = queryKey(searchText, currentFilters, currentSort);
       try {
         const page = await searchJobs(
-          filtersToQuery(searchText, currentFilters),
+          filtersToQuery(searchText, currentFilters, undefined, currentSort),
         );
         if (generation !== generationRef.current) return; // stale
         hasLoadedOnce.current = true;
@@ -168,7 +177,11 @@ export function useJobs(): UseJobsResult {
         shownQueryRef.current = key;
         nextCursorRef.current = page.next_cursor;
         // Only the default view is cached: it is what the screen opens with.
-        if (!searchText.trim() && filtersEqual(currentFilters, DEFAULT_JOB_FILTERS)) {
+        if (
+          !searchText.trim() &&
+          currentSort === 'relevant' &&
+          filtersEqual(currentFilters, DEFAULT_JOB_FILTERS)
+        ) {
           writeScreenCache(JOBS_CACHE_KEY, { items: page.items, next: page.next_cursor });
         }
         setHasReachedEnd(!page.next_cursor);
@@ -201,14 +214,14 @@ export function useJobs(): UseJobsResult {
   useEffect(() => {
     const handle = setTimeout(
       () => {
-        loadFirstPage(search, filters, openingLoad.current);
+        loadFirstPage(search, filters, sort, openingLoad.current);
         openingLoad.current = false;
       },
       search ? 300 : 0,
     ); // debounce typing; results stay on screen meanwhile
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, filters]);
+  }, [search, filters, sort]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || hasReachedEnd || loading) return;
@@ -218,7 +231,7 @@ export function useJobs(): UseJobsResult {
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const page = await searchJobs(filtersToQuery(search, filters, cursor));
+      const page = await searchJobs(filtersToQuery(search, filters, cursor, sort));
       if (generation !== generationRef.current) return; // an older search's page
       setJobs((prev) => [...prev, ...page.items]);
       nextCursorRef.current = page.next_cursor;
@@ -234,7 +247,7 @@ export function useJobs(): UseJobsResult {
         setLoadingMore(false);
       }
     }
-  }, [hasReachedEnd, loading, search, filters]);
+  }, [hasReachedEnd, loading, search, filters, sort]);
 
   const setSearch = useCallback((q: string) => {
     setSearchState(q);
@@ -244,18 +257,24 @@ export function useJobs(): UseJobsResult {
     setFiltersState(next);
   }, []);
 
+  const setSort = useCallback((next: JobSort) => {
+    setSortState(next);
+  }, []);
+
+  // Clearing the search and the filters leaves the order alone: it is how the
+  // candidate chose to read the list, not something that narrows it.
   const reset = useCallback(() => {
     setSearchState('');
     setFiltersState(DEFAULT_JOB_FILTERS);
   }, []);
 
   const reload = useCallback(() => {
-    return loadFirstPage(search, filters);
-  }, [loadFirstPage, search, filters]);
+    return loadFirstPage(search, filters, sort);
+  }, [loadFirstPage, search, filters, sort]);
 
   const refreshSilently = useCallback(() => {
-    return loadFirstPage(search, filters, true);
-  }, [loadFirstPage, search, filters]);
+    return loadFirstPage(search, filters, sort, true);
+  }, [loadFirstPage, search, filters, sort]);
 
   return {
     jobs,
@@ -270,6 +289,8 @@ export function useJobs(): UseJobsResult {
     search,
     setFilters,
     filters,
+    sort,
+    setSort,
     hasActiveFilters: hasActiveFiltersImpl(filters),
     reset,
     reload,

@@ -6,7 +6,7 @@
  *
  * Key rules enforced here (R11 / invariants):
  *  - NO "28 matches / 706 / 734 unlock" banner. Replaced with a count-free
- *    "Only jobs I can apply to" toggle (`eligible_only`).
+ *    "BharatPath verified jobs" toggle (`eligible_only`).
  *  - NO total count anywhere. The board returns `total: null`; we use
  *    `next_cursor` for infinite scroll and never render "Showing X of Y".
  *  - Each card shows an `eligibility` chip: ELIGIBLE → ✓ "You can apply",
@@ -44,7 +44,7 @@ import { NotificationButton } from '@/components/navigation/NotificationButton';
 import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
 import { useFocusEffect, useRouter } from 'expo-router';
-import type { JobFilters } from '@/types/job';
+import { JOB_SORT_OPTIONS, type JobFilters } from '@/types/job';
 
 export { JobCard } from '@/components/jobs/JobCard';
 
@@ -82,6 +82,8 @@ export function JobsFeedScreen({
     search,
     setFilters,
     filters,
+    sort,
+    setSort,
     hasActiveFilters,
     reset,
     reload,
@@ -326,6 +328,32 @@ export function JobsFeedScreen({
             )}
           </View>
 
+
+          {/* Order: the job engine's own, or by posted date, or by closing date. */}
+          <View style={styles.sortRow} accessibilityRole="radiogroup" accessibilityLabel="Sort jobs">
+            <Text style={styles.sortLabel}>Sort by</Text>
+            {JOB_SORT_OPTIONS.map((option) => {
+              const selected = sort === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => setSort(option.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Sort by ${option.label}`}
+                  style={({ pressed }) => [
+                    styles.sortChip,
+                    selected && styles.sortChipSelected,
+                    pressed && styles.btnPressed,
+                  ]}
+                >
+                  <Text style={[styles.sortChipText, selected && styles.sortChipTextSelected]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {/* Job list with infinite scroll */}
@@ -378,6 +406,7 @@ export function JobsFeedScreen({
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
         currentFilters={filters}
+        search={search}
       />
 
 
@@ -494,6 +523,40 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.navy,
     padding: 0,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sortLabel: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#5F6B80',
+    marginRight: 2,
+  },
+  sortChip: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.surface.border,
+    backgroundColor: '#FFFFFF',
+  },
+  sortChipSelected: {
+    borderColor: Colors.brandAccent,
+    backgroundColor: Colors.brandAccent,
+  },
+  sortChipText: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: Colors.navy,
+  },
+  sortChipTextSelected: {
+    color: '#FFFFFF',
   },
   listContent: {
     paddingHorizontal: 20,

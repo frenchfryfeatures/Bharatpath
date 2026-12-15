@@ -46,7 +46,7 @@ FIELD_RE = re.compile(
 # A bare `age` identifier is too common to ban outright (`message_age`,
 # `cache_age`, `max_age` on a cookie). We ban the ones that gate a person.
 AGE_GATE_RE = re.compile(
-    r"(age\s*[><=]=?\s*(18|21))|((18|21)\s*[><=]=?\s*age)|"
+    r"((?<![A-Za-z-])age\s*[><=]=?\s*(18|21)\b)|(\b(18|21)\s*[><=]=?\s*age\b)|"
     r"\bover_?18\b|\bunder_?18\b|\bage_gate\w*\b|\badults?_only\b",
     re.IGNORECASE,
 )

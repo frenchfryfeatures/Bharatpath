@@ -49,6 +49,14 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         "schedule": crontab(hour=21, minute=0),  # 02:30 IST
         "options": {"expires": 3600},
     },
+    # A company that becomes an approved employer stops being read within two
+    # minutes: its career-board listings would otherwise sit beside its own jobs.
+    # The nightly read repeats the check first (`external_jobs.enqueue`).
+    "external-jobs-employer-check": {
+        "task": "external_jobs.reconcile_employers",
+        "schedule": schedule(run_every=120.0),
+        "options": {"expires": 110.0},
+    },
     # -- the one that is not really periodic -------------------------------
     # The relay is the heart of the system: nothing is granted, sent,
     # re-scored or dispatched until it runs, because every one of those is

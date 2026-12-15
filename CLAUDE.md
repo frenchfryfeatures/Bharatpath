@@ -848,6 +848,110 @@ SUPPORT_AGENT).
   `candidate_view_events`: that would expose `actor_id` and still not reach
   the names of employers with no job on the board.
 
+## Company career-site listings — 2026-12-15
+
+`app/modules/external_jobs` (`docs/external-jobs-pilot.md`, `backend-guide/05`).
+Public jobs read from companies' own career pages. They are **not** BharatPath
+jobs: no application, no eligibility, no score. Six providers (Lever, Ashby,
+SmartRecruiters, Recruitee, Greenhouse, Workday), read nightly by Celery Beat on
+the `ingest` queue.
+
+- **India is the only limit, and there is no city list.** `domain.is_india_location`:
+  the provider's country field is decisive; otherwise the text must say India, name
+  a state or union territory, end `, IN` or carry a PIN; a bare city counts once a
+  posting has named it with India (`external_places`, learned). **Another country
+  named is always no**, and a country is never a place: learning `United States` from
+  the label `United States, Portugal, India` once let 44 US postings through. The
+  city filter catalogue in `discovery/catalogue.py` only seeds bare-name recognition.
+- **An approved employer's career site is never read or shown.** `kyb_status =
+  'APPROVED'` on an ACTIVE employer tenant, matched by company key or by website
+  domain, through the SECURITY DEFINER `onboarded_employer_names()` (`employers` is
+  FORCE RLS; the app role cannot read it). Stored as `blocked` on the source,
+  refreshed every 120 s and before the nightly run, enforced again in
+  `sync_source` and in the public read. A release leaves the source empty until the
+  next read. Staff override a wrong match with `employer_match`.
+- **One job is shown once, decided at read time** (`repository.publishable`,
+  `_better_twins`): same fingerprint (company + title + cities), or same apply page
+  and company, across *different* sources. Staff-added beats imported, then the
+  earlier `first_seen_at`. Never dedupe on the apply page alone: two companies can
+  share one.
+- **Staff own a source's listings.** `origin` import|manual, `admin_edited` locks a
+  row from the read, `deleted_at` is a soft delete the read never undoes. The read
+  reconciles `origin = 'import'` rows only. Manual rows must be India, https and
+  not on `BLOCKED_LINK_HOSTS`, and still pass the age/gender screen (invariant 5).
+- **A route must not `commit()`** (`get_db` holds the transaction). Import therefore
+  queues no reads; `POST /sources/sync` does.
+- Workday could not be read from the Windows dev machine on 2026-12-15 (HTTP 429
+  to the Python client, 200 to curl). It is tested against recorded responses
+  only: check one real board from the server before relying on it.
+- The ingest user agent has no contact address: set `EXTERNAL_JOBS_USER_AGENT`.
+- **The full description is shown by default** (2026-12-15, `0039_publish_external_text`).
+  The text was always stored; `publish_description` defaulted to false, so every
+  board served `""` and the page said to read it on the career site. It is now
+  true for new sources and the migration set existing ones true **except a
+  source with a `hide_descriptions` audit row**. Staff switch one company off
+  with the board's **Descriptions** button. Legal sign-off (D1,
+  `docs/external-jobs.md`) is still open; the switch is the remedy.
+  `adapters.description_text` strips tags, decodes entities once more (before
+  contact removal) and keeps one block per line.
+- **A company listing older than three months is not shown** (2026-12-15,
+  client: "external job posts older than 3 months should not be visible").
+  `domain.MAX_LISTING_AGE_MONTHS`; age is the company's own `posted_at`, else
+  `first_seen_at` (`repository.posted_on`). It sits inside `repository.publishable`,
+  the one "what is shown" predicate, so the public list, detail, apply-click, the
+  candidate feed, the count and the duplicate check all follow it -- and an aged
+  twin never hides a current one. Staff see it as status `aged`. **BharatPath
+  employers' own jobs have no age rule, by decision "as of now"**: do not add one
+  to `jobs`. Nothing is deleted; a listing the company re-posts with a new date
+  simply reappears.
+- **`GET /candidate/job-feed/count`** (2026-12-15) is the number on the filters
+  sheet (web drawer, app sheet) and the web list's heading. **It reverses the
+  earlier "the board has no count" decision on the client's request**; what stays
+  forbidden is a number about the score (no `min_score`, no gap, R11). It takes
+  the feed's filters and no paging (`test_the_count_takes_the_filters_the_feed_takes`
+  holds the lists equal) and is built on the same chains: `jobs.repository._board_filters`
+  for BharatPath's jobs, `external_jobs.repository._filters` for company listings.
+  BharatPath's jobs are counted from the same 300-job pool the first page ranks, so
+  the count stops at 300 of them. `eligible_only` leaves company listings out of
+  both the feed and the count. A change to a feed filter is a change to the count.
+- **The feed has three orders, `sort=relevant|newest|deadline`** (2026-12-15,
+  client: "provide sorting ... posted, deadline"). `relevant`, the default, is the
+  job engine and ranks **BharatPath's own jobs only**; company listings, which it
+  cannot rank, are slotted in newest first (`posted_on desc, id desc`; they were
+  in random uuid order until then -- `public_rows` still is, for the public
+  board). `newest` and `deadline` are **one order across both sources, with no
+  eligibility grouping**: each page asks both sources for `limit` rows after their
+  own position, merges on `jobs.domain.feed_sort_key`, keeps `limit`, and moves each
+  source on by what was kept (`feed._sorted`). Both sources must produce the same
+  key: Python in `feed_sort_key`, SQL in `external_jobs.repository.ordered_rows` --
+  change one, change the other (integer microseconds for posted, days since
+  2000-01-01 for a deadline, never floats). `deadline` sorts by Indian calendar
+  day: still to come soonest first, then no deadline, then passed. **A cursor
+  belongs to its order** (`invalid_cursor` across orders); `/count` takes no
+  `sort`. A BharatPath job's deadline is `details.application.deadline`
+  (`BoardJobSummary.deadline`), a company listing's is `valid_through`. **A BharatPath
+  job's deadline is shown and sorted on, not enforced**: past its day it is still
+  listed and still takes applications (nothing in `jobs` or `applications` reads
+  it) -- a product decision, not a gap to close quietly. A company listing past
+  its `valid_through` is already not shown (`publishable`). The sorted orders read BharatPath's jobs from the same 300-job
+  pool as the ranked first page. The engine's recency bonus reads `created_at`,
+  not `published_at`.
+- **`location` and `skill` take comma-separated values** for company listings too
+  (the app sends several cities and skills that way). Before 2026-12-15 only
+  BharatPath's own jobs split them, so a multi-city search silently dropped every
+  company listing.
+- **Salaries are paise per month**, on the web and in the app alike: ₹10,000 a
+  month is `1_000_000`. The app's filter sheet had them as 10000..25000, a
+  hundred times too small, until 2026-12-15.
+- **Sub-headings in a description are found from the shape of the lines**
+  (2026-12-15), not from markup: the stored text is plain, one block per line.
+  `describeLines` exists twice, `frontend/features/jobs/description-lines.ts` and
+  `mobile-app/utils/descriptionLines.ts`, with no imports, and
+  `mobile-app/tests/description-headings.cjs` fails if they differ. The rule is
+  cautious on purpose (a bold list item is worse than a plain heading); it was
+  measured on the stored descriptions, so change it against that corpus, not one
+  posting. Only `JobDescriptionLinks` draws it, on both clients.
+
 ## Payments, subscriptions and courses — Day 15
 
 - **An entitlement is granted only by `billing.service.process_callback`,

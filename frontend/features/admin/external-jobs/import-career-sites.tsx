@@ -9,8 +9,12 @@ import { FormField, a11y, inputClass } from "@/features/admin/shared/form";
 
 export type CareerSiteImport = {
   sites: { company: string; url: string }[];
-  enable_greenhouse: boolean;
+  enable_api_boards: boolean;
 };
+
+// One request carries at most this many rows; import a longer list in several goes.
+const MAX_ROWS = 5000;
+const MAX_BYTES = 800_000;
 
 export function ImportCareerSites({
   onClose,
@@ -35,8 +39,8 @@ export function ImportCareerSites({
       return { company, url };
     });
     const invalid = sites.findIndex(({ company, url }) => !company || !url);
-    if (lines.length < 1 || lines.length > 100) {
-      setFieldError("Enter between 1 and 100 career sites.");
+    if (lines.length < 1 || lines.length > MAX_ROWS) {
+      setFieldError(`Enter between 1 and ${MAX_ROWS.toLocaleString("en-IN")} career sites.`);
       return;
     }
     if (invalid !== -1) {
@@ -47,7 +51,7 @@ export function ImportCareerSites({
     setError(null);
     setPending(true);
     try {
-      await onImport({ sites, enable_greenhouse: form.has("enable_greenhouse") });
+      await onImport({ sites, enable_api_boards: form.has("enable_api_boards") });
       onClose();
     } catch (requestError) {
       setError(requestError);
@@ -57,12 +61,12 @@ export function ImportCareerSites({
   }
 
   return (
-    <Modal open title="Import career sites" description="Paste up to 100 public Workday or Greenhouse career sites."
+    <Modal open title="Import career sites" description="Paste public Lever, Ashby, SmartRecruiters, Recruitee, Greenhouse or Workday career sites."
       onClose={onClose} closeDisabled={pending}>
       <form className="space-y-4" onSubmit={submit}>
         <FormField id={id} label="Career sites" error={fieldError}
-          hint="Use one company name | board URL per line. Existing boards are skipped.">
-          <textarea {...a11y(id, fieldError)} name="sites" rows={8} maxLength={66000}
+          hint="Use one company name | board URL per line. Existing boards are skipped, and so is any company already on BharatPath.">
+          <textarea {...a11y(id, fieldError)} name="sites" rows={8} maxLength={MAX_BYTES}
             value={rows} onChange={(event) => setRows(event.target.value)}
             placeholder="Company name | https://job-boards.greenhouse.io/company"
             className={inputClass(Boolean(fieldError), "resize-y py-2.5")} />
@@ -74,8 +78,8 @@ export function ImportCareerSites({
             onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;
-              if (file.size > 66000) {
-                setFieldError("Choose a text file smaller than 66 KB.");
+              if (file.size > MAX_BYTES) {
+                setFieldError("Choose a text file smaller than 800 KB.");
                 return;
               }
               try {
@@ -87,8 +91,8 @@ export function ImportCareerSites({
             }} />
         </label>
         <label className="flex items-start gap-2.5 rounded-lg border border-[#e5e8ee] bg-[#fafbfc] px-3 py-2.5 text-[13px] text-[#344054]">
-          <input type="checkbox" name="enable_greenhouse" className="mt-0.5 size-4 shrink-0 accent-[#315c9f]" />
-          Enable new Greenhouse boards for scheduled imports. New Workday boards start paused.
+          <input type="checkbox" name="enable_api_boards" className="mt-0.5 size-4 shrink-0 accent-[#315c9f]" />
+          Enable new Lever, Ashby, SmartRecruiters, Recruitee and Greenhouse boards for scheduled imports. New Workday boards start paused.
         </label>
         {error ? <ErrorState error={error} fallback="The career sites could not be imported." /> : null}
         <div className="flex justify-end gap-2 border-t border-[#e5e8ee] pt-4">

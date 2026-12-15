@@ -9,6 +9,151 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-15 (latest) — Sub-headings in job descriptions are bold (branch `Rishabh/ScrapeJobs`)
+
+No migration, no backend change. Web and app.
+
+- **Why a pattern:** a description is stored as plain text, one block per line;
+  the company's markup is stripped at ingestion, so no line says it was a
+  heading. `describeLines` (web `features/jobs/description-lines.ts`, app
+  `utils/descriptionLines.ts`, identical, no imports) reads the shape of each
+  line instead. Measured on all 1,184 stored company descriptions (about 49,000
+  lines) before it was written.
+- **Bold:** a line ending in a colon or in ALL CAPS; a Title Case line unless it
+  is in a run of three or more short lines (a list); a sentence-case line only
+  when alone and starting like a heading (What/Why/About..., Key/Required/
+  Preferred..., or a topic word such as Responsibilities, at most three words).
+  Never a bullet, a link, a line ending in a full stop, or the last line.
+  **"Label: value" lines** (label up to four words) get a bold label.
+- **Plain on purpose:** isolated sentence-case lines with no heading word
+  ("Competitive salary", "Parental leave options") -- in the data they are list
+  items, and a bold list item is worse than a plain heading.
+- Rendered by `JobDescriptionLinks` on both clients, so BharatPath employers'
+  own descriptions get it too (they are single paragraphs today, so nothing
+  changes for them). Links still work per line.
+- `mobile-app/tests/description-headings.cjs` pins the rule, and loads the web
+  copy too: the two files must read a text identically.
+- **Later option, not done:** keep `<h*>`/`<strong>` at ingestion
+  (`adapters.DescriptionText`) so the source's own markup decides.
+
+## 2026-12-15 — Sorting the job feed: Relevant, Newest, Closing soon (branch `Rishabh/ScrapeJobs`)
+
+Not committed. No migration: query and UI changes.
+
+- **Why the list looked unarranged:** the job engine ranks BharatPath's own jobs
+  only (eligible first, then profile fit, applied-job fit and recency, from the
+  newest 300). Company listings are not ranked by anything: they were read in
+  random uuid order and slotted in about one in four, so the list looked shuffled.
+- **Now:** `GET /candidate/job-feed?sort=relevant|newest|deadline`. `relevant`
+  is the engine as before, with company listings newest first. `newest` and
+  `deadline` are one order across both sources (a merge of two sorted reads,
+  `feed._sorted`, keys in `jobs.domain.feed_sort_key` and
+  `external_jobs.repository.ordered_rows`). `deadline`: still to come soonest
+  first, then no deadline, then passed. Cursors carry their order; the count has
+  none. New fields: `BoardJobSummary.deadline`, and `valid_through` was already on
+  company listings.
+- **Web:** Relevant / Newest / Closing soon on the Jobs page, "Closes in 3 days"
+  on cards. **App:** the same row on the Jobs screen and the same card line.
+  Checked in the browser against a disposable API and database: a 9-job demo set
+  came back in the right order in each mode, 9 jobs in all three, matching count.
+- **Decisions to confirm:** the two explicit orders are pure -- no "eligible
+  first" -- unlike Relevant. A BharatPath job's deadline is shown and sorted on
+  but not enforced: past its day it stays listed and open to applications (this
+  was already so; nothing in `jobs` or `applications` reads it). Company listings
+  past their closing date are already hidden. Posted/closing sorts read BharatPath's jobs from
+  the same 300-job pool as the ranked list. The public marketing board
+  (`/public/external-jobs`) is still in random uuid order -- not touched.
+- **Tests:** `tests/integration/test_job_feed_sort.py` (10), written red first
+  (7 failed) and mutation-checked (marketplace offset and posted direction each
+  broken: 3 tests fail each); app `tests/job-sort.cjs` (checked by sending a sort
+  to the count: fails). Backend: ruff, mypy, import-linter, 127 integration tests
+  and 3,136 unit/invariant tests pass; web and app `tsc` and `eslint` clean; app
+  35/35 test files.
+- **Not done:** ranking company listings by profile fit (they have no
+  eligibility and the engine's inputs are BharatPath's); the app's sort row was
+  not run on a device.
+
+## 2026-12-15 — Three-month limit on company listings, job counts in the filters (branch `Rishabh/ScrapeJobs`)
+
+Not committed. No migration: both are query changes.
+
+- **Rule:** a company listing posted more than three months ago is not shown
+  (`domain.MAX_LISTING_AGE_MONTHS`, `repository.posted_on` / `is_recent`, inside
+  `publishable`). Staff see it as status `aged`. BharatPath employers' jobs have
+  no such rule. On the UAT copy 458 of 1,184 listings are over the limit.
+- **Count:** `GET /candidate/job-feed/count` returns how many jobs the feed lists
+  for the same filters. The filters drawer (web, redesigned) and the filter sheet
+  (app) show it under the title and on the button ("Show 197 jobs", or "No jobs
+  match these filters" with the button off); the web list heading uses it too.
+  This reverses the earlier "no count" note on the client's request; no number
+  about the score is shown. Marketplace jobs are counted from the 300-job pool the
+  first page ranks.
+- **Web filters:** a drawer rebuilt around the count: a verified-jobs switch card,
+  a multi-city dropdown (the shared `CityCombobox`, now opening with popular cities,
+  up to five, removable chips), work-mode cards, salary and skill chips, a sticky
+  footer with Clear all and Show N jobs. Checked in the browser against a disposable
+  copy of the company listings: count 887, Pune 197 (equal to the feed's own
+  total), and the empty state.
+- **Found on the way:** company listings ignored a comma-separated multi-city or
+  multi-skill filter (the app sends them that way), so any multi-city search
+  dropped every company listing -- fixed; and the app's salary chips were a
+  hundred times too small (10000 paise, not 1,000,000) -- fixed.
+- **Tests:** `tests/integration/test_external_job_age_and_count.py` (10), written
+  red first and mutation-checked (age rule and multi-city split each removed: the
+  tests fail). Backend: ruff, mypy, import-linter, invariants, 107 integration
+  tests across the board, feed, recommendations, assistant and external jobs, and
+  3,136 unit/invariant tests pass (`test_cors.py` deselected: the local `.env`
+  overrides its origins).
+- **Not done / for the client:** `docs/backend-guide/02-api-checklist.md` is stale
+  and `check_api_guide.py` fails on the committed `education_taxonomy` routes, which
+  predate this work; the app's sheet was not run on a device.
+
+## 2026-12-15 (later) — Scraped jobs now show their full description (branch `Rishabh/ScrapeJobs`)
+
+Not committed. Migration `0039_publish_external_text`.
+
+- **Why it was empty:** the descriptions were read and stored (6,000–10,000
+  characters for Fivetran's 25 jobs) but every source had `publish_description =
+  false`, and `public_job` then returned `""`. All 100 local sources were on the
+  default; staff had never switched one.
+- **Fix:** the default is true (`SourceInput`, the admin form's box is ticked),
+  and `0039` sets existing sources true **except** any with a
+  `hide_descriptions` audit row (a person's choice). Tested on a fresh database
+  and on four source states (default off, hidden by staff, already on, key
+  missing). The per-company **Descriptions** switch stays.
+- **Cleaner:** a board that escapes twice left `&amp;` in 2 of 1,166 texts;
+  `description_text` now decodes once more, before contact removal.
+- **Open:** legal sign-off D1 (`docs/external-jobs.md`) was never given.
+  Showing full text rests on it; the switch is how a company is taken off.
+
+## 2026-12-15 — External jobs: every Indian city, four more providers, no duplicates, no onboarded companies, staff CRUD (branch `Rishabh/ScrapeJobs`)
+
+Not committed. Migration `0038_external_jobs_pipeline` (idempotent; backfills existing rows).
+
+**Built**
+- **Providers:** Lever, Ashby, SmartRecruiters and Recruitee beside Greenhouse and Workday. Workable was dropped: no live account could be found, and its endpoint answers 200 with no jobs for a company that does not exist, so its shape could not be checked.
+- **Any city in India, no fixed list** (`domain.is_india_location`): the provider's country field, or text naming India, an Indian state or union territory, `, IN` or a PIN, or a bare city already seen with India (`external_places`, learned; staff add and remove in **Cities**). A named other country always wins. The product's filter-panel city catalogue seeds bare names and gates nothing.
+- **An approved employer's career site is never read or shown** (KYB `APPROVED`, ACTIVE employer tenant): by company key or website domain, through the SECURITY DEFINER `onboarded_employer_names()`. Enforced at creation and import, in `sync_source`, in the public read, by beat every 120 s and before the nightly run. Staff override with `employer_match`.
+- **No job shown twice across sources**, at read time: same company + title + cities, or same apply page + company. Staff-added wins, then the earlier first seen. Never dedupe on the apply page alone.
+- **Staff CRUD on one source's listings** (`/admin/external-jobs/sources/{id}/jobs`): add, edit, soft delete, restore; edits lock a listing from the read, deletes are never undone by it. Admin console: **Listings**, **Cities**, **Company match**, **Sync all enabled**, bulk import up to 5,000 rows.
+
+**Checked** (throwaway Postgres 16 and Redis, bare `pytest`)
+- Full backend suite: 4,120 passed, 3 failed, 3 deselected (the `contract` fuzz tests). The 3 are `test_cors.py`: the local, gitignored `backend/.env` sets `CORS_ALLOWED_ORIGINS`, which overrides the defaults the tests assume. With the defaults restored they pass. After the last code change, unit + invariants + every external-jobs, feed and government-sources test: 3,163 passed.
+- ruff, `ruff format --check`, mypy (340 files), `lint-imports` (13 kept), `gen_modules --check`, both invariant scripts: clean. Frontend and mobile `tsc --noEmit` and ESLint on the admin feature: clean. **The admin screens were compiled and linted, not driven in a browser.**
+- **Live, real boards, polite pace, 90 seconds:** 67 boards (4 Lever, 1 Ashby, 1 SmartRecruiters, 1 Recruitee, 60 Greenhouse) gave **1,370 listings in India** from 65 boards, across 91 distinct place names, with 54 cities learned. Lever 286 (Meesho 64, Paytm 187, CRED 8, Zeta 27), Ashby 46, SmartRecruiters 25, Greenhouse 1,013. bunq (Recruitee, Netherlands) correctly gave none.
+- **The live run found a real bug, now fixed:** SingleStore labels one posting `United States, Portugal, India`; the learner took its first piece, so `United States` became an Indian place and 44 US postings were kept. A country is never a place now, a label naming other countries teaches nothing and is shown as `India`, and work-mode words and office codes (`Remote - Bangalore`, `Bangalore - DD`, `Pune or Bangalore`) are cleaned first. Tests added for each.
+- A second finding from reading the edit form against the API: a cleared "Listing page" sent `null` and left a listing with no page address. It now falls back to the apply link (`test_the_admin_forms_full_save_with_empty_optional_fields_is_accepted`).
+
+**Not verified, and open**
+- **Workday could not be read from the Windows dev machine**: HTTP 429 to the Python client for every board tried, 200 to curl at the same moment. Not a rate limit (it persisted at one request every 1.5 s) and not HTTP/2. The only way round would be disguising the client, which was not attempted. The adapter is tested against recorded responses only; try one real board from the server.
+- The vocabulary screen the design doc proposes (hide listings with lending words) was not built: it would hide most banking and insurance roles. A decision for the client and counsel.
+- A city catalogue from the mobile app's `country-state-city` package was not copied: it is GPL-3.0. GeoNames' India file (CC BY 4.0) is an option if a full seed is wanted; downloading needs a yes.
+- `02-api-checklist.md` cannot be regenerated: routes from other modules (insights, taxonomy) have no checklist section. The external-jobs routes are described in `backend-guide/05`.
+- Merge: this branch has migration heads that differ from `uat`'s (`0036_staff_access`, `0037_editable_built_in_roles`, `0038_lower_case_emails`), and the admin routes still use `require_role("PLATFORM_ADMIN")`; port them to `uat`'s permissions after merging.
+- Set `EXTERNAL_JOBS_USER_AGENT` to include a contact page. robots.txt is read for Workday only. A sync holds one transaction for the whole fetch.
+
+---
+
 ## 2026-12-04 — `uat` CI: lint, types and boundaries fixed (branch `fix/uat-lint-types-imports`)
 
 The `lint, types, boundaries` job was failing on `uat` before PR #109 and

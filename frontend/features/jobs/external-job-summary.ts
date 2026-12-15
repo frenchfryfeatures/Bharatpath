@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const externalJobSummarySchema = z.object({
   id: z.uuid(),
-  provider: z.enum(["workday", "greenhouse"]),
+  provider: z.enum(["workday", "greenhouse", "lever", "ashby", "smartrecruiters", "recruitee"]),
   title: z.string(),
   company: z.string(),
   locations: z.array(z.string()),
@@ -11,6 +11,8 @@ export const externalJobSummarySchema = z.object({
   experience_min_years: z.number().nullable(),
   posted_at: z.string().nullable(),
   posted_label: z.string().nullable(),
+  /** When the company stops taking applications; null when it gave no date. */
+  valid_through: z.string().nullable().optional(),
   skills: z.array(z.string()),
   compensation: z.object({
     currency: z.literal("INR"),

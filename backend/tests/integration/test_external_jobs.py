@@ -47,13 +47,13 @@ async def test_job_lifecycle_and_failed_sync_leaves_last_snapshot(
         }
     )
 
-    async def sample(_: SourceInput) -> list[ImportedJob]:
+    async def sample(_: SourceInput, *, ctx: object = None) -> list[ImportedJob]:
         return [first, held]
 
-    async def failure(_: SourceInput) -> list[ImportedJob]:
+    async def failure(_: SourceInput, *, ctx: object = None) -> list[ImportedJob]:
         raise IngestError("Incomplete snapshot")
 
-    async def empty(_: SourceInput) -> list[ImportedJob]:
+    async def empty(_: SourceInput, *, ctx: object = None) -> list[ImportedJob]:
         return []
 
     monkeypatch.setattr(service, "fetch_jobs", sample)
@@ -108,3 +108,151 @@ async def test_job_lifecycle_and_failed_sync_leaves_last_snapshot(
         latest, failed, *_ = await service.run_history(session, source_id)
     assert latest.closed == 2
     assert failed.error == "Incomplete snapshot"
+
+
+async def test_admin_import_moderation_pause_and_description_controls(
+    client: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    mint_token: Any,
+) -> None:
+    staff = await _staff(mint_token)
+    headers = staff["headers"]
+    tag = uuid4().hex[:8]
+    gh_board = f"gh-{tag}"
+    wd_board = f"WD_{tag}"
+    wd_host = f"acme-{tag}.wd3.myworkdayjobs.com"
+
+    # Invalid URL rejected with 422
+    bad_import = await client.post(
+        "/api/v1/admin/external-jobs/sources/import",
+        headers=headers,
+        json={"sites": [{"company": "Bad", "url": "https://linkedin.com/jobs"}]},
+    )
+    assert bad_import.status_code == 422
+
+    # Valid bulk import of Greenhouse + Workday with enable_greenhouse=True
+    import_resp = await client.post(
+        "/api/v1/admin/external-jobs/sources/import",
+        headers=headers,
+        json={
+            "enable_greenhouse": True,
+            "sites": [
+                {"company": f"GH Co {tag}", "url": f"https://job-boards.greenhouse.io/{gh_board}"},
+                {"company": f"WD Co {tag}", "url": f"https://{wd_host}/en-US/{wd_board}"},
+            ],
+        },
+    )
+    assert import_resp.status_code == 200, import_resp.text
+    assert import_resp.json() == {"created": 2, "existing": 0, "enabled": 1, "blocked": 0}
+
+    # Re-importing same boards counts them as existing
+    reimport_resp = await client.post(
+        "/api/v1/admin/external-jobs/sources/import",
+        headers=headers,
+        json={
+            "enable_greenhouse": True,
+            "sites": [
+                {"company": f"GH Co {tag}", "url": f"https://job-boards.greenhouse.io/{gh_board}"},
+            ],
+        },
+    )
+    assert reimport_resp.status_code == 200
+    assert reimport_resp.json() == {"created": 0, "existing": 1, "enabled": 0, "blocked": 0}
+
+    sources = (await client.get("/api/v1/admin/external-jobs/sources", headers=headers)).json()
+    gh_source = next(s for s in sources if s["board"] == gh_board)
+    wd_source = next(s for s in sources if s["board"] == wd_board)
+    assert gh_source["enabled"] is True
+    # Full descriptions are published unless staff switch a company off (2026-12-15).
+    assert gh_source["publish_description"] is True
+    assert wd_source["publish_description"] is True
+    assert wd_source["enabled"] is False
+
+    # Syncing a paused board returns 409
+    assert (
+        await client.post(
+            f"/api/v1/admin/external-jobs/sources/{wd_source['id']}/sync", headers=headers
+        )
+    ).status_code == 409
+
+    # Preview returns sample items without saving
+    url = "https://job-boards.greenhouse.io/sample/jobs/1"
+    flagged = ImportedJob(
+        external_id="flagged-1",
+        title=f"Restricted Engineer {tag}",
+        locations=["Bengaluru"],
+        source_url=url,
+        apply_url=url,
+        description="Full role details here.",
+        review_reason="Possible age or gender restriction",
+    )
+
+    async def fake_preview(
+        config: SourceInput, *, preview: bool = False, ctx: object = None
+    ) -> list[ImportedJob]:
+        assert preview is True
+        return [flagged]
+
+    from app.modules.external_jobs import router as ext_router
+
+    monkeypatch.setattr(ext_router, "fetch_jobs", fake_preview)
+    preview_resp = await client.post(
+        "/api/v1/admin/external-jobs/preview",
+        headers=headers,
+        json={"company": f"GH Co {tag}", "provider": "greenhouse", "board": gh_board},
+    )
+    assert preview_resp.status_code == 200, preview_resp.text
+    assert len(preview_resp.json()) == 1
+
+    # Sync flagged job -> held in moderation queue, hidden from public
+    async def fake_sync(_: SourceInput, *, ctx: object = None) -> list[ImportedJob]:
+        return [flagged]
+
+    monkeypatch.setattr(service, "fetch_jobs", fake_sync)
+    await service.sync_source(UUID(gh_source["id"]))
+
+    assert (await client.get(PATH, params={"q": tag})).json()["items"] == []
+
+    queue = (await client.get("/api/v1/admin/external-jobs/moderation", headers=headers)).json()
+    mod_item = next(item for item in queue if item["title"] == f"Restricted Engineer {tag}")
+
+    # Approve moderation -> visible on public list, with the full description
+    approve_resp = await client.patch(
+        f"/api/v1/admin/external-jobs/moderation/{mod_item['id']}",
+        headers=headers,
+        json={"approved": True},
+    )
+    assert approve_resp.status_code == 204
+
+    detail = await client.get(f"{PATH}/{mod_item['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["description"] == "Full role details here."
+
+    # Staff can switch one company's text off, and back on
+    hide_desc = await client.patch(
+        f"/api/v1/admin/external-jobs/sources/{gh_source['id']}",
+        headers=headers,
+        json={"publish_description": False},
+    )
+    assert hide_desc.status_code == 200
+    assert hide_desc.json()["publish_description"] is False
+    assert (await client.get(f"{PATH}/{mod_item['id']}")).json()["description"] == ""
+
+    enable_desc = await client.patch(
+        f"/api/v1/admin/external-jobs/sources/{gh_source['id']}",
+        headers=headers,
+        json={"publish_description": True},
+    )
+    assert enable_desc.status_code == 200
+    assert (await client.get(f"{PATH}/{mod_item['id']}")).json()[
+        "description"
+    ] == "Full role details here."
+
+    # Pausing source immediately hides its active listings
+    pause_resp = await client.patch(
+        f"/api/v1/admin/external-jobs/sources/{gh_source['id']}",
+        headers=headers,
+        json={"enabled": False},
+    )
+    assert pause_resp.status_code == 200
+    assert (await client.get(f"{PATH}/{mod_item['id']}")).status_code == 404
