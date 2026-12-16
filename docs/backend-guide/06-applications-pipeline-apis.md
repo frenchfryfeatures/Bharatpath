@@ -501,13 +501,23 @@ already take. Who a candidate is stays behind the audited reveal in
   "top_jobs": [
     { "job_id": "...", "title": "Machine Operator", "status": "PUBLISHED",
       "applications": 41, "open": 18, "new_last_7_days": 6,
+      "unreviewed": 3, "hired": 1,
       "last_applied_at": "2026-09-23T08:02:11Z" }
   ],
   "upcoming_interviews": [
     { "application_id": "...", "job_id": "...", "job_title": "Machine Operator",
       "interview_at": "2026-09-25T04:30:00Z", "meeting_url": "https://meet.example.com/abc" }
   ],
-  "applications_per_day": [ { "date": "2026-08-25", "count": 0 }, "... 30 entries ..." ]
+  "applications_per_day": [ { "date": "2026-08-25", "count": 0 }, "... 30 entries ..." ],
+  "funnel": { "applied": 120, "viewed": 104, "shortlisted": 46, "interview": 21,
+              "decision": 9, "hired": 4 },
+  "review_speed": { "median_hours_to_first_view": 7.5, "opened": 88,
+                    "oldest_unreviewed_at": "2026-09-20T05:11:00Z" },
+  "jobs_without_applicants": {
+    "total": 2,
+    "jobs": [ { "job_id": "...", "title": "Night Supervisor",
+                "published_at": "2026-09-01T06:00:00Z" } ]
+  }
 }
 ```
 
@@ -526,6 +536,10 @@ already take. Who a candidate is stays behind the audited reveal in
 | `top_jobs` | Busiest first, by `applications`; only jobs with at least one |
 | `upcoming_interviews` | Next 5 booked, soonest first |
 | `applications_per_day` | 30 **IST** calendar days ending today (today is partial), oldest first, zeros included — chart it directly |
+| `funnel` | How many applications **ever** got to each stage, all time (from the history, so one rejected after an interview still counts at `interview`). No step is larger than the one before |
+| `review_speed.median_hours_to_first_view` | Typical hours from applying to the team first opening it, over applications of the last 90 days; `null` when none was opened. Accepted invitations are left out |
+| `review_speed.oldest_unreviewed_at` | When the longest-waiting unopened application arrived; `null` when nothing waits |
+| `jobs_without_applicants` | `PUBLISHED` jobs nobody has ever applied to: the count, and the five published longest |
 
 "Recent" is the last seven days everywhere, so the tiles agree with each
 other. Every number is read live on each request; nothing is cached, so a

@@ -9,6 +9,221 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-16 — Merged into `uat`
+
+The entries below that say *Not committed* or *(uncommitted)* are committed
+with this merge. Fixed on the way in, because `uat`'s checks would have failed:
+
+- `resume_checkpoints` is in the baseline's table list (0039 now creates it only
+  when missing) and `erase_candidate` names it (`0044_erase_checkpoints`, built
+  on 0038's function), which also indexes `candidate_profiles.primary_resume_id`.
+- The two employer name-search tests name the candidate *before* applying: an
+  application keeps a frozen copy of what the employer sees.
+- Tests use an in-memory queue when none is configured. CI had none, so
+  `uat`'s own `backend-ci` was failing on a route that queues a task.
+
+Merging does not deploy the API: the UAT host still needs `ship.sh`.
+
+## 2026-12-16 — Applications tab failed on phones; two You tab changes
+
+Not committed.
+
+- **`GET /candidate/applications/board` answered 422 to the phone app.**
+  React Native's `fetch` adds `_=<time>` to a GET sent with
+  `cache: 'no-store'`; `BoardFilters`, the only query-parameter model in the
+  API, inherited `extra="forbid"`. It now ignores unknown parameters. The
+  local API was restarted with it. The route is not on UAT or
+  production yet (it is still uncommitted), so nothing deployed was affected.
+- **You tab:** the Skill courses row and its course-count fetch are gone
+  (courses are reached through Add-ons), and the Add-ons tile reads "Courses &
+  interviews" in ordinary weight instead of a bold "Rewards".
+
+## 2026-12-16 — Three mobile layout fixes: resume page, You tab, job sort
+
+Not committed. Mobile app only; the website is unchanged.
+
+- **Resume page:** the score-updates line, "Review draft" and "Version
+  history" are rows of one card under the actions (`ResumeShortcuts`), with the
+  reset date written "19 Dec 2026" in India time (`scoreUpdatesLine`).
+- **You tab:** an Add-ons tile replaces "Courses completed", and the Add-ons
+  menu row is gone.
+- **Jobs tab:** "Sort by" is a dropdown (`DropdownSelect`, `triggerStyle`)
+  instead of three chips.
+- Checked: `tsc` clean, 41/41 mobile test files, and the three screens in a
+  web render with made-up data. Not checked on a device.
+
+## 2026-12-16 — Recommended jobs gate on experience; smaller carousel card
+
+Not committed.
+
+- **A job asking for more experience than the profile states was still
+  recommended.** The 2026-12-04 change made apply refuse it and labelled the
+  card, but the ranking still only *weighed* experience. It now gates: both
+  home sections and the chat leave it out (filtered in SQL before the 300-job
+  pool), and the Jobs tab's "relevant" order keeps it in the last group.
+- **A profile that never stated experience read as zero months**, because a
+  saved profile writes `experience_years: 0`. It is now unknown, which blocks
+  nothing, as `meets_experience` always said -- so apply no longer refuses
+  those candidates for experience either.
+- Jobs above the candidate's **score** threshold still appear, last
+  (client, 2026-11-30). Unchanged.
+- **Mobile recommendation card** is compact: work mode beside the city, one
+  line of match reasons, two skills, "View"/"Apply" (327 to 236 px in the
+  card rendered on web; not checked on a device).
+
+## 2026-12-16 — A notifications screen in all four portals, one back button
+
+Not committed. Web only.
+
+- **`/{student,employer,college,admin}/notifications`**, reached from "See all
+  notifications" at the foot of the bell's panel. One component for all four;
+  the panel and the screen share `features/notifications/use-notification-inbox.ts`.
+  Staff need no permission for their own inbox (`staff-access.ts`).
+- **Billing notices now open the reader's own billing page** (employer and
+  college were sent to the student one), and support replies are clickable.
+- **"Back to …" links** are one `components/common/back-link.tsx`.
+- **Staff & roles:** "What they can do" is grouped by area, with an All /
+  Sensitive filter (`features/admin/access/permission-summary.tsx`).
+- Viewed with sample data in the employer portal only, desktop and mobile.
+
+## 2026-12-16 — Employer portal: jobs list, application views, dashboard
+
+Not committed. **Restart the local API** to get the new fields.
+
+- **Jobs page:** the five stage columns moved inside a job; search, filters and
+  sort run on the server across all of an organisation's jobs.
+- **Applications page:** opens as a grid of cards, with a list and the old
+  drag-and-drop board one click away (remembered per browser).
+- **Dashboard:** rebuilt in the admin console's look. `GET /employer/dashboard`
+  now also returns `funnel` (how far applications ever got), `review_speed`
+  (median hours to first open), `jobs_without_applicants`, and `unreviewed` /
+  `hired` per top job. Still counts and ids only. The web hides these against
+  an older API.
+
+## 2026-12-16 — Candidate search filters: Reset, and a resizable panel
+
+Employer web, Candidates page. **Reset filters** in the panel header (now fixed
+above the scrolling filters) clears the search box, both lookup boxes, band,
+skills, state, cities and experience, and returns to page 1. On wide screens
+the panel's left edge drags between 240 and 480 px (arrow keys, Home, End;
+double-click or Enter for the default 268), never leaving the cards under
+480 px. The width is a browser preference in `localStorage`. The top box's
+placeholder now says "Search words in skills", which is what `q` does.
+
+Checked in the browser with sample API responses (the signed-in local account
+has no organisation), not against real candidates. Not committed.
+
+## 2026-12-16 — Company career-site boards ship with migration 0042
+
+`0042_external_job_sources` follows `0041_merge_resume_builder_uat`. A normal
+`alembic upgrade head` loads `backend/data/0042_external_job_sources.json` in UAT
+and PROD. **Add future boards with a new numbered migration and its own data file.
+Never edit an applied migration or its data.**
+
+- The seed enables 60 Greenhouse boards at version 2 and leaves 40 Workday boards
+  paused at version 1. Verify a real Workday board from the server before enabling
+  it. The Windows development client received HTTP 429.
+- The migration freezes the admin tool's company and board key rules. It stores
+  the lower-case key `workday:boeing.wd1.myworkdayjobs.com:external_careers` and
+  preserves `EXTERNAL_CAREERS` in the config. Descriptions default to published.
+  Each environment computes its own employer blocks. No override is seeded.
+- The case-insensitive lookup protects older keys. `ON CONFLICT (key) DO NOTHING`
+  preserves staff edits and lets unrelated constraint errors surface. A new
+  regression test reproduced a silently skipped board on an unrelated ID
+  collision before the conflict target was narrowed. Downgrade leaves rows intact.
+- **No listings are seeded.** Celery Beat schedules the nightly read on `ingest`.
+  Staff can also choose **External jobs → Sync all enabled**. No sync or deployment
+  was performed during verification.
+- All 100 entries matched the supplied list. On disposable Postgres, an empty
+  database migrated to 100 boards with zero blocks, overrides or listings. An
+  upgrade from 0041 with three matching keys and one unrelated board added 97
+  rows and preserved the four existing rows exactly.
+- All 30 seed tests passed, including a second run with zero inserts and a
+  comparison against the admin import route. Both invariant scripts, Ruff lint
+  and format, mypy, all 14 import contracts and the module map check passed.
+- Full CI pytest with coverage recorded **4,362 passed, 8 failed, 3 deselected**
+  and 82% coverage. Seven failures reproduced on a separate database at 0041
+  before seeding. They cover employer name filters (2), a missing foreign-key
+  index (1), job details (1), the erasure plan (1) and schema guards (2).
+  The eighth, an async error in the fake JPEG upload test, passed on rerun.
+  All 58 tests in the combined profile-image, seed and admin-console rerun passed.
+  The admin-console permissions test stubs queue dispatch for **Sync all enabled**.
+
+## 2026-12-15 (merge, later) — `uat` (`ca6cb48`) merged into `Rishabh/ReactiveResumeInte`
+
+Merge commit `bde9711`, **local only, not pushed**. uat brought admin RBAC, external
+jobs and the government bulletin, job-feed sorting and the filters drawer (271 files).
+The uncommitted work was stashed first (`git stash push -u`), the merge committed, and
+the stash re-applied; `stash@{0}` is kept as a backup until the result is checked.
+
+- **Textual conflicts, nine in all.** Merge: `docs/progress.md` (both kept),
+  `job-feed.tsx` (uat's extracted `job-filters-drawer.tsx` wins), `recommended-jobs.tsx`
+  (our hover-shadow padding plus uat's hidden scrollbar). Re-apply: `jobs/repository.py`
+  (uat's `_board_filters`), `city-combobox.tsx` (one component: uat's `popular`/`chosen`
+  props and the dropdown mode both work), `gov-bulletin.tsx` (uat's `BulletinDropdown`
+  wins), `admin-support-page.tsx` (our `SelectDropdown` with uat's `canReply` rule),
+  `job-feed.tsx` (uat's drawer wins again, so the old `SkillInput` goes), `progress.md`.
+- **Two that git merged without a conflict and that were broken anyway.** (1) Two
+  Alembic heads, `0040_consolidate_preferences` and `0040_job_listing_permissions`:
+  added `0041_merge_resume_builder_uat` (no schema change). (2) uat's company
+  career-site apply calls `handleApply()` with no arguments, while our `handleApply`
+  takes `(resumeId, adjustments)`: both are now optional and the refs are set only on
+  the in-app path (`mobile-app/screens/jobs/JobDetailScreen.tsx`).
+- **The "no score yet" eligibility rule** (`Job.min_score IS NULL`) was ported into
+  uat's new `_board_filters` helper, so `search_board`, the helper and `search_pool` agree.
+- **Known red, not caused by the merge.** 8 web tests in `tests/auth-session.test.mjs`
+  fail identically on `origin/uat` (its `auth.service.ts` imports `@/lib/auth/staff-access`
+  and the test's stub list lacks it). `tsc` in `mobile-app` reports `/external-jobs` until
+  Expo regenerates `.expo/types`.
+- **Fixed afterwards, all from the uncommitted resume work (backend unit suite 2484 green,
+  ruff, mypy and all 14 import contracts clean):**
+  - **Invariant 4' was broken.** `interview.service` imported `candidate.service`, which
+    imports `scoring`. `interview_details` moved to `candidate/interview_view.py`, which
+    depends only on the profile's own repository; interview imports that. Unit-tested
+    (`test_interview_view.py`): pay, contact and private notes never reach the question writer.
+  - Test fakes lacked fields the code now reads: `primary_resume_id` on the profile,
+    `source`/`resume_file_id`/`parsed`/`user_id` on an uploaded version, and `has_draft`
+    (the profile save now refreshes the master document). No assertion was changed.
+  - **`ApplyRequest` gained two fields**, `expected_resume_version_id` (refuse an apply if the
+    resume changed since it was reviewed) and `interview_adjustments` (a 500-character note the
+    employer reads on the opened application), so its field-list test lists them. Still nothing
+    naming a stage, tenant or score.
+  - **"Score first, then apply" stays, for every job (the user, 2026-12-15).** The uncommitted
+    work had relaxed it so a job with no threshold took an unscored candidate; that is undone in
+    `jobs.domain.eligibility` (identical to the committed version again), `applications.service.apply`
+    (`score_pending` whenever there is no score), and the board's `eligible_only` (no score, no
+    jobs). `test_marketplace_domain` and the two marketplace integration tests are back to the
+    committed expectations, and `test_applicant_profiles` now asserts that a saved primary resume
+    is not a score. The integration tests were not run (they need Postgres).
+  - `resume.compare_ai` (10 an hour, a paid model call) declared deliberate in the rate-limit
+    test, next to `resume.preview`; its comment had drifted onto the wrong line.
+  - Four over-long SQL strings in `test_job_preferences.py` split (same SQL; that test needs
+    Postgres and was not run).
+- **Web profile:** "Languages and leadership" (`work-details.tsx`) was a bare `<details>` dropped
+  under the header card, outside the profile's groups because it saves through the work-profile
+  endpoint. It is now a card after "Basic details", styled like the groups and listed in Quick
+  links: the three values as text, and a pencil that opens the form in a modal (Save closes it,
+  Cancel too), as the other cards do. Not looked at in a browser.
+- **The web Jobs page said "Jobs unavailable" after the merge (404).** The API on :8099 was
+  started before the merge, without `--reload`, so it had never loaded uat's `/candidate/job-feed`
+  routes; and the project database (`bp-rr-uat-pg-54432`, Postgres on :54432) was still at
+  `0040_consolidate_preferences`, so none of uat's eleven migrations (staff access, external jobs,
+  government sources, lower-case emails, listing permissions) had run. **After pulling `uat`:
+  `alembic upgrade head`, then restart the API, the worker and beat.** The database was dumped first
+  (`before_uat_merge.dump`, custom format, in the session scratchpad: restore with `pg_restore`),
+  upgraded to `0041_merge_resume_builder_uat`, and a fresh server answered 401 on both feed routes.
+  The company listings list is empty locally until an ingest has run.
+- **Admin sign-in failed locally (API log `token_rejected: unknown_issuer`, 401 on `/auth/me`).**
+  The `next dev` on :3000 had been started with the two *candidate* `NEXT_PUBLIC_COGNITO_*`
+  variables only, so the business ones fell back to the production pool in
+  `frontend/lib/auth/cognito.ts`: Cognito accepted the sign-in and the local API, which trusts the UAT
+  pools only, refused the token. The account itself was fine (`SUPER_ADMIN`, active, not revoked).
+  Fixed with a git-ignored `frontend/.env.local` holding all five UAT values (public ids); a running
+  `next dev` picked it up without a restart. Not signed in as the admin by me (no password).
+- Not run: backend integration and invariants suites (need the Docker stack), anything in a
+  browser or on a device. `check_api_guide.py` lists `/admin/education-taxonomy/...` routes
+  no guide describes (not in CI, not from this work).
+
 ## 2026-12-15 (merge) — `uat` merged into `Rishabh/ScrapeJobs`
 
 `uat`'s staff roles and permissions (0036-0038) replaced the `CONSOLE_ROLES` capability
@@ -169,6 +384,87 @@ Not committed. Migration `0038_external_jobs_pipeline` (idempotent; backfills ex
 - `02-api-checklist.md` cannot be regenerated: routes from other modules (insights, taxonomy) have no checklist section. The external-jobs routes are described in `backend-guide/05`.
 - Merge: this branch has migration heads that differ from `uat`'s (`0036_staff_access`, `0037_editable_built_in_roles`, `0038_lower_case_emails`), and the admin routes still use `require_role("PLATFORM_ADMIN")`; port them to `uat`'s permissions after merging.
 - Set `EXTERNAL_JOBS_USER_AGENT` to include a contact page. robots.txt is read for Workday only. A sync holds one transaction for the whole fetch.
+
+---
+
+## 2026-12-15 (later) — Data rights in one place, Attribute check removed (uncommitted)
+
+Follow-up to the entry below: three things that were the same on both but
+reached differently, or dead.
+
+- **Export and deletion** now sit at the bottom of the Privacy policy on both,
+  as in the app. The website's Profile views page no longer carries them
+  (`DataRights` is rendered only by the policy page).
+- **App Profile: dead rows removed.** `onDownloadDataPress` (passed from
+  `you.tsx`, never drawn) and `onAttributeReportPress` (its row was commented
+  out) are gone from `ProfileScreen`, along with the commented block and its
+  `Compass` icon. The policy screen still scrolls to "Your data" if opened with
+  `?section=your-data`; nothing sends that now.
+- **Attribute check removed from both.** It had already been replaced by Job
+  preferences: the pages only redirected there and no Profile linked to them.
+  Gone now: web `/student/attribute` (page, loading, header and scroll-reset
+  entries, `AttributeIntro`, the questionnaire endpoints and hooks, types and
+  toast words); app `attribute-check`, `attribute-quiz` and `attribute-report`
+  routes, the three screens, `services/api/questionnaire.ts`, the Home screen's
+  commented-out "Work preferences" card with its props and styles, and
+  `assets/icons/card-attr.png`. README renumbered. **Old links to
+  `/student/attribute` now 404** rather than redirect; nothing in the code
+  linked to it.
+- **Left alone, on purpose**: the backend `questionnaire` module and
+  `/candidate/questionnaire` routes (invariants and tests hold them, and the
+  admin and college screens read its answers and submitted counts); the older
+  mobile audit note that mentions the screens. Nobody can submit the
+  questionnaire from either client any more, so those counts will stop rising.
+  Retiring it in the backend is a separate decision.
+- Checks: website type check clean apart from a stale generated
+  `.next/types/validator.ts` that still names the deleted route (it regenerates
+  on the next `next dev` / `next build`); app type check clean; eslint 0 errors;
+  website 135 tests, app 38 test files, 3 new tests in
+  `tests/invites-and-score.cjs`. Not tried in a browser or on a device.
+
+---
+
+## 2026-12-15 — App and website Profile brought level (uncommitted)
+
+Asked for after comparing the two Profiles: whatever one reaches, the other
+should. No backend change.
+
+- **App: the Board tab is Invites.** The tab is labelled Invites and opens on
+  the employer invitations (the website's Invites page: filter chips with
+  counts, search, sort, company, accept or decline with a confirm). A switch at
+  the top, Invites | Applications, holds the old board unchanged. Notices about
+  applications, interviews and assessments, and the Board links after applying,
+  open the Applications view (`/board?view=applications`); the shortlist-invite
+  notice template lands on Invites. **Reading of the request**: "change that
+  board to invites, screen main, and the board shows other things inside it".
+- **Website: Saved jobs** (`/student/profile/saved-jobs`): the list the app has
+  had since 12-01, with remove, "Open" / "No longer open", "Saved N days ago".
+  Removing one updates the list at once and puts it back if the call fails.
+- **Website: Privacy policy** (`/student/profile/privacy-policy`): the app's
+  policy, same words, then "Your data" (export, deletion). Held equal by a test
+  (`policy-content.ts` against the app screen). **The public `/privacy` page is
+  a shorter, older text** (3 Nov, "being finalised with legal counsel") and was
+  left alone; the two should be one document once counsel's version exists.
+- **Website Profile rows added** to match the app: Saved jobs, Subscription
+  (with its status badge), Contact support, Privacy policy. Logout was not
+  added: it is in the sidebar.
+- **Active applications**: both tiles read one page of `status=ACTIVE`
+  applications and show "100+" past it. The app counted all applications before.
+- **Third tile and rows**: both say "Courses completed". The app gained the
+  Add-ons row (the website's hub for the same things) and "Skill courses" with
+  "N available · N completed" in place of "Certified skill courses".
+- **Score pages**: the app now has the website's three: the score
+  (`/score`: number, band strip, note, last computed, a link to the shareable
+  card), "Bharatpath Score details" and "Update your resume". The website's two
+  short pages had no way in from its score page; they are linked now. The strip
+  shows the band only: no distance to the next band, no breakdown (R11).
+- **Not done, found on the way**: the website's Profile header has phone, email,
+  salary and % complete that the app's does not; the app's Profile still has an
+  "onDownloadDataPress" prop nothing renders. The website's Undo on removing a
+  saved job is not there (its toast takes a link, not a callback).
+- Checks: website and app type checks clean; eslint 0 errors; app 38 test files
+  (new `tests/invites-and-score.cjs`, 12 tests, read the website's source for the
+  wording they must share). **Not tried in a browser or on a device.**
 
 ---
 
@@ -372,6 +668,61 @@ before deployment because a later rename needs a migration):
 **Not done at the time** (done the same day, above): the web portal gated pages
 by role name and sent no `X-Access-Reason`.
 
+## 2026-12-12 — City and skill dropdowns in the resume editors (uncommitted)
+
+- **City.** The website's boxes did use our city list (`/reference/cities`, 67
+  cities) but looked like plain text: no arrow, nothing until two letters. In
+  the resume editor the box now has an arrow and lists popular cities on click.
+  Other city boxes are unchanged. The app already had a city dropdown.
+- **Skills** had no suggestions anywhere. New `GET
+  /candidate/resume-builder/skills` (employer catalogue plus the review
+  screen's spellings, guide 18), used by Skills, Skills used and Technologies
+  on the website (the last two are now chips) and in the app. Anything typed is
+  still accepted.
+- The catalogue's other names widen employer search, so they are used narrowly
+  here; otherwise "po" offered Hindi and SQL, and PostgreSQL never appeared.
+- **The lists are thin for tech**: 13 of one real 57-skill draft are in them.
+- **To check before an app release**: the app's city list comes from
+  `country-state-city`, which is GPL-3.0. It was not copied to the website.
+- Checks: 3,055 backend unit, invariant, builder and search-filter tests; ruff,
+  mypy, import contracts; website type check and 115 tests; app type check and
+  37 test files. The app was tried in Expo web with a local test account. **The
+  website was tried on a temporary page** with a stand-in skill list, not
+  signed in.
+
+---
+
+## 2026-12-12 — Skills and interests run on one line in every template (uncommitted)
+
+- Each was one bold name per row, filling pages with a long list. They are now
+  one block of body text, "A | B | C", in all thirteen templates.
+- Done in `resume-renderer/src/adapter.ts` as text sections; `vendor/` is
+  untouched. `TEMPLATES_VERSION` is `placeholder-2026-12-12`.
+- Renderer tests: 73 passed, 26 of them new. All thirteen templates were also
+  looked at with a 57-skill draft.
+- A resume already pushed keeps its stored PDF until its draft is changed and
+  pushed again. A deploy must ship the renderer, or nothing changes there.
+
+---
+
+## 2026-12-12 — The builder lists what a draft would change (uncommitted)
+
+- "Draft changes waiting" did not say what had changed. "Update your resume"
+  (website) and the builder (app: first screen and end of the last step) now
+  show **Changes from your current resume**: name, headline, city, contacts,
+  each section, and the layout or template, against the confirmed resume.
+- "Draft changes waiting" now stays hidden when nothing differs.
+- The comparison is two identical copies, `frontend/lib/resume/draft-changes.ts`
+  and `mobile-app/services/profile/draftChanges.ts`; mobile tests fail if they
+  drift. A current resume with no structured view says it cannot be compared.
+- Checks: website 115 tests, type check, lint on the changed folders; app type
+  check, lint, 37 test files. The app was tried in Expo web with a local test
+  account, both states. **The website was not tried signed in**, only the
+  panel on a temporary page.
+
+---
+
+
 ## 2026-12-12 — `uat` merged into the resume builder branch (`0df9825`)
 
 - Merged the two newer `uat` commits (website variants C2/T2, self-hosted
@@ -513,25 +864,6 @@ Mobile typecheck and 34/34 tests, web typecheck pass. Get started → sign-up
 checked in the browser build; the profile screens (signed in) were not.
 
 ---
-
-## 2026-12-03 — Product flow chart in FigJam, screen by screen
-
-A chart of the product as built today, for internal and external readers, on
-the team's FigJam board. It has
-a 7-step story of how the portals work together, then one section each for
-the public website, the student mobile app (sign-up to first score, then
-everyday use), the student web portal, and the employer, college and admin
-portals. Source: `docs/diagrams/product-flow.mmd`; the earlier portal mind
-map is `docs/diagrams/portals-mindmap.mmd`.
-
-- **Built from the code, not `screen-flows.md`.** That document still says
-  phone OTP and mandatory MFA; the code has neither.
-- **The mobile app has no employer shortlist invitations**; only the web
-  student portal has Invites. The mobile "Open invitation" button opens a
-  link inside an employer message.
-- **Payments show as screens only.** Production runs `PAYMENTS_PROVIDER=stub`
-  and no gateway is chosen (D3), so the chart does not say that money moves.
-- Mock interview price and add-on points are left off: they are placeholders.
 
 ## 2026-12-03 — Resume builder rebuilt on Reactive Resume's renderer: 13 templates, fonts, colours, optional photo
 

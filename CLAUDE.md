@@ -213,6 +213,13 @@ attached to it.
   latch (conditional UPDATE, `WHERE confirmed_at IS NULL`). An edit never
   inherits confirmation — that would be the gate reached through a side door.
 
+- **A subscriber has 10 score updates per subscription month** (migration
+  0038, `resume_score_usage`, `service.allowance_month`; a failed one is not
+  counted). It replaces the interval below wherever there is a subscription
+  period, which is every HTTP confirmation. The design,
+  `docs/superpowers/specs/2026-12-14-one-resume-and-score-allowance-design.md`,
+  is still marked *awaiting approval*, and it drops the history screens that
+  were built anyway.
 - **One confirmation per `resume.scoring_interval`** (default 15 days,
   2026-10-26). Uploads, pastes, edits and builder pushes are unlimited;
   the confirm, being the only door to scoring, is where the limit lives
@@ -463,6 +470,11 @@ is where a third one would have to be argued for.
   before it. Tests seed `plans` + `subscriptions` as the migrator
   (`_subscribe` in `test_candidate_marketplace.py`). Its seat limb is
   `has_active_college_seat` -- see _Colleges, seats_ below.
+- **A query-parameter model must ignore unknown parameters** (2026-12-16).
+  React Native's `fetch` adds `_=<time>` to every GET sent with
+  `cache: 'no-store'`, and `ApiSchema` forbids extras, so `BoardFilters`
+  answered 422 on every phone while browsers worked. It sets
+  `extra="ignore"`; endpoints declaring parameters one by one already do.
 - **Never return `min_score` to a candidate.** Beside their own score it is the
   gap, which is the explanation R11 forbids. `eligibility` is the answer.
 - **Applying follows the discovery rule** (`is_candidate_visible`), or a CV held
@@ -547,8 +559,14 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   relevance within each group. The board's first page is therefore always
   ranked over the 300-job pool, profile or not.
 - The database only narrows: published, `_listed()`, shares a skill or a
-  title word, not applied to, newest 300. The ranking is Python. No
-  relevance number leaves the server.
+  title word, **experience ask met**, not applied to, newest 300. The ranking
+  is Python. No relevance number leaves the server.
+- **Experience gates, it does not only weigh** (2026-12-16). A job apply
+  would refuse for experience is never recommended or listed by the chat, and
+  the board keeps it in its last group (`jobs.domain.apply_rank`).
+  `repository._within_experience` is `meets_experience` in SQL; a test holds
+  them together. Unknown experience is None, never 0
+  (`candidate_experience_months`) -- a saved profile writes zeros.
 
 ## Interview questions read aloud — 2026-10-16
 
@@ -888,6 +906,14 @@ jobs: no application, no eligibility, no score. Six providers (Lever, Ashby,
 SmartRecruiters, Recruitee, Greenhouse, Workday), read nightly by Celery Beat on
 the `ingest` queue.
 
+- **The companies are seed data in migration `0042_external_job_sources`.**
+  A normal `alembic upgrade head` loads `backend/data/0042_external_job_sources.json`
+  in UAT and PROD. **Add boards in a NEW numbered migration with a NEW data file.
+  Never edit an applied migration or its data file.** Preserve existing keys and
+  staff edits, leave employer matching automatic and freeze the key rules in the
+  migration. The first 60 Greenhouse boards are enabled. Keep the 40 Workday boards
+  paused until a real board has been verified from the server. Listings arrive
+  through nightly Celery Beat on `ingest` or **External jobs → Sync all enabled**.
 - **India is the only limit, and there is no city list.** `domain.is_india_location`:
   the provider's country field is decisive; otherwise the text must say India, name
   a state or union territory, end `, IN` or carry a PIN; a bare city counts once a

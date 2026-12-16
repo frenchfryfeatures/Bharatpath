@@ -66,6 +66,25 @@ All require a **candidate** token. Others get 403, no token 401.
 | `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `style`. PNG only since 2026-12-03 (`format: "svg"` is 422) |
 | `POST /candidate/resume-builder/download` | The **saved** draft as `application/pdf`. Counted |
 | `POST /candidate/resume-builder/push` | Use the saved draft as my resume: an unconfirmed `BUILDER` version with the PDF as its file |
+| `GET /candidate/resume-builder/skills?q=` | Suggestions for the skills box (§3, below), `{"items": ["FastAPI", …]}`, at most 8 |
+
+### Skill suggestions (2026-12-12)
+
+The employer filter's skill catalogue (`/admin/search-filters`) and the
+spellings the review screen already knows. Up to eight names, those starting
+with what was typed first; an empty `q` returns nothing.
+
+A catalogue entry's other names exist to widen an employer's search (`SQL`
+also answers to `PostgreSQL`), so they count for less here: a known name is
+left out only when an entry is the same skill spelled another way
+(`Microsoft Excel` and `MS Excel`), and an entry is found by another name only
+from the start of a word, with three letters or the whole name (`js` finds
+`JavaScript`).
+
+A suggestion only: any other text the candidate types is still a skill, and
+nothing is checked against the list on save.
+
+Cities come from the public `GET /reference/cities` (guide 05 §7b).
 
 ### Templates (2026-12-03)
 

@@ -309,8 +309,9 @@ console (`/admin/integrity/*`, listed below).
 |---|---|---|---|
 | POST | `/employer/jobs` | Create a draft job | [05](05-jobs-and-discovery-apis.md) |
 | GET | `/employer/jobs` | The organisation's jobs, cursor-paginated, each with its pipeline counts | [05](05-jobs-and-discovery-apis.md) |
+| GET | `/employer/jobs/locations` | The places the organisation's jobs name, for the list's filter | [05](05-jobs-and-discovery-apis.md) |
 | GET | `/employer/jobs/threshold-preview` | Roughly how many visible candidates clear a score threshold | [05](05-jobs-and-discovery-apis.md) |
-| GET | `/employer/jobs/{job_id}` | One job | [05](05-jobs-and-discovery-apis.md) |
+| GET | `/employer/jobs/{job_id}` | One job, with where its applications stand | [05](05-jobs-and-discovery-apis.md) |
 | PATCH | `/employer/jobs/{job_id}` | Edit a draft or paused job | [05](05-jobs-and-discovery-apis.md) |
 | POST | `/employer/jobs/{job_id}/publish` | Put a job on the board (requires approved KYB) | [05](05-jobs-and-discovery-apis.md) |
 | POST | `/employer/jobs/{job_id}/pause` | Take a published job off the board | [05](05-jobs-and-discovery-apis.md) |
