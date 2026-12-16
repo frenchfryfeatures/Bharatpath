@@ -50,7 +50,6 @@ export function StudentAppShell({ children }: { children: ReactNode }) {
       "/student/profile/resume",
       "/student/courses",
       "/student/college",
-      "/student/attribute",
       "/student/interview",
     ].some((route) => pathname === route || pathname.startsWith(`${route}/`));
     if ((pathname === "/student/profile" || isReportsPage) && contentRef.current) {

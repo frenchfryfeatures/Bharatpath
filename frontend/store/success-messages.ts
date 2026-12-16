@@ -151,8 +151,6 @@ export const SUCCESS_MESSAGES: Record<string, SuccessMessage> = {
   withdrawStudentApplication: "Application withdrawn.",
   confirmStudentHire: "Hire confirmed.",
   disputeStudentHire: "Hire disputed. Our team will review it.",
-  saveQuestionnaireAnswers: "Answers saved.",
-  submitQuestionnaire: "Attribute check submitted.",
   linkStudentCollegeByReferral: null,
   acceptCollegeInvitation: null,
   declineCollegeInvitation: null,

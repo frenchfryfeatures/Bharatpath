@@ -7,6 +7,7 @@ import {
   Receipt,
   UserPlus,
 } from "lucide-react";
+import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -24,6 +25,8 @@ interface RecentActivity {
   text: string;
   time: string;
   type: RecentActivityType;
+  /** Where the line leads, when it leads anywhere. */
+  href?: string;
 }
 
 interface RecentActivityProps {
@@ -81,16 +84,15 @@ export function RecentActivityList({
   }
 
   return (
-    <div className="flex min-h-[220px] flex-col rounded-xl border border-[#e5e7ec] bg-white p-5 transition-all duration-150 hover:-translate-y-px hover:border-[#d9dce4] hover:shadow-[0_6px_18px_rgba(19,26,38,0.05)]">
-      <h2 className="text-sm font-semibold text-[#252b3b]">
+    <div className="flex min-h-[220px] flex-col rounded-2xl border border-[#e7e7ea] bg-white p-5 sm:p-6">
+      <h2 className="text-[16px] font-medium leading-6 tracking-[-0.01em] text-[#18181b]">
         Recent activity
       </h2>
 
       {activities.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-6 py-8 text-center">
-          <p className="text-[13px] leading-[18px] text-[#8a91a0]">
-            Recent activity will appear here when the activity feed becomes
-            available.
+          <p className="text-[13px] leading-[18px] text-[#71717a]">
+            Nothing has happened in your pipeline yet.
           </p>
         </div>
       ) : (
@@ -100,9 +102,9 @@ export function RecentActivityList({
           tabIndex={0}
           onScroll={handleScroll}
           className="
-            mt-5
-            max-h-[320px]
-            space-y-5
+            mt-4
+            max-h-[360px]
+            space-y-4
             overflow-y-auto
             pr-1
 
@@ -120,26 +122,37 @@ export function RecentActivityList({
           {activities.map((activity) => {
             const Icon = icons[activity.type];
 
-            return (
-              <div
-                key={activity.id}
-                className="flex gap-3"
-              >
+            const line = (
+              <>
                 <div
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${toneClasses[activity.type]}`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${toneClasses[activity.type]}`}
                 >
-                  <Icon size={16} />
+                  <Icon size={15} />
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-[#252b3b]">
+                  <p className="text-[13px] leading-[19px] text-[#18181b]">
                     {activity.text}
                   </p>
 
-                  <p className="mt-0.5 text-xs text-[#8a91a0]">
+                  <p className="mt-0.5 text-[12px] text-[#a1a1aa]">
                     {activity.time}
                   </p>
                 </div>
+              </>
+            );
+
+            return activity.href ? (
+              <Link
+                key={activity.id}
+                href={activity.href}
+                className="flex gap-3 rounded-lg hover:bg-[#fafafa]"
+              >
+                {line}
+              </Link>
+            ) : (
+              <div key={activity.id} className="flex gap-3">
+                {line}
               </div>
             );
           })}

@@ -10,6 +10,8 @@ import { ArrowRight, CheckCircle2, ExternalLink } from "lucide-react";
 
 import {
   useApplyToStudentJobMutation,
+  useGetResumeVersionsQuery,
+  useRenderResumeDocumentMutation,
   useGetStudentApplicationsQuery,
   useGetStudentJobQuery,
   useGetStudentJobsQuery,
@@ -51,8 +53,12 @@ export function JobDetail() {
   const router = useRouter();
   const job = useGetStudentJobQuery(params.id);
   const applications = useGetStudentApplicationsQuery({ limit: 100 });
+  const versions = useGetResumeVersionsQuery(undefined, {refetchOnMountOrArgChange: true});
+  const primary = versions.data?.find(version => version.current);
+  const [openDocument, documentState] = useRenderResumeDocumentMutation();
   const [apply, applyState] = useApplyToStudentJobMutation();
   const [setSaved, saveState] = useSetStudentJobSavedMutation();
+  const [adjustments,setAdjustments]=useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [answers, setAnswers] = useState<ScreeningAnswers>({});
   const [highlight, setHighlight] = useState<string[]>([]);
@@ -105,10 +111,11 @@ export function JobDetail() {
   const questions = listing.screening?.questions ?? [];
 
   const submitApplication = async () => {
-    if (questions.length > 0 && !formOpen) {
+    if (!formOpen) {
       // Jobs with screening questions ask them first; the application and
       // the answers are sent together.
-      setAsked(listing.screening ?? null);
+      setAdjustments("");
+      setAsked(questions.length ? listing.screening ?? null : null);
       setNotice(null);
       setHighlight([]);
       setServerProblems({});
@@ -116,9 +123,13 @@ export function JobDetail() {
       return;
     }
     try {
-      await apply(
-        asked ? { jobId: listing.id, screening: toSubmission(asked, answers) } : listing.id,
-      ).unwrap();
+      if (!primary) return;
+      await apply({
+        jobId: listing.id,
+        expectedResumeVersionId: primary.resumeVersionId,
+        interviewAdjustments:adjustments,
+        screening: asked ? toSubmission(asked, answers) : null,
+      }).unwrap();
       setFormOpen(false);
       router.push("/student/board");
     } catch (error) {
@@ -197,7 +208,7 @@ export function JobDetail() {
       className={`${ctaClass} border border-[#E7E0D4] bg-white text-[17px] text-[#0A1931] hover:bg-[#FBF8F2]`}
       onClick={() => router.push("/student/jobs")}
     >
-      Needs more experience
+      Experience requirement unmet
     </button>
   ) : listing.eligibility === "BELOW_THRESHOLD" ? (
     <button
@@ -245,14 +256,33 @@ export function JobDetail() {
     <StudentPage>
 
       <Modal
-        open={formOpen && !!asked}
+        open={formOpen}
         variant="student"
         title={`Apply to ${listing.title}`}
-        description={`${listing.employerName ?? "The employer"} asks a few questions. Your answers are sent with your application.`}
+        description="The employer will receive your profile summary, contact details, primary resume, screening answers and any available score. Later edits won't change this application."
         onClose={() => setFormOpen(false)}
         closeDisabled={applyState.isLoading}
       >
-        {asked ? (
+        {primary ? <div className="mb-4 rounded-xl bg-[#F7F4EC] p-4 text-sm">
+          <p className="break-words font-semibold">{primary.filename || "Primary resume"}</p>
+          <button type="button" className="mt-2 underline" disabled={documentState.isLoading} onClick={async () => {
+            const tab = window.open("about:blank", "_blank");
+            if (tab) tab.opener = null;
+            try {
+              const {url} = await openDocument(primary.resumeVersionId).unwrap();
+              if (tab) tab.location.href = url;
+              else window.location.assign(url);
+              if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60000);
+            } catch { tab?.close(); }
+          }}>Open resume</button>
+          {documentState.isError && <p role="alert">Could not open this document. Please try again.</p>}
+        </div> : <p>{versions.isFetching ? "Loading resume…" : "Save your primary resume before applying."}</p>}
+        <Link className="mb-4 block text-sm underline" href="/student/profile/resume">Review resume details</Link>
+        {primary && !external && <label className="mb-4 grid gap-1 text-sm font-medium">Interview adjustments (optional)
+          <span className="text-xs font-normal text-slate-600">Shared with this employer for this application only. Describe what would help, without medical details.</span>
+          <textarea className="rounded-xl border border-[#E7E0D4] p-3" rows={2} maxLength={500} placeholder="For example, live captions" value={adjustments} onChange={e=>setAdjustments(e.target.value)} disabled={applyState.isLoading}/>
+        </label>}
+        {primary && asked ? (
           <ScreeningForm
             screening={asked}
             answers={answers}
@@ -264,7 +294,9 @@ export function JobDetail() {
             onSubmit={() => void submitApplication()}
             onCancel={() => setFormOpen(false)}
           />
-        ) : null}
+        ) : primary ? <PillButton disabled={applyState.isLoading} onClick={() => void submitApplication()}>
+          Confirm and apply
+        </PillButton> : null}
         {formOpen && applyState.error && classifyApplyError(applyState.error).kind === "failed" ? (
           <StudentErrorState
             variant="inline"

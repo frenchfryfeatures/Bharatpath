@@ -13,13 +13,22 @@ import { EmployerErrorState } from "@/features/employer/components/employer-erro
 import { usePageHeader } from "@/components/layout/header-context";
 
 import { useApplicationsPage } from "../hooks/use-applications-page";
+import { APPLICATION_COLUMNS, matchesColumn } from "../data";
+import { useApplicationsView } from "../view-preference";
+import { ApplicationsBrowse } from "./applications-browse";
+import { ViewSwitcher } from "./view-switcher";
 
 export function ApplicationsPageContent() {
+  const [view, setView] = useApplicationsView();
   const {
     refreshVersion,
     stageErrorToast,
     dismissStageError,
     applications,
+    focusStage,
+    stageFilter,
+    stageCounts,
+    handleStageFilterChange,
     loadedApplicationCount,
     pageSize,
     isLoading,
@@ -46,8 +55,20 @@ export function ApplicationsPageContent() {
     handleMeetingLinkChange,
     handleConfirmHire,
     handleRejectApplication,
-  } = useApplicationsPage();
+  } = useApplicationsPage(view);
   const { confirm, dialog } = useConfirmDialog();
+  const jobId = jobFilter === "all" ? undefined : jobFilter;
+  // Grid and List show one stage; an application moved out of it stays loaded
+  // for its open drawer but is not counted as one of that stage's.
+  const stageColumn =
+    view === "board"
+      ? undefined
+      : APPLICATION_COLUMNS.find((column) => column.id === stageFilter);
+  const shownInStage = stageColumn
+    ? applications.filter((application) =>
+        matchesColumn(application, stageColumn),
+      ).length
+    : undefined;
 
   // Rejecting (a drop on the Rejected column) and marking a hire involve the
   // candidate and cannot be taken back, so each is confirmed first.
@@ -118,8 +139,8 @@ export function ApplicationsPageContent() {
       >
         <ApplicationFilter
           value={jobFilter}
-          total={applications.length}
-          loadedTotal={loadedApplicationCount}
+          total={shownInStage ?? applications.length}
+          loadedTotal={shownInStage ?? loadedApplicationCount}
           pageSize={pageSize}
           hasNextPage={hasNextPage}
           isLoadingMore={isLoadingMore}
@@ -133,7 +154,14 @@ export function ApplicationsPageContent() {
           onJobMenuOpenChange={handleJobMenuOpenChange}
           onLoadMoreJobOptions={handleLoadMoreJobOptions}
           onLoadMore={handleLoadMore}
-        />
+          stageLabel={stageColumn?.label.toLowerCase()}
+          showStatus={
+            view === "board" ||
+            (stageFilter !== "invited" && stageFilter !== "declined")
+          }
+        >
+          <ViewSwitcher value={view} onChange={setView} />
+        </ApplicationFilter>
 
         {error ? (
           <EmployerErrorState
@@ -146,7 +174,7 @@ export function ApplicationsPageContent() {
       </div>
 
       {/* =====================================================
-          PIPELINE
+          GRID, LIST OR PIPELINE
       ====================================================== */}
 
       <div
@@ -156,12 +184,28 @@ export function ApplicationsPageContent() {
           overflow-hidden
         "
       >
-        {isLoading ? (
+        {view !== "board" ? (
+          <ApplicationsBrowse
+            key={refreshVersion}
+            view={view}
+            applications={applications}
+            stage={stageFilter}
+            onStageChange={handleStageFilterChange}
+            counts={stageCounts}
+            jobId={jobId}
+            isLoading={isLoading}
+            hasNextPage={hasNextPage}
+            isLoadingMore={isLoadingMore}
+            onLoadMore={handleLoadMore}
+            onApplicationClick={handleOpenApplication}
+          />
+        ) : isLoading ? (
           <ApplicationsPipelineSkeleton />
         ) : (
           <ApplicationPipeline
             key={refreshVersion}
-            jobId={jobFilter === "all" ? undefined : jobFilter}
+            jobId={jobId}
+            focusStage={focusStage}
             applications={applications}
             loadedApplicationCount={loadedApplicationCount}
             hasNextPage={hasNextPage}

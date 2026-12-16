@@ -14,6 +14,8 @@ export function initialJobFormValues(): CreateJobFormValues {
   const details = emptyJobDetails();
   details.basics.job_type = "FULL_TIME";
   details.basics.openings = 1;
+  details.posting.experience = "ANY";
+  details.compensation.salary_type = "FIXED";
   details.compensation.period = "MONTHLY";
   return {
     title: "",
@@ -50,8 +52,12 @@ export function mapApiJobToFormValues(
     skills: job.skills,
     experienceMin: monthsToYears(job.experience_min_months),
     experienceMax: monthsToYears(details.compensation.experience_max_months),
-    salaryMin: job.salary_min_minor / 100,
-    salaryMax: job.salary_max_minor / 100,
+    salaryMin: job.missing_pay?.includes("min")
+      ? ""
+      : job.salary_min_minor / 100,
+    salaryMax: job.missing_pay?.includes("max")
+      ? ""
+      : job.salary_max_minor / 100,
     minScore: thresholdFromApi(job.min_score),
     details,
   };
@@ -69,6 +75,7 @@ export function detailsForApi(values: CreateJobFormValues): JobDetails {
 
   return {
     ...details,
+    posting: cleanPosting(values),
     compensation: {
       ...details.compensation,
       experience_max_months: yearsToMonths(values.experienceMax),
@@ -91,9 +98,7 @@ export function detailsForApi(values: CreateJobFormValues): JobDetails {
       )
         ? details.skills.primary
         : "",
-      experience: details.skills.experience.filter((row) =>
-        row.skill.trim(),
-      ),
+      experience: details.skills.experience.filter((row) => row.skill.trim()),
     },
     application: {
       ...details.application,
@@ -131,16 +136,73 @@ export function passingAnswers(
   return accepted.filter((answer) => allowed.includes(answer));
 }
 
+function cleanPosting(values: CreateJobFormValues) {
+  const p = { ...values.details.posting };
+  if (values.workMode === "REMOTE")
+    Object.assign(p, {
+      address: "",
+      pin: "",
+      unit: "",
+      locality: "",
+      landmark: "",
+      state: "",
+      latitude: null,
+      longitude: null,
+      address_public: false,
+      radius_km: null,
+      accepts_relocation: null,
+    });
+  if (values.workMode !== "HYBRID") p.office_days = null;
+  if (values.workMode !== "FIELD" && values.workMode !== "REMOTE")
+    p.territory = "";
+  if (
+    !["FIXED_PLUS_VARIABLE", "INCENTIVE_ONLY"].includes(
+      values.details.compensation.salary_type,
+    )
+  )
+    Object.assign(p, {
+      incentive_min_minor: null,
+      incentive_max_minor: null,
+      incentive_basis: "",
+    });
+  if (!p.interviews.includes("Walk-in"))
+    Object.assign(p, {
+      venue: "",
+      walk_dates: [],
+      walk_start: null,
+      walk_end: null,
+      contact: "",
+      documents: [],
+      instructions: "",
+      registration: false,
+      capacity: null,
+    });
+  return p;
+}
+
 export function jobBody(values: CreateJobFormValues) {
+  const variableOnly =
+    values.details.compensation.salary_type === "INCENTIVE_ONLY";
+  const min = variableOnly ? 0 : Math.round(Number(values.salaryMin) * 100);
+  const max = variableOnly ? 0 : Math.round(Number(values.salaryMax) * 100);
   return {
+    ...(values.partial
+      ? {
+          partial: true,
+          missing_pay: [
+            ...(values.salaryMin === "" ? ["min"] : []),
+            ...(values.salaryMax === "" ? ["max"] : []),
+          ],
+        }
+      : {}),
     title: values.title.trim(),
     description: values.description.trim(),
     skills: values.skills,
     location: values.location.trim() || null,
     work_mode: values.workMode || null,
     experience_min_months: yearsToMonths(values.experienceMin),
-    salary_min_minor: Math.round(Number(values.salaryMin) * 100),
-    salary_max_minor: Math.round(Number(values.salaryMax) * 100),
+    salary_min_minor: min,
+    salary_max_minor: values.partial && values.salaryMax === "" ? min : max,
     min_score: thresholdForApi(values.minScore),
     details: detailsForApi(values),
   };

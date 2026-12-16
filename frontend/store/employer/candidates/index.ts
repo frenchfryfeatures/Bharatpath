@@ -1,6 +1,7 @@
 export { default as employerCandidatesReducer } from "./candidates.slice";
 export {
   setCandidateFilters,
+  resetCandidateFilters,
   toggleCandidateBand,
   setCandidateSearch,
   setCandidateState,

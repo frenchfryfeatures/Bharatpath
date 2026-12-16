@@ -1,5 +1,6 @@
 "use client";
 
+import { ResumeNameNotice } from "@/features/student/components/resume-name-notice";
 import { FormSkeleton } from "@/components/common/loading";
 import { StructuredResumeReview } from "./structured-resume-review";
 import { getApiErrorMessage } from "@/lib/api/error-message";
@@ -22,6 +23,7 @@ interface ReviewStepProps {
   restoreFromHistory?: boolean;
   /** Per-section edit buttons. Off on Resume details (2026-11-23), where
    *  changes go through Edit resume and the Bharatpath Builder. */
+  hideScoreAction?: boolean;
   allowSectionEdits?: boolean;
 }
 
@@ -38,6 +40,7 @@ export function ReviewStep({
   confirmLabel = "Confirm",
   startOverLabel = "Use a different resume",
   restoreFromHistory = false,
+  hideScoreAction = false,
   allowSectionEdits = true,
 }: Readonly<ReviewStepProps>) {
   const version = useGetResumeVersionQuery(resumeVersionId);
@@ -96,6 +99,7 @@ export function ReviewStep({
     return (
       <div className="flex flex-col gap-5">
         <StepHeader title={title} />
+        <ResumeNameNotice message={version.data.resumeNameNotice} />
         <ErrorNote>
           We could not organise this resume into sections. Try again, or upload the file again.
         </ErrorNote>
@@ -114,9 +118,12 @@ export function ReviewStep({
   }
 
   return (
+    <>
+    <ResumeNameNotice message={version.data.resumeNameNotice} />
     <StructuredResumeReview
       key={version.data.resumeVersionId}
-      allowSectionEdits={allowSectionEdits}
+      hideScoreAction={hideScoreAction}
+      allowSectionEdits={allowSectionEdits && version.data.source !== "UPLOAD"}
       version={version.data}
       onConfirmed={onConfirmed}
       onStartOver={onStartOver}
@@ -130,5 +137,6 @@ export function ReviewStep({
       scoringWindowError={scoringWindow.isError}
       onRefreshScoringWindow={() => { void scoringWindow.refetch(); }}
     />
+    </>
   );
 }

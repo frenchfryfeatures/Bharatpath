@@ -65,6 +65,17 @@ export const APPLICATION_COLUMNS: ApplicationColumnDefinition[] = [
   },
 ];
 
+/** Whether an application belongs in a column: exactly one does. */
+export function matchesColumn(
+  application: Pick<EmployerApplication, "stage" | "outcome">,
+  column: ApplicationColumnDefinition,
+) {
+  return (
+    application.stage === column.stage &&
+    (column.outcome === undefined || application.outcome === column.outcome)
+  );
+}
+
 export const INITIAL_APPLICATIONS: EmployerApplication[] = [
   {
     id: "a1",

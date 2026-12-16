@@ -121,7 +121,7 @@ export function KybFieldInput({
   error,
   options,
   disabled = false,
-  menuPlacement = "bottom",
+  menuPlacement,
   onChange,
 }: Readonly<KybFieldInputProps>) {
   const id = `kyb-${field.code}`;
@@ -179,6 +179,7 @@ export function KybFieldInput({
         aria-describedby={describedBy}
       >
         <AppSelect
+          variant="employer"
           value={typeof value === "string" ? value : ""}
           onChange={onChange}
           options={selectOptions}

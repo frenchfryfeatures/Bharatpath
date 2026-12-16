@@ -1,0 +1,51 @@
+import { CONTACT_EMAIL } from "@/lib/site";
+
+/**
+ * The candidate privacy policy, the words the app shows in Profile → Privacy
+ * Policy (`mobile-app/screens/profile/PrivacyPolicyScreen.tsx`), carried to the
+ * portal so a signed-in student reads the same policy in both (2026-12-15).
+ *
+ * These words are ours, not counsel's. The public /privacy page says the same
+ * of itself ("being finalised with legal counsel"); when counsel's policy
+ * replaces either, replace both, and change this date with it.
+ */
+export const PRIVACY_POLICY_UPDATED = "20 November 2026";
+
+export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
+  {
+    title: "About this policy",
+    text: "This policy explains how BharatPath uses information when you create a profile, prepare a resume, search and apply for jobs, learn new skills, practise interviews or use BharatPath Saathi.",
+  },
+  {
+    title: "Information you provide",
+    text: "We process your account and contact details, profile photo, education, employment history, salary and job preferences, skills, resumes and applications. We also process information you submit through assessments, courses, interviews, support requests and conversations with BharatPath Saathi. Payment providers process payment details; BharatPath uses transaction references and subscription information to manage your access.",
+  },
+  {
+    title: "How we use your information",
+    text: "We use this information to operate your account, build and review your resume, calculate your Bharatpath Score, recommend opportunities, send applications, provide feedback, manage memberships and show activity such as application updates and profile views. We also use service and security records to investigate problems and protect accounts.",
+  },
+  {
+    title: "Who can see your information",
+    text: "Employers can see candidate information through the recruitment features available to them. Opening a candidate’s full profile can provide access to their CV and contact details. Employer profile visits appear in Profile views. Applying for a job shares your application with that employer. Linked colleges can access information made available through the college features and your sharing settings.",
+  },
+  {
+    title: "Service providers and automated tools",
+    text: "We use providers for hosting, authentication, document processing, payments, notifications and AI-assisted features. Information needed to perform a feature may be processed by those providers, including resume content, interview responses or assistant messages. Review automated suggestions before using them, and avoid entering sensitive information that the feature does not need.",
+  },
+  {
+    title: "App permissions and device information",
+    text: "You can choose whether to allow notifications, access to selected documents or photos, and microphone or camera access for features that need them. You can change these permissions in your device settings. Device and notification registration details help deliver app updates and alerts. Disabling a permission may limit the related feature.",
+  },
+  {
+    title: "Storage, security and retention",
+    text: "We use access controls and other safeguards to protect information. Keep your login credentials private and sign out on shared devices. Information is retained as needed to provide services, resolve requests and meet applicable record-keeping requirements. Account deletion may not immediately remove records that must be retained for security, payment or other required purposes.",
+  },
+  {
+    title: "Your choices and requests",
+    text: "You can review and update your profile through the app. The Your data section below lets you request an export or account deletion, check request progress and withdraw a deletion request when that option is available. Signing out or uninstalling the app does not delete your account.",
+  },
+  {
+    title: "Updates and contact",
+    text: `We may update this policy as the app and its services change. Questions about your information or this policy can be sent to ${CONTACT_EMAIL}.`,
+  },
+];

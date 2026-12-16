@@ -1,7 +1,9 @@
 "use client";
+
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { ResumeNameNotice } from "@/features/student/components/resume-name-notice";
 import { CityCombobox } from "@/components/ui/city-combobox";
 import { focusFormError } from "@/lib/ui/focus-form-error";
-import { useStudentHasAccess } from "@/features/student/onboarding/use-student-access";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ListChecks, MessageCircle, Mail, Plus, User, X } from "lucide-react";
 import { StudentBackButton } from "@/features/student/components/student-back-button";
@@ -98,7 +100,6 @@ export function CareerForm({
   onConversationModeChange?: (active: boolean) => void;
 }) {
   const fields = useGetCareerFieldsQuery();
-  const { hasAccess } = useStudentHasAccess(editing);
   const identity = useGetStudentProfileQuery();
   const email = useAppSelector((state) => state.auth.user?.email ?? "");
   const userId = useAppSelector((state) => state.auth.user?.id);
@@ -700,6 +701,7 @@ export function CareerForm({
           if (serverRequiresSkills)
             cleanedDetails.key_skills = detailsToSave.key_skills;
           const result = await save({
+            expected_details_revision: editing ? saved.data?.details_revision : undefined,
             details: cleanedDetails,
             resume_filename: selectedFilename ?? resumeFilename,
             resume_version_id:
@@ -779,12 +781,11 @@ export function CareerForm({
                 className={`rounded-full border px-4 py-2.5 text-sm font-medium ${answerText === option.label ? "border-[#5F4DB2] bg-[#F1EAF7] text-[#4A3E8F]" : "border-[#C9BEEB] bg-white text-[#3A4761] hover:border-[#5F4DB2]"}`}
               >{option.label}</button>)}
             </div>}
-            {isProfileSalary(currentField.key) && <select aria-label="Salary currency"
-              value={String(draft[currentField.key === 'annual_salary' ? 'annual_salary_currency' : 'preferred_salary_currency'] ?? 'INR')}
-              onChange={(event) => update(currentField.key === 'annual_salary' ? 'annual_salary_currency' : 'preferred_salary_currency', event.target.value)}
-              className="rounded-xl border border-[#C9BEEB] bg-white p-3">
-              <option value="INR">₹ INR</option><option value="USD">$ USD</option>
-            </select>}
+            {isProfileSalary(currentField.key) && <SelectDropdown ariaLabel="Salary currency"
+              value={String(draft[currentField.key === "annual_salary" ? "annual_salary_currency" : "preferred_salary_currency"] ?? "INR")}
+              onChange={(currency) => update(currentField.key === "annual_salary" ? "annual_salary_currency" : "preferred_salary_currency", currency)}
+              options={[{value:"INR",label:"\u20b9 INR"},{value:"USD",label:"$ USD"}]}
+              containerClassName="!w-[108px] shrink-0" className="!h-12" />}
             <label htmlFor="conversation-answer" className="sr-only">{profileFieldLabel(currentField.key, currentField.label, draft)}</label>
             {isEducationKey(currentField.key) ? (
               <EducationField fieldKey={currentField.key} id="conversation-answer" label={currentField.label} details={draft} invalid={Boolean(conversationError)}
@@ -831,6 +832,7 @@ export function CareerForm({
           {actionRow}
         </fieldset>
       </ConversationPrompt>}
+      <ResumeNameNotice message={selectedVersionId ? selectedIntakeState.data?.resume_name_notice : saved.data?.resume_name_notice} />
       {error && (
         <p
           role="alert"

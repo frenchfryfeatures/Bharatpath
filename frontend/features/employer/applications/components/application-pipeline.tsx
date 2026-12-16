@@ -10,6 +10,7 @@ import type {
 
 import {
   APPLICATION_COLUMNS,
+  matchesColumn,
 } from "../data";
 
 import { InvitationColumn } from "./invitation-column";
@@ -19,6 +20,8 @@ import { ApplicationColumn } from "./application-column";
 interface ApplicationPipelineProps {
   applications: EmployerApplication[];
   jobId?: string;
+  /** A column id to scroll to and mark, or nothing. */
+  focusStage?: string | null;
   loadedApplicationCount: number;
   hasNextPage: boolean;
   isLoadingMore: boolean;
@@ -36,6 +39,7 @@ interface ApplicationPipelineProps {
 
 export function ApplicationPipeline({
   jobId,
+  focusStage,
   applications,
   loadedApplicationCount,
   hasNextPage,
@@ -45,35 +49,12 @@ export function ApplicationPipeline({
   onApplicationDrop,
 }: ApplicationPipelineProps) {
   const columns = useMemo(() => {
-    return APPLICATION_COLUMNS.map(
-      (column) => {
-        const items =
-          applications.filter(
-            (application) => {
-              if (
-                application.stage !==
-                column.stage
-              ) {
-                return false;
-              }
-
-              if (column.outcome !== undefined) {
-                return (
-                  application.outcome ===
-                  column.outcome
-                );
-              }
-
-              return true;
-            },
-          );
-
-        return {
-          column,
-          applications: items,
-        };
-      },
-    );
+    return APPLICATION_COLUMNS.map((column) => ({
+      column,
+      applications: applications.filter((application) =>
+        matchesColumn(application, column),
+      ),
+    }));
   }, [applications]);
 
   return (
@@ -103,6 +84,7 @@ export function ApplicationPipeline({
               <ApplicationColumn
                 key={column.id}
                 column={column}
+                focused={column.id === focusStage}
                 applications={items}
                 loadedApplicationCount={loadedApplicationCount}
                 hasNextPage={hasNextPage}

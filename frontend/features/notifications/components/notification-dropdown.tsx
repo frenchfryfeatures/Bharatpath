@@ -1,180 +1,32 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import {
-  Bell,
-  BriefcaseBusiness,
-  Clock3,
-  Link2,
-  LoaderCircle,
-  Receipt,
-  ShieldCheck,
-  Upload,
-  X,
-} from "lucide-react";
-
-import {
-  useGetNotificationsQuery,
-  useLazyGetNotificationsQuery,
-  useMarkNotificationReadMutation,
-} from "@/store/api/notification-api";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import Link from "next/link";
+import { Bell, LoaderCircle, X } from "lucide-react";
 
 import { useAppDispatch } from "@/store/hooks";
 import { closeNotifications } from "@/store/common/slices/notification-slice";
-import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import type {
-  Notification,
-  NotificationType,
-} from "../types/notification.types";
+
+import { formatTime, getIconStyles, NOTIFICATION_ICONS } from "../presentation";
+import { useNotificationInbox } from "../use-notification-inbox";
 
 const PAGE_SIZE = 10;
-const DISMISSED_NOTIFICATIONS_KEY = "bharatpath-dismissed-notifications";
-
-function mergeNotifications(
-  current: Notification[],
-  incoming: Notification[],
-): Notification[] {
-  const byId = new Map(current.map((notification) => [notification.id, notification]));
-  incoming.forEach((notification) => {
-    byId.set(notification.id, notification);
-  });
-  return Array.from(byId.values()).sort(
-    (left, right) =>
-      new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime(),
-  );
-}
-
-function persistDismissedNotifications(ids: Set<string>) {
-  try {
-    localStorage.setItem(
-      DISMISSED_NOTIFICATIONS_KEY,
-      JSON.stringify(Array.from(ids).slice(-500)),
-    );
-  } catch {
-    // Storage can be unavailable in private browsing; dismissal still works in memory.
-  }
-}
-
-function initialDismissedNotifications(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-
-  try {
-    const stored: unknown = JSON.parse(
-      localStorage.getItem(DISMISSED_NOTIFICATIONS_KEY) ?? "[]",
-    );
-    return Array.isArray(stored)
-      ? new Set(stored.filter((id): id is string => typeof id === "string"))
-      : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function getNotificationIcon(type: NotificationType) {
-  switch (type) {
-    case "STUDENT_LINKED":
-      return Link2;
-
-    case "CONSENT_PENDING":
-      return Clock3;
-
-    case "PAYMENT":
-      return Receipt;
-
-    case "ROSTER":
-      return Upload;
-
-    case "HIRING":
-    case "JOB":
-      return BriefcaseBusiness;
-
-    case "SECURITY":
-      return ShieldCheck;
-
-    default:
-      return Bell;
-  }
-}
-
-function getIconStyles(type: NotificationType): {
-  background: string;
-  color: string;
-} {
-  switch (type) {
-    case "STUDENT_LINKED":
-      return { background: "var(--indigo-bg)", color: "var(--indigo)" };
-
-    case "CONSENT_PENDING":
-      return { background: "var(--amber-bg)", color: "var(--amber-ink)" };
-
-    case "PAYMENT":
-      return { background: "var(--green-bg)", color: "var(--green-ink)" };
-
-    case "ROSTER":
-      return { background: "var(--indigo-bg)", color: "var(--indigo)" };
-
-    case "HIRING":
-    case "JOB":
-      return { background: "var(--green-bg)", color: "var(--green-ink)" };
-
-    case "SECURITY":
-      return { background: "#fceeee", color: "#b42318" };
-
-    default:
-      return { background: "var(--indigo-bg)", color: "var(--indigo)" };
-  }
-}
-
-function formatTime(timestamp: string) {
-  const date = new Date(timestamp);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  const difference = Date.now() - date.getTime();
-
-  const minutes = Math.floor(difference / 60_000);
-  if (minutes < 60) {
-    return `${Math.max(minutes, 1)}m ago`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours}h ago`;
-  }
-
-  const days = Math.floor(hours / 24);
-  if (days < 7) {
-    return `${days}d ago`;
-  }
-
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-}
 
 export function NotificationDropdown() {
   const dispatch = useAppDispatch();
-  const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
-  const loadingMoreRef = useRef(false);
-  const [additionalNotifications, setAdditionalNotifications] = useState<
-    Notification[]
-  >([]);
-  const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(
-    new Set(),
-  );
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(
-    initialDismissedNotifications,
-  );
-  const [nextCursorOverride, setNextCursorOverride] = useState<
-    string | null | undefined
-  >(undefined);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
-  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+
+  // The panel hangs from the bell's right edge. Where the bell is not the last
+  // thing in the header (the student's avatar follows it), a narrow screen
+  // would cut off the left side, so it is moved back into view.
+  useLayoutEffect(() => {
+    const panel = containerRef.current;
+    if (!panel) return;
+    const overflow = 8 - panel.getBoundingClientRect().left;
+    if (overflow > 0) panel.style.right = `${-overflow}px`;
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -197,159 +49,30 @@ export function NotificationDropdown() {
     };
   }, [dispatch]);
 
-  const { data, isLoading, isError } = useGetNotificationsQuery({
-    limit: PAGE_SIZE,
-  });
-  const [getNotifications] = useLazyGetNotificationsQuery();
-
-  const [markNotificationRead] = useMarkNotificationReadMutation();
-
-  const notifications = mergeNotifications(
-    data?.notifications ?? [],
-    additionalNotifications,
-  ).map((notification) =>
-    readNotificationIds.has(notification.id)
-      ? { ...notification, read: true }
-      : notification,
-  );
-  const nextCursor =
-    nextCursorOverride === undefined
-      ? data?.nextCursor ?? null
-      : nextCursorOverride;
-
-  const visibleNotifications = notifications.filter(
-    (notification) => !dismissedIds.has(notification.id),
-  );
-  const unreadCount = visibleNotifications.filter(
-    (notification) => !notification.read,
-  ).length;
-
   const close = () => {
     dispatch(closeNotifications());
   };
 
-  const handleNotificationClick = async (notification: Notification) => {
-    if (notification.read) {
-      if (notification.href) {
-        close();
-        router.push(notification.href);
-      }
-      return;
-    }
+  const {
+    portal,
+    notifications,
+    isLoading,
+    isError,
+    nextCursor,
+    loadMore,
+    isLoadingMore,
+    loadMoreFailed,
+    open,
+    markAllRead,
+    isMarkingAllRead,
+    dismiss,
+  } = useNotificationInbox(PAGE_SIZE, { onNavigate: close });
 
-    setReadNotificationIds((current) =>
-      new Set(current).add(notification.id),
-    );
+  const unreadCount = notifications.filter(
+    (notification) => !notification.read,
+  ).length;
 
-    try {
-      await markNotificationRead(notification.id).unwrap();
-
-      if (notification.href) {
-        close();
-        router.push(notification.href);
-      }
-    } catch (error) {
-      setReadNotificationIds((current) => {
-        const updated = new Set(current);
-        updated.delete(notification.id);
-        return updated;
-      });
-      console.error("Failed to mark notification as read:", error);
-    }
-  };
-
-  const handleMarkAllRead = async () => {
-    if (isMarkingAllRead) return;
-
-    setIsMarkingAllRead(true);
-
-    try {
-      let allNotifications = notifications;
-      let cursor = nextCursor;
-
-      while (cursor) {
-        const page = await getNotifications({
-          limit: 100,
-          cursor,
-        }).unwrap();
-        allNotifications = mergeNotifications(
-          allNotifications,
-          page.notifications,
-        );
-        cursor = page.nextCursor;
-      }
-
-      setAdditionalNotifications(allNotifications);
-      setReadNotificationIds(
-        new Set(allNotifications.map((notification) => notification.id)),
-      );
-      setNextCursorOverride(null);
-
-      await Promise.all(
-        allNotifications
-          .filter((notification) => !notification.read)
-          .map((notification) =>
-            markNotificationRead(notification.id).unwrap(),
-          ),
-      );
-      showSuccessFeedback("All notifications marked as read.");
-    } catch (error) {
-      console.error(
-        "Failed to mark all notifications as read:",
-        error,
-      );
-    } finally {
-      setIsMarkingAllRead(false);
-    }
-  };
-
-  const handleDelete = async (
-    event: React.MouseEvent,
-    notificationId: string,
-  ) => {
-    event.stopPropagation();
-
-    const notification = notifications.find((item) => item.id === notificationId);
-    const updatedDismissedIds = new Set(dismissedIds).add(notificationId);
-    setDismissedIds(updatedDismissedIds);
-    persistDismissedNotifications(updatedDismissedIds);
-    showSuccessFeedback("Notification dismissed.");
-
-    if (notification && !notification.read) {
-      try {
-        await markNotificationRead(notificationId).unwrap();
-      } catch (error) {
-        console.error("Failed to mark dismissed notification as read:", error);
-      }
-    }
-  };
-
-  const loadMoreNotifications = async () => {
-    if (!nextCursor || loadingMoreRef.current) return;
-
-    loadingMoreRef.current = true;
-    setIsLoadingMore(true);
-    setLoadMoreFailed(false);
-
-    try {
-      const page = await getNotifications({
-        limit: PAGE_SIZE,
-        cursor: nextCursor,
-      }).unwrap();
-      setAdditionalNotifications((current) =>
-        mergeNotifications(current, page.notifications),
-      );
-      setNextCursorOverride(page.nextCursor);
-    } catch (error) {
-      setLoadMoreFailed(true);
-      console.error("Failed to load more notifications:", error);
-    } finally {
-      loadingMoreRef.current = false;
-      setIsLoadingMore(false);
-    }
-  };
-
-  const loadMoreFromObserver = useEffectEvent(loadMoreNotifications);
+  const loadMoreFromObserver = useEffectEvent(loadMore);
 
   useEffect(() => {
     const root = scrollContainerRef.current;
@@ -411,11 +134,11 @@ export function NotificationDropdown() {
           <span
             role="button"
             tabIndex={0}
-            onClick={handleMarkAllRead}
+            onClick={() => void markAllRead()}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                handleMarkAllRead();
+                void markAllRead();
               }
             }}
             style={{
@@ -488,7 +211,7 @@ export function NotificationDropdown() {
           </div>
         )}
 
-        {!isLoading && !isError && visibleNotifications.length === 0 && (
+        {!isLoading && !isError && notifications.length === 0 && (
           <div style={{ padding: "24px 8px", textAlign: "center" }}>
             <Bell
               size={20}
@@ -518,8 +241,8 @@ export function NotificationDropdown() {
           </div>
         )}
 
-        {visibleNotifications.map((notification, index) => {
-          const Icon = getNotificationIcon(notification.type);
+        {notifications.map((notification, index) => {
+          const Icon = NOTIFICATION_ICONS[notification.type];
           const iconStyles = getIconStyles(notification.type);
 
           return (
@@ -543,11 +266,11 @@ export function NotificationDropdown() {
                 animation: "bpFadeUp 180ms ease both",
                 animationDelay: `${Math.min(index, 6) * 24}ms`,
               }}
-              onClick={() => handleNotificationClick(notification)}
+              onClick={() => void open(notification)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
-                  void handleNotificationClick(notification);
+                  void open(notification);
                 }
               }}
             >
@@ -620,9 +343,10 @@ export function NotificationDropdown() {
                 type="button"
                 aria-label="Delete notification"
                 title="Delete notification"
-                onClick={(event) =>
-                  handleDelete(event, notification.id)
-                }
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void dismiss(notification.id);
+                }}
                 className="transition-colors hover:bg-[#f2f3f5]"
                 style={{
                   width: 24,
@@ -667,7 +391,7 @@ export function NotificationDropdown() {
         {loadMoreFailed && !isLoadingMore && (
           <button
             type="button"
-            onClick={() => void loadMoreNotifications()}
+            onClick={() => void loadMore()}
             style={{
               alignSelf: "center",
               margin: "8px",
@@ -679,6 +403,19 @@ export function NotificationDropdown() {
           </button>
         )}
       </div>
+
+      <Link
+        href={`/${portal}/notifications`}
+        onClick={close}
+        className="mt-1 block rounded-lg py-2.5 text-center transition-colors hover:bg-[#f8f9fb]"
+        style={{
+          borderTop: "1px solid var(--border-hair)",
+          font: '600 12px / 16px "General Sans", sans-serif',
+          color: "var(--indigo)",
+        }}
+      >
+        See all notifications
+      </Link>
     </div>
   );
 }

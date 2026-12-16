@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LifeBuoy, MessageSquarePlus, Send } from "lucide-react";
@@ -25,6 +27,7 @@ import {
   type SupportThreadState,
   type SupportTopic,
 } from "@/store/student/support.api";
+import { BackLink } from "@/components/common/back-link";
 
 export const TOPIC_LABEL: Record<SupportTopic, string> = {
   PROFILE_REVIEW: "My profile is under review",
@@ -239,17 +242,12 @@ function NewConversation({
         <h2 className="text-[16px] font-bold text-[#0A1931]">New message to support</h2>
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-[#0A1931]">What is it about?</span>
-          <select
-            className={fieldClass}
+          <SelectDropdown
+            ariaLabel="What is it about?"
             value={topic}
-            onChange={(event) => changeTopic(event.target.value as SupportTopic)}
-          >
-            {(Object.keys(TOPIC_LABEL) as SupportTopic[]).map((key) => (
-              <option key={key} value={key}>
-                {TOPIC_LABEL[key]}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => changeTopic(next as SupportTopic)}
+            options={Object.entries(TOPIC_LABEL).map(([value,label])=>({value,label}))}
+          />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-[#0A1931]">Subject</span>
@@ -343,13 +341,9 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <StudentCard padded={false} className="flex flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-[#EEE9F5] px-5 py-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="mr-1 text-[13px] font-semibold text-[#5F4DB2] lg:hidden"
-        >
-          ← All messages
-        </button>
+        <BackLink onClick={onBack} tone="student" className="mr-1 lg:hidden">
+          All messages
+        </BackLink>
         <span className="flex min-w-0 flex-1 flex-col">
           <h2 className="truncate text-[16px] font-bold text-[#0A1931]">{data.subject}</h2>
           <span className="text-[12px] text-[#5F6B80]">{TOPIC_LABEL[data.topic]}</span>

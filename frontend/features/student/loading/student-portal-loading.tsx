@@ -6,7 +6,6 @@ import {
 import { StudentPage } from "@/features/student/shell/student-page";
 import {
   StudentApplicationDetailSkeleton,
-  StudentApplicationGridSkeleton,
   StudentJobDetailSkeleton,
   StudentJobGridSkeleton,
   StudentProfileSkeleton,
@@ -119,13 +118,18 @@ function BoardLoading() {
   return (
     <StudentPage>
       <Region label="Loading application board">
-        <div className="mb-7 flex gap-2">
-          {[65, 80, 82].map((width) => (
-            <Skeleton key={width} width={width} height={36} radius={999} />
+        <div className="mb-5 flex gap-4 overflow-hidden">
+          {[85, 140, 76, 88, 62].map((width) => (
+            <Skeleton key={width} width={width} height={28} radius={8} />
           ))}
         </div>
+        <Skeleton className="mb-5" width="55%" height={42} radius={12} />
         <Skeleton className="mb-4" width={125} height={12} radius={6} />
-        <StudentApplicationGridSkeleton count={6} />
+        <div className="space-y-2">
+          {Array.from({length: 6}, (_, i) => (
+            <Skeleton key={i} width="100%" height={76} radius={12} />
+          ))}
+        </div>
       </Region>
     </StudentPage>
   );
@@ -380,33 +384,6 @@ function StreakLoading() {
   );
 }
 
-function AttributeLoading() {
-  return (
-    <StudentPage>
-      <Region label="Loading attribute check">
-        <TopBar />
-        <div className="space-y-4">
-          {[0, 1].map((section) => (
-            <div key={section} className={card}>
-              {[0, 1, 2].map((question) => (
-                <div key={question} className="mb-5 last:mb-0">
-                  <Skeleton width="65%" height={16} radius={6} />
-                  <Skeleton
-                    className="mt-3"
-                    width="35%"
-                    height={40}
-                    radius={10}
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </Region>
-    </StudentPage>
-  );
-}
-
 function ResumeLoading() {
   return (
     <StudentPage>
@@ -530,6 +507,5 @@ export function StudentPortalLoading({ pathname }: { pathname: string }) {
   if (pathname === "/student/score") return <ScoreLoading />;
   if (pathname.startsWith("/student/score/")) return <ScoreInfoLoading />;
   if (pathname === "/student/streak") return <StreakLoading />;
-  if (pathname === "/student/attribute") return <AttributeLoading />;
   return <HomeLoading />;
 }

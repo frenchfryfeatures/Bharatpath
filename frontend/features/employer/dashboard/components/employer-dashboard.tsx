@@ -7,28 +7,28 @@ import { setActiveTab } from "@/store/employer/settings";
 
 import { useDashboard } from "../hooks/use-dashboard";
 import { usePageHeader } from "@/components/layout/header-context";
-import {
-  CardSkeletonGrid,
-  Skeleton,
-} from "@/components/common/loading";
+import { Skeleton } from "@/components/common/loading";
 import { RecentActivityList } from "@/components/common/dashboard/recent-activity";
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
 
-import { DashboardStats } from "./dashboard-stats";
+import { ApplicationsChart } from "./applications-chart";
+import { DashboardKpis } from "./dashboard-kpis";
+import { HiringFunnel } from "./hiring-funnel";
+import { JobPerformance } from "./job-performance";
+import { NeedsAttention } from "./needs-attention";
 import { QuickActions } from "./quick-actions";
-import { TopJobs } from "./top-jobs";
+import { UpcomingInterviews } from "./upcoming-interviews";
 
 export function EmployerDashboard() {
   const router = useRouter();
   const dispatch = useAppDispatch();
 
-  usePageHeader(
-    "Dashboard",
-    "Overview of your hiring activity and account status",
-  );
+  usePageHeader("Dashboard", "Your hiring at a glance");
 
   const {
-    data,
+    dashboard,
+    activities,
+    hasAccess,
     isLoading,
     isError,
     hasMoreActivities,
@@ -37,35 +37,21 @@ export function EmployerDashboard() {
     refetch,
   } = useDashboard();
 
-  /*
-   * ==========================================
-   * LOADING STATE
-   * ==========================================
-   */
-
   if (isLoading) {
     return (
       <div className="flex min-w-0 flex-col gap-4">
-        {/* Stats */}
-        <CardSkeletonGrid count={4} />
-
-        {/* Main dashboard */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.95fr)]">
-          <div className="flex flex-col gap-4">
-            <Skeleton height={180} radius={12} />
-            <Skeleton height={220} radius={12} />
-          </div>
-          <Skeleton height={416} radius={12} />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((tile) => (
+            <Skeleton key={tile} height={116} radius={16} />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <Skeleton height={300} radius={16} />
+          <Skeleton height={300} radius={16} />
         </div>
       </div>
     );
   }
-
-  /*
-   * ==========================================
-   * DASHBOARD
-   * ==========================================
-   */
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -76,11 +62,14 @@ export function EmployerDashboard() {
         />
       ) : null}
 
-      {!data.stats.hasAccess ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e5e7ec] bg-[#f5f7fb] p-4">
-          <p className="min-w-0 flex-1 text-[13px] text-[#303747]">
-            <strong className="font-semibold text-[#151b2b]">Choose a plan to start hiring.</strong>{" "}
-            Posting jobs, searching candidates and reviewing applications need an active plan.
+      {!hasAccess ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e7e7ea] bg-white p-5">
+          <p className="min-w-0 flex-1 text-[13.5px] text-[#52525b]">
+            <strong className="font-semibold text-[#18181b]">
+              Choose a plan to start hiring.
+            </strong>{" "}
+            Posting jobs, searching candidates and reviewing applications need
+            an active plan.
           </p>
           <button
             type="button"
@@ -88,40 +77,56 @@ export function EmployerDashboard() {
               dispatch(setActiveTab("subscription"));
               router.push("/employer/settings");
             }}
-            className="cursor-pointer rounded-lg bg-[#17233a] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#223453]"
+            className="inline-flex h-9 cursor-pointer items-center whitespace-nowrap rounded-md border border-[#18181b] bg-[#18181b] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#2c2c31] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18181b]"
           >
             View plans
           </button>
         </div>
-      ) : null}
+      ) : (
+        <>
+          {dashboard ? (
+            <>
+              <DashboardKpis dashboard={dashboard} />
 
-      <DashboardStats stats={data.stats} />
+              <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+                <ApplicationsChart days={dashboard.applications_per_day} />
+                <NeedsAttention dashboard={dashboard} />
+              </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.95fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <QuickActions
-            disabled={!data.stats.hasAccess}
-            onPostJob={() =>
-              router.push("/employer/jobs/create")
-            }
-            onSearchCandidates={() =>
-              router.push("/employer/candidates")
-            }
-            onReviewApplications={() =>
-              router.push("/employer/applications")
-            }
-          />
+              {/* On a phone the buttons follow "Needs your attention"; on a
+                  wide screen they head the right-hand column, under it. */}
+              <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
+                <QuickActions className="xl:col-start-2 xl:row-start-1" />
 
-          <TopJobs jobs={data.topJobs} />
-        </div>
+                <div className="flex min-w-0 flex-col gap-4 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+                  {dashboard.funnel ? (
+                    <HiringFunnel
+                      funnel={dashboard.funnel}
+                      byStage={dashboard.applications.by_stage}
+                    />
+                  ) : null}
+                  <JobPerformance
+                    jobs={dashboard.jobs}
+                    topJobs={dashboard.top_jobs}
+                  />
+                </div>
 
-        <RecentActivityList
-          activities={data.activities}
-          hasMore={hasMoreActivities}
-          isLoadingMore={isLoadingMoreActivities}
-          onLoadMore={loadMoreActivities}
-        />
-      </div>
+                <div className="flex min-w-0 flex-col gap-4 xl:col-start-2 xl:row-start-2">
+                  <UpcomingInterviews
+                    interviews={dashboard.upcoming_interviews}
+                  />
+                  <RecentActivityList
+                    activities={activities}
+                    hasMore={hasMoreActivities}
+                    isLoadingMore={isLoadingMoreActivities}
+                    onLoadMore={loadMoreActivities}
+                  />
+                </div>
+              </div>
+            </>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

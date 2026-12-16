@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+
 import Link from "next/link";
 import { useId } from "react";
 import { Check, ImageIcon } from "lucide-react";
@@ -43,26 +45,18 @@ export function ResumeStylePanel({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={fontId} className="text-[13px] font-semibold text-[#3A4761]">Font</label>
-        <select
+        <SelectDropdown
           id={fontId}
+          ariaLabel="Font"
           value={style.font ?? ""}
           disabled={disabled || fonts.length === 0}
-          onChange={(event) => onChange({ ...style, font: event.target.value || null })}
-          className="h-10 rounded-xl border border-[#DDD6C7] bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] disabled:opacity-60"
-          style={effectiveFont ? { fontFamily: `"${effectiveFont}", system-ui, sans-serif` } : undefined}
-        >
-          <option value="">Template default{template ? ` (${template.font})` : ""}</option>
-          {sans.length > 0 && (
-            <optgroup label="Sans serif">
-              {sans.map((font) => <option key={font.family} value={font.family}>{font.family}</option>)}
-            </optgroup>
-          )}
-          {serif.length > 0 && (
-            <optgroup label="Serif">
-              {serif.map((font) => <option key={font.family} value={font.family}>{font.family}</option>)}
-            </optgroup>
-          )}
-        </select>
+          onChange={(font) => onChange({ ...style, font: font || null })}
+          options={[
+            {value:"",label:"Template default"+(template?" ("+template.font+")":""),fontFamily:effectiveFont||undefined},
+            ...sans.map(({family})=>({value:family,label:family,group:"Sans serif",fontFamily:family})),
+            ...serif.map(({family})=>({value:family,label:family,group:"Serif",fontFamily:family})),
+          ]}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">

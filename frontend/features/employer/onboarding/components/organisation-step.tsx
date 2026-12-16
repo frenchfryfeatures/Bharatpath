@@ -183,6 +183,7 @@ export function OrganisationStep({ onCreated }: Readonly<OrganisationStepProps>)
             </p>
             <div className={`rounded-[10px] ${errors.businessType ? "ring-1 ring-[#e5484d]" : ""}`}>
               <AppSelect
+                variant="employer"
                 value={values.businessType}
                 onChange={set("businessType")}
                 options={typeOptions}
@@ -200,6 +201,7 @@ export function OrganisationStep({ onCreated }: Readonly<OrganisationStepProps>)
             </p>
             <div className={`rounded-[10px] ${errors.industry ? "ring-1 ring-[#e5484d]" : ""}`}>
               <AppSelect
+                variant="employer"
                 value={values.industry}
                 onChange={set("industry")}
                 options={industryOptions}

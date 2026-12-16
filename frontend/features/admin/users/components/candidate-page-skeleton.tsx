@@ -21,7 +21,7 @@ function PanelSkeleton({ rows = 3 }: { rows?: number }) {
 export function CandidatePageSkeleton() {
   return (
     <div className="min-w-0 space-y-5 pb-6" role="status" aria-label="Loading student details">
-      <div className="pt-2"><Skeleton width={100} height={12} /></div>
+      <div><Skeleton width={148} height={36} radius={999} /></div>
       <div className="flex items-center gap-4">
         <Skeleton width={48} height={48} radius={12} />
         <div className="space-y-2"><Skeleton width={200} height={22} /><Skeleton width={165} height={12} /></div>

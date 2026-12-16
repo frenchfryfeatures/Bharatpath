@@ -45,6 +45,7 @@ const number = new Intl.NumberFormat("en-IN");
 
 const WORK_MODES: { value: string; label: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }[] = [
   { value: "ONSITE", label: "Onsite", icon: Building2 },
+  {value:"FIELD",label:"Field job",icon:Building2},
   { value: "HYBRID", label: "Hybrid", icon: ArrowRightLeft },
   { value: "REMOTE", label: "Remote", icon: House },
 ];

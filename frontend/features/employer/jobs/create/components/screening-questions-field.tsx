@@ -330,6 +330,7 @@ export function ScreeningQuestionsField({
             <Plus size={15} aria-hidden="true" />
             Add screening question
           </button>
+          {!value.some(item=>item.question.includes("driving licence")) && <button type="button" disabled={disabled||firstIncompleteIndex!==-1} className="text-left text-xs font-semibold text-[#5944AC] disabled:opacity-50" onClick={()=>onChange([...value,{...newQuestion(),type:"YES_NO",question:"Do you hold a valid driving licence for this role?",options:["Yes","No"],mandatory:false}])}>Add driving licence question for roles that require driving</button>}
           {addAttempted && firstIncompleteIndex !== -1 ? (
             <p id="screening-add-requirement" className="text-xs leading-[17px] text-[#b42318]">
               Complete question {firstIncompleteIndex + 1} before adding another:{" "}

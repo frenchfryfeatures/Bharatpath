@@ -62,6 +62,7 @@ const SECTIONS: Record<string, string[][]> = {
   "discount-codes": [["discounts.view"]],
   insights: [["insights.configure"]],
   access: [["admins.view"]],
+  notifications: [[]],
   settings: [[]],
 };
 

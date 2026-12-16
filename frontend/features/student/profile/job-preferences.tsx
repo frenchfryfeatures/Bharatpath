@@ -14,13 +14,21 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 
 import { AppSelect } from "@/components/ui/app-select";
 import { FormSkeleton } from "@/components/common/loading";
 import { CityCombobox } from "@/components/ui/city-combobox";
-import { Field, fieldBorder, fieldClass, PillButton } from "@/features/student/onboarding/components/ui";
-import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
+import {
+  Field,
+  fieldBorder,
+  fieldClass,
+  PillButton,
+} from "@/features/student/onboarding/components/ui";
+import {
+  showErrorFeedback,
+  showSuccessFeedback,
+} from "@/lib/feedback/success-feedback";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import { StudentPage } from "@/features/student/shell";
 import { formatSalaryInput } from "../salary-input";
@@ -33,6 +41,33 @@ import {
   useGetJobPreferencesQuery,
   useSaveJobPreferencesMutation,
 } from "./career-api";
+import { BackLink } from "@/components/common/back-link";
+
+const shifts = [
+  { value: "DAY", label: "Day shift" },
+  { value: "EVENING", label: "Evening shift" },
+  { value: "NIGHT", label: "Night shift" },
+  { value: "ROTATIONAL", label: "Rotational shifts" },
+];
+const relocationOptions = [
+  { value: "ANY", label: "No preference" },
+  { value: "NO", label: "Only my preferred locations" },
+  { value: "YES", label: "Open to relocating" },
+  { value: "WITHIN_STATE", label: "Within my state" },
+  { value: "DEPENDS", label: "Depends on the job" },
+];
+const travelOptions = [
+  { value: "ANY", label: "No preference" },
+  { value: "NONE", label: "No travel" },
+  { value: "OCCASIONAL", label: "Occasional travel" },
+  { value: "FREQUENT", label: "Frequent travel" },
+  { value: "FIELD_ROLE", label: "Mostly travel or field work" },
+];
+const noticeLabels: Record<string, string> = {
+  IMMEDIATE: "Immediately",
+  NOT_WORKING: "Not currently working",
+  MORE_THAN_90_DAYS: "More than 90 days",
+};
 
 const MAX_CHOICES = 5;
 const selectClass =
@@ -45,6 +80,11 @@ function pick(source: JobPreferences): JobPreferences {
     work_modes: source.work_modes,
     job_types: source.job_types,
     open_to_relocation: source.open_to_relocation,
+    relocation: source.relocation || (source.open_to_relocation ? "YES" : ""),
+    shifts: source.shifts ?? [],
+    travel: source.travel ?? "",
+    commute_origin:source.commute_origin??null,
+    available_from: source.available_from ?? null,
     preferred_locations: source.preferred_locations,
     preferred_salary: source.preferred_salary,
     preferred_salary_currency: source.preferred_salary_currency,
@@ -59,6 +99,7 @@ function MultiSelectField({
   options,
   values,
   onChange,
+  max = MAX_CHOICES,
   searchable = false,
   labelFor,
 }: {
@@ -68,13 +109,18 @@ function MultiSelectField({
   options: PreferenceOption[];
   values: string[];
   onChange: (values: string[]) => void;
+  max?: number;
   searchable?: boolean;
   labelFor?: (value: string) => string;
 }) {
   const remaining = options.filter((option) => !values.includes(option.value));
-  const full = values.length >= MAX_CHOICES || remaining.length === 0;
+  const full = values.length >= max || remaining.length === 0;
   return (
-    <Field id={id} label={label} hint={full && values.length >= MAX_CHOICES ? `Up to ${MAX_CHOICES}.` : hint}>
+    <Field
+      id={id}
+      label={label}
+      hint={full && values.length >= max ? `Up to ${max}.` : hint}
+    >
       <AppSelect
         id={id}
         value=""
@@ -91,7 +137,10 @@ function MultiSelectField({
         className={selectClass}
       />
       {values.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label={`Selected ${label.toLowerCase()}`}>
+        <ul
+          className="flex flex-wrap gap-2"
+          aria-label={`Selected ${label.toLowerCase()}`}
+        >
           {values.map((value) => (
             <li
               key={value}
@@ -101,7 +150,9 @@ function MultiSelectField({
               <button
                 type="button"
                 aria-label={`Remove ${labelFor ? labelFor(value) : value}`}
-                onClick={() => onChange(values.filter((item) => item !== value))}
+                onClick={() =>
+                  onChange(values.filter((item) => item !== value))
+                }
                 className="grid h-6 w-6 place-items-center rounded-full hover:bg-white/70"
               >
                 <X size={14} />
@@ -114,7 +165,11 @@ function MultiSelectField({
   );
 }
 
-export function JobPreferencesForm({ onOpenProfile }: { onOpenProfile?: () => void }) {
+export function JobPreferencesForm({
+  onOpenProfile,
+}: {
+  onOpenProfile?: () => void;
+}) {
   const preferences = useGetJobPreferencesQuery();
   const options = useGetJobPreferenceOptionsQuery();
 
@@ -123,23 +178,39 @@ export function JobPreferencesForm({ onOpenProfile }: { onOpenProfile?: () => vo
   }
   // An older server has no preferences endpoints yet (404): say so plainly.
   const missing = [preferences.error, options.error].some(
-    (error) => typeof error === "object" && error !== null && "status" in error && error.status === 404,
+    (error) =>
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      error.status === 404,
   );
   if (missing) {
     return (
       <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-6 text-center">
-        <h2 className="text-[16px] font-semibold text-[#0A1931]">Coming in the next update</h2>
+        <h2 className="text-[16px] font-semibold text-[#0A1931]">
+          Coming in the next update
+        </h2>
         <p className="mx-auto mt-2 max-w-md text-[14px] leading-5 text-[#5F6B80]">
-          Job preferences are not available on this server yet. Your profile and recommended jobs
-          work as usual.
+          Job preferences are not available on this server yet. Your profile and
+          recommended jobs work as usual.
         </p>
       </section>
     );
   }
-  if (preferences.isError || options.isError || !preferences.data || !options.data) {
+  if (
+    preferences.isError ||
+    options.isError ||
+    !preferences.data ||
+    !options.data
+  ) {
     return (
-      <section role="alert" className="rounded-[20px] border border-[#E7E0D4] bg-white p-6 text-center">
-        <p className="text-[14px] text-[#3A4761]">Your job preferences could not be loaded.</p>
+      <section
+        role="alert"
+        className="rounded-[20px] border border-[#E7E0D4] bg-white p-6 text-center"
+      >
+        <p className="text-[14px] text-[#3A4761]">
+          Your job preferences could not be loaded.
+        </p>
         <PillButton
           type="button"
           variant="secondary"
@@ -157,10 +228,12 @@ export function JobPreferencesForm({ onOpenProfile }: { onOpenProfile?: () => vo
   if (!preferences.data.profile_completed) {
     return (
       <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-6 text-center">
-        <h2 className="text-[16px] font-semibold text-[#0A1931]">Finish your profile first</h2>
+        <h2 className="text-[16px] font-semibold text-[#0A1931]">
+          Finish your profile first
+        </h2>
         <p className="mx-auto mt-2 max-w-md text-[14px] leading-5 text-[#5F6B80]">
-          Job preferences open once your profile is complete. They decide which jobs we recommend
-          to you first.
+          Job preferences open once your profile is complete. They decide which
+          jobs we recommend to you first.
         </p>
         {onOpenProfile && (
           <PillButton type="button" className="mt-4" onClick={onOpenProfile}>
@@ -175,6 +248,7 @@ export function JobPreferencesForm({ onOpenProfile }: { onOpenProfile?: () => vo
   return (
     <PreferencesEditor
       key={preferences.data.updated_at ?? "new"}
+      notice={preferences.data.notice_period ?? ""}
       saved={pick(preferences.data)}
       options={options.data}
     />
@@ -182,33 +256,44 @@ export function JobPreferencesForm({ onOpenProfile }: { onOpenProfile?: () => vo
 }
 
 function PreferencesEditor({
+  notice,
   saved,
   options: opts,
 }: {
+  notice: string;
   saved: JobPreferences;
   options: JobPreferenceOptions;
 }) {
   const [save, saving] = useSaveJobPreferencesMutation();
   const [draft, setDraft] = useState<JobPreferences>(saved);
-  const [salaryText, setSalaryText] = useState(() => salaryInputFromRupees(saved.preferred_salary));
+  const [salaryText, setSalaryText] = useState(() =>
+    salaryInputFromRupees(saved.preferred_salary),
+  );
   const [salaryError, setSalaryError] = useState("");
+  const [geoMessage,geo]=useState("");
   const [locationInput, setLocationInput] = useState("");
 
   const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
   const labels = useMemo(() => {
     const map = new Map<string, string>();
-    for (const option of [...opts.work_modes, ...opts.job_types]) {
+    for (const option of [...opts.work_modes, ...opts.job_types, ...shifts]) {
       map.set(option.value, option.label);
     }
     return map;
   }, [opts]);
-  const update = <K extends keyof JobPreferences>(key: K, value: JobPreferences[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  const update = <K extends keyof JobPreferences>(
+    key: K,
+    value: JobPreferences[K],
+  ) => setDraft((current) => ({ ...current, [key]: value }));
 
   const addLocation = (picked?: string) => {
     const place = (picked ?? locationInput).trim().replace(/\s+/g, " ");
     if (!place || draft.preferred_locations.length >= MAX_CHOICES) return;
-    if (!draft.preferred_locations.some((item) => item.toLowerCase() === place.toLowerCase())) {
+    if (
+      !draft.preferred_locations.some(
+        (item) => item.toLowerCase() === place.toLowerCase(),
+      )
+    ) {
       update("preferred_locations", [...draft.preferred_locations, place]);
     }
     setLocationInput("");
@@ -218,9 +303,16 @@ function PreferencesEditor({
     if (salaryError) return;
     try {
       await save(draft).unwrap();
-      showSuccessFeedback("Job preferences saved. Your recommended jobs are updated.");
+      showSuccessFeedback(
+        "Job preferences saved. Your recommended jobs are updated.",
+      );
     } catch (failure) {
-      showErrorFeedback(getApiErrorMessage(failure, "Your preferences could not be saved. Try again."));
+      showErrorFeedback(
+        getApiErrorMessage(
+          failure,
+          "Your preferences could not be saved. Try again.",
+        ),
+      );
     }
   };
 
@@ -233,13 +325,17 @@ function PreferencesEditor({
       }}
     >
       <div>
-        <h1 className="text-[20px] font-semibold leading-7 text-[#0A1931]">Job preferences</h1>
+        <h1 className="text-[20px] font-semibold leading-7 text-[#0A1931]">
+          Job preferences
+        </h1>
         <p className="mt-1 text-[13px] leading-5 text-[#5F6B80]">
-          Tell us what you want from your next job. We rank the jobs we recommend to you by these
-          answers. Every question is optional; leave one empty if anything suits you.
+          Tell us what you want from your next job. We rank the jobs we
+          recommend to you by these answers. Every question is optional; leave
+          one empty if anything suits you.
         </p>
       </div>
 
+      <h2 className="font-semibold">Career preferences</h2>
       <div className="grid gap-5 md:grid-cols-2">
         <MultiSelectField
           id="pref-roles"
@@ -261,22 +357,30 @@ function PreferencesEditor({
         <MultiSelectField
           id="pref-work-modes"
           label="Work mode"
-          hint="Office, hybrid or remote. Choose all that suit you."
+          hint="Office, hybrid, remote or field work. Choose all that suit you."
           options={opts.work_modes}
           values={draft.work_modes}
-          onChange={(values) => update("work_modes", values as JobPreferences["work_modes"])}
+          onChange={(values) =>
+            update("work_modes", values as JobPreferences["work_modes"])
+          }
           labelFor={(value) => labels.get(value) ?? value}
         />
         <MultiSelectField
           id="pref-job-types"
           label="Job type"
+          max={6}
           options={opts.job_types}
           values={draft.job_types}
-          onChange={(values) => update("job_types", values as JobPreferences["job_types"])}
+          onChange={(values) =>
+            update("job_types", values as JobPreferences["job_types"])
+          }
           labelFor={(value) => labels.get(value) ?? value}
         />
       </div>
 
+      <h2 className="border-t border-[#E7E0D4] pt-5 font-semibold">
+        Location and relocation
+      </h2>
       <Field
         id="pref-locations"
         label="Preferred work locations"
@@ -296,7 +400,10 @@ function PreferencesEditor({
           <button
             type="button"
             onClick={() => addLocation()}
-            disabled={!locationInput.trim() || draft.preferred_locations.length >= MAX_CHOICES}
+            disabled={
+              !locationInput.trim() ||
+              draft.preferred_locations.length >= MAX_CHOICES
+            }
             aria-label="Add work location"
             className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-[#5F4DB2] hover:bg-[#F1EAF7] disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -304,7 +411,10 @@ function PreferencesEditor({
           </button>
         </div>
         {draft.preferred_locations.length > 0 && (
-          <ul className="flex flex-wrap gap-2" aria-label="Selected work locations">
+          <ul
+            className="flex flex-wrap gap-2"
+            aria-label="Selected work locations"
+          >
             {draft.preferred_locations.map((place) => (
               <li
                 key={place}
@@ -317,7 +427,9 @@ function PreferencesEditor({
                   onClick={() =>
                     update(
                       "preferred_locations",
-                      draft.preferred_locations.filter((item) => item !== place),
+                      draft.preferred_locations.filter(
+                        (item) => item !== place,
+                      ),
                     )
                   }
                   className="grid h-6 w-6 place-items-center rounded-full hover:bg-white/70"
@@ -330,15 +442,23 @@ function PreferencesEditor({
         )}
       </Field>
 
+<div className="rounded-xl border border-slate-200 p-4 text-sm">
+ <strong>Commute area (optional)</strong><p className="my-1 text-slate-600">Boost nearby jobs using your approximate location, rounded to two decimal places. Employers do not see it.</p>
+ {draft.commute_origin?<button type="button" className="font-semibold text-blue-800" onClick={()=>{update("commute_origin",null);geo("")}}>Remove area</button>:<button type="button" className="font-semibold text-blue-800" onClick={()=>{if(!navigator.geolocation){geo("Location unavailable.");return}
+ geo("Checking location…");navigator.geolocation.getCurrentPosition(({coords})=>{update("commute_origin",[+coords.latitude.toFixed(2),+coords.longitude.toFixed(2)]);geo("Area ready. Save preferences to apply.")},()=>geo("Location unavailable. You can continue using preferred cities."),{timeout:10000})}}>Use my current area</button>}
+ <p role="status">{geoMessage}</p></div>
       <Field id="pref-relocation" label="Open to relocating?">
         <AppSelect
           id="pref-relocation"
-          value={draft.open_to_relocation ? "YES" : "NO"}
-          onChange={(value) => update("open_to_relocation", value === "YES")}
-          options={[
-            { value: "NO", label: "No, only my preferred locations" },
-            { value: "YES", label: "Yes, I can move for the right job" },
-          ]}
+          value={draft.relocation || "ANY"}
+          onChange={(v) =>
+            setDraft((current) => ({
+              ...current,
+              relocation: v === "ANY" ? "" : v,
+              open_to_relocation: v === "YES",
+            }))
+          }
+          options={relocationOptions}
           ariaLabel="Open to relocating"
           menuPlacement="auto"
           portal
@@ -347,13 +467,74 @@ function PreferencesEditor({
         />
       </Field>
 
+      <h2 className="border-t border-[#E7E0D4] pt-5 font-semibold">
+        Working conditions
+      </h2>
+      <div className="grid gap-5 md:grid-cols-2">
+        <MultiSelectField
+          id="pref-shifts"
+          label="Preferred shifts"
+          options={shifts}
+          values={draft.shifts}
+          onChange={(values) => update("shifts", values)}
+          labelFor={(v) => labels.get(v) ?? v}
+        />
+        <Field id="pref-travel" label="Maximum work travel">
+          <AppSelect
+            id="pref-travel"
+            ariaLabel="Maximum work travel"
+            value={draft.travel || "ANY"}
+            options={travelOptions}
+            onChange={(v) => update("travel", v === "ANY" ? "" : v)}
+            variant="student"
+            menuPlacement="auto"
+            portal
+            className={selectClass}
+          />
+        </Field>
+      </div>
+      <h2 className="border-t border-[#E7E0D4] pt-5 font-semibold">
+        Compensation and availability
+      </h2>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Field
+          id="pref-available"
+          label="Earliest start date"
+          hint="Leave blank to use your profile notice period."
+        >
+          <input
+            id="pref-available"
+            type="date"
+            className={fieldClass + " " + fieldBorder(false)}
+            value={draft.available_from ?? ""}
+            onChange={(e) => update("available_from", e.target.value || null)}
+          />
+        </Field>
+        <div className="text-sm">
+          <p className="font-semibold">Notice period</p>
+          <p className="my-2">
+            {notice
+              ? (noticeLabels[notice] ?? notice.replace("_DAYS", " days"))
+              : "Not set"}
+          </p>
+          <Link
+            href="/student/profile#profile-employment"
+            className="font-medium text-[#5944AC] underline"
+          >
+            Edit employment details
+          </Link>
+        </div>
+      </div>
       <div className="grid gap-5 md:grid-cols-[180px_minmax(0,1fr)]">
         <Field id="pref-salary-currency" label="Salary currency">
           <AppSelect
             id="pref-salary-currency"
             value={draft.preferred_salary_currency}
             onChange={(value) => {
-              update("preferred_salary_currency", value as JobPreferences["preferred_salary_currency"]);
+              update(
+                "preferred_salary_currency",
+                value as JobPreferences["preferred_salary_currency"],
+              );
               setSalaryError("");
             }}
             options={opts.salary_currencies}
@@ -374,10 +555,15 @@ function PreferencesEditor({
             id="pref-salary"
             type="text"
             inputMode="decimal"
-            value={formatSalaryInput(salaryText, draft.preferred_salary_currency)}
+            value={formatSalaryInput(
+              salaryText,
+              draft.preferred_salary_currency,
+            )}
             placeholder="Enter annual amount"
             aria-invalid={Boolean(salaryError)}
-            aria-describedby={salaryError ? "pref-salary-error" : "pref-salary-hint"}
+            aria-describedby={
+              salaryError ? "pref-salary-error" : "pref-salary-hint"
+            }
             className={`${fieldClass} ${fieldBorder(Boolean(salaryError))}`}
             onChange={(event) => {
               const raw = event.target.value;
@@ -387,7 +573,10 @@ function PreferencesEditor({
                 update("preferred_salary", null);
                 return;
               }
-              const parsed = parseSalaryLpa(raw, draft.preferred_salary_currency);
+              const parsed = parseSalaryLpa(
+                raw,
+                draft.preferred_salary_currency,
+              );
               if (parsed.error) setSalaryError(parsed.error);
               else {
                 setSalaryError("");
@@ -413,7 +602,11 @@ function PreferencesEditor({
             Discard changes
           </PillButton>
         )}
-        <PillButton type="submit" isLoading={saving.isLoading} disabled={!dirty || Boolean(salaryError)}>
+        <PillButton
+          type="submit"
+          isLoading={saving.isLoading}
+          disabled={!dirty || Boolean(salaryError)}
+        >
           Save preferences
         </PillButton>
       </div>
@@ -428,14 +621,10 @@ export function JobPreferencesPage() {
   return (
     <StudentPage>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-        <Link
-          href="/student/profile"
-          className="flex w-fit items-center gap-2 rounded-xl text-sm font-medium text-[#5F4DB2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to profile
-        </Link>
-        <JobPreferencesForm onOpenProfile={() => router.push("/student/profile#profile-basic")} />
+        <BackLink href="/student/profile" tone="student">Back to profile</BackLink>
+        <JobPreferencesForm
+          onOpenProfile={() => router.push("/student/profile#profile-basic")}
+        />
       </div>
     </StudentPage>
   );

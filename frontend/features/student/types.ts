@@ -117,6 +117,7 @@ export type JobEligibility =
   | "SCORE_PENDING";
 
 export type JobWorkMode =
+  | "FIELD"
   | "ONSITE"
   | "HYBRID"
   | "REMOTE"
@@ -142,6 +143,7 @@ export interface JobListing {
   salaryMaxMinor: number;
   /** False when the employer hides the range; draw "Not disclosed". */
   salaryDisclosed: boolean;
+  walkInDate?:string;matchBand?:string;payKind?:string;payPeriod?:"MONTHLY"|"ANNUAL"|"HOURLY"|"DAILY";
   /**
    * True only when the backend sent this candidate the employer's own link or
    * email. It withholds both from anyone the apply button would refuse.
@@ -159,6 +161,17 @@ export interface JobListing {
   screening?: CandidateScreening;
   /** The candidate bookmarked this job (2026-12-01). */
   saved?: boolean;
+}
+
+/** A job on the candidate's saved list (2026-12-01), most recently saved first. */
+export interface SavedJobListing extends JobListing {
+  savedAt: string;
+  /**
+   * True while the job takes applications. A saved job that closed stays on
+   * the list with this false: show it as no longer open and do not link to
+   * its page, which answers 404 like any job off the board.
+   */
+  isOpen: boolean;
 }
 
 export interface RecommendedJob extends JobListing {
@@ -214,6 +227,8 @@ export interface JobApplication {
   employerLogoUrl?: string | null;
   stage: ApplicationStatus;
   hireConfirmation: HireConfirmation;
+  submittedResumeId?: string | null;
+  hiredAt?: string | null;
   interview: InterviewDetails | null;
   createdAt: string;
   updatedAt: string;
@@ -224,42 +239,6 @@ export interface Page<T> {
   items: T[];
   nextCursor: string | null;
   total: number | null;
-}
-
-export type QuestionnaireQuestionType =
-  | "SINGLE"
-  | "MULTI"
-  | "NUMBER"
-  | "BOOLEAN"
-  | "TEXT";
-
-export interface QuestionnaireOption {
-  code: string;
-  label: string;
-}
-
-export interface QuestionnaireQuestion {
-  code: string;
-  key: string;
-  prompt: string;
-  type: QuestionnaireQuestionType;
-  options: QuestionnaireOption[];
-  required: boolean;
-  helpText: string | null;
-}
-
-export interface QuestionnaireSection {
-  code: string;
-  questions: QuestionnaireQuestion[];
-}
-
-export interface QuestionnaireView {
-  bankVersion: string;
-  sections: QuestionnaireSection[];
-  answers: Record<string, unknown>;
-  submitted: boolean;
-  submittedAt: string | null;
-  updatedAt: string | null;
 }
 
 export interface InterviewOffer {

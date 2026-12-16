@@ -269,8 +269,8 @@ function EligibilityBanner({
       <div className={`${base} items-start border border-[#E7E0D4] bg-[#F7F4EC]`}>
         <XCircle size={24} className="mt-0.5 shrink-0 text-[#5F6B80]" aria-hidden="true" />
         <span className="flex flex-col">
-          <span className="text-[17px] font-semibold leading-6 text-[#0A1931]">Needs more experience</span>
-          <span className="text-[13px] leading-5 text-[#5F6B80]">This role asks for more experience than your profile shows.</span>
+          <span className="text-[17px] font-semibold leading-6 text-[#0A1931]">Experience requirement unmet</span>
+          <span className="text-[13px] leading-5 text-[#5F6B80]">Your profile does not match the experience required for this role.</span>
         </span>
       </div>
     );

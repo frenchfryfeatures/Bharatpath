@@ -73,7 +73,7 @@ export interface RevealedCandidateResponse {
   resume?: {
     version_id: string;
     source: string;
-    confirmed_at: string;
+    confirmed_at: string | null;
     text: string | null;
     sections: Array<{ kind: string; heading: string | null; body: string }>;
     fields: Record<string, unknown>;

@@ -1,11 +1,31 @@
 "use client";
 
+import { useState, useEffect, useRef } from "react";
+import {
+  boardDate,
+  statusFor,
+  eventTitle,
+  meetingAvailable,
+} from "./board-filters";
+import { showErrorFeedback } from "@/lib/feedback/success-feedback";
+import { useRenderResumeDocumentMutation } from "@/store/student";
 import { formatSalary } from "@/features/student/formatters";
-import { candidateDetailsWithDefaults, JobDescriptionView } from "@/features/jobs";
+import {
+  candidateDetailsWithDefaults,
+  JobDescriptionView,
+} from "@/features/jobs";
 import { useGetStudentJobQuery } from "@/store/student";
 import { useParams } from "next/navigation";
 import { useGetApplicationMessagesQuery } from "@/store/student/learning.api";
-import { CalendarDays, Check, ExternalLink, Undo2, X } from "lucide-react";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
+import {
+  CalendarDays,
+  Check,
+  CircleCheck,
+  CircleAlert,
+  ExternalLink,
+  Undo2,
+} from "lucide-react";
 
 import {
   useConfirmStudentHireMutation,
@@ -15,24 +35,33 @@ import {
 } from "@/store/student";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import {
-  applicationTimeline,
   employerMonogram,
-  formatDate,
   formatDateTime,
-  stageLabel,
 } from "@/features/student/formatters";
 import {
   EmptyState,
   MonogramTile,
   PillButton,
-  StatusChip,
   StudentCard,
-  StudentErrorState,
 } from "@/features/student/components";
 import { StudentApplicationDetailSkeleton } from "@/features/student/loading";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 
+type BoardAction = "confirm" | "dispute" | "withdraw";
+
 export function ApplicationDetail() {
+  const [pending, setPending] = useState<{
+    action: BoardAction;
+    id: string;
+  } | null>(null);
+  const [failure, setFailure] = useState("");
+  const submitting = useRef(false);
+  const [download, file] = useRenderResumeDocumentMutation();
+  const [now, tick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => tick(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
   const params = useParams<{ id: string }>();
   const application = useGetStudentApplicationQuery(params.id);
   const messages = useGetApplicationMessagesQuery(params.id);
@@ -60,12 +89,89 @@ export function ApplicationDetail() {
   }
 
   const item = application.data;
-  const timeline = applicationTimeline(item);
+  const status = statusFor(
+    item.stage,
+    item.hireConfirmation,
+    item.interview?.interviewAt,
+    now,
+  );
+  const timeline = [...(item.history ?? [])].sort(
+    (a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt),
+  );
+  const busy =
+    withdrawState.isLoading || confirmState.isLoading || disputeState.isLoading;
+  async function saveResume(id: string) {
+    try {
+      const result = await download(id).unwrap();
+      const link = document.createElement("a");
+      link.href = result.url;
+      link.download = result.filename;
+      link.click();
+      if (result.url.startsWith("blob:"))
+        setTimeout(() => URL.revokeObjectURL(result.url), 60000);
+    } catch {
+      showErrorFeedback(
+        "The resume submitted with this application is unavailable.",
+      );
+    }
+  }
   const closed = ["HIRED", "REJECTED", "WITHDRAWN", "EXPIRED"].includes(
     item.stage,
   );
-  const actionError =
-    withdrawState.error ?? confirmState.error ?? disputeState.error;
+  const role = item.jobTitle || "this role";
+  const employer = item.employerName || "the employer";
+  const actions = {
+    confirm: {
+      title: "Confirm your hire?",
+      description: `Confirm that you were hired for ${role} by ${employer}. This will mark the application as hired and close it.`,
+      label: "Confirm hire",
+      icon: <CircleCheck size={21} />,
+      submit: confirmHire,
+      allowed: status.key === "PENDING" || status.key === "DISPUTED",
+    },
+    dispute: {
+      title: "Dispute this hire?",
+      description: `We’ll notify ${employer} that you dispute the hire for ${role}. The hire will stay unconfirmed. You can still confirm it later.`,
+      label: "Dispute hire",
+      icon: <CircleAlert size={21} />,
+      submit: disputeHire,
+      allowed: status.key === "PENDING",
+    },
+    withdraw: {
+      title: "Withdraw application?",
+      description: `This will close your application for ${role} and notify ${employer}. You can’t undo this withdrawal.`,
+      label: "Withdraw",
+      icon: <Undo2 size={20} />,
+      submit: withdraw,
+      allowed: !closed,
+    },
+  };
+  const action =
+    pending?.id === item.id && pending.id === params.id
+      ? actions[pending.action]
+      : null;
+  function ask(next: BoardAction) {
+    setFailure("");
+    setPending({ action: next, id: item.id });
+  }
+  async function submitAction() {
+    if (!action?.allowed || !pending || submitting.current || busy) return;
+    submitting.current = true;
+    setFailure("");
+    try {
+      await action.submit(pending.id).unwrap();
+      setPending(null);
+    } catch (error) {
+      setFailure(
+        getApiErrorMessage(
+          error,
+          "Couldn’t update this application. Please try again.",
+        ),
+      );
+    } finally {
+      submitting.current = false;
+    }
+  }
 
   return (
     <StudentPage>
@@ -74,82 +180,130 @@ export function ApplicationDetail() {
         <div className="flex min-w-0 flex-col gap-5">
           <section className="rounded-2xl border border-[#E9E3D9] bg-gradient-to-br from-white to-[#FFFCF7] p-5 shadow-[0_2px_10px_rgba(32,40,56,0.035)] sm:p-6">
             <div className="flex flex-wrap items-center gap-4">
-              <MonogramTile tint="indigo" size={52} logoUrl={item.employerLogoUrl}>
+              <MonogramTile
+                tint="indigo"
+                size={52}
+                logoUrl={item.employerLogoUrl}
+              >
                 {employerMonogram(item.employerName)}
               </MonogramTile>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#778197]">Employer</p>
-                <h2 className="mt-1 truncate text-[17px] font-semibold text-[#0A1931]">{item.employerName ?? "Employer"}</h2>
-                <p className="mt-1 text-[12px] text-[#5F6B80]">Applied {formatDate(item.createdAt)}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#778197]">
+                  Employer
+                </p>
+                <h2 className="mt-1 truncate text-[17px] font-semibold text-[#0A1931]">
+                  {item.employerName ?? "Employer"}
+                </h2>
+                <p className="mt-1 text-[12px] text-[#5F6B80]">
+                  Applied {boardDate(item.createdAt)}
+                </p>
               </div>
-              <StatusChip tone={closed ? "neutral" : "advanced"}>{stageLabel(item.stage)}</StatusChip>
+              <span
+                className="rounded-full px-3 py-1 text-xs font-semibold"
+                style={{ backgroundColor: status.bg, color: status.color }}
+              >
+                {status.label}
+              </span>
             </div>
           </section>
 
-          <StudentCard>
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div><span className="text-[15px] font-semibold text-[#0A1931]">Where things stand</span><p className="mt-1 text-[12px] text-[#778197]">Follow your application through each stage.</p></div>
-              {item.stage === "WITHDRAWN" || item.stage === "REJECTED" || item.stage === "EXPIRED" ? null : <span className="rounded-full bg-[#F3F0FB] px-2.5 py-1 text-[11px] font-semibold text-[#5F4DB2]">{timeline.filter((step) => step.reached).length} of {timeline.length} stages</span>}
-            </div>
-            <ol className="mt-5 flex flex-col">
-              {timeline.map((step, index) => (
-                <li key={step.label} className="flex gap-3">
-                  <div className="flex flex-col items-center">
-                    <span className={["grid h-7 w-7 shrink-0 place-items-center rounded-full", step.state === "done" ? "bg-[#5F4DB2] text-white shadow-[0_2px_6px_rgba(95,77,178,0.22)]" : step.state === "ended" ? "bg-[#F9E2DA] text-[#8A3E2A]" : step.state === "current" ? "border-2 border-dashed border-[#5F4DB2] bg-white" : "border border-[#E7E0D4] bg-white text-[#B5AC96]"].join(" ")}>
-                      {step.state === "done" ? <Check size={13} /> : step.state === "ended" ? <X size={13} /> : null}
-                    </span>
-                    {index < timeline.length - 1 ? <span className="min-h-6 w-px flex-1 bg-[#E7E0D4]" /> : null}
-                  </div>
-                  <span className={`pb-5 pt-1 text-[14px] ${step.state === "ended" ? "font-medium text-[#8A3E2A]" : step.state === "pending" ? "text-[#8490A3]" : "font-medium text-[#25334D]"}`}>{step.label}</span>
-                </li>
-              ))}
-            </ol>
-          </StudentCard>
+          <div className="flex flex-col gap-3">
+            {!status.join && (
+              <p className="text-sm text-slate-700">{status.hint}</p>
+            )}
+            {status.join && item.interview ? (
+              <StudentCard>
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#4A3E8F]">
+                  Interview scheduled
+                </span>
+                <span className="mt-2 block text-[18px] font-bold text-[#0A1931]">
+                  {boardDate(item.interview.interviewAt, true)}
+                </span>
+                <a
+                  href={item.interview.meetingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 inline-flex items-center gap-2 text-[14px] font-semibold text-[#5F4DB2] underline-offset-2 transition-colors hover:text-[#4A3E8F] hover:underline"
+                >
+                  Join interview <ExternalLink size={14} />
+                </a>
+              </StudentCard>
+            ) : null}
 
-          {item.history?.length ? (
-            <StudentCard>
-              <span className="text-[15px] font-semibold text-[#0A1931]">
-                Activity
-              </span>
-              <div className="mt-3 flex flex-col gap-3">
-                {item.history.map((event) => (
-                  <div
-                    key={`${event.kind}-${event.occurredAt}`}
-                    className="flex justify-between gap-3 text-[12px]"
+            {actions.confirm.allowed && (
+              <div
+                className={
+                  actions.dispute.allowed ? "grid grid-cols-2 gap-3" : "grid"
+                }
+              >
+                <PillButton
+                  className="min-h-11 min-w-0 !px-2 !py-3 !text-sm"
+                  disabled={busy}
+                  onClick={() => ask("confirm")}
+                >
+                  Confirm hire
+                </PillButton>
+                {actions.dispute.allowed && (
+                  <PillButton
+                    variant="secondary"
+                    className="min-h-11 min-w-0 !px-2 !py-3 !text-sm"
+                    disabled={busy}
+                    onClick={() => ask("dispute")}
                   >
-                    <span className="text-[#3A4761]">
-                      {event.kind === "HIRE_PROPOSED" ? "Hire proposed" : event.kind === "HIRE_DISPUTED" ? "Hire disputed" : stageLabel(event.toStage)}
-                    </span>
-                    <span className="text-[#5F6B80]">
-                      {formatDateTime(event.occurredAt)}
-                    </span>
-                  </div>
-                ))}
+                    Dispute hire
+                  </PillButton>
+                )}
               </div>
+            )}
+          </div>
+          {!!timeline.length && (
+            <StudentCard>
+              <h2 className="text-base font-semibold">Application timeline</h2>
+              <ol className="mt-5">
+                {timeline.map((event, index) => (
+                  <li key={event.occurredAt + index} className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <span className="grid size-6 place-items-center rounded-full bg-[#EEE9FB] text-[#5944AC]">
+                        <Check size={15} />
+                      </span>
+                      {index < timeline.length - 1 && (
+                        <span className="w-px flex-1 bg-[#DCD4F1]" />
+                      )}
+                    </div>
+                    <div className="pb-5">
+                      <p className="text-sm font-semibold">
+                        {eventTitle(event.kind, event.toStage)}
+                      </p>
+                      <time
+                        className="text-xs text-slate-600"
+                        dateTime={event.occurredAt}
+                      >
+                        {boardDate(event.occurredAt, true)}
+                      </time>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </StudentCard>
-          ) : null}
+          )}
         </div>
 
         <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
-          {!closed ? (
-            <StudentCard className="!border-[#E9E3D9] !bg-[#FFFCF7]">
-              <div className="flex items-start gap-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#5F4DB2] ring-1 ring-[#EEE9F3]"><Undo2 size={17} /></span>
-                <div><p className="text-[14px] font-semibold text-[#0A1931]">Need to step back?</p><p className="mt-1 text-[12px] leading-5 text-[#68758A]">You can withdraw this application. The employer will be notified.</p></div>
-              </div>
+          {item.submittedResumeId && (
+            <StudentCard>
+              <h2 className="font-semibold">Submitted resume</h2>
+              <p className="my-2 text-sm text-slate-600">
+                The version used when you applied.
+              </p>
               <PillButton
                 variant="secondary"
-                className="mt-4 w-full !text-[#3A4761]"
-                disabled={withdrawState.isLoading}
-                onClick={() => {
-                  if (window.confirm("Withdraw this application? The employer will be notified.")) void withdraw(item.id);
-                }}
+                disabled={file.isLoading}
+                onClick={() => saveResume(item.submittedResumeId!)}
               >
-                {withdrawState.isLoading ? "Withdrawing…" : "Withdraw application"}
+                {file.isLoading ? "Preparing…" : "Download submitted resume"}
               </PillButton>
             </StudentCard>
-          ) : null}
-
+          )}
           {messages.data && messages.data.length > 0 ? (
             <StudentCard>
               <div className="flex items-center gap-3">
@@ -159,14 +313,19 @@ export function ApplicationDetail() {
                   </h2>
                 </div>
                 <span className="text-[12px] text-[#5F6B80]">
-                  {messages.data.length} {messages.data.length === 1 ? "update" : "updates"}
+                  {messages.data.length}{" "}
+                  {messages.data.length === 1 ? "update" : "updates"}
                 </span>
               </div>
               <ol className="mt-3 divide-y divide-[#EEE9F3] border-t border-[#EEE9F3]">
                 {messages.data.map((message) => {
                   const isInterview = message.kind === "INTERVIEW";
                   const isAssessment = message.kind === "ASSESSMENT";
-                  const label = isInterview ? "Interview" : isAssessment ? "Assessment" : "Message";
+                  const label = isInterview
+                    ? "Interview"
+                    : isAssessment
+                      ? "Assessment"
+                      : "Message";
 
                   return (
                     <li key={message.id} className="py-4 last:pb-0">
@@ -174,7 +333,10 @@ export function ApplicationDetail() {
                         <span className="text-[12px] font-semibold text-[#5F4DB2]">
                           {label}
                         </span>
-                        <time dateTime={message.created_at} className="text-[11px] text-[#5F6B80]">
+                        <time
+                          dateTime={message.created_at}
+                          className="text-[11px] text-[#5F6B80]"
+                        >
                           {formatDateTime(message.created_at)}
                         </time>
                       </div>
@@ -183,21 +345,38 @@ export function ApplicationDetail() {
                       </p>
                       {message.scheduled_at ? (
                         <div className="mt-2 flex items-start gap-2 text-[#5F6B80]">
-                          <CalendarDays size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                          <time dateTime={message.scheduled_at} className="text-[12px] font-medium leading-relaxed text-[#3A4761]">
-                            <span className="font-normal text-[#5F6B80]">Scheduled: </span>
-                            {formatDateTime(message.scheduled_at)}
+                          <CalendarDays
+                            size={14}
+                            className="mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <time
+                            dateTime={message.scheduled_at}
+                            className="text-[12px] font-medium leading-relaxed text-[#3A4761]"
+                          >
+                            <span className="font-normal text-[#5F6B80]">
+                              Scheduled:{" "}
+                            </span>
+                            {boardDate(message.scheduled_at, true)}
                           </time>
                         </div>
                       ) : null}
-                      {message.link ? (
+                      {message.link &&
+                      (!isInterview ||
+                        (item.stage === "INTERVIEW" &&
+                          !!message.scheduled_at &&
+                          meetingAvailable(message.scheduled_at, now))) ? (
                         <a
                           href={message.link}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded text-[12px] font-semibold text-[#5F4DB2] underline-offset-4 transition-colors hover:text-[#4A3E8F] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]"
                         >
-                          {isInterview ? "Open invitation" : isAssessment ? "Open assessment" : "Open link"}
+                          {isInterview
+                            ? "Open invitation"
+                            : isAssessment
+                              ? "Open assessment"
+                              : "Open link"}
                           <ExternalLink size={14} aria-hidden="true" />
                           <span className="sr-only"> (opens in a new tab)</span>
                         </a>
@@ -208,58 +387,61 @@ export function ApplicationDetail() {
               </ol>
             </StudentCard>
           ) : null}
-          {item.interview ? (
-            <StudentCard>
-              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#4A3E8F]">
-                Interview scheduled
-              </span>
-              <span className="mt-2 block text-[18px] font-bold text-[#0A1931]">
-                {formatDateTime(item.interview.interviewAt)}
-              </span>
-              <a
-                href={item.interview.meetingUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-2 text-[14px] font-semibold text-[#5F4DB2] underline-offset-2 transition-colors hover:text-[#4A3E8F] hover:underline"
-              >
-                Join interview <ExternalLink size={14} />
-              </a>
-            </StudentCard>
-          ) : null}
-
-          {item.hireConfirmation === "PENDING" ? (
-            <>
-              <PillButton
-                className="w-full"
-                disabled={confirmState.isLoading}
-                onClick={() => {
-                  if (window.confirm("Confirm that you were hired? This confirms the hire for both sides.")) void confirmHire(item.id);
-                }}
-              >
-                Confirm hire
-              </PillButton>
+          {!closed ? (
+            <StudentCard className="!border-[#E9E3D9] !bg-[#FFFCF7]">
+              <div className="flex items-start gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#5F4DB2] ring-1 ring-[#EEE9F3]">
+                  <Undo2 size={17} />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold text-[#0A1931]">
+                    Need to step back?
+                  </p>
+                  <p className="mt-1 text-[12px] leading-5 text-[#68758A]">
+                    You can withdraw this application. The employer will be
+                    notified.
+                  </p>
+                </div>
+              </div>
               <PillButton
                 variant="secondary"
-                className="w-full"
-                disabled={disputeState.isLoading}
-                onClick={() => void disputeHire(item.id)}
+                className="mt-4 w-full !text-[#3A4761]"
+                disabled={busy}
+                onClick={() => ask("withdraw")}
               >
-                Dispute hire
+                {withdrawState.isLoading
+                  ? "Withdrawing…"
+                  : "Withdraw application"}
               </PillButton>
-            </>
-          ) : null}
-
-          {actionError ? (
-            <StudentErrorState
-              variant="inline"
-              error={actionError}
-              fallback="Could not update the application."
-            />
+            </StudentCard>
           ) : null}
         </div>
       </div>
       {/* The job as posted, under the actions (2026-11-23). */}
       <AppliedJobDescription jobId={item.jobId} />
+      {action?.allowed && (
+        <ConfirmModal
+          open
+          variant="student"
+          title={action.title}
+          description={action.description}
+          confirmLabel={action.label}
+          icon={action.icon}
+          tone={pending?.action === "withdraw" ? "danger" : "default"}
+          confirmLoading={busy}
+          onClose={() => setPending(null)}
+          onConfirm={submitAction}
+        >
+          {failure && (
+            <p
+              role="alert"
+              className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
+            >
+              {failure}
+            </p>
+          )}
+        </ConfirmModal>
+      )}
     </StudentPage>
   );
 }
@@ -270,24 +452,46 @@ export function ApplicationDetail() {
 function AppliedJobDescription({ jobId }: { jobId: string }) {
   const job = useGetStudentJobQuery(jobId);
   if (job.isLoading) {
-    return <p className="mt-6 text-[13px] text-[#5F6B80]" role="status">Loading the job description…</p>;
+    return (
+      <p className="mt-6 text-[13px] text-[#5F6B80]" role="status">
+        Loading the job description…
+      </p>
+    );
   }
   if (!job.data) {
-    const closed = typeof job.error === "object" && job.error !== null && "status" in job.error && job.error.status === 404;
+    const closed =
+      typeof job.error === "object" &&
+      job.error !== null &&
+      "status" in job.error &&
+      job.error.status === 404;
     return (
       <section className="mt-6 rounded-[20px] border border-[#E7E0D4] bg-white p-5">
-        <h2 className="text-[16px] font-semibold text-[#0A1931]">Job description</h2>
+        <h2 className="text-[16px] font-semibold text-[#0A1931]">
+          Job description
+        </h2>
         <p className="mt-2 text-[13px] text-[#5F6B80]">
-          {closed ? "This job is no longer published, so its description is not available." : "The job description could not be loaded."}
+          {closed
+            ? "This job is no longer published, so its description is not available."
+            : "The job description could not be loaded."}
         </p>
-        {!closed && <button type="button" onClick={() => void job.refetch()} className="mt-2 text-[13px] font-semibold text-[#5F4DB2] underline">Try again</button>}
+        {!closed && (
+          <button
+            type="button"
+            onClick={() => void job.refetch()}
+            className="mt-2 text-[13px] font-semibold text-[#5F4DB2] underline"
+          >
+            Try again
+          </button>
+        )}
       </section>
     );
   }
   const listing = job.data;
   return (
     <section className="mt-6" aria-label="Job description">
-      <h2 className="mb-3 text-[18px] font-semibold text-[#0A1931]">Job description</h2>
+      <h2 className="mb-3 text-[18px] font-semibold text-[#0A1931]">
+        Job description
+      </h2>
       <JobDescriptionView
         tone="student"
         salaryText={formatSalary(listing)}

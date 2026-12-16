@@ -21,7 +21,7 @@ export const APPLICATION_INCLUDES: ReadonlyArray<{ label: string; note?: string 
   { label: "Badges for completed courses and mock interviews" },
   { label: "City and state" },
   { label: "Phone number and email", note: "owners and recruiters" },
-  { label: "Their confirmed resume (CV)", note: "owners and recruiters" },
+  { label: "Their submitted resume (CV)", note: "owners and recruiters" },
 ];
 
 export function ApplicationInfoHint() {

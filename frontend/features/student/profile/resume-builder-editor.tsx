@@ -5,63 +5,19 @@ import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 
 import { ResumeBuilderStep } from "@/features/student/onboarding/components/resume-builder-step";
-import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
+import { useComparedResume } from "@/features/student/onboarding/components/resume-draft-changes";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import { useConfirmResumeVersionMutation, useGetBuilderDraftQuery, useGetResumeVersionQuery, useGetResumeVersionsQuery, useGetResumeScoringWindowQuery, type BuilderTemplateKey } from "@/store/student";
-
-function nextScoringMessage(nextScoringAt: string | null | undefined): string {
-  if (!nextScoringAt) return "You can apply this resume when your scoring window reopens.";
-  const date = new Date(nextScoringAt);
-  if (Number.isNaN(date.getTime())) return "You can apply this resume when your scoring window reopens.";
-  const days = Math.max(0, Math.ceil((date.getTime() - Date.now()) / 86_400_000));
-  const relative = days === 0 ? "today" : `in ${days} ${days === 1 ? "day" : "days"}`;
-  const formatted = new Intl.DateTimeFormat("en-IN", {
-    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata",
-  }).format(date);
-  return `You can apply this resume on ${formatted} IST (${relative}).`;
-}
+import { useGetBuilderDraftQuery, useGetResumeVersionQuery, useGetResumeVersionsQuery, type BuilderTemplateKey } from "@/store/student";
 
 export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, returnTo = "profile" }: { templateKey?: BuilderTemplateKey; section?: string; resumeVersionId?: string; returnTo?: "profile" | "resume-details" }) {
   const router = useRouter();
   const draft = useGetBuilderDraftQuery();
   const selectedVersion = useGetResumeVersionQuery(resumeVersionId || "", {skip:!resumeVersionId});
-  const scoringWindow = useGetResumeScoringWindowQuery();
   const versions = useGetResumeVersionsQuery();
   const currentResume = versions.data?.find((version) => version.current) ?? versions.data?.[0];
-  const [confirmVersion] = useConfirmResumeVersionMutation();
-  const scoreWindow = scoringWindow.data;
-  const scoringEligibilityKnown = scoreWindow !== undefined;
-  const scoringCooldown = scoreWindow !== undefined && scoreWindow.intervalDays !== 0 && !scoreWindow.canConfirmNow;
-
-  const checkScoringWindow = async () => {
-    try {
-      const freshWindow = await scoringWindow.refetch().unwrap();
-      if (freshWindow.intervalDays !== 0 && !freshWindow.canConfirmNow) {
-        showSuccessFeedback(nextScoringMessage(freshWindow.nextScoringAt));
-        return false;
-      }
-      return true;
-    } catch (failure) {
-      showErrorFeedback(getApiErrorMessage(failure, "Bharatpath Score availability could not be checked. Try again."));
-      return false;
-    }
-  };
-
-  const finish = async (resumeVersionId: string, alreadyConfirmed: boolean) => {
-    if (alreadyConfirmed) {
-      showSuccessFeedback("Your resume is already up to date.");
-    } else {
-      try {
-        await confirmVersion(resumeVersionId).unwrap();
-        void scoringWindow.refetch();
-        showSuccessFeedback("Resume saved and Bharatpath Score update started.");
-      } catch (failure) {
-        void scoringWindow.refetch();
-        if (getApiErrorCode(failure) !== "resume_scoring_cooldown") throw failure;
-        const next = getApiErrorParams(failure)?.next_scoring_at;
-        showSuccessFeedback(nextScoringMessage(typeof next === "string" ? next : scoringWindow.data?.nextScoringAt));
-      }
-    }
+  const { compareWith } = useComparedResume(versions.data);
+  const finish = () => {
+    showSuccessFeedback("Primary resume saved.");
     router.replace("/student/profile/resume");
   };
 
@@ -89,15 +45,13 @@ export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, ret
         key={templateKey ?? "draft"}
         initialTemplate={selectedTemplate}
         fromUpload={Boolean(currentResume) && currentResume?.source !== "BUILDER"}
+        compareWith={compareWith}
         initialContent={resumeVersionId ? selectedVersion.data?.structuredResume ?? undefined : undefined}
         focusSection={section}
         profileMode
-        profileSubmissionLabel="Update Bharatpath Score"
-        profileSubmissionDisabled={scoringCooldown}
-        profileSubmissionNotice={!scoringEligibilityKnown ? "Bharatpath Score availability is checked when you apply this resume." : scoringCooldown ? nextScoringMessage(scoringWindow.data?.nextScoringAt) : undefined}
-        onBeforeSubmit={checkScoringWindow}
+        profileSubmissionLabel="Save resume"
         onBack={() => router.replace(returnTo === "resume-details" ? "/student/profile/resume" : "/student/profile#profile-reports")}
-        onSubmitted={(result) => finish(result.resume_version_id, result.confirmed)}
+        onSubmitted={finish}
       />
     </div>
   );

@@ -43,6 +43,11 @@ export interface BuilderStyle {
   accent: BuilderAccentKey | null;
   /** Print the profile photo. Only the PDF carries it, never a list or card. */
   show_photo: boolean;
+  hidden_sections?: string[];
+  section_order?: string[];
+  two_columns?: boolean;
+  sidebar_sections?: string[];
+  hidden_projects?: string[];
 }
 
 export const DEFAULT_BUILDER_STYLE: BuilderStyle = { font: null, accent: null, show_photo: false };
@@ -52,10 +57,12 @@ export interface BuilderDraft {
   content: StructuredResume;
   saved: boolean;
   updated_at: string | null;
+  profile_revision?: string | null;
   download_count: number;
   pushed_version_id: string | null;
   pushed_at: string | null;
   pushed_is_current: boolean;
+  draft_conflicts?: string[];
   /** A newer upload exists than the one this draft was filled from. */
   out_of_date?: boolean;
   style: BuilderStyle;
@@ -77,6 +84,8 @@ export interface BuilderPush {
 }
 
 export interface BuilderDraftBody {
+  expected_updated_at?: string | null;
+  expected_profile_revision?: string | null;
   template_key: BuilderTemplateKey;
   content: StructuredResume;
   /** Omitted keeps the saved look (an older client never sends it). */
@@ -91,6 +100,13 @@ export const studentResumeBuilderApi = baseApi.injectEndpoints({
       { templates: BuilderTemplate[]; default: BuilderTemplateKey; fonts: BuilderFont[]; accents: BuilderAccent[] },
       void
     >({ query: () => `${BASE}/templates` }),
+
+    /** Names for the skills box: the employer catalogue, then known spellings. */
+    getBuilderSkills: builder.query<string[], string>({
+      query: (q) => ({ url: `${BASE}/skills`, params: { q } }),
+      transformResponse: (response: { items: string[] }) => response.items,
+      keepUnusedDataFor: 600,
+    }),
 
     getBuilderDraft: builder.query<BuilderDraft, void>({
       query: () => `${BASE}/draft`,
@@ -133,9 +149,9 @@ export const studentResumeBuilderApi = baseApi.injectEndpoints({
       },
     }),
 
-    pushBuilder: builder.mutation<BuilderPush, void>({
-      query: () => ({ url: `${BASE}/push`, method: "POST" }),
-      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "RESUME_FILES" }, { type: "Student", id: "BUILDER_DRAFT" }],
+    pushBuilder: builder.mutation<BuilderPush, {resolution?: "draft" | "profile"; expected_updated_at?: string}>({
+      query: (params) => ({ url: `${BASE}/push`, method: "POST", params }),
+      invalidatesTags: [{ type: "Student", id: "PROFILE" }, { type: "Student", id: "CAREER" }, { type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "RESUME_FILES" }, { type: "Student", id: "BUILDER_DRAFT" }],
     }),
   }),
   overrideExisting: false,
@@ -143,6 +159,7 @@ export const studentResumeBuilderApi = baseApi.injectEndpoints({
 
 export const {
   useGetBuilderTemplatesQuery,
+  useGetBuilderSkillsQuery,
   useGetBuilderDraftQuery,
   useSaveBuilderDraftMutation,
   useResetBuilderDraftMutation,

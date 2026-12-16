@@ -2,9 +2,8 @@
 
 import { resumeSourceLabel } from "@/lib/resume/resume-source";
 import { OriginalResumeView } from "@/components/resume/original-resume-view";
-import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, BriefcaseBusiness, BookOpen, FileText, Mic2, TrendingUp } from "lucide-react";
+import { BriefcaseBusiness, BookOpen, FileText, Mic2, TrendingUp } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
 import { type StructuredResume } from "@/components/resume/structured-resume";
@@ -25,6 +24,7 @@ import {
   useGetAdminCandidateApplicationsQuery,
   type ResumeVersion,
 } from "@/store/api/admin-api";
+import { BackLink } from "@/components/common/back-link";
 
 const panel = "min-w-0 rounded-xl border border-[#e5e8ee] bg-white p-5";
 const muted = "text-[12px] text-[#7b8494]";
@@ -107,9 +107,7 @@ export default function AdminCandidatePage() {
   const confirmedResume = resume.data?.confirmed;
 
   return <div className="min-w-0 space-y-5 pb-6 text-[#172033]">
-    <Link href="/admin/users" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#315c9f] hover:underline">
-      <ArrowLeft size={15} aria-hidden="true" /> Back to People
-    </Link>
+    <BackLink href="/admin/users">Back to People</BackLink>
 
     <header className="flex flex-wrap items-center gap-3">
       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#eaf0f9] text-[16px] font-bold text-[#315c9f]">{initials}</div>

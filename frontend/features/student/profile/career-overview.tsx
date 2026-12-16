@@ -1,6 +1,10 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useGetResumeVersionsQuery } from "@/store/student";
+import {WorkDetails} from "./work-details";
+import { ResumeNameNotice } from "@/features/student/components/resume-name-notice";
+import Link from "next/link";
+import { describeFact } from "./career-api";
+import { useRef, useState, type ReactNode } from "react";
+
 import {
   BriefcaseBusiness,
   Mail,
@@ -14,13 +18,13 @@ import {
   useGetCareerIdentityQuery,
   useGetCareerFieldsQuery,
   useGetCareerProfileQuery,
-  usePrefillCareerProfileMutation,
+
   careerFieldRequired,
   visibleCareerField,
 } from "./career-api";
 import { profileValueText } from "./profile-display";
 import { CareerForm, type CareerEditSection } from "./career-form";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+
 import { Modal } from "@/components/ui/modal";
 import { PillButton } from "@/features/student/components";
 import { Avatar } from "@/components/ui";
@@ -38,6 +42,7 @@ const groups = [
 const editableSections = ["basic", "employment", "education", "preferences"] as const;
 const quickLinks = [
   ...groups,
+  { id: "work", title: "Languages and leadership" },
   { id: "reports", title: "Reports and learning" },
   { id: "privacy", title: "Privacy and account" },
 ];
@@ -56,13 +61,10 @@ export function CareerOverview({
   const photo = useGetProfileImageQuery("photo");
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const account = useGetCareerIdentityQuery();
-  const versions = useGetResumeVersionsQuery();
-  const [prefill, prefillState] = usePrefillCareerProfileMutation();
-  const attemptedPrefill = useRef<string | null>(null);
   const fields = useGetCareerFieldsQuery();
   const [editingSection, setEditingSection] = useState<CareerEditSection | null>(null);
   const editScrollTop = useRef<number | null>(null);
-  const [error, setError] = useState("");
+
   const openEditor = (section: CareerEditSection) => {
     editScrollTop.current = document.querySelector<HTMLElement>("main.bp-scrollbar")?.scrollTop ?? null;
     setEditingSection(section);
@@ -77,27 +79,6 @@ export function CareerOverview({
       editScrollTop.current = null;
     });
   };
-  useEffect(() => {
-    const latest = versions.data?.find((version) => version.current) ?? versions.data?.find((version) => !version.superseded);
-    if (
-      !profile.data ||
-      profile.data.resume_version_id ||
-      !latest ||
-      attemptedPrefill.current === latest.resumeVersionId
-    )
-      return;
-    attemptedPrefill.current = latest.resumeVersionId;
-    void prefill(latest.resumeVersionId)
-      .unwrap()
-      .catch((failure) =>
-        setError(
-          getApiErrorMessage(
-            failure,
-            "Existing resume details could not be imported. You can add them with Edit profile details.",
-          ),
-        ),
-      );
-  }, [profile.data, versions.data, prefill]);
   const details = profile.data?.details ?? {};
   // Mandatory, applicable fields only (2026-11-23): optional fields and ones
   // that do not apply (a fresher's employer) can never hold this below 100%.
@@ -199,11 +180,6 @@ export function CareerOverview({
               {new Date(profile.data.updated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
             </p>
           )}
-          {summaryStats && (
-            <div className="mt-4 border-t border-[#F0EBDF] pt-4">
-              {summaryStats}
-            </div>
-          )}
         </div>
         <div className="flex flex-col gap-4 self-start rounded-[16px] bg-[#F1EAF7] p-4">
           <p className="text-[15px] font-semibold leading-5 text-[#0A1931]">
@@ -217,7 +193,18 @@ export function CareerOverview({
             Edit profile details
           </PillButton>
         </div>
+        {summaryStats && <div className="col-span-full min-w-0 border-t border-[#F0EBDF] pt-4">{summaryStats}</div>}
       </section>
+      <ResumeNameNotice message={profile.data?.resume_name_notice} />
+      {profile.data?.external_resume_unchanged && <p className="rounded-xl bg-amber-50 p-4 text-sm">
+        Your profile is updated. Your uploaded file stays as it was. Keep it, <Link className="underline" href="/student/profile/resume">upload a replacement</Link> or <Link className="underline" href="/student/profile/resume/edit?from=resume-details">build a new PDF from your profile</Link>.
+      </p>}
+      {profile.data?.professional && <section className="rounded-2xl border p-5 text-sm">
+        <h2 className="font-semibold">Professional details</h2>
+        {Object.entries(profile.data.professional).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
+          <details key={key} className="my-3 break-words"><summary className="cursor-pointer capitalize">{key.replaceAll("_"," ")}</summary>{describeFact(value)}</details>)}
+        <Link href="/student/profile/resume/edit?from=resume-details" className="text-[#5F4DB2] underline">Edit shared details in the resume builder</Link>
+      </section>}
       {profile.isError && (
         <p
           role="alert"
@@ -234,17 +221,6 @@ export function CareerOverview({
           >
             Try again
           </button>
-        </p>
-      )}
-      {prefillState.isLoading && (
-        <p className="rounded-xl bg-[#F1EAF7] p-4 text-[13px] leading-5 text-[#5F4DB2]">
-          Importing your existing resume into your profile. Your Bharatpath Score is
-          unchanged.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-red-700">
-          {error}
         </p>
       )}
       <div className="grid gap-5 lg:grid-cols-[200px_minmax(0,1fr)]">
@@ -318,6 +294,7 @@ export function CareerOverview({
               )}
             </section>
           ))}
+          <WorkDetails />
           {children}
         </div>
       </div>

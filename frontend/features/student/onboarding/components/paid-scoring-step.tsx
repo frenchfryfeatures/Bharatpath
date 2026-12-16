@@ -1,60 +1,50 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useConfirmResumeVersionMutation } from "@/store/student";
+import { useGetResumeImportQuery,describeFact,useSavePrimaryResumeMutation } from "@/features/student/profile/career-api";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import { PillButton } from "./ui";
 import { StudentBackButton } from "@/features/student/components/student-back-button";
 
-export function PaidScoringStep({
-  versionId,
-  onConfirmed,
-  onBack,
-}: {
+export function PaidScoringStep({ versionId, onConfirmed, onContinue, onBack }: {
   versionId: string;
   onConfirmed: (at: string) => void;
+  onContinue: () => void;
   onBack: () => void;
 }) {
-  const [confirm, state] = useConfirmResumeVersionMutation();
+  const review=useGetResumeImportQuery(versionId);
+  const [save] = useSavePrimaryResumeMutation();
+  const [confirm] = useConfirmResumeVersionMutation();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const started = useRef(false);
-  const start = async () => {
+  const finish = async (score: boolean) => {
+    setBusy(true);
     setError("");
     try {
-      const result = await confirm(versionId).unwrap();
-      onConfirmed(result.confirmedAt);
+      await save({id:versionId,revision:review.currentData?.revision ?? null}).unwrap();
+      if (score) onConfirmed((await confirm(versionId).unwrap()).confirmedAt);
+      else onContinue();
     } catch (failure) {
-      setError(
-        getApiErrorMessage(
-          failure,
-          "Scoring could not start. Confirm your membership is active and try again.",
-        ),
-      );
+      void review.refetch();
+      setError(getApiErrorMessage(failure, "Could not finish. Please try again."));
+    } finally {
+      setBusy(false);
     }
   };
-  useEffect(() => {
-    if (!started.current) {
-      started.current = true;
-      void start();
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">Get your Bharatpath Score</h1>
-      <p>
-        Membership access is checked before your reviewed resume is confirmed
-        for scoring.
-      </p>
-      {error && (
-        <p role="alert" className="text-red-700">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center gap-3">
-      <StudentBackButton onClick={onBack} disabled={state.isLoading} />
-      <PillButton className="flex-1" disabled={state.isLoading} onClick={() => void start()}>
-        {state.isLoading ? "Starting scoring…" : "Try again"}
-      </PillButton>
-      </div>
+      <h1 className="text-2xl font-semibold">Save your primary resume</h1>
+      <p>This document will be used for new applications. Saving also updates shared profile details.</p>
+      {review.isError ? <button onClick={()=>review.refetch()}>Couldn’t compare profile details. Try again</button> :
+        review.currentData && !review.currentData.readable ? <p>We couldn’t read the file. Only your resume will change.</p> :
+        Object.entries(review.currentData?.changes ?? {}).map(([key,value])=><details key={key}>
+          <summary className="capitalize">{key.replaceAll("_"," ")}</summary>
+          <p>Before · {describeFact(value.before)}</p><p>After · {describeFact(value.after)}</p>
+        </details>)}
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      <PillButton disabled={busy || !review.currentData || review.isFetching} onClick={() => void finish(false)}>Save and continue</PillButton>
+      <PillButton variant="outline" disabled={busy || !review.currentData || review.isFetching} onClick={() => void finish(true)}>Save and score · 1 update</PillButton>
+      <StudentBackButton onClick={onBack} disabled={busy} />
     </div>
   );
 }

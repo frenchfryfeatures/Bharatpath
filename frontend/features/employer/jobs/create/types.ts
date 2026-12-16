@@ -11,6 +11,7 @@ import type { JobWorkMode } from "../types";
  * dropped when the body is built.
  */
 export interface CreateJobFormValues {
+  partial?:boolean;
   title: string;
   workMode: JobWorkMode | "";
   location: string;

@@ -11,12 +11,11 @@ import {
 import type {
   EmployerDashboardActivityItemApiResponse,
   EmployerDashboardApplicationStage,
-  EmployerDashboardApiResponse,
 } from "@/types/employer/dashboard";
-import type {
-  EmployerDashboardActivity,
-  EmployerDashboardData,
-} from "../types";
+import type { EmployerDashboardActivity } from "../types";
+
+/** How many of the busiest jobs the dashboard's table lists. */
+const JOBS_SHOWN = 8;
 
 const STAGE_LABELS: Record<
   EmployerDashboardApplicationStage,
@@ -51,6 +50,7 @@ function toActivity(
   activity: EmployerDashboardActivityItemApiResponse,
 ): EmployerDashboardActivity {
   const job = activity.job_title ?? "a job";
+  const href = `/employer/applications?jobId=${activity.job_id}`;
 
   if (activity.kind === "INTERVIEW_SCHEDULED") {
     return {
@@ -58,6 +58,7 @@ function toActivity(
       text: `Interview scheduled for ${job}`,
       time: formatActivityTime(activity.occurred_at),
       type: "upload",
+      href,
     };
   }
 
@@ -67,6 +68,7 @@ function toActivity(
       text: `Hire proposed for ${job}`,
       time: formatActivityTime(activity.occurred_at),
       type: "hire",
+      href,
     };
   }
 
@@ -76,6 +78,7 @@ function toActivity(
       text: `Hire disputed for ${job}`,
       time: formatActivityTime(activity.occurred_at),
       type: "hire",
+      href,
     };
   }
 
@@ -85,6 +88,7 @@ function toActivity(
       text: `New application received for ${job}`,
       time: formatActivityTime(activity.occurred_at),
       type: "link",
+      href,
     };
   }
 
@@ -94,6 +98,7 @@ function toActivity(
       text: `Hire confirmed for ${job}`,
       time: formatActivityTime(activity.occurred_at),
       type: "hire",
+      href,
     };
   }
 
@@ -102,31 +107,7 @@ function toActivity(
     text: `Application moved to ${STAGE_LABELS[activity.to_stage]} for ${job}`,
     time: formatActivityTime(activity.occurred_at),
     type: "upload",
-  };
-}
-
-function toDashboardData(
-  dashboard: EmployerDashboardApiResponse | undefined,
-  activities: EmployerDashboardActivityItemApiResponse[],
-  hasAccess: boolean,
-): EmployerDashboardData {
-  return {
-    stats: {
-      activeJobs: dashboard?.jobs.active ?? 0,
-      applicantsInPipeline: dashboard?.applications.open ?? 0,
-      interviewsInProgress:
-        dashboard?.applications.by_stage.INTERVIEW ?? 0,
-      newApplicationsLast7Days:
-        dashboard?.applications.new_last_7_days ?? 0,
-      hasAccess,
-    },
-    topJobs:
-      dashboard?.top_jobs.map((job) => ({
-        id: job.job_id,
-        title: job.title,
-        applicants: job.applications,
-      })) ?? [],
-    activities: activities.map(toActivity),
+    href,
   };
 }
 
@@ -134,35 +115,24 @@ export function useDashboard() {
   const subscriptionQuery = useGetEmployerSubscriptionQuery();
   const hasAccess = subscriptionQuery.data?.has_access ?? false;
   const dashboardQuery = useGetEmployerDashboardQuery(
-    { topJobs: 3 },
-    { skip: !hasAccess },
+    { topJobs: JOBS_SHOWN },
+    { skip: !hasAccess, refetchOnMountOrArgChange: true },
   );
   const activityQuery = useGetEmployerDashboardActivityInfiniteQuery(
     { limit: 10 },
     { skip: !hasAccess },
   );
-  const activityItems = useMemo(
+  const activities = useMemo(
     () =>
-      activityQuery.data?.pages.flatMap((page) => page.items) ?? [],
+      activityQuery.data?.pages.flatMap((page) => page.items).map(toActivity) ??
+      [],
     [activityQuery.data],
   );
 
-  const data = useMemo(
-    () =>
-      toDashboardData(
-        dashboardQuery.data,
-        activityItems,
-        hasAccess,
-      ),
-    [
-      activityItems,
-      dashboardQuery.data,
-      hasAccess,
-    ],
-  );
-
   return {
-    data,
+    dashboard: dashboardQuery.data,
+    activities,
+    hasAccess,
     isLoading:
       subscriptionQuery.isLoading ||
       (hasAccess &&

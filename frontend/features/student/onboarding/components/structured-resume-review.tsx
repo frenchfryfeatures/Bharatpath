@@ -77,14 +77,6 @@ function formatScoringTimeInIst(value: string): string {
   }).format(date)} IST`;
 }
 
-function scoringAvailabilityLabel(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return formatScoringTimeInIst(value);
-  const days = Math.max(0, Math.ceil((date.getTime() - Date.now()) / 86_400_000));
-  const relative = days === 0 ? "today" : `in ${days} ${days === 1 ? "day" : "days"}`;
-  return `${formatScoringTimeInIst(value)} (${relative})`;
-}
-
 function setPath(doc: StructuredResume, path: Path, value: unknown): StructuredResume {
   const copy = structuredClone(doc);
   let target: Record<string | number, unknown> = copy as unknown as Record<string | number, unknown>;
@@ -220,7 +212,8 @@ function InputTree({ name, value, path, onChange, issues }: {
   );
 }
 
-export function StructuredResumeReview({ version, onConfirmed, onStartOver, title, subtitle, confirmLabel, startOverLabel, restoreFromHistory = false, scoringWindow, scoringWindowKnown, scoringWindowError, onRefreshScoringWindow, allowSectionEdits = true }: {
+export function StructuredResumeReview({ hideScoreAction = false, version, onConfirmed, onStartOver, title, subtitle, confirmLabel, startOverLabel, restoreFromHistory = false, scoringWindow, scoringWindowKnown, onRefreshScoringWindow, allowSectionEdits = true }: {
+  hideScoreAction?: boolean;
   allowSectionEdits?: boolean;
   version: ResumeVersionDetail; onConfirmed: (confirmedAt: string) => void; onStartOver?: () => void;
   title: string; subtitle: string; confirmLabel: string; startOverLabel: string; restoreFromHistory?: boolean;
@@ -235,7 +228,6 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cooldownNextScoringAt, setCooldownNextScoringAt] = useState<string | null>(null);
-  const [savedWithoutScoring, setSavedWithoutScoring] = useState(false);
   const [loadEditedVersion]=useLazyGetResumeVersionQuery();
   const [renderDocument, renderState] = useRenderResumeDocumentMutation();
   const [renderPreview, previewState] = usePreviewResumeDocumentMutation();
@@ -255,12 +247,13 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const scoringIsUnlimited = scoringWindow?.intervalDays === 0;
   const scoringCooldownActive = !scoringEligibilityPending && !scoringIsUnlimited && (cooldownNextScoringAt !== null || scoringWindow?.canConfirmNow === false);
   const scoreUpdateUnavailable = scoringEligibilityPending || scoringCooldownActive;
-  const nextScoringAt = cooldownNextScoringAt ?? scoringWindow?.nextScoringAt ?? null;
-  const canConfirm = !saved && !scoreUpdateUnavailable && (restoreFromHistory || dirty || Boolean(createdId) || !version.confirmed);
+
+  const hasScoreAction = !version.confirmed || version.scoreRetryable || restoreFromHistory || dirty || Boolean(createdId);
+  const canConfirm = !saved && !scoreUpdateUnavailable && hasScoreAction;
   const hasPendingSave = dirty || (restoreFromHistory && !createdId);
   const selectedSection = sections.find((section) => section.key === editing);
   const DrawerIcon = selectedSection?.icon ?? PencilLine;
-  const draftIssues = validateReviewedResume(draft);
+  const draftIssues = allowSectionEdits ? validateReviewedResume(draft) : [];
   const drawerIssues = showValidation && drawerDraft && editing
     ? validateReviewedResume(drawerDraft).filter((issue) => sectionForPath(issue.path) === editing)
     : [];
@@ -319,11 +312,10 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
       setDirty(true);
       setSaved(false);
       setError(null);
-      setSavedWithoutScoring(false);
     }
     closeDrawer();
   };
-  const saveChanges = async (reportSaveOnly = false): Promise<string | null> => {
+  const saveChanges = async (): Promise<string | null> => {
     setError(null);
     const firstIssue = draftIssues[0];
     if (firstIssue) {
@@ -333,7 +325,6 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
     }
     try {
       let target = createdId ?? version.resumeVersionId;
-      let savedNewVersion = false;
       if (restoreFromHistory && !createdId) {
         const created = version.source === "BUILDER"
           ? await submitResumeDocument(draft).unwrap()
@@ -341,15 +332,12 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         target = created.resumeVersionId;
         setCreatedId(target);
         setDirty(false);
-        savedNewVersion = true;
       } else if (dirty) {
         const created = await editVersion({ resumeVersionId: target, edit: { structured_resume: draft }, __suppressSuccessFeedback: true }).unwrap();
         target = created.resumeVersionId;
         setCreatedId(target);
         setDirty(false);
-        savedNewVersion = true;
       }
-      if (reportSaveOnly && savedNewVersion) setSavedWithoutScoring(true);
       return target;
     } catch (failure) {
       setError(getApiErrorCode(failure) === "resume_version_superseded" ? "This resume changed in another tab. Reload the latest version." : getApiErrorMessage(failure, "The resume could not be saved. Please try again."));
@@ -359,7 +347,7 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const confirm = async () => {
     const target = await saveChanges();
     if (!target) return;
-    if (!version.confirmed || restoreFromHistory || dirty || createdId) {
+    if (hasScoreAction) {
       try {
         const confirmed = await confirmVersion(target).unwrap();
         setSaved(true);
@@ -370,7 +358,6 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
           // Disable immediately, even if a malformed response omits the date;
           // the follow-up window request supplies the authoritative value.
           setCooldownNextScoringAt(typeof next === "string" ? next : "");
-          setSavedWithoutScoring(true);
           setError(null);
         } else {
           setError(getApiErrorCode(failure) === "resume_version_superseded" ? "This resume changed in another tab. Reload the latest version." : getApiErrorMessage(failure, "The resume could not be saved. Please try again."));
@@ -390,7 +377,8 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         window.setTimeout(()=>URL.revokeObjectURL(result.url),60_000);
       }else {
         const result=await renderPreview(createdId ?? version.resumeVersionId).unwrap();
-        setPreviewDocument(result);
+        if (result.originalUrl) window.location.assign(result.originalUrl);
+        else setPreviewDocument(result);
       }
     }catch(failure){setError(getApiErrorMessage(failure,"Your resume could not be opened. Please try again."));}
   };
@@ -460,26 +448,18 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         })}
       </div>
       <div className="sticky bottom-0 -mx-1 flex flex-col gap-3 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 px-1 pb-3.5 pt-4 backdrop-blur">
-        <PillButton onClick={() => void confirm()} isLoading={confirmState.isLoading} disabled={busy || !canConfirm} className="w-full py-[18px] lg:py-3 lg:text-[14px]">
+        {!hideScoreAction && scoringWindow?.remaining != null &&
+          <p className="text-center text-xs text-[#5F6B80]">{scoringWindow.remaining} of 10 score updates remaining{scoringWindow.resetsAt ? ` · Resets ${formatScoringTimeInIst(scoringWindow.resetsAt)}` : ""}</p>}
+        {!hideScoreAction && hasScoreAction && !saved && <PillButton onClick={() => void confirm()} isLoading={confirmState.isLoading} disabled={busy || !canConfirm} className="w-full py-[18px] lg:py-3 lg:text-[14px]">
           {scoringEligibilityPending ? "Checking Bharatpath Score availability" : scoringCooldownActive ? "Bharatpath Score update unavailable" : canConfirm ? confirmLabel : "Already confirmed"}
-        </PillButton>
-        {scoreUpdateUnavailable && (
-          <div role="status" className="space-y-1 text-center text-[12px] leading-4 text-[#5F6B80]">
-            {scoringEligibilityPending
-              ? <p>{scoringWindowError ? "We could not check Bharatpath Score availability. You can save your resume, but its Bharatpath Score will not be updated." : "Checking whether this resume can update your Bharatpath Score. You can still save your resume."}</p>
-              : nextScoringAt
-                ? <p>Your next resume can be scored on {scoringAvailabilityLabel(nextScoringAt)}.</p>
-                : <p>Your resume can be saved now, but its Bharatpath Score cannot be updated yet.</p>}
-            {savedWithoutScoring && <p className="font-medium text-[#3A4761]">Resume saved. Your Bharatpath Score was not updated.</p>}
-          </div>
-        )}
+        </PillButton>}
         {scoreUpdateUnavailable && hasPendingSave && (
-          <PillButton variant="outline" onClick={() => void saveChanges(true)} isLoading={savingResume} disabled={busy} className="w-full py-3 lg:py-2.5 lg:text-[13px]">
+          <PillButton variant="outline" onClick={() => void saveChanges()} isLoading={savingResume} disabled={busy} className="w-full py-3 lg:py-2.5 lg:text-[13px]">
             Save resume only
           </PillButton>
         )}
         <div className="flex items-center justify-between gap-3 text-[12px] leading-4 text-[#5F6B80]">
-          <span>Your edits create a new resume version.</span>
+          <span>Saving a resume updates shared professional details on your profile.</span>
           {/* Leaving needs no score, so the wait between scores never greys this out. */}
           {onStartOver && <button type="button" disabled={busy} onClick={() => { setDraft(structuredClone(version.structuredResume!)); setDirty(false); closeDrawer(); setError(null); onStartOver(); }} className={`rounded-full px-4 py-2 font-semibold disabled:cursor-not-allowed ${OUTLINE_BUTTON}`}>{startOverLabel}</button>}
         </div>

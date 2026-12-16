@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { optionPanel, optionRow } from "./option-styles";
 import { Check, ChevronDown, Loader2, Search } from "lucide-react";
 
 interface AppSelectOption {
@@ -30,7 +31,7 @@ interface AppSelectProps {
   selectedLabel?: string;
   /** Center the selected option when this menu opens. */
   scrollToSelectedOnOpen?: boolean;
-  variant?: "default" | "student" | "student-compact";
+  variant?: "employer" | "default" | "student" | "student-compact";
   menuPlacement?: "top" | "bottom" | "auto";
   /** Render outside clipping and scrolling ancestors, positioned at the trigger. */
   portal?: boolean;
@@ -73,8 +74,8 @@ export function AppSelect({
   selectedLabel,
   scrollToSelectedOnOpen = false,
   variant = "default",
-  menuPlacement = "bottom",
-  portal = false,
+  menuPlacement = variant === "employer" ? "auto" : "bottom",
+  portal = variant === "employer",
   placeholder = "Select",
   ariaLabel,
   ariaInvalid,
@@ -91,7 +92,8 @@ export function AppSelect({
   onLoadMoreOptions,
   isLoadingMoreOptions = false,
 }: Readonly<AppSelectProps>) {
-  const isStudent = variant !== "default";
+  const employer = variant === "employer";
+  const isStudent = variant === "student" || variant === "student-compact";
   const menuId = useId();
   const studentTextSize = variant === "student-compact" ? "text-[13px]" : "text-[16px]";
   const [open, setOpen] = useState(false);
@@ -99,6 +101,7 @@ export function AppSelect({
 
   const containerRef =
     useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const optionsListRef = useRef<HTMLDivElement>(null);
   const selectedScrollDoneRef = useRef(false);
@@ -139,6 +142,7 @@ export function AppSelect({
      ===================================================== */
 
   useEffect(() => {
+    if (!open) return;
     function handleOutsideClick(
       event: MouseEvent,
     ) {
@@ -161,13 +165,14 @@ export function AppSelect({
         handleOutsideClick,
       );
     };
-  }, [closeMenu]);
+  }, [closeMenu, open]);
 
   useEffect(() => {
     if (!open || !portal) return;
 
-    function updatePosition() {
-      const trigger = containerRef.current?.querySelector("button");
+    function updatePosition(event?: Event) {
+      if (event?.target instanceof Node && menuRef.current?.contains(event.target)) return;
+      const trigger = triggerRef.current;
       if (!trigger) return;
 
       const rect = trigger.getBoundingClientRect();
@@ -239,7 +244,7 @@ export function AppSelect({
   // Move focus into the search box when a searchable menu opens.
   useEffect(() => {
     if (open && searchable && (!portal || menuPosition)) {
-      searchInputRef.current?.focus();
+      if (!menuRef.current?.contains(document.activeElement)) searchInputRef.current?.focus();
     }
   }, [menuPosition, open, portal, searchable]);
 
@@ -266,6 +271,7 @@ export function AppSelect({
   function handleSelect(option: AppSelectOption) {
     onChange(option.value);
     closeMenu();
+    triggerRef.current?.focus({preventScroll:true});
   }
 
   function handleSearchChange(value: string) {
@@ -287,10 +293,52 @@ export function AppSelect({
     }
   }
 
+  function handleKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+    const trigger = event.target === triggerRef.current;
+    if (trigger && !open && ["ArrowDown", "ArrowUp"].includes(event.key) && !disabled) {
+      event.preventDefault();
+      setOpen(true);
+      onOpenChange?.(true);
+      return;
+    }
+    if (!open) return;
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      closeMenu();
+      triggerRef.current?.focus({preventScroll:true});
+      return;
+    }
+    if (event.target === searchInputRef.current && !["ArrowDown","ArrowUp","Enter"].includes(event.key)) return;
+    if (!["ArrowDown","ArrowUp","Home","End","Enter"].includes(event.key)) return;
+    const choices = Array.from(optionsListRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
+    if (event.key === "Enter") {
+      if (event.target === searchInputRef.current) {
+        event.preventDefault();
+        choices[0]?.click();
+      }
+      return;
+    }
+    event.preventDefault();
+    if (!choices.length) return;
+    const index = choices.indexOf(document.activeElement as HTMLButtonElement);
+    if (index===0 && event.key==="ArrowUp" && searchable) {
+      searchInputRef.current?.focus();
+      return;
+    }
+    const selected = choices.findIndex(item=>item.getAttribute("aria-selected")==="true");
+    const start = trigger ? selected : index;
+    const next = event.key==="Home" ? 0 : event.key==="End" ? choices.length-1 :
+      event.key==="ArrowDown" ? (start+1)%choices.length : start<=0 ? choices.length-1 : start-1;
+    choices[next]?.focus();
+  }
+
   const menuContents = (
     <>
       {searchable && (
-        <div className={`mb-1 flex items-center gap-2 rounded-[7px] px-2.5 py-1.5 ${isStudent ? "bg-[#F7F4EC] ring-1 ring-[#E7E0D4] focus-within:ring-[#5F4DB2]" : "bg-[#f5f6f9]"}`}>
+        <div className={`mb-1 flex shrink-0 items-center gap-2 rounded-[7px] px-2.5 py-1.5 ${isStudent ? "bg-[#F7F4EC] ring-1 ring-[#E7E0D4] focus-within:ring-[#5F4DB2]" : "bg-[#f5f6f9]"}`}>
           <Search size={13} className={`shrink-0 ${isStudent ? "text-[#5F6B80]" : "text-[#98a1b0]"}`} />
           <input
             ref={searchInputRef}
@@ -299,7 +347,7 @@ export function AppSelect({
             onChange={(event) => handleSearchChange(event.target.value)}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
-            className={`w-full bg-transparent outline-none ${isStudent ? `${studentTextSize} text-[#0A1931] placeholder:text-[#5F6B80]` : "text-[11px] text-[#283247] placeholder:text-[#98a1b0]"}`}
+            className={`w-full bg-transparent outline-none ${isStudent ? `${studentTextSize} text-[#0A1931] placeholder:text-[#5F6B80]` : employer ? "text-[13px] text-[#24334B] placeholder:text-[#687386]" : "text-[11px] text-[#283247] placeholder:text-[#98a1b0]"}`}
           />
         </div>
       )}
@@ -307,7 +355,7 @@ export function AppSelect({
       <div
         ref={optionsListRef}
         onScroll={handleOptionsScroll}
-        className="bp-scrollbar max-h-[min(14rem,45vh)] overflow-y-auto overscroll-contain"
+        className="bp-scrollbar min-h-0 max-h-[min(22rem,50vh)] overflow-y-auto overscroll-contain"
       >
         {isSearching ? (
           <p role="status" className={`flex items-center gap-2 px-2.5 py-2 ${isStudent ? `${studentTextSize} text-[#5F6B80]` : "text-[11px] text-[#687386]"}`}>
@@ -322,9 +370,10 @@ export function AppSelect({
                 key={option.value}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-selected={selected}
                 onClick={() => handleSelect(option)}
-                className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-2 text-left transition-colors ${isStudent ? studentTextSize : "text-[11px]"} ${
+                className={employer ? optionRow(selected) : `flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-2 text-left transition-colors ${isStudent ? studentTextSize : "text-[11px]"} ${
                   selected
                     ? isStudent
                       ? "bg-[#F1EAF7] font-semibold text-[#4A3E8F] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5F4DB2]"
@@ -334,8 +383,8 @@ export function AppSelect({
                       : "font-medium text-[#4f5969] hover:bg-[#f7f8fa]"
                 }`}
               >
-                <span className="min-w-0">{option.label}</span>
-                {isStudent && selected ? <Check size={14} aria-hidden="true" className="shrink-0 text-[#5F4DB2]" /> : null}
+                <span className="min-w-0 [overflow-wrap:anywhere]">{option.label}</span>
+                {selected ? <Check size={14} aria-hidden="true" className="shrink-0 text-[#5F4DB2]" /> : null}
               </button>
             );
           })
@@ -356,6 +405,7 @@ export function AppSelect({
   return (
     <div
       ref={containerRef}
+      onKeyDown={handleKeys}
       className={`relative ${className}`}
     >
       {/* =================================================
@@ -364,6 +414,7 @@ export function AppSelect({
 
       <button
         id={id}
+        ref={triggerRef}
         type="button"
         role="combobox"
         disabled={disabled}
@@ -384,10 +435,10 @@ export function AppSelect({
         className={`flex h-[36px] w-full items-center justify-between gap-2 rounded-[8px] border bg-white px-3 text-left transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
           isStudent
             ? `border-[#E7E0D4] hover:border-[#C9BEEB] hover:bg-[#FFFCF7] focus-visible:border-[#5F4DB2] focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/20 ${open ? "!border-[#5F4DB2] !bg-[#FFFCF7] ring-2 ring-[#5F4DB2]/10" : ""}`
-            : "border-[#e1e5ea] hover:bg-[#f8f9fb]"
+            : employer ? `border-[#e1e5ea] hover:border-[#cfd4dc] focus-visible:ring-2 focus-visible:ring-[#7560C8]/30 ${open ? "!border-[#b7b1ee] ring-2 ring-[#5b4fcf]/10" : ""}` : "border-[#e1e5ea] hover:bg-[#f8f9fb]"
         }`}
       >
-        <span className={`truncate font-semibold ${isStudent ? `${studentTextSize} text-[#0A1931]` : "text-[11px] text-[#283247]"}`}>
+        <span className={`truncate font-semibold ${isStudent ? `${studentTextSize} text-[#0A1931]` : employer ? "text-[13px] text-[#24334B]" : "text-[11px] text-[#283247]"}`}>
           {selectedOption ? (selectedLabel ?? selectedOption.label) : placeholder}
         </span>
 
@@ -412,7 +463,7 @@ export function AppSelect({
                   id={menuId}
                   role="listbox"
                   style={{ ...menuPosition, position: "fixed" }}
-                  className={`z-[120] min-w-[140px] overflow-hidden rounded-[10px] border bg-white p-1 ${isStudent ? "border-[#C9BEEB] shadow-[0_8px_24px_rgba(95,77,178,0.12)]" : "border-[#e1e5ea] shadow-[0_8px_24px_rgba(19,26,38,0.10)]"} ${menuClassName}`}
+                  className={employer ? `z-[1100] flex flex-col min-w-0 overflow-hidden ${optionPanel} ${menuClassName}` : `z-[1100] flex flex-col min-w-0 overflow-hidden rounded-[14px] border bg-white p-1 ${isStudent ? "border-[#C9BEEB] shadow-[0_8px_24px_rgba(95,77,178,0.12)]" : "border-[#e1e5ea] shadow-[0_8px_24px_rgba(19,26,38,0.10)]"} ${menuClassName}`}
                 >
                   {menuContents}
                 </div>,
@@ -424,7 +475,7 @@ export function AppSelect({
                 ref={menuRef}
                 id={menuId}
                 role="listbox"
-                className={`absolute right-0 ${inlinePlacement === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"} z-[120] w-full min-w-[140px] overflow-hidden rounded-[10px] border bg-white p-1 ${isStudent ? "border-[#C9BEEB] shadow-[0_8px_24px_rgba(95,77,178,0.12)]" : "border-[#e1e5ea] shadow-[0_8px_24px_rgba(19,26,38,0.10)]"} ${menuClassName}`}
+                className={`absolute right-0 ${inlinePlacement === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"} z-[120] w-full min-w-[140px] overflow-hidden rounded-[14px] border bg-white p-1 ${isStudent ? "border-[#C9BEEB] shadow-[0_8px_24px_rgba(95,77,178,0.12)]" : "border-[#e1e5ea] shadow-[0_8px_24px_rgba(19,26,38,0.10)]"} ${menuClassName}`}
               >
                 {menuContents}
               </div>

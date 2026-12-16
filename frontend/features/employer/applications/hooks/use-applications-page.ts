@@ -15,7 +15,6 @@ import {
 import {
   selectFilteredEmployerApplications,
   selectEmployerApplications,
-  selectApplicationJobFilter,
   selectOpenApplication,
   setApplicationJobFilter,
   openApplication,
@@ -37,6 +36,10 @@ import type {
 } from "../types";
 
 import { canMoveApplicationStage } from "../transitions";
+import { apiStageFor, parseStageFilter } from "../stage-filter";
+import type { ApplicationsView } from "../view-preference";
+import { useGetEmployerDashboardQuery } from "@/store/employer/dashboard";
+import { baseApi } from "@/store/api/base-api";
 
 const APPLICATIONS_PAGE_SIZE = 50;
 const JOB_OPTIONS_PAGE_SIZE = 10;
@@ -46,7 +49,7 @@ interface ApplicationBatch {
   nextCursor: string | null;
 }
 
-export function useApplicationsPage() {
+export function useApplicationsPage(view: ApplicationsView) {
   const dispatch = useAppDispatch();
   const [refreshVersion, setRefreshVersion] = useState(0);
   const handleRefresh = useCallback(() => setRefreshVersion((value) => value + 1), []);
@@ -64,6 +67,20 @@ export function useApplicationsPage() {
   }, [stageErrorToast, dismissStageError]);
   const searchParams = useSearchParams();
   const jobIdParam = searchParams.get("jobId");
+  // `?stage=` comes from a job's counts: Grid and List open filtered to it,
+  // the board brings that column into view.
+  const stageParam = searchParams.get("stage");
+  const addressKey = `${jobIdParam ?? ""}|${stageParam ?? ""}`;
+  const [pickedStage, setPickedStage] = useState<{
+    key: string;
+    value: string;
+  } | null>(null);
+  const stageFilter =
+    pickedStage && pickedStage.key === addressKey
+      ? pickedStage.value
+      : parseStageFilter(stageParam);
+  // The board needs every stage at once.
+  const apiStage = view === "board" ? undefined : apiStageFor(stageFilter);
   const [loadApplications, applicationsState] =
     useLazyGetEmployerApplicationsQuery();
   const [loadApplication] =
@@ -72,15 +89,20 @@ export function useApplicationsPage() {
     useMoveEmployerApplicationMutation();
   const [proposeHire, proposeState] =
     useProposeEmployerHireMutation();
-  const jobFilter = useAppSelector(
-    selectApplicationJobFilter,
-  );
-
-  // A `?jobId=` arriving from the jobs table selects that job locally. The
-  // organisation-wide cursor remains the only list request.
+  // A `?jobId=` arriving from the jobs pages selects that job, until another
+  // is picked here. Worked out while rendering, so the first request is already
+  // for the right job.
+  const [pickedJob, setPickedJob] = useState<{
+    param: string | null;
+    value: string;
+  } | null>(null);
+  const jobFilter =
+    pickedJob && pickedJob.param === jobIdParam
+      ? pickedJob.value
+      : (jobIdParam ?? "all");
   useEffect(() => {
-    dispatch(setApplicationJobFilter(jobIdParam ?? "all"));
-  }, [jobIdParam, dispatch]);
+    dispatch(setApplicationJobFilter(jobFilter));
+  }, [jobFilter, dispatch]);
 
   const selectedJobId = jobFilter === "all" ? undefined : jobFilter;
   const [jobSearch, setJobSearch] = usePageSearch();
@@ -124,7 +146,17 @@ export function useApplicationsPage() {
   // applications or dropdown page happen to be loaded yet.
   const selectedJobQuery = useGetEmployerJobQuery(selectedJobId ?? "", {
     skip: !selectedJobId,
+    refetchOnMountOrArgChange: true,
   });
+  // Counts by stage across every page: the job's own, or the organisation's
+  // (the sidebar already asks for the dashboard with these arguments).
+  const dashboardQuery = useGetEmployerDashboardQuery(
+    { topJobs: 3 },
+    { skip: Boolean(selectedJobId) },
+  );
+  const stageCounts = selectedJobId
+    ? selectedJobQuery.currentData?.application_counts
+    : dashboardQuery.data?.applications;
   const selectedJobTitle = selectedJobId
     ? selectedJobQuery.data?.title ??
       jobOptionPages.items.find((job) => job.id === selectedJobId)?.title ??
@@ -163,12 +195,16 @@ export function useApplicationsPage() {
 
   const loadApplicationBatch = useCallback(
     async (cursor?: string): Promise<ApplicationBatch> => {
+      // One job is asked for by name: filtering the organisation's first
+      // page here would miss that job's applications on later pages.
       return loadApplications({
+        jobId: selectedJobId,
+        stage: apiStage,
         cursor,
         limit: APPLICATIONS_PAGE_SIZE,
       }).unwrap();
     },
-    [loadApplications],
+    [loadApplications, selectedJobId, apiStage],
   );
 
   useEffect(() => {
@@ -280,14 +316,9 @@ export function useApplicationsPage() {
 
   const handleJobFilterChange = useCallback(
     (value: string) => {
-      if (value === jobFilter) {
-        return;
-      }
-      dispatch(
-        setApplicationJobFilter(value),
-      );
+      setPickedJob({ param: jobIdParam, value });
     },
-    [dispatch, jobFilter],
+    [jobIdParam],
   );
   const handleJobSearchChange = useCallback((value: string) => {
     setJobSearch(value);
@@ -304,15 +335,26 @@ export function useApplicationsPage() {
 
   const handleOpenApplication = useCallback(
     (id: string) => {
+      const wasUnopened = applications.some(
+        (item) => item.id === id && item.stage === 0,
+      );
       dispatch(openApplication(id));
       void loadApplication(id)
         .unwrap()
         .then((application) => {
           dispatch(replaceApplication(application));
+          // Opening one records it as Viewed, so the counts have moved.
+          if (wasUnopened && application.stage !== 0) {
+            dispatch(
+              baseApi.util.invalidateTags([
+                { type: "Application", id: "EMPLOYER_LIST" },
+              ]),
+            );
+          }
         })
         .catch(() => undefined);
     },
-    [dispatch, loadApplication],
+    [applications, dispatch, loadApplication],
   );
 
   /*
@@ -509,6 +551,13 @@ export function useApplicationsPage() {
     stageErrorToast,
     dismissStageError,
     applications,
+    // Only while the job from the address is still the one selected.
+    focusStage:
+      jobFilter === (jobIdParam ?? "all") ? stageParam : null,
+    stageFilter,
+    stageCounts,
+    handleStageFilterChange: (value: string) =>
+      setPickedStage({ key: addressKey, value }),
     loadedApplicationCount: allApplications.length,
     pageSize: APPLICATIONS_PAGE_SIZE,
     isLoading,

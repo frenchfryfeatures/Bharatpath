@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { ChevronRight, ShieldCheck } from "lucide-react";
 
 import {
   useGetStudentScoreQuery,
@@ -115,6 +116,23 @@ export function ScoreReveal() {
             >
               Continue to dashboard
             </PillButton>
+            {/* The two short pages the app's score screen links to: what the
+                score is not. They had no way in from here until 2026-12-15. */}
+            <nav aria-label="About your score" className="flex flex-col gap-2">
+              {[
+                { href: "/student/score/breakdown", label: "Bharatpath Score details" },
+                { href: "/student/score/improve", label: "Update your resume" },
+              ].map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#E7E0D4] bg-white px-4 py-3.5 text-[15px] font-semibold text-[#0A1931] transition hover:border-[#C9BEEB] hover:bg-[#FCFAFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30"
+                >
+                  {link.label}
+                  <ChevronRight size={17} className="text-[#7B8495]" aria-hidden="true" />
+                </Link>
+              ))}
+            </nav>
           </div>
         </div>
       ) : (

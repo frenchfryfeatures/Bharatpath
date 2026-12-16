@@ -6,7 +6,7 @@ import type { CareerDetails } from "./career-api";
 import { chooseEducation, educationPath, educationState, writeEducationText, type EducationKey, type EducationOption, autoNAOption } from "./education-state";
 import { fieldClass } from "@/features/student/onboarding/components/ui";
 
-const api = baseApi.injectEndpoints({ endpoints: (builder) => ({
+export const educationOptionsApi = baseApi.injectEndpoints({ endpoints: (builder) => ({
   getEducationOptions: builder.query<{items: EducationOption[]}, string>({
     async queryFn(path, _api, _extra, baseQuery) {
       const items: EducationOption[] = [];
@@ -27,7 +27,7 @@ export function EducationField({ fieldKey, details, onChange, label, id, invalid
 }) {
   const state = educationState(details, fieldKey);
   const [query, setQuery] = useState("");
-  const { currentData, isFetching, isError, refetch } = api.useGetEducationOptionsQuery(
+  const { currentData, isFetching, isError, refetch } = educationOptionsApi.useGetEducationOptionsQuery(
     educationPath(fieldKey, state.parentId), { skip: state.disabled || state.freeText, refetchOnMountOrArgChange: true, refetchOnFocus: true });
   const items = currentData?.items ?? [];
   const matches = items.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
@@ -54,7 +54,7 @@ export function EducationField({ fieldKey, details, onChange, label, id, invalid
 export function useEducationAutoNA(details: CareerDetails | null, onChange: (details: CareerDetails) => void): boolean {
   const state = details ? educationState(details, "specialization") : null;
   const path = educationPath("specialization", state?.parentId || "");
-  const {currentData} = api.useGetEducationOptionsQuery(path, {skip: !state || state.disabled || state.freeText, refetchOnMountOrArgChange: true, refetchOnFocus: true});
+  const {currentData} = educationOptionsApi.useGetEducationOptionsQuery(path, {skip: !state || state.disabled || state.freeText, refetchOnMountOrArgChange: true, refetchOnFocus: true});
   const option = details && state && !state.freeText ? autoNAOption(currentData?.items ?? [], details) : null;
   useEffect(() => {
     if (details && option && !details.specialization_id) onChange(chooseEducation(details, "specialization", option));

@@ -2,9 +2,8 @@
 
 import { resumeSourceLabel } from "@/lib/resume/resume-source";
 import { OriginalResumeView } from "@/components/resume/original-resume-view";
-import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, BookOpen, BriefcaseBusiness, FileText, Mic2, TrendingUp } from "lucide-react";
+import { BookOpen, BriefcaseBusiness, FileText, Mic2, TrendingUp } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
 import { usePageHeader } from "@/components/layout/header-context";
@@ -16,6 +15,7 @@ import {
   useGetCollegeStudentDetailsQuery,
   useGetCollegeStudentResumeQuery,
 } from "@/store/college/students/students.api";
+import { BackLink } from "@/components/common/back-link";
 
 const panel = "min-w-0 rounded-xl border border-[#e7e9ee] bg-white p-5";
 
@@ -65,7 +65,7 @@ export default function CollegeStudentPage() {
   usePageHeader("Students", "Roster, invites, bulk upload and consent...");
 
   if (student.isLoading) return <CollegeStudentPageSkeleton />;
-  if (student.error || !student.data) return <div className="mx-auto max-w-7xl"><Link href="/college/students" className="mb-4 inline-flex items-center gap-1 text-[12px] font-semibold text-[#315c9f]"><ArrowLeft size={14} /> Students</Link><CollegeErrorState error={student.error} fallback="This student is unavailable or has withdrawn visibility." /></div>;
+  if (student.error || !student.data) return <div className="mx-auto max-w-7xl"><BackLink href="/college/students" className="mb-4">Back to students</BackLink><CollegeErrorState error={student.error} fallback="This student is unavailable or has withdrawn visibility." /></div>;
 
   const profile = student.data;
   const initials = (profile.fullName ?? "Student").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -81,7 +81,7 @@ export default function CollegeStudentPage() {
   ];
 
   return <div className="mx-auto max-w-7xl space-y-5 pb-6 text-[#172033]">
-    <div><Link href="/college/students" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#315c9f] hover:underline"><ArrowLeft size={14} /> Students</Link></div>
+    <div><BackLink href="/college/students">Back to students</BackLink></div>
     <header className="flex flex-wrap items-center gap-3"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#eaf0f9] text-[16px] font-bold text-[#315c9f]">{initials}</div><div className="min-w-0"><h1 className="text-[21px] font-semibold tracking-tight">{profile.fullName ?? "Student"}</h1><p className="text-[12px] text-[#7b8494]">Visible since {formatDate(profile.visibleSince)}</p></div></header>
 
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summary.map(({ label, value, detail, icon: Icon }) => <div key={label} className={panel}><div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold text-[#7b8494]">{label}</span><Icon size={16} className="text-[#315c9f]" /></div><p className="mt-3 text-[25px] font-bold leading-none">{value}</p><p className="mt-1 text-[11px] text-[#7b8494]">{detail}</p></div>)}</div>

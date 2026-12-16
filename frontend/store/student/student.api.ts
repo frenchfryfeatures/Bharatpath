@@ -14,8 +14,8 @@ import type {
   JobSort,
   Page,
   ProfileView,
-  QuestionnaireView,
   RecommendedJobs,
+  SavedJobListing,
   ScoreScale,
   StreakCalendar,
   StreakCalendarDayStatus,
@@ -117,6 +117,7 @@ export interface JobResponse {
   salary_min_minor: number;
   salary_max_minor: number;
   salary_disclosed?: boolean;
+  walk_in_date?:string;match_band?:string;pay_kind?:string;pay_period?:JobListing["payPeriod"];
   can_apply_externally?: boolean;
   published_at: string;
   deadline?: string | null;
@@ -128,12 +129,19 @@ export interface JobResponse {
   saved?: boolean;
 }
 
+interface SavedJobResponse extends JobResponse {
+  saved_at: string;
+  is_open: boolean;
+}
+
 interface RecommendedJobsResponse {
   items: Array<JobResponse & { matched_skills: string[]; match_reasons?: string[] }>;
   has_basis: boolean;
 }
 
 export interface ApplicationResponse {
+  submitted_resume_id?: string | null;
+  hired_at?: string | null;
   id: string;
   job_id: string;
   job_title: string | null;
@@ -161,26 +169,6 @@ interface ApiPage<T> {
   items: T[];
   next_cursor: string | null;
   total: number | null;
-}
-
-interface QuestionnaireResponse {
-  bank_version: string;
-  sections: Array<{
-    code: string;
-    questions: Array<{
-      code: string;
-      key: string;
-      prompt: string;
-      type: QuestionnaireView["sections"][number]["questions"][number]["type"];
-      options: Array<{ code: string; label: string }>;
-      required: boolean;
-      help_text: string | null;
-    }>;
-  }>;
-  answers: Record<string, unknown>;
-  submitted: boolean;
-  submitted_at: string | null;
-  updated_at: string | null;
 }
 
 interface InterviewOfferResponse {
@@ -292,6 +280,7 @@ export function mapJob(response: JobResponse): JobListing {
     salaryMinMinor: response.salary_min_minor,
     salaryMaxMinor: response.salary_max_minor,
     salaryDisclosed: response.salary_disclosed ?? true,
+    matchBand:response.match_band,walkInDate:response.walk_in_date,payKind:response.pay_kind,payPeriod:response.pay_period,
     canApplyExternally: response.can_apply_externally ?? false,
     publishedAt: response.published_at,
     deadline: response.deadline ?? null,
@@ -301,6 +290,15 @@ export function mapJob(response: JobResponse): JobListing {
     applicationStage: response.application_stage,
     screening: response.screening,
     saved: response.saved ?? false,
+  };
+}
+
+export function mapSavedJob(response: SavedJobResponse): SavedJobListing {
+  return {
+    ...mapJob(response),
+    saved: true,
+    savedAt: response.saved_at,
+    isOpen: response.is_open,
   };
 }
 
@@ -324,6 +322,8 @@ export function mapApplication(response: ApplicationResponse): JobApplication {
     employerLogoUrl: response.employer_logo_url ?? response.logo_url ?? null,
     stage: response.stage,
     hireConfirmation: response.hire_confirmation,
+    submittedResumeId: response.submitted_resume_id,
+    hiredAt: response.hired_at,
     interview: response.interview
       ? {
           interviewAt: response.interview.interview_at,
@@ -342,30 +342,6 @@ export function mapApplication(response: ApplicationResponse): JobApplication {
   };
 }
 
-function mapQuestionnaire(
-  response: QuestionnaireResponse,
-): QuestionnaireView {
-  return {
-    bankVersion: response.bank_version,
-    sections: response.sections.map((section) => ({
-      code: section.code,
-      questions: section.questions.map((question) => ({
-        code: question.code,
-        key: question.key,
-        prompt: question.prompt,
-        type: question.type,
-        options: question.options,
-        required: question.required,
-        helpText: question.help_text,
-      })),
-    })),
-    answers: response.answers,
-    submitted: response.submitted,
-    submittedAt: response.submitted_at,
-    updatedAt: response.updated_at,
-  };
-}
-
 export const studentApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getStudentProfile: builder.query<StudentProfile, void>({
@@ -380,7 +356,13 @@ export const studentApi = baseApi.injectEndpoints({
         body: { full_name: fullName },
       }),
       transformResponse: mapProfile,
-      invalidatesTags: [{ type: "Student", id: "PROFILE" }],
+      invalidatesTags: [
+        { type: "Student", id: "PROFILE" },
+        { type: "Student", id: "CAREER" },
+        { type: "Student", id: "BUILDER_DRAFT" },
+        { type: "Student", id: "RESUME_VERSIONS" },
+        { type: "Student", id: "RESUME_FILES" },
+      ],
     }),
     updateStudentLocation: builder.mutation<
       StudentProfile,
@@ -392,7 +374,13 @@ export const studentApi = baseApi.injectEndpoints({
         body: { city, state_code: stateCode },
       }),
       transformResponse: mapProfile,
-      invalidatesTags: [{ type: "Student", id: "PROFILE" }],
+      invalidatesTags: [
+        { type: "Student", id: "PROFILE" },
+        { type: "Student", id: "CAREER" },
+        { type: "Student", id: "BUILDER_DRAFT" },
+        { type: "Student", id: "RESUME_VERSIONS" },
+        { type: "Student", id: "RESUME_FILES" },
+      ],
     }),
     getStudentProfileViews: builder.query<
       Page<ProfileView>,
@@ -648,18 +636,54 @@ export const studentApi = baseApi.injectEndpoints({
         url: `/candidate/jobs/${jobId}/saved`,
         method: saved ? "PUT" : "DELETE",
       }),
+      // A job saved or removed changes the saved list, on whichever page it was.
+      invalidatesTags: (_result, error) =>
+        error ? [] : [{ type: "Student", id: "SAVED_JOBS" }],
       async onQueryStarted({ jobId, saved }, { dispatch, queryFulfilled }) {
         const patch = dispatch(
           studentApi.util.updateQueryData("getStudentJob", jobId, (draft) => {
             draft.saved = saved;
           }),
         );
+        // Removing a bookmark takes the card off the saved list at once.
+        const listPatch = saved
+          ? undefined
+          : dispatch(
+              studentApi.util.updateQueryData("getStudentSavedJobs", undefined, (draft) => {
+                const index = draft.findIndex((job) => job.id === jobId);
+                if (index >= 0) draft.splice(index, 1);
+              }),
+            );
         try {
           await queryFulfilled;
         } catch {
           patch.undo();
+          listPatch?.undo();
         }
       },
+    }),
+    /**
+     * The saved list (2026-12-01): `GET /candidate/saved-jobs`, most recently
+     * saved first, every page walked. A job that has closed stays on it with
+     * `isOpen: false`. Reading it is never paywalled.
+     */
+    getStudentSavedJobs: builder.query<SavedJobListing[], void>({
+      async queryFn(_arg, _api, _options, query) {
+        const items = new Map<string, SavedJobListing>();
+        let cursor: string | undefined;
+        do {
+          const response = await query({
+            url: "/candidate/saved-jobs",
+            params: { cursor, limit: 100 },
+          });
+          if (response.error) return { error: response.error };
+          const page = response.data as ApiPage<SavedJobResponse>;
+          for (const item of page.items) items.set(item.id, mapSavedJob(item));
+          cursor = page.next_cursor ?? undefined;
+        } while (cursor);
+        return { data: [...items.values()] };
+      },
+      providesTags: [{ type: "Student", id: "SAVED_JOBS" }],
     }),
     getStudentApplications: builder.query<
       Page<JobApplication>,
@@ -702,14 +726,14 @@ export const studentApi = baseApi.injectEndpoints({
      * answers (`toSubmission`). A repeat is safe: 200 and the same one. */
     applyToStudentJob: builder.mutation<
       JobApplication,
-      string | { jobId: string; screening?: ScreeningSubmission | null }
+      string | { jobId: string; screening?: ScreeningSubmission | null; expectedResumeVersionId?: string; interviewAdjustments?: string }
     >({
       query: (arg) => {
         const { jobId, screening } = typeof arg === "string" ? { jobId: arg, screening: null } : arg;
         return {
           url: "/candidate/applications",
           method: "POST",
-          body: screening ? { job_id: jobId, screening } : { job_id: jobId },
+          body: { job_id: jobId, ...(typeof arg!=="string"&&arg.interviewAdjustments?.trim()?{interview_adjustments:arg.interviewAdjustments.trim()}:{}), ...(screening ? { screening } : {}), expected_resume_version_id: typeof arg === "string" ? undefined : arg.expectedResumeVersionId },
         };
       },
       transformResponse: mapApplication,
@@ -750,34 +774,6 @@ export const studentApi = baseApi.injectEndpoints({
         { type: "Application", id: applicationId },
         { type: "Application", id: "STUDENT_LIST" },
       ],
-    }),
-    getQuestionnaire: builder.query<QuestionnaireView, void>({
-      query: () => "/candidate/questionnaire",
-      transformResponse: mapQuestionnaire,
-      providesTags: [{ type: "Student", id: "QUESTIONNAIRE" }],
-    }),
-    saveQuestionnaireAnswers: builder.mutation<
-      QuestionnaireView,
-      {
-        answers: Record<string, unknown>;
-        __suppressSuccessFeedback?: boolean;
-      }
-    >({
-      query: (payload) => ({
-        url: "/candidate/questionnaire/answers",
-        method: "PUT",
-        body: { answers: payload.answers },
-      }),
-      transformResponse: mapQuestionnaire,
-      invalidatesTags: [{ type: "Student", id: "QUESTIONNAIRE" }],
-    }),
-    submitQuestionnaire: builder.mutation<QuestionnaireView, void>({
-      query: () => ({
-        url: "/candidate/questionnaire/submit",
-        method: "POST",
-      }),
-      transformResponse: mapQuestionnaire,
-      invalidatesTags: [{ type: "Student", id: "QUESTIONNAIRE" }],
     }),
     getInterviewOffer: builder.query<InterviewOffer, string | void>({
       query: (scope) => ({
@@ -903,12 +899,10 @@ export const {
   useGetStudentApplicationQuery,
   useApplyToStudentJobMutation,
   useSetStudentJobSavedMutation,
+  useGetStudentSavedJobsQuery,
   useWithdrawStudentApplicationMutation,
   useConfirmStudentHireMutation,
   useDisputeStudentHireMutation,
-  useGetQuestionnaireQuery,
-  useSaveQuestionnaireAnswersMutation,
-  useSubmitQuestionnaireMutation,
   useGetInterviewOfferQuery,
   useGetStudentCoursesQuery,
   useGetStudentCollegeLinksQuery,

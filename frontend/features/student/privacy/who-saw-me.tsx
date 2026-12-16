@@ -7,7 +7,6 @@ import { EmptyState, MonogramTile, NoteStrip, StudentErrorState } from "@/featur
 import { formatDateTime } from "@/features/student/formatters";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { useGetStudentProfileViewsQuery } from "@/store/student";
-import { DataRights } from "./data-rights";
 
 export function WhoSawMe() {
   const views = useGetStudentProfileViewsQuery({ limit: 100 });
@@ -63,7 +62,6 @@ export function WhoSawMe() {
             </div>
           </aside>
         </div>
-        <DataRights />
       </div>
     </StudentPage>
   );

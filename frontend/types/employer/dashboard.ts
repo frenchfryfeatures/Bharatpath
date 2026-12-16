@@ -62,6 +62,9 @@ export interface EmployerDashboardApiResponse {
     applications: number;
     open: number;
     new_last_7_days: number;
+    /** Absent from an API older than the dashboard's funnel. */
+    unreviewed?: number;
+    hired?: number;
     last_applied_at: string;
   }>;
   upcoming_interviews: Array<{
@@ -75,6 +78,28 @@ export interface EmployerDashboardApiResponse {
     date: string;
     count: number;
   }>;
+  /** How many applications ever got to each stage. Absent from an older API. */
+  funnel?: {
+    applied: number;
+    viewed: number;
+    shortlisted: number;
+    interview: number;
+    decision: number;
+    hired: number;
+  };
+  review_speed?: {
+    median_hours_to_first_view: number | null;
+    opened: number;
+    oldest_unreviewed_at: string | null;
+  };
+  jobs_without_applicants?: {
+    total: number;
+    jobs: Array<{
+      job_id: string;
+      title: string;
+      published_at: string;
+    }>;
+  };
 }
 
 export interface EmployerDashboardActivityItemApiResponse {

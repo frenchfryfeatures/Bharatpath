@@ -13,6 +13,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   goToNextCandidatePage,
   goToPreviousCandidatePage,
+  resetCandidateFilters,
   selectEmployerCandidateCursor,
   selectEmployerCandidateFilters,
   selectEmployerCandidatePage,
@@ -296,6 +297,11 @@ export function CandidatesPage() {
         onStateChange={(value) => dispatch(setCandidateState(value))}
         onToggleBand={(value) => dispatch(toggleCandidateBand(value))}
         onToggleFilter={(key, value) => dispatch(toggleCandidateFilter({ key, value }))}
+        onReset={() => {
+          // The box too, or its settled text would be applied again.
+          setSearchInput("");
+          dispatch(resetCandidateFilters());
+        }}
       />
 
       <CandidateDetailsDialog

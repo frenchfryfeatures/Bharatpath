@@ -18,6 +18,10 @@ export interface ThresholdPreview {
 export interface EmployerJobsQuery {
   status?: ApiJobStatus;
   q?: string;
+  location?: string;
+  hasApplicants?: boolean;
+  sort?: "created" | "title" | "applicants" | "pay";
+  order?: "asc" | "desc";
   cursor?: string;
   limit?: number;
 }
@@ -44,7 +48,9 @@ function mapApiJobToEmployerJob(
 
   return {
     id: job.id,
-    title: job.title,
+    title: job.title || "Untitled draft",
+    compensation: job.details?.compensation,
+    payMissing: Boolean(job.missing_pay?.length),
     status: API_STATUS_TO_JOB_STATUS[job.status],
     location: job.location ?? "Location not specified",
     salaryMin: job.salary_min_minor / 100,
@@ -58,11 +64,6 @@ function mapApiJobToEmployerJob(
       stageCounts.SHORTLISTED +
       stageCounts.INTERVIEW +
       stageCounts.DECISION,
-    viewedCount: stageCounts.VIEWED,
-    shortlistedCount: stageCounts.SHORTLISTED,
-    interviewCount: stageCounts.INTERVIEW,
-    hiredCount: stageCounts.HIRED,
-    rejectedCount: stageCounts.REJECTED,
   };
 }
 
@@ -79,6 +80,10 @@ export const employerJobsApi = baseApi.injectEndpoints({
           ? {
               status: params.status,
               q: params.q,
+              location: params.location,
+              has_applicants: params.hasApplicants,
+              sort: params.sort,
+              order: params.order,
               cursor: params.cursor,
               limit: params.limit,
             }
@@ -113,6 +118,12 @@ export const employerJobsApi = baseApi.injectEndpoints({
           : [{ type: "Job" as const, id: "LIST" }],
     }),
 
+    getEmployerJobLocations: builder.query<string[], void>({
+      query: () => ({ url: "/employer/jobs/locations", method: "GET" }),
+      transformResponse: (response: { items: string[] }) => response.items,
+      providesTags: [{ type: "Job" as const, id: "LIST" }],
+    }),
+
     getEmployerJob: builder.query<
       EmployerJobApiResponse,
       string
@@ -124,10 +135,12 @@ export const employerJobsApi = baseApi.injectEndpoints({
 
       providesTags: (_result, _error, id) => [
         { type: "Job" as const, id },
+        // Its stage counts move when an application does.
+        { type: "Application" as const, id: "EMPLOYER_LIST" },
       ],
     }),
-    previewEmployerJobThreshold: builder.query<ThresholdPreview, number>({
-      query: (minScore) => ({ url: "/employer/jobs/threshold-preview", params: { min_score: minScore } }),
+    previewEmployerJobThreshold: builder.query<ThresholdPreview, {score:number;skill?:string;months?:number}>({
+      query: ({score,skill,months}) => ({ url: "/employer/jobs/threshold-preview", params: { min_score: score,skill,months } }),
     }),
     createEmployerJob: builder.mutation<EmployerJobApiResponse, CreateJobFormValues>({
       query: (values) => ({ url: "/employer/jobs", method: "POST", body: jobBody(values) }),
@@ -158,6 +171,7 @@ export const {
   useGetEmployerJobsQuery,
   useLazyGetEmployerJobsQuery,
   useGetEmployerJobQuery,
+  useGetEmployerJobLocationsQuery,
   usePreviewEmployerJobThresholdQuery,
   useCreateEmployerJobMutation,
   useUpdateEmployerJobMutation,

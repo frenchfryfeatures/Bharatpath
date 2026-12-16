@@ -1,13 +1,14 @@
 "use client";
 import Link from 'next/link';
 import { useState } from 'react';
-import { BarChart3, Search, ChevronRight, ArrowLeft } from 'lucide-react';
+import { BarChart3, Search, ChevronRight } from "lucide-react";
 import { PillButton } from '@/features/student/onboarding/components/ui';
 import { StudentCard as Card, interactiveCardClass } from '@/features/student/components';
 import { StudentPage } from '@/features/student/shell';
 import { getApiErrorMessage } from '@/lib/api/error-message';
 import { useProfileInsightsQuery, useLazyInsightApplicationsQuery } from './api';
 import { insightLabels, type InsightCounter, type InsightApplication } from './types';
+import { BackLink } from "@/components/common/back-link";
 function Counter({ label, value }: {
     label: string;
     value: InsightCounter;
@@ -28,7 +29,7 @@ export function ProfileInsightsPage() {
     const data = query.currentData;
     const nextOffset = next === undefined ? data?.applications?.next_offset : next;
     return <StudentPage><div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6">
- <Link href="/student/profile" className="flex w-fit items-center gap-2 rounded-xl text-sm font-medium text-[#5F4DB2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30"><ArrowLeft size={16} aria-hidden="true"/>Back to profile</Link><div className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-[24px] font-semibold leading-[30px] tracking-[-0.3px] text-[#0A1931]">Profile Insights</h1><p className="mt-2 text-[14px] leading-[21px] text-[#5F6B80]">See how recruiters discover and engage with your profile.</p></div><div className="flex gap-1 rounded-2xl bg-[#F1EAF7] p-1">{([7, 30] as const).map(period => <button key={period} type="button" aria-pressed={days === period} onClick={() => { setDays(period); setExtra([]); setNext(undefined); }} className={`min-h-11 rounded-xl px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30 ${days === period ? 'bg-[#5F4DB2] text-white' : 'text-[#5F4DB2] hover:bg-white/60'}`}>Last {period} days</button>)}</div></div>
+ <BackLink href="/student/profile" tone="student">Back to profile</BackLink><div className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-[24px] font-semibold leading-[30px] tracking-[-0.3px] text-[#0A1931]">Profile Insights</h1><p className="mt-2 text-[14px] leading-[21px] text-[#5F6B80]">See how recruiters discover and engage with your profile.</p></div><div className="flex gap-1 rounded-2xl bg-[#F1EAF7] p-1">{([7, 30] as const).map(period => <button key={period} type="button" aria-pressed={days === period} onClick={() => { setDays(period); setExtra([]); setNext(undefined); }} className={`min-h-11 rounded-xl px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30 ${days === period ? 'bg-[#5F4DB2] text-white' : 'text-[#5F4DB2] hover:bg-white/60'}`}>Last {period} days</button>)}</div></div>
  {query.isFetching && <p role="status" className="text-sm text-[#5F6B80]">{data ? 'Refreshing activity…' : 'Loading insights…'}</p>}
  {query.isError && <Card className="p-4"><p role="alert">{getApiErrorMessage(query.error, 'Insights could not be loaded.')}</p><PillButton onClick={() => void query.refetch()}>Retry</PillButton></Card>}
  {data && !data.enabled && <Card className="p-5">Profile Insights is being rolled out. Keep your profile complete and check back soon.</Card>}

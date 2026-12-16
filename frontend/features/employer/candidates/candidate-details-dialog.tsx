@@ -327,6 +327,7 @@ export function CandidateDetailsDialog({
             <div className="space-y-2">
               <p className="text-[13px] font-semibold text-[#273142]">Shortlist for a job</p>
               <AppSelect
+                variant="employer"
                 value={jobId}
                 onChange={(value) => setSelection({ candidateId: candidate.candidate_id, jobId: value, jobTitle: jobOptions.find((option) => option.value === value)?.label ?? "Selected job" })}
                 options={jobOptions}
@@ -341,7 +342,6 @@ export function CandidateDetailsDialog({
                 hasMoreOptions={jobs.hasMore}
                 onLoadMoreOptions={jobs.loadMore}
                 isLoadingMoreOptions={jobs.isLoadingMore}
-                menuPlacement="top"
                 portal
                 menuClassName="!z-[110]"
               />

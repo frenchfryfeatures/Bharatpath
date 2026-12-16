@@ -118,6 +118,8 @@ export interface ManualResume {
 }
 
 export interface ResumeVersionDetail {
+  resumeNameNotice?: string | null;
+  scoreRetryable?: boolean;
   resumeVersionId: string;
   source: ResumeVersionSource;
   parsed: Record<string, unknown>;
@@ -140,6 +142,8 @@ export interface ResumeConfirmed {
 
 /** The candidate's eligibility to confirm a resume for scoring. */
 export interface ResumeScoringWindow {
+  remaining?: number | null;
+  resetsAt?: string | null;
   intervalDays: number;
   lastConfirmedAt: string | null;
   nextScoringAt: string | null;
@@ -170,6 +174,8 @@ interface VersionSummaryResponse extends VersionCreatedResponse {
 }
 
 interface VersionDetailResponse extends VersionSummaryResponse {
+  resume_name_notice?: string | null;
+  score_retryable?: boolean;
   parsed: Record<string, unknown>;
   sections: ResumeSection[] | null;
   structured_resume: StructuredResume | null;
@@ -320,13 +326,22 @@ export const studentResumeApi = baseApi.injectEndpoints({
 
     // The candidate's own uploaded PDF first (2026-11-23); `/render`
     // re-typesets into our template, which changed an uploaded CV's format.
-    previewResumeDocument: builder.mutation<{pages:string[];truncated:boolean}, string>({
+    previewResumeDocument: builder.mutation<{pages:string[];truncated:boolean;originalUrl?:string}, string>({
       queryFn: async (id, _api, _extra, baseQuery) => {
         const key=encodeURIComponent(id);
         const original=await baseQuery(`/candidate/resume/versions/${key}/preview`);
+        if(original.error)return {error:original.error};
         const pages=(original.data as {pages?:string[];truncated?:boolean}|undefined)?.pages;
         if(!original.error&&Array.isArray(pages)&&pages.length)
           return {data:{pages,truncated:Boolean((original.data as {truncated?:boolean}).truncated)}};
+        if ((original.data as {has_file?:boolean}).has_file) {
+          const source = await baseQuery(`/candidate/resume/versions/${key}/document`);
+          if (!source.error && (source.data as {url?:string|null})?.url) {
+            return {data:{pages:[],truncated:false,originalUrl:(source.data as {url:string}).url}};
+          }
+          const missing = (source.error?.data as {code?:string}|undefined)?.code === "resume_upload_not_found";
+          if (source.error && !missing) return {error: source.error};
+        }
         const rendered=await baseQuery(`/candidate/resume/versions/${key}/render?format=png`);
         if(rendered.error)return {error:rendered.error};
         return {data:rendered.data as {pages:string[];truncated:boolean}};
@@ -337,6 +352,8 @@ export const studentResumeApi = baseApi.injectEndpoints({
       queryFn: async (id, _api, _extra, baseQuery) => {
         const key=encodeURIComponent(id);
         const original=await baseQuery(`/candidate/resume/versions/${key}/document`);
+        const missing = (original.error?.data as {code?:string}|undefined)?.code === "resume_upload_not_found";
+        if(original.error && !missing)return {error:original.error};
         const file=original.data as {url?:string|null;filename?:string|null;download_filename?:string|null}|undefined;
         // First_Last_BharatPath.<ext>, whatever the uploaded file was called (2026-11-30).
         const name=file?.download_filename||"Resume_BharatPath.pdf";
@@ -344,7 +361,8 @@ export const studentResumeApi = baseApi.injectEndpoints({
           try{
             const fetched=await fetch(file.url);
             if(fetched.ok)return {data:{url:URL.createObjectURL(await fetched.blob()),filename:name}};
-          }catch{/* bucket CORS or network: fall back to the rendered PDF */}
+          }catch{/* Open the signed original when storage blocks a cross-origin read. */}
+          return {data:{url:file.url,filename:name}};
         }
         const result=await baseQuery({url:`/candidate/resume/versions/${key}/render`,responseHandler:(response:Response)=>response.blob()});
         if(result.error)return {error:result.error};
@@ -383,6 +401,8 @@ export const studentResumeApi = baseApi.injectEndpoints({
         `/candidate/resume/versions/${resumeVersionId}`,
       transformResponse: (response: VersionDetailResponse) => ({
         ...mapSummary(response),
+        resumeNameNotice: response.resume_name_notice,
+        scoreRetryable: response.score_retryable,
         parsed: response.parsed ?? {},
         sections: response.sections,
         structuredResume: response.structured_resume,
@@ -396,11 +416,15 @@ export const studentResumeApi = baseApi.injectEndpoints({
     getResumeScoringWindow: builder.query<ResumeScoringWindow, void>({
       query: () => "/candidate/resume/scoring-window",
       transformResponse: (response: {
+        remaining?: number | null;
+        resets_at?: string | null;
         interval_days: number;
         last_confirmed_at: string | null;
         next_scoring_at: string | null;
         can_confirm_now: boolean;
       }) => ({
+        remaining: response.remaining,
+        resetsAt: response.resets_at,
         intervalDays: response.interval_days,
         lastConfirmedAt: response.last_confirmed_at,
         nextScoringAt: response.next_scoring_at,

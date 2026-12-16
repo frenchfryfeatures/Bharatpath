@@ -6,7 +6,9 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 
 import { describeLines } from "./description-lines";
 
-type Segment = { key: number; before: string; link: string; after: string; url: URL } | string;
+type Segment =
+  | { key: number; before: string; link: string; after: string; url: URL }
+  | string;
 
 function parseSegments(text: string): Segment[] {
   const segments: Segment[] = [];
@@ -16,7 +18,10 @@ function parseSegments(text: string): Segment[] {
     const before = text.slice(cursor, start);
     cursor = start + match[0].length;
     let link = match[0].replace(/[.,!?;:]+$/, "");
-    while (link.endsWith(")") && link.split(")").length > link.split("(").length) {
+    while (
+      link.endsWith(")") &&
+      link.split(")").length > link.split("(").length
+    ) {
       link = link.slice(0, -1);
     }
     const after = match[0].slice(link.length);
@@ -37,14 +42,43 @@ function parseSegments(text: string): Segment[] {
   return segments;
 }
 
-export function JobDescriptionLinks({ text }: { text: string }) {
+export function JobDescriptionLinks({
+  text,
+  formatted,
+}: {
+  formatted?: boolean;
+  text: string;
+}) {
   const [pending, setPending] = useState<URL | null>(null);
 
   // Links inside one line; a link never spans lines.
   const withLinks = (line: string): ReactNode[] =>
     parseSegments(line).map((segment) =>
       typeof segment === "string" ? (
-        segment
+        !formatted ? (
+          segment
+        ) : (
+          segment
+            .split(/(\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*)/g)
+            .map((v, i) => {
+              if (i % 2 === 0) return v;
+              const n = v.startsWith("**") || v.startsWith("__") ? 2 : 1;
+              return (
+                <span
+                  key={i}
+                  className={
+                    v.startsWith("__")
+                      ? "underline"
+                      : v.startsWith("**")
+                        ? "font-bold"
+                        : "italic"
+                  }
+                >
+                  {v.slice(n, -n)}
+                </span>
+              );
+            })
+        )
       ) : (
         <span key={segment.key}>
           {segment.before}
@@ -62,18 +96,26 @@ export function JobDescriptionLinks({ text }: { text: string }) {
 
   // Sub-headings and "Label:" lead-ins are bold (see description-lines.ts for the rule).
   const parts: ReactNode[] = describeLines(text).map((line, index) => {
-    if (line.kind === "blank") return <span key={index} className="block h-3" aria-hidden="true" />;
-    if (line.kind === "heading") {
+    if (line.kind === "blank")
+      return <span key={index} className="block h-3" aria-hidden="true" />;
+    if (
+      line.kind === "heading" ||
+      (formatted && line.kind === "text" && line.text.startsWith("## "))
+    ) {
       return (
-        <span key={index} className="mt-4 block font-bold text-[#0A1931] first:mt-0">
-          {withLinks(line.text)}
+        <span
+          key={index}
+          className="mt-4 block font-bold text-[#0A1931] first:mt-0"
+        >
+          {withLinks(formatted ? line.text.replace(/^## /, "") : line.text)}
         </span>
       );
     }
     if (line.kind === "label") {
       return (
         <span key={index} className="block">
-          <strong className="font-bold text-[#0A1931]">{line.label}</strong> {withLinks(line.rest)}
+          <strong className="font-bold text-[#0A1931]">{line.label}</strong>{" "}
+          {withLinks(line.rest)}
         </span>
       );
     }
@@ -90,12 +132,15 @@ export function JobDescriptionLinks({ text }: { text: string }) {
       <ConfirmModal
         open={Boolean(pending)}
         title="Leave BharatPath?"
-        description={pending ? "Open " + pending.hostname + " in a new tab?" : ""}
+        description={
+          pending ? "Open " + pending.hostname + " in a new tab?" : ""
+        }
         cancelLabel="Stay here"
         confirmLabel="Open site"
         onClose={() => setPending(null)}
         onConfirm={() => {
-          if (pending) window.open(pending.href, "_blank", "noopener,noreferrer");
+          if (pending)
+            window.open(pending.href, "_blank", "noopener,noreferrer");
           setPending(null);
         }}
       />

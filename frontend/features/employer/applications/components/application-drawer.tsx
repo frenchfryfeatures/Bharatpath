@@ -142,6 +142,7 @@ export function ApplicationDrawer({
 
             {/* BP-27: answers already shown stay during a background refresh,
                 and a failed fetch says so instead of looking like "no answers". */}
+            {detailForThis?.interviewAdjustments && <section className="rounded-xl border p-4 text-sm"><h3 className="font-semibold">Interview adjustments requested</h3><p className="mt-2 whitespace-pre-wrap break-words">{detailForThis.interviewAdjustments}</p></section>}
             {screeningAnswers?.length ? (
               <ScreeningAnswers answers={screeningAnswers} />
             ) : detail.isError ? (
