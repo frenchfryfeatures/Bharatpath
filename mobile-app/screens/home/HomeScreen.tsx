@@ -7,6 +7,7 @@ import {
   ScrollView,
   Image,
   RefreshControl,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -21,6 +22,7 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
+import { FeatureArt } from '@/components/cards/FeatureArt';
 import { StreakCard } from '@/components/cards/StreakCard';
 import { useStreak } from '@/hooks/useStreak';
 import {
@@ -76,7 +78,6 @@ export interface HomeScreenProps {
   onTabPress?: (tab: TabName, href: string) => void;
   onExploreJobs?: () => void;
   onScorePress?: () => void;
-  onAttributeCheckPress?: () => void;
   onMockInterviewPress?: () => void;
   onAllJobsPress?: () => void;
   onJobPress?: (jobId: string) => void;
@@ -107,7 +108,6 @@ export function HomeScreen({
   onTabPress,
   onExploreJobs,
   onScorePress,
-  onAttributeCheckPress,
   onMockInterviewPress,
   onAllJobsPress,
   onJobPress,
@@ -131,6 +131,9 @@ export function HomeScreen({
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(() => (cachedUnreadCount() ?? 0) > 0);
   // BP-41: the card shows the price the checkout will charge, read from the
   // offer, never a number typed into the screen. Unknown = no badge.
+  const { fontScale } = useWindowDimensions();
+  // Keep both cards on one row while their labels fit at the chosen text size.
+  const featureWidth = { flexBasis: 138 * Math.max(1, fontScale) };
   const [interviewPriceMinor, setInterviewPriceMinor] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -424,94 +427,55 @@ export function HomeScreen({
             </View>
 
             <View style={styles.featureGrid}>
-              {/* Feature 1: Work preferences (commented out as requested) */}
-              {/*
               <Pressable
                 style={({ pressed }) => [
                   styles.featureCard,
-                  styles.attributeCardBg,
-                  pressed && styles.cardPressed,
-                ]}
-                onPress={onAttributeCheckPress}
-              >
-                <View style={styles.featureImageContainer}>
-                  <Image
-                    source={require('../../assets/icons/card-attr.png')}
-                    style={styles.featureImage}
-                  />
-                  <View style={styles.freeBadge}>
-                    <Text style={styles.freeBadgeText}>FREE</Text>
-                  </View>
-                </View>
-                <View style={styles.featureInfo}>
-                  <Text style={styles.featureTitle}>Work preferences</Text>
-                  <Text style={styles.featureMeta}>
-                    {questionnaireSubmitted
-                      ? 'View your answers'
-                      : 'About 12 questions'}
-                  </Text>
-                </View>
-              </Pressable>
-              */}
-
-              {/* Feature 1: Certified Skill Courses (adjusted in place of work preferences) */}
-              <Pressable
-                style={({ pressed }) => [
-                  styles.featureCard,
+                  featureWidth,
                   styles.courseCardBg,
                   pressed && styles.cardPressed,
                 ]}
                 onPress={onCoursesPress}
                 accessibilityRole="button"
-                accessibilityLabel="Certified skill courses"
+                accessibilityLabel="Certified skill courses, +30 score"
               >
-                <View style={styles.featureImageContainer}>
-                  <Image
-                    source={require('../../assets/icons/card-course.png')}
-                    style={styles.featureImage}
-                  />
-                  <View style={styles.courseBadge}>
-                    <Sparkle size={9} color="#FFFFFF" weight="fill" />
-                    <Text style={styles.courseBadgeText}>+30 SCORE</Text>
+                <View pointerEvents="none" style={styles.featureBackdrop}>
+                  <FeatureArt kind="course" />
+                </View>
+                <View style={styles.featureBadgeRow}>
+                  <View style={styles.featureBadge}>
+                    <Sparkle size={11} color="#FFE39A" weight="fill" />
+                    <Text style={styles.featureBadgeText}>+30 SCORE</Text>
                   </View>
                 </View>
                 <View style={styles.featureInfo}>
-                  <Text style={styles.featureTitle} numberOfLines={1}>
-                    Skill courses
-                  </Text>
-                  <Text style={styles.featureMeta} numberOfLines={1}>
-                    Certified modules
-                  </Text>
+                  <Text style={styles.featureTitle}>Skill courses</Text>
+                  <Text style={styles.featureMeta}>Certified modules</Text>
                 </View>
               </Pressable>
 
-              {/* Feature 2: Mock interview */}
               <Pressable
                 style={({ pressed }) => [
                   styles.featureCard,
+                  featureWidth,
                   styles.mockCardBg,
                   pressed && styles.cardPressed,
                 ]}
                 onPress={onMockInterviewPress}
+                accessibilityRole="button"
               >
-                <View style={styles.featureImageContainer}>
-                  <Image
-                    source={require('../../assets/icons/card-mock.png')}
-                    style={styles.featureImage}
-                  />
+                <View pointerEvents="none" style={styles.featureBackdrop}>
+                  <FeatureArt kind="interview" />
+                </View>
+                <View style={styles.featureBadgeRow}>
                   {interviewPriceMinor != null && (
-                    <View style={styles.priceBadge}>
-                      <Text style={styles.priceBadgeText}>{formatMinor(interviewPriceMinor)}</Text>
+                    <View style={styles.featureBadge}>
+                      <Text style={styles.featureBadgeText}>{formatMinor(interviewPriceMinor)}</Text>
                     </View>
                   )}
                 </View>
                 <View style={styles.featureInfo}>
-                  <Text style={styles.featureTitle} numberOfLines={1}>
-                    Mock interview
-                  </Text>
-                  <Text style={styles.featureMeta} numberOfLines={1}>
-                    6 questions · 15 min
-                  </Text>
+                  <Text style={styles.featureTitle}>Mock interview</Text>
+                  <Text style={styles.featureMeta}>6 questions · 15 min</Text>
                 </View>
               </Pressable>
             </View>
@@ -855,115 +819,78 @@ const styles = StyleSheet.create({
   },
   featureGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
   featureCard: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     minWidth: 0,
     borderWidth: 1,
-    borderRadius: Radii.card,
-    padding: 10,
+    borderRadius: 22,
+    minHeight: 180,
     overflow: 'hidden',
-    flexDirection: 'column',
-  },
-  attributeCardBg: {
-    backgroundColor: '#DDD6F2',
-    borderColor: '#CDC4EA',
   },
   courseCardBg: {
     backgroundColor: '#DDD6F2',
-    borderColor: '#CDC4EA',
+    borderColor: '#CDC1F0',
   },
   mockCardBg: {
     backgroundColor: '#CFD8ED',
-    borderColor: '#BDC8E3',
+    borderColor: '#BBC9E8',
   },
-  featureImageContainer: {
-    // Fixed height (not aspectRatio) so the image area stays the same size
-    // regardless of card width - matches the prototype's 100px. With
-    // aspectRatio the box shrank on narrow cards, making the image tiny.
-    width: '100%',
-    height: 100,
-    borderRadius: 14,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  featureImage: {
-    // cover (not contain) so the illustration fills the box edge-to-edge,
-    // matching the prototype's object-fit: cover.
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  freeBadge: {
+  featureBackdrop: {
     position: 'absolute',
-    top: 5,
-    right: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-    backgroundColor: '#5F4DB2',
+    left: 0,
+    right: 0,
+    top: 34,
+    height: 88,
   },
-  freeBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: 0.6,
-    color: '#FFFFFF',
-  },
-  courseBadge: {
-    position: 'absolute',
-    top: 5,
-    right: 5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-    backgroundColor: '#5F4DB2',
-  },
-  courseBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: 0.6,
-    color: '#FFFFFF',
-  },
-  priceBadge: {
-    position: 'absolute',
-    top: 5,
-    right: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-    backgroundColor: '#5F4DB2',
-  },
-  priceBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: 0.6,
-    color: '#FFFFFF',
+  featureBadgeRow: {
+    paddingTop: 13,
+    paddingHorizontal: 13,
+    alignItems: 'flex-end',
+    minHeight: 35,
   },
   featureInfo: {
-    paddingTop: 12,
-    paddingHorizontal: 6,
-    paddingBottom: 6,
-    gap: 4,
+    marginTop: 'auto',
+    paddingTop: 88,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    gap: 3,
   },
   featureTitle: {
     fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 20,
-    letterSpacing: -0.3,
-    color: Colors.navy, // #0A1931
+    letterSpacing: -0.2,
+    color: Colors.navy,
   },
   featureMeta: {
     fontFamily: 'GeneralSans-Regular',
     fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
+    lineHeight: 17,
+    color: 'rgba(10, 25, 49, 0.72)',
+  },
+  featureBadge: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: '#5F4DB2',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.45)',
+  },
+  featureBadgeText: {
+    flexShrink: 1,
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 11,
+    lineHeight: 13,
+    letterSpacing: 0.25,
+    color: '#FFFFFF',
   },
   jobsHeaderRow: {
     flexDirection: 'row',

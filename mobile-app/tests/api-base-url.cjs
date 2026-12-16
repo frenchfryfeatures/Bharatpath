@@ -16,8 +16,9 @@ function load(file, dependencies = {}, globals = {}) {
 
 const messages = load('services/api/errorMessages.ts');
 
-function loadClient({ os = 'android', hostUri, envUrl }) {
+function loadClient({ os = 'android', hostUri, envUrl, fetchImpl }) {
   const warnings = [];
+  const errors = [];
   const mod = load(
     'services/api/client.ts',
     {
@@ -25,7 +26,11 @@ function loadClient({ os = 'android', hostUri, envUrl }) {
       'expo-constants': { __esModule: true, default: { expoConfig: hostUri ? { hostUri } : {} } },
       './errorMessages': messages,
       '@/utils/logger': {
-        logger: { info() {}, warn: (...args) => warnings.push(args), error() {} },
+        logger: {
+          info() {},
+          warn: (...args) => warnings.push(args),
+          error: (...args) => errors.push(args),
+        },
         sanitizeForLog: (v) => v,
       },
     },
@@ -35,10 +40,10 @@ function loadClient({ os = 'android', hostUri, envUrl }) {
       FormData,
       setTimeout,
       clearTimeout,
-      fetch: async () => new Response('{}', { status: 200 }),
+      fetch: fetchImpl || (async () => new Response('{}', { status: 200 })),
     },
   );
-  return { client: mod, warnings };
+  return { client: mod, warnings, errors };
 }
 
 // 1. LAN IPv4 hostUri resolves to LAN :8099
@@ -108,4 +113,123 @@ function loadClient({ os = 'android', hostUri, envUrl }) {
     tunnelPhoto.reachableStorageUrl('http://192.168.1.10:54566/bucket/key?X-Amz-Signature=abc'),
     'http://192.168.1.10:54566/bucket/key?X-Amz-Signature=abc',
   );
+  assert.equal(
+    tunnelPhoto.reachableStorageUrl('http://localhost:54566/bucket/key?X-Amz-Signature=abc'),
+    'https://llzlfyu-rdrishabh-54566.exp.direct/bucket/key?X-Amz-Signature=abc',
+  );
 }
+
+// 6. Missing ngrok tunnel 404 (ERR_NGROK_3200) is surfaced as network_error via warn, never http_404 error
+(async () => {
+  const { client, warnings, errors } = loadClient({
+    os: 'android',
+    hostUri: 'llzlfyu-rdrishabh-8081.exp.direct',
+    fetchImpl: async () =>
+      new Response('Tunnel llzlfyu-rdrishabh-8099.exp.direct not found', {
+        status: 404,
+        headers: {
+          'content-type': 'text/plain',
+          'ngrok-error-code': 'ERR_NGROK_3200',
+        },
+      }),
+  });
+
+  await assert.rejects(
+    client.apiRequest('/auth/me'),
+    (err) =>
+      err instanceof client.ApiError &&
+      err.code === 'network_error' &&
+      err.status === 0 &&
+      /Expo tunnel/.test(err.message),
+  );
+  assert.equal(errors.length, 0);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0][1], /TUNNEL GATEWAY ERROR 404 \(ERR_NGROK_3200\)/);
+
+  // 7. Companion tunnel helper registers <prefix>-8099.exp.direct from <prefix>-8081.exp.direct
+  const { ensureCompanionApiTunnel } = require('../scripts/companion-tunnel.cjs');
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    calls.push({ url, method: init?.method || 'GET', body: init?.body ? JSON.parse(init.body) : null });
+    if (url === 'http://127.0.0.1:4040/api/tunnels' && (!init || !init.method)) {
+      return new Response(
+        JSON.stringify({
+          tunnels: [
+            { name: 'metro', public_url: 'https://llzlfyu-rdrishabh-8081.exp.direct' },
+            { name: 'bharatpath-api-8099', public_url: 'https://stale-prefix-8099.exp.direct' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 201, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const ok = await ensureCompanionApiTunnel({
+      apiPort: 8099,
+      storagePorts: [54566],
+      checkLocalPort: async () => false,
+      label: 'test',
+      state: {},
+    });
+    assert.equal(ok, true);
+    assert.equal(
+      calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/bharatpath-api-8099')),
+      true,
+    );
+    const post = calls.find((c) => c.method === 'POST');
+    assert.ok(post);
+    assert.equal(post.body.hostname, 'llzlfyu-rdrishabh-8099.exp.direct');
+    assert.equal(post.body.addr, 8099);
+    assert.equal(post.body.bind_tls, true);
+  } finally {
+    global.fetch = originalFetch;
+  }
+
+  // 8. previewResumeVersion falls back to /render?format=png without logger.error when /document answers 404 resume_upload_not_found
+  {
+    const { client: resumeClient, errors: resumeErrors } = loadClient({
+      os: 'android',
+      hostUri: 'llzlfyu-rdrishabh-8081.exp.direct',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/preview')) {
+          return new Response(JSON.stringify({ pages: [], has_file: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.endsWith('/document')) {
+          return new Response(
+            JSON.stringify({ status: 404, code: 'resume_upload_not_found', title: 'Upload not found' }),
+            { status: 404, headers: { 'content-type': 'application/problem+json' } },
+          );
+        }
+        if (url.includes('/render?format=png')) {
+          return new Response(JSON.stringify({ pages: ['png-base64'], truncated: false }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('{}', { status: 200 });
+      },
+    });
+    const resumeMod = load('services/api/resume.ts', {
+      'react-native': { Platform: { OS: 'android' } },
+      'expo-file-system/legacy': {},
+      '@/services/files/saveToDevice': {},
+      './client': resumeClient,
+      '@/utils/logger': { logger: { info() {}, warn() {}, error() {}, step() {} } },
+    });
+    const preview = await resumeMod.previewResumeVersion('720de253-0d1c-4b83-8948-92dd895b8ce5');
+    assert.deepEqual(JSON.parse(JSON.stringify(preview)), {
+      pages: ['png-base64'],
+      truncated: false,
+      original: false,
+    });
+    assert.equal(resumeErrors.length, 0);
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

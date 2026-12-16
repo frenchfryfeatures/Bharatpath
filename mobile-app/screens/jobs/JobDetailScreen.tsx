@@ -1,3 +1,4 @@
+import {postingRows} from '@/utils/postingRows';
 /**
  * BharatPath - JobDetailScreen
  *
@@ -101,6 +102,7 @@ import {
 
 // Label constants for structured job details from backend
 const JOB_TYPE_LABELS: Record<string, string> = {
+  BOTH: 'Full-time or part-time',
   FULL_TIME: 'Full-time',
   PART_TIME: 'Part-time',
   CONTRACT: 'Contract',
@@ -119,6 +121,8 @@ const EDUCATION_LABELS: Record<string, string> = {
   NONE: 'No formal requirement',
   CLASS_10: '10th pass',
   CLASS_12: '12th pass',
+  ITI: 'ITI',
+  BELOW_10: 'Below Class 10',
   DIPLOMA: 'Diploma',
   GRADUATE: 'Graduate / Bachelor’s',
   POST_GRADUATE: 'Post Graduate / Master’s',
@@ -163,6 +167,8 @@ const SALARY_PERIOD: Record<string, string> = {
 };
 
 const SALARY_TYPE: Record<string, string> = {
+  STIPEND: 'Internship stipend',
+  INCENTIVE_ONLY: 'Incentive only',
   FIXED: 'Fixed',
   FIXED_PLUS_VARIABLE: 'Fixed + variable',
   PERFORMANCE_BASED: 'Performance-based',
@@ -310,13 +316,15 @@ export function JobDetailScreen({
     job.can_apply_externally && job.details?.application?.external_url,
   );
 
+  const adjustmentNote = useRef("");
+  const reviewedResumeId = useRef<string | undefined>(undefined);
   const submitApplication = useCallback(async (screening: CandidateScreening | null, answersNow: ScreeningAnswers) => {
     // A ref, not state: two taps inside one render both saw 'idle' before.
     if (submittingRef.current || applyState.kind === 'submitting' || applied) return;
     submittingRef.current = true;
     setApplyState({ kind: 'submitting' });
     try {
-      const application = await applyToJob(job.id, screening ? toSubmission(screening, answersNow) : null);
+      const application = await applyToJob(job.id, screening ? toSubmission(screening, answersNow) : null, reviewedResumeId.current,adjustmentNote.current);
       setSubmitted(true);
       setApplyState({ kind: 'done' });
       setPreviewOpen(false);
@@ -408,11 +416,15 @@ export function JobDetailScreen({
     onSubscriptionRequired,
   ]);
 
-  const handleApply = useCallback(async () => {
+  // A company's own career-site job skips the resume check and just opens the
+  // site, so it passes no resume or note; the in-app path always passes both.
+  const handleApply = useCallback(async (resumeId?: string, adjustments = '') => {
     if (isExternalApply && job.details?.application?.external_url) {
       await openJobWebsite(job.details.application.external_url);
       return;
     }
+    adjustmentNote.current = adjustments;
+    reviewedResumeId.current = resumeId;
     if ((job.screening?.questions.length ?? 0) > 0) {
       // The employer's questions come after the resume check; the answers
       // are sent with the application in one request.
@@ -595,7 +607,7 @@ export function JobDetailScreen({
         onClose={() => setQuestionsOpen(false)}
         onSubmit={() => void submitApplication(asked && asked.questions.length ? asked : null, answers)}
       />
-      <ApplyResumePreview visible={previewOpen} jobTitle={job.title} companyName={employerName} external={isExternalApply} submitting={applyState.kind === 'submitting'} submitError={applyState.kind === 'error' ? applyState.message : undefined} onClose={() => setPreviewOpen(false)} onConfirm={handleApply} onEditResume={() => { setPreviewOpen(false); router.push('/resume-details' as any); }}/>
+      <ApplyResumePreview key={job.id} visible={previewOpen} jobTitle={job.title} companyName={employerName} external={isExternalApply} submitting={applyState.kind === 'submitting'} submitError={applyState.kind === 'error' ? applyState.message : undefined} onClose={() => setPreviewOpen(false)} onConfirm={handleApply} onEditResume={() => { setPreviewOpen(false); router.push('/resume-details' as any); }}/>
     </View>
   );
 }
@@ -654,7 +666,9 @@ export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
   const languages = details?.requirements?.languages || [];
   const workAuth = details?.requirements?.work_authorization || null;
   const relocationHelp = details?.location?.relocation_assistance === true;
-  const hasRequirements = Boolean(noticePeriod || relocation || languages.length > 0 || workAuth || relocationHelp);
+  const shift = details?.requirements?.shift?.toLowerCase();
+  const travel = details?.requirements?.travel?.replace('_',' ').toLowerCase();
+  const hasRequirements = Boolean(shift || travel || noticePeriod || relocation || languages.length > 0 || workAuth || relocationHelp);
 
   const rounds = details?.hiring?.interview_rounds || [];
   const timeline = details?.hiring?.timeline ? HIRING_TIMELINE[details.hiring.timeline] : null;
@@ -680,9 +694,10 @@ export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
         </View>
       ) : null}
 
+{details?.posting&&postingRows(details.posting,details.compensation?.period).length>0?<Section title="Work and interview details">{postingRows(details.posting,details.compensation?.period).map(([k,v])=><Text key={k} style={styles.bodyText}><Text style={{fontWeight:'700'}}>{k}</Text>{" · "+v}</Text>)}{details.posting.latitude!=null&&details.posting.longitude!=null?<Text accessibilityRole="link" style={{color:'#2751a4'}} onPress={()=>void openJobWebsite('https://www.openstreetmap.org/?mlat='+details.posting?.latitude+'&mlon='+details.posting?.longitude)}>View office on map</Text>:null}</Section>:null}
       {job.description ? (
         <Section title="About the role">
-          <JobDescriptionLinks text={job.description} style={styles.bodyText} />
+          <JobDescriptionLinks formatted={details?.posting?.formatted_description} text={job.description} style={styles.bodyText} />
         </Section>
       ) : null}
 
@@ -771,6 +786,8 @@ export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
       {hasRequirements ? (
         <Section title="Before you apply">
           <View style={styles.pairList}>
+            {shift ? <Pair icon={<Clock size={18} color={ICON} />} label="Work shift" value={shift}/> : null}
+            {travel ? <Pair icon={<Briefcase size={18} color={ICON} />} label="Work travel" value={travel}/> : null}
             {noticePeriod ? <Pair icon={<Clock size={18} color={ICON} />} label="Notice period" value={noticePeriod} /> : null}
             {languages.length > 0 ? <Pair icon={<Translate size={18} color={ICON} />} label="Languages" value={languages.join(', ')} /> : null}
             {relocation ? <Pair icon={<MapPin size={18} color={ICON} />} label="Relocation" value={relocation + (relocationHelp ? ', with assistance' : '')} /> : null}
@@ -845,7 +862,7 @@ function JobDetailsCard({ job }: { job: BoardJobDetail }) {
   const places = uniqueLocations(job);
   const isSalaryDisclosed = job.salary_disclosed !== false && details?.compensation?.disclosed !== false;
   const salary = isSalaryDisclosed
-    ? [
+    ? details?.compensation?.salary_type==="INCENTIVE_ONLY"?"Incentive only":[
         `${formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)} ${SALARY_PERIOD[details?.compensation?.period || 'MONTHLY'] ?? 'per month'}`,
         details?.compensation?.salary_type ? SALARY_TYPE[details.compensation.salary_type] : null,
         details?.compensation?.negotiable ? 'Negotiable' : null,
@@ -956,8 +973,8 @@ function EligibilityBanner({
       <View style={[styles.banner, styles.bannerNeutral]}>
         <XCircle size={26} color={MUTED} weight="fill" />
         <View style={styles.bannerBody}>
-          <Text style={styles.bannerTitle}>Needs more experience</Text>
-          <Text style={styles.bannerSub}>This role asks for more experience than your profile shows.</Text>
+          <Text style={styles.bannerTitle}>Experience requirement unmet</Text>
+          <Text style={styles.bannerSub}>Your profile does not match the experience required for this role.</Text>
         </View>
       </View>
     );
@@ -1046,7 +1063,7 @@ function BottomCTA({
           onPress={onBack}
           accessibilityRole="button"
         >
-          <Text style={styles.keepLookingBtnText}>Needs more experience</Text>
+          <Text style={styles.keepLookingBtnText}>Experience requirement unmet</Text>
         </Pressable>
       </>
     );

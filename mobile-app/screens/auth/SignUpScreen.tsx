@@ -435,8 +435,8 @@ export function SignUpScreen({
           return;
         }
       }
-      console.error('[SignUp Error]:', err);
       if (err instanceof ApiError) {
+        logger.warn('SignUpScreen', 'Sign-up failed', { code: err.code, status: err.status });
         if (
           err.code === 'account_contact_in_use' ||
           err.code === 'UsernameExistsException' ||
@@ -445,9 +445,10 @@ export function SignUpScreen({
           setErrorMsg(
             'An account with this email already exists. Please sign in instead.',
           );
-        } else if (err.code === 'network_error') {
+        } else if (err.code === 'network_error' || err.code === 'request_timeout') {
           setErrorMsg(
-            'Cannot reach backend server. Please verify your internet connection.',
+            err.problem?.title ||
+              'Cannot reach backend server. Please verify your internet connection.',
           );
         } else {
           setErrorMsg(
@@ -455,6 +456,7 @@ export function SignUpScreen({
           );
         }
       } else {
+        logger.error('SignUpScreen', 'Sign-up failed', err);
         setErrorMsg(
           err?.message ||
           'Failed to create account. Please check your connection.',

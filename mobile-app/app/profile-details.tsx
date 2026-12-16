@@ -25,7 +25,14 @@ export default function ProfileDetailsRoute() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleDone = async (_saved: CareerProfile) => {
+  const handleDone = async (saved: CareerProfile) => {
+    if (saved.external_resume_unchanged) {
+      AppAlert.alert('Profile updated', 'Your uploaded file stays as it was. Keep it or open your resume to upload a replacement or build a new PDF.', [
+        { text: 'Keep file', style: 'cancel' },
+        { text: 'Open resume', onPress: () => router.push('/resume-details') },
+      ]);
+      return;
+    }
     AppAlert.alert(
       'Profile Saved',
       'Your profile details have been saved successfully.',

@@ -280,6 +280,36 @@ export async function apiRequest<T>(
   const durationMs = Date.now() - startedAt;
 
   if (!response.ok) {
+    const ngrokErrorCode =
+      response.headers.get('ngrok-error-code') ||
+      (!isJson && typeof data === 'string'
+        ? (/ERR_NGROK_\d+/i.exec(data)?.[0] ??
+          (/Tunnel\s+\S+\s+not found/i.test(data)
+            ? 'TUNNEL_NOT_FOUND'
+            : response.status === 502 &&
+                /ngrok|failed to establish a connection to the local address/i.test(data)
+              ? 'TUNNEL_UPSTREAM_OFFLINE'
+              : null))
+        : null);
+    if (ngrokErrorCode) {
+      logger.warn(
+        'API',
+        `<-- TUNNEL GATEWAY ERROR ${response.status} (${ngrokErrorCode}) ${method} ${logEndpoint} [${requestId}] (${durationMs}ms)`,
+        {
+          status: response.status,
+          ngrokErrorCode,
+          baseUrl,
+        },
+      );
+      throw new ApiError({
+        type: 'https://bharatpath.example/problems/network_error',
+        title:
+          'Cannot reach the backend through the Expo tunnel. Ensure the local API (:8099) and tunnel are running.',
+        status: 0,
+        code: 'network_error',
+      });
+    }
+
     const isExpectedProblem = isJson && options.expectedProblems?.some(
       ({ status, code }) => status === response.status && code === data?.code
     );

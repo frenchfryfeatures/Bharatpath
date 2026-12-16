@@ -7,11 +7,12 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   ArrowUpRight,
+  ArrowsClockwise,
+  CaretRight,
   CheckCircle,
   ClockCounterClockwise,
   FileText,
   PencilLine,
-  ShieldCheck,
   UploadSimple,
   WarningCircle,
 } from 'phosphor-react-native';
@@ -32,15 +33,16 @@ export function ResumeStatusBadge({ confirmed }: { confirmed: boolean }) {
   );
 }
 
-export function ResumeActions({ onUpload, onEdit, onOpen, opening }: {
+export function ResumeActions({ editLabel, onUpload, onEdit, onOpen, opening }: {
   onUpload: () => void;
+  editLabel?: string;
   onEdit: () => void;
   onOpen: () => void;
   opening: boolean;
 }) {
   const actions = [
     { label: 'Upload new', Icon: UploadSimple, onPress: onUpload, busy: false },
-    { label: 'Edit resume', Icon: PencilLine, onPress: onEdit, busy: false },
+    { label: editLabel ?? 'Edit resume', Icon: PencilLine, onPress: onEdit, busy: false },
     { label: opening ? 'Opening...' : 'Open resume', Icon: ArrowUpRight, onPress: onOpen, busy: opening },
   ];
   return (
@@ -62,15 +64,43 @@ export function ResumeActions({ onUpload, onEdit, onOpen, opening }: {
   );
 }
 
-export function DraftWaitingRow({ onReview }: { onReview: () => void }) {
+/** The resume page's own rows: score updates left, a waiting draft, past versions. */
+export function ResumeShortcuts({ scoreUpdates, onReviewDraft, onHistory }: {
+  scoreUpdates?: { title: string; detail: string } | null;
+  /** Only when a saved draft is not on the profile yet. */
+  onReviewDraft?: () => void;
+  onHistory: () => void;
+}) {
+  const links = [
+    ...(onReviewDraft ? [{ title: 'Review draft', detail: 'Draft changes waiting', Icon: PencilLine, onPress: onReviewDraft }] : []),
+    { title: 'Version history', detail: '', Icon: ClockCounterClockwise, onPress: onHistory },
+  ];
   return (
-    <View style={styles.draft}>
-      <View style={styles.dot} />
-      <Text style={styles.draftText}>Draft changes waiting</Text>
-      <Pressable accessibilityRole="button" onPress={onReview} style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}>
-        <Text style={styles.smallButtonText}>Review draft</Text>
-        <ArrowUpRight size={13} color="#5F4DB2" weight="bold" />
-      </Pressable>
+    <View style={styles.shortcuts}>
+      {scoreUpdates ? (
+        <View style={styles.shortcut}>
+          <ArrowsClockwise size={18} color="#5F4DB2" weight="bold" />
+          <View style={styles.grow}>
+            <Text style={styles.shortcutTitle}>{scoreUpdates.title}</Text>
+            {scoreUpdates.detail ? <Text style={styles.shortcutDetail}>{scoreUpdates.detail}</Text> : null}
+          </View>
+        </View>
+      ) : null}
+      {links.map(({ title, detail, Icon, onPress }, index) => (
+        <Pressable
+          key={title}
+          accessibilityRole="button"
+          onPress={onPress}
+          style={({ pressed }) => [styles.shortcut, (index > 0 || scoreUpdates) && styles.shortcutDivider, pressed && styles.pressed]}
+        >
+          <Icon size={18} color="#5F4DB2" weight="bold" />
+          <View style={styles.grow}>
+            <Text style={styles.shortcutTitle}>{title}</Text>
+            {detail ? <Text style={styles.shortcutDetail}>{detail}</Text> : null}
+          </View>
+          <CaretRight size={14} color="#5F6B80" weight="bold" />
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -168,18 +198,6 @@ export function ResumeHistoryCard({ files, selectedVersionId, currentVersionId, 
   );
 }
 
-export function PrivacyCard() {
-  return (
-    <View style={styles.card}>
-      <View style={styles.icon}>
-        <ShieldCheck size={20} color="#5F4DB2" weight="bold" />
-      </View>
-      <Text style={styles.cardTitle}>Your resume stays private</Text>
-      <Text style={styles.cardText}>Employers only receive resume information through the access rules of the student portal.</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.75 },
@@ -200,9 +218,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   actionText: { fontFamily: 'GeneralSans-Semibold', fontSize: 13, color: '#5F4DB2' },
-  draft: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#A28ABD' },
-  draftText: { fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#6B5C86' },
+  shortcuts: { overflow: 'hidden', borderRadius: 16, borderWidth: 1, borderColor: '#E7E0D4', backgroundColor: '#FFFFFF' },
+  shortcut: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  shortcutDivider: { borderTopWidth: 1, borderTopColor: '#EFE9DC' },
+  shortcutTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: Colors.navy },
+  shortcutDetail: { marginTop: 2, fontFamily: 'GeneralSans-Regular', fontSize: 12, color: '#5F6B80' },
   smallButton: {
     minHeight: 34,
     flexDirection: 'row',
@@ -252,5 +272,4 @@ const styles = StyleSheet.create({
   pill: { overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, fontFamily: 'GeneralSans-Semibold', fontSize: 10 },
   pillCurrent: { backgroundColor: '#E8F4EA', color: '#1F6B45' },
   pillViewing: { backgroundColor: '#E8E1FA', color: '#5F4DB2' },
-  icon: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1EAF7' },
 });

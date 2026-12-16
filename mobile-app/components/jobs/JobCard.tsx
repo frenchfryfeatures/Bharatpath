@@ -46,8 +46,8 @@ const PURPLE = '#4B2AC4';
 const CARD_BORDER = 1;
 const CARD_PADDING = 17;
 const CARD_GAP = 12;
-const COMPACT_PADDING = 14;
-const COMPACT_GAP = 9;
+const COMPACT_PADDING = 12;
+const COMPACT_GAP = 8;
 
 export function JobCard({ job, onPress, applicationStage, statusLoading, statusError, style, carouselLayout, onContentHeightChange, matchReason }: JobCardProps) {
   const contentHeights = useRef({ body: 0, footer: 0 });
@@ -73,17 +73,34 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
   const experience = job.experience_min_months === 0
     ? 'Freshers welcome'
     : formatExperienceMonths(job.experience_min_months);
-  const experienceLabel = experience && job.experience_min_months !== 0 ? `${experience} minimum` : experience;
+  const compact = carouselLayout !== undefined;
+  const experienceLabel = experience && job.experience_min_months !== 0
+    ? compact ? `Min ${experience}` : `${experience} minimum`
+    : experience;
   const salaryDisclosed = job.salary_disclosed !== false;
-  const salary = salaryDisclosed
+  const payUnit=job.pay_kind==="INCENTIVE_ONLY"?"":({DAILY:" / day",ANNUAL:" / year",HOURLY:" / hour"} as Record<string,string>)[job.pay_period||""]||" / mo";
+  const badges=[job.match_band&&job.match_band+" match",job.walk_in_date&&"Walk-in · "+job.walk_in_date,matchReason].filter(Boolean).join(" · ");
+  const salary = salaryDisclosed&&job.pay_kind==="INCENTIVE_ONLY"?"Incentive only":salaryDisclosed
     ? formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)
     : 'Salary not disclosed';
   const posted = formatPostedAgo(job.published_at);
   const closing = formatClosing(job.deadline);
   const action = canApply ? 'Apply now' : 'View details';
-  const compact = carouselLayout !== undefined;
-  const visibleSkills = job.skills.slice(0, compact ? 3 : 4);
+  // Shorter beside the status in a carousel, so neither is cut off.
+  const actionText = compact ? (canApply ? 'Apply' : 'View') : action;
+  const visibleSkills = job.skills.slice(0, compact ? 2 : 4);
   const remainingSkills = job.skills.length - visibleSkills.length;
+  // In a carousel the work mode shares the location line, so the title gets the width.
+  const locationLabel = compact ? [job.location, workMode].filter(Boolean).join(' · ') : job.location;
+  const postedLine = (
+    <View style={[styles.fact, compact && styles.fullRow]}>
+      <Clock size={13} color={MUTED} />
+      <Text style={styles.footerText} numberOfLines={compact ? 1 : undefined}>
+        {posted}
+        {closing ? <Text style={closing.soon ? styles.closingSoon : undefined}>{' · ' + closing.label}</Text> : null}
+      </Text>
+    </View>
+  );
 
   function measureContent(part: 'body' | 'footer', event: LayoutChangeEvent) {
     contentHeights.current[part] = event.nativeEvent.layout.height;
@@ -110,7 +127,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
       accessibilityLabel={[
         `${job.title} at ${employer}`,
         workMode,
-        salaryDisclosed ? `${salary} per month` : salary,
+        salaryDisclosed ? `${salary}${payUnit}` : salary,
         job.location,
         experienceLabel,
         matchReason,
@@ -146,7 +163,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
             </Text>
             <Text style={styles.company} numberOfLines={1}>{employer}</Text>
           </View>
-          {workMode ? (
+          {workMode && !compact ? (
             <View style={styles.modePill}>
               <Text style={styles.modeText}>{workMode}</Text>
             </View>
@@ -158,13 +175,13 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
             <Wallet size={16} color={MUTED} weight="fill" />
             <Text style={[styles.factText, salaryDisclosed && styles.salary]}>
               {salary}
-              {salaryDisclosed ? <Text style={styles.factText}> / mo</Text> : null}
+              {salaryDisclosed ? <Text style={styles.factText}>{payUnit}</Text> : null}
             </Text>
           </View>
-          {job.location ? (
+          {locationLabel ? (
             <View style={styles.fact}>
               <MapPin size={16} color={MUTED} weight="fill" />
-              <Text style={styles.factText}>{job.location}</Text>
+              <Text style={styles.factText}>{locationLabel}</Text>
             </View>
           ) : null}
           {experienceLabel ? (
@@ -175,17 +192,17 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
           ) : null}
         </View>
 
-        {matchReason ? (
+        {badges ? (
           <View style={styles.fact}>
             <Sparkle size={15} color={PURPLE} weight="fill" />
-            <Text style={[styles.factText, styles.match]}>{matchReason}</Text>
+            <Text style={[styles.factText, styles.match]} numberOfLines={compact ? 1 : undefined}>{badges}</Text>
           </View>
         ) : null}
 
         {visibleSkills.length > 0 ? (
-          <View style={styles.skills}>
+          <View style={[styles.skills, compact && styles.compactSkills]}>
             {visibleSkills.map((skill) => (
-              <View key={skill} style={styles.skillPill}>
+              <View key={skill} style={[styles.skillPill, compact && styles.compactSkillPill]}>
                 <Text style={styles.skillText} numberOfLines={1}>{skill}</Text>
               </View>
             ))}
@@ -199,24 +216,21 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
       </View>
 
       <View
-        style={styles.footer}
+        style={[styles.footer, compact && styles.compactFooter]}
         onLayout={onContentHeightChange ? (event) => measureContent('footer', event) : undefined}
       >
-        <View style={styles.footerInfo}>
+        {compact ? postedLine : null}
+        <View style={[styles.footerInfo, compact && styles.compactFooterInfo]}>
           <View style={styles.fact}>
             <StatusIcon size={14} color={statusColor} weight="fill" />
-            <Text style={[styles.footerText, { color: statusColor }]}>{status.label}</Text>
-          </View>
-          <View style={styles.fact}>
-            <Clock size={13} color={MUTED} />
-            <Text style={styles.footerText}>
-              {posted}
-              {closing ? <Text style={closing.soon ? styles.closingSoon : undefined}>{' · ' + closing.label}</Text> : null}
+            <Text style={[styles.footerText, { color: statusColor }]} numberOfLines={compact ? 1 : undefined}>
+              {status.label}
             </Text>
           </View>
+          {compact ? null : postedLine}
         </View>
-        <View style={[styles.action, !canApply && styles.detailAction]}>
-          <Text style={[styles.actionText, !canApply && styles.detailActionText]}>{action}</Text>
+        <View style={[styles.action, compact && styles.compactAction, !canApply && styles.detailAction]}>
+          <Text style={[styles.actionText, !canApply && styles.detailActionText]}>{actionText}</Text>
           <ArrowRight size={14} color={canApply ? '#FFFFFF' : PURPLE} weight="bold" />
         </View>
       </View>
@@ -313,7 +327,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: Colors.navy,
   },
-  compactTitle: { fontSize: 16, lineHeight: 20 },
+  compactTitle: { fontSize: 15, lineHeight: 20 },
   company: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 17, color: MUTED },
   modePill: {
     flexShrink: 1,
@@ -351,6 +365,11 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
   },
   footerInfo: { flexGrow: 1, flexShrink: 1, gap: 4 },
+  compactSkills: { flexWrap: 'nowrap' },
+  compactSkillPill: { flexShrink: 1, paddingVertical: 2 },
+  compactFooter: { rowGap: 6 },
+  compactFooterInfo: { flexBasis: 0 },
+  fullRow: { width: '100%' },
   footerText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 16, color: MUTED },
   closingSoon: { fontFamily: 'GeneralSans-Semibold', color: '#9A4B12' },
   action: {
@@ -366,6 +385,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
+  compactAction: { minHeight: 32, paddingVertical: 5 },
   detailAction: { backgroundColor: '#F0EBFF' },
   actionText: { flexShrink: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 12, lineHeight: 16, color: '#FFFFFF' },
   detailActionText: { color: PURPLE },

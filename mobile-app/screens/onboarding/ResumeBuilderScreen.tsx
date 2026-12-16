@@ -1,4 +1,3 @@
-import { PreviewDialog } from '@/components/resume-builder/PreviewDialog';
 import { ZoomableResumePages } from '@/components/resume-builder/ZoomableResumePages';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppModal as Modal } from '@/components/layout/AppModal';
@@ -6,27 +5,27 @@ import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Keybo
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ArrowRight, Eye, DownloadSimple, Cloud, CloudWarning, Check, Plus, X, UploadSimple, ArrowsClockwise, Info } from 'phosphor-react-native';
 import { BuilderField, BuilderRepeater, BuilderScroll } from '@/components/resume-builder/BuilderFields';
+import { SkillSuggestions } from '@/components/resume-builder/SkillSuggestions';
 import { TemplateSelector } from '@/components/resume-builder/TemplateSelector';
 import { ResumeStylePanel } from '@/components/resume-builder/ResumeStylePanel';
+import { DraftChanges } from '@/components/resume-builder/DraftChanges';
+import { draftChanges, type ComparedResume } from '@/services/profile/draftChanges';
 import { useResumeBuilderDraft, type ResumeBuilderApi } from './resume-builder/useResumeBuilderDraft';
 import * as defaultApi from '@/services/api/resumeBuilder';
 import { contacts, steps, stepErrors, finalErrors, validationMessage, type Row } from './resume-builder/model';
 import type { ResumeBuilderContent, ResumePushResponse } from '@/services/api/resumeBuilder';
-import type { ResumeScoringWindow } from '@/services/api/resume';
-import { builderScoreNotice, nextScoringMessage, scoringState, type ScoringState } from '@/services/profile/resumeStatus';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { savedMessage } from '@/services/files/saveToDevice';
 import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { indianMobileError } from '@/utils/indianMobile';
-/** The builder opened from the resume page, where finishing updates the Bharatpath Score. */
+/** The builder opened from the resume page, where finishing saves the primary resume. */
 export interface ResumeBuilderProfile {
   /** The resume on the profile was uploaded, so its own design is about to be replaced. */
   fromUpload: boolean;
-  /** The wait between two score updates, as last read. */
-  scoring: ScoringState;
-  /** Asked again right before applying: the wait may have changed. */
-  checkScoring: () => Promise<ResumeScoringWindow>;
+  /** The current resume, to list what the draft changes on it: null when it
+   *  cannot be compared, absent when there is none or it is still loading. */
+  compareWith?: ComparedResume | null;
 }
 
 export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultApi, initialContent, initialStep = 0, startWithTemplates, profile }: {
@@ -56,6 +55,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const tabPositions = useRef<Record<number, number>>({});
   const leaving = useRef(false);
   const active = Boolean(operation);
+  const [resolution,setResolution]=useState<'draft'|'profile'>();
+  const [visibilityOpen,setVisibilityOpen]=useState(false);
   const draft = builder.draft;
   const content = draft?.content || {};
   const patch = (values: Partial<ResumeBuilderContent>) => {
@@ -134,8 +135,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   backRef.current = back;
   useEffect(() => { const listener = BackHandler.addEventListener('hardwareBackPress', () => { backRef.current(); return true; }); return () => listener.remove(); }, []);
   useEffect(() => { tabs.current?.scrollTo({ x: Math.max(0, (tabPositions.current[step] || 0) - 20), animated: true }); }, [step]);
-  const addSkills = () => {
-    const values = skill.split(',').map(item => item.trim()).filter(Boolean);
+  const addSkills = (text = skill) => {
+    const values = text.split(',').map(item => item.trim()).filter(Boolean);
     const latest = builder.getLatest();
     if (!latest)
       return;
@@ -186,6 +187,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     const latest = builder.getLatest();
     if (!latest) return;
     if (kind === 'submit') {
+      if (builder.conflicts.length && !resolution) return AppToast.error('Choose the profile or draft for the conflicting sections first.');
       const invalid = finalErrors(latest.content);
       if (invalid.length) {
         Keyboard.dismiss();
@@ -206,7 +208,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     setOperation(kind);
     Keyboard.dismiss();
     try {
-      await builder.flush();
+      if (kind !== 'preview') await builder.flush();
       const value = builder.getLatest();
       if (!value)
         return;
@@ -216,6 +218,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
           value.content,
           builder.styleSupported ? value.style : undefined,
         );
+        builder.markPreviewed(value);
         setPreview({ pages: result.pages, mime: result.mime });
       }
       else if (kind === 'download') {
@@ -223,20 +226,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         if (saved) AppToast.success(saved);
       }
       else {
-        if (profile) {
-          let state: ScoringState;
-          try {
-            state = scoringState(await profile.checkScoring());
-          } catch {
-            AppToast.error('Bharatpath Score availability could not be checked. Try again.');
-            return;
-          }
-          if (state.cooldown) {
-            AppToast.error(nextScoringMessage(state.nextScoringAt));
-            return;
-          }
-        }
-        const result = await api.pushResumeDraft();
+        const result = await api.pushResumeDraft(resolution,builder.revision.current);
         await onDone(result.resume_version_id, result);
       }
     }
@@ -256,7 +246,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     Keyboard.dismiss();
     try {
       await builder.flush();
-      AppToast.success(profile ? 'Draft saved. Press Update Bharatpath Score to use it on your profile.' : 'Draft saved.');
+      AppToast.success(profile ? 'Draft saved. Press Save resume to use it on your profile.' : 'Draft saved.');
     }
     catch {
       AppToast.error('Your changes could not be saved. Check your connection and retry.');
@@ -265,7 +255,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       setOperation(null);
     }
   };
-  const explainRefill = () => AppAlert.alert('What Refill does', 'Fills the editor again from your uploaded resume, replacing your edits. Anything your resume doesn’t mention comes from your profile. Your template and style stay the same.', [{ text: 'Got it' }]);
+  const explainRefill = () => AppAlert.alert('What Refill does', 'Replaces draft edits with your saved professional details. Your template and style stay the same.', [{ text: 'Got it' }]);
   const refill = async () => {
     setOperation('reset');
     try {
@@ -295,11 +285,25 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const currentTemplate = builder.templates.find(item => item.key === draft.template_key);
   const templateName = currentTemplate?.name || 'Classic';
   const isLastStep = !selecting && step === 5;
-  const finishLabel = profile ? 'Update Bharatpath Score' : 'Use this resume and continue';
-  const scoreNotice = profile ? builderScoreNotice(profile.scoring) : undefined;
-  const waitingForScore = Boolean(profile?.scoring.cooldown);
+  const finishLabel = profile ? 'Save resume' : 'Use this resume and continue';
   const notices = <>
-    {!!scoreNotice && <View style={styles.notice}><Text style={styles.body}>{scoreNotice}</Text></View>}
+    {builder.conflicts.length>0 && <View style={styles.notice}>
+      <Text style={styles.body}>Both versions changed in {builder.conflicts.join(', ')}. Which should be saved for these sections?</Text>
+      {(['profile','draft'] as const).map(source=><Pressable key={source} style={styles.link} onPress={()=>setResolution(source)}><Text style={styles.linkText}>{resolution===source?'✓ ':''}Use {source}</Text></Pressable>)}
+    </View>}
+    {!selecting && <View style={styles.notice}>
+      <Pressable onPress={()=>setVisibilityOpen(!visibilityOpen)}><Text style={styles.linkText}>What appears on your resume {visibilityOpen?'−':'+'}</Text></Pressable>
+      {visibilityOpen && <>
+        <Text style={styles.body}>Hide items from the PDF and scoring while keeping them on your profile. Saving updates shared details, including deletions.</Text>
+        {(['hidden_sections','hidden_projects'] as const).map(field=>
+          (field==='hidden_sections'?['summary','experience','education','skills','projects','certifications','languages','achievements','interests','other_sections']:Array.from(new Set((content.projects ?? []).map(p=>p.name).filter((name):name is string=>Boolean(name))))).map(key=>{
+            const hidden=draft.style[field] ?? [];
+            return <Pressable key={field+key} disabled={active} accessibilityRole="checkbox" accessibilityState={{checked:!hidden.includes(key)}} style={styles.link} onPress={()=>builder.update({...draft,style:{...draft.style,[field]:hidden.includes(key)?hidden.filter(k=>k!==key):[...hidden,key]}})}>
+              <Text style={styles.linkText}>{hidden.includes(key)?'☐':'☑'} {field==='hidden_projects'?'Project · '+key:key.replace('_',' ')}</Text>
+            </Pressable>;
+          }))}
+      </>}
+    </View>}
     {builder.outOfDate && <View style={styles.notice}>
       <Text style={styles.noticeTitle}>A newer resume was uploaded</Text>
       <Text style={styles.body}>This draft was not filled from it. Refill replaces your draft with the new resume; keep my draft leaves your edits as they are.</Text>
@@ -313,6 +317,9 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     <Pressable accessibilityRole="button" disabled={active} onPress={reset} style={styles.reset}><ArrowsClockwise size={18} color="#5F6B80" /><Text style={styles.muted}>Refill</Text></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="What does Refill do?" onPress={explainRefill} style={styles.icon}><Info size={18} color="#5F6B80" /></Pressable>
   </View>;
+  // Follows the editor: what pressing Save resume would apply.
+  const compareWith = profile?.compareWith;
+  const changesCard = compareWith === undefined ? null : <DraftChanges changes={compareWith && draftChanges(compareWith, { content, templateKey: draft.template_key, style: draft.style, photoAvailable: builder.photoAvailable }, builder.templates)} />;
   const stylePanel = builder.styleSupported ? <ResumeStylePanel template={currentTemplate} fonts={builder.fonts} accents={builder.accents} style={draft.style} photoAvailable={builder.photoAvailable} candidateName={content.full_name || undefined} onPhotoChanged={available => {
     builder.setPhotoAvailable(available);
     const latest = builder.getLatest();
@@ -332,16 +339,27 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
             {builder.status === 'saving' ? <ActivityIndicator size="small" color="#5F4DB2" /> : builder.status === 'saved' ? <Check size={18} color="#1F6B45" weight="bold" /> : builder.status === 'error' ? <CloudWarning size={20} color="#993A22" /> : <Cloud size={19} color="#A8AFBC" />}
           </Pressable>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Preview resume" accessibilityState={{ busy: operation === 'preview' }} disabled={active} onPress={() => void output('preview')} style={styles.icon}>{operation === 'preview' ? <ActivityIndicator color="#5F4DB2" /> : <Eye size={22} color="#5F4DB2" />}</Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Download resume PDF" accessibilityState={{ busy: operation === 'download' && !preview }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' && !preview ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={21} color="#5F4DB2" />}</Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Download resume PDF" accessibilityState={{ busy: operation === 'download' }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={21} color="#5F4DB2" />}</Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel and leave the resume builder" disabled={active} onPress={cancel} style={styles.icon}><X size={22} color="#0A1931" /></Pressable>
       </View>
+      {preview && (
+        <View style={{ flex: 1 }}>
+          <ZoomableResumePages pages={preview.pages} mime={preview.mime} />
+        </View>
+      )}
+      <View style={{ flex: 1, display: preview ? 'none' : 'flex' }}>
       {!!builder.recovery && <View style={styles.notice}><Text style={styles.body}>Unsaved edits from this device are available.</Text><View style={styles.inline}><Pressable onPress={builder.restore} style={styles.link}><Text style={styles.linkText}>Restore edits</Text></Pressable><Pressable onPress={builder.dismissRecovery} style={styles.link}><Text style={styles.muted}>Keep saved version</Text></Pressable></View></View>}
       {selecting ? <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.selectionContent} showsVerticalScrollIndicator={false}>
         <View style={styles.selectionIntro}>
           {notices}
+          {changesCard}
           <Text accessibilityRole="header" style={styles.heading}>Choose your template</Text>
-          {profile?.fromUpload && <View style={styles.notice}><Text style={styles.noticeTitle}>Uses a Bharatpath template</Text><Text style={styles.body}>Your resume is rebuilt in the template you pick. Your uploaded file stays unchanged until you press Update Bharatpath Score.</Text></View>}
+          {profile && compareWith !== undefined && (
+            <Text style={styles.body}>
+              {profile.fromUpload && 'Your resume will use the template you pick. '}
+              Your new resume will be used for future applications. Previously submitted applications will remain unchanged.
+            </Text>
+          )}
           <Text style={styles.body}>A clear, professional layout for your story. You can change it later.</Text>
           {refillRow}
         </View>
@@ -361,6 +379,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
           <BuilderScroll key={step}>
             {![1, 2, 4].includes(step) && <Text accessibilityRole="header" style={styles.heading}>{steps[step]}</Text>}
             {notices}
+            {step === 5 && changesCard}
             {step === 0 && <>
               <BuilderField field={{
                 key: 'full_name', label: 'Full name', required: true
@@ -393,7 +412,9 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
             {step === 1 && repeater('experience')}
             {step === 2 && repeater('education')}
             {step === 3 && <><Text style={styles.body}>Add skills that reflect your experience. Separate several skills with commas.</Text>
-              <BuilderField field={{ key: 'new_skill', label: 'Add skills' }} value={skill} onChange={value => setSkill(String(value))} /><Pressable accessibilityRole="button" onPress={addSkills} style={styles.secondary}><Plus size={17} color="#5F4DB2" /><Text style={styles.linkText}>Add skills</Text></Pressable>
+              <BuilderField field={{ key: 'new_skill', label: 'Add skills' }} value={skill} onChange={value => setSkill(String(value))} />
+              <SkillSuggestions typed={skill.split(',').pop() ?? ''} exclude={[...(content.skills || []), ...skill.split(',').slice(0, -1)]} onPick={name => addSkills([...skill.split(',').slice(0, -1), name].join(','))} />
+              <Pressable accessibilityRole="button" onPress={() => addSkills()} style={styles.secondary}><Plus size={17} color="#5F4DB2" /><Text style={styles.linkText}>Add skills</Text></Pressable>
               <View style={styles.skillList}>{(content.skills || []).map((value, index) => <View key={`${value}-${index}`} style={styles.skill}><Text style={styles.skillText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Remove skill ${value}`} hitSlop={8} onPress={() => patch({ skills: (content.skills || []).filter((_, i) => i !== index) })}><X size={15} color="#5F4DB2" /></Pressable></View>)}</View>
             </>}
             {step === 4 && repeater('projects')}
@@ -408,16 +429,20 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
               {refillRow}
             </>}
           </BuilderScroll></View></>}
+      </View>
       <View style={styles.footer}>{!selecting && step > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Previous step" disabled={active} style={styles.previous} onPress={back}><ArrowLeft size={20} color="#5F4DB2" /></Pressable>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Preview resume" accessibilityState={{ busy: operation === 'preview', disabled: active || !builder.previewChanged }}
+          disabled={active || !builder.previewChanged} onPress={() => void output('preview')}
+          style={[styles.icon, !builder.previewChanged && styles.disabled]}>{operation === 'preview' ? <ActivityIndicator color="#5F4DB2" /> : <Eye size={22} color="#5F4DB2" />}</Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Save draft" accessibilityState={{ busy: operation === 'save' }} disabled={active} style={styles.saveDraft} onPress={() => void saveDraft()}>{operation === 'save' ? <ActivityIndicator color="#5F4DB2" /> : <Text style={styles.linkText}>Save</Text>}</Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: active || (isLastStep && waitingForScore) }} disabled={active || (isLastStep && waitingForScore)} onPress={() => isLastStep ? void output('submit') : void next()} style={[styles.primary, (active || (isLastStep && waitingForScore)) && styles.disabled]}>
-          {operation === 'next' || operation === 'submit' || operation === 'leave' ? <ActivityIndicator color="#fff" /> : <><Text style={styles.primaryText}>{selecting ? 'Continue with ' + templateName : isLastStep ? finishLabel : 'Next Step'}</Text>{!isLastStep && <ArrowRight size={20} color="#fff" />}</>}</Pressable></View>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: active }} disabled={active} onPress={() => preview ? setPreview(null) : isLastStep ? void output('submit') : void next()} style={[styles.primary, (active) && styles.disabled]}>
+          {operation === 'next' || operation === 'submit' || operation === 'leave' ? <ActivityIndicator color="#fff" /> : <><Text style={styles.primaryText}>{preview ? 'Edit resume' : selecting ? 'Continue with ' + templateName : isLastStep ? finishLabel : 'Next Step'}</Text>{!preview && !isLastStep && <ArrowRight size={20} color="#fff" />}</>}</Pressable></View>
     </KeyboardAvoidingView>
     <Modal visible={templateModal} animationType="slide" onRequestClose={() => setTemplateModal(false)}><SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.modalHeader}><Text style={styles.headerTitle}>Change template</Text><Pressable accessibilityRole="button" accessibilityLabel="Close template selector" onPress={() => setTemplateModal(false)} style={styles.icon}><X size={23} color="#0A1931" /></Pressable></View><ScrollView contentContainerStyle={styles.selectionContent}><View style={styles.selectionIntro}><Text style={styles.body}>Your details stay the same when you switch layouts.</Text></View><View><TemplateSelector templates={builder.templates} value={draft.template_key} version={builder.templateVersion} renderPreview={api.previewResumeDraft} onChange={template_key => {
       if (!active)
         builder.update({ ...builder.getLatest()!, template_key });
     }} /></View>{stylePanel}</ScrollView><View style={styles.footer}><Pressable accessibilityRole="button" style={styles.primary} onPress={() => setTemplateModal(false)}><Text style={styles.primaryText}>Keep {templateName}</Text></Pressable></View></SafeAreaView></Modal>
-    <PreviewDialog visible={preview !== null} onClose={() => setPreview(null)}><View style={styles.modalHeader}><Text style={styles.headerTitle}>Resume preview</Text><View style={styles.inline}><Pressable accessibilityRole="button" accessibilityLabel="Download preview as PDF" accessibilityState={{ busy: operation === 'download' }} disabled={active} onPress={() => void output('download')} style={styles.icon}>{operation === 'download' ? <ActivityIndicator color="#5F4DB2" /> : <DownloadSimple size={22} color="#5F4DB2" />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="Close resume preview" onPress={() => setPreview(null)} style={styles.icon}><X size={23} color="#0A1931" /></Pressable></View></View><ZoomableResumePages pages={preview?.pages ?? []} mime={preview?.mime ?? "image/png"}/></PreviewDialog>
+
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({

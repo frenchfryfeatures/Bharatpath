@@ -13,6 +13,15 @@ export function pickCurrentVersion<T extends { current?: boolean }>(versions: T[
   return versions.find((version) => version.current) ?? versions[0];
 }
 
+/** How many score updates are left and the day they reset; null until the server has said. */
+export function scoreUpdatesLine(window: { remaining?: number | null; resets_at?: string | null } | null | undefined) {
+  if (window?.remaining == null) return null;
+  return {
+    title: `${window.remaining} of 10 score updates remaining`,
+    detail: window.resets_at ? `Resets ${formatIst(window.resets_at).split(',')[0]}` : '',
+  };
+}
+
 /** A builder draft the candidate saved but has not put on their profile. */
 export function hasDraftWaiting(draft: { saved?: boolean; pushed_is_current?: boolean } | null | undefined): boolean {
   return Boolean(draft?.saved && !draft.pushed_is_current);

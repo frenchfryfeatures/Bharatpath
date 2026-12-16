@@ -43,22 +43,27 @@ export function reachableStorageUrl(presignedUrl: string): string {
     return presignedUrl;
   }
 
-  const backendHost = new URL(getBaseUrl()).hostname;
-  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost)) {
-    return presignedUrl;
-  }
-
   try {
+    const backendHost = new URL(getBaseUrl()).hostname;
+    const isLanIpv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost);
+    const tunnelMatch = /^([a-z0-9-]+)-\d+\.exp\.direct$/i.exec(backendHost);
+    if (!isLanIpv4 && !tunnelMatch) {
+      return presignedUrl;
+    }
+
     const parsed = new URL(presignedUrl);
-    if (
-      parsed.port === '4566' ||
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1'
-    ) {
+    const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (isLanIpv4 && (parsed.port === '4566' || isLoopback)) {
       if (parsed.hostname !== backendHost) {
         parsed.hostname = backendHost;
         return parsed.toString();
       }
+    }
+    if (tunnelMatch && isLoopback && parsed.port) {
+      parsed.protocol = 'https:';
+      parsed.hostname = `${tunnelMatch[1]}-${parsed.port}.exp.direct`;
+      parsed.port = '';
+      return parsed.toString();
     }
   } catch {
     // Fall back to original URL
@@ -72,7 +77,8 @@ export function reachableStorageUrl(presignedUrl: string): string {
  * All fields are null if no photo has been set.
  */
 export async function getProfilePhoto(): Promise<ProfilePhotoResponse> {
-  return apiRequest<ProfilePhotoResponse>('/profile/photo');
+  const res = await apiRequest<ProfilePhotoResponse>('/profile/photo');
+  return res.url ? { ...res, url: reachableStorageUrl(res.url) } : res;
 }
 
 /**
@@ -151,10 +157,11 @@ export async function uploadPhotoBinary(
 export async function confirmProfilePhoto(
   uploadId: string,
 ): Promise<ProfilePhotoResponse> {
-  return apiRequest<ProfilePhotoResponse>('/profile/photo/confirm', {
+  const res = await apiRequest<ProfilePhotoResponse>('/profile/photo/confirm', {
     method: 'POST',
     body: { upload_id: uploadId },
   });
+  return res.url ? { ...res, url: reachableStorageUrl(res.url) } : res;
 }
 
 /**

@@ -43,8 +43,10 @@ import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
 import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
+import { getMatchingRevision } from '@/services/api/career';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { JOB_SORT_OPTIONS, type JobFilters } from '@/types/job';
+import { DropdownSelect } from '@/components/inputs/DropdownSelect';
+import { JOB_SORT_OPTIONS, type JobFilters, type JobSort } from '@/types/job';
 
 export { JobCard } from '@/components/jobs/JobCard';
 
@@ -98,9 +100,12 @@ export function JobsFeedScreen({
   const focusedBefore = useRef(false);
   // Coming back to the tab refreshes quietly, at most every 30 seconds:
   // switching tabs back and forth must not re-ask the server each time.
+  const matchingRevision = useRef(getMatchingRevision());
   const lastFocusRefreshAt = useRef(Date.now());
   useFocusEffect(useCallback(() => {
-    if (focusedBefore.current && Date.now() - lastFocusRefreshAt.current >= 30_000) {
+    const changed = matchingRevision.current !== getMatchingRevision();
+    matchingRevision.current = getMatchingRevision();
+    if (changed || (focusedBefore.current && Date.now() - lastFocusRefreshAt.current >= 30_000)) {
       lastFocusRefreshAt.current = Date.now();
       void latestReload.current();
     }
@@ -330,29 +335,18 @@ export function JobsFeedScreen({
 
 
           {/* Order: the job engine's own, or by posted date, or by closing date. */}
-          <View style={styles.sortRow} accessibilityRole="radiogroup" accessibilityLabel="Sort jobs">
+          <View style={styles.sortRow}>
             <Text style={styles.sortLabel}>Sort by</Text>
-            {JOB_SORT_OPTIONS.map((option) => {
-              const selected = sort === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => setSort(option.value)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Sort by ${option.label}`}
-                  style={({ pressed }) => [
-                    styles.sortChip,
-                    selected && styles.sortChipSelected,
-                    pressed && styles.btnPressed,
-                  ]}
-                >
-                  <Text style={[styles.sortChipText, selected && styles.sortChipTextSelected]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            <View style={styles.sortDropdown}>
+              <DropdownSelect
+                compact
+                triggerStyle={styles.sortTrigger}
+                modalTitle="Sort jobs"
+                value={sort}
+                options={JOB_SORT_OPTIONS}
+                onChange={(value) => setSort(value as JobSort)}
+              />
+            </View>
           </View>
         </View>
 
@@ -527,36 +521,15 @@ const styles = StyleSheet.create({
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
+  sortDropdown: { width: 176 },
+  sortTrigger: { minHeight: 40, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20 },
   sortLabel: {
     fontFamily: 'GeneralSans-Medium',
     fontSize: 12,
     lineHeight: 16,
     color: '#5F6B80',
-    marginRight: 2,
-  },
-  sortChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    backgroundColor: '#FFFFFF',
-  },
-  sortChipSelected: {
-    borderColor: Colors.brandAccent,
-    backgroundColor: Colors.brandAccent,
-  },
-  sortChipText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 12.5,
-    lineHeight: 16,
-    color: Colors.navy,
-  },
-  sortChipTextSelected: {
-    color: '#FFFFFF',
   },
   listContent: {
     paddingHorizontal: 20,

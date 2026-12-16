@@ -18,7 +18,7 @@ export default function ApplicationSentRoute() {
       jobTitle={params.title}
       sentAt={params.sentAt}
       onViewApplication={params.id ? () => router.replace({ pathname: '/application-detail', params: { id: params.id } } as any) : undefined}
-      onSeeBoard={() => router.push('/board' as any)}
+      onSeeBoard={() => router.push({ pathname: '/board', params: { view: 'applications' } } as any)}
       onKeepLooking={() => router.push('/jobs' as any)}
     />
   );

@@ -76,6 +76,7 @@ const COUNT_FORMAT = new Intl.NumberFormat('en-IN');
 
 const WORK_MODE_OPTIONS: { label: string; value: WorkMode }[] = [
   { label: 'Onsite', value: 'ONSITE' },
+  {label:'Field job',value:'FIELD'},
   { label: 'Hybrid', value: 'HYBRID' },
   { label: 'Remote', value: 'REMOTE' },
 ];

@@ -17,9 +17,8 @@
   - [6. Curated Job Board & Eligibility Matching](#6-curated-job-board--eligibility-matching)
   - [7. Application Tracking Board](#7-application-tracking-board)
   - [8. AI Mock Interviews & Audio Diagnostics](#8-ai-mock-interviews--audio-diagnostics)
-  - [9. Work-Style Attribute Check & Quiz](#9-work-style-attribute-check--quiz)
-  - [10. Candidate Profile & "Who Has Seen Me"](#10-candidate-profile--who-has-seen-me)
-  - [11. Notifications & Communication Preferences](#11-notifications--communication-preferences)
+  - [9. Candidate Profile & "Who Has Seen Me"](#9-candidate-profile--who-has-seen-me)
+  - [10. Notifications & Communication Preferences](#10-notifications--communication-preferences)
 - [Complete Folder Structure](#complete-folder-structure)
 - [Libraries & Tech Stack](#libraries--tech-stack)
 - [Getting Started & Commands](#getting-started--commands)
@@ -106,15 +105,11 @@ It guides candidates through:
 - **Secure Audio Upload**: Streams candidate voice answers to backend evaluators.
 - **Detailed Evaluation Report**: Generates actionable feedback and performance metrics (`InterviewReportScreen`).
 
-### 9. Work-Style Attribute Check & Quiz
-- **Attribute Assessment**: Interactive questionnaire assessing work-style preferences, teamwork dynamics, and problem-solving approaches.
-- **Visual Trait Report**: Generates a shareable attribute breakdown report.
-
-### 10. Candidate Profile & "Who Has Seen Me"
+### 9. Candidate Profile & "Who Has Seen Me"
 - **Unified Profile Dashboard (`/you`)**: Shows readiness score, application count, completed courses, and account settings.
 - **Transparency Audit**: Displays logs of employer profile views, showing candidates which companies have viewed their profile without leaking unmasked recruiter data.
 
-### 11. Notifications & Communication Preferences
+### 10. Notifications & Communication Preferences
 - **Push Notification Registration**: Registers device push tokens via `expo-notifications`.
 - **Granular Toggles**: Candidate-controlled toggles for job recommendations, application status updates, and interview reminders.
 
@@ -151,9 +146,6 @@ mobile-app/
 │   ├── interview-session.tsx         # Active audio recording session route
 │   ├── interview-sessions.tsx        # Completed interview sessions list route
 │   ├── interview-report.tsx          # Interview scoring report route
-│   ├── attribute-check.tsx           # Work style evaluation landing route
-│   ├── attribute-quiz.tsx            # Interactive question quiz route
-│   ├── attribute-report.tsx          # Attribute results & trait breakdown route
 │   ├── notifications.tsx             # Notification settings & communication toggles route
 │   └── +not-found.tsx                # Fallback route for invalid URLs
 │
@@ -210,11 +202,6 @@ mobile-app/
 │   │   ├── InterviewSessionsScreen.tsx# Past sessions archive
 │   │   └── InterviewReportScreen.tsx # Performance report & AI feedback
 │   │
-│   ├── attribute-check/              # Behavioral assessment
-│   │   ├── AttributeCheckScreen.tsx  # Work-style assessment intro
-│   │   ├── AttributeQuestionsScreen.tsx# Paginated question card quiz
-│   │   └── QuestionnaireReportScreen.tsx# Trait score summary report
-│   │
 │   ├── profile/                      # Candidate profile & settings
 │   │   ├── ProfileScreen.tsx         # Candidate details, statistics, and logout
 │   │   └── WhoHasSeenMeScreen.tsx    # Log of employer profile view events
@@ -270,7 +257,6 @@ mobile-app/
 │   │   ├── applications.ts           # Apply, list applications, withdraw, confirm hire
 │   │   ├── subscription.ts           # Plans, coupon preview, subscription checkout
 │   │   ├── interview.ts              # Device check, question flow, audio answer upload
-│   │   ├── questionnaire.ts          # Attribute check questionnaire, answer submission
 │   │   ├── courses.ts                # Completed candidate courses count & list
 │   │   └── onboarding.ts             # Onboarding status tracking
 │   ├── notifications/                # Hardware & device notification services

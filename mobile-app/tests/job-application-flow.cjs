@@ -33,6 +33,7 @@ const current = {resume_version_id:'current', confirmed:true, confirmed_at:'2026
 const draft = {resume_version_id:'draft', confirmed:false, confirmed_at:null, created_at:'2026-12-01'};
 assert.equal(selectApplicationResume([old, draft, current]).resume_version_id, 'current');
 assert.equal(selectApplicationResume([draft]), undefined);
+assert.equal(selectApplicationResume([old, {...draft, current:true}]).resume_version_id, 'draft');
 assert.equal(selectApplicationResume([]), undefined);
 
 (async () => {

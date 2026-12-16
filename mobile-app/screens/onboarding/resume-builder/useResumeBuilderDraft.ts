@@ -19,10 +19,13 @@ function replaceMaskedPhone(content: ResumeBuilderContent, fallback: ResumeBuild
 }
 
 export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialContent?: ResumeBuilderContent) {
+  const revision=useRef<string|null>(null);
+  const [conflicts,setConflicts]=useState<string[]>([]);
   const initialDocument = useRef(initialContent);
   const { session } = useAuthContext();
   const account = session?.userId || session?.subject || session?.email || 'candidate';
   const key = `resume-builder:pending:v1:${api.storageScope || getBaseUrl()}:${account}`;
+  const [previewSnapshot, setPreviewSnapshot] = useState("");
   const [draft, setDraft] = useState<BuilderDraft | null>(null);
   const [templates, setTemplates] = useState<ResumeTemplateInfo[]>([]);
   const [templateVersion, setTemplateVersion] = useState('');
@@ -56,11 +59,14 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       if (!mounted.current || loadId !== generation.current)
         return;
       const content = replaceMaskedPhone(initialDocument.current ?? response.content, response.content);
+      revision.current=response.updated_at ?? null;
+      setConflicts(response.draft_conflicts ?? []);
       const hasStyleSupport = response.style !== undefined || Boolean(catalogue.fonts?.length);
       const style = response.style ?? DEFAULT_RESUME_STYLE;
       const initial = { template_key: response.template_key, content, style };
       latest.current = initial;
       opened.current = { template_key: response.template_key, content: response.content, style };
+      setPreviewSnapshot(JSON.stringify(initial));
       setDraft(initial);
       setTemplates(catalogue.templates);
       setTemplateVersion(catalogue.version);
@@ -81,7 +87,9 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       }
       queue.current?.dispose();
       queue.current = new ResumeDraftQueue(initial, response.saved && !initialDocument.current && content === response.content, async (value) => {
-        await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined);
+        const result=await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined, revision.current, response.profile_revision);
+        revision.current=result.updated_at ?? null;
+        setConflicts(result.draft_conflicts ?? []);
         if (JSON.stringify(latest.current) === JSON.stringify(value))
           await backup(null).catch(() => { });
       }, (state) => {
@@ -167,7 +175,9 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   }, [update, flush, backup]);
   return {
     hasChanges, discardChanges, refill,
-    draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
+    previewChanged: Boolean(draft && JSON.stringify(draft) !== previewSnapshot),
+    markPreviewed: (value: BuilderDraft) => setPreviewSnapshot(JSON.stringify(value)),
+    conflicts,revision,draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
     getLatest: () => latest.current,
     restore: () => {
       if (recovery) {

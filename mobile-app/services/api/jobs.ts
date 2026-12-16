@@ -119,7 +119,7 @@ export function getRecommendedJobs(kind: RecommendationKind, limit = 12): Promis
  *   - 404                              - job has closed
  *   - 402 `subscription_required`       - paywall
  */
-export async function applyToJob(jobId: string, screening?: ScreeningSubmission | null): Promise<{
+export async function applyToJob(jobId: string, screening?: ScreeningSubmission | null, expectedResumeVersionId?: string,adjustments?:string): Promise<{
   id: string;
   job_id: string;
   job_title: string | null;
@@ -134,7 +134,7 @@ export async function applyToJob(jobId: string, screening?: ScreeningSubmission 
     method: 'POST',
     // Answers go with the application, in the same request: the server saves
     // both or neither. A retry is safe (200, the same application).
-    body: screening ? { job_id: jobId, screening } : { job_id: jobId },
+    body: { job_id: jobId, ...(adjustments?.trim()?{interview_adjustments:adjustments.trim()}:{}), ...(screening ? { screening } : {}), ...(expectedResumeVersionId ? { expected_resume_version_id: expectedResumeVersionId } : {}) },
   });
   // 201 new or 200 already applied: either way every screen now knows.
   publishApplicationChange(application as any);

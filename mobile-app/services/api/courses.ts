@@ -65,16 +65,23 @@ export async function checkoutCourse(courseId: string): Promise<CourseCheckoutRe
   });
 }
 
+/** What the profile shows about courses: how many exist and how many are done. */
+export interface CourseCounts {
+  available: number;
+  completed: number;
+}
+
 /**
- * Count the candidate's completed courses.
- * Returns 0 on error (including 402) so callers don't fail.
+ * Count the courses on offer and the candidate's completed ones.
+ * The same two numbers as the web portal's Profile ("4 available · 1
+ * completed"). Returns zeros on error (including 402) so callers don't fail.
  */
-export async function countCompletedCourses(): Promise<number> {
+export async function courseCounts(): Promise<CourseCounts> {
   try {
     const courses = await listCourses();
-    return courses.filter((c) => c.completed).length;
+    return { available: courses.length, completed: courses.filter((c) => c.completed).length };
   } catch {
-    return 0;
+    return { available: 0, completed: 0 };
   }
 }
 

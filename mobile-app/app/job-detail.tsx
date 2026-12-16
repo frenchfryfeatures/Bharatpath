@@ -103,7 +103,7 @@ export default function JobDetailRoute() {
       refreshing={refreshing}
       onRefresh={onRefresh}
       applicationStage={applicationStage}
-      onViewApplication={() => router.push(applicationId ? { pathname: '/application-detail', params: { id: applicationId } } as any : '/board' as any)}
+      onViewApplication={() => router.push(applicationId ? { pathname: '/application-detail', params: { id: applicationId } } as any : { pathname: '/board', params: { view: 'applications' } } as any)}
       onBack={() => router.back()}
       onApplied={(employerName, application) =>
         router.replace({

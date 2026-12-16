@@ -72,6 +72,11 @@ export interface ResumeStyle {
   font: ResumeFontFamily | null;
   accent: ResumeAccentKey | null;
   show_photo: boolean;
+  hidden_sections?: string[];
+  section_order?: string[];
+  two_columns?: boolean;
+  sidebar_sections?: string[];
+  hidden_projects?: string[];
 }
 
 export const DEFAULT_RESUME_STYLE: ResumeStyle = { font: null, accent: null, show_photo: false };
@@ -128,12 +133,14 @@ export interface ResumeDraftResponse {
   saved: boolean;
   out_of_date?: boolean;
   updated_at?: string | null;
+  profile_revision?: string | null;
   first_downloaded_at?: string | null;
   last_downloaded_at?: string | null;
   download_count: number;
   pushed_version_id?: string | null;
   pushed_at?: string | null;
   pushed_is_current: boolean;
+  draft_conflicts?: string[];
   style?: ResumeStyle;
   /** The candidate has a profile photo the resume could print. */
   photo_available?: boolean;
@@ -174,12 +181,16 @@ export async function saveResumeDraft(
   templateKey: ResumeTemplateKey,
   content: ResumeBuilderContent,
   style?: ResumeStyle,
+  expected_updated_at?: string | null,
+  expected_profile_revision?: string | null,
 ): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft', {
     method: 'PUT',
     body: {
       template_key: templateKey,
       content,
+      expected_updated_at,
+      expected_profile_revision,
       // Omitted keeps the saved look.
       ...(style ? { style } : {}),
     },
@@ -218,8 +229,11 @@ export async function previewResumeDraft(
 /**
  * Use the saved draft as candidate resume (creates an unconfirmed BUILDER version).
  */
-export async function pushResumeDraft(): Promise<ResumePushResponse> {
-  return apiRequest<ResumePushResponse>('/candidate/resume-builder/push', {
+export async function pushResumeDraft(resolution?: 'draft'|'profile', revision?: string|null): Promise<ResumePushResponse> {
+  const params = new URLSearchParams();
+  if (resolution) params.set('resolution',resolution);
+  if (revision) params.set('expected_updated_at',revision);
+  return apiRequest<ResumePushResponse>('/candidate/resume-builder/push?'+params.toString(), {
     method: 'POST',
   });
 }
@@ -285,4 +299,10 @@ export async function downloadAndShareResumePdf(
 /** Keep the edited draft when a newer CV is available. */
 export async function keepResumeDraft(): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft/keep', {method:'POST'});
+}
+
+/** Names for the skills boxes: the employer catalogue, then known spellings. */
+export async function suggestResumeSkills(query: string): Promise<string[]> {
+  const response = await apiRequest<{ items: string[] }>(`/candidate/resume-builder/skills?q=${encodeURIComponent(query)}`);
+  return response.items;
 }

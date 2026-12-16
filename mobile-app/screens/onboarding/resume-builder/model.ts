@@ -14,6 +14,8 @@ export type Field = {
   label: string;
   kind?: 'long' | 'list' | 'lines' | 'date' | 'boolean' | 'email' | 'phone' | 'url' | 'city' | 'select';
   required?: boolean;
+  /** A comma-separated list that offers skill names while it is typed. */
+  suggestSkills?: boolean;
 };
 
 const LANGUAGE_PROFICIENCIES = ['Native', 'Fluent', 'Advanced', 'Intermediate', 'Basic', 'Beginner'];
@@ -55,7 +57,7 @@ export const sections: Record<string, {
       {
         key: 'highlights', label: 'Highlights (one per line)', kind: 'lines'
       }, {
-        key: 'skills_used', label: 'Skills used (comma separated)', kind: 'list'
+        key: 'skills_used', label: 'Skills used (comma separated)', kind: 'list', suggestSkills: true
       }
     ]
   },
@@ -85,7 +87,7 @@ export const sections: Record<string, {
       {
         key: 'description', label: 'Description', kind: 'long', required: true
       }, {
-        key: 'technologies', label: 'Technologies (comma separated)', kind: 'list'
+        key: 'technologies', label: 'Technologies (comma separated)', kind: 'list', suggestSkills: true
       },
       {
         key: 'url', label: 'Project / GitHub URL', kind: 'url'

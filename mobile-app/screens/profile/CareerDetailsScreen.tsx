@@ -1,3 +1,4 @@
+import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { useLogout } from '@/hooks/useLogout';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
@@ -41,6 +42,7 @@ import {
   formatSalaryDisplay,
   parseConversationAnswer,
 } from '@/screens/onboarding/conversationValidation';
+import { router } from 'expo-router';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { ListChecks, MessageCircle, LogOut } from 'lucide-react-native';
 import { getOnboardingMode, saveOnboardingMode, shouldOfferOnboardingMode, type OnboardingMode } from '@/services/storage/onboardingMode';
@@ -58,6 +60,7 @@ import {
 } from '@/services/profile/onboarding';
 import {
   getCareerFields,
+  describeFact,
   getCareerProfile,
   intakeCareerResume,
   mergeResumeDetails,
@@ -112,6 +115,7 @@ export function CareerDetailsScreen({
   const [editing, setEditing] = useState(onboarding);
   const [step, setStep] = useState(initialSection);
   const [busy, setBusy] = useState(true);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [lists, setLists] = useState<Record<string, string>>({});
@@ -711,6 +715,7 @@ export function CareerDetailsScreen({
         activeVersionId,
         isLastStep,
         selectedFilename,
+        onboarding ? undefined : profile?.details_revision,
       );
       setProfile(saved);
       setActiveVersionId(saved.resume_version_id);
@@ -763,6 +768,7 @@ export function CareerDetailsScreen({
         fileSize: '',
       };
       const uploaded = await intakeCareerResume(selected);
+      setUploadNotice(uploaded.resume_name_notice ?? null);
       const version = await getResumeVersionDetails(uploaded.resume_version_id);
       const structured = readyStructuredResume(version);
       let parsedName = structured?.full_name || '';
@@ -1003,6 +1009,7 @@ export function CareerDetailsScreen({
         activeVersionId,
         isLastStep,
         selectedFilename,
+        onboarding ? undefined : profile?.details_revision,
       );
       setProfile(saved);
       setActiveVersionId(saved.resume_version_id);
@@ -1407,6 +1414,7 @@ export function CareerDetailsScreen({
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
+        <ResumeNameNotice message={uploadNotice ?? profile?.resume_name_notice} />
         {!!error && (
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
@@ -1416,6 +1424,13 @@ export function CareerDetailsScreen({
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>{fullName}</Text>
             <Text style={styles.help}>{session?.email}</Text>
+            {profile.external_resume_unchanged && <Text style={styles.help}>Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.</Text>}
+            {profile.professional && <>
+              {Object.entries(profile.professional).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
+                <View key={key}><Text style={[styles.label,{textTransform:'capitalize'}]}>{key.replace('_',' ')}</Text>
+                  <Text style={styles.help}>{describeFact(value)}</Text></View>)}
+              <Pressable onPress={()=>router.push('/resume-details')}><Text style={styles.label}>Open resume to edit shared details</Text></Pressable>
+            </>}
           </View>
         )}
         {editing ? (

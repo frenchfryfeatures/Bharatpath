@@ -11,6 +11,8 @@ import {
   TouchableWithoutFeedback,
   Keyboard,
   TextInput,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { CaretDown, Check, X } from 'phosphor-react-native';
 
@@ -30,10 +32,11 @@ export function DropdownSelect({
   onOpen,
   searchable = false,
   compact = false,
+  triggerStyle,
   selectedLabel: savedLabel,
 }: {
   value: string;
-  options: SelectOption[];
+  options: readonly SelectOption[];
   placeholder?: string;
   modalTitle?: string;
   onChange: (value: string) => void;
@@ -42,6 +45,8 @@ export function DropdownSelect({
   onOpen?: () => void;
   searchable?: boolean;
   compact?: boolean;
+  /** For a dropdown that is not a form field, such as a list's sort control. */
+  triggerStyle?: StyleProp<ViewStyle>;
   selectedLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,6 +76,7 @@ export function DropdownSelect({
         style={({ pressed }) => [
           styles.trigger,
           compact && styles.triggerCompact,
+          triggerStyle,
           invalid && styles.triggerInvalid,
           disabled && styles.triggerDisabled,
           pressed && styles.triggerPressed,

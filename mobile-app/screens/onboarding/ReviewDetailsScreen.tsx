@@ -1,3 +1,4 @@
+import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { savedMessage } from '@/services/files/saveToDevice';
@@ -12,6 +13,7 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
+  Linking,
   BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -83,6 +85,7 @@ export interface ReviewDetailsScreenProps {
   onRequireSubscription?: (versionId: string) => void;
   /** Leaving asks first: this resume is not on the profile yet. */
   hasEdited?: boolean;
+  onSavePrimary?: () => Promise<void>;
   /** The wait between two Bharatpath Score updates. */
   scoring: ScoringState;
   scoringCheckFailed?: boolean;
@@ -94,11 +97,9 @@ export interface ReviewDetailsScreenProps {
   onSaved?: () => void;
   /** This version changed somewhere else, so the latest should be shown. */
   onSuperseded?: () => void;
-  /** Above the resume actions, e.g. "Profile ready". */
-  status?: React.ReactNode;
   /** Under the actions: a waiting draft, or which older resume this is. */
   notices?: React.ReactNode;
-  /** Under the resume: current version, history and privacy. */
+  /** Context for the pending save, shown below the resume. */
   footer?: React.ReactNode;
 }
 
@@ -159,6 +160,7 @@ export function ReviewDetailsScreen({
   onUploadNewResume,
   onEditResume,
   onRequireSubscription,
+  onSavePrimary,
   hasEdited = false,
   scoring,
   scoringCheckFailed = false,
@@ -167,7 +169,6 @@ export function ReviewDetailsScreen({
   onCancelRestore,
   onSaved,
   onSuperseded,
-  status,
   notices,
   footer,
 }: ReviewDetailsScreenProps) {
@@ -272,8 +273,8 @@ export function ReviewDetailsScreen({
 
   const score: ScoringState = refused ? { known: true, cooldown: true, nextScoringAt: refused.nextAt } : scoring;
   const { needsCopy, saveOnly } = restoreActions(restoreFromHistory, Boolean(details?.confirmed), savedCopyId, score);
-  const mainButton = confirmButton(score, restoreFromHistory || !details?.confirmed);
-  const scoreNotice = reviewScoreNotice(score, scoringCheckFailed);
+  const mainButton = confirmButton(score, restoreFromHistory || !details?.confirmed || Boolean(details?.score_retryable));
+
   const busy = isConfirming || isSaving;
 
   const errorMessage = (error: unknown, fallback: string): string => {
@@ -323,7 +324,7 @@ export function ReviewDetailsScreen({
     if (hasEdited && !details?.confirmed && !isConfirming) {
       AppAlert.alert(
         'Not on your profile yet',
-        'Your profile keeps your previous resume until you tap "Update Bharatpath Score".',
+        'Your previous resume stays in use until you tap "Save resume".',
         [
           { text: 'Stay', style: 'cancel' },
           { text: 'Leave', style: 'destructive', onPress: onBack },
@@ -431,7 +432,8 @@ export function ReviewDetailsScreen({
         if (saved) AppToast.success(saved);
       } else {
         const pages = await previewResumeVersion(activeVersionId);
-        setPreview(pages);
+        if (pages.originalUrl) await Linking.openURL(pages.originalUrl);
+        else setPreview(pages);
         if (action === 'open' && !pages.original) {
           AppToast.success('There’s no original file for this resume, so we opened a copy made from your saved details.');
         }
@@ -558,17 +560,18 @@ export function ReviewDetailsScreen({
             </View>
           ) : null}
 
-          {status}
           {onUploadNewResume && onEditResume ? (
             <View style={styles.actionsBlock}>
               <ResumeActions
                 onUpload={onUploadNewResume}
+                editLabel={details?.source === 'UPLOAD' ? 'Use a template' : 'Edit resume'}
                 onEdit={onEditResume}
                 onOpen={() => void openResumeDocument('open')}
                 opening={documentAction === 'open'}
               />
             </View>
           ) : null}
+          <ResumeNameNotice message={details?.resume_name_notice} />
           {notices ? <View style={styles.noticesBlock}>{notices}</View> : null}
 
           {confirmError ? (
@@ -902,12 +905,22 @@ export function ReviewDetailsScreen({
               </>
             )}
           </View>
-          <Text style={styles.versionNote}>Your edits create a new resume version.</Text>
+          <Text style={styles.versionNote}>Saving a resume updates shared professional details on your profile.</Text>
           {footer ? <View style={styles.footerBlock}>{footer}</View> : null}
         </ScrollView>
 
         {/* Bottom CTA Action Area */}
-        <View style={styles.bottomSection}>
+        {onSavePrimary ? <View style={styles.bottomSection}>
+          <Pressable accessibilityRole="button" disabled={busy} style={styles.confirmButton}
+            onPress={async () => {
+              setIsSaving(true);
+              try { await onSavePrimary(); }
+              catch { AppToast.error('Unable to save your resume. Please try again.'); }
+              finally { setIsSaving(false); }
+            }}>
+            <Text style={styles.confirmButtonText}>{isSaving ? 'Saving...' : 'Save resume'}</Text>
+          </Pressable>
+        </View> : !details?.confirmed || details?.score_retryable ? <View style={styles.bottomSection}>
           <Pressable
             style={({ pressed }) => [
               styles.confirmButton,
@@ -930,7 +943,7 @@ export function ReviewDetailsScreen({
               </Text>
             )}
           </Pressable>
-          {scoreNotice ? <Text style={styles.bottomSubtext}>{scoreNotice}</Text> : null}
+
           {saveOnly ? (
             <Pressable
               accessibilityRole="button"
@@ -949,7 +962,7 @@ export function ReviewDetailsScreen({
               <Text style={styles.cancelRestoreText}>Cancel and return to previous resume</Text>
             </Pressable>
           ) : null}
-        </View>
+        </View> : null}
 
         <PreviewDialog visible={preview!==null} onClose={()=>setPreview(null)}>
           <View style={{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>

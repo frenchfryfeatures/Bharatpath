@@ -50,6 +50,7 @@ interface ParsingScreenProps {
   payload?: ResumeIntakePayload;
   initialDetails?: CareerDetails;
   existingVersionId?: string;
+  reviewOnly?: boolean;
   onReviewFound?: (
     versionId: string,
     versionDetails: ResumeVersionDetailResponse,
@@ -80,6 +81,7 @@ export function ParsingScreen({
   fileMeta,
   payload,
   initialDetails,
+  reviewOnly = false,
   existingVersionId,
   onReviewFound,
   onBack,
@@ -104,7 +106,7 @@ export function ParsingScreen({
       ? 'Structuring your profile'
       : 'Reading your resume';
 
-  const screenSubtitle = isPasted
+  const screenSubtitle = reviewOnly ? 'Review the document before saving it as your primary resume.' : isPasted
     ? 'Extracting your work history, skills, and education from your text.'
     : isManual
       ? 'Formatting your experience and skills according to BharatPath standards.'
@@ -207,8 +209,8 @@ export function ParsingScreen({
           if (!createdVersionId) throw new Error('The server did not return a resume version. Please try again.');
           logger.info('ParsingScreen', `intakeCareerResume created version: ${createdVersionId}`);
           createdVersionRef.current = createdVersionId;
-          await updatePendingResume({ versionId: createdVersionId });
-          if (initialDetails) {
+          if (!reviewOnly) await updatePendingResume({ versionId: createdVersionId });
+          if (initialDetails && !reviewOnly && !currentProfile.completed) {
             try {
               await saveCareerProfile(
                 mergeResumeDetails(currentProfile.details, initialDetails),
@@ -246,7 +248,9 @@ export function ParsingScreen({
           hasStructuredResume: Boolean(structured),
           sectionsCount: details?.sections?.length ?? 0,
         });
-        if (structured) {
+        if (reviewOnly || (await getCareerProfile()).completed) {
+          // Replacement review has no profile writes. Save uses the link-only endpoint.
+        } else if (structured) {
           const currentProfile = await getCareerProfile();
           const mappedDetails = structuredResumeCareerDetails(
             structured,

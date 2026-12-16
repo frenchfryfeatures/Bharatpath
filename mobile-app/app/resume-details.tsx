@@ -23,32 +23,28 @@ import { AppToast } from '@/components/feedback/AppToast';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import { ResumeBuilderScreen } from '@/screens/onboarding/ResumeBuilderScreen';
 import {
-  CurrentVersionCard,
-  DraftWaitingRow,
-  PrivacyCard,
-  ResumeHistoryCard,
-  ResumeStatusBadge,
-  ViewingNotice,
+  ResumeShortcuts,
 } from '@/components/resume-details/ResumeDetailsCards';
 import { useAuthContext } from '@/context/AuthContext';
 import {
   listResumeVersions,
   getResumeVersionDetails,
   confirmResumeVersion,
-  listResumeFiles,
   getResumeScoringWindow,
   ResumeVersionDetailResponse,
   ResumeVersionSummary,
-  ResumeFileSummary,
   ResumeScoringWindow,
 } from '@/services/api/resume';
-import { getResumeDraft, type ResumePushResponse } from '@/services/api/resumeBuilder';
+import { getResumeImport,describeFact,type ResumeImport,savePrimaryResume } from '@/services/api/career';
+import { getResumeDraft, getResumeTemplates, type ResumeDraftResponse, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
+import { draftChanges, type ComparedResume } from '@/services/profile/draftChanges';
+import { readyStructuredResume } from '@/services/profile/structuredResume';
 import { ApiError } from '@/services/api/client';
 import {
-  currentScoreText,
   hasDraftWaiting,
   nextScoringMessage,
   pickCurrentVersion,
+  scoreUpdatesLine,
   scoringState,
 } from '@/services/profile/resumeStatus';
 import { getMyScore, CandidateScoreResponse } from '@/services/api/scoring';
@@ -95,11 +91,15 @@ export default function ResumeDetailsRoute() {
   // What sits around the resume: other versions, history, a waiting draft
   // and the wait between two score updates.
   const [versions, setVersions] = useState<ResumeVersionSummary[]>([]);
-  const [files, setFiles] = useState<ResumeFileSummary[]>([]);
-  const [draftWaiting, setDraftWaiting] = useState(false);
+
+  const [draft, setDraft] = useState<ResumeDraftResponse | null>(null);
+  /** The resume on the profile, as the draft is compared with it: null when
+   *  its details were never read, absent when there is none. */
+  const [compareWith, setCompareWith] = useState<ComparedResume | null | undefined>(undefined);
+  const [templates, setTemplates] = useState<ResumeTemplateInfo[]>([]);
   const [scoringWindow, setScoringWindow] = useState<ResumeScoringWindow | null>(null);
   const [scoringFailed, setScoringFailed] = useState(false);
-  const [openingId, setOpeningId] = useState<string | null>(null);
+
   const [builderOpen, setBuilderOpen] = useState(false);
   /** A resume whose confirm is waiting for a subscription. */
   const pendingConfirmRef = React.useRef<string | null>(null);
@@ -113,15 +113,30 @@ export default function ResumeDetailsRoute() {
 
   // Each part is optional: one failing must not hide the resume.
   const refreshOverview = useCallback(async () => {
-    const [versionList, fileList, draft] = await Promise.allSettled([
+    const [versionList, draftResult, templateList] = await Promise.allSettled([
       listResumeVersions(),
-      listResumeFiles(),
       getResumeDraft(),
+      getResumeTemplates(),
       refreshScoringWindow().catch(() => setScoringFailed(true)),
     ]);
     if (versionList.status === 'fulfilled') setVersions(versionList.value);
-    if (fileList.status === 'fulfilled') setFiles(fileList.value);
-    if (draft.status === 'fulfilled') setDraftWaiting(hasDraftWaiting(draft.value));
+
+    // Compare the draft with the primary resume independently of its score.
+    const onProfile = versionList.status === 'fulfilled' ? versionList.value.find((version) => version.current) : undefined;
+    let compared: ComparedResume | null | undefined;
+    if (onProfile) {
+      try {
+        const details = await getResumeVersionDetails(onProfile.resume_version_id);
+        const content = readyStructuredResume(details);
+        compared = content ? { content, source: details.source, extractor: details.parsed.extractor } : null;
+      } catch {
+        compared = undefined;
+      }
+    }
+    // Set together, so the draft is never announced before it has been compared.
+    if (templateList.status === 'fulfilled') setTemplates(templateList.value.templates);
+    if (draftResult.status === 'fulfilled') setDraft(draftResult.value);
+    setCompareWith(compared);
   }, [refreshScoringWindow]);
 
   // Score recalculation state
@@ -130,6 +145,19 @@ export default function ResumeDetailsRoute() {
   const previousComputedAtRef = React.useRef<string | null>(authScore?.computed_at || null);
   const isReconfirmRef = React.useRef(false);
   const [hasEdited, setHasEdited] = useState(false);
+
+  const [review,setReview]=useState<(ResumeImport & {id:string}) | null>(null);
+  const [reviewAttempt,retryReview]=useState(0);
+  const [reviewFailed,setReviewFailed]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    setReview(null);
+    setReviewFailed(false);
+    if (hasEdited && versionId) void getResumeImport(versionId).then(result=>{
+      if (active) setReview({...result,id:versionId});
+    }).catch(()=>{if(active) setReviewFailed(true);});
+    return ()=>{active=false;};
+  },[versionId,hasEdited,reviewAttempt]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -166,12 +194,7 @@ export default function ResumeDetailsRoute() {
     };
   }, [setCandidateScore]);
 
-  // Reload on every visit and after each scoring run (2026-11-23): the
-  // version shown must be the one the current Bharatpath Score was computed
-  // on, not whatever this screen first loaded. Only the first load shows the
-  // loader; later ones swap the data in place.
-  // Never overwrite an unconfirmed newly uploaded or edited draft when
-  // returning from the parsing/builder step to review.
+  // Keep a pending review local until Save. Otherwise load the saved primary.
   const [resumeRevision, setResumeRevision] = useState(0);
   const hasLoadedResume = React.useRef(false);
   const hasPendingDraftRef = React.useRef(false);
@@ -288,7 +311,10 @@ export default function ResumeDetailsRoute() {
   };
 
   const current = pickCurrentVersion(versions);
-  const viewingHistory = Boolean(current && versionId && versionId !== current.resume_version_id);
+
+  // A saved draft that would change nothing on the profile is not waiting.
+  const nothingDiffers = Boolean(draft && compareWith && templates.length && draftChanges(compareWith, { content: draft.content, templateKey: draft.template_key, style: draft.style, photoAvailable: draft.photo_available }, templates).length === 0);
+  const draftWaiting = hasDraftWaiting(draft) && !nothingDiffers;
 
   /** Back to the resume on the profile. */
   const showCurrent = () => {
@@ -296,25 +322,6 @@ export default function ResumeDetailsRoute() {
     setHasEdited(false);
     setResumeRevision((value) => value + 1);
     void refreshOverview();
-  };
-
-  const viewVersion = async (id: string) => {
-    if (id === current?.resume_version_id) {
-      showCurrent();
-      return;
-    }
-    setOpeningId(id);
-    try {
-      const details = await getResumeVersionDetails(id);
-      hasPendingDraftRef.current = true;
-      setHasEdited(false);
-      setVersionId(id);
-      setVersionDetails(details);
-    } catch {
-      AppToast.error('That resume could not be opened. Please try again.');
-    } finally {
-      setOpeningId(null);
-    }
   };
 
   const afterConfirm = async (_confirmedVerId?: string, confAt?: string, alreadyConfirmed?: boolean) => {
@@ -361,14 +368,10 @@ export default function ResumeDetailsRoute() {
     setBuilderOpen(false);
     void refreshOverview();
   };
-  const finishBuilder = async (id: string, pushed: ResumePushResponse) => {
+  const finishBuilder = async () => {
     setBuilderOpen(false);
-    if (pushed.confirmed) {
-      AppToast.success('Your resume is already up to date.');
-      showCurrent();
-      return;
-    }
-    await confirmThenScore(id);
+    AppToast.success('Primary resume saved.');
+    showCurrent();
   };
 
   // Subscription Gate: Shown only when user has no active subscription when editing/updating score
@@ -431,6 +434,7 @@ export default function ResumeDetailsRoute() {
       <>
         <ParsingScreen
           key={parsingAttempt}
+          reviewOnly
           fileMeta={fileMeta}
           payload={intakePayload}
           onReviewFound={(newVerId, newDetails) => {
@@ -535,13 +539,6 @@ export default function ResumeDetailsRoute() {
   }
 
   // 4. Default: Review & Edit Details Screen
-  const viewingName =
-    files.find((file) => file.latest_version_id === versionId)?.name ??
-    versions.find((version) => version.resume_version_id === versionId)?.filename ??
-    'Saved resume';
-  const scoreText = currentScoreText(scoringWindow)
-    ?? (scoringFailed ? undefined : 'Checking when you can refresh your Bharatpath Score…');
-
   return (
     <>
       <ReviewDetailsScreen
@@ -570,32 +567,35 @@ export default function ResumeDetailsRoute() {
         scoring={scoringState(scoringWindow)}
         scoringCheckFailed={scoringFailed}
         onScoringChanged={() => void refreshScoringWindow().catch(() => setScoringFailed(true))}
-        restoreFromHistory={viewingHistory}
-        onCancelRestore={showCurrent}
-        onSaved={() => void refreshOverview()}
+        onSavePrimary={hasEdited ? async () => {
+          if (!review || review.id!==versionId) throw new Error('Review the profile changes before saving.');
+          try {await savePrimaryResume(versionId,review.revision);}
+          catch(error){retryReview(i=>i+1);throw error;}
+          AppToast.success('Primary resume saved.');
+          showCurrent();
+        } : undefined}
         onSuperseded={showCurrent}
-        status={viewingHistory ? null : <ResumeStatusBadge confirmed={versionDetails.confirmed} />}
-        notices={draftWaiting || viewingHistory ? (
-          <>
-            {draftWaiting ? <DraftWaitingRow onReview={openBuilder} /> : null}
-            {viewingHistory ? <ViewingNotice name={viewingName} createdAt={versionDetails.created_at} /> : null}
-          </>
-        ) : undefined}
-        footer={(
-          <>
-            {current ? (
-              <CurrentVersionCard confirmed={current.confirmed} createdAt={current.created_at} scoreText={scoreText} />
-            ) : null}
-            <ResumeHistoryCard
-              files={files}
-              selectedVersionId={versionId}
-              currentVersionId={current?.resume_version_id}
-              openingId={openingId}
-              onView={(id) => void viewVersion(id)}
-            />
-            <PrivacyCard />
-          </>
+        notices={hasEdited ? <View style={{gap:8,padding:14,backgroundColor:'#F1EAF7',borderRadius:14}}>
+          <Text style={{fontWeight:'700'}}>Changes to your profile</Text>
+          {!review ? reviewFailed ? <Pressable onPress={()=>retryReview(i=>i+1)}><Text>Couldn’t compare. Try again</Text></Pressable> : <Text>Comparing details…</Text>
+            : !review.readable ? <Text>We couldn’t read this file. Saving will only replace your resume.</Text>
+            : !Object.keys(review.changes).length ? <Text>No profile changes.</Text> : <>
+              <Text>Saving applies these changes. Missing details and account contacts stay as they are.</Text>
+              {Object.entries(review.changes).map(([key,v])=><View key={key}>
+                <Text style={{fontWeight:'600',textTransform:'capitalize'}}>{key.replace('_',' ')}</Text>
+                <Text>Before · {describeFact(v.before)}</Text><Text>After · {describeFact(v.after)}</Text>
+              </View>)}
+            </>}
+        </View> : (
+          <ResumeShortcuts
+            scoreUpdates={scoreUpdatesLine(scoringWindow)}
+            onReviewDraft={draftWaiting ? openBuilder : undefined}
+            onHistory={() => router.push('/resume-history')}
+          />
         )}
+        footer={hasEdited && versions.some(version => version.current && version.resume_version_id !== versionId) ? (
+          <Text style={{ fontSize: 13, lineHeight: 19, color: '#5F6B80' }}>Your new resume will be used for future applications. Previously submitted applications will remain unchanged.</Text>
+        ) : undefined}
       />
       <Modal visible={builderOpen} animationType="slide" onRequestClose={closeBuilder}>
         {builderOpen ? (
@@ -603,8 +603,7 @@ export default function ResumeDetailsRoute() {
             startWithTemplates
             profile={{
               fromUpload: current?.source !== 'BUILDER',
-              scoring: scoringState(scoringWindow),
-              checkScoring: refreshScoringWindow,
+              compareWith,
             }}
             onBack={closeBuilder}
             onDone={finishBuilder}
