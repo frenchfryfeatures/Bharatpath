@@ -253,10 +253,7 @@ class ResumeVersionSummary(_Base):
     filename: str | None = Field(default=None, description="That document's name, if kept.")
     current: bool = Field(
         default=False,
-        description="The version a score is computed from now: the newest "
-        "confirmed one, whichever chain it is in. At most one is current. "
-        "Use this rather than inferring it from `confirmed` and `superseded`, "
-        "which can both hold for two versions in different chains.",
+        description="The single saved primary resume, independently of scoring.",
     )
 
 
@@ -292,6 +289,10 @@ class ResumeSection(_Base):
     )
 
 
+class UploadIntakeResponse(ResumeVersionResponse):
+    resume_name_notice: str | None = None
+
+
 class ResumeVersionDetailResponse(_Base):
     """**The review screen.** The whole point of the confirm gate is that the
     candidate sees what was extracted before a number is attached to it, so
@@ -302,6 +303,7 @@ class ResumeVersionDetailResponse(_Base):
     and wrong in a way only the candidate can spot.
     """
 
+    resume_name_notice: str | None = None
     resume_version_id: uuid.UUID
     source: VersionSource
     parsed: dict[str, Any] = Field(
@@ -330,6 +332,7 @@ class ResumeVersionDetailResponse(_Base):
         "before structuring existed).",
     )
     confirmed: bool
+    score_retryable: bool = False
     confirmed_at: datetime | None = None
     supersedes_id: uuid.UUID | None = None
     superseded: bool
@@ -446,6 +449,8 @@ class ResumeScoringWindowResponse(_Base):
         default=None,
         description="When a confirmation is next allowed. Null means now.",
     )
+    remaining: int | None = None
+    resets_at: datetime | None = None
     can_confirm_now: bool
 
 
@@ -459,14 +464,13 @@ class SharedResumeSection(_Base):
 
 
 class SharedResumeView(_Base):
-    """The CV a score was built from, as an employer who opened the candidate
-    sees it: the confirmed version only, never a draft the candidate has not
-    checked. Draw `sections` for a readable page, offer `file_url` for the
-    original; `text` is the same words in one string."""
+    """The original file and extracted content for one authorized resume.
+    Applications may include a reviewed primary without a scoring timestamp.
+    """
 
     version_id: uuid.UUID
     source: VersionSource
-    confirmed_at: datetime
+    confirmed_at: datetime | None
     text: str | None = Field(description="The CV as read, or as the candidate edited it.")
     sections: list[SharedResumeSection] = Field(
         description="`text` split at its headings, in order. Empty for a form-built CV."
@@ -491,3 +495,12 @@ class SharedResumeView(_Base):
     )
     file_mime: str | None
     file_url_expires_at: datetime | None
+
+
+class HistorySelection(_Base):
+    current_id: uuid.UUID
+
+
+class HistoryEdit(_Base):
+    name: str | None = Field(default=None, max_length=80)
+    bookmarked: bool | None = None

@@ -74,9 +74,6 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, navigationBarHidden: false, autoHideHomeIndicator: false, contentStyle: SCREEN_BACKGROUND }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="home" options={TAB_SCREEN} />
-            <Stack.Screen name="attribute-check" />
-            <Stack.Screen name="attribute-quiz" />
-            <Stack.Screen name="attribute-report" />
             <Stack.Screen name="mock-interview" />
             <Stack.Screen name="device-check" />
             <Stack.Screen name="interview-session" />
@@ -90,17 +87,22 @@ export default function RootLayout() {
             <Stack.Screen name="application-detail" />
             <Stack.Screen name="you" options={TAB_SCREEN} />
             <Stack.Screen name="resume-details" />
+            <Stack.Screen name="resume-history" />
             <Stack.Screen name="who-has-seen-me" />
             <Stack.Screen name="support" />
             <Stack.Screen name="privacy-policy" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="streak" />
+            <Stack.Screen name="work-details" />
             <Stack.Screen name="job-preferences" />
             <Stack.Screen name="saved-jobs" />
             <Stack.Screen name="addons" />
             <Stack.Screen name="courses" />
             <Stack.Screen name="course-detail" />
             <Stack.Screen name="subscription" />
+            <Stack.Screen name="score" />
+            <Stack.Screen name="score-details" />
+            <Stack.Screen name="score-improve" />
             <Stack.Screen name="share-result" />
             <Stack.Screen name="+not-found" />
           </Stack>

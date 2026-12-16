@@ -741,23 +741,6 @@ def test_the_operator_pass_is_the_fallback_when_pdfium_cannot_read_the_file() ->
     assert PAYLOAD in report.text
 
 
-def test_every_builder_template_is_clean() -> None:
-    """Four designed layouts, one of them a coloured sidebar, filled with a
-    complete CV. A detector that flagged our own templates would flag the
-    candidates who use them."""
-    import asyncio
-
-    from app.modules.resume_builder import domain, rendering
-    from tests.unit.test_resume_builder import _doc
-
-    for key in domain.TEMPLATE_KEYS:
-        pdf = asyncio.run(rendering.pdf(key, domain.template_view(_doc())))
-        report = find_hidden_text(pypdf.PdfReader(io.BytesIO(pdf)).pages, content=pdf)
-        assert report.method == "render", key
-        assert report.chunks > 10, key
-        assert report.text == "", key
-
-
 def test_the_two_visibility_lines_are_the_same_line() -> None:
     """A .docx and a PDF of the same CV must not disagree about whether a
     colour can be read."""

@@ -1,0 +1,29 @@
+{
+	"name": "@reactive-resume/utils",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./account-zip": "./src/account-zip.ts",
+		"./amount": "./src/amount.ts",
+		"./app-paths": "./src/app-paths.ts",
+		"./auth-intent": "./src/auth-intent.ts",
+		"./color": "./src/color.ts",
+		"./deferred-request": "./src/deferred-request.ts",
+		"./file": "./src/file.ts",
+		"./form-fill": "./src/form-fill.ts",
+		"./http": "./src/http.ts",
+		"./ics": "./src/ics.ts",
+		"./link": "./src/link.ts",
+		"./locale": "./src/locale.ts",
+		"./monorepo.node": "./src/monorepo.node.ts",
+		"./queue": "./src/queue.ts",
+		"./rate-limit": "./src/rate-limit.ts",
+		"./region": "./src/region.ts",
+		"./slug": "./src/slug.ts",
+		"./string": "./src/string.ts",
+		"./style": "./src/style.ts",
+		"./timezone": "./src/timezone.ts",
+		"./url-security.node": "./src/url-security.node.ts"
+	}
+}

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-img:not(.bp-brand-logo),
+img:not(.bp-brand-logo):not(.bp-true-colour),
 input[type="image"],
 svg[role="img"],
 .bp-marketing .bp-mock,

@@ -52,6 +52,7 @@ from app.core.errors import ConflictError, NotFoundError
 from app.core.errors import ValidationError as AppValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
+from app.modules.candidate import interview_view
 from app.modules.identity import service as identity_service
 from app.modules.interview import repository
 from app.modules.interview.bank import (
@@ -129,8 +130,6 @@ from app.modules.interview.questions import (
     get_question_provider,
 )
 from app.modules.interview.speech import SpeechProvider, get_speech_provider
-from app.modules.questionnaire import service as questionnaire_service
-from app.modules.questionnaire.domain import answers_in_words
 from app.modules.resume import service as resume_service
 from app.modules.subscriptions.catalogue import INTERVIEW_SESSION_PRODUCT
 from app.settings import Settings, get_settings
@@ -617,12 +616,7 @@ async def _question_context(
 ) -> QuestionContext:
     contact = (await identity_service.contacts(session, user_ids=[row.user_id])).get(row.user_id)
     known = (contact.phone, contact.email) if contact is not None else ()
-    state = await questionnaire_service.get_state(session, user_id=row.user_id)
-    # Not the free-text answer: it is promised to employers applied to, and
-    # to nobody else.
-    onboarding = tuple(
-        (a.question, a.answer) for a in answers_in_words(state.answers, include_free_text=False)
-    )
+    onboarding = await interview_view.interview_details(session, user_id=row.user_id)
     heard = {
         t.question_index: t.text
         for t in await repository.transcripts_for(session, session_id=row.id)

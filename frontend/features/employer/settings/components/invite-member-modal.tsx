@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Dropdown } from "@/components/ui/dropdown";
 import { useAppDispatch } from "@/store/hooks";
 import {
   closeInviteModal,
@@ -16,7 +16,6 @@ export function InviteMemberModal() {
   const dispatch = useAppDispatch();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<TeamRole>("Recruiter");
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [addMember, { isLoading, error }] = useAddEmployerTeamMemberMutation();
 
   const submit = async (event: React.FormEvent) => {
@@ -35,12 +34,6 @@ export function InviteMemberModal() {
       <form
         className="w-full max-w-[440px] rounded-[13px] border border-[#dfe4ea] bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onSubmit={submit}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && roleMenuOpen) {
-            event.stopPropagation();
-            setRoleMenuOpen(false);
-          }
-        }}
       >
         <div className="mb-[18px] flex items-start justify-between gap-3">
           <div>
@@ -83,49 +76,16 @@ export function InviteMemberModal() {
           <span className="text-[11px] font-semibold leading-[15px] text-[#526074]">
             Role
           </span>
-          <div className="relative">
-            <button
-              type="button"
-              aria-expanded={roleMenuOpen}
-              aria-haspopup="listbox"
-              className={`${inputClass} flex items-center justify-between text-left font-medium`}
-              onClick={() => setRoleMenuOpen((open) => !open)}
-            >
-              {role}
-              <ChevronDown
-                className={`h-4 w-4 text-[#526074] transition-transform ${roleMenuOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-
-            {roleMenuOpen && (
-              <div
-                role="listbox"
-                aria-label="Team member role"
-                className="absolute z-10 mt-1 w-full overflow-hidden rounded-[9px] border border-[#c9d2e2] bg-white p-1 shadow-[0_10px_24px_rgba(15,23,42,0.14)]"
-              >
-                {(["Recruiter", "View only"] as TeamRole[]).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    role="option"
-                    aria-selected={role === option}
-                    className={[
-                      "block w-full cursor-pointer rounded-md px-3 py-2.5 text-left text-[13px] transition",
-                      role === option
-                        ? "bg-[#eef2ff] font-semibold text-[#4f43bd]"
-                        : "text-[#172033] hover:bg-[#f4f6f8]",
-                    ].join(" ")}
-                    onClick={() => {
-                      setRole(option);
-                      setRoleMenuOpen(false);
-                    }}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <Dropdown<TeamRole>
+            width="w-full"
+            ariaLabel="Team member role"
+            value={role}
+            options={[
+              { value: "Recruiter", label: "Recruiter" },
+              { value: "View only", label: "View only" },
+            ]}
+            onChange={setRole}
+          />
         </div>
 
         <div className="mt-[18px] flex justify-end gap-2">

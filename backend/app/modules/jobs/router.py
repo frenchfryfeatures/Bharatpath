@@ -10,8 +10,9 @@ them. Publishing needs approved KYB (invariant 8), enforced in the service and
 by a database trigger. Every job belongs to the caller's organisation and
 another organisation's job is a 404.
 
-**Route order matters.** `/threshold-preview` is declared before `/{job_id}`,
-or the literal path would be matched as a job id and answered with a 422.
+**Route order matters.** `/locations` and `/threshold-preview` are declared
+before `/{job_id}`, or the literal path would be matched as a job id and
+answered with a 422.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from app.core.deps import (
     require_active_subscription,
     require_role,
 )
+from app.core.listing import SortOrder
 from app.core.pagination import MAX_PAGE_SIZE, Page
 from app.modules.jobs import service
 from app.modules.jobs.domain import THRESHOLD_STEP
@@ -40,9 +42,13 @@ from app.modules.jobs.schemas import (
     BoardJobSummary,
     BoardSkillOptions,
     CreateJobRequest,
+    EmployerJobSort,
+    JobDetailResponse,
     JobListItem,
+    JobLocationOptions,
     JobResponse,
     JobStatus,
+    PartialJobRequest,
     PublicJobSummary,
     SavedJob,
     SavedJobState,
@@ -75,7 +81,7 @@ def _job(row: object) -> JobResponse:
     summary="Create a draft job",
 )
 async def create_job(
-    payload: CreateJobRequest, user: CurrentUser, session: DbSession
+    payload: CreateJobRequest | PartialJobRequest, user: CurrentUser, session: DbSession
 ) -> JobResponse:
     return _job(await service.create_job(session, ctx=user, payload=payload))
 
@@ -106,15 +112,31 @@ async def list_jobs(
     created_to: Annotated[
         date | None, Query(description="Created on or before this IST day")
     ] = None,
+    location: Annotated[
+        str | None,
+        Query(max_length=255, description="A whole location, as `/locations` lists them"),
+    ] = None,
+    has_applicants: Annotated[
+        bool | None, Query(description="Only jobs with (true) or without (false) applications")
+    ] = None,
+    sort: Annotated[EmployerJobSort, Query()] = "created",
+    order: Annotated[
+        SortOrder | None,
+        Query(description="Left out: newest, A to Z, most applicants, highest pay"),
+    ] = None,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
     limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE_SIZE)] = None,
 ) -> Page[JobListItem]:
     """`application_counts` is where each job's applications stand now, so the
     list draws its funnel without a request per row.
 
-    Filters combine (AND). A range that ends before it starts is 422
-    `invalid_date_range`. A cursor belongs to the filters it was issued
-    under; keep them the same while paging."""
+    Filters combine (AND) and, like `sort`, apply to every job the
+    organisation has, not to one page. `pay` compares the top of the range by
+    the year; a job with no figure (incentive only, or not filled in yet) sorts
+    last either way, as does an untitled draft under `title`. A range that
+    ends before it starts is 422 `invalid_date_range`. A cursor belongs to the
+    filters, `sort` and `order` it was issued under; keep them the same while
+    paging."""
     return await service.list_jobs(
         session,
         ctx=user,
@@ -124,9 +146,23 @@ async def list_jobs(
         skill=skill,
         created_from=created_from,
         created_to=created_to,
+        location=location,
+        has_applicants=has_applicants,
+        sort=sort,
+        order=order,
         cursor=cursor,
         limit=limit,
     )
+
+
+@router.get(
+    "/locations",
+    response_model=JobLocationOptions,
+    dependencies=[Readers, PayingEmployer],
+    summary="The places the organisation's jobs name, for the list's filter",
+)
+async def job_locations(user: CurrentUser, session: DbSession) -> JobLocationOptions:
+    return JobLocationOptions(items=await service.job_locations(session, ctx=user))
 
 
 @router.get(
@@ -139,22 +175,28 @@ async def threshold_preview(
     user: CurrentUser,
     session: DbSession,
     min_score: Annotated[int, Query(ge=700, le=990, multiple_of=THRESHOLD_STEP)],
+    skill: Annotated[str | None, Query(max_length=80)] = None,
+    months: Annotated[int | None, Query(ge=0, le=600)] = None,
 ) -> ThresholdPreviewResponse:
     """A coarse count only, in steps of ten, rate-limited per organisation. An
     exact count would let an employer binary-search one candidate's score."""
     return ThresholdPreviewResponse(
-        **await service.threshold_preview(session, ctx=user, min_score=min_score)
+        **await service.threshold_preview(
+            session, ctx=user, min_score=min_score, skill=skill, months=months
+        )
     )
 
 
 @router.get(
     "/{job_id}",
-    response_model=JobResponse,
+    response_model=JobDetailResponse,
     dependencies=[Readers, PayingEmployer],
-    summary="One job",
+    summary="One job, with where its applications stand",
 )
-async def get_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> JobResponse:
-    return _job(await service.get_job(session, ctx=user, job_id=job_id))
+async def get_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> JobDetailResponse:
+    """`application_counts` is the same count the list carries, so the job's
+    own page can lay its stages out."""
+    return await service.get_job_detail(session, ctx=user, job_id=job_id)
 
 
 @router.patch(
@@ -164,7 +206,10 @@ async def get_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> J
     summary="Edit a draft or paused job",
 )
 async def update_job(
-    job_id: uuid.UUID, payload: UpdateJobRequest, user: CurrentUser, session: DbSession
+    job_id: uuid.UUID,
+    payload: UpdateJobRequest | PartialJobRequest,
+    user: CurrentUser,
+    session: DbSession,
 ) -> JobResponse:
     """409 for a published or closed job. A live job is paused before it
     changes, so nobody applies on terms that are then altered."""

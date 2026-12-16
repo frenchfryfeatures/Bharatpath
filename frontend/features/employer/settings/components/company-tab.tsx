@@ -543,6 +543,7 @@ export function CompanyTab() {
                 Sector / Industry
               </label>
               <AppSelect
+                variant="employer"
                 value={company.industry}
                 onChange={updateValue("industry")}
                 options={industryOptions}
@@ -564,6 +565,7 @@ export function CompanyTab() {
                 Company size (Headcount)
               </label>
               <AppSelect
+                variant="employer"
                 value={company.employeeCountBand}
                 onChange={updateValue("employeeCountBand")}
                 options={EMPLOYEE_COUNT_OPTIONS}

@@ -9,12 +9,15 @@ this is the layer the invariant property tests exercise directly.
 
 from __future__ import annotations
 
+import math
 import re
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, Literal
+
+from app.core.reference import INDIAN_STATES
 
 #: SRS 1.20.6: `DRAFT -> PUBLISHED -> PAUSED -> PUBLISHED -> CLOSED`.
 #:
@@ -160,12 +163,16 @@ def eligibility(*, min_score: int | None, score: int | None) -> Eligibility:
     return "BELOW_THRESHOLD"
 
 
-def meets_experience(*, have_months: int | None, minimum_months: int | None) -> bool:
+def meets_experience(
+    *, have_months: int | None, minimum_months: int | None, freshers_only: bool = False
+) -> bool:
     """Whether the profile meets a job's experience ask.
 
     No minimum, or an unknown profile, does not block. A fresher is 0 months.
     This is separate from `eligibility`, which stays score-only.
     """
+    if freshers_only and have_months is not None:
+        return have_months == 0
     if minimum_months is None or minimum_months <= 0:
         return True
     if have_months is None:
@@ -185,6 +192,14 @@ ELIGIBILITY_RANK: Final[dict[Eligibility, int]] = {
 def eligibility_rank(*, min_score: int | None, score: int | None) -> int:
     """The sort group of a job for this candidate; lower comes first."""
     return ELIGIBILITY_RANK[eligibility(min_score=min_score, score=score)]
+
+
+def apply_rank(*, min_score: int | None, score: int | None, experience_met: bool) -> int:
+    """`eligibility_rank`, with a job asking for more experience than the
+    profile states in the last group: apply refuses it whatever the score."""
+    if not experience_met:
+        return ELIGIBILITY_RANK["BELOW_THRESHOLD"]
+    return eligibility_rank(min_score=min_score, score=score)
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +226,12 @@ def eligibility_rank(*, min_score: int | None, score: int | None) -> int:
 # BELOW_THRESHOLD) and ranked by relevance within each group. The card
 # already says which group a job is in; the order adds that the eligible
 # ones are easier to reach, and still never says by how much.
+#
+# **Experience gates, it does not only weigh** (2026-12-16). A job asking for
+# more than the profile states cannot be applied to, so it is never
+# recommended or listed by the chat, and the board, which is browsing, keeps
+# it in the last group (`apply_rank`). Weighing alone let a job six years out
+# of reach top the home screen.
 
 #: A job must share a skill or a title word (its own, or one the candidate's
 #: skills imply) with the terms to be recommended at all. A city or an
@@ -432,6 +453,8 @@ _PERIODS_PER_YEAR: Final[dict[str, float]] = {
     # The composer's default and the board's documented unit: per month.
     "": 12.0,
 }
+#: The same table for the employer list's pay sort, which spells it in SQL.
+PERIODS_PER_YEAR: Final = _PERIODS_PER_YEAR
 
 
 def skill_key(skill: str) -> str:
@@ -463,7 +486,7 @@ def implied_role_words(skills: Iterable[str]) -> frozenset[str]:
 
 def education_rank(level: str) -> int | None:
     try:
-        return EDUCATION_LEVELS.index(level)
+        return EDUCATION_LEVELS.index({"ITI": "DIPLOMA", "BELOW_10": "NONE"}.get(level, level))
     except ValueError:
         return None
 
@@ -496,6 +519,13 @@ class MatchTerms:
     job_types: frozenset[str] = frozenset()
     #: A job outside the preferred places still fits partly.
     open_to_relocation: bool = False
+    relocation: str = ""
+    home_state: str = ""
+    shifts: frozenset[str] = frozenset()
+    travel: str = ""
+    available_days: int | None = None
+    commute_origin: tuple[float, float] | None = None
+    qualifications: frozenset[str] = frozenset()
 
     @classmethod
     def build(
@@ -512,6 +542,13 @@ class MatchTerms:
         work_modes: Iterable[str] = (),
         job_types: Iterable[str] = (),
         open_to_relocation: bool = False,
+        relocation: str = "",
+        state_code: str | None = None,
+        shifts: Iterable[str] = (),
+        travel: str = "",
+        available_days: int | None = None,
+        commute_origin: tuple[float, float] | None = None,
+        qualifications: Iterable[str] = (),
     ) -> MatchTerms:
         """Normalised and capped. The first `MAX_TERMS` of each kind win, so a
         caller lists the strongest signals first."""
@@ -533,6 +570,15 @@ class MatchTerms:
             work_modes=frozenset(m.strip().upper() for m in work_modes if m and m.strip()),
             job_types=frozenset(t.strip().upper() for t in job_types if t and t.strip()),
             open_to_relocation=open_to_relocation,
+            relocation=relocation,
+            home_state=next((r.name.lower() for r in INDIAN_STATES if r.code == state_code), "")
+            if relocation == "WITHIN_STATE"
+            else "",
+            shifts=frozenset(shifts),
+            travel=travel,
+            available_days=available_days,
+            commute_origin=commute_origin,
+            qualifications=frozenset(_degree(v) for v in qualifications if v),
         )
 
     @property
@@ -571,6 +617,11 @@ MatchReason = Literal[
     "ENTRY_LEVEL",
     "WORK_MODE_MATCH",
     "JOB_TYPE_MATCH",
+    "NEARBY",
+    "DEGREE_MATCH",
+    "SHIFT_MATCH",
+    "TRAVEL_MATCH",
+    "AVAILABILITY_MATCH",
 ]
 
 
@@ -593,6 +644,17 @@ class JobFacts:
     industry: str = ""
     minimum_education: str = ""
     job_type: str = ""
+    employment_type: str = ""
+    shift: str = ""
+    travel: str = ""
+    notice_period: str = ""
+    places: Sequence[str] = ()
+    accepts_relocation: bool | None = None
+    radius_km: int | None = None
+    pin: tuple[float, float] | None = None
+    degrees: Sequence[str] = ()
+    requested_industries: Sequence[str] = ()
+    experience_kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -616,6 +678,29 @@ def _experience_fit(have: int, low: int | None, high: int | None) -> float:
 
 def _words_in(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9+#.]+", text.lower()))
+
+
+TRAVEL_LEVELS = {"NONE": 0, "OCCASIONAL": 1, "FREQUENT": 2, "FIELD_ROLE": 3}
+NOTICE_DAYS = {
+    "NOT_WORKING": 0,
+    "IMMEDIATE": 0,
+    "15_DAYS": 15,
+    "30_DAYS": 30,
+    "60_DAYS": 60,
+    "90_DAYS": 90,
+    "MORE_THAN_90_DAYS": 91,
+}
+
+
+def _degree(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
+def distance_km(origin: tuple[float, float], target: tuple[float, float]) -> float:
+    a, b = map(math.radians, origin)
+    x, y = map(math.radians, target)
+    h = math.sin((x - a) / 2) ** 2 + math.cos(a) * math.cos(x) * math.sin((y - b) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(min(1, h)))
 
 
 def score_job(
@@ -681,12 +766,21 @@ def score_job(
         fits.append(1.0)
         reasons.append("REMOTE")
     elif terms.locations and job.location:
-        place = job.location.lower()
+        place = ", ".join([job.location, *job.places]).lower()
         if any(p in place for p in terms.locations):
             fits.append(1.0)
             reasons.append("PREFERRED_LOCATION")
+        elif job.accepts_relocation is False:
+            fits.append(0.0)
+        elif terms.relocation == "WITHIN_STATE":
+            # Only compare an explicitly named state. Never infer one from a city.
+            parts_of_place = {part.strip() for part in place.split(",")}
+            if terms.home_state and any(r.name.lower() in parts_of_place for r in INDIAN_STATES):
+                fits.append(0.5 if terms.home_state in parts_of_place else 0.0)
         else:
-            fits.append(0.5 if terms.open_to_relocation else 0.0)
+            fits.append(
+                0.25 if terms.relocation == "DEPENDS" else 0.5 if terms.open_to_relocation else 0.0
+            )
     if terms.work_modes and job.work_mode:
         wanted = job.work_mode.upper() in terms.work_modes
         fits.append(1.0 if wanted else 0.0)
@@ -719,8 +813,12 @@ def score_job(
     # Job type: the candidate's chosen types when they gave any, and whether
     # the role suits a fresher or an experienced person, averaged.
     type_fits: list[float] = []
-    if job.job_type and terms.job_types:
-        chosen = job.job_type.upper() in terms.job_types
+    if (job.job_type or job.employment_type == "APPRENTICESHIP") and terms.job_types:
+        chosen = (
+            (job.job_type == "BOTH" and bool({"PART_TIME", "FULL_TIME"} & terms.job_types))
+            or job.job_type.upper() in terms.job_types
+            or (job.employment_type == "APPRENTICESHIP" and "APPRENTICESHIP" in terms.job_types)
+        )
         type_fits.append(1.0 if chosen else 0.0)
         if chosen:
             reasons.append("JOB_TYPE_MATCH")
@@ -740,7 +838,49 @@ def score_job(
     mean = sum(weights.of(d) * v for d, v in parts.items()) / used
     # A job that matched on one thin dimension is not a perfect match.
     coverage = (used / total) ** 0.25
-    relevance = round(100 * mean * coverage)
+    # Conditions refine relevant jobs only. No answer or no requirement is neutral.
+    adjustment = 0
+    if (
+        terms.commute_origin
+        and job.pin
+        and job.radius_km
+        and job.work_mode != "REMOTE"
+        and distance_km(terms.commute_origin, job.pin) <= job.radius_km
+    ):
+        adjustment += 4
+        reasons.append("NEARBY")
+    if job.degrees and terms.qualifications:
+        for option in job.degrees:
+            degree_parts = {_degree(v) for v in option.split(" · ") if v}
+            if degree_parts and degree_parts <= terms.qualifications:
+                adjustment += 4
+                reasons.append("DEGREE_MATCH")
+                break
+    if job.requested_industries and any(
+        v.lower() in terms.industries for v in job.requested_industries
+    ):
+        adjustment += 2
+    if job.experience_kind == "FRESHER" and terms.experience_months is not None:
+        adjustment += 3 if terms.experience_months == 0 else -3
+    if job.shift and terms.shifts:
+        if job.shift in terms.shifts:
+            reasons.append("SHIFT_MATCH")
+            adjustment += 3
+        else:
+            adjustment -= 3
+    if terms.travel in TRAVEL_LEVELS and job.travel in TRAVEL_LEVELS:
+        if TRAVEL_LEVELS[job.travel] <= TRAVEL_LEVELS[terms.travel]:
+            reasons.append("TRAVEL_MATCH")
+            adjustment += 2
+        else:
+            adjustment -= 2
+    if terms.available_days is not None and job.notice_period in NOTICE_DAYS:
+        if terms.available_days <= NOTICE_DAYS[job.notice_period]:
+            reasons.append("AVAILABILITY_MATCH")
+            adjustment += 2
+        else:
+            adjustment -= 2
+    relevance = max(0, min(100, round(100 * mean * coverage) + adjustment))
     return Match(relevance=relevance, matched_skills=matched, reasons=tuple(reasons))
 
 
@@ -827,3 +967,35 @@ def rerank_board_score(
     if has_applied:
         return s_applied + bonus
     return bonus
+
+
+#: The education taxonomy's qualification names, read as the job composer's
+#: minimum-education levels. First match wins, most specific first.
+_QUALIFICATION_LEVELS: tuple[tuple[str, str], ...] = (
+    ("below 10", "NONE"),
+    ("doctor", "DOCTORATE"),
+    ("phd", "DOCTORATE"),
+    ("post grad", "POST_GRADUATE"),
+    ("master", "POST_GRADUATE"),
+    ("graduat", "GRADUATE"),
+    ("bachelor", "GRADUATE"),
+    ("professional", "GRADUATE"),
+    ("diploma", "DIPLOMA"),
+    ("polytechnic", "DIPLOMA"),
+    ("iti", "DIPLOMA"),
+    ("vocational", "DIPLOMA"),
+    ("12", "CLASS_12"),
+    ("10", "CLASS_10"),
+)
+
+
+def education_level_of(qualification: str) -> int | None:
+    """`jobs.domain.education_rank` of a highest qualification, or None when
+    it names nothing we recognise -- unknown is left out, never guessed."""
+    text = qualification.strip().lower()
+    if not text:
+        return None
+    for needle, level in _QUALIFICATION_LEVELS:
+        if needle in text:
+            return education_rank(level)
+    return None

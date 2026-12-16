@@ -293,7 +293,7 @@ export default function FoundationPreview() {
         // Only this account's own pending resume; anyone else's is deleted.
         claimPendingResume(email),
       ]);
-      const latest = versions.find((version) => !version.superseded);
+      const latest = versions.find((version) => version.current) ?? versions.find((version) => !version.superseded);
       if (!matchingPending) {
         // A file restored on the splash screen (picked before signing in)
         // must not ride into this account's parsing step.
@@ -376,6 +376,10 @@ export default function FoundationPreview() {
         setResumeVersionId(currentVersionId);
         setOnboardingSection(1);
         setStep('review');
+        return;
+      }
+      if (latest?.current && !latest.confirmed) {
+        router.replace('/home');
         return;
       }
       if (!profile.resume_file_id) {
@@ -774,6 +778,7 @@ export default function FoundationPreview() {
     }
     return (
       <PaidScoringScreen
+        onContinue={() => { void clearPendingResume(); router.replace('/home'); }}
         versionId={resumeVersionId}
         onConfirmed={(confirmedAt) => {
           setConfirmedAtTimestamp(confirmedAt);
@@ -901,7 +906,7 @@ export default function FoundationPreview() {
     );
   }
 
-  // 10b. Onboarding: Build a resume from profile answers (4 templates + PDF preview/download + push)
+  // 10b. Onboarding: Build a resume from profile answers (templates + PDF preview/download + push)
   if (step === 'resume-builder') {
     return (
       <ResumeBuilderScreen
@@ -1037,7 +1042,6 @@ export default function FoundationPreview() {
         router.push({ pathname: '/job-detail', params: { id: jobId } } as any)
       }
       onScorePress={() => setStep('share')}
-      onAttributeCheckPress={() => router.push('/attribute-check' as any)}
       onMockInterviewPress={() => router.push('/mock-interview' as any)}
       onNotificationsPress={() => router.push('/notifications' as any)}
       onProfilePress={() => router.push('/you' as any)}

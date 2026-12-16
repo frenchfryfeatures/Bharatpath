@@ -16,7 +16,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
-from app.modules.resume.models import ResumeFile, ResumeVersion
+from app.modules.resume.models import ResumeCheckpoint, ResumeFile, ResumeScoreUsage, ResumeVersion
 
 
 async def create_resume_file(
@@ -193,6 +193,9 @@ async def get_version(
     return result.scalar_one_or_none()
 
 
+HISTORY_LIMIT = 10
+
+
 async def list_versions(
     session: AsyncSession, *, user_id: uuid.UUID, limit: int
 ) -> list[ResumeVersion]:
@@ -203,9 +206,17 @@ async def list_versions(
     been through the confirm gate yet. `latest_confirmed_version` is the one
     that scoring uses, and it is the one that filters.
     """
+    # The intake screen still needs unpublished files. Exclude older saves
+    # from its list without hiding the original versions from applications.
+    older = (
+        select(ResumeCheckpoint.version_id)
+        .where(ResumeCheckpoint.user_id == user_id)
+        .order_by(ResumeCheckpoint.number.desc())
+        .offset(HISTORY_LIMIT)
+    )
     result = await session.execute(
         select(ResumeVersion)
-        .where(ResumeVersion.user_id == user_id)
+        .where(ResumeVersion.user_id == user_id, ResumeVersion.id.not_in(older))
         .order_by(ResumeVersion.created_at.desc(), ResumeVersion.id.desc())
         .limit(limit)
     )
@@ -337,3 +348,100 @@ async def users_with_any_resume(
     versions = select(ResumeVersion.user_id).where(ResumeVersion.user_id.in_(user_ids))
     result = await session.execute(files.union(versions))
     return set(result.scalars().all())
+
+
+async def primary_id(session: AsyncSession, *, user_id: uuid.UUID) -> uuid.UUID | None:
+    primary: uuid.UUID | None = await session.scalar(
+        text("SELECT primary_resume_id FROM candidate_profiles WHERE user_id=:uid"),
+        {"uid": user_id},
+    )
+    return primary
+
+
+async def subscription_period(
+    session: AsyncSession, user_id: uuid.UUID
+) -> tuple[datetime, datetime] | None:
+    period = (
+        await session.execute(text("SELECT * FROM candidate_score_period(:uid)"), {"uid": user_id})
+    ).first()
+    return (period.starts, period.ends) if period else None
+
+
+async def credits_used(
+    session: AsyncSession, user_id: uuid.UUID, start: datetime, end: datetime
+) -> int:
+    return int(
+        await session.scalar(
+            select(func.count())
+            .select_from(ResumeScoreUsage)
+            .where(
+                ResumeScoreUsage.user_id == user_id,
+                ResumeScoreUsage.state != "FAILED",
+                ResumeScoreUsage.reserved_at >= start,
+                ResumeScoreUsage.reserved_at < end,
+            )
+        )
+        or 0
+    )
+
+
+async def usage_for(session: AsyncSession, version_id: uuid.UUID) -> ResumeScoreUsage | None:
+    return await session.get(ResumeScoreUsage, version_id)
+
+
+async def reserve(session: AsyncSession, user_id: uuid.UUID, version_id: uuid.UUID) -> None:
+    usage = await usage_for(session, version_id)
+    if usage:
+        usage.state = "PENDING"
+        usage.reserved_at = func.now()
+    else:
+        session.add(ResumeScoreUsage(user_id=user_id, version_id=version_id, state="PENDING"))
+    await session.flush()
+
+
+async def checkpoints(session: AsyncSession, user_id: uuid.UUID) -> list[ResumeCheckpoint]:
+    rows = await session.scalars(
+        select(ResumeCheckpoint)
+        .where(ResumeCheckpoint.user_id == user_id)
+        .order_by(ResumeCheckpoint.number.desc())
+        .limit(HISTORY_LIMIT)
+    )
+    return list(rows)
+
+
+async def checkpoint(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    version_id: uuid.UUID,
+    reason: str | None,
+    career: dict[str, Any],
+    restored_from: int | None,
+) -> None:
+    """Called under the same per-candidate lock as the primary pointer."""
+    version = await get_version(session, user_id=user_id, resume_version_id=version_id)
+    if version is None:
+        raise ValueError("Unknown resume")
+    if await session.get(ResumeCheckpoint, version_id):
+        return
+    last = await session.scalar(
+        select(func.max(ResumeCheckpoint.number)).where(ResumeCheckpoint.user_id == user_id)
+    )
+    session.add(
+        ResumeCheckpoint(
+            user_id=user_id,
+            version_id=version_id,
+            number=(last or 0) + 1,
+            reason=reason or version.source,
+            restored_from=restored_from,
+            professional=career.get("professional"),
+            publication=career.get("publication"),
+        )
+    )
+    await session.flush()
+
+
+async def previously_published(
+    session: AsyncSession, user_id: uuid.UUID, version_id: uuid.UUID
+) -> bool:
+    item = await session.get(ResumeCheckpoint, version_id)
+    return item is not None and item.user_id == user_id

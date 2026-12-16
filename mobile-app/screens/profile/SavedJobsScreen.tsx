@@ -295,7 +295,7 @@ function SavedJobCard({
   const salary =
     job.salary_disclosed === false
       ? 'Salary not disclosed'
-      : formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor);
+      : job.pay_kind==="INCENTIVE_ONLY"?"Incentive only":formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor);
 
   return (
     <Pressable

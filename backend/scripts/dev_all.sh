@@ -4,6 +4,9 @@
 #
 # Why this exists: the resume parse flow needs two processes.
 #   - API (uvicorn)        — serves the upload + status endpoints
+#   - Renderer (node)      — draws the resume builder's PDFs and previews
+#                            (../resume-renderer, :8300). Skipped with a
+#                            warning when its packages are not installed.
 #   - Worker (celery)      — picks up `resume.parse` / `scoring.score_resume` /
 #                            `integrity.detect` tasks published by the outbox
 #                            relay (also runs here, see dev_workers.sh)
@@ -25,6 +28,7 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-8099}"
 API_LOG="/tmp/bp_api.log"
 WORKER_LOG="/tmp/bp_workers.log"
+RENDERER_LOG="/tmp/bp_renderer.log"
 
 # Resolve a python binary the same way dev_api.sh / dev_workers.sh do.
 if [ -n "${PYTHON:-}" ]; then
@@ -40,10 +44,13 @@ set -a; [ -f .env ] && . ./.env; set +a
 
 API_PID=""
 WORKER_PID=""
+RENDERER_PID=""
 
 cleanup() {
   echo ""
-  echo "→ shutting down (api=$API_PID worker=$WORKER_PID)"
+  echo "→ shutting down (api=$API_PID worker=$WORKER_PID renderer=$RENDERER_PID)"
+  [ -n "$RENDERER_PID" ] && pkill -P "$RENDERER_PID" 2>/dev/null || true
+  [ -n "$RENDERER_PID" ] && kill "$RENDERER_PID" 2>/dev/null || true
   [ -n "$WORKER_PID" ] && pkill -P "$WORKER_PID" 2>/dev/null || true
   [ -n "$WORKER_PID" ] && kill "$WORKER_PID" 2>/dev/null || true
   [ -n "$API_PID" ]    && pkill -P "$API_PID" 2>/dev/null || true
@@ -61,6 +68,17 @@ if command -v lsof >/dev/null 2>&1; then
   done
 fi
 
+# --- Start the resume renderer -----------------------------------------------
+# The builder's previews, downloads and pushes all go through it. Install once
+# with `cd ../resume-renderer && npm ci`.
+if [ -d ../resume-renderer/node_modules ]; then
+  (cd ../resume-renderer && exec npx tsx src/server.ts) > "$RENDERER_LOG" 2>&1 &
+  RENDERER_PID=$!
+else
+  echo "! resume-renderer is not installed (cd ../resume-renderer && npm ci);"
+  echo "  the resume builder will answer 503 until it runs."
+fi
+
 # --- Start the worker + outbox relay ----------------------------------------
 # dev_workers.sh runs the celery worker and loops the outbox relay every 2s.
 bash scripts/dev_workers.sh > "$WORKER_LOG" 2>&1 &
@@ -75,6 +93,7 @@ API_PID=$!
 echo "BharatPath local dev started"
 echo "  API    : http://localhost:${PORT}  (pid ${API_PID}, log ${API_LOG})"
 echo "  Worker : celery solo + outbox relay (pid ${WORKER_PID}, log ${WORKER_LOG})"
+[ -n "$RENDERER_PID" ] && echo "  Render : http://127.0.0.1:8300 (pid ${RENDERER_PID}, log ${RENDERER_LOG})"
 echo ""
 echo "Ctrl-C stops both. Tail logs with:"
 echo "  tail -f ${API_LOG} ${WORKER_LOG}"

@@ -3,6 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
+import { SuggestionInput } from "@/components/ui/suggestion-input";
 import { Dropdown } from "@/components/ui/dropdown";
 import { CityCombobox } from "@/components/ui/city-combobox";
 
@@ -15,7 +16,8 @@ import { CityCombobox } from "@/components/ui/city-combobox";
 export const inputClasses =
   "w-full rounded-[10px] border border-[#e1e5ea] bg-white px-4 py-3 text-[14px] font-medium leading-5 text-[#151b2b] outline-none transition placeholder:text-[#7b8493] focus:border-[#2f5da8] focus:ring-2 focus:ring-[#2f5da8]/10 disabled:cursor-not-allowed disabled:bg-[#f7f8fa]";
 
-export const invalidClasses = "border-[#e02424] focus:border-[#e02424] focus:ring-[#e02424]/10";
+export const invalidClasses =
+  "border-[#e02424] focus:border-[#e02424] focus:ring-[#e02424]/10";
 
 export function SectionCard({
   number,
@@ -66,7 +68,9 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 export function FieldGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">{children}</div>;
+  return (
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">{children}</div>
+  );
 }
 
 export function Field({
@@ -100,11 +104,16 @@ export function Field({
       {hint ? (
         <span className="mb-2 block text-xs text-[#7b8493]">{hint}</span>
       ) : reserveHintSpace ? (
-        <span aria-hidden="true" className="mb-2 hidden text-xs sm:block">&nbsp;</span>
+        <span aria-hidden="true" className="mb-2 hidden text-xs sm:block">
+          &nbsp;
+        </span>
       ) : null}
       {children}
       {error ? (
-        <span role="alert" className="mt-1.5 block text-xs font-medium text-[#b42318]">
+        <span
+          role="alert"
+          className="mt-1.5 block text-xs font-medium text-[#b42318]"
+        >
           {error}
         </span>
       ) : null}
@@ -119,6 +128,7 @@ export function TextInput({
   disabled,
   invalid,
   type = "text",
+  suggestions,
   maxLength = 200,
   ariaLabel,
 }: {
@@ -128,9 +138,25 @@ export function TextInput({
   disabled?: boolean;
   invalid?: boolean;
   type?: "text" | "email" | "url" | "date";
+  suggestions?: readonly string[];
   maxLength?: number;
   ariaLabel?: string;
 }) {
+  if (suggestions) {
+    return (
+      <SuggestionInput
+        suggestions={suggestions}
+        label={ariaLabel ?? placeholder ?? "Suggestions"}
+        value={value}
+        onChange={onChange}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        disabled={disabled}
+        aria-invalid={invalid || undefined}
+        className={`${inputClasses} ${invalid ? invalidClasses : ""}`}
+      />
+    );
+  }
   return (
     <input
       type={type}
@@ -314,7 +340,9 @@ export function TagInput({
     if (
       !next ||
       value.length >= max ||
-      value.some((item) => item.toLocaleLowerCase() === next.toLocaleLowerCase())
+      value.some(
+        (item) => item.toLocaleLowerCase() === next.toLocaleLowerCase(),
+      )
     ) {
       setDraft("");
       return;
@@ -333,8 +361,12 @@ export function TagInput({
             maxLength={maxLength}
             disabled={disabled || value.length >= max}
             ariaLabel={ariaLabel}
-            placeholder={value.length >= max ? `Maximum ${max} added` : placeholder}
-            onChange={(next) => (next.endsWith(",") ? add(next) : setDraft(next))}
+            placeholder={
+              value.length >= max ? `Maximum ${max} added` : placeholder
+            }
+            onChange={(next) =>
+              next.endsWith(",") ? add(next) : setDraft(next)
+            }
             onSelectCity={(city) => add(city.label)}
             onEnter={() => add()}
             inputClassName={inputClasses}
@@ -346,7 +378,9 @@ export function TagInput({
             maxLength={maxLength}
             disabled={disabled || value.length >= max}
             aria-label={ariaLabel}
-            placeholder={value.length >= max ? `Maximum ${max} added` : placeholder}
+            placeholder={
+              value.length >= max ? `Maximum ${max} added` : placeholder
+            }
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === ",") {
@@ -379,7 +413,9 @@ export function TagInput({
               {!disabled ? (
                 <button
                   type="button"
-                  onClick={() => onChange(value.filter((other) => other !== item))}
+                  onClick={() =>
+                    onChange(value.filter((other) => other !== item))
+                  }
                   aria-label={`Remove ${item}`}
                   className="cursor-pointer rounded-full text-[#687386] hover:text-[#b42318]"
                 >
@@ -449,7 +485,11 @@ export function ChoiceGroup<T extends string>({
   ariaLabel: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="flex flex-wrap gap-2">
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className="flex flex-wrap gap-2"
+    >
       {options.map((option) => {
         const selected = option.value === value;
         return (

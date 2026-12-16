@@ -61,6 +61,7 @@ export interface ApplicationResponse {
   employer_logo_url?: string | null;
   stage: ApplicationStage;
   hire_confirmation: HireConfirmation;
+  hired_at?: string | null;
   interview: InterviewDetails | null;
   created_at: string;
   updated_at: string;
@@ -77,6 +78,7 @@ export interface CandidateHistoryItem {
 
 /** One application with its history - the detail view. */
 export interface ApplicationDetailResponse extends ApplicationResponse {
+  submitted_resume_id?: string | null;
   history: CandidateHistoryItem[];
 }
 

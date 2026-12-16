@@ -33,10 +33,13 @@ from app.modules.jobs.details import (
     screening_version,
 )
 
-WorkMode = Literal["ONSITE", "HYBRID", "REMOTE"]
+WorkMode = Literal["ONSITE", "HYBRID", "REMOTE", "FIELD"]
 #: The orders a candidate can read the job feed in (2026-12-15). `relevant` is the job engine;
 #: `newest` is by posted date; `deadline` is closing soonest first.
 JobSort = Literal["relevant", "newest", "deadline"]
+#: The orders an employer can list their own jobs in. `created` is when the
+#: job was made, not published, so a draft has a place too.
+EmployerJobSort = Literal["created", "title", "applicants", "pay"]
 JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
 
 #: The `jobs` salary columns are 32-bit integers. Refused here rather than
@@ -81,6 +84,15 @@ class CreateJobRequest(_Base):
         return self
 
 
+class PartialJobRequest(CreateJobRequest):
+    """Explicit incomplete draft. Only a subsequent complete save unlocks publication."""
+
+    partial: Literal[True]
+    title: str = Field(default="", max_length=255)
+    description: str = Field(default="", max_length=20000)
+    missing_pay: list[Literal["min", "max"]] = Field(default_factory=list, max_length=2)
+
+
 class UpdateJobRequest(_Base):
     """A partial edit, allowed only while the job is a draft or paused. The
     salary range is re-checked against the stored values, because an edit may
@@ -117,7 +129,17 @@ class UpdateJobRequest(_Base):
         return self
 
 
+class ChangeEntry(_Base):
+    at: datetime
+    fields: list[str]
+
+
 class JobResponse(_Base):
+    incomplete: bool = False
+    missing_pay: list[str] = Field(default_factory=list)
+    history: list[ChangeEntry] = Field(default_factory=list)
+    insights: dict[str, int | float | None] = Field(default_factory=dict)
+
     id: uuid.UUID
     title: str
     description: str
@@ -159,10 +181,29 @@ class JobListItem(JobResponse):
     application_counts: ApplicationStageCounts
 
 
+class JobDetailResponse(JobResponse):
+    """One job, opened: the job, and where its applications stand now."""
+
+    application_counts: ApplicationStageCounts
+
+
+class JobLocationOptions(_Base):
+    """The places the organisation's own jobs name, for the list's filter."""
+
+    items: list[str]
+
+
 EligibilityStatus = Literal["ELIGIBLE", "BELOW_THRESHOLD", "SCORE_PENDING"]
 
 
 class BoardJobSummary(_Base):
+    walk_in_date: date | None = Field(default=None, exclude_if=lambda x: x is None)
+    match_band: Literal["High", "Medium", "Low"] | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    pay_period: str = Field(default="", exclude_if=lambda x: not x)
+    pay_kind: str = Field(default="", exclude_if=lambda x: not x)
+
     """A published job as a candidate sees it in search.
 
     **No `min_score`.** A candidate who sees their own score and a job's

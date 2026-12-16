@@ -110,26 +110,32 @@ export function LoginScreen({
         onSubmit(result);
       }
     } catch (err: any) {
-      logger.error('LoginScreen', 'Sign-in failed', err);
       if (err instanceof ApiError) {
-        if (err.code === 'account_inactive') {
-          setErrorMsg('This account is suspended or has been deleted.');
-        } else if (err.code === 'user_not_confirmed') {
+        if (err.code === 'user_not_confirmed') {
+          logger.info('LoginScreen', 'Account not yet confirmed; redirecting to verification');
           if (onNavigateToVerification) {
             onNavigateToVerification(email.trim().toLowerCase(), password);
             return;
           }
           setErrorMsg('Account not verified yet. Please check your email for the verification code.');
+          return;
+        }
+        logger.warn('LoginScreen', 'Sign-in failed', { code: err.code, status: err.status });
+        if (err.code === 'account_inactive') {
+          setErrorMsg('This account is suspended or has been deleted.');
         } else if (err.code === 'unauthenticated') {
           setErrorMsg('Invalid credentials. Please check your email and password.');
-        } else if (err.code === 'network_error') {
-          setErrorMsg('Cannot connect to backend. Please check your internet connection.');
+        } else if (err.code === 'network_error' || err.code === 'request_timeout') {
+          setErrorMsg(
+            err.problem?.title || 'Cannot connect to backend. Please check your internet connection.',
+          );
         } else if (err.code === 'account_contact_in_use') {
           setErrorMsg('An identity conflict occurred for this email. Please check your credentials or register with your email.');
         } else {
           setErrorMsg(err.problem?.title || err.message || 'Failed to sign in.');
         }
       } else {
+        logger.error('LoginScreen', 'Sign-in failed', err);
         setErrorMsg(err?.message || 'Failed to sign in. Please try again.');
       }
     } finally {

@@ -1,16 +1,13 @@
 "use client";
 
-import {
-  Eye,
-  Pencil,
-  Users,
-  ChevronRight,
-} from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Eye, Pencil, Users } from "lucide-react";
 
 import {
   DataTable,
   type ColumnDef,
 } from "@/components/ui/table";
+import { SALARY_PERIOD_SUFFIX } from "@/features/jobs/job-details";
 
 import type { EmployerJob, JobStatus } from "../types";
 
@@ -20,21 +17,30 @@ interface JobsTableProps {
   pageSize: number;
   hasNextPage: boolean;
   isLoading?: boolean;
-  searching?: boolean;
-  filteredByStatus?: boolean;
   onNextPage: () => void;
   onPreviousPage: () => void;
   onPageSizeChange: (pageSize: number) => void;
   onViewApplicants: (job: EmployerJob) => void;
-  onEditJob: (job: EmployerJob) => void;
   onViewJob: (job: EmployerJob) => void;
+  onEditJob: (job: EmployerJob) => void;
 }
 
-function formatSalary(min: number, max: number) {
-  const minLpa = (min * 12) / 100000;
-  const maxLpa = (max * 12) / 100000;
+/*
+ * The table sits in a size container (`TableContainer`), so the columns answer
+ * to the width the table really has, sidebar and all. Narrower than 800px,
+ * status, location and pay move under the title and nothing scrolls sideways.
+ */
+const WIDE_ONLY = "hidden @min-[800px]:table-cell";
+const TIGHT =
+  "@max-[800px]:px-2 @max-[800px]:tracking-normal @max-[800px]:first:pl-4 @max-[800px]:last:pr-3";
 
-  return `₹${minLpa.toFixed(1)}–${maxLpa.toFixed(1)} LPA`;
+function formatSalary(job: EmployerJob) {
+  if (job.compensation?.salary_type === "INCENTIVE_ONLY") return "Incentive only";
+  if (job.payMissing) return "Pay pending";
+  const period = job.compensation?.period || "MONTHLY";
+  const min = job.salaryMin.toLocaleString("en-IN");
+  const max = job.salaryMax.toLocaleString("en-IN");
+  return `₹${min}${min === max ? "" : "–₹" + max}${SALARY_PERIOD_SUFFIX[period]}`;
 }
 
 function StatusBadge({
@@ -74,66 +80,153 @@ function StatusBadge({
   );
 }
 
-function CountButton({
-  value,
-  disabled = false,
+function ApplicantsButton({
+  job,
   onClick,
-}: Readonly<{
-  value: number;
-  disabled?: boolean;
-  onClick?: () => void;
-}>) {
+}: Readonly<{ job: EmployerJob; onClick: () => void }>) {
+  const count = job.applicantsCount;
+  const disabled = count === 0;
+
   return (
     <button
       type="button"
       disabled={disabled}
-      onClick={onClick}
+      aria-label={
+        disabled
+          ? `No applicants for ${job.title}`
+          : `View ${count} ${count === 1 ? "applicant" : "applicants"} for ${job.title}`
+      }
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
       className={[
         "inline-flex min-w-10 items-center justify-center",
         "gap-1 rounded-full px-2.5 py-1",
         "text-[12px] font-medium",
         "transition-colors",
         disabled
-          ? "bg-[#fafbfc] text-[#c5c9d0] cursor-default"
-          : "bg-[#f6f7f9] text-[#151b2b] hover:bg-[#eef1f5]",
+          ? "cursor-default bg-[#fafbfc] text-[#c5c9d0]"
+          : "cursor-pointer bg-[#f6f7f9] text-[#151b2b] hover:bg-[#eef1f5]",
       ].join(" ")}
     >
-      <span>{value}</span>
+      <span>{count}</span>
 
       {!disabled && (
         <ChevronRight
           size={12}
           strokeWidth={2}
+          aria-hidden="true"
         />
       )}
     </button>
   );
 }
 
+const ACTION =
+  "h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#e2e5eb] bg-white text-[#151b2b] transition-colors hover:bg-[#f7f8fa]";
+
+function RowActions({
+  job,
+  onViewApplicants,
+  onViewJob,
+  onEditJob,
+}: Readonly<{
+  job: EmployerJob;
+  onViewApplicants: (job: EmployerJob) => void;
+  onViewJob: (job: EmployerJob) => void;
+  onEditJob: (job: EmployerJob) => void;
+}>) {
+  // On a narrow table only Edit is kept: tapping the row already opens the
+  // job, and the applicants count already opens the applicants.
+  const actions = [
+    {
+      label: `View applicants for ${job.title}`,
+      tip: "View applicants",
+      icon: Users,
+      run: onViewApplicants,
+      show: "hidden @min-[800px]:grid",
+    },
+    {
+      label: `View ${job.title}`,
+      tip: "View job",
+      icon: Eye,
+      run: onViewJob,
+      show: "hidden @min-[800px]:grid",
+    },
+    {
+      label: `Edit ${job.title}`,
+      tip: "Edit job",
+      icon: Pencil,
+      run: onEditJob,
+      show: "grid",
+    },
+  ];
+
+  return (
+    <div className="flex items-center gap-2">
+      {actions.map(({ label, tip, icon: Icon, run, show }) => (
+        <button
+          key={tip}
+          type="button"
+          aria-label={label}
+          title={tip}
+          onClick={(event) => {
+            // The row opens the job; a button does only its own thing.
+            event.stopPropagation();
+            run(job);
+          }}
+          className={`${show} ${ACTION}`}
+        >
+          <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function createJobColumns({
   onViewApplicants,
-  onEditJob,
   onViewJob,
-}: Pick<JobsTableProps, "onViewApplicants" | "onEditJob" | "onViewJob">): ColumnDef<EmployerJob>[] {
+  onEditJob,
+}: Pick<
+  JobsTableProps,
+  "onViewApplicants" | "onViewJob" | "onEditJob"
+>): ColumnDef<EmployerJob>[] {
   return [
     {
       id: "job",
       header: "Job",
+      headerClassName: TIGHT,
+      cellClassName: `${TIGHT} [overflow-wrap:anywhere]`,
       cell: (job: EmployerJob) => (
-        <button
-          type="button"
-          onClick={() => onViewJob(job)}
-          className="cursor-pointer text-left font-semibold text-[#151b2b] underline-offset-2 hover:underline"
-        >
-          {job.title}
-        </button>
+        <>
+          <Link
+            href={`/employer/jobs/${job.id}`}
+            // The row opens the job too; one navigation, not two.
+            onClick={(event) => event.stopPropagation()}
+            className="font-semibold text-[#151b2b] underline-offset-2 hover:underline"
+          >
+            {job.title}
+          </Link>
+          <span className="mt-1 block @min-[800px]:hidden">
+            <StatusBadge status={job.status} />
+          </span>
+          <span className="mt-1 block text-[12px] text-[#777f90] @min-[800px]:hidden">
+            {job.location.trim() || "Location not specified"}
+          </span>
+          <span className="block text-[12px] text-[#777f90] @min-[800px]:hidden">
+            {formatSalary(job)}
+          </span>
+        </>
       ),
-      headerClassName: "min-w-[220px]",
     },
 
     {
       id: "status",
       header: "Status",
+      headerClassName: WIDE_ONLY,
+      cellClassName: WIDE_ONLY,
       cell: (job: EmployerJob) => (
         <StatusBadge status={job.status} />
       ),
@@ -142,8 +235,10 @@ function createJobColumns({
     {
       id: "location",
       header: "Location",
+      headerClassName: WIDE_ONLY,
+      cellClassName: WIDE_ONLY,
       cell: (job: EmployerJob) => (
-        <span className="whitespace-nowrap text-[#777f90]">
+        <span className="text-[#777f90]">
           {job.location.trim() || "Location not specified"}
         </span>
       ),
@@ -152,9 +247,11 @@ function createJobColumns({
     {
       id: "pay",
       header: "Pay",
+      headerClassName: WIDE_ONLY,
+      cellClassName: WIDE_ONLY,
       cell: (job: EmployerJob) => (
         <span className="whitespace-nowrap font-medium text-[#151b2b]">
-          {formatSalary(job.salaryMin, job.salaryMax)}
+          {formatSalary(job)}
         </span>
       ),
     },
@@ -162,70 +259,11 @@ function createJobColumns({
     {
       id: "applicants",
       header: "Applicants",
+      headerClassName: TIGHT,
+      cellClassName: TIGHT,
       cell: (job: EmployerJob) => (
-        <CountButton
-          value={job.applicantsCount}
-          disabled={job.applicantsCount === 0}
-          onClick={() => onViewApplicants(job)}
-        />
-      ),
-    },
-
-    {
-      id: "viewed",
-      header: "Viewed",
-      cell: (job: EmployerJob) => (
-        <CountButton
-          value={job.viewedCount}
-          disabled={job.viewedCount === 0}
-          onClick={() => onViewApplicants(job)}
-        />
-      ),
-    },
-
-    {
-      id: "shortlisted",
-      header: "Shortlisted",
-      cell: (job: EmployerJob) => (
-        <CountButton
-          value={job.shortlistedCount}
-          disabled={job.shortlistedCount === 0}
-          onClick={() => onViewApplicants(job)}
-        />
-      ),
-    },
-
-    {
-      id: "interview",
-      header: "Interview",
-      cell: (job: EmployerJob) => (
-        <CountButton
-          value={job.interviewCount}
-          disabled={job.interviewCount === 0}
-          onClick={() => onViewApplicants(job)}
-        />
-      ),
-    },
-
-    {
-      id: "hired",
-      header: "Hired",
-      cell: (job: EmployerJob) => (
-        <CountButton
-          value={job.hiredCount}
-          disabled={job.hiredCount === 0}
-          onClick={() => onViewApplicants(job)}
-        />
-      ),
-    },
-
-    {
-      id: "rejected",
-      header: "Rejected",
-      cell: (job: EmployerJob) => (
-        <CountButton
-          value={job.rejectedCount}
-          disabled={job.rejectedCount === 0}
+        <ApplicantsButton
+          job={job}
           onClick={() => onViewApplicants(job)}
         />
       ),
@@ -233,36 +271,18 @@ function createJobColumns({
 
     {
       id: "actions",
-      header: "Actions",
+      // Named for screen readers on a phone, where the word would take more
+      // room than the one button under it.
+      header: <span className="@max-[800px]:sr-only">Actions</span>,
+      headerClassName: TIGHT,
+      cellClassName: TIGHT,
       cell: (job: EmployerJob) => (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-label={`View applicants for ${job.title}`}
-            onClick={() => onViewApplicants(job)}
-            className="grid h-8 w-8 place-items-center rounded-lg border border-[#e2e5eb] bg-white text-[#151b2b] transition-colors hover:bg-[#f7f8fa]"
-          >
-            <Users size={15} strokeWidth={1.8} />
-          </button>
-
-          <button
-            type="button"
-            aria-label={`View ${job.title}`}
-            onClick={() => onViewJob(job)}
-            className="grid h-8 w-8 place-items-center rounded-lg border border-[#e2e5eb] bg-white text-[#151b2b] transition-colors hover:bg-[#f7f8fa]"
-          >
-            <Eye size={15} strokeWidth={1.8} />
-          </button>
-
-          <button
-            type="button"
-            aria-label={`Edit ${job.title}`}
-            onClick={() => onEditJob(job)}
-            className="grid h-8 w-8 place-items-center rounded-lg border border-[#e2e5eb] bg-white text-[#151b2b] transition-colors hover:bg-[#f7f8fa]"
-          >
-            <Pencil size={15} strokeWidth={1.8} />
-          </button>
-        </div>
+        <RowActions
+          job={job}
+          onViewApplicants={onViewApplicants}
+          onViewJob={onViewJob}
+          onEditJob={onEditJob}
+        />
       ),
     },
   ];
@@ -274,19 +294,17 @@ export function JobsTable({
   pageSize,
   hasNextPage,
   isLoading = false,
-  searching = false,
-  filteredByStatus = false,
   onNextPage,
   onPreviousPage,
   onPageSizeChange,
   onViewApplicants,
-  onEditJob,
   onViewJob,
+  onEditJob,
 }: Readonly<JobsTableProps>) {
   const columns = createJobColumns({
     onViewApplicants,
-    onEditJob,
     onViewJob,
+    onEditJob,
   });
 
   return (
@@ -302,11 +320,14 @@ export function JobsTable({
       onPreviousPage={onPreviousPage}
       onPageSizeChange={onPageSizeChange}
       itemLabel="jobs"
-      searching={searching}
       isLoading={isLoading}
-      emptyTitle={filteredByStatus ? "No jobs with this status" : "No jobs yet"}
-      emptySubtitle={filteredByStatus ? "Try another status filter." : "Your job postings will appear here."}
-      className="overflow-x-auto"
+      emptyTitle="No more jobs"
+      emptySubtitle="Go back a page to see the rest."
+      rowProps={(job) => ({
+        onClick: () => onViewJob(job),
+        className: "cursor-pointer",
+      })}
+      className="!rounded-none !border-0"
     />
   );
 }

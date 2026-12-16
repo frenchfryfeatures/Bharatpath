@@ -11,6 +11,8 @@ import { ApplicationCard } from "./application-card";
 
 interface ApplicationColumnProps {
   column: ApplicationColumnDefinition;
+  /** The stage somebody came here for: scrolled into view and outlined. */
+  focused?: boolean;
 
   applications: EmployerApplication[];
   loadedApplicationCount: number;
@@ -30,6 +32,7 @@ interface ApplicationColumnProps {
 
 export function ApplicationColumn({
   column,
+  focused = false,
   applications,
   loadedApplicationCount,
   hasNextPage,
@@ -42,6 +45,13 @@ export function ApplicationColumn({
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const hasScrollIntentRef = useRef(false);
   const previousLoadedCountRef = useRef(loadedApplicationCount);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (focused) {
+      sectionRef.current?.scrollIntoView({ block: "nearest", inline: "start" });
+    }
+  }, [focused]);
 
   const loadNextPageNearEnd = useCallback((element: HTMLDivElement) => {
     if (
@@ -80,6 +90,8 @@ export function ApplicationColumn({
 
   return (
     <section
+      ref={sectionRef}
+      data-focused={focused || undefined}
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
@@ -106,6 +118,9 @@ export function ApplicationColumn({
         transition-[border-color,background-color,box-shadow]
         duration-200
         motion-reduce:transition-none
+        data-[focused]:border-[#315f9b]
+        data-[focused]:ring-2
+        data-[focused]:ring-[#315f9b]/25
       "
       aria-label={`Drop application in ${column.label}`}
       data-drop-target={isDropTarget || undefined}

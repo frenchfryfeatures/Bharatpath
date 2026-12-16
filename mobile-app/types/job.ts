@@ -16,7 +16,7 @@ import type { CandidateScreening } from '@/utils/screening';
  */
 
 /** Work mode for a job. `null` means the employer did not specify one. */
-export type WorkMode = 'ONSITE' | 'HYBRID' | 'REMOTE';
+export type WorkMode = "FIELD" | 'ONSITE' | 'HYBRID' | 'REMOTE';
 
 /**
  * Eligibility of the signed-in candidate for a job, computed server-side
@@ -61,6 +61,7 @@ export interface BoardJobSummary {
   salary_max_minor: number;
   /** False when the employer chose not to show the range (PRD 5.2). */
   salary_disclosed?: boolean;
+  walk_in_date?:string;match_band?:string;pay_kind?:string;pay_period?:string;
   /** When the job was published (ISO 8601). */
   published_at: string;
   /** The last day applications are taken, `YYYY-MM-DD` (an Indian calendar day); null when none was set. */
@@ -141,6 +142,8 @@ export interface CandidateJobEducation {
 export interface CandidateJobRequirements {
   languages?: string[];
   notice_period?: string;
+  shift?: string;
+  travel?: string;
   work_authorization?: string;
   relocation?: string;
 }
@@ -164,6 +167,7 @@ export interface CandidateJobHiring {
 }
 
 export interface CandidateJobDetails {
+  posting?:Posting;
   basics?: CandidateJobBasics;
   location?: CandidateJobLocation;
   compensation?: CandidateJobCompensation;
@@ -298,3 +302,13 @@ export const DEFAULT_JOB_FILTERS: JobFilters = {
   min_salary_minor: null,
   skill: '',
 };
+
+export interface Posting {
+ client_company:string; schedule_start:string|null; schedule_end:string|null; flexible:boolean; working_days:number|null; weekly_off:string;
+ address:string; unit:string; landmark:string; locality:string; state:string; pin:string; latitude:number|null; longitude:number|null; address_public:boolean;
+ territory:string; office_days:number|null; radius_km:5|10|20|50|null; accepts_relocation:boolean|null;
+ incentive_min_minor:number|null; incentive_max_minor:number|null; incentive_basis:string; candidate_fee:boolean|null;
+ experience:"ANY"|"RANGE"|"FRESHER"|"EXPERIENCED"; relevant_months:number|null; english:string; languages:string[];
+ degrees:string[]; industries:string[]; equipment:string[]; supplied:string[];
+ interviews:string[]; venue:string; walk_dates:string[]; walk_start:string|null; walk_end:string|null; contact:string; documents:string[]; instructions:string; registration:boolean; capacity:number|null; formatted_description:boolean;
+}

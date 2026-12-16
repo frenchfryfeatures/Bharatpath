@@ -7,16 +7,14 @@ export interface EmployerJob {
   title: string;
   status: JobStatus;
   location: string;
+  compensation?: JobDetails["compensation"];
+  payMissing?: boolean;
   salaryMin: number;
   salaryMax: number;
   minScore: number | null;
   applicantsCount: number;
+  /** Still in the pipeline: not hired, rejected, withdrawn or expired. */
   applicantsInPipelineCount: number;
-  viewedCount: number;
-  shortlistedCount: number;
-  interviewCount: number;
-  hiredCount: number;
-  rejectedCount: number;
   skills: string[];
 }
 
@@ -27,6 +25,7 @@ export type ApiJobStatus =
   | "CLOSED";
 
 export type JobWorkMode =
+  | "FIELD"
   | "ONSITE"
   | "HYBRID"
   | "REMOTE";
@@ -43,6 +42,12 @@ export type ApiApplicationStage =
   | "EXPIRED";
 
 export interface EmployerJobApiResponse {
+  incomplete?:boolean;
+  missing_pay?:string[];
+  history?:{at:string;fields:string[]}[];
+  insights?:Record<string,number|null>;
+  /** On one opened job only: where its applications stand now. */
+  application_counts?: ApplicationStageCounts;
   id: string;
   title: string;
   description: string;
@@ -61,12 +66,14 @@ export interface EmployerJobApiResponse {
   created_at: string;
 }
 
+export interface ApplicationStageCounts {
+  total: number;
+  by_stage: Record<ApiApplicationStage, number>;
+}
+
 export interface EmployerJobListItemApiResponse
   extends EmployerJobApiResponse {
-  application_counts: {
-    total: number;
-    by_stage: Record<ApiApplicationStage, number>;
-  };
+  application_counts: ApplicationStageCounts;
 }
 
 export interface EmployerJobPageApiResponse {

@@ -714,3 +714,46 @@ async def test_a_malformed_expiry_period_stops_the_sweep(client: Any, mint_token
     finally:
         await _as_migrator("DELETE FROM config_values WHERE id = :i", i=row)
     assert await _stage(a["id"]) == "SUBMITTED"
+
+
+async def test_student_board_filters_and_outcomes(client: Any, mint_token: Any) -> None:
+    a = await _at_decision(client, mint_token)
+    h = a["candidate"]["headers"]
+    url = f"{APPLICATIONS}/board"
+    await client.post(f"{PIPELINE}/{a['id']}/hire", headers=a["employer"]["headers"])
+    page = await client.get(url, headers=h, params={"tab": "ACTION", "days": 7})
+    assert page.status_code == 200, page.text
+    board = page.json()
+    assert board["counts"] == {"ACTIVE": 1, "ACTION": 1, "CLOSED": 0, "HIRED": 0, "ALL": 1}
+    assert board["items"][0]["hire_confirmation"] == "PENDING"
+    assert (await client.get(url, headers=h, params={"status": "DECISION"})).json()["total"] == 0
+    assert (await client.get(url, headers=h, params={"q": "%_"})).json()["total"] == 0
+    assert (
+        await client.get(url, headers=h, params={"start": "2025-01-02", "end": "2025-01-01"})
+    ).status_code == 422
+    other = await _candidate(mint_token)
+    private = (await client.get(url, headers=other["headers"])).json()
+    assert private["companies"] == [] and private["counts"]["ALL"] == 0
+    await client.post(f"{APPLICATIONS}/{a['id']}/hire/dispute", headers=h)
+    disputed = (await client.get(url, headers=h, params={"status": "DISPUTED"})).json()
+    assert disputed["total"] == 1 and disputed["counts"]["ACTION"] == 0
+    await client.post(f"{APPLICATIONS}/{a['id']}/hire/confirm", headers=h)
+    hired = (await client.get(url, headers=h, params={"tab": "HIRED", "days": 7})).json()
+    assert hired["counts"]["CLOSED"] == 0 and hired["items"][0]["hired_at"]
+    second = await _apply(client, a["candidate"], await _job(client, a["employer"]))
+    assert second.status_code == 201
+    await client.post(f"{APPLICATIONS}/{second.json()['id']}/withdraw", headers=h)
+    options = {
+        "limit": 1,
+        "tab": "ALL",
+        "sort": "oldest",
+        "company": board["companies"][0],
+        "q": board["items"][0]["job_title"].swapcase(),
+    }
+    first = (await client.get(url, headers=h, params=options)).json()
+    assert first["total"] == 2 and first["items"][0]["id"] == a["id"]
+    last = (
+        await client.get(url, headers=h, params={**options, "cursor": first["next_cursor"]})
+    ).json()
+    assert last["items"][0]["stage"] == "WITHDRAWN" and last["counts"]["CLOSED"] == 1
+    assert last["next_cursor"] is None

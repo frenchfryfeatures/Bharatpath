@@ -1,0 +1,702 @@
+[
+  {
+    "provider": "greenhouse",
+    "company": "Adyen",
+    "board": "adyen",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Agoda",
+    "board": "agoda",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Airbnb",
+    "board": "airbnb",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Anthropic",
+    "board": "anthropic",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "AppsFlyer",
+    "board": "appsflyer",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "BitGo",
+    "board": "bitgo",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Capco",
+    "board": "capco",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Cleo",
+    "board": "cleoindia",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Coinbase",
+    "board": "coinbase",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "CommerceIQ",
+    "board": "commerceiq",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Contentstack",
+    "board": "contentstack",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Coursera",
+    "board": "coursera",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Databricks",
+    "board": "databricks",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Datadog",
+    "board": "datadog",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "DoorDash India",
+    "board": "doordashindia",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Druva",
+    "board": "druva",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Duolingo",
+    "board": "duolingo",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Elastic",
+    "board": "elastic",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Fastly",
+    "board": "fastly",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Figma",
+    "board": "figma",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Fivetran",
+    "board": "fivetran",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Flexport",
+    "board": "flexport",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "GitLab",
+    "board": "gitlab",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Glean",
+    "board": "gleanwork",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Grafana Labs",
+    "board": "grafanalabs",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Groww",
+    "board": "groww",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Guidepoint",
+    "board": "guidepoint",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "HighRadius",
+    "board": "highradius",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "InMobi",
+    "board": "inmobi",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Mixpanel",
+    "board": "mixpanel",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "MongoDB",
+    "board": "mongodb",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Neo4j",
+    "board": "neo4j",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Netskope",
+    "board": "netskope",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Payoneer",
+    "board": "payoneer",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Point72",
+    "board": "point72",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "PubMatic",
+    "board": "pubmatic",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Quince",
+    "board": "quince-careers",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Roblox",
+    "board": "roblox",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Rockstar Games",
+    "board": "rockstargames",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Rubrik",
+    "board": "rubrik",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "SambaNova",
+    "board": "sambanovasystems",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Samsara",
+    "board": "samsara",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Scale AI",
+    "board": "scaleai",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "SentinelOne",
+    "board": "sentinellabs",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Sigmoid",
+    "board": "sigmoid",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "SingleStore",
+    "board": "singlestore",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Stripe",
+    "board": "stripe",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Taboola",
+    "board": "taboola",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "The Trade Desk",
+    "board": "thetradedesk",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Third Bridge",
+    "board": "thirdbridge",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Tide",
+    "board": "tide",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Together AI",
+    "board": "togetherai",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Turing",
+    "board": "turing",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Twilio",
+    "board": "twilio",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Vonage",
+    "board": "vonage",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Waymo",
+    "board": "waymo",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "WPP Media",
+    "board": "wppmedia",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "YugabyteDB",
+    "board": "yugabyte",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "ZoomInfo",
+    "board": "zoominfo",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "greenhouse",
+    "company": "Zscaler",
+    "board": "zscaler",
+    "workday_host": null,
+    "enabled": true
+  },
+  {
+    "provider": "workday",
+    "company": "Accenture",
+    "board": "AccentureCareers",
+    "workday_host": "accenture.wd103.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Adobe",
+    "board": "external_experienced",
+    "workday_host": "adobe.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Ameriprise Financial",
+    "board": "Ameriprise",
+    "workday_host": "ameriprise.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Analog Devices",
+    "board": "External",
+    "workday_host": "analogdevices.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "AT&T",
+    "board": "ATTGeneral",
+    "workday_host": "att.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Autodesk",
+    "board": "Ext",
+    "workday_host": "autodesk.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "BlackRock",
+    "board": "BlackRock_Professional",
+    "workday_host": "blackrock.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Boeing",
+    "board": "EXTERNAL_CAREERS",
+    "workday_host": "boeing.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Bristol Myers Squibb",
+    "board": "BMS",
+    "workday_host": "bristolmyerssquibb.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Broadcom",
+    "board": "External_Career",
+    "workday_host": "broadcom.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Danaher",
+    "board": "DanaherJobs",
+    "workday_host": "danaher.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Deutsche Bank",
+    "board": "DBWebsite",
+    "workday_host": "db.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Diageo",
+    "board": "Diageo_Careers",
+    "workday_host": "diageo.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "FIS",
+    "board": "SearchJobs",
+    "workday_host": "fis.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Fiserv",
+    "board": "EXT",
+    "workday_host": "fiserv.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "GE HealthCare",
+    "board": "GEHC_ExternalSite",
+    "workday_host": "gehc.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "GE Vernova",
+    "board": "Vernova_ExternalSite",
+    "workday_host": "gevernova.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "IQVIA",
+    "board": "IQVIA",
+    "workday_host": "iqvia.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Johnson & Johnson",
+    "board": "JJ",
+    "workday_host": "jj.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Kyndryl",
+    "board": "KyndrylProfessionalCareers",
+    "workday_host": "kyndryl.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Maersk",
+    "board": "Maersk_Careers",
+    "workday_host": "maersk.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Mastercard",
+    "board": "CorporateCareers",
+    "workday_host": "mastercard.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Medtronic",
+    "board": "MedtronicCareers",
+    "workday_host": "medtronic.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Micron Technology",
+    "board": "External",
+    "workday_host": "micron.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Mondelēz International",
+    "board": "External",
+    "workday_host": "mdlz.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Northern Trust",
+    "board": "northerntrust",
+    "workday_host": "ntrs.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Novartis",
+    "board": "Novartis_Careers",
+    "workday_host": "novartis.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "NVIDIA",
+    "board": "NVIDIAExternalCareerSite",
+    "workday_host": "nvidia.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Pfizer",
+    "board": "PfizerCareers",
+    "workday_host": "pfizer.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "PwC",
+    "board": "Global_Experienced_Careers",
+    "workday_host": "pwc.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Red Hat",
+    "board": "Jobs",
+    "workday_host": "redhat.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "RTX",
+    "board": "REC_RTX_Ext_Gateway",
+    "workday_host": "globalhr.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Salesforce",
+    "board": "External_Career_Site",
+    "workday_host": "salesforce.wd12.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Shell",
+    "board": "ShellCareers",
+    "workday_host": "shell.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "State Street",
+    "board": "Global",
+    "workday_host": "statestreet.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Unilever",
+    "board": "Unilever_Experienced_Professionals",
+    "workday_host": "unilever.wd3.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Vanguard",
+    "board": "vanguard_external",
+    "workday_host": "vanguard.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Visa",
+    "board": "Visa",
+    "workday_host": "visa.wd5.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Wells Fargo",
+    "board": "WellsFargoJobs",
+    "workday_host": "wf.wd1.myworkdayjobs.com",
+    "enabled": false
+  },
+  {
+    "provider": "workday",
+    "company": "Workday",
+    "board": "Workday",
+    "workday_host": "workday.wd5.myworkdayjobs.com",
+    "enabled": false
+  }
+]

@@ -217,6 +217,9 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
                 STRUCTURED_KEY: structured,
             },
         )
+        from app.modules.candidate.name_check import check_upload
+
+        await check_upload(session, version)
         await emit(
             session,
             event_type=f"{MODULE}.version_created",

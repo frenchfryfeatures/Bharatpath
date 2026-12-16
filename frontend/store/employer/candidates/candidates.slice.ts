@@ -33,6 +33,11 @@ const candidatesSlice = createSlice({
 			state.currentPage = 1;
 			state.cursorHistory = [""];
 		},
+		resetCandidateFilters: (state) => {
+			state.filters = initialState.filters;
+			state.currentPage = 1;
+			state.cursorHistory = [""];
+		},
 		toggleCandidateBand: (state, action: PayloadAction<CandidateBand>) => {
 			const bands = state.filters.bands;
 			state.filters.bands = bands.includes(action.payload)
@@ -97,6 +102,7 @@ const candidatesSlice = createSlice({
 
 export const {
 	setCandidateFilters,
+	resetCandidateFilters,
 	toggleCandidateBand,
 	setCandidateSearch,
 	setCandidateState,

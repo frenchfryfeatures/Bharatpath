@@ -1,8 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, Building2, CalendarDays, Clock3, Hash, IndianRupee, Laptop, MapPin } from "lucide-react";
-import Link from "next/link";
+import { ArrowUpRight, BriefcaseBusiness, Building2, CalendarDays, Clock3, Hash, IndianRupee, Laptop, MapPin } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -13,6 +12,7 @@ import { JobBriefcaseArt, JobHeroBackdrop } from "@/features/student/jobs/job-he
 import { externalJobSummarySchema, externalSalaryLabel } from "./external-job-summary";
 import { formatExperience } from "./job-details";
 import { JobDescriptionLinks } from "./job-description-links";
+import { BackLink } from "@/components/common/back-link";
 
 const detailSchema = externalJobSummarySchema.extend({
   department: z.string().nullable(),
@@ -52,9 +52,7 @@ function JobDetail({ id, back, surface }: { id: string; back: string; surface: "
   });
   const job = query.data;
   const backLink = (
-    <Link href={back} className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E7E0D4] bg-white px-3.5 py-2 text-sm font-semibold text-[#0A1931] hover:bg-[#F7F4EC]">
-      <ArrowLeft size={16} aria-hidden="true" /> Back to jobs
-    </Link>
+    <BackLink href={back} tone="student">Back to jobs</BackLink>
   );
 
   if (!job) {

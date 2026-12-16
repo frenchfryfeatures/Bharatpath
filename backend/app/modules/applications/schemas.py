@@ -23,7 +23,7 @@ from datetime import date as date_
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, Field, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field, field_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.domain import MAX_LONG_ANSWER_CHARS
@@ -90,6 +90,8 @@ class ApplyRequest(_Base):
     #: none. A retry of an apply that already went through returns the
     #: application, whatever is sent here.
     screening: ScreeningSubmission | None = None
+    expected_resume_version_id: uuid.UUID | None = None
+    interview_adjustments: str | None = Field(default=None, max_length=500)
 
 
 class InterviewDetails(_Base):
@@ -136,7 +138,56 @@ class CandidateHistoryItem(_Base):
     occurred_at: datetime
 
 
+class BoardFilters(_Base):
+    """The board's query string.
+
+    Unknown parameters are ignored, as they are on every endpoint that declares
+    its parameters one by one. React Native's fetch adds `_=<time>` to a GET it
+    is told not to cache, and refusing that broke the board on every phone."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tab: Literal["ACTIVE", "ACTION", "HIRED", "CLOSED", "ALL"] = "ACTIVE"
+    status: (
+        Literal[
+            "SUBMITTED",
+            "VIEWED",
+            "SHORTLISTED",
+            "INTERVIEW",
+            "DECISION",
+            "PENDING",
+            "DISPUTED",
+            "HIRED",
+            "REJECTED",
+            "WITHDRAWN",
+            "EXPIRED",
+        ]
+        | None
+    ) = None
+    q: str = Field(default="", max_length=120)
+    company: str = Field(default="", max_length=255)
+    sort: Literal["updated", "newest", "oldest"] = "updated"
+    days: int | None = Field(default=None, ge=1, le=90)
+    start: date_ | None = None
+    end: date_ | None = None
+    cursor: str | None = Field(default=None, max_length=512)
+    limit: int = Field(default=25, ge=1, le=100)
+
+
+class BoardItem(ApplicationResponse):
+    hired_at: datetime | None = None
+
+
+class BoardPage(_Base):
+    items: list[BoardItem]
+    counts: dict[str, int]
+    companies: list[str]
+    total: int
+    next_cursor: str | None
+
+
 class ApplicationDetailResponse(ApplicationResponse):
+    submitted_resume_id: uuid.UUID | None = None
     history: list[CandidateHistoryItem]
 
 
@@ -163,7 +214,7 @@ class ApplicantCard(_Base):
     application. Every list page that carries these is audited."""
 
     full_name: Annotated[str | None, Field(default=None, max_length=200)] = None
-    band: ScoreBand
+    band: ScoreBand | None
     experience_years: Annotated[int, Field(ge=0, le=MAX_EXPERIENCE_YEARS)]
     skills: Annotated[list[str], Field(max_length=MAX_CARD_SKILLS)]
     badges: list[Badge]
@@ -180,15 +231,16 @@ class ApplicantCard(_Base):
 
 class ApplicantProfile(ApplicantCard):
     """The applicant in full, on one opened application (2026-10-05): contact
-    details, the display score and the CV the score was built from. Each
+    details, the available display score and the submitted CV. Each
     response that carries it is one audit row. **`score` is the display
     score, never the stored value** (R4)."""
 
     phone: str | None = None
     email: str | None = None
-    score: int
+    score: int | None
     resume: SharedResumeView | None = Field(
-        default=None, description="Null only if the confirmed CV cannot be read."
+        default=None,
+        description="Present for an authorized recruiter when the submitted CV can be read.",
     )
 
 
@@ -259,6 +311,7 @@ class ScreeningAnswerView(_Base):
 
 
 class EmployerApplicationDetail(EmployerApplicationSummary):
+    interview_adjustments: str | None = None
     history: list[EmployerHistoryItem]
     screening_answers: list[ScreeningAnswerView] | None = Field(
         default=None,
@@ -338,7 +391,51 @@ class TopJob(_Base):
     applications: int
     open: int
     new_last_7_days: int
+    unreviewed: int = Field(description="SUBMITTED: nobody has opened them yet.")
+    hired: int
     last_applied_at: datetime
+
+
+class HiringFunnel(_Base):
+    """How many applications ever got this far, over all time. One rejected
+    after an interview still counts at `interview`, so no step is larger than
+    the one before it."""
+
+    applied: int
+    viewed: int
+    shortlisted: int
+    interview: int
+    decision: int
+    hired: int
+
+
+class ReviewSpeed(_Base):
+    """How quickly the team gets to what comes in."""
+
+    median_hours_to_first_view: float | None = Field(
+        description=(
+            "Typical hours from applying to the team first opening it, over "
+            "applications of the last 90 days. Null when none has been opened."
+        )
+    )
+    opened: int = Field(description="How many applications that figure is taken over.")
+    oldest_unreviewed_at: datetime | None = Field(
+        description="When the longest-waiting unopened application arrived."
+    )
+
+
+class QuietJob(_Base):
+    job_id: uuid.UUID
+    title: str
+    published_at: datetime
+
+
+class JobsWithoutApplicants(_Base):
+    """Published jobs nobody has applied to: the postings worth another look."""
+
+    total: int
+    #: Longest published first, at most five.
+    jobs: list[QuietJob]
 
 
 class UpcomingInterview(_Base):
@@ -367,6 +464,9 @@ class EmployerDashboard(_Base):
     upcoming_interviews: list[UpcomingInterview]
     #: Thirty IST days ending today, oldest first, zeros included.
     applications_per_day: list[DailyApplications]
+    funnel: HiringFunnel
+    review_speed: ReviewSpeed
+    jobs_without_applicants: JobsWithoutApplicants
 
 
 class ActivityItem(_Base):

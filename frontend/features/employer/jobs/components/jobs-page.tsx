@@ -1,19 +1,27 @@
 "use client";
 
 import { usePageSearch } from "@/lib/hooks/use-page-search";
-import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Dropdown } from "@/components/ui/dropdown";
-import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
 import { usePageHeader } from "@/components/layout/header-context";
+import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
 
 import { JobsTable } from "./jobs-table";
+import { JobsToolbar } from "./jobs-toolbar";
 import {
     useGetEmployerJobsQuery,
+    useGetEmployerJobLocationsQuery,
+    resetJobsFilters,
+    selectJobsApplicantsFilter,
+    selectJobsLocationFilter,
+    selectJobsSort,
     selectJobsStatusFilter,
+    setJobsApplicantsFilter,
+    setJobsLocationFilter,
+    setJobsSort,
     setJobsStatusFilter,
 } from "@/store/employer/jobs";
-import type { JobsStatusFilter } from "@/store/employer/jobs";
+import type { JobsSort, JobsStatusFilter } from "@/store/employer/jobs";
+import type { EmployerJobsQuery } from "@/store/employer/jobs/jobs.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useCursorPagination } from "@/lib/pagination/use-cursor-pagination";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
@@ -21,6 +29,8 @@ import type { ApiJobStatus, EmployerJob } from "../types";
 
 const DEFAULT_PAGE_SIZE = 10;
 const EMPTY_JOBS: EmployerJob[] = [];
+const EMPTY_LOCATIONS: string[] = [];
+const DEFAULT_SORT: JobsSort = "created_desc";
 const STATUS_TO_API: Record<Exclude<JobsStatusFilter, "all">, ApiJobStatus> = {
     live: "PUBLISHED",
     draft: "DRAFT",
@@ -47,16 +57,18 @@ export function JobsPage() {
     );
 
     const [search, setSearch] = usePageSearch();
-    const statusFilter = useAppSelector(
-        selectJobsStatusFilter
-    );
+    const statusFilter = useAppSelector(selectJobsStatusFilter);
+    const location = useAppSelector(selectJobsLocationFilter);
+    const applicants = useAppSelector(selectJobsApplicantsFilter);
+    const sort = useAppSelector(selectJobsSort);
     const debouncedSearch = useDebouncedSearch(search);
-    const apiStatus =
-        statusFilter === "all"
-            ? undefined
-            : STATUS_TO_API[statusFilter];
+
+    const [sortBy, order] = sort.split("_") as [
+        NonNullable<EmployerJobsQuery["sort"]>,
+        NonNullable<EmployerJobsQuery["order"]>,
+    ];
     const pagination = useCursorPagination(
-        [debouncedSearch, apiStatus],
+        [debouncedSearch, statusFilter, location, applicants, sort],
         DEFAULT_PAGE_SIZE,
     );
     const {
@@ -67,50 +79,40 @@ export function JobsPage() {
         error,
     } = useGetEmployerJobsQuery(
         {
-            status: apiStatus,
+            status:
+                statusFilter === "all"
+                    ? undefined
+                    : STATUS_TO_API[statusFilter],
             q: debouncedSearch || undefined,
+            location: location || undefined,
+            hasApplicants:
+                applicants === "all" ? undefined : applicants === "with",
+            sort: sortBy,
+            order,
             cursor: pagination.cursor,
             limit: pagination.pageSize,
         },
         { refetchOnMountOrArgChange: true },
     );
+    const { data: locations = EMPTY_LOCATIONS } =
+        useGetEmployerJobLocationsQuery(undefined, {
+            refetchOnMountOrArgChange: true,
+        });
     const employerJobs = currentData?.items ?? EMPTY_JOBS;
     const nextCursor = currentData?.nextCursor ?? null;
 
-    const statusOptions = [
-        {
-            value: "all",
-            label: "All statuses",
-        },
-        {
-            value: "live",
-            label: "Live",
-        },
-        {
-            value: "draft",
-            label: "Draft",
-        },
-        {
-            value: "paused",
-            label: "Paused",
-        },
-        {
-            value: "closed",
-            label: "Closed",
-        },
-    ] satisfies {
-        value: JobsStatusFilter;
-        label: string;
-    }[];
+    const filtered =
+        Boolean(search.trim()) ||
+        statusFilter !== "all" ||
+        Boolean(location) ||
+        applicants !== "all";
+    const isBusy = isLoading || isFetching;
+    const isEmpty =
+        !isBusy && pagination.currentPage === 1 && employerJobs.length === 0;
 
-    function handleSearch(value: string) {
-        setSearch(value);
-    }
-
-    function handleStatusChange(
-        value: JobsStatusFilter
-    ) {
-        dispatch(setJobsStatusFilter(value));
+    function handleClear() {
+        setSearch("");
+        dispatch(resetJobsFilters());
     }
 
     function handleViewApplicants(job: EmployerJob) {
@@ -143,70 +145,21 @@ export function JobsPage() {
           shadow-[0_2px_8px_rgba(19,26,38,0.02)]
         "
             >
-                {/* Jobs toolbar */}
-                <div
-                    className="
-            flex
-            items-center
-            gap-4
-            border-b
-            border-[#edf0f3]
-            px-5
-            py-3
-          "
-                >
-                    {/* Filters */}
-                    <div className="flex items-center gap-2">
-                        {/* Search */}
-                        <div className="relative">
-                            <Search
-                                size={15}
-                                strokeWidth={1.8}
-                                className="
-                  pointer-events-none
-                  absolute
-                  left-3
-                  top-1/2
-                  -translate-y-1/2
-                  text-[#777f90]
-                "
-                            />
-
-                            <input
-                                value={search}
-                                onChange={(event) =>
-                                    handleSearch(event.target.value)
-                                }
-                                placeholder="Search jobs"
-                                className="
-                  h-9
-                  w-[207px]
-                  rounded-[9px]
-                  border
-                  border-[#e3e6eb]
-                  bg-white
-                  pl-9
-                  pr-3
-                  text-[12px]
-                  text-[#151b2b]
-                  outline-none
-                  placeholder:text-[#8a919d]
-                  focus:border-[#b7b1ee]
-                  focus:ring-2
-                  focus:ring-[#5b4fcf]/10
-                "
-                            />
-                        </div>
-
-                        {/* Status */}
-                        <Dropdown
-                            value={statusFilter}
-                            options={statusOptions}
-                            onChange={handleStatusChange}
-                            width="w-[130px]"
-                        />
-                    </div>
-                </div>
+                <JobsToolbar
+                    search={search}
+                    status={statusFilter}
+                    location={location}
+                    locations={locations}
+                    applicants={applicants}
+                    sort={sort}
+                    canClear={filtered || sort !== DEFAULT_SORT}
+                    onSearchChange={setSearch}
+                    onStatusChange={(value) => dispatch(setJobsStatusFilter(value))}
+                    onLocationChange={(value) => dispatch(setJobsLocationFilter(value))}
+                    onApplicantsChange={(value) => dispatch(setJobsApplicantsFilter(value))}
+                    onSortChange={(value) => dispatch(setJobsSort(value))}
+                    onClear={handleClear}
+                />
 
                 {isError ? (
                     <div className="px-5 py-14">
@@ -217,21 +170,39 @@ export function JobsPage() {
                             fallback="Something went wrong while fetching your job postings."
                         />
                     </div>
+                ) : isEmpty ? (
+                    <div role="status" className="px-5 py-14 text-center">
+                        <p className="text-[14px] font-semibold text-[#303747]">
+                            {filtered ? "No jobs match" : "No jobs yet"}
+                        </p>
+                        <p className="mt-1 text-[12px] text-[#777f90]">
+                            {filtered
+                                ? "Try a different search or filter."
+                                : "Your job postings will appear here."}
+                        </p>
+                        {filtered ? (
+                            <button
+                                type="button"
+                                onClick={handleClear}
+                                className="mt-4 cursor-pointer rounded-[9px] border border-[#e1e5ea] bg-white px-4 py-2 text-[12px] font-semibold text-[#151b2b] hover:bg-[#f7f8fa]"
+                            >
+                                Clear all filters
+                            </button>
+                        ) : null}
+                    </div>
                 ) : (
                     <JobsTable
                         jobs={employerJobs}
                         currentPage={pagination.currentPage}
                         pageSize={pagination.pageSize}
                         hasNextPage={Boolean(nextCursor)}
-                        isLoading={isLoading || isFetching}
-                        searching={Boolean(debouncedSearch.trim())}
-                        filteredByStatus={statusFilter !== "all"}
+                        isLoading={isBusy}
                         onNextPage={() => pagination.goToNextPage(nextCursor)}
                         onPreviousPage={pagination.goToPreviousPage}
                         onPageSizeChange={pagination.setPageSize}
                         onViewApplicants={handleViewApplicants}
-                        onEditJob={handleEditJob}
                         onViewJob={handleViewJob}
+                        onEditJob={handleEditJob}
                     />
                 )}
             </section>

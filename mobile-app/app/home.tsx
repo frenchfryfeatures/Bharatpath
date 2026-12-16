@@ -106,19 +106,7 @@ export default function HomeRoute() {
       onJobPress={(jobId) =>
         router.push({ pathname: '/job-detail', params: { id: jobId } } as any)
       }
-      onScorePress={() =>
-        router.push({
-          pathname: '/share-result',
-          params: {
-            score:
-              candidateScore?.status === 'READY' && candidateScore?.value != null
-                ? String(candidateScore.value)
-                : '',
-            bandName: bandLabel(candidateScore?.band) || '',
-          },
-        } as any)
-      }
-      onAttributeCheckPress={() => router.push('/attribute-check' as any)}
+      onScorePress={() => router.push('/score' as any)}
       onMockInterviewPress={() => router.push('/mock-interview' as any)}
       onNotificationsPress={() => router.push('/notifications' as any)}
       onProfilePress={() => router.push('/you' as any)}

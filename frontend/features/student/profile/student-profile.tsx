@@ -5,31 +5,32 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordModal } from "@/components/auth/change-password-modal";
 import { CareerOverview } from "./career-overview";
-import { ResumeTemplateDialog } from "./resume-template-dialog";
 import { useAppSelector } from "@/store/hooks";
 import {
+  Bookmark,
   BookOpen,
   Building2,
   ChevronRight,
+  CreditCard,
   Eye,
   FileText,
   Gift,
+  LifeBuoy,
   SlidersHorizontal,
-  FilePenLine,
   KeyRound,
-  ClipboardList,
   GraduationCap,
   Mic2,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
 import {
+  useGetCandidateSubscriptionQuery,
   useGetStudentApplicationCountQuery,
   useGetStudentCoursesQuery,
   useGetStudentProfileQuery,
   useGetStudentProfileViewsQuery,
   useGetStudentScoreQuery,
-  useGetResumeVersionsQuery,
 } from "@/store/student";
 import { employerMonogram, formatDateTime } from "@/features/student/formatters";
 import {
@@ -47,20 +48,19 @@ const profileReturnScrollKey = "student-profile-return-scroll";
 export function StudentProfile() {
   const router = useRouter();
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [resumeTemplatePromptOpen, setResumeTemplatePromptOpen] = useState(false);
   const accountEmail = useAppSelector((state) => state.auth.user?.email ?? "");
   const profile = useGetStudentProfileQuery();
   const score = useGetStudentScoreQuery();
-  const versions = useGetResumeVersionsQuery();
-  const currentResume = versions.data?.find((version) => version.current);
   const applications = useGetStudentApplicationCountQuery("ACTIVE");
   const courses = useGetStudentCoursesQuery();
+  // The plan badge on the Subscription card. Not part of `isLoading`: a failed
+  // or still-loading read just leaves the card without a badge.
+  const subscription = useGetCandidateSubscriptionQuery();
   const isLoading =
     profile.isLoading ||
     score.isLoading ||
     applications.isLoading ||
-    courses.isLoading ||
-    versions.isLoading;
+    courses.isLoading;
   const openReportsPage = (href: string) => {
     const scrollTop = document.querySelector<HTMLElement>("main.bp-scrollbar")?.scrollTop;
     if (scrollTop !== undefined) {
@@ -95,7 +95,7 @@ export function StudentProfile() {
           fullName={profile.data?.fullName ?? "Student"}
           email={accountEmail}
           summaryStats={
-            <div className="grid w-full grid-cols-2 gap-3 sm:max-w-lg">
+            <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-[1.5fr_1fr_1fr]">
               <StatTile
                 value={
                   score.data?.status === "READY" && score.data.value != null
@@ -113,7 +113,7 @@ export function StudentProfile() {
               />
               <StatTile
                 value={String(courses.data?.filter((course) => course.completed).length ?? 0)}
-                label="Courses done"
+                label="Courses completed"
                 onClick={() => router.push("/student/courses")}
               />
             </div>
@@ -135,7 +135,7 @@ export function StudentProfile() {
                 <ProfileAction
                   icon={SlidersHorizontal}
                   title="Job preferences"
-                  detail="Roles, work mode, locations and salary you want"
+                  detail="Roles, locations, shifts, travel and salary"
                   tone="violet"
                   onClick={() => openReportsPage("/student/profile/preferences")}
                 />
@@ -153,14 +153,6 @@ export function StudentProfile() {
                   tone="violet"
                   onClick={() => openReportsPage("/student/profile/resume")}
                 />
-                <ProfileAction
-                  icon={FilePenLine}
-                  title="Build resume"
-                  detail="Choose a template, edit details and update your Bharatpath Score"
-                  tone="violet"
-                  onClick={() => setResumeTemplatePromptOpen(true)}
-                />
-
                 <ProfileAction
                   icon={Mic2}
                   title="Interview report"
@@ -185,11 +177,26 @@ export function StudentProfile() {
                   onClick={() => openReportsPage("/student/college")}
                 />
                 <ProfileAction
-                  icon={ClipboardList}
-                  title="Attribute check"
-                  detail="12 short questions about how you work"
-                  tone="blue"
-                  onClick={() => openReportsPage("/student/attribute")}
+                  icon={Bookmark}
+                  title="Saved jobs"
+                  detail="Jobs you bookmarked, kept for later"
+                  tone="violet"
+                  onClick={() => openReportsPage("/student/profile/saved-jobs")}
+                />
+                <ProfileAction
+                  icon={CreditCard}
+                  title="Subscription"
+                  detail="Your plan, renewal and billing"
+                  tone="green"
+                  badge={
+                    subscription.data?.state
+                      ? {
+                          text: subscription.data.state,
+                          active: Boolean(subscription.data.has_access),
+                        }
+                      : undefined
+                  }
+                  onClick={() => openReportsPage("/student/subscription")}
                 />
               </div>
             </section>
@@ -201,46 +208,30 @@ export function StudentProfile() {
               <h2 className="text-[15px] font-semibold leading-5 text-[#0A1931]">
                 Privacy and account
               </h2>
-              <button
-                type="button"
+              <AccountRow
+                icon={Eye}
+                title="Profile views"
+                detail="See which employers opened your profile"
                 onClick={() => router.push("/student/privacy")}
-                className={`flex items-center gap-3 rounded-2xl border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
-              >
-                <Eye size={20} className="text-[#5F4DB2]" />
-                <span className="flex flex-1 flex-col">
-                  <span className="text-[15px] font-medium text-[#0A1931]">
-                    Profile views
-                  </span>
-                  <span className="text-[12px] text-[#5F6B80]">
-                    See which employers opened your profile
-                  </span>
-                </span>
-                <ChevronRight
-                  size={17}
-                  className="shrink-0 text-[#7B8495]"
-                  aria-hidden="true"
-                />
-              </button>
-              <button
-                type="button"
+              />
+              <AccountRow
+                icon={KeyRound}
+                title="Change password"
+                detail="Update the password you use to sign in"
                 onClick={() => setPasswordOpen(true)}
-                className={`flex items-center gap-3 rounded-2xl border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
-              >
-                <KeyRound size={20} className="text-[#5F4DB2]" />
-                <span className="flex flex-1 flex-col">
-                  <span className="text-[15px] font-medium text-[#0A1931]">
-                    Change password
-                  </span>
-                  <span className="text-[12px] text-[#5F6B80]">
-                    Update the password you use to sign in
-                  </span>
-                </span>
-                <ChevronRight
-                  size={17}
-                  className="shrink-0 text-[#7B8495]"
-                  aria-hidden="true"
-                />
-              </button>
+              />
+              <AccountRow
+                icon={LifeBuoy}
+                title="Contact support"
+                detail="Write to the BharatPath team"
+                onClick={() => router.push("/student/support")}
+              />
+              <AccountRow
+                icon={ShieldCheck}
+                title="Privacy policy"
+                detail="How your information is used, and your data requests"
+                onClick={() => router.push("/student/profile/privacy-policy")}
+              />
             </section>
           </div>
         </CareerOverview>
@@ -251,15 +242,39 @@ export function StudentProfile() {
         theme="student"
         pool="CANDIDATE"
       />
-      <ResumeTemplateDialog
-        key={`${resumeTemplatePromptOpen}-${currentResume?.resumeVersionId ?? "new"}`}
-        fromUpload={Boolean(currentResume) && currentResume?.source !== "BUILDER"}
-        open={resumeTemplatePromptOpen}
-        onClose={() => setResumeTemplatePromptOpen(false)}
-        onKeep={() => { setResumeTemplatePromptOpen(false); openReportsPage("/student/profile/resume/edit?template=keep&from=profile"); }}
-        onTemplateSelected={(template) => { setResumeTemplatePromptOpen(false); openReportsPage(`/student/profile/resume/edit?template=${template}&from=profile`); }}
-      />
     </StudentPage>
+  );
+}
+
+/** A row in "Privacy and account": the same four rows the app lists there. */
+function AccountRow({
+  icon: Icon,
+  title,
+  detail,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex items-center gap-3 rounded-2xl border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
+    >
+      <Icon size={20} className="text-[#5F4DB2]" />
+      <span className="flex flex-1 flex-col">
+        <span className="text-[15px] font-medium text-[#0A1931]">{title}</span>
+        <span className="text-[12px] text-[#5F6B80]">{detail}</span>
+      </span>
+      <ChevronRight
+        size={17}
+        className="shrink-0 text-[#7B8495]"
+        aria-hidden="true"
+      />
+    </button>
   );
 }
 
@@ -268,12 +283,15 @@ function ProfileAction({
   title,
   detail,
   tone,
+  badge,
   onClick,
 }: {
   icon: LucideIcon;
   title: string;
   detail: string;
   tone: "violet" | "green" | "orange" | "blue" | "gold" | "slate";
+  /** The plan state beside the title, as the app's Subscription row shows it. */
+  badge?: { text: string; active: boolean };
   onClick?: () => void;
 }) {
   const toneClass = {
@@ -299,6 +317,15 @@ function ProfileAction({
           {detail}
         </span>
       </span>
+      {badge ? (
+        <span
+          className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase leading-4 ${
+            badge.active ? "bg-[#E6F1EA] text-[#23805D]" : "bg-[#F3EFE9] text-[#5F6B80]"
+          }`}
+        >
+          {badge.text}
+        </span>
+      ) : null}
       {onClick ? (
         <ChevronRight
           size={17}
@@ -418,9 +445,9 @@ function StatTile({
       onClick={onClick}
       disabled={!onClick}
       className={[
-        "flex min-w-0 flex-1 flex-col gap-1 rounded-2xl border p-3 text-left",
+        "flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-2xl border p-4 text-left sm:px-5",
         indigo
-          ? "col-span-2 gap-2 border-[#5F4DB2] bg-[#5F4DB2] p-5 text-white"
+          ? "col-span-2 sm:col-span-1 gap-1 border-[#5F4DB2] bg-[#5F4DB2] text-white"
           : "border-[#E7E0D4] bg-white text-[#0A1931]",
         onClick
           ? indigo
@@ -430,7 +457,7 @@ function StatTile({
       ].join(" ")}
     >
       {indigo && <span className="text-[18px] font-semibold leading-6">{label}</span>}
-      <span className={indigo ? "text-[44px] font-semibold leading-[50px] tracking-[-0.03em]" : "text-[22px] font-bold leading-6"}>{value}{indigo && value !== "-" && <span className="ml-2 text-[16px] font-medium tracking-normal text-[#E0DBF4]">/ 1000</span>}</span>
+      <span className={indigo ? "text-[36px] font-semibold leading-[42px] tracking-[-0.03em]" : "text-[28px] font-bold leading-8"}>{value}{indigo && value !== "-" && <span className="ml-2 text-[16px] font-medium tracking-normal text-[#E0DBF4]">/ 1000</span>}</span>
       <span
         className={
           indigo ? "text-[12px] text-[#E0DBF4]" : "text-[12px] text-[#5F6B80]"

@@ -75,7 +75,7 @@ class QuestionContext:
     language: str
     #: Contact details already removed. None when there is no confirmed CV.
     resume_text: str | None
-    #: `(question, answer)` from the onboarding questionnaire, in words.
+    #: `(question, answer)` from the saved work profile and preferences, in words.
     onboarding: tuple[tuple[str, str], ...]
     #: Every question from earlier sessions. Not to be asked again.
     earlier_questions: tuple[str, ...]

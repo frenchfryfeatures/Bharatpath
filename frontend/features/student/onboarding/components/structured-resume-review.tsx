@@ -1,4 +1,5 @@
 "use client";
+import { ResumePreviewDialog } from "@/features/student/components/resume-preview-dialog";
 import { ResumePreviewViewer } from "@/features/student/components/resume-preview-viewer";
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import { useConfirmResumeVersionMutation, useEditResumeVersionMutation, useSubmitResumeDocumentMutation, useRenderResumeDocumentMutation, usePreviewResumeDocumentMutation, useLazyGetResumeVersionQuery, type ResumeScoringWindow, type ResumeVersionDetail } from "@/store/student";
 import {ResumeBuilderStep} from "./resume-builder-step";
-import { Card, DoneDot, ErrorNote, fieldBorder, fieldClass, PillButton } from "./ui";
+import { Card, DoneDot, ErrorNote, fieldBorder, fieldClass, OUTLINE_BUTTON, PillButton } from "./ui";
 import { validateReviewedResume, type ReviewIssue, type ReviewPath } from "./resume-review-validation";
 
 type Path = ReviewPath;
@@ -74,14 +75,6 @@ function formatScoringTimeInIst(value: string): string {
     hour12: true,
     timeZone: "Asia/Kolkata",
   }).format(date)} IST`;
-}
-
-function scoringAvailabilityLabel(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return formatScoringTimeInIst(value);
-  const days = Math.max(0, Math.ceil((date.getTime() - Date.now()) / 86_400_000));
-  const relative = days === 0 ? "today" : `in ${days} ${days === 1 ? "day" : "days"}`;
-  return `${formatScoringTimeInIst(value)} (${relative})`;
 }
 
 function setPath(doc: StructuredResume, path: Path, value: unknown): StructuredResume {
@@ -219,9 +212,10 @@ function InputTree({ name, value, path, onChange, issues }: {
   );
 }
 
-export function StructuredResumeReview({ version, onConfirmed, onStartOver, title, subtitle, confirmLabel, startOverLabel, restoreFromHistory = false, scoringWindow, scoringWindowKnown, scoringWindowError, onRefreshScoringWindow, allowSectionEdits = true }: {
+export function StructuredResumeReview({ hideScoreAction = false, version, onConfirmed, onStartOver, title, subtitle, confirmLabel, startOverLabel, restoreFromHistory = false, scoringWindow, scoringWindowKnown, onRefreshScoringWindow, allowSectionEdits = true }: {
+  hideScoreAction?: boolean;
   allowSectionEdits?: boolean;
-  version: ResumeVersionDetail; onConfirmed: (confirmedAt: string) => void; onStartOver: () => void;
+  version: ResumeVersionDetail; onConfirmed: (confirmedAt: string) => void; onStartOver?: () => void;
   title: string; subtitle: string; confirmLabel: string; startOverLabel: string; restoreFromHistory?: boolean;
   scoringWindow?: ResumeScoringWindow; scoringWindowKnown: boolean; scoringWindowError: boolean; onRefreshScoringWindow: () => void;
 }) {
@@ -234,20 +228,10 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cooldownNextScoringAt, setCooldownNextScoringAt] = useState<string | null>(null);
-  const [savedWithoutScoring, setSavedWithoutScoring] = useState(false);
   const [loadEditedVersion]=useLazyGetResumeVersionQuery();
   const [renderDocument, renderState] = useRenderResumeDocumentMutation();
   const [renderPreview, previewState] = usePreviewResumeDocumentMutation();
-  const previewCloseRef = useRef<HTMLButtonElement>(null);
-  const previewTriggerRef = useRef<HTMLElement|null>(null);
   const [previewDocument,setPreviewDocument] = useState<{pages:string[];truncated:boolean}|null>(null);
-  useEffect(()=>{
-    if(!previewDocument)return;
-    previewCloseRef.current?.focus();
-    const close=(event:KeyboardEvent)=>{if(event.key==="Escape")setPreviewDocument(null);};
-    document.addEventListener("keydown",close);
-    return ()=>{document.removeEventListener("keydown",close);previewTriggerRef.current?.focus();};
-  },[previewDocument]);
   const [editVersion, editState] = useEditResumeVersionMutation();
   const [submitResumeDocument, submitTextState] = useSubmitResumeDocumentMutation();
   const [confirmVersion, confirmState] = useConfirmResumeVersionMutation();
@@ -263,16 +247,18 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const scoringIsUnlimited = scoringWindow?.intervalDays === 0;
   const scoringCooldownActive = !scoringEligibilityPending && !scoringIsUnlimited && (cooldownNextScoringAt !== null || scoringWindow?.canConfirmNow === false);
   const scoreUpdateUnavailable = scoringEligibilityPending || scoringCooldownActive;
-  const nextScoringAt = cooldownNextScoringAt ?? scoringWindow?.nextScoringAt ?? null;
-  const canConfirm = !saved && !scoreUpdateUnavailable && (restoreFromHistory || dirty || Boolean(createdId) || !version.confirmed);
+
+  const hasScoreAction = !version.confirmed || version.scoreRetryable || restoreFromHistory || dirty || Boolean(createdId);
+  const canConfirm = !saved && !scoreUpdateUnavailable && hasScoreAction;
   const hasPendingSave = dirty || (restoreFromHistory && !createdId);
   const selectedSection = sections.find((section) => section.key === editing);
   const DrawerIcon = selectedSection?.icon ?? PencilLine;
-  const draftIssues = validateReviewedResume(draft);
+  const draftIssues = allowSectionEdits ? validateReviewedResume(draft) : [];
   const drawerIssues = showValidation && drawerDraft && editing
     ? validateReviewedResume(drawerDraft).filter((issue) => sectionForPath(issue.path) === editing)
     : [];
-  useScrollLock(editing !== null || previewDocument !== null || builderSection !== null);
+  // The preview locks scrolling itself (ResumePreviewDialog).
+  useScrollLock(editing !== null || builderSection !== null);
 
   useEffect(() => {
     if (editing === null) return;
@@ -326,11 +312,10 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
       setDirty(true);
       setSaved(false);
       setError(null);
-      setSavedWithoutScoring(false);
     }
     closeDrawer();
   };
-  const saveChanges = async (reportSaveOnly = false): Promise<string | null> => {
+  const saveChanges = async (): Promise<string | null> => {
     setError(null);
     const firstIssue = draftIssues[0];
     if (firstIssue) {
@@ -340,7 +325,6 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
     }
     try {
       let target = createdId ?? version.resumeVersionId;
-      let savedNewVersion = false;
       if (restoreFromHistory && !createdId) {
         const created = version.source === "BUILDER"
           ? await submitResumeDocument(draft).unwrap()
@@ -348,15 +332,12 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         target = created.resumeVersionId;
         setCreatedId(target);
         setDirty(false);
-        savedNewVersion = true;
       } else if (dirty) {
         const created = await editVersion({ resumeVersionId: target, edit: { structured_resume: draft }, __suppressSuccessFeedback: true }).unwrap();
         target = created.resumeVersionId;
         setCreatedId(target);
         setDirty(false);
-        savedNewVersion = true;
       }
-      if (reportSaveOnly && savedNewVersion) setSavedWithoutScoring(true);
       return target;
     } catch (failure) {
       setError(getApiErrorCode(failure) === "resume_version_superseded" ? "This resume changed in another tab. Reload the latest version." : getApiErrorMessage(failure, "The resume could not be saved. Please try again."));
@@ -366,7 +347,7 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
   const confirm = async () => {
     const target = await saveChanges();
     if (!target) return;
-    if (!version.confirmed || restoreFromHistory || dirty || createdId) {
+    if (hasScoreAction) {
       try {
         const confirmed = await confirmVersion(target).unwrap();
         setSaved(true);
@@ -377,7 +358,6 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
           // Disable immediately, even if a malformed response omits the date;
           // the follow-up window request supplies the authoritative value.
           setCooldownNextScoringAt(typeof next === "string" ? next : "");
-          setSavedWithoutScoring(true);
           setError(null);
         } else {
           setError(getApiErrorCode(failure) === "resume_version_superseded" ? "This resume changed in another tab. Reload the latest version." : getApiErrorMessage(failure, "The resume could not be saved. Please try again."));
@@ -397,8 +377,8 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         window.setTimeout(()=>URL.revokeObjectURL(result.url),60_000);
       }else {
         const result=await renderPreview(createdId ?? version.resumeVersionId).unwrap();
-        previewTriggerRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-        setPreviewDocument(result);
+        if (result.originalUrl) window.location.assign(result.originalUrl);
+        else setPreviewDocument(result);
       }
     }catch(failure){setError(getApiErrorMessage(failure,"Your resume could not be opened. Please try again."));}
   };
@@ -420,7 +400,7 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
                 title={dirty ? "Save your changes before previewing or downloading" : label}
                 disabled={dirty || renderState.isLoading || previewState.isLoading}
                 onClick={() => void openDocument(download)}
-                className="grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] text-[#5F4DB2] hover:bg-[#F1EAF7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2] disabled:cursor-not-allowed disabled:opacity-50 aria-busy:opacity-100"
+                className={`grid h-10 w-10 place-items-center rounded-full disabled:cursor-not-allowed aria-busy:opacity-100 ${OUTLINE_BUTTON}`}
               >
                 {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Icon size={18} aria-hidden="true" />}
               </button>
@@ -431,17 +411,16 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         {subtitle ? <p className="text-[14px] leading-5 text-[#3A4761] lg:text-[13px]">{subtitle}</p> : null}
       </header>
       {builderSection!==null&&typeof document!=="undefined"&&createPortal(
-        <div role="dialog" aria-modal="true" aria-label="Edit resume in builder" className="fixed inset-0 z-[100] flex min-h-0 flex-col bg-[#FFFCF7] p-3 sm:p-5">
+        <div data-scroll-lock-root role="dialog" aria-modal="true" aria-label="Edit resume in builder" className="fixed inset-0 z-[100] flex min-h-0 flex-col bg-[#FFFCF7] p-3 sm:p-5">
           <ResumeBuilderStep key={createdId??version.resumeVersionId} initialContent={draft} focusSection={builderSection} profileMode profileSubmissionLabel="Save resume changes" onBack={()=>setBuilderSection(null)} onSubmitted={async result=>{
             const edited=await loadEditedVersion(result.resume_version_id).unwrap();
             if(!edited.structuredResume)throw new Error("The saved resume could not be loaded. Please retry.");
             setDraft(edited.structuredResume);setCreatedId(result.resume_version_id);setDirty(false);setSaved(false);setBuilderSection(null);
           }}/>
         </div>,document.body)}
-      {previewDocument && <div role="dialog" aria-modal="true" aria-label="Resume preview" className="fixed inset-0 z-[100] flex flex-col bg-[#FFFCF7] p-4 sm:p-6">
-        <div className="mb-3 flex items-center justify-between"><h2 className="text-xl font-semibold text-[#0A1931]">Resume preview</h2><button ref={previewCloseRef} type="button" aria-label="Close resume preview" onClick={()=>setPreviewDocument(null)} className="grid h-11 w-11 place-items-center rounded-full border border-[#E7E0D4]"><X size={22}/></button></div>
+      {previewDocument && <ResumePreviewDialog onClose={()=>setPreviewDocument(null)}>
         <ResumePreviewViewer pages={previewDocument.pages} truncated={previewDocument.truncated}/>
-      </div>}
+      </ResumePreviewDialog>}
       {error && <div ref={errorRef}><ErrorNote>{error}</ErrorNote></div>}
       <div className="grid gap-3 xl:grid-cols-2">
         {sections.map(({ key, label, icon: Icon }) => {
@@ -469,27 +448,20 @@ export function StructuredResumeReview({ version, onConfirmed, onStartOver, titl
         })}
       </div>
       <div className="sticky bottom-0 -mx-1 flex flex-col gap-3 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 px-1 pb-3.5 pt-4 backdrop-blur">
-        <PillButton onClick={() => void confirm()} isLoading={confirmState.isLoading} disabled={busy || !canConfirm} className="w-full py-[18px] lg:py-3 lg:text-[14px]">
+        {!hideScoreAction && scoringWindow?.remaining != null &&
+          <p className="text-center text-xs text-[#5F6B80]">{scoringWindow.remaining} of 10 score updates remaining{scoringWindow.resetsAt ? ` · Resets ${formatScoringTimeInIst(scoringWindow.resetsAt)}` : ""}</p>}
+        {!hideScoreAction && hasScoreAction && !saved && <PillButton onClick={() => void confirm()} isLoading={confirmState.isLoading} disabled={busy || !canConfirm} className="w-full py-[18px] lg:py-3 lg:text-[14px]">
           {scoringEligibilityPending ? "Checking Bharatpath Score availability" : scoringCooldownActive ? "Bharatpath Score update unavailable" : canConfirm ? confirmLabel : "Already confirmed"}
-        </PillButton>
-        {scoreUpdateUnavailable && (
-          <div role="status" className="space-y-1 text-center text-[12px] leading-4 text-[#5F6B80]">
-            {scoringEligibilityPending
-              ? <p>{scoringWindowError ? "We could not check Bharatpath Score availability. You can save your resume, but its Bharatpath Score will not be updated." : "Checking whether this resume can update your Bharatpath Score. You can still save your resume."}</p>
-              : nextScoringAt
-                ? <p>Your next resume can be scored on {scoringAvailabilityLabel(nextScoringAt)}.</p>
-                : <p>Your resume can be saved now, but its Bharatpath Score cannot be updated yet.</p>}
-            {savedWithoutScoring && <p className="font-medium text-[#3A4761]">Resume saved. Your Bharatpath Score was not updated.</p>}
-          </div>
-        )}
+        </PillButton>}
         {scoreUpdateUnavailable && hasPendingSave && (
-          <PillButton variant="secondary" onClick={() => void saveChanges(true)} isLoading={savingResume} disabled={busy} className="w-full py-3 lg:py-2.5 lg:text-[13px]">
+          <PillButton variant="outline" onClick={() => void saveChanges()} isLoading={savingResume} disabled={busy} className="w-full py-3 lg:py-2.5 lg:text-[13px]">
             Save resume only
           </PillButton>
         )}
         <div className="flex items-center justify-between gap-3 text-[12px] leading-4 text-[#5F6B80]">
-          <span>Your edits create a new resume version.</span>
-          <button type="button" disabled={busy || !canConfirm} onClick={() => { setDraft(structuredClone(version.structuredResume!)); setDirty(false); closeDrawer(); setError(null); onStartOver(); }} className="cursor-pointer font-semibold text-[#3A4761] transition hover:text-[#0A1931] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-[#3A4761]">{startOverLabel}</button>
+          <span>Saving a resume updates shared professional details on your profile.</span>
+          {/* Leaving needs no score, so the wait between scores never greys this out. */}
+          {onStartOver && <button type="button" disabled={busy} onClick={() => { setDraft(structuredClone(version.structuredResume!)); setDirty(false); closeDrawer(); setError(null); onStartOver(); }} className={`rounded-full px-4 py-2 font-semibold disabled:cursor-not-allowed ${OUTLINE_BUTTON}`}>{startOverLabel}</button>}
         </div>
       </div>
       {editing && drawerDraft && typeof document !== "undefined" && createPortal(

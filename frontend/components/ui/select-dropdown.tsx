@@ -1,14 +1,13 @@
 "use client";
 
-import { Dropdown } from "./dropdown";
+import type { ReactNode } from "react";
+import { Dropdown, type DropdownOption } from "./dropdown";
 
-export interface SelectOption {
-  value: string;
-  label: string;
-}
+export type SelectOption = DropdownOption;
 
 export interface SelectDropdownProps {
   id?: string;
+  leading?: ReactNode;
   options: SelectOption[];
   value: string;
   onChange: (value: string) => void;
@@ -21,11 +20,11 @@ export interface SelectDropdownProps {
 
 /*
  * A filter-bar select: the shared custom `Dropdown` at the 40px height and
- * rounded-xl shape the filter bars use. No portal renders a native <select>,
- * so every dropdown looks and behaves the same.
+ * rounded-xl shape the filter bars use.
  */
 export function SelectDropdown({
   id,
+  leading,
   options,
   value,
   onChange,
@@ -38,6 +37,7 @@ export function SelectDropdown({
   return (
     <Dropdown
       id={id}
+      leading={leading}
       value={value}
       options={options}
       onChange={onChange}
@@ -45,8 +45,9 @@ export function SelectDropdown({
       placeholder={placeholder}
       disabled={disabled}
       width="w-full"
+      size="filter"
       className={containerClassName}
-      buttonClassName={`h-[40px] rounded-xl border-[#dfe2e8] px-3.5 text-[13px] font-medium text-[#303747] hover:border-[#cfd3dc] focus:border-[#5b4fcf] focus:ring-[#5b4fcf]/20 ${className}`}
+      buttonClassName={`border-[#dfe2e8] px-3.5 font-medium text-[#303747] hover:border-[#cfd3dc] focus:border-[#5b4fcf] focus:ring-[#5b4fcf]/20 ${className}`}
     />
   );
 }

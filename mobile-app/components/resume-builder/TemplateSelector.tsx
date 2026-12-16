@@ -18,10 +18,36 @@ const example: ResumeBuilderContent = {
   }], languages: [{ name: 'English', proficiency: 'Fluent' }, { name: 'Hindi', proficiency: 'Native' }]
 };
 const cache = new Map<string, Promise<string>>();
-function preview(key: ResumeTemplateKey, version: string, render: typeof previewResumeDraft) {
+const MAX_CONCURRENT_PREVIEWS = 3;
+let inFlightPreviews = 0;
+const previewQueue: { priority: boolean; start: () => void }[] = [];
+
+function schedulePreview<T>(priority: boolean, work: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const run = () => {
+      inFlightPreviews += 1;
+      work()
+        .then(resolve, reject)
+        .finally(() => {
+          inFlightPreviews -= 1;
+          const next = previewQueue.shift();
+          if (next) next.start();
+        });
+    };
+    if (inFlightPreviews < MAX_CONCURRENT_PREVIEWS) {
+      run();
+    } else if (priority) {
+      previewQueue.unshift({ priority: true, start: run });
+    } else {
+      previewQueue.push({ priority: false, start: run });
+    }
+  });
+}
+
+function preview(key: ResumeTemplateKey, version: string, render: typeof previewResumeDraft, priority = false) {
   const id = `${version}:${key}`;
   if (!cache.has(id))
-    cache.set(id, render(key, example).then(result => {
+    cache.set(id, schedulePreview(priority, () => render(key, example)).then(result => {
       if (!result.pages[0])
         throw new Error('No preview');
       return `data:${result.mime};base64,${result.pages[0]}`;
@@ -42,7 +68,7 @@ function TemplateCard({ template, selected, onSelect, version, width, renderPrev
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   useEffect(() => {
-    let active = true; setError(false); void preview(template.key, version, renderPreview).then(value => {
+    let active = true; setError(false); void preview(template.key, version, renderPreview, selectedRef.current || retry > 0).then(value => {
       if (active)
         setUri(value);
     }).catch(() => {
@@ -56,7 +82,7 @@ function TemplateCard({ template, selected, onSelect, version, width, renderPrev
       width: width - 18, aspectRatio: 210 / 297, backgroundColor: '#fff'
     }}>{uri ? <Image source={{ uri }} style={styles.image} resizeMode="contain" /> : error ? <Pressable accessibilityRole="button" accessibilityLabel={`Retry ${template.name} preview`} onPress={() => setRetry(v => v + 1)} style={styles.state}><Text style={styles.retry}>Retry preview</Text></Pressable> : <View style={styles.state}><ActivityIndicator color="#5F4DB2" accessibilityLabel={`Loading ${template.name} preview`} /></View>}</View>
     {selected && <View style={styles.check}><Check size={14} color="#fff" weight="bold" /></View>}
-  </Pressable><Text style={[styles.name, selected && { color: '#5F4DB2' }]}>{template.name}</Text></View>;
+  </Pressable><Text style={[styles.name, selected && { color: '#5F4DB2' }]}>{template.name}</Text><Text style={styles.columns}>{template.columns === 2 ? 'Two column' : 'One column'}</Text></View>;
 }
 export function TemplateSelector({ templates, value, onChange, version, renderPreview = previewResumeDraft }: {
   renderPreview?: typeof previewResumeDraft;
@@ -84,5 +110,7 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 12, right: 12, width: 23, height: 23, borderRadius: 12, backgroundColor: '#5F4DB2', alignItems: 'center', justifyContent: 'center'
   }, name: {
     fontFamily: 'GeneralSans-Medium', fontSize: 14, color: '#3A4761', paddingTop: 9, paddingBottom: 4, textAlign: 'center'
+  }, columns: {
+    alignSelf: 'center', overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: '#F7F4EC', fontFamily: 'GeneralSans-Medium', fontSize: 11, color: '#5F6B80'
   }
 });

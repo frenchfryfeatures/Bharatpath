@@ -49,12 +49,16 @@ function parseSegments(text: string): Segment[] {
 
 const HEADING_STYLE = { fontFamily: 'GeneralSans-Semibold', color: '#0A1931' } as const;
 
-export function JobDescriptionLinks({ text, style }: { text: string; style?: StyleProp<TextStyle> }) {
+export function JobDescriptionLinks({ text, style,formatted }: { formatted?:boolean;text: string; style?: StyleProp<TextStyle> }) {
   // Links inside one line; a link never spans lines.
   const withLinks = (line: string) =>
     parseSegments(line).map((segment) =>
       typeof segment === 'string' ? (
-        segment
+        !formatted?segment:segment.split(/(\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*)/g).map((v,i)=>{
+          if(i%2===0)return v;
+          const n=v.startsWith("**")||v.startsWith("__")?2:1;
+          return <Text key={i} style={v.startsWith("__")?{textDecorationLine:"underline"}:v.startsWith("**")?{fontWeight:"700"}:{fontStyle:"italic"}}>{v.slice(n,-n)}</Text>;
+        })
       ) : (
         <React.Fragment key={segment.key}>
           {segment.before}
@@ -78,11 +82,11 @@ export function JobDescriptionLinks({ text, style }: { text: string; style?: Sty
   const parts = describeLines(text).map((line, index) => {
     const gap = index === 0 ? '' : line.kind === 'heading' ? '\n\n' : '\n';
     if (line.kind === 'blank') return <React.Fragment key={index}>{gap}</React.Fragment>;
-    if (line.kind === 'heading') {
+    if (line.kind === 'heading'||(formatted&&line.kind==='text'&&line.text.startsWith('## '))) {
       return (
         <React.Fragment key={index}>
           {gap}
-          <Text style={HEADING_STYLE}>{withLinks(line.text)}</Text>
+          <Text style={HEADING_STYLE}>{withLinks(formatted?line.text.replace(/^## /,""):line.text)}</Text>
         </React.Fragment>
       );
     }

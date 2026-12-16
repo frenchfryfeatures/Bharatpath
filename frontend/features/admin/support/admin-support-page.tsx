@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+
 /**
  * Help requests (rebuilt 2026-11-30): an inbox of a fixed height.
  *
@@ -89,11 +91,6 @@ const TAB_LABEL: Record<Tab, string> = {
 type AssigneeFilter = "" | "me" | "none";
 
 const PAGE_SIZE = 25;
-
-const select =
-  "h-10 rounded-xl border border-[#dfe2e8] bg-white px-3 text-[13px] text-[#172033] outline-none focus:border-[#5b4fcf] focus:ring-2 focus:ring-[#5b4fcf]/15 disabled:opacity-60";
-const smallSelect =
-  "h-8 rounded-lg border border-[#dfe2e8] bg-white px-2 text-[12px] text-[#172033] outline-none focus:border-[#5b4fcf] disabled:opacity-60";
 
 function shortEmail(email: string | null | undefined) {
   return email ? email.split("@")[0] : "someone";
@@ -201,31 +198,23 @@ export function AdminSupportPage() {
           />
           <label className="flex items-center gap-2 text-[13px] font-medium text-[#687182]">
             Owner
-            <select
-              value={assignee}
-              onChange={(event) => setAssignee(event.target.value as AssigneeFilter)}
-              className={select}
-            >
-              <option value="">Anyone</option>
-              <option value="me">Mine{counts.data ? ` (${counts.data.mine})` : ""}</option>
-              <option value="none">Unassigned{counts.data ? ` (${counts.data.unassigned})` : ""}</option>
-            </select>
+            <SelectDropdown ariaLabel="Filter by owner" value={assignee}
+              onChange={next=>setAssignee(next as AssigneeFilter)}
+              containerClassName="!w-[175px]"
+              options={[
+                {value:"",label:"Anyone"},
+                {value:"me",label:"Mine"+(counts.data?" ("+counts.data.mine+")":"")},
+                {value:"none",label:"Unassigned"+(counts.data?" ("+counts.data.unassigned+")":"")},
+              ]}/>
           </label>
           <label className="flex items-center gap-2 text-[13px] font-medium text-[#687182]">
             Priority
-            <select
-              value={priority}
-              onChange={(event) => setPriority(event.target.value as SupportPriority | "")}
-              className={select}
-            >
-              <option value="">Any</option>
-              {PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {PRIORITY[p].label}
-                  {p === "URGENT" && counts.data ? ` (${counts.data.urgent})` : ""}
-                </option>
-              ))}
-            </select>
+            <SelectDropdown ariaLabel="Filter by priority" value={priority}
+              onChange={next=>setPriority(next as SupportPriority | "")}
+              containerClassName="!w-[146px]"
+              options={[{value:"",label:"Any"},...PRIORITIES.map(p=>({
+                value:p,label:PRIORITY[p].label+(p==="URGENT"&&counts.data?" ("+counts.data.urgent+")":"")
+              }))]}/>
           </label>
         </AdminToolbar>
       </div>
@@ -483,39 +472,22 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#eef0f4] bg-[#fafbfc] px-5 py-2">
         <label className="flex items-center gap-1.5 text-[12px] font-medium text-[#687182]">
           Priority
-          <select
-            value={data.priority}
-            disabled={updating.isLoading || !canReply}
-            onChange={(event) => void triage({ priority: event.target.value as SupportPriority })}
-            className={smallSelect}
-          >
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {PRIORITY[p].label}
-              </option>
-            ))}
-          </select>
+          <SelectDropdown ariaLabel="Ticket priority" value={data.priority} disabled={updating.isLoading || !canReply}
+            onChange={next=>void triage({priority:next as SupportPriority})}
+            className="!h-8" containerClassName="!w-[125px]"
+            options={PRIORITIES.map(p=>({value:p,label:PRIORITY[p].label}))}/>
         </label>
         <label className="flex items-center gap-1.5 text-[12px] font-medium text-[#687182]">
           Owner
-          <select
-            value={data.assigned_to ?? ""}
-            disabled={updating.isLoading || !canReply}
-            onChange={(event) =>
-              void triage(event.target.value ? { assigned_to: event.target.value } : { unassign: true })
-            }
-            className={`${smallSelect} max-w-[220px]`}
-          >
-            <option value="">Unassigned</option>
-            {data.assigned_to && !(agents.data ?? []).some((a) => a.user_id === data.assigned_to) ? (
-              <option value={data.assigned_to}>{data.assigned_to_email ?? "Former staff"}</option>
-            ) : null}
-            {(agents.data ?? []).map((agent) => (
-              <option key={agent.user_id} value={agent.user_id}>
-                {agent.email ?? agent.user_id}
-              </option>
-            ))}
-          </select>
+          <SelectDropdown ariaLabel="Ticket owner" value={data.assigned_to ?? ""} disabled={updating.isLoading || !canReply}
+            onChange={next=>void triage(next?{assigned_to:next}:{unassign:true})}
+            className="!h-8" containerClassName="!w-[220px] max-w-full"
+            options={[
+              {value:"",label:"Unassigned"},
+              ...(data.assigned_to && !(agents.data ?? []).some(a=>a.user_id===data.assigned_to)
+                ? [{value:data.assigned_to,label:data.assigned_to_email??"Former staff"}]:[]),
+              ...(agents.data??[]).map(agent=>({value:agent.user_id,label:agent.email??agent.user_id})),
+            ]}/>
         </label>
         <div role="tablist" aria-label="Ticket view" className="ml-auto flex rounded-lg bg-[#eef0f4] p-0.5">
           {(

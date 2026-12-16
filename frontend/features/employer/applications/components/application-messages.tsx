@@ -111,6 +111,7 @@ export function ApplicationMessages({ applicationId }: { applicationId: string }
         <div>
           <span className={labelClass}>Message type</span>
           <AppSelect
+            variant="employer"
             value={kind}
             onChange={(value) => setKind(value as MessageKind)}
             options={messageKinds}

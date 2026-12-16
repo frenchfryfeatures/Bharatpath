@@ -117,6 +117,12 @@ async def test_each_console_route_admits_exactly_its_staff_roles(
         return f"https://signed.example/{bucket}/{key}"
 
     monkeypatch.setattr(storage, "presign_get", presign_get)
+    # "Sync all enabled" queues one read per enabled career board, and a migrated
+    # database holds sixty (migration 0042). No broker runs here -- the default is SQS --
+    # and who may call the route is the question, not the queue.
+    from app.tasks.external_jobs import sync_external_source
+
+    monkeypatch.setattr(sync_external_source, "delay", lambda source_id: None)
     staff = {key: await _staff(mint_token, key) for key in sorted(SYSTEM_ROLES)}
     mismatches = []
     for method, path in _console_operations(app):

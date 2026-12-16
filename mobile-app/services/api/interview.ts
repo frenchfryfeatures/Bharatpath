@@ -171,9 +171,25 @@ export const issueAnswerUpload = (sessionId: string, questionIndex: number) =>
   );
 
 function reachableStorageUrl(url: string): string {
-  const backendHost = new URL(getBaseUrl()).hostname;
-  if (backendHost === 'localhost' || backendHost === '127.0.0.1') return url;
-  return url.replace('localhost', backendHost).replace('127.0.0.1', backendHost);
+  try {
+    const backendHost = new URL(getBaseUrl()).hostname;
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost)) {
+      return url.replace('localhost', backendHost).replace('127.0.0.1', backendHost);
+    }
+    const tunnelMatch = /^([a-z0-9-]+)-\d+\.exp\.direct$/i.exec(backendHost);
+    if (tunnelMatch) {
+      const parsed = new URL(url);
+      if ((parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') && parsed.port) {
+        parsed.protocol = 'https:';
+        parsed.hostname = `${tunnelMatch[1]}-${parsed.port}.exp.direct`;
+        parsed.port = '';
+        return parsed.toString();
+      }
+    }
+  } catch {
+    // Fall back to original URL
+  }
+  return url;
 }
 
 export async function testInterviewUpload() {

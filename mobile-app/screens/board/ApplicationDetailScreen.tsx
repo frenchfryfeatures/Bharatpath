@@ -8,7 +8,7 @@
  * fetch is paywalled and 404s for closed jobs, so it is not safely fetchable
  * from the detail screen.
  *
- * Interview card: shown when `interview` is present. Join opens the employer's
+ * Interview card: shown for a current scheduled interview. Join opens the employer's
  * https meeting link externally. There is NO reschedule - the candidate
  * cannot reschedule (screen-flows §2.10).
  *
@@ -17,7 +17,7 @@
  * employer-only.
  *
  * State-driven actions:
- *   - active + NONE      → Withdraw (confirm dialog)
+ *   - active             → Withdraw (confirm dialog)
  *   - PENDING            → Confirm hire / Dispute panel
  *   - DISPUTED           → "Not right" note + Confirm still available
  *   - HIRED              → "Congratulations" no actions
@@ -27,7 +27,7 @@
  * "This application has changed" + reload.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppAlert } from "@/components/feedback/AppAlert";
+import { AppAlert } from '@/components/feedback/AppAlert';
 import {
   View,
   Text,
@@ -35,7 +35,6 @@ import {
   ScrollView,
   Pressable,
   Platform,
-  Alert,
   Linking,
   ActivityIndicator,
   RefreshControl,
@@ -55,7 +54,13 @@ import {
   CalendarBlank,
   ArrowSquareOut,
 } from 'phosphor-react-native';
-import { buildTimeline } from '@/utils/applicationTimeline';
+import {
+  boardDate,
+  eventTitle,
+  statusFor,
+  meetingAvailable,
+} from './board-filters';
+import { downloadResumeVersion } from '@/services/api/resume';
 import { Colors, Layout, Spacing } from '@/theme/tokens';
 import {
   getMyApplication,
@@ -89,7 +94,7 @@ const MONOGRAM_BG = ['#F1EAF7', '#F7EFD6', '#E6F1EA', '#F4EFE4'] as const;
 const MONOGRAM_FG = ['#4A3E8F', '#7A5C0E', '#1F6B45', '#5F6B80'] as const;
 
 // Strings extracted to consts to satisfy `react/no-unescaped-entities`.
-const WHERE_THINGS_STAND = 'Where things stand';
+const WHERE_THINGS_STAND = 'Application timeline';
 const YOUR_INTERVIEW = 'YOUR INTERVIEW';
 const JOIN_CALL = 'Join call';
 const WITHDRAW_APPLICATION = 'Withdraw application';
@@ -100,9 +105,9 @@ const WITHDRAW_CANCEL = 'Cancel';
 const WITHDRAW_CONFIRM = 'Withdraw';
 const CONFIRM_HIRE_TITLE = 'Confirm the hire';
 const CONFIRM_HIRE_BODY =
-  'This employer proposed you for the role. Confirm to accept the offer.';
+  'The employer reported hiring you. Confirm or dispute this update.';
 const CONFIRM_ACTION = 'Confirm hire';
-const DISPUTE_ACTION = 'Not right';
+const DISPUTE_ACTION = 'Dispute hire';
 const DISPUTE_BODY =
   'If something is not right, dispute the hire. The employer will be notified and the hire stays unconfirmed.';
 const DISPUTE_TITLE = 'Dispute this hire?';
@@ -111,7 +116,7 @@ const DISPUTE_CONFIRM = 'Dispute';
 const DISPUTED_NOTE =
   'You disputed this hire. You can still confirm it if the issue is resolved.';
 const HIRED_TITLE = 'Congratulations';
-const HIRED_BODY = 'You accepted this offer. The employer will be in touch.';
+const HIRED_BODY = 'You and the employer have confirmed the hire.';
 const REJECTED_BODY = 'The employer did not select you for this role.';
 const WITHDRAWN_BODY = 'You withdrew this application.';
 const EXPIRED_BODY = 'Closed with no response from the employer.';
@@ -140,38 +145,41 @@ export function ApplicationDetailScreen({
   const loadingRef = useRef(false);
   const focusedBeforeRef = useRef(false);
 
-  const load = useCallback(async (quiet = false) => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    if (!quiet) setLoading(true);
-    setError(null);
-    try {
-      const [detail, msgs] = await Promise.all([
-        getMyApplication(applicationId),
-        getApplicationMessages(applicationId).catch((err) => {
-          // If reading messages fails, don't fail the whole detail view
-          console.warn('Failed to load application messages:', err);
-          return [] as CandidateApplicationMessage[];
-        }),
-      ]);
-      setApp(detail);
-      setMessages(msgs || []);
-      setChangedNotice(false);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        setError('This application could not be found.');
-      } else if (err instanceof ApiError) {
-        setError(err.problem.title || LOAD_FAILED);
-      } else {
-        setError(LOAD_FAILED);
+  const load = useCallback(
+    async (quiet = false) => {
+      if (loadingRef.current) return;
+      loadingRef.current = true;
+      if (!quiet) setLoading(true);
+      setError(null);
+      try {
+        const [detail, msgs] = await Promise.all([
+          getMyApplication(applicationId),
+          getApplicationMessages(applicationId).catch((err) => {
+            // If reading messages fails, don't fail the whole detail view
+            console.warn('Failed to load application messages:', err);
+            return [] as CandidateApplicationMessage[];
+          }),
+        ]);
+        setApp(detail);
+        setMessages(msgs || []);
+        setChangedNotice(false);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          setError('This application could not be found.');
+        } else if (err instanceof ApiError) {
+          setError(err.problem.title || LOAD_FAILED);
+        } else {
+          setError(LOAD_FAILED);
+        }
+        setApp(null);
+        setMessages([]);
+      } finally {
+        loadingRef.current = false;
+        setLoading(false);
       }
-      setApp(null);
-      setMessages([]);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
-  }, [applicationId]);
+    },
+    [applicationId],
+  );
 
   // Initial load.
   useEffect(() => {
@@ -236,16 +244,28 @@ export function ApplicationDetailScreen({
     ]);
   }, [applicationId, load, handleActionError]);
 
-  const onConfirm = useCallback(async () => {
-    setActionInFlight(true);
-    try {
-      await confirmHire(applicationId);
-      await load();
-    } catch (err) {
-      handleActionError(err);
-    } finally {
-      setActionInFlight(false);
-    }
+  const onConfirm = useCallback(() => {
+    AppAlert.alert(
+      'Confirm your hire?',
+      'Confirm that you were hired for this role. This will mark the application as hired and close it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: CONFIRM_ACTION,
+          onPress: async () => {
+            setActionInFlight(true);
+            try {
+              await confirmHire(applicationId);
+              await load();
+            } catch (err) {
+              handleActionError(err);
+            } finally {
+              setActionInFlight(false);
+            }
+          },
+        },
+      ],
+    );
   }, [applicationId, load, handleActionError]);
 
   const onDispute = useCallback(() => {
@@ -277,7 +297,14 @@ export function ApplicationDetailScreen({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor="#5F4DB2" colors={['#5F4DB2']} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={pulling}
+              onRefresh={pullToRefresh}
+              tintColor="#5F4DB2"
+              colors={['#5F4DB2']}
+            />
+          }
         >
           {/* Top Bar */}
           <View style={styles.topBar}>
@@ -311,7 +338,10 @@ export function ApplicationDetailScreen({
           ) : error && !app ? (
             <View style={styles.loadingContainer}>
               <Text style={styles.errorText}>{error}</Text>
-              <Pressable style={styles.retryButton} onPress={() => void load(false)}>
+              <Pressable
+                style={styles.retryButton}
+                onPress={() => void load(false)}
+              >
                 <Text style={styles.retryButtonText}>{RETRY}</Text>
               </Pressable>
             </View>
@@ -325,7 +355,12 @@ export function ApplicationDetailScreen({
               onDispute={onDispute}
             />
           ) : null}
-          {app ? <AppliedJobDescription refreshKey={descriptionKey} jobId={app.job_id} /> : null}
+          {app ? (
+            <AppliedJobDescription
+              refreshKey={descriptionKey}
+              jobId={app.job_id}
+            />
+          ) : null}
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -355,7 +390,17 @@ function DetailBody({
   const initials = getInitials(name);
   const bg = pickFromString(name, [...MONOGRAM_BG]);
   const fg = pickFromString(name, [...MONOGRAM_FG]);
-  const stageTag = stageLabel(app.stage);
+  const [now, tick] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const id = setInterval(() => tick(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
+  const status = statusFor(
+    app.stage,
+    app.hire_confirmation,
+    app.interview?.interview_at,
+    now,
+  );
 
   return (
     <>
@@ -377,15 +422,18 @@ function DetailBody({
               .toLowerCase()}
           </Text>
         </View>
-        <View style={styles.stageBadgePill}>
-          <Text style={styles.stageBadgeText}>{stageTag}</Text>
-        </View>
       </View>
-
-      {/* Interview card (when present) */}
-      {app.interview && app.interview.meeting_url && (
-        <InterviewCard app={app} />
-      )}
+      <View style={{ gap: 8, alignItems: 'flex-start' }}>
+        <View style={[styles.stageBadgePill, { backgroundColor: status.bg }]}>
+          <Text style={[styles.stageBadgeText, { color: status.color }]}>
+            {status.label}
+          </Text>
+        </View>
+        {app.hire_confirmation === 'NONE' &&
+          isActiveStage(app.stage) &&
+          !status.join && <Text style={styles.companySub}>{status.hint}</Text>}
+      </View>
+      {status.join && app.interview?.meeting_url && <InterviewCard app={app} />}
 
       {/* Hire confirmation panel (PENDING or DISPUTED) */}
       {app.hire_confirmation === 'PENDING' && (
@@ -432,14 +480,43 @@ function DetailBody({
         />
       )}
 
+      {app.submitted_resume_id && (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.timelineCard}
+          onPress={() =>
+            void downloadResumeVersion(app.submitted_resume_id!).catch(() =>
+              AppAlert.alert(
+                'Submitted resume unavailable',
+                'Please try again later.',
+              ),
+            )
+          }
+        >
+          <Text style={{ fontWeight: '600', color: '#5944AC' }}>
+            Download submitted resume
+          </Text>
+        </Pressable>
+      )}
       {/* Timeline */}
       <TimelineCard history={app.history} currentStage={app.stage} />
 
       {/* Employer messages */}
-      {messages.length > 0 && <EmployerMessagesCard messages={messages} />}
+      {messages.length > 0 && (
+        <EmployerMessagesCard
+          messages={messages.map((m) =>
+            m.kind === 'INTERVIEW' &&
+            (app.stage !== 'INTERVIEW' ||
+              !m.scheduled_at ||
+              !meetingAvailable(m.scheduled_at, now))
+              ? { ...m, link: null }
+              : m,
+          )}
+        />
+      )}
 
-      {/* Withdraw action (active + NONE only) */}
-      {isActiveStage(app.stage) && app.hire_confirmation === 'NONE' && (
+      {/* Withdraw action for open applications */}
+      {isActiveStage(app.stage) && (
         <Pressable
           style={({ pressed }) => [
             styles.withdrawButton,
@@ -465,34 +542,57 @@ function DetailBody({
 /** The posting the candidate applied to, as the job screen shows it. A job
  *  that has since closed is no longer on the board, so its description can
  *  only be said to be unavailable. */
-function AppliedJobDescription({ jobId, refreshKey = 0 }: { jobId: string; refreshKey?: number }) {
+function AppliedJobDescription({
+  jobId,
+  refreshKey = 0,
+}: {
+  jobId: string;
+  refreshKey?: number;
+}) {
   const [job, setJob] = useState<BoardJobDetail | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'closed' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'closed' | 'error'>(
+    'loading',
+  );
   const load = useCallback(async () => {
     setState((current) => (current === 'ready' ? current : 'loading'));
     try {
       setJob(await getJobDetail(jobId));
       setState('ready');
     } catch (err) {
-      setState(err instanceof ApiError && err.status === 404 ? 'closed' : 'error');
+      setState(
+        err instanceof ApiError && err.status === 404 ? 'closed' : 'error',
+      );
     }
   }, [jobId]);
   // Refetches in place on the parent's pull (`refreshKey`), keeping the text.
-  useEffect(() => { void load(); }, [load, refreshKey]);
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
 
   return (
     <View style={styles.jobDescription}>
-      <Text accessibilityRole="header" style={styles.jobDescriptionHeading}>Job description</Text>
+      <Text accessibilityRole="header" style={styles.jobDescriptionHeading}>
+        Job description
+      </Text>
       {state === 'loading' ? (
-        <ActivityIndicator color={Colors.brandAccent} accessibilityLabel="Loading the job description" />
+        <ActivityIndicator
+          color={Colors.brandAccent}
+          accessibilityLabel="Loading the job description"
+        />
       ) : state === 'closed' ? (
         <Text style={styles.jobDescriptionNote}>
           This job is no longer published, so its description is not available.
         </Text>
       ) : state === 'error' || !job ? (
         <View style={{ gap: 8 }}>
-          <Text style={styles.jobDescriptionNote}>The job description could not be loaded.</Text>
-          <Pressable accessibilityRole="button" onPress={() => void load()} hitSlop={8}>
+          <Text style={styles.jobDescriptionNote}>
+            The job description could not be loaded.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void load()}
+            hitSlop={8}
+          >
             <Text style={styles.jobDescriptionRetry}>Try again</Text>
           </Pressable>
         </View>
@@ -509,7 +609,7 @@ function AppliedJobDescription({ jobId, refreshKey = 0 }: { jobId: string; refre
 
 function InterviewCard({ app }: { app: ApplicationDetailResponse }) {
   const interview = app.interview!;
-  const when = formatInterviewLong(interview.interview_at);
+  const when = boardDate(interview.interview_at, true);
 
   return (
     <View style={styles.interviewCard}>
@@ -637,10 +737,19 @@ function TimelineCard({
   history: CandidateHistoryItem[];
   currentStage: ApplicationStage;
 }) {
-  // Show the pipeline stages in order, marking each as completed / current /
-  // pending based on the history and the current stage.
-  const items = buildTimeline(history, currentStage);
-
+  const items = [...history]
+    .sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at))
+    .map((event) => ({
+      label: eventTitle(event.kind, event.to_stage),
+      sub: boardDate(event.occurred_at, true),
+      state:
+        event.to_stage === currentStage &&
+        !isActiveStage(currentStage) &&
+        currentStage !== 'HIRED'
+          ? 'ended'
+          : 'done',
+    }));
+  if (!items.length) return null;
   return (
     <View style={styles.timelineCard}>
       <Text style={styles.timelineTitle}>{WHERE_THINGS_STAND}</Text>
@@ -655,12 +764,8 @@ function TimelineCard({
               <View style={styles.stepNodeCol}>
                 {item.state === 'done' ? (
                   <CheckCircle size={20} color="#1F6B45" weight="fill" />
-                ) : item.state === 'ended' ? (
-                  <XCircle size={20} color="#8A3E2A" weight="fill" />
-                ) : item.state === 'current' ? (
-                  <CircleDashed size={20} color="#5E4DB2" weight="bold" />
                 ) : (
-                  <View style={styles.circleNode} />
+                  <XCircle size={20} color="#8A3E2A" weight="fill" />
                 )}
                 {!isLast && (
                   <View
@@ -676,26 +781,8 @@ function TimelineCard({
               <View
                 style={isLast ? styles.stepContentLast : styles.stepContent}
               >
-                <Text
-                  style={
-                    item.state === 'pending'
-                      ? styles.stepTitleMuted
-                      : styles.stepTitle
-                  }
-                >
-                  {item.label}
-                </Text>
-                {item.sub && (
-                  <Text
-                    style={
-                      item.state === 'current'
-                        ? styles.stepSubActive
-                        : styles.stepSub
-                    }
-                  >
-                    {item.sub}
-                  </Text>
-                )}
+                <Text style={styles.stepTitle}>{item.label}</Text>
+                <Text style={styles.stepSub}>{item.sub}</Text>
               </View>
             </View>
           );
@@ -703,39 +790,6 @@ function TimelineCard({
       </View>
     </View>
   );
-}
-
-function formatInterviewLong(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Scheduled';
-  const now = new Date();
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const startOfThat = new Date(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate(),
-  ).getTime();
-  const dayDiff = Math.round((startOfThat - startOfToday) / 86_400_000);
-  const date = d.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Asia/Kolkata',
-  });
-  const time = d
-    .toLocaleTimeString('en-IN', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-      timeZone: 'Asia/Kolkata',
-    })
-    .toLowerCase();
-  if (dayDiff === 0) return `Today, ${time}`;
-  if (dayDiff === 1) return `Tomorrow, ${time}`;
-  return `${date}, ${time}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -746,7 +800,9 @@ async function handleOpenMessageLink(rawUrl: string | null | undefined) {
   if (!rawUrl) return;
   const trimmed = rawUrl.trim();
   if (!trimmed) return;
-  const fullUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const fullUrl = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
   try {
     const supported = await Linking.canOpenURL(fullUrl);
     if (supported) {
@@ -793,10 +849,7 @@ function EmployerMessagesCard({
           return (
             <View
               key={message.id || String(index)}
-              style={[
-                styles.messageItem,
-                isLast && styles.messageItemLast,
-              ]}
+              style={[styles.messageItem, isLast && styles.messageItemLast]}
             >
               {/* Kind badge and date */}
               <View style={styles.messageMetaRow}>
@@ -816,11 +869,7 @@ function EmployerMessagesCard({
               {/* Scheduled date */}
               {message.scheduled_at ? (
                 <View style={styles.scheduledRow}>
-                  <CalendarBlank
-                    size={14}
-                    color="#5F6B80"
-                    weight="regular"
-                  />
+                  <CalendarBlank size={14} color="#5F6B80" weight="regular" />
                   <Text style={styles.scheduledText}>
                     <Text style={styles.scheduledPrefix}>Scheduled: </Text>
                     {formatMessageDateTime(message.scheduled_at)}
@@ -1093,6 +1142,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   confirmButtonText: {
+    textAlign: 'center',
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     lineHeight: 20,
@@ -1109,6 +1159,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   disputeButtonText: {
+    textAlign: 'center',
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     lineHeight: 20,
@@ -1227,9 +1278,23 @@ const styles = StyleSheet.create({
     color: '#566073',
   },
   jobDescription: { marginTop: 24, gap: 12 },
-  jobDescriptionHeading: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 24, color: '#0A1931' },
-  jobDescriptionNote: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 21, color: '#5F6B80' },
-  jobDescriptionRetry: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#5F4DB2' },
+  jobDescriptionHeading: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 18,
+    lineHeight: 24,
+    color: '#0A1931',
+  },
+  jobDescriptionNote: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 14,
+    lineHeight: 21,
+    color: '#5F6B80',
+  },
+  jobDescriptionRetry: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 14,
+    color: '#5F4DB2',
+  },
   withdrawButton: {
     width: '100%',
     flexDirection: 'row',

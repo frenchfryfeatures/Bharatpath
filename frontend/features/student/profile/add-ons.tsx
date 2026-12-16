@@ -10,9 +10,10 @@
  * number of points: the score is never explained (R11).
  */
 import Link from "next/link";
-import { ArrowLeft, BookOpen, ChevronRight, Flame, Mic2, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronRight, Flame, Mic2, type LucideIcon } from "lucide-react";
 
 import { StudentPage } from "@/features/student/shell";
+import { BackLink } from "@/components/common/back-link";
 
 interface AddOnTile {
   key: string;
@@ -62,13 +63,7 @@ export function AddOnsPage() {
   return (
     <StudentPage>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-        <Link
-          href="/student/profile"
-          className="flex w-fit items-center gap-2 rounded-xl text-sm font-medium text-[#5F4DB2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to profile
-        </Link>
+        <BackLink href="/student/profile" tone="student">Back to profile</BackLink>
         <div>
           <h1 className="text-[24px] font-semibold leading-[30px] tracking-[-0.3px] text-[#0A1931]">Add-ons</h1>
           <p className="mt-2 text-[14px] leading-[21px] text-[#5F6B80]">Ways to earn rewards on BharatPath.</p>

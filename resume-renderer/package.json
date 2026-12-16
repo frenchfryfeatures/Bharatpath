@@ -1,0 +1,51 @@
+{
+	"name": "bharatpath-resume-renderer",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Internal PDF renderer for the resume builder, built from Reactive Resume's renderer packages (MIT). Called only by the API on localhost.",
+	"engines": {
+		"node": ">=22.12"
+	},
+	"scripts": {
+		"vendor": "node scripts/vendor.mjs",
+		"fonts": "tsx scripts/fetch-fonts.ts",
+		"gallery": "tsx scripts/gallery.ts",
+		"dev": "tsx src/server.ts",
+		"build": "node scripts/build.mjs",
+		"start": "node dist/server.mjs",
+		"smoke": "tsx scripts/smoke.ts"
+	},
+	"dependencies": {
+		"@bramus/specificity": "^2.4.5",
+		"@formepdf/core": "0.34.1",
+		"@formepdf/react": "0.34.1",
+		"@sindresorhus/slugify": "^4.0.1",
+		"@uiw/color-convert": "2.10.4",
+		"cn": "^0.5.2",
+		"css-tree": "^3.2.1",
+		"fast-json-patch": "^3.1.2",
+		"fast-png": "^8.0.0",
+		"fflate": "0.8.3",
+		"harfbuzzjs": "1.6.4",
+		"node-html-parser": "^9.0.7",
+		"pdf-lib": "1.17.1",
+		"react": "19.3.1",
+		"react-reconciler": "0.34.0",
+		"unique-names-generator": "^4.7.1",
+		"uuid": "^14.0.3",
+		"wink-porter2-stemmer": "2.0.1",
+		"zod": "4.6.7",
+		"@reactive-resume/schema": "file:vendor/@reactive-resume/schema",
+		"@reactive-resume/resume": "file:vendor/@reactive-resume/resume",
+		"@reactive-resume/pdf": "file:vendor/@reactive-resume/pdf",
+		"@reactive-resume/fonts": "file:vendor/@reactive-resume/fonts",
+		"@reactive-resume/utils": "file:vendor/@reactive-resume/utils"
+	},
+	"devDependencies": {
+		"@types/node": "^22.15.0",
+		"@types/react": "^19.1.0",
+		"esbuild": "^0.25.0",
+		"tsx": "^4.19.0"
+	}
+}

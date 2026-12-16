@@ -272,7 +272,7 @@ ever added. `end_year` must not be before `start_year` (validated).
 `source: "MANUAL"`.
 
 > **The resume builder** (2026-10-13) is the fuller way to make a resume
-> without a file: four templates, a draft filled in from the onboarding
+> without a file: thirteen templates, a draft filled in from the onboarding
 > answers, a PDF download. Its versions have `source: "BUILDER"` and carry
 > the PDF as their file. See [18](18-resume-builder-apis.md).
 
@@ -318,7 +318,8 @@ Requires: `CANDIDATE` role. Added 2026-10-22. **One row per document,
 newest first.** That covers each upload and each PDF the resume builder drew
 when the candidate pushed. An upload and its corrections are one row. An
 upload that failed or was blocked is listed too, with no version, so the
-history shows that it did not work. At most 50.
+history shows that it did not work. At most 10 (since 2026-12-11): the newest
+ones, and always the one being scored. Older files are not deleted.
 
 **Response** — `200 OK`, array of `ResumeFileSummary`:
 ```json

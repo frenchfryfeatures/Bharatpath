@@ -122,9 +122,10 @@ export function formatExperienceMonths(
 
 /** Work mode → short display label. `null` → ''. */
 export function workModeLabel(
-  mode: 'ONSITE' | 'HYBRID' | 'REMOTE' | null | undefined,
+  mode: 'ONSITE' | 'HYBRID' | 'REMOTE' | 'FIELD' | null | undefined,
 ): string {
   switch (mode) {
+    case 'FIELD':return 'Field job';
     case 'ONSITE':
       return 'Onsite';
     case 'HYBRID':

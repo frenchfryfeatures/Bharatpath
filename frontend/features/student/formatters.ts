@@ -117,8 +117,8 @@ export function formatDateTime(value: string): string {
 
 export function formatSalary(job: JobListing): string {
   if (!job.salaryDisclosed || job.details?.compensation.disclosed === false) return "Not disclosed";
-  // Job board summaries omit the period; new employer postings default to monthly.
-  const period = job.details?.compensation.period || "MONTHLY";
+  if((job.payKind||job.details?.compensation.salary_type)==="INCENTIVE_ONLY")return "Incentive only";
+  const period = job.details?.compensation.period || job.payPeriod || "MONTHLY";
   return `₹${formatSalaryLpaFromPaise(job.salaryMinMinor, period)}–${formatSalaryLpaFromPaise(job.salaryMaxMinor, period)} LPA`;
 }
 

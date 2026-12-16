@@ -50,6 +50,8 @@ from app.modules.applications.schemas import (
     ApplicationStage,
     ApplicationStatus,
     ApplyRequest,
+    BoardFilters,
+    BoardPage,
     CandidateMessageResponse,
     EmployerApplicationDetail,
     EmployerApplicationListItem,
@@ -111,7 +113,12 @@ async def apply(
     the same application, never a second one.
     """
     application, created = await service.apply(
-        session, ctx=user, job_id=payload.job_id, screening=payload.screening
+        session,
+        ctx=user,
+        job_id=payload.job_id,
+        screening=payload.screening,
+        interview_adjustments=payload.interview_adjustments or "",
+        expected_resume_version_id=payload.expected_resume_version_id,
     )
     if not created:
         response.status_code = status.HTTP_200_OK
@@ -141,6 +148,13 @@ async def list_mine(
     """A cursor belongs to the filter it was issued under; keep `status` the
     same while paging."""
     return await service.list_mine(session, ctx=user, cursor=cursor, limit=limit, status=status)
+
+
+@router.get("/board", dependencies=[CandidateOnly], summary="Student board with exact counts")
+async def student_board(
+    user: CurrentUser, session: DbSession, filters: Annotated[BoardFilters, Query()]
+) -> BoardPage:
+    return await service.student_board(session, ctx=user, filters=filters)
 
 
 @router.get(

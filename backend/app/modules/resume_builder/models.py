@@ -17,7 +17,16 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -37,6 +46,12 @@ class ResumeBuilderDraft(Base):
     template_key: Mapped[str] = mapped_column(String(32), nullable=False)
     #: A `resume.structuring.StructuredResume`, validated on every write.
     content: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    #: How it looks (2026-12-03): `schemas.DraftStyle` -- font, accent and
+    #: whether the profile photo is printed. `{}` is the template's own look
+    #: with no photo. Validated on every write.
+    style: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

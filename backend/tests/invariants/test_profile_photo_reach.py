@@ -21,6 +21,16 @@ Three locks:
    another person's photo -- are called only by the admin console.**
 3. **`own_photo_url` takes no id**: it reads the verified caller's own photo
    and cannot be pointed at anyone else.
+
+**The one way a photo leaves the student's screens (2026-12-03, at the
+user's request; the client should confirm):** the resume builder prints it
+inside the PDF when -- and only when -- the student switches "Show my profile
+photo" on (`resume_builder` `style.show_photo`, off by default). That PDF is
+the student's own document: an employer or college sees the photo only by
+opening that resume, as with a photo on an uploaded CV. It is read through
+`own_photo_bytes`, which, like `own_photo_url`, takes no id. These three
+locks still hold for every schema and every caller: no field anywhere
+carries it.
 """
 
 from __future__ import annotations

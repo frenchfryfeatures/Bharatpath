@@ -37,6 +37,31 @@ async def _named(candidate: dict[str, Any]) -> str:
     return name
 
 
+async def _named_application(client: Any, mint_token: Any) -> tuple[dict[str, Any], str]:
+    from tests.integration.test_candidate_marketplace import _apply, _candidate, _employer, _job
+
+    employer = await _employer(client, mint_token)
+    job = await _job(client, employer)
+    candidate = await _candidate(mint_token)
+    name = await _named(candidate)
+    applied = await _apply(client, candidate, job)
+    assert applied.status_code == 201, applied.text
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE candidate_profiles SET full_name='Changed later', city='Delhi' "
+                "WHERE user_id=:u"
+            ),
+            {"u": candidate["id"]},
+        )
+    return {
+        "employer": employer,
+        "candidate": candidate,
+        "job": job,
+        "id": applied.json()["id"],
+    }, name
+
+
 async def _contact(candidate: dict[str, Any]) -> str:
     async with sessions(_seed_url())() as session:
         return str(
@@ -74,8 +99,7 @@ async def _hide(candidate: dict[str, Any]) -> None:
 async def test_the_list_names_each_applicant_without_their_contact_or_score(
     client: Any, mint_token: Any
 ) -> None:
-    a = await _applied(client, mint_token)
-    name = await _named(a["candidate"])
+    a, name = await _named_application(client, mint_token)
     employer = a["employer"]
 
     response = await client.get(
@@ -108,8 +132,7 @@ async def test_the_list_names_each_applicant_without_their_contact_or_score(
 async def test_the_opened_application_carries_the_applicant_in_full(
     client: Any, mint_token: Any
 ) -> None:
-    a = await _applied(client, mint_token)
-    name = await _named(a["candidate"])
+    a, name = await _named_application(client, mint_token)
     employer = a["employer"]
 
     response = await client.get(f"{PIPELINE}/{a['id']}", headers=employer["headers"])
@@ -179,8 +202,7 @@ async def test_a_viewer_sees_who_applied_but_not_their_contact_or_cv(
     contact and the CV here; a viewer is refused the reveal."""
     from tests.integration.test_pipeline import _member
 
-    a = await _applied(client, mint_token)
-    name = await _named(a["candidate"])
+    a, name = await _named_application(client, mint_token)
     viewer = await _member(client, mint_token, a["employer"], "EMPLOYER_VIEWER")
 
     response = await client.get(f"{PIPELINE}/{a['id']}", headers=viewer["headers"])
@@ -189,3 +211,63 @@ async def test_a_viewer_sees_who_applied_but_not_their_contact_or_cv(
     assert profile["full_name"] == name and profile["score"]
     assert profile["phone"] is None and profile["email"] is None and profile["resume"] is None
     assert await _contact(a["candidate"]) not in response.text
+
+
+async def test_saved_primary_is_separate_from_profile_score_and_old_applications(
+    client: Any, mint_token: Any
+) -> None:
+    from tests.integration.test_candidate_marketplace import _apply, _job
+    from tests.integration.test_resume_review_confirm import _paste
+
+    first, name = await _named_application(client, mint_token)
+    candidate = first["candidate"]
+    employer = first["employer"]
+    version = await _paste(candidate["id"], CLEAN_CV + " additional internship")
+    base = "/api/v1/candidate"
+    save = f"{base}/profile/resume/{version.id}/save"
+    saved = await client.post(save, headers=candidate["headers"])
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["details"]["current_city"] == "Delhi"
+    versions = (await client.get(f"{base}/resume/versions", headers=candidate["headers"])).json()
+    assert [row["resume_version_id"] for row in versions if row["current"]] == [str(version.id)]
+    assert not next(row["confirmed"] for row in versions if row["current"])
+    job = await _job(client, employer)
+    stale = await client.post(
+        f"{base}/applications",
+        headers=candidate["headers"],
+        json={"job_id": job["id"], "expected_resume_version_id": str(uuid.uuid4())},
+    )
+    assert stale.status_code == 409 and stale.json()["code"] == "primary_resume_changed"
+    second = await _apply(client, candidate, job)
+    assert second.status_code == 201, second.text
+    before = await client.get(f"{base}/applications/{first['id']}", headers=candidate["headers"])
+    after = await client.get(
+        f"{base}/applications/{second.json()['id']}", headers=candidate["headers"]
+    )
+    assert before.json()["submitted_resume_id"]
+    assert before.json()["submitted_resume_id"] != str(version.id)
+    assert after.json()["submitted_resume_id"] == str(version.id)
+    for application_id, expected_name, expected_text in (
+        (first["id"], name, CLEAN_CV),
+        (second.json()["id"], "Changed later", CLEAN_CV + " additional internship"),
+    ):
+        response = await client.get(f"{PIPELINE}/{application_id}", headers=employer["headers"])
+        profile = response.json()["candidate"]
+        assert profile["full_name"] == expected_name
+        assert profile["resume"]["text"] == expected_text
+        assert profile["score"] == display_value(candidate["score"])
+
+
+async def test_a_saved_primary_resume_is_not_a_score(client: Any, mint_token: Any) -> None:
+    """A candidate's score arrives first, then they may apply, to every job.
+    Saving a resume does not stand in for it, even on a job with no threshold."""
+    from tests.integration.test_candidate_marketplace import _apply, _candidate, _employer, _job
+    from tests.integration.test_resume_review_confirm import _paste
+
+    candidate = await _candidate(mint_token, scored=False)
+    employer = await _employer(client, mint_token)
+    version = await _paste(candidate["id"], CLEAN_CV)
+    save = f"/api/v1/candidate/profile/resume/{version.id}/save"
+    assert (await client.post(save, headers=candidate["headers"])).status_code == 200
+    result = await _apply(client, candidate, await _job(client, employer, min_score=None))
+    assert result.status_code == 409 and result.json()["code"] == "score_pending", result.text

@@ -26,9 +26,11 @@ from app.core.deps import (
     require_active_subscription,
     require_role,
 )
-from app.modules.resume import service
+from app.modules.resume import history, service
 from app.modules.resume.domain import PARSE_TERMINAL
 from app.modules.resume.schemas import (
+    HistoryEdit,
+    HistorySelection,
     ManualResumeRequest,
     PasteTextRequest,
     ResumeConfirmResponse,
@@ -43,6 +45,7 @@ from app.modules.resume.schemas import (
     ResumeVersionSummary,
     UploadCompleteRequest,
     UploadCompleteResponse,
+    UploadIntakeResponse,
     UploadTicketResponse,
 )
 from app.modules.resume.sections import section_items, split_sections
@@ -58,11 +61,12 @@ CandidateOnly = Depends(require_role(CANDIDATE))
 
 
 @router.post(
-    "/intake", response_model=ResumeVersionResponse, dependencies=[CandidateOnly], status_code=201
+    "/intake", response_model=UploadIntakeResponse, dependencies=[CandidateOnly], status_code=201
 )
 async def direct_intake(
     user: CurrentUser, session: DbSession, file: UploadFile = File(...)
-) -> ResumeVersionResponse:
+) -> UploadIntakeResponse:
+    from app.modules.candidate.name_check import notice
     from app.modules.resume import onboarding_service
 
     content = await file.read(get_settings().resume_max_upload_bytes + 1)
@@ -70,8 +74,12 @@ async def direct_intake(
     row = await onboarding_service.intake(
         session, user_id=user.user_id, content=content, filename=file.filename
     )
-    return ResumeVersionResponse(
-        resume_version_id=row.id, source="UPLOAD", confirmed=False, created_at=row.created_at
+    return UploadIntakeResponse(
+        resume_name_notice=await notice(session, user.user_id, row.id),
+        resume_version_id=row.id,
+        source="UPLOAD",
+        confirmed=False,
+        created_at=row.created_at,
     )
 
 
@@ -280,7 +288,7 @@ async def document_entry(
 async def list_versions(user: CurrentUser, session: DbSession) -> list[ResumeVersionSummary]:
     """The version chain. No content -- the list screen shows dates and
     states, and every CV in full is a large response for a small view.
-    `current` marks the version being scored; `filename` names its file."""
+    `current` marks the saved primary resume; `filename` names its file."""
     entries = await service.version_history(session, user_id=user.user_id)
     return [
         ResumeVersionSummary(
@@ -321,7 +329,10 @@ async def review_version(
         session, user_id=user.user_id, resume_version_id=resume_version_id
     )
     structured, structured_status = structured_view(row.parsed)
+    from app.modules.candidate.name_check import notice
+
     return ResumeVersionDetailResponse(
+        resume_name_notice=await notice(session, user.user_id, row.id),
         resume_version_id=row.id,
         source=row.source,
         # The stored structured document is returned once, below, not twice.
@@ -330,6 +341,7 @@ async def review_version(
         structured_resume=structured,
         structured_status=structured_status,
         confirmed=row.confirmed_at is not None,
+        score_retryable=await service.can_retry_score(session, version_id=row.id),
         confirmed_at=row.confirmed_at,
         supersedes_id=row.supersedes_id,
         superseded=superseded,
@@ -430,6 +442,8 @@ async def scoring_window(user: CurrentUser, session: DbSession) -> ResumeScoring
     the window answers 409 `resume_scoring_cooldown` with the same date."""
     window = await service.scoring_window(session, user_id=user.user_id)
     return ResumeScoringWindowResponse(
+        remaining=window.remaining,
+        resets_at=window.resets_at,
         interval_days=window.interval_days,
         last_confirmed_at=window.last_confirmed_at,
         next_scoring_at=window.next_scoring_at,
@@ -484,3 +498,45 @@ async def render_review_document(
             },
         )
     return result
+
+
+@router.get("/history", dependencies=[CandidateOnly])
+async def saved_history(user: CurrentUser, session: DbSession) -> dict[str, Any]:
+    return await history.listing(session, user.user_id)
+
+
+@router.patch("/history/{version_id}", dependencies=[CandidateOnly])
+async def edit_history(
+    version_id: uuid.UUID, payload: HistoryEdit, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    return await history.rename(session, user, version_id, payload.name, payload.bookmarked)
+
+
+@router.get("/history/{version_id}/compare", dependencies=[CandidateOnly])
+async def compare_history(
+    version_id: uuid.UUID, current_id: uuid.UUID, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    return await history.compare(session, user.user_id, version_id, current_id)
+
+
+@router.get("/history/{version_id}/preview", dependencies=[CandidateOnly])
+async def preview_history(
+    version_id: uuid.UUID, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    return await history.preview(session, user.user_id, version_id)
+
+
+@router.post("/history/{version_id}/explain", dependencies=[CandidateOnly])
+async def explain_history(
+    version_id: uuid.UUID, payload: HistorySelection, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    return await history.compare(
+        session, user.user_id, version_id, payload.current_id, explain=True
+    )
+
+
+@router.post("/history/{version_id}/restore", dependencies=[CandidateOnly])
+async def restore_history(
+    version_id: uuid.UUID, payload: HistorySelection, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    return await history.restore(session, user, version_id, payload.current_id)

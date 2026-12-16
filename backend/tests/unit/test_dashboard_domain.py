@@ -14,6 +14,7 @@ from app.modules.applications.domain import (
     daily_series,
     expires,
     expiry_horizon,
+    funnel_reached,
     trend_start,
 )
 
@@ -70,3 +71,21 @@ def test_the_horizon_is_the_sweeps_own_rule_a_week_ahead(nudge: timedelta) -> No
         rules=RULES,
     )
     assert will_expire is (nudge < timedelta(0))
+
+
+def test_a_funnel_step_counts_everyone_who_got_that_far_or_further() -> None:
+    """Reaching a stage means having passed the ones before it, so no step can
+    be larger than the step before."""
+    # By index in FUNNEL_STAGES: 2 only applied, 1 shortlisted, 1 hired.
+    reached = funnel_reached({0: 2, 2: 1, 5: 1})
+
+    assert list(reached.values()) == [4, 2, 2, 1, 1, 1]
+    assert list(reached) == [
+        "SUBMITTED",
+        "VIEWED",
+        "SHORTLISTED",
+        "INTERVIEW",
+        "DECISION",
+        "HIRED",
+    ]
+    assert set(funnel_reached({}).values()) == {0}

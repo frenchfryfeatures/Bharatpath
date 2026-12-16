@@ -20,11 +20,14 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -154,3 +157,42 @@ class ResumeVersion(Base, UUIDPrimaryKey):
             postgresql_where="supersedes_id IS NOT NULL",
         ),
     )
+
+
+class ResumeScoreUsage(Base):
+    __tablename__ = "resume_score_usage"
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("resume_versions.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    reserved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    state: Mapped[str] = mapped_column(String(10))
+    __table_args__ = (
+        Index("ix_score_usage_user_time", "user_id", "reserved_at"),
+        CheckConstraint("state IN ('PENDING','COMPLETED','FAILED')", name="ck_resume_usage_state"),
+    )
+
+
+class ResumeCheckpoint(Base):
+    """A primary publication. Only label and bookmark are editable."""
+
+    __tablename__ = "resume_checkpoints"
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("resume_versions.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(20))
+    restored_from: Mapped[int | None] = mapped_column(Integer)
+    professional: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    publication: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    label: Mapped[str] = mapped_column(String(80), server_default="")
+    bookmarked: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    saved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    __table_args__ = (UniqueConstraint("user_id", "number"), CheckConstraint("number > 0"))

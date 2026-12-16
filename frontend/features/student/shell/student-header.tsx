@@ -39,6 +39,9 @@ function sectionFor(pathname: string): Section {
   if (pathname.startsWith("/student/jobs")) {
     return { title: "Jobs", subtitle: "Roles matched to your Bharatpath Score" };
   }
+  if (pathname.startsWith("/student/notifications")) {
+    return { title: "Notifications", subtitle: "Updates about your account and activity" };
+  }
   if (pathname.startsWith("/student/invites")) {
     return { title: "Invites", subtitle: "Job invitations from employers" };
   }
@@ -51,6 +54,12 @@ function sectionFor(pathname: string): Section {
   if (pathname.startsWith("/student/streak")) {
     return { title: "Daily streak", subtitle: "Your consistency and engagement points" };
   }
+  if (pathname.startsWith("/student/profile/saved-jobs")) {
+    return { title: "Saved jobs", subtitle: "Jobs you bookmarked" };
+  }
+  if (pathname.startsWith("/student/profile/privacy-policy")) {
+    return { title: "Privacy policy", subtitle: "How your information is used" };
+  }
   if (pathname.startsWith("/student/profile/resume")) {
     return { title: "Resume details", subtitle: "Review and update your resume information" };
   }
@@ -59,9 +68,6 @@ function sectionFor(pathname: string): Section {
   }
   if (pathname.startsWith("/student/privacy")) {
     return { title: "Profile visibility", subtitle: "How your profile is shared" };
-  }
-  if (pathname.startsWith("/student/attribute")) {
-    return { title: "Attribute check", subtitle: "How you like to work" };
   }
   if (pathname.startsWith("/student/courses")) {
     return { title: "Courses", subtitle: "Learn at your own pace" };

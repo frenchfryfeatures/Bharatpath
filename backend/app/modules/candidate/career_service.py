@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
+from typing import Any
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, ValidationError
+from app.core.errors import AppError, ConflictError, ValidationError
 from app.core.tenant import TenantContext
-from app.modules.candidate import repository
+from app.modules.candidate import professional, repository
 from app.modules.candidate.career import (
     CareerDetails,
     CareerResponse,
@@ -30,6 +32,7 @@ from app.modules.candidate.preferences import (
     PreferenceOptions,
     PreferencesPayload,
     PreferencesResponse,
+    WorkProfile,
     stored_preferences,
 )
 from app.modules.candidate.service import _candidate
@@ -39,7 +42,15 @@ from app.modules.resume import service as resume_service
 
 #: Blocks of `career` that live beside the onboarding answers and must survive
 #: every save of them (2026-11-23: job preferences).
-KEPT_CAREER_BLOCKS: tuple[str, ...] = ("preferences",)
+KEPT_CAREER_BLOCKS: tuple[str, ...] = (
+    "preferences",
+    "work_profile",
+    "name_checks",
+    "professional",
+    "publication",
+    "draft_conflicts",
+    "external_resume_unchanged",
+)
 
 
 def _kept_blocks(profile: CandidateProfile | None) -> dict[str, object]:
@@ -69,6 +80,10 @@ def _response(profile: CandidateProfile | None) -> CareerResponse:
         details.current_city = profile.city or ""
     return CareerResponse(
         details=details,
+        details_revision=hashlib.sha256(details.model_dump_json().encode()).hexdigest(),
+        professional=saved.get("professional"),
+        external_resume_unchanged=saved.get("external_resume_unchanged", False),
+        draft_conflicts=saved.get("draft_conflicts", []),
         resume_version_id=saved.get("resume_version_id"),
         resume_file_id=saved.get("resume_file_id"),
         resume_filename=saved.get("resume_filename"),
@@ -79,7 +94,13 @@ def _response(profile: CandidateProfile | None) -> CareerResponse:
 
 async def get_details(session: AsyncSession, *, ctx: TenantContext) -> CareerResponse:
     _candidate(ctx)
-    return _response(await repository.get_profile(session, user_id=ctx.user_id))
+    from app.modules.candidate.name_check import REVIEW, active_attempts
+
+    profile = await repository.get_profile(session, user_id=ctx.user_id)
+    result = _response(profile)
+    if profile and len(await active_attempts(session, ctx.user_id, profile.career)) >= 3:
+        result.resume_name_notice = REVIEW
+    return result
 
 
 async def jobs_matching_profile(
@@ -100,6 +121,7 @@ async def jobs_matching_profile(
     terms = match_terms(
         _response(profile).details,
         city=profile.city if profile else None,
+        state_code=profile.state_code if profile else None,
         preferences=stored_preferences(profile.career if profile else None),
     )
     return await jobs_service.recommend(
@@ -117,7 +139,15 @@ async def save_details(
     session: AsyncSession, *, ctx: TenantContext, payload: CareerSaveRequest
 ) -> CareerResponse:
     _candidate(ctx)
+    await lock_profile(session, ctx)
     old = await get_details(session, ctx=ctx)
+    if (
+        payload.expected_details_revision
+        and old.details_revision != payload.expected_details_revision
+    ):
+        raise ConflictError(
+            code="profile_changed", title="The profile changed. Reopen it before saving."
+        )
     from app.modules.taxonomy.service import validate_profile
 
     if (
@@ -149,11 +179,14 @@ async def save_details(
         missing.append("full_name")
     if missing:
         raise CareerIncompleteError(params={"fields": missing})
-    # Profile editing is independent of resume editing. Linking an owned resume
-    # is allowed, but saving profile facts never creates or rewrites a CV.
-    version_id = payload.resume_version_id or old.resume_version_id
+    # Keep the selected document until shared edits are applied below.
+    version_id = (
+        (profile.primary_resume_id if profile else None)
+        or payload.resume_version_id
+        or old.resume_version_id
+    )
     file_id = old.resume_file_id
-    if version_id:
+    if version_id and not (profile and profile.primary_resume_id):
         version = await resume_service.latest_version_for_profile(
             session, user_id=ctx.user_id, resume_version_id=version_id
         )
@@ -164,7 +197,9 @@ async def save_details(
         "details": payload.details.model_dump(mode="json"),
         "resume_version_id": str(version_id) if version_id else None,
         "resume_file_id": str(file_id) if file_id else None,
-        "resume_filename": payload.resume_filename or old.resume_filename,
+        "resume_filename": old.resume_filename
+        if profile and profile.primary_resume_id
+        else payload.resume_filename or old.resume_filename,
         "completed": payload.complete
         or (
             old.completed and payload.details == old.details and version_id == old.resume_version_id
@@ -176,7 +211,158 @@ async def save_details(
         career=saved,
         city=normalise_city(payload.details.current_city) if payload.details.current_city else None,
     )
+    return await refresh_document(session, ctx, old, row)
+
+
+async def lock_profile(session: AsyncSession, ctx: TenantContext) -> None:
+    await repository.lock_profile(session, ctx.user_id)
+
+
+async def master(
+    session: AsyncSession, ctx: TenantContext, profile: CareerResponse
+) -> dict[str, Any]:
+    from app.modules.identity.service import email_of
+    from app.modules.resume.structuring import structured_view
+    from app.modules.resume_builder.domain import prefill
+
+    if profile.professional is not None:
+        return professional.checked(profile.professional)
+    account = await repository.get_profile(session, user_id=ctx.user_id)
+    name = account.full_name if account else ""
+    doc = professional.checked(
+        prefill(
+            full_name=name or "",
+            email=await email_of(session, user_id=ctx.user_id) or "",
+            details=profile.details.model_dump(mode="json"),
+        )
+    )
+    if profile.resume_version_id:
+        version = await resume_service.get_version_for_profile(
+            session, user_id=ctx.user_id, resume_version_id=profile.resume_version_id
+        )
+        view, _ = structured_view(version.parsed)
+        if view and version.source == "BUILDER":
+            return view.model_dump(mode="json")
+        if view and ((account and account.primary_resume_id) or version.confirmed_at):
+            doc = professional.import_document(doc, view.model_dump(mode="json"))
+    return doc
+
+
+async def refresh_document(
+    session: AsyncSession,
+    ctx: TenantContext,
+    old: CareerResponse,
+    row: CandidateProfile,
+    *,
+    name: str | None = None,
+) -> CareerResponse:
+    from app.modules.resume_builder import service as builder
+
+    after = _response(row)
+    version = (
+        await resume_service.get_version_for_profile(
+            session, user_id=ctx.user_id, resume_version_id=old.resume_version_id
+        )
+        if old.resume_version_id
+        else None
+    )
+    pending = not row.primary_resume_id and not (version and version.confirmed_at)
+    if pending and not await builder.has_draft(session, ctx):
+        return after
+    base = await master(session, ctx, old)
+    doc = professional.apply_profile(base, old.details, after.details)
+    if name is not None:
+        doc["full_name"] = name
+    if doc == base:
+        return after
+    career = dict(row.career)
+    if not pending:
+        career["professional"] = doc
+    publication = career.get("publication", {})
+    generated = not pending and version is not None and version.source == "BUILDER"
+    career["external_resume_unchanged"] = not pending and not generated
+    if generated and version is not None:
+        meta = version.parsed.get("extractor", {})
+        template = publication.get("template_key", meta.get("template_key", "classic"))
+        style = publication.get(
+            "style",
+            {
+                "font": meta.get("font"),
+                "accent": meta.get("accent"),
+                "show_photo": meta.get("photo_printed", False),
+            },
+        )
+        version = await builder.render_version(session, ctx, doc, template, style)
+    conflicts = await builder.rebase_draft(
+        session, ctx, base, doc, version.id if generated and version is not None else None
+    )
+    career["draft_conflicts"] = sorted(set(conflicts + old.draft_conflicts))
+    row = await repository.set_career(session, user_id=ctx.user_id, career=career, city=row.city)
+    if generated and version is not None:
+        return await attach_resume(
+            session,
+            reason="PROFILE",
+            ctx=ctx,
+            resume_version_id=version.id,
+            resume_file_id=version.resume_file_id,
+            resume_filename=await resume_service.original_filename(
+                session, user_id=ctx.user_id, version=version
+            ),
+        )
     return _response(row)
+
+
+async def clear_draft_conflicts(session: AsyncSession, ctx: TenantContext) -> None:
+    """Explicit refill discards all private alternatives."""
+    row = await repository.get_profile(session, user_id=ctx.user_id)
+    if row and row.career.get("draft_conflicts"):
+        await repository.set_career(
+            session,
+            user_id=ctx.user_id,
+            city=row.city,
+            career={**row.career, "draft_conflicts": []},
+        )
+
+
+async def publish_facts(
+    session: AsyncSession,
+    ctx: TenantContext,
+    base: dict[str, Any],
+    doc: dict[str, Any],
+    publication: dict[str, Any] | None,
+    *,
+    conflicts: list[str] | None = None,
+) -> None:
+    from app.modules.candidate.domain import normalise_full_name
+    from app.modules.education_taxonomy.service import match_education
+
+    row = await repository.get_profile(session, user_id=ctx.user_id)
+    career = dict(row.career if row else {})
+    old = _response(row)
+    details = professional.project(old.details, base, doc)
+    if (
+        details.highest_qualification != old.details.highest_qualification
+        or details.specialization != old.details.specialization
+    ):
+        details = await match_education(session, details)
+    if publication and doc["full_name"] != base["full_name"]:
+        try:
+            name = normalise_full_name(doc["full_name"])
+        except ValueError as exc:
+            raise ValidationError(
+                code="invalid_profile_name", title="Check your full name before saving."
+            ) from exc
+        await repository.set_full_name(session, user_id=ctx.user_id, full_name=name)
+    career.update(
+        details=details.model_dump(mode="json"),
+        professional=doc,
+        publication=publication or {},
+        draft_conflicts=conflicts or [],
+        external_resume_unchanged=False,
+    )
+    await repository.set_career(
+        session, user_id=ctx.user_id, career=career, city=details.current_city or None
+    )
 
 
 async def attach_resume(
@@ -186,30 +372,105 @@ async def attach_resume(
     resume_version_id: uuid.UUID,
     resume_file_id: uuid.UUID | None,
     resume_filename: str,
+    reason: str | None = None,
+    restored_from: int | None = None,
 ) -> CareerResponse:
-    """Link the profile to a resume the candidate made in the resume builder.
-
-    Only the resume link moves. Profile answers and completion stay unchanged;
-    resume content is edited exclusively in the resume editor.
-    """
+    """Point to the immutable document saved in this transaction."""
     _candidate(ctx)
-    old = await get_details(session, ctx=ctx)
-    saved = {
-        **_kept_blocks(await repository.get_profile(session, user_id=ctx.user_id)),
-        "details": old.details.model_dump(mode="json"),
-        "resume_version_id": str(resume_version_id),
-        "resume_file_id": str(resume_file_id) if resume_file_id else None,
-        "resume_filename": resume_filename,
-        "completed": old.completed,
-    }
-    city = old.details.current_city
-    row = await repository.set_career(
+    row = await repository.link_primary(
         session,
         user_id=ctx.user_id,
-        career=saved,
-        city=normalise_city(city) if city else None,
+        version_id=resume_version_id,
+        file_id=resume_file_id,
+        filename=resume_filename,
     )
+    from app.modules.resume import history
+
+    await history.record(session, ctx.user_id, resume_version_id, reason, row.career, restored_from)
     return _response(row)
+
+
+async def review_upload(
+    session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID
+) -> dict[str, Any]:
+    from app.modules.resume.structuring import structured_view
+
+    _candidate(ctx)
+    version = await resume_service.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=version_id
+    )
+    old = await get_details(session, ctx=ctx)
+    primary = await resume_service.saved_primary(session, user_id=ctx.user_id)
+    if primary and primary.id == version_id:
+        return {"changes": {}, "revision": old.updated_at, "readable": True}
+    base = await master(session, ctx, old)
+    view, _ = structured_view(version.parsed)
+    doc = professional.import_document(base, view.model_dump(mode="json")) if view else base
+    return {
+        "changes": professional.changes(base, doc),
+        "revision": old.updated_at,
+        "readable": view is not None,
+    }
+
+
+async def save_primary(
+    session: AsyncSession, *, ctx: TenantContext, version_id: uuid.UUID, revision: str | None = None
+) -> CareerResponse:
+    from app.modules.resume.structuring import structured_view
+    from app.modules.resume_builder import service as builder
+
+    _candidate(ctx)
+    await lock_profile(session, ctx)
+    version = await resume_service.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=version_id
+    )
+    old = await get_details(session, ctx=ctx)
+    if revision and old.updated_at != revision:
+        raise ConflictError(
+            code="profile_changed", title="Your profile changed. Review the upload again."
+        )
+    primary = await resume_service.saved_primary(session, user_id=ctx.user_id)
+    if primary and primary.id == version.id:
+        return old
+    from app.modules.resume import history
+
+    if await history.published(session, ctx.user_id, version.id):
+        raise ConflictError(
+            code="use_history", title="Restore this version from your resume history."
+        )
+    if version.source == "BUILDER":
+        raise ConflictError(code="use_builder", title="Save this resume from the builder.")
+    base = await master(session, ctx, old)
+    view, _ = structured_view(version.parsed)
+    if view:
+        doc = professional.import_document(base, view.model_dump(mode="json"))
+        conflicts = await builder.rebase_draft(session, ctx, base, doc, None)
+        await publish_facts(
+            session, ctx, base, doc, None, conflicts=sorted(set(old.draft_conflicts + conflicts))
+        )
+    else:
+        row = await repository.get_profile(session, user_id=ctx.user_id)
+        if row:
+            await repository.set_career(
+                session,
+                user_id=ctx.user_id,
+                city=row.city,
+                career={
+                    **row.career,
+                    "professional": base,
+                    "publication": {},
+                    "external_resume_unchanged": False,
+                },
+            )
+    return await attach_resume(
+        session,
+        ctx=ctx,
+        resume_version_id=version.id,
+        resume_file_id=version.resume_file_id,
+        resume_filename=await resume_service.original_filename(
+            session, user_id=ctx.user_id, version=version
+        ),
+    )
 
 
 #: Fields a CV may never fill on the automatic prefill path: who the account
@@ -239,7 +500,7 @@ async def prefill(
     )
     resume_version_id = version.id
     old = await get_details(session, ctx=ctx)
-    if old.resume_version_id == resume_version_id:
+    if old.completed or old.resume_version_id == resume_version_id:
         return old
     parsed = version.parsed or {}
     text = parsed.get("raw_text") or str(
@@ -298,12 +559,33 @@ def _preferences_response(profile: CandidateProfile | None) -> PreferencesRespon
     details = _response(profile).details
     return PreferencesResponse(
         **stored_preferences(career).model_dump(),
+        notice_period=details.notice_period,
         preferred_locations=details.preferred_locations,
         preferred_salary=details.preferred_salary,
         preferred_salary_currency=details.preferred_salary_currency,
         profile_completed=bool(career.get("completed")),
         updated_at=profile.updated_at.isoformat() if profile else None,
     )
+
+
+async def get_work_profile(session: AsyncSession, *, ctx: TenantContext) -> WorkProfile:
+    _candidate(ctx)
+    profile = await repository.get_profile(session, user_id=ctx.user_id)
+    return WorkProfile.model_validate((profile.career if profile else {}).get("work_profile", {}))
+
+
+async def save_work_profile(
+    session: AsyncSession, *, ctx: TenantContext, payload: WorkProfile
+) -> WorkProfile:
+    _candidate(ctx)
+    await lock_profile(session, ctx)
+    profile = await repository.get_profile(session, user_id=ctx.user_id)
+    career = dict(profile.career if profile else {})
+    career["work_profile"] = payload.model_dump(mode="json")
+    await repository.set_career(
+        session, user_id=ctx.user_id, career=career, city=profile.city if profile else None
+    )
+    return payload
 
 
 async def get_preferences(session: AsyncSession, *, ctx: TenantContext) -> PreferencesResponse:
@@ -314,24 +596,32 @@ async def get_preferences(session: AsyncSession, *, ctx: TenantContext) -> Prefe
 async def save_preferences(
     session: AsyncSession, *, ctx: TenantContext, payload: PreferencesPayload
 ) -> PreferencesResponse:
-    """Replace the preferences. Locations and salary are written into the
+    """Update the supplied preferences. Locations and salary are written into the
     profile details they already belong to; nothing else in the profile, its
     completion or its resume link moves. Only a completed profile."""
     _candidate(ctx)
+    await lock_profile(session, ctx)
     profile = await repository.get_profile(session, user_id=ctx.user_id)
     career = dict((profile.career if profile else None) or {})
     if not career.get("completed"):
         raise ProfileIncompleteError()
     details = _response(profile).details.model_copy(
-        update={
-            "preferred_locations": payload.preferred_locations,
-            "preferred_salary": payload.preferred_salary,
-            "preferred_salary_currency": payload.preferred_salary_currency,
-        }
+        update=payload.model_dump(
+            include={"preferred_locations", "preferred_salary", "preferred_salary_currency"},
+            exclude_unset=True,
+        )
     )
-    block = JobPreferences.model_validate(
-        payload.model_dump(include=set(JobPreferences.model_fields))
-    )
+    # Older apps do not send the new fields. Preserve any previously saved choices.
+    values = stored_preferences(career).model_dump()
+    values.update(payload.model_dump(include=set(JobPreferences.model_fields), exclude_unset=True))
+    if "relocation" in payload.model_fields_set:
+        values["open_to_relocation"] = payload.relocation == "YES"
+    elif (
+        "open_to_relocation" in payload.model_fields_set
+        and payload.open_to_relocation != stored_preferences(career).open_to_relocation
+    ):
+        values["relocation"] = "YES" if payload.open_to_relocation else "NO"
+    block = JobPreferences.model_validate(values)
     career["details"] = details.model_dump(mode="json")
     career["preferences"] = block.model_dump(mode="json")
     assert profile is not None

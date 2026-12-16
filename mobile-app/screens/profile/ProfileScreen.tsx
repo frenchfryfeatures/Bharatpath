@@ -5,19 +5,23 @@ import {ProfileInsightsSummary} from "./ProfileInsightsScreen";
  * Shows the candidate's real profile data from the backend:
  *   - Name and location (city, state) from `GET /candidate/profile`
  *   - Score + band from `GET /candidate/score/me` (dash while PENDING)
- *   - Applied count from `GET /candidate/applications`
- *   - Add-ons count (completed courses + completed interview sessions)
+ *   - Active applications from `GET /candidate/applications?status=ACTIVE`
+ *     (the web portal's rule: still in the pipeline, nothing closed)
  *
  * The profile response carries no phone number, so the subtitle is the
  * location only. The score is never invented - a dash means "still
  * computing" and is the honest state while the scoring worker runs.
  *
  * Sections:
- * - MY INFORMATION (Profile details, Attribute report, Interview report;
- *   Language only when LANGUAGE_CHOICE_ENABLED)
- * - PRIVACY AND DATA (Who has seen me, Download data, Privacy Policy, Logout)
+ * - Tiles: Active applications, and Add-ons (2026-12-16)
+ * - MY INFORMATION (Profile details, Job preferences, Builder, Saved jobs,
+ *   Subscription, College, Interview report; Language only when
+ *   LANGUAGE_CHOICE_ENABLED). Skill courses are reached through Add-ons.
+ * - PRIVACY AND DATA (Change password, Profile views, Contact support,
+ *   Privacy Policy, Logout; your data is in the Privacy Policy screen)
  * - Sticky bottom tab bar with "You" tab active
  */
+import {router} from "expo-router";
 import React from 'react';
 import {
   View,
@@ -37,7 +41,6 @@ import {
   LockKey,
   CaretRight,
   FileText,
-  Compass,
   MicrophoneStage,
   Translate,
   Eye,
@@ -45,7 +48,6 @@ import {
   SignOut,
   GraduationCap,
   CreditCard,
-  BookOpen,
   PencilSimple,
   SlidersHorizontal,
   Lifebuoy,
@@ -74,10 +76,8 @@ export interface ProfileScreenProps {
   score?: number;
   /** True while the score is still being computed (PENDING) or loading. */
   scorePending?: boolean;
-  /** Number of applications. Undefined while loading; 0 is a real zero. */
-  appliedCount?: number;
-  /** Completed courses + completed interview sessions. Undefined while loading. */
-  addonsCount?: number;
+  /** Active applications as the card reads ("7", or "100+"). Undefined while loading. */
+  activeApplications?: string;
   /** Candidate's subscription state ('ACTIVE', 'NONE', etc.) */
   subscriptionState?: string;
   /** True if the candidate has active paid subscription access */
@@ -85,7 +85,8 @@ export interface ProfileScreenProps {
   activeTab?: TabName;
   onTabPress?: (tab: TabName, href: string) => void;
   onScorePress?: () => void;
-  onAppliedPress?: () => void;
+  onActiveApplicationsPress?: () => void;
+  /** The Add-ons tile: courses, mock interviews, daily streak. */
   onAddonsPress?: () => void;
   onResumeDetailsPress?: () => void;
   /** Pull-to-refresh (2026-11-23). */
@@ -97,15 +98,12 @@ export interface ProfileScreenProps {
   /** The candidate's bookmarked jobs (2026-12-01). */
   onSavedJobsPress?: () => void;
   onSubscriptionPress?: () => void;
-  onAttributeReportPress?: () => void;
   onInterviewReportPress?: () => void;
-  onCoursesPress?: () => void;
   onCollegePress?: () => void;
   onLanguagePress?: () => void;
   onChangePasswordPress?: () => void;
   onWhoHasSeenMePress?: () => void;
   onSupportPress?: () => void;
-  onDownloadDataPress?: () => void;
   onLogoutPress?: () => void;
   onPrivacyPolicyPress?: () => void;
   /** @deprecated Use onLogoutPress */
@@ -121,28 +119,24 @@ export function ProfileScreen({
   bandName,
   score,
   scorePending = true,
-  appliedCount,
-  addonsCount,
+  activeApplications,
   subscriptionState,
   hasSubscriptionAccess,
   activeTab = 'you',
   onTabPress,
   onScorePress,
-  onAppliedPress,
+  onActiveApplicationsPress,
   onAddonsPress,
   onResumeDetailsPress,
   onResumeReviewPress,
   onSavedJobsPress,
   onSubscriptionPress,
-  onAttributeReportPress,
   onInterviewReportPress,
-  onCoursesPress,
   onCollegePress,
   onLanguagePress,
   onChangePasswordPress,
   onWhoHasSeenMePress,
   onSupportPress,
-  onDownloadDataPress,
   onLogoutPress,
   onPrivacyPolicyPress,
   onDeleteAccountPress,
@@ -155,8 +149,7 @@ export function ProfileScreen({
   const displayName = name?.trim() || 'Candidate';
   const displayInitials = initials?.trim() || '?';
   const scoreDisplay = score != null ? String(score) : '-';
-  const appliedDisplay = appliedCount != null ? String(appliedCount) : '-';
-  const addonsDisplay = addonsCount != null ? String(addonsCount) : '-';
+  const activeDisplay = activeApplications ?? '-';
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
@@ -249,23 +242,24 @@ export function ProfileScreen({
             </Pressable>
           </View>
           <View style={styles.statsRow}>
-            {/* Applied Card */}
+            {/* Active applications: the web portal's tile, the same rule */}
             <Pressable
               style={({ pressed }) => [
                 styles.statCardLight,
                 pressed && styles.cardPressed,
               ]}
-              onPress={onAppliedPress}
+              onPress={onActiveApplicationsPress}
               accessibilityRole="button"
+              accessibilityLabel={`Active applications: ${activeDisplay}`}
             >
               <View style={styles.statCardHeader}>
-                <Text style={styles.statLabelLight}>Applied</Text>
+                <Text style={styles.statLabelLight}>Active applications</Text>
                 <CaretRight size={11} color="#6E7889" weight="bold" />
               </View>
-              <Text style={styles.statValueLight}>{appliedDisplay}</Text>
+              <Text style={styles.statValueLight}>{activeDisplay}</Text>
             </Pressable>
 
-            {/* Add-ons Card */}
+            {/* Add-ons: courses, mock interviews, daily streak */}
             <Pressable
               style={({ pressed }) => [
                 styles.statCardLight,
@@ -273,12 +267,13 @@ export function ProfileScreen({
               ]}
               onPress={onAddonsPress}
               accessibilityRole="button"
+              accessibilityLabel="Add-ons: ways to earn rewards"
             >
               <View style={styles.statCardHeader}>
                 <Text style={styles.statLabelLight}>Add-ons</Text>
                 <CaretRight size={11} color="#6E7889" weight="bold" />
               </View>
-              <Text style={styles.statValueLight}>{addonsDisplay}</Text>
+              <Text style={styles.statHint}>Courses & interviews</Text>
             </Pressable>
           </View>
 
@@ -304,6 +299,11 @@ export function ProfileScreen({
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 
+            <Pressable style={styles.menuItem} onPress={()=>router.push('/work-details' as any)} accessibilityRole="button">
+             <UserCircle size={20} color={Colors.navy} weight="duotone"/>
+             <Text style={styles.menuItemTitle}>Languages and leadership</Text>
+             <CaretRight size={16} color="#5F6B80" weight="bold"/>
+            </Pressable>
             {/* Job preferences (2026-11-23) */}
             <Pressable
               style={({ pressed }) => [
@@ -381,22 +381,6 @@ export function ProfileScreen({
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 
-            {/* Attribute report (commented out as requested) */}
-            {/*
-            <Pressable
-              style={({ pressed }) => [
-                styles.menuItem,
-                pressed && styles.cardPressed,
-              ]}
-              onPress={onAttributeReportPress}
-              accessibilityRole="button"
-            >
-              <Compass size={20} color={Colors.navy} weight="duotone" />
-              <Text style={styles.menuItemTitle}>Attribute report</Text>
-              <CaretRight size={16} color="#5F6B80" weight="bold" />
-            </Pressable>
-            */}
-
             {/* College */}
             <Pressable
               style={({ pressed }) => [
@@ -408,20 +392,6 @@ export function ProfileScreen({
             >
               <GraduationCap size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.menuItemTitle}>College</Text>
-              <CaretRight size={16} color="#5F6B80" weight="bold" />
-            </Pressable>
-
-            {/* Certified skill courses */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.menuItem,
-                pressed && styles.cardPressed,
-              ]}
-              onPress={onCoursesPress}
-              accessibilityRole="button"
-            >
-              <BookOpen size={20} color={Colors.navy} weight="duotone" />
-              <Text style={styles.menuItemTitle}>Certified skill courses</Text>
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 
@@ -659,6 +629,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     width: '100%',
   },
+  statHint: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 13,
+    lineHeight: 24,
+    color: Colors.navy,
+  },
   statLabelDark: {
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 18,
@@ -734,16 +710,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: '#5F6B80',
     marginRight: 4,
-  },
-  menuItemColumn: {
-    flex: 1,
-    gap: 2,
-  },
-  menuItemDate: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
   },
   badgePill: {
     paddingHorizontal: 10,

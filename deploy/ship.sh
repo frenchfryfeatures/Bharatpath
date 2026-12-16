@@ -18,11 +18,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SSH=(ssh -o StrictHostKeyChecking=accept-new ${BP_SSH_KEY:+-i "$BP_SSH_KEY"} "ec2-user@$HOST")
 
 cd "$ROOT"
-REVISION="$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- backend deploy || echo '-dirty')"
+REVISION="$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- backend deploy resume-renderer || echo '-dirty')"
 echo "shipping $REVISION to $HOST"
 
 # One tarball, laid out the way the host expects it:
-#   /opt/bharatpath/{docker-compose.prod.yml,Caddyfile,init_rds.sh,init/,backend/}
+#   /opt/bharatpath/{docker-compose.prod.yml,Caddyfile,init_rds.sh,init/,backend/,resume-renderer/}
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/init" "$STAGE/backend"
@@ -30,6 +30,10 @@ cp deploy/docker-compose.prod.yml deploy/Caddyfile deploy/init_rds.sh "$STAGE/"
 cp backend/scripts/init_db_roles.sql backend/scripts/init_db_extensions.sql "$STAGE/init/"
 cp -r backend/Dockerfile backend/pyproject.toml backend/alembic.ini \
       backend/app backend/alembic backend/scripts backend/data "$STAGE/backend/"
+# The renderer's source, vendored packages and fonts; never node_modules or a
+# local build, which the image makes for itself on Linux.
+mkdir -p "$STAGE/resume-renderer"
+cp -r resume-renderer/Dockerfile resume-renderer/package.json resume-renderer/package-lock.json       resume-renderer/tsconfig.json resume-renderer/catalogue.json resume-renderer/src       resume-renderer/scripts resume-renderer/vendor resume-renderer/fonts "$STAGE/resume-renderer/"
 find "$STAGE" -name __pycache__ -type d -prune -exec rm -rf {} +
 echo "$REVISION" > "$STAGE/REVISION"
 
@@ -41,14 +45,17 @@ REMOTE='set -euo pipefail
 cd /opt/bharatpath
 rm -rf .incoming && mkdir .incoming && tar -xzf - -C .incoming
 find .incoming -type f \( -name "*.sh" -o -name "*.sql" -o -name Caddyfile -o -name "*.yml" \) -exec sed -i "s/\r\$//" {} +
-rm -rf backend.previous
+rm -rf backend.previous resume-renderer.previous
 [ -d backend ] && mv backend backend.previous
+[ -d resume-renderer ] && mv resume-renderer resume-renderer.previous
 mv .incoming/backend backend
+mv .incoming/resume-renderer resume-renderer
 mkdir -p init
 mv -f .incoming/init/* init/
 mv -f .incoming/docker-compose.prod.yml .incoming/Caddyfile .incoming/init_rds.sh .incoming/REVISION .
 rm -rf .incoming
 docker build -q -t bharatpath-backend:latest backend
+docker build -q -t bharatpath-resume-renderer:latest resume-renderer
 if [ ! -f .env ]; then echo "image built; no .env yet, so the stack was not started"; exit 0; fi
 if grep -q "<SET_BY_INIT_RDS>" .env; then echo "image built; run init_rds.sh before starting the stack"; exit 0; fi
 docker compose -f docker-compose.prod.yml up -d --remove-orphans

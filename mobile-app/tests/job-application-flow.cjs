@@ -33,6 +33,7 @@ const current = {resume_version_id:'current', confirmed:true, confirmed_at:'2026
 const draft = {resume_version_id:'draft', confirmed:false, confirmed_at:null, created_at:'2026-12-01'};
 assert.equal(selectApplicationResume([old, draft, current]).resume_version_id, 'current');
 assert.equal(selectApplicationResume([draft]), undefined);
+assert.equal(selectApplicationResume([old, {...draft, current:true}]).resume_version_id, 'draft');
 assert.equal(selectApplicationResume([]), undefined);
 
 (async () => {
@@ -82,6 +83,7 @@ assert.equal(selectApplicationResume([]), undefined);
       'phosphor-react-native':{DownloadSimple:'Download',FileText:'File',X:'Close'},
       '@/utils/applicationResume':{selectApplicationResume},
       '@/components/resume-builder/ZoomableResumePages': {ZoomableResumePages:'ZoomableResumePages'},
+      '@/components/resume-builder/PreviewDialog': {PreviewDialog:'PreviewDialog'},
       '@/components/feedback/AppToast': {AppToast:{show:()=>{},error:()=>{},success:()=>{},info:()=>{}}},
       '@/services/files/saveToDevice': {savedMessage:o=>o&&o.kind==='saved'?'Resume saved to '+o.where+'.':null},
       '@/services/api/resume':{listResumeVersions:async()=>versions,previewResumeVersion:async()=>({pages:['page'],truncated:false}),downloadResumeVersion:async()=>{}},

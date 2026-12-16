@@ -34,19 +34,28 @@ async def get_draft(
 
 
 async def save_draft(
-    session: AsyncSession, *, user_id: uuid.UUID, template_key: str, content: dict[str, Any]
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    template_key: str,
+    content: dict[str, Any],
+    style: dict[str, Any] | None = None,
 ) -> ResumeBuilderDraft:
     """Upsert, so the first save and every autosave after it are one
     statement, and two concurrent saves cannot both try to insert.
 
     The first save sets `synced_at` (its default); an autosave leaves it, so
-    typing never hides that a newer CV arrived."""
+    typing never hides that a newer CV arrived. `style=None` keeps the stored
+    style (an app from before styles existed sends none)."""
+    values: dict[str, Any] = {"template_key": template_key, "content": content}
+    if style is not None:
+        values["style"] = style
     await session.execute(
         insert(ResumeBuilderDraft)
-        .values(user_id=user_id, template_key=template_key, content=content)
+        .values(user_id=user_id, **values)
         .on_conflict_do_update(
             index_elements=[ResumeBuilderDraft.user_id],
-            set_={"template_key": template_key, "content": content, "updated_at": func.now()},
+            set_={**values, "updated_at": func.now()},
         )
     )
     row = await get_draft(session, user_id=user_id)

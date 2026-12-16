@@ -50,6 +50,22 @@ export const shortlistApi = baseApi.injectEndpoints({
         ...(result ? [{ type: "Job" as const, id: result.job_id }] : []),
       ],
     }),
+    // Search and counts cover every status, including invitations beyond the first page.
+    studentInviteInbox: builder.query<Invitation[], void>({
+      async queryFn(_args, _api, _options, query) {
+        const items = new Map<string, Invitation>();
+        let cursor: string | undefined;
+        do {
+          const response = await query({ url: "/candidate/shortlist-invitations", params: { cursor, limit: 100 } });
+          if (response.error) return { error: response.error };
+          const page = response.data as Page<Invitation>;
+          for (const item of page.items) items.set(item.id, item);
+          cursor = page.next_cursor ?? undefined;
+        } while (cursor);
+        return { data: [...items.values()] };
+      },
+      providesTags: [{ type: "Student", id: "INVITATIONS" }],
+    }),
     getStudentInvitations: builder.query<Page<Invitation>, Omit<Query, "job_id">>({
       query: (params) => ({ url: "/candidate/shortlist-invitations", params }),
       providesTags: [{ type: "Student", id: "INVITATIONS" }],
@@ -67,4 +83,4 @@ export const shortlistApi = baseApi.injectEndpoints({
     }),
   }),
 });
-export const { useLazyGetEmployerInvitationsQuery, useCancelEmployerInvitationMutation, useLazyGetStudentInvitationsQuery, useAnswerStudentInvitationMutation } = shortlistApi;
+export const { useStudentInviteInboxQuery, useLazyGetEmployerInvitationsQuery, useCancelEmployerInvitationMutation, useLazyGetStudentInvitationsQuery, useAnswerStudentInvitationMutation } = shortlistApi;

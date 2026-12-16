@@ -1,3 +1,4 @@
+import { postingRows } from "./posting";
 import { JobDescriptionLinks } from "@/features/jobs/job-description-links";
 import { LoadingImage } from "@/components/common/loading/loading-image";
 import { humanizeCode } from "@/lib/format/labels";
@@ -22,6 +23,8 @@ import {
   JOB_TYPE_LABELS,
   labelOf,
   NOTICE_PERIOD_LABELS,
+  SHIFT_LABELS,
+  TRAVEL_LABELS,
   RELOCATION_LABELS,
   SALARY_TYPE_LABELS,
   TIMELINE_LABELS,
@@ -89,7 +92,7 @@ export interface JobDescriptionData {
   employerName: string | null;
   employerLogoUrl?: string | null;
   location: string | null;
-  workMode: "ONSITE" | "HYBRID" | "REMOTE" | null;
+  workMode: "ONSITE" | "HYBRID" | "REMOTE" | "FIELD" | null;
   experienceMinMonths: number | null;
   salaryMinMinor: number;
   salaryMaxMinor: number;
@@ -130,6 +133,8 @@ export function JobDescriptionView({
   header,
 }: JobDescriptionViewProps) {
   const t = TONES[tone];
+  const post = job.details.posting;
+  const extra = postingRows(post, job.details.compensation.period);
 
   return (
     <div
@@ -151,10 +156,44 @@ export function JobDescriptionView({
           />
         )}
         <JobHighlights job={job} t={t} />
+        {extra.length > 0 && (
+          <section className={t.card}>
+            <h2 className={t.heading}>Work and interview details</h2>
+            <dl className="mt-3 grid gap-4 text-sm sm:grid-cols-2">
+              {extra.map(([label, v]) => (
+                <div className="min-w-0 break-words" key={label}>
+                  <dt className="text-xs font-medium text-slate-500">
+                    {label}
+                  </dt>
+                  <dd className="mt-1 whitespace-pre-line text-slate-900">
+                    {v}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {post?.latitude != null && post.longitude != null && (
+              <a
+                className="mt-3 inline-block text-sm font-semibold text-blue-800 underline"
+                href={
+                  "https://www.openstreetmap.org/?mlat=" +
+                  post.latitude +
+                  "&mlon=" +
+                  post.longitude
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                View office on map ↗
+              </a>
+            )}
+          </section>
+        )}
         <JobDescriptionCard job={job} t={t} />
       </div>
 
-      {aside ? <aside className="flex min-w-0 flex-col gap-4">{aside}</aside> : null}
+      {aside ? (
+        <aside className="flex min-w-0 flex-col gap-4">{aside}</aside>
+      ) : null}
     </div>
   );
 }
@@ -222,11 +261,12 @@ function JobHeaderCard({
             </Fact>
           ) : null}
           <Fact icon={<IndianRupee size={15} />} t={t}>
-            {salaryText ?? formatJobSalary(
-              job.salaryMinMinor,
-              job.salaryMaxMinor,
-              details.compensation,
-            )}
+            {salaryText ??
+              formatJobSalary(
+                job.salaryMinMinor,
+                job.salaryMaxMinor,
+                details.compensation,
+              )}
           </Fact>
         </div>
         <Fact icon={<MapPin size={15} />} t={t}>
@@ -255,7 +295,9 @@ function JobHeaderCard({
       <div
         className={`mt-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between ${t.divider}`}
       >
-        <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${t.muted}`}>
+        <div
+          className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${t.muted}`}
+        >
           {posted ? (
             <span>
               <span className={t.label}>Posted:</span> {posted}
@@ -295,7 +337,10 @@ function JobHeaderCard({
 function JobHighlights({ job, t }: { job: JobDescriptionData; t: Tone }) {
   const { details } = job;
   const jobType = labelOf(JOB_TYPE_LABELS, details.basics.job_type);
-  const notice = labelOf(NOTICE_PERIOD_LABELS, details.requirements.notice_period);
+  const notice = labelOf(
+    NOTICE_PERIOD_LABELS,
+    details.requirements.notice_period,
+  );
   const education = labelOf(EDUCATION_LABELS, details.education.minimum);
   const highlights = [
     details.content.benefits.length
@@ -309,7 +354,9 @@ function JobHighlights({ job, t }: { job: JobDescriptionData; t: Tone }) {
     details.hiring.interview_rounds.length
       ? `${details.hiring.interview_rounds.length} interview ${details.hiring.interview_rounds.length === 1 ? "round" : "rounds"}`
       : null,
-    details.location.relocation_assistance ? "Relocation assistance offered" : null,
+    details.location.relocation_assistance
+      ? "Relocation assistance offered"
+      : null,
     details.compensation.negotiable ? "Salary is negotiable" : null,
   ].filter((item): item is string => Boolean(item));
 
@@ -337,9 +384,15 @@ function JobDescriptionCard({ job, t }: { job: JobDescriptionData; t: Tone }) {
     ["Department", basics.department || null],
     ["Job category", basics.category || null],
     ["Job type", labelOf(JOB_TYPE_LABELS, basics.job_type)],
-    ["Employment type", labelOf(EMPLOYMENT_TYPE_LABELS, basics.employment_type)],
+    [
+      "Employment type",
+      labelOf(EMPLOYMENT_TYPE_LABELS, basics.employment_type),
+    ],
     ["Work mode", job.workMode ? WORK_MODE_LABELS[job.workMode] : null],
-    ["Salary type", labelOf(SALARY_TYPE_LABELS, details.compensation.salary_type)],
+    [
+      "Salary type",
+      labelOf(SALARY_TYPE_LABELS, details.compensation.salary_type),
+    ],
     ["Salary", details.compensation.negotiable ? "Negotiable" : null],
   ];
   const educationFacts: Array<[string, string | null]> = [
@@ -350,7 +403,12 @@ function JobDescriptionCard({ job, t }: { job: JobDescriptionData; t: Tone }) {
   ];
   const requirementFacts: Array<[string, string | null]> = [
     ["Languages", requirements.languages.join(", ") || null],
-    ["Notice period", labelOf(NOTICE_PERIOD_LABELS, requirements.notice_period)],
+    ["Work shift", labelOf(SHIFT_LABELS, requirements.shift ?? "")],
+    ["Work travel", labelOf(TRAVEL_LABELS, requirements.travel ?? "")],
+    [
+      "Notice period",
+      labelOf(NOTICE_PERIOD_LABELS, requirements.notice_period),
+    ],
     ["Work authorisation", requirements.work_authorization || null],
     ["Relocation", labelOf(RELOCATION_LABELS, requirements.relocation)],
   ];
@@ -370,18 +428,37 @@ function JobDescriptionCard({ job, t }: { job: JobDescriptionData; t: Tone }) {
       <h2 className={`mb-3 ${t.heading}`}>Job description</h2>
 
       <div className={`whitespace-pre-line ${t.body}`}>
-        <JobDescriptionLinks text={job.description || "No description was provided."} />
+        <JobDescriptionLinks
+          formatted={job.details.posting?.formatted_description}
+          text={job.description || "No description was provided."}
+        />
       </div>
 
-      <ListSection title="Key responsibilities" items={content.responsibilities} t={t} />
-      <ListSection title="Required qualifications" items={content.required_qualifications} t={t} />
-      <ListSection title="Preferred qualifications" items={content.preferred_qualifications} t={t} />
+      <ListSection
+        title="Key responsibilities"
+        items={content.responsibilities}
+        t={t}
+      />
+      <ListSection
+        title="Required qualifications"
+        items={content.required_qualifications}
+        t={t}
+      />
+      <ListSection
+        title="Preferred qualifications"
+        items={content.preferred_qualifications}
+        t={t}
+      />
       <ListSection title="Benefits & perks" items={content.benefits} t={t} />
 
       <FactSection facts={roleFacts} t={t} />
 
       <FactSection title="Education" facts={educationFacts} t={t} />
-      <FactSection title="Candidate requirements" facts={requirementFacts} t={t} />
+      <FactSection
+        title="Candidate requirements"
+        facts={requirementFacts}
+        t={t}
+      />
       <FactSection title="Hiring process" facts={hiringFacts} t={t} />
 
       {application.method === "EXTERNAL" ||

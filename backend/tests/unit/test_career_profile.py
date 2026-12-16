@@ -203,9 +203,17 @@ async def test_unemployed_experienced_candidate_completes_with_previous_job(monk
         "app.modules.education_taxonomy.service.validate_profile",
         AsyncMock(side_effect=lambda session, details, previous, user_id: details),
     )
+    # No confirmed resume and no builder draft: there is no document to refresh.
+    monkeypatch.setattr(
+        "app.modules.resume_builder.service.has_draft", AsyncMock(return_value=False)
+    )
     ctx = context()
     row = SimpleNamespace(
-        career={}, full_name="Kavya Iyer", city=None, updated_at=datetime.now(UTC)
+        career={},
+        full_name="Kavya Iyer",
+        city=None,
+        primary_resume_id=None,
+        updated_at=datetime.now(UTC),
     )
     monkeypatch.setattr(career_service.repository, "get_profile", AsyncMock(return_value=row))
     version_id = uuid.uuid4()
@@ -264,12 +272,20 @@ async def test_owner_scoped_resume_and_revision_without_scoring(monkeypatch):
         "app.modules.education_taxonomy.service.validate_profile",
         AsyncMock(side_effect=lambda session, details, previous, user_id: details),
     )
+    # No confirmed resume and no builder draft: there is no document to refresh.
+    monkeypatch.setattr(
+        "app.modules.resume_builder.service.has_draft", AsyncMock(return_value=False)
+    )
     ctx = context()
     version_id = uuid.uuid4()
     revised_id = uuid.uuid4()
     file_id = uuid.uuid4()
     row = SimpleNamespace(
-        career={}, full_name="Kavya Iyer", city=None, updated_at=datetime.now(UTC)
+        career={},
+        full_name="Kavya Iyer",
+        city=None,
+        primary_resume_id=None,
+        updated_at=datetime.now(UTC),
     )
     monkeypatch.setattr(career_service.repository, "get_profile", AsyncMock(return_value=row))
     version_read = AsyncMock(

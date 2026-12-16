@@ -10,7 +10,7 @@ import { Drawer } from "@/features/admin/shared/admin-shell";
 import { INPUT_HEIGHT, inputClass } from "@/features/admin/shared/form";
 import { ADMIN_STYLE, formatAdminDate } from "@/features/admin/shared/layout";
 import { useMayAct } from "@/features/admin/shared/use-staff";
-import { expiryFromDate, groupsHeld } from "@/lib/auth/access-admin";
+import { expiryFromDate } from "@/lib/auth/access-admin";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import { showAdminFeedback } from "@/store/admin";
@@ -25,7 +25,8 @@ import {
 } from "@/store/api/admin-access-api";
 import { useAppDispatch } from "@/store/hooks";
 
-import { FormError, RiskTag } from "./parts";
+import { FormError } from "./parts";
+import { PermissionSummary } from "./permission-summary";
 
 export function StaffMemberDrawer({ userId, onClose }: { readonly userId: string; readonly onClose: () => void }) {
   const dispatch = useAppDispatch();
@@ -131,23 +132,12 @@ export function StaffMemberDrawer({ userId, onClose }: { readonly userId: string
             ) : null}
           </section>
 
-          <section className="space-y-3">
-            <h3 className={ADMIN_STYLE.heading}>What they can do</h3>
-            {!active ? <p className={ADMIN_STYLE.muted}>Nothing while suspended.</p> : null}
-            {groupsHeld(catalogue, member.effective_permissions).map((group) => (
-              <div key={group.module}>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#7b8494]">{group.module}</p>
-                <ul className="mt-1 space-y-1">
-                  {group.permissions.map((permission) => (
-                    <li key={permission.key} className="flex flex-wrap items-center gap-2 text-[13px] text-[#344054]">
-                      {permission.label}
-                      <RiskTag risk={permission.risk} asksReason={member.asks_reason_for.includes(permission.key)} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </section>
+          <PermissionSummary
+            catalogue={catalogue}
+            held={member.effective_permissions}
+            asksReasonFor={member.asks_reason_for}
+            suspended={!active}
+          />
 
           {editable ? (
             <div className="border-t border-[#e5e8ee] pt-4">

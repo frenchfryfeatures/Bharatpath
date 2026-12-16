@@ -142,6 +142,8 @@ export interface ParsedStructuredResume {
 export type StructuredResumeStatus = 'READY' | 'FAILED' | 'UNAVAILABLE';
 
 export interface ResumeVersionDetailResponse {
+  resume_name_notice?: string | null;
+  score_retryable?: boolean;
   resume_version_id: string;
   source: 'UPLOAD' | 'PASTE' | 'MANUAL' | 'EDIT' | 'BUILDER';
   parsed: {
@@ -224,6 +226,29 @@ export interface ResumeVersionSummary {
   supersedes_id: string | null;
   superseded: boolean;
   created_at: string;
+  /** The one resume the profile uses. At most one is marked. */
+  current?: boolean;
+  filename?: string | null;
+}
+
+/** One resume the candidate has sent us, for "Resume history". */
+export interface ResumeFileSummary {
+  resume_file_id: string;
+  name: string;
+  uploaded_at: string;
+  /** The version to open. Null while it is still being read, or if reading failed. */
+  latest_version_id: string | null;
+  current: boolean;
+}
+
+/** The wait between two Bharatpath Score updates. */
+export interface ResumeScoringWindow {
+  remaining?: number | null;
+  resets_at?: string | null;
+  interval_days: number;
+  last_confirmed_at: string | null;
+  next_scoring_at: string | null;
+  can_confirm_now: boolean;
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -329,19 +354,27 @@ function reachableFromThisDevice(presignedUrl: string): string {
     return presignedUrl;
   }
 
-  const backendHost = new URL(getBaseUrl()).hostname;
-  const isLocalhostHost =
-    backendHost === 'localhost' || backendHost === '127.0.0.1';
-
   try {
+    const backendHost = new URL(getBaseUrl()).hostname;
+    const isLanIpv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(backendHost);
+    const tunnelMatch = /^([a-z0-9-]+)-\d+\.exp\.direct$/i.exec(backendHost);
+    if (!isLanIpv4 && !tunnelMatch) {
+      return presignedUrl;
+    }
+
     const parsed = new URL(presignedUrl);
-    // If it's a LocalStack port (4566) or localhost, and backend is reached via LAN IP:
-    // ensure the device connects to backendHost on port 4566
-    if (!isLocalhostHost && (parsed.port === '4566' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) {
+    const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (isLanIpv4 && (parsed.port === '4566' || isLoopback)) {
       if (parsed.hostname !== backendHost) {
         parsed.hostname = backendHost;
         return parsed.toString();
       }
+    }
+    if (tunnelMatch && isLoopback && parsed.port) {
+      parsed.protocol = 'https:';
+      parsed.hostname = `${tunnelMatch[1]}-${parsed.port}.exp.direct`;
+      parsed.port = '';
+      return parsed.toString();
     }
   } catch {
     // Fall through to presignedUrl
@@ -535,6 +568,27 @@ export async function listResumeVersions(): Promise<ResumeVersionSummary[]> {
     !!record(version) && typeof version.resume_version_id === 'string' && !!version.resume_version_id);
 }
 
+/** Newest first, ten at most. */
+export async function listResumeFiles(): Promise<ResumeFileSummary[]> {
+  const files = await apiRequest<unknown>('/candidate/resume/files');
+  if (!Array.isArray(files)) throw new Error('The server returned an invalid resume list. Please try again.');
+  return files.flatMap((entry): ResumeFileSummary[] => {
+    const file = record(entry);
+    if (!file || typeof file.resume_file_id !== 'string') return [];
+    return [{
+      resume_file_id: file.resume_file_id,
+      name: textOrEmpty(file.filename) || 'Resume',
+      uploaded_at: textOrEmpty(file.uploaded_at),
+      latest_version_id: typeof file.latest_version_id === 'string' ? file.latest_version_id : null,
+      current: file.current === true,
+    }];
+  });
+}
+
+export async function getResumeScoringWindow(): Promise<ResumeScoringWindow> {
+  return await apiRequest<ResumeScoringWindow>('/candidate/resume/scoring-window');
+}
+
 /** Full editor document: no text conversion or model re-extraction. */
 export async function submitResumeDocument(document: ResumeBuilderContent): Promise<ResumeVersionResponse> {
  return apiRequest<ResumeVersionResponse>('/candidate/resume/document',{method:'POST',body:document});
@@ -548,15 +602,21 @@ export async function submitResumeDocument(document: ResumeBuilderContent): Prom
  * version with no uploaded PDF (typed, pasted, built, or a .docx we cannot
  * draw) falls back to the rendered layout.
  */
-export async function previewResumeVersion(id: string): Promise<{pages: string[]; truncated: boolean; original: boolean}> {
+export async function previewResumeVersion(id: string): Promise<{pages: string[]; truncated: boolean; original: boolean; originalUrl?: string}> {
   const key = encodeURIComponent(id);
-  try {
-    const original = await apiRequest<{pages?: string[]; truncated?: boolean}>(`/candidate/resume/versions/${key}/preview`);
-    if (Array.isArray(original.pages) && original.pages.length > 0) {
-      return { pages: original.pages, truncated: Boolean(original.truncated), original: true };
+  const original = await apiRequest<{pages?: string[]; truncated?: boolean; has_file?: boolean}>(`/candidate/resume/versions/${key}/preview`);
+  if (original.pages?.length) return {pages: original.pages, truncated: Boolean(original.truncated), original: true};
+  if (original.has_file) {
+    try {
+      const file = await apiRequest<{url: string}>(`/candidate/resume/versions/${key}/document`, {
+        expectedProblems: [{ status: 404, code: 'resume_upload_not_found' }],
+      });
+      if (file.url) {
+        return {pages: [], truncated: false, original: true, originalUrl: reachableFromThisDevice(file.url)};
+      }
+    } catch (err: any) {
+      if (err?.code !== 'resume_upload_not_found') throw err;
     }
-  } catch (error) {
-    logger.warn('Resume', 'Original preview unavailable; using the rendered layout', error);
   }
   const rendered = await apiRequest<{pages: string[]; truncated: boolean}>(`/candidate/resume/versions/${key}/render?format=png`);
   return { ...rendered, original: false };
@@ -576,7 +636,20 @@ function bytesToBase64(documentBytes: ArrayBuffer): string {
  */
 export async function downloadResumeVersion(id: string): Promise<SaveOutcome> {
   const key = encodeURIComponent(id);
-  const { url, mime, download_filename } = await apiRequest<{url: string | null; mime?: string | null; filename?: string | null; download_filename?: string | null}>(`/candidate/resume/versions/${key}/document`);
+  let url: string | null = null;
+  let mime: string | null | undefined = null;
+  let download_filename: string | null | undefined = null;
+  try {
+    const doc = await apiRequest<{url: string | null; mime?: string | null; filename?: string | null; download_filename?: string | null}>(
+      `/candidate/resume/versions/${key}/document`,
+      { expectedProblems: [{ status: 404, code: 'resume_upload_not_found' }] },
+    );
+    url = doc.url ? reachableFromThisDevice(doc.url) : null;
+    mime = doc.mime;
+    download_filename = doc.download_filename;
+  } catch (err: any) {
+    if (err?.code !== 'resume_upload_not_found') throw err;
+  }
   // First_Last_BharatPath, whatever the candidate called the file they uploaded.
   const downloadName = download_filename || `${resumeDownloadName()}.pdf`;
   if (Platform.OS === 'web') {

@@ -13,6 +13,7 @@ import type {
   Notification,
   NotificationType,
 } from "@/features/notifications";
+import { formatTime, headingFor } from "@/features/notifications/presentation";
 
 import { interactiveCardClass } from "./primitives";
 
@@ -34,41 +35,6 @@ const ICONS: Record<NotificationType, ReactNode> = {
   SECURITY: <ShieldCheck size={20} className="text-[#0A1931]" />,
   SYSTEM: <Bell size={20} className="text-[#0A1931]" />,
 };
-
-function headingFor(templateCode: string): string {
-  const headings: Record<string, string> = {
-    IN_APP_APPLICATION_SENT: "Application sent",
-    IN_APP_APPLICATION_UPDATE: "Application update",
-    IN_APP_PAYMENT_RECEIVED: "Payment received",
-    IN_APP_PAYMENT_FAILED: "Payment failed",
-    IN_APP_ACCESS_ENDED: "Access ended",
-    IN_APP_PRE_DEBIT: "Upcoming payment",
-    IN_APP_KYB_APPROVED: "Organisation verified",
-    IN_APP_KYB_NEEDS_INFO: "Changes needed on your verification",
-    IN_APP_KYB_REJECTED: "Verification not approved",
-    IN_APP_KYB_SUBMITTED: "New verification to review",
-    IN_APP_KYB_RESUBMITTED: "Verification corrected and resubmitted",
-    IN_APP_INTERVIEW_FEEDBACK_READY: "Interview feedback ready",
-    IN_APP_COLLEGE_STUDENT_DISCONNECTED: "College connection update",
-    IN_APP_COLLEGE_STUDENT_STOPPED_SHARING: "Sharing update",
-    IN_APP_DISPUTE_ANSWERED: "Dispute answered",
-    IN_APP_PROFILE_INCOMPLETE: "Complete your profile",
-  };
-  return headings[templateCode] ?? "BharatPath update";
-}
-
-function formatTime(timestamp: string): string {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "";
-
-  const minutes = Math.floor((Date.now() - date.getTime()) / 60_000);
-  if (minutes < 60) return `${Math.max(minutes, 1)}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-}
 
 export function NotificationCard({
   notification,

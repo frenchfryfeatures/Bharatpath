@@ -54,13 +54,17 @@ Lines = Annotated[list[Line], Field(max_length=30)]
 #: Short labels (skills, tools, languages, certifications).
 Tags = Annotated[list[Tag], Field(max_length=50)]
 
-JobType = Literal["", "FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP", "FREELANCE"]
+JobType = Literal["", "FULL_TIME", "PART_TIME", "BOTH", "CONTRACT", "INTERNSHIP", "FREELANCE"]
 EmploymentType = Literal["", "PERMANENT", "TEMPORARY", "FIXED_TERM", "APPRENTICESHIP"]
 SalaryPeriod = Literal["", "HOURLY", "DAILY", "MONTHLY", "ANNUAL"]
-SalaryType = Literal["", "FIXED", "FIXED_PLUS_VARIABLE", "PERFORMANCE_BASED"]
+SalaryType = Literal[
+    "", "FIXED", "FIXED_PLUS_VARIABLE", "PERFORMANCE_BASED", "INCENTIVE_ONLY", "STIPEND"
+]
 MinimumEducation = Literal[
     "",
     "NONE",
+    "BELOW_10",
+    "ITI",
     "CLASS_10",
     "CLASS_12",
     "DIPLOMA",
@@ -195,6 +199,8 @@ class Requirements(_Section):
 
     languages: Annotated[list[Tag], Field(max_length=20)] = Field(default_factory=list)
     notice_period: NoticePeriod = ""
+    shift: Literal["", "DAY", "EVENING", "NIGHT", "ROTATIONAL"] = ""
+    travel: Literal["", "NONE", "OCCASIONAL", "FREQUENT", "FIELD_ROLE"] = ""
     work_authorization: Text = ""
     relocation: Relocation = ""
 
@@ -305,7 +311,93 @@ class VisibilitySettings(_Section):
     publish_on: dt.date | None = None
 
 
+ClockTime = Annotated[str, Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")]
+Address = Annotated[str, Field(max_length=500)]
+
+
+class Posting(_Section):
+    """Additional recruiter inputs. An absent posting preserves legacy jobs."""
+
+    client_company: Text = ""
+    schedule_start: ClockTime | None = None
+    schedule_end: ClockTime | None = None
+    flexible: bool = False
+    working_days: int | None = Field(default=None, ge=1, le=7)
+    weekly_off: Text = ""
+    address: Address = ""
+    unit: Text = ""
+    landmark: Text = ""
+    locality: Text = ""
+    state: Text = ""
+    pin: str = Field(default="", pattern=r"^(?:[1-9][0-9]{5})?$")
+    latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
+    longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
+    address_public: bool = False
+    territory: Text = ""
+    office_days: int | None = Field(default=None, ge=1, le=7)
+    radius_km: Literal[5, 10, 20, 50] | None = None
+    accepts_relocation: bool | None = None
+    incentive_min_minor: int | None = Field(default=None, ge=0, le=2147483647)
+    incentive_max_minor: int | None = Field(default=None, ge=0, le=2147483647)
+    incentive_basis: Text = ""
+    candidate_fee: bool | None = None
+    experience: Literal["RANGE", "ANY", "FRESHER", "EXPERIENCED"] = "RANGE"
+    relevant_months: int | None = Field(default=None, ge=0, le=600)
+    english: Literal["", "None required", "Basic", "Conversational", "Good", "Fluent"] = ""
+    languages: list[Tag] = Field(default_factory=list, max_length=20)
+    degrees: list[Text] = Field(default_factory=list, max_length=10)
+    industries: list[Tag] = Field(default_factory=list, max_length=10)
+    equipment: list[Tag] = Field(default_factory=list, max_length=20)
+    supplied: list[Tag] = Field(default_factory=list, max_length=20)
+    interviews: list[Literal["Walk-in", "In person", "Video", "Phone"]] = Field(
+        default_factory=list, max_length=4
+    )
+    venue: Address = ""
+    walk_dates: list[dt.date] = Field(default_factory=list, max_length=60)
+    walk_start: ClockTime | None = None
+    walk_end: ClockTime | None = None
+    contact: Text = ""
+    documents: list[Tag] = Field(default_factory=list, max_length=20)
+    instructions: Address = ""
+    registration: bool = False
+    capacity: int | None = Field(default=None, ge=1, le=100000)
+    formatted_description: bool = False
+
+    def active_dates(self, today: dt.date, clock: str) -> list[dt.date]:
+        if "Walk-in" not in self.interviews:
+            return []
+        return sorted(
+            {
+                day
+                for day in self.walk_dates
+                if day > today or (day == today and (self.walk_end or "23:59") > clock)
+            }
+        )
+
+    def public_copy(self, *, shortlisted: bool, disclosed: bool) -> Posting:
+        from app.core.pagination import IST
+
+        now = dt.datetime.now(IST)
+        result = self.model_copy(deep=True)
+        if not (self.address_public or shortlisted):
+            result.address = result.unit = result.landmark = result.pin = ""
+            result.latitude = result.longitude = None
+        if not disclosed:
+            result.incentive_min_minor = result.incentive_max_minor = None
+            result.incentive_basis = ""
+        result.walk_dates = self.active_dates(now.date(), now.strftime("%H:%M"))
+        if not result.walk_dates:
+            result.interviews = [v for v in result.interviews if v != "Walk-in"]
+            result.venue = result.contact = result.instructions = ""
+            result.documents = []
+            result.registration = False
+            result.capacity = result.walk_start = result.walk_end = None
+        return result
+
+
 class JobDetails(_Section):
+    posting: Posting | None = Field(default=None, exclude_if=lambda x: x is None)
+
     """Everything on a posting that is not a `jobs` column. Employer-facing."""
 
     basics: Basics = Field(default_factory=Basics)
@@ -331,6 +423,7 @@ class JobDetails(_Section):
 
 
 class CandidateJobDetails(_Section):
+    posting: Posting | None = Field(default=None, exclude_if=lambda x: x is None)
     """What a candidate reads. No hiring manager, no screening questions or
     knockout answers, no internal settings beyond the featured badge."""
 
@@ -418,7 +511,9 @@ def candidate_screening(details: JobDetails) -> CandidateScreening:
     return CandidateScreening(version=screening_version(questions), questions=questions)
 
 
-def for_candidate(details: JobDetails, *, may_apply: bool) -> CandidateJobDetails:
+def for_candidate(
+    details: JobDetails, *, may_apply: bool, shortlisted: bool = False
+) -> CandidateJobDetails:
     """The candidate's view, built field by field from the narrower models.
 
     **The external link and the application email are routes around the apply
@@ -428,6 +523,11 @@ def for_candidate(details: JobDetails, *, may_apply: bool) -> CandidateJobDetail
     refuses -- the same rule `apply` enforces with `is_candidate_visible`."""
     withheld: set[str] = set() if may_apply else {"external_url", "email"}
     return CandidateJobDetails(
+        posting=details.posting.public_copy(
+            shortlisted=shortlisted, disclosed=details.compensation.disclosed
+        )
+        if details.posting
+        else None,
         basics=details.basics,
         location=details.location,
         compensation=details.compensation,
@@ -463,4 +563,49 @@ def check_against_columns(
     primary = details.skills.primary
     if primary and primary.casefold() not in {s.casefold() for s in skills}:
         return "the primary skill must be one of the required skills"
+    return None
+
+
+def publication_problem(
+    details: JobDetails, mode: str | None, low: int, high: int, now: dt.datetime
+) -> str | None:
+    p = details.posting
+    if not p:
+        return None
+    if p.candidate_fee is not False:
+        return "Confirm that candidates pay no fee or deposit."
+    if bool(p.schedule_start) != bool(p.schedule_end) or (
+        p.schedule_start and p.schedule_start == p.schedule_end
+    ):
+        return "Enter both shift times."
+    if mode == "HYBRID" and (not p.office_days or p.office_days > (p.working_days or 7)):
+        return "Check office days per week."
+    if mode == "FIELD" and not p.territory.strip():
+        return "Add a service territory."
+    if (p.latitude is None) != (p.longitude is None):
+        return "Confirm both map coordinates."
+    pay = details.compensation.salary_type
+    if pay == "INCENTIVE_ONLY" and (low or high or not p.incentive_basis.strip()):
+        return "An incentive-only role needs a calculation basis and no fixed pay."
+    if pay in ("FIXED_PLUS_VARIABLE", "INCENTIVE_ONLY") and (
+        p.incentive_min_minor is None
+        or not p.incentive_max_minor
+        or p.incentive_min_minor > p.incentive_max_minor
+    ):
+        return "Enter a valid incentive range."
+    if "Walk-in" in p.interviews:
+        if (
+            not p.venue.strip()
+            or not p.active_dates(now.date(), now.strftime("%H:%M"))
+            or not p.walk_start
+            or not p.walk_end
+            or p.walk_start >= p.walk_end
+        ):
+            return "Check the walk-in venue, dates and times."
+        if (
+            not p.address_public
+            and p.address.strip()
+            and p.address.strip().casefold() in p.venue.casefold()
+        ):
+            return "Make the office public to use it as a walk-in venue."
     return None

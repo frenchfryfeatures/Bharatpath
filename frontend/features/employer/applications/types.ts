@@ -24,6 +24,8 @@ export interface ApplicationCandidate {
   location: string;
   jobTitle: string;
   unlocked: boolean;
+  experienceYears?: number | null;
+  skills?: string[];
 }
 
 export interface EmployerApplication {

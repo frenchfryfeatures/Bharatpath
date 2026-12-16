@@ -12,6 +12,6 @@ export function isStudentOnboardingComplete(
   return Boolean(
     profile.fullName?.trim() &&
     career.completed &&
-    versions.some((version) => version.confirmed),
+    versions.some((version) => version.current || version.confirmed),
   );
 }

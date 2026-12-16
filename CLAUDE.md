@@ -213,6 +213,13 @@ attached to it.
   latch (conditional UPDATE, `WHERE confirmed_at IS NULL`). An edit never
   inherits confirmation — that would be the gate reached through a side door.
 
+- **A subscriber has 10 score updates per subscription month** (migration
+  0038, `resume_score_usage`, `service.allowance_month`; a failed one is not
+  counted). It replaces the interval below wherever there is a subscription
+  period, which is every HTTP confirmation. The design,
+  `docs/superpowers/specs/2026-12-14-one-resume-and-score-allowance-design.md`,
+  is still marked *awaiting approval*, and it drops the history screens that
+  were built anyway.
 - **One confirmation per `resume.scoring_interval`** (default 15 days,
   2026-10-26). Uploads, pastes, edits and builder pushes are unlimited;
   the confirm, being the only door to scoring, is where the limit lives
@@ -308,7 +315,7 @@ test asserts**, so a placeholder cannot quietly become the product:
 | `billing/domain.py` | `DISCOUNT_POLICY_VERSION` starts `placeholder-` — first checkout only, one use per payer (blockers E36). 100% codes are the client's (2026-10-09) |
 | `resume/vocabulary.py` | `VOCABULARY_VERSION` starts `placeholder-` — the spellings the review screen flags near misses of |
 | `discovery/catalogue.py` | `FILTER_CATALOGUE_VERSION` starts `placeholder-` — the starter skills and cities in the employer filter panel |
-| `resume_builder/domain.py` | `TEMPLATES_VERSION` starts `placeholder-` — the four resume layouts are ours, made without a designer |
+| `resume_builder/domain.py` | `TEMPLATES_VERSION` starts `placeholder-` — the thirteen resume layouts (names ours, drawn by Reactive Resume's renderer), fonts and colours, chosen without a designer |
 
 Flipping one of these is a client decision, not a tidy-up.
 
@@ -463,6 +470,11 @@ is where a third one would have to be argued for.
   before it. Tests seed `plans` + `subscriptions` as the migrator
   (`_subscribe` in `test_candidate_marketplace.py`). Its seat limb is
   `has_active_college_seat` -- see _Colleges, seats_ below.
+- **A query-parameter model must ignore unknown parameters** (2026-12-16).
+  React Native's `fetch` adds `_=<time>` to every GET sent with
+  `cache: 'no-store'`, and `ApiSchema` forbids extras, so `BoardFilters`
+  answered 422 on every phone while browsers worked. It sets
+  `extra="ignore"`; endpoints declaring parameters one by one already do.
 - **Never return `min_score` to a candidate.** Beside their own score it is the
   gap, which is the explanation R11 forbids. `eligibility` is the answer.
 - **Applying follows the discovery rule** (`is_candidate_visible`), or a CV held
@@ -547,8 +559,14 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   relevance within each group. The board's first page is therefore always
   ranked over the 300-job pool, profile or not.
 - The database only narrows: published, `_listed()`, shares a skill or a
-  title word, not applied to, newest 300. The ranking is Python. No
-  relevance number leaves the server.
+  title word, **experience ask met**, not applied to, newest 300. The ranking
+  is Python. No relevance number leaves the server.
+- **Experience gates, it does not only weigh** (2026-12-16). A job apply
+  would refuse for experience is never recommended or listed by the chat, and
+  the board keeps it in its last group (`jobs.domain.apply_rank`).
+  `repository._within_experience` is `meets_experience` in SQL; a test holds
+  them together. Unknown experience is None, never 0
+  (`candidate_experience_months`) -- a saved profile writes zeros.
 
 ## Interview questions read aloud — 2026-10-16
 
@@ -606,12 +624,15 @@ and reports applications.
 ## The resume builder and the sales follow-up list — 2026-10-13
 
 `app/modules/resume_builder` (`backend-guide/18`). Before payment, a
-candidate uploads a CV or builds one: four Typst templates, a draft filled
+candidate uploads a CV or builds one: thirteen templates with a font, a
+colour and an optional photo, a draft filled
 in from their read CV and the onboarding answers, a live preview, a counted
 PDF download, and "push" to make it their resume. **No model is called.**
 
 - **The draft is `StructuredResume`**, the review screen's document. It has
-  no age, gender, photo or score field, and must never get one. `prefill`
+  no age, gender, photo or score field, and must never get one. The look
+  lives beside it in `resume_builder_drafts.style` (`font`, `accent`,
+  `show_photo`), never in the content. `prefill`
   never copies gender, salary, notice period or preferred locations.
   `other_sections`/`interests` stating a date of birth, marital status and
   the like are refused (422), not silently dropped.
@@ -620,14 +641,30 @@ PDF download, and "push" to make it their resume. **No model is called.**
   answers in its gaps, never an older different CV. What we read is
   cleaned, not refused: personal lines dropped, unprintable dates emptied.
   It reaches scoring only as any draft does -- pushed and confirmed.
-- **Typst, not LaTeX** (`typst` on PyPI, pinned to a minor version): no
-  system packages, about 50 ms a render, and a candidate's text reaches a
-  template only as a JSON string, already formatted by
-  `domain.template_view`, so nothing they type is compiled. Only http(s) and
-  mailto links. **System fonts are ignored**: the bundled Noto fonts
-  (`fonts/`, OFL) and Typst's embedded New Computer Modern / Libertinus, so
-  a PDF is byte-identical on every machine. Changing a `.typ` file, or
-  Typst's version, changes what employers receive: bump `TEMPLATES_VERSION`.
+- **The renderer is `resume-renderer/` (2026-12-03), not Typst.** A Node
+  service built from Reactive Resume's PDF packages (MIT), **vendored** at
+  one commit by `scripts/vendor.mjs`; our changes go in `patches/`, never in
+  `vendor/` by hand. Internal only (no port published), **offline** (fonts
+  mirrored in `fonts/`, every other fetch refused, so a CV never leaves the
+  host) and stateless; the API calls it through `rendering._post` and
+  rasterises previews with pdfium (PNG only). Down = 503
+  `resume_renderer_unavailable`. A candidate's text reaches it as strings
+  from `domain.template_view` and is HTML-escaped in `src/adapter.ts`, so
+  nothing they type becomes markup. Same draft, same bytes. Template names
+  are ours (`domain.TEMPLATES`); the upstream layout behind each is
+  `engine_template` and never leaves the server. **Changing the vendored
+  commit, `adapter.ts`, a template's engine/font/accent or the font mirror
+  changes what employers receive: bump `TEMPLATES_VERSION`.**
+- **Tests use `tests/fake_renderer.py`** (autouse). Tests marked
+  `renderer` (`test_resume_renderer.py`) need the real service: skipped
+  locally without it, a failure in CI, which starts it. Install once with
+  `cd resume-renderer && npm ci`; `dev_all.sh` runs it on :8300.
+- **The profile photo is printed only when the candidate switches it on**
+  (`style.show_photo`, off by default; 2026-12-03, at the user's request --
+  the client should confirm). It goes into the builder's PDF and nowhere
+  else, read through `own_photo_bytes` (no id). Never add it to a schema,
+  card or list: `test_profile_photo_reach.py` still forbids that, and its
+  docstring records this exception.
 - **A push is an unconfirmed `BUILDER` version** with the PDF as its
   `resume_files` row (`CLEAN`, `DONE`, no parse event). Scoring still waits
   for the paid confirm. `parsed` holds the manual-form-shaped fields Layer 1
@@ -679,6 +716,9 @@ college admin to change).
   the backend lead when the client asked for images "wherever we send"
   someone. The reach test also walks `RevealedCandidate` and every nested
   model, whichever module defines it.
+  **One exception, 2026-12-03 (user's request, client to confirm):** a
+  student may print their own photo in a resume they build (see _The
+  resume builder_); it reaches others only inside that PDF.
 - **Every response naming an employer or college carries its logo**
   (2026-10-10; `backend-guide/16` §4 lists them): `employer_logo_url`,
   `college_logo_url`, `organisation_logo_url`, or `logo_url` on the
@@ -866,6 +906,14 @@ jobs: no application, no eligibility, no score. Six providers (Lever, Ashby,
 SmartRecruiters, Recruitee, Greenhouse, Workday), read nightly by Celery Beat on
 the `ingest` queue.
 
+- **The companies are seed data in migration `0042_external_job_sources`.**
+  A normal `alembic upgrade head` loads `backend/data/0042_external_job_sources.json`
+  in UAT and PROD. **Add boards in a NEW numbered migration with a NEW data file.
+  Never edit an applied migration or its data file.** Preserve existing keys and
+  staff edits, leave employer matching automatic and freeze the key rules in the
+  migration. The first 60 Greenhouse boards are enabled. Keep the 40 Workday boards
+  paused until a real board has been verified from the server. Listings arrive
+  through nightly Celery Beat on `ingest` or **External jobs → Sync all enabled**.
 - **India is the only limit, and there is no city list.** `domain.is_india_location`:
   the provider's country field is decisive; otherwise the text must say India, name
   a state or union territory, end `, IN` or carry a PIN; a bare city counts once a

@@ -60,6 +60,8 @@ DETAILS: dict[str, Any] = {
     },
     "requirements": {
         "languages": ["English", "Hindi"],
+        "shift": "NIGHT",
+        "travel": "OCCASIONAL",
         "notice_period": "30_DAYS",
         "work_authorization": "Authorised to work in India",
         "relocation": "PREFERRED",

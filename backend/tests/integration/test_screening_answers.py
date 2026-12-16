@@ -284,3 +284,19 @@ async def test_stored_answers_cannot_be_changed_by_any_writer(client: Any, mint_
                 text("UPDATE applications SET screening = '{}'::jsonb WHERE id = :id"),
                 {"id": filed.json()["id"]},
             )
+
+
+async def test_adjustments_belong_to_one_application(client: Any, mint_token: Any) -> None:
+    employer = await _employer(client, mint_token)
+    candidate = await _candidate(mint_token)
+    for note in ("Please enable captions.", None):
+        job = await _job(client, employer)
+        response = await client.post(
+            APPLICATIONS,
+            json={"job_id": job["id"], "interview_adjustments": note},
+            headers=candidate["headers"],
+        )
+        assert response.status_code == 201, response.text
+        view = await _employer_view(client, employer, response.json()["id"])
+        assert view["screening_answers"] is None
+        assert view["interview_adjustments"] == note

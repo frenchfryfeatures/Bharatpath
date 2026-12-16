@@ -59,7 +59,9 @@ _CONFIRM_DOC = (
 @router.get("/photo", response_model=ImageResponse, summary="Your profile photo")
 async def get_photo(user: CurrentUser, session: DbSession) -> ImageResponse:
     """Every field is null when you have none. Students: your photo is shown
-    to you and to BharatPath staff, never to an employer or a college."""
+    to you and to BharatPath staff, never to an employer or a college --
+    except printed in a resume you build with "Show my profile photo"
+    switched on, which they see only by opening that resume."""
     return await service.current(session, owner=service.person(user))
 
 

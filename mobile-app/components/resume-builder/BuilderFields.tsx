@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
+import { SkillSuggestions } from '@/components/resume-builder/SkillSuggestions';
 import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from '@/utils/resumeDate';
 import { AppToast } from '@/components/feedback/AppToast';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Plus, PencilSimple, Trash, X } from 'phosphor-react-native';
-import { sections, rowErrors, validationMessage, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
+import { sections, rowErrors, validationMessage, proficiencyOptions, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
 const FocusContext = createContext<(input: TextInput | null) => void>(() => { });
 export function BuilderScroll({ children }: {
   children: React.ReactNode;
@@ -37,6 +39,16 @@ export function BuilderField({ field, value, onChange, error }: {
   const own = useRef(JSON.stringify(value));
   const input = useRef<TextInput>(null);
   const reveal = useContext(FocusContext);
+  // Skill suggestions show while the box is in use. The delay lets a tap on one land first.
+  const [focused, setFocused] = useState(false);
+  const blur = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const parts = raw.split(',');
+  const pickSkill = (name: string) => {
+    const next = [...parts.slice(0, -1).map(part => part.trim()).filter(Boolean), name];
+    setRaw(`${next.join(', ')}, `);
+    own.current = JSON.stringify(next);
+    onChange(next);
+  };
   const signature = JSON.stringify(value);
   useEffect(() => {
     if (own.current !== signature) {
@@ -50,8 +62,16 @@ export function BuilderField({ field, value, onChange, error }: {
   if (field.kind === 'date') {
     return <ResumeDateField label={field.label} required={field.required} value={display} invalid={Boolean(error)} onChange={onChange} />;
   }
+  if (field.kind === 'city')
+    return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
+      <IndianCityDropdown allowCustom value={display} placeholder="Search a city" modalTitle={field.label} invalid={Boolean(error)} onChange={onChange} />
+    </View>;
+  if (field.kind === 'select')
+    return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
+      <DropdownSelect value={display} options={proficiencyOptions(display).map(option => ({ value: option, label: option }))} placeholder={`Select ${field.label.toLowerCase()}`} modalTitle={field.label} invalid={Boolean(error)} onChange={onChange} />
+    </View>;
   return <View style={styles.field}><Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
-    <TextInput ref={input} accessibilityLabel={field.label} style={[styles.input, (field.kind === 'long' || field.kind === 'lines') && styles.textArea, !!error && styles.invalid]} value={list ? raw : display} onFocus={() => reveal(input.current)} onChangeText={text => {
+    <TextInput ref={input} accessibilityLabel={field.label} style={[styles.input, (field.kind === 'long' || field.kind === 'lines') && styles.textArea, !!error && styles.invalid]} value={list ? raw : display} onFocus={() => { clearTimeout(blur.current); setFocused(true); reveal(input.current); }} onBlur={() => { blur.current = setTimeout(() => setFocused(false), 250); }} onChangeText={text => {
       if (list) {
         setRaw(text);
         const next = text.split(field.kind === 'lines' ? '\n' : ',').map(item => item.trim()).filter(Boolean);
@@ -61,6 +81,7 @@ export function BuilderField({ field, value, onChange, error }: {
       else
         onChange(text);
     }} multiline={field.kind === 'long' || field.kind === 'lines'} maxLength={list ? undefined : field.kind === 'long' ? 5000 : field.kind === 'url' ? 500 : 300} keyboardType={field.kind === 'email' ? 'email-address' : field.kind === 'phone' ? 'phone-pad' : 'default'} autoCapitalize={field.kind === 'email' || field.kind === 'url' ? 'none' : 'sentences'} placeholder={field.kind === 'lines' ? 'One item per line' : field.kind === 'list' ? 'Separate with commas' : field.label} placeholderTextColor="#9AA1AE" />
+    {field.suggestSkills && focused && <SkillSuggestions typed={parts[parts.length - 1]} exclude={parts.slice(0, -1)} onPick={pickSkill} />}
   </View>;
 }
 const dateYears = [{ value: '', label: 'Year' }, ...resumeDateYears.map(year => ({ value: year, label: year }))];

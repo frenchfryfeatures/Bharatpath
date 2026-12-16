@@ -9,7 +9,9 @@
  * discrimination the platform refuses everywhere else.
  */
 
+import { emptyPosting, previewPosting, type Posting } from "./posting";
 export type JobType =
+  | "BOTH"
   | ""
   | "FULL_TIME"
   | "PART_TIME"
@@ -24,11 +26,15 @@ export type EmploymentKind =
   | "APPRENTICESHIP";
 export type SalaryPeriod = "" | "HOURLY" | "DAILY" | "MONTHLY" | "ANNUAL";
 export type SalaryType =
+  | "INCENTIVE_ONLY"
+  | "STIPEND"
   | ""
   | "FIXED"
   | "FIXED_PLUS_VARIABLE"
   | "PERFORMANCE_BASED";
 export type MinimumEducation =
+  | "BELOW_10"
+  | "ITI"
   | ""
   | "NONE"
   | "CLASS_10"
@@ -95,6 +101,7 @@ export interface CandidateHiring {
 }
 
 interface SharedJobDetails {
+  posting: Posting;
   basics: {
     job_type: JobType;
     employment_type: EmploymentKind;
@@ -138,6 +145,8 @@ interface SharedJobDetails {
   requirements: {
     languages: string[];
     notice_period: NoticePeriod;
+    shift?: WorkShift;
+    travel?: WorkTravel;
     work_authorization: string;
     relocation: Relocation;
   };
@@ -166,6 +175,7 @@ export interface CandidateJobDetails extends SharedJobDetails {
 
 export function emptyJobDetails(): JobDetails {
   return {
+    posting: emptyPosting(),
     basics: {
       job_type: "",
       employment_type: "",
@@ -201,6 +211,8 @@ export function emptyJobDetails(): JobDetails {
     requirements: {
       languages: [],
       notice_period: "",
+      shift: "",
+      travel: "",
       work_authorization: "",
       relocation: "",
     },
@@ -241,6 +253,7 @@ export function withJobDetailDefaults(
   const base = emptyJobDetails();
   if (!raw) return base;
   return {
+    posting: { ...base.posting, ...raw.posting },
     basics: { ...base.basics, ...raw.basics },
     location: { ...base.location, ...raw.location },
     compensation: { ...base.compensation, ...raw.compensation },
@@ -274,6 +287,7 @@ export function candidateView(details: JobDetails): CandidateJobDetails {
   const { hiring_manager: _hiringManager, ...hiring } = details.hiring;
   void _hiringManager;
   return {
+    posting: previewPosting(details.posting, details.compensation.disclosed),
     basics: details.basics,
     location: details.location,
     compensation: details.compensation,
@@ -292,6 +306,7 @@ export function candidateView(details: JobDetails): CandidateJobDetails {
  * the description view, so the two never disagree on a word.
  * ------------------------------------------------------------------------- */
 export const JOB_TYPE_LABELS: Record<Exclude<JobType, "">, string> = {
+  BOTH: "Full-time or part-time",
   FULL_TIME: "Full-time",
   PART_TIME: "Part-time",
   CONTRACT: "Contract",
@@ -309,12 +324,15 @@ export const EMPLOYMENT_TYPE_LABELS: Record<
   APPRENTICESHIP: "Apprenticeship",
 };
 
-export const WORK_MODE_LABELS: Record<"ONSITE" | "HYBRID" | "REMOTE", string> =
-  {
-    ONSITE: "On-site",
-    HYBRID: "Hybrid",
-    REMOTE: "Remote",
-  };
+export const WORK_MODE_LABELS: Record<
+  "ONSITE" | "HYBRID" | "REMOTE" | "FIELD",
+  string
+> = {
+  ONSITE: "On-site",
+  HYBRID: "Hybrid",
+  FIELD: "Field job",
+  REMOTE: "Remote",
+};
 
 export const SALARY_PERIOD_LABELS: Record<Exclude<SalaryPeriod, "">, string> = {
   HOURLY: "Per hour",
@@ -331,31 +349,48 @@ export const SALARY_PERIOD_SUFFIX: Record<Exclude<SalaryPeriod, "">, string> = {
 };
 
 export const SALARY_TYPE_LABELS: Record<Exclude<SalaryType, "">, string> = {
+  INCENTIVE_ONLY: "Incentive only",
+  STIPEND: "Internship stipend",
   FIXED: "Fixed",
   FIXED_PLUS_VARIABLE: "Fixed + Variable",
   PERFORMANCE_BASED: "Performance-based",
 };
 
-export const EDUCATION_LABELS: Record<Exclude<MinimumEducation, "">, string> =
-  {
-    NONE: "No formal requirement",
-    CLASS_10: "Class 10",
-    CLASS_12: "Class 12",
-    DIPLOMA: "Diploma",
-    GRADUATE: "Graduate",
-    POST_GRADUATE: "Post graduate",
-    DOCTORATE: "Doctorate",
-  };
+export const EDUCATION_LABELS: Record<Exclude<MinimumEducation, "">, string> = {
+  NONE: "No formal requirement",
+  CLASS_10: "Class 10",
+  CLASS_12: "Class 12",
+  BELOW_10: "Below Class 10",
+  ITI: "ITI",
+  DIPLOMA: "Diploma",
+  GRADUATE: "Graduate",
+  POST_GRADUATE: "Post graduate",
+  DOCTORATE: "Doctorate",
+};
 
-export const NOTICE_PERIOD_LABELS: Record<Exclude<NoticePeriod, "">, string> =
-  {
-    IMMEDIATE: "Immediate joiner",
-    "15_DAYS": "15 days or less",
-    "30_DAYS": "30 days or less",
-    "60_DAYS": "60 days or less",
-    "90_DAYS": "90 days or less",
-    ANY: "Any notice period",
-  };
+export const SHIFT_LABELS = {
+  DAY: "Day shift",
+  EVENING: "Evening shift",
+  NIGHT: "Night shift",
+  ROTATIONAL: "Rotational shifts",
+};
+export const TRAVEL_LABELS = {
+  NONE: "No travel",
+  OCCASIONAL: "Occasional travel",
+  FREQUENT: "Frequent travel",
+  FIELD_ROLE: "Mostly travel or field work",
+};
+export type WorkShift = keyof typeof SHIFT_LABELS | "";
+export type WorkTravel = keyof typeof TRAVEL_LABELS | "";
+
+export const NOTICE_PERIOD_LABELS: Record<Exclude<NoticePeriod, "">, string> = {
+  IMMEDIATE: "Immediate joiner",
+  "15_DAYS": "15 days or less",
+  "30_DAYS": "30 days or less",
+  "60_DAYS": "60 days or less",
+  "90_DAYS": "90 days or less",
+  ANY: "Any notice period",
+};
 
 export const RELOCATION_LABELS: Record<Exclude<Relocation, "">, string> = {
   REQUIRED: "Must be willing to relocate",
@@ -407,7 +442,7 @@ export function labelOf<T extends string>(
   labels: Record<Exclude<T, "">, string>,
   value: T,
 ): string | null {
-  return value ? labels[value as Exclude<T, "">] ?? null : null;
+  return value ? (labels[value as Exclude<T, "">] ?? null) : null;
 }
 
 /* ---------------------------------------------------------------------------
@@ -444,6 +479,7 @@ export function formatJobSalary(
   compensation: SharedJobDetails["compensation"],
 ): string {
   if (!compensation.disclosed) return "Not disclosed";
+  if (compensation.salary_type === "INCENTIVE_ONLY") return "Incentive only";
   const low = RUPEES.format(minMinor / 100);
   const high = RUPEES.format(maxMinor / 100);
   const range = minMinor === maxMinor ? low : `${low} - ${high}`;

@@ -1,16 +1,23 @@
 export {
   default as employerJobsReducer,
-  setJobsSearch,
   setJobsStatusFilter,
+  setJobsLocationFilter,
+  setJobsApplicantsFilter,
+  setJobsSort,
+  resetJobsFilters,
 } from "./jobs.slice";
 export type {
   JobsStatusFilter,
+  JobsApplicantsFilter,
+  JobsSort,
   EmployerJobsState,
 } from "./jobs.slice";
 
 export {
-  selectJobsSearch,
   selectJobsStatusFilter,
+  selectJobsLocationFilter,
+  selectJobsApplicantsFilter,
+  selectJobsSort,
 } from "./jobs.selectors";
 
 export {
@@ -18,6 +25,7 @@ export {
   useGetEmployerJobsQuery,
   useLazyGetEmployerJobsQuery,
   useGetEmployerJobQuery,
+  useGetEmployerJobLocationsQuery,
   usePreviewEmployerJobThresholdQuery,
   useCreateEmployerJobMutation,
   useUpdateEmployerJobMutation,

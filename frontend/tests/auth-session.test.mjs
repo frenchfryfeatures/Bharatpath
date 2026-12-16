@@ -37,6 +37,7 @@ const { poolOfToken } = loadSource("../lib/auth/refresh-session.ts", {
 function sessionService(token, responses, renewedToken = token) {
   return loadSource("../features/auth/services/auth.service.ts", {
     "@/lib/api/errors": { ApiError },
+    "@/lib/auth/staff-access": loadSource("../lib/auth/staff-access.ts"),
     "@/lib/auth/backend-auth": backendAuth,
     "@/lib/auth/handle-session-expired": {},
     "@/lib/auth/cognito": {},

@@ -51,6 +51,14 @@ import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
 import { baseApi } from "@/store/api/base-api";
 import { notificationApi } from "@/store/api/notification-api";
 
+/*
+ * The keyboard focus ring, drawn inside the control. The menu scrolls, so it
+ * clips anything outside an item: the browser's own ring lost its top edge on
+ * the first one.
+ */
+const FOCUS_RING =
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--indigo)";
+
 interface PortalSidebarProps {
   collapsed: boolean;
   onToggle: () => void;
@@ -263,14 +271,16 @@ export function PortalSidebar({
               href={basePath}
               onClick={onNavigate}
               aria-label="Go to dashboard"
-              className="
+              className={`
                 absolute
                 inset-0
                 cursor-pointer
+                rounded-lg
                 opacity-100
                 transition-opacity
                 group-hover:opacity-0
-              "
+                ${FOCUS_RING}
+              `}
             >
               <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
@@ -284,7 +294,7 @@ export function PortalSidebar({
               onClick={onToggle}
               aria-label="Expand sidebar"
               title="Expand sidebar"
-              className="
+              className={`
                 absolute
                 inset-0
                 grid
@@ -295,7 +305,10 @@ export function PortalSidebar({
                 transition-opacity
                 hover:bg-[#f3f4f7]
                 group-hover:opacity-100
-              "
+                focus-visible:bg-[#f3f4f7]
+                focus-visible:opacity-100
+                ${FOCUS_RING}
+              `}
             >
               <ArrowLeftToLine
                 size={16}
@@ -317,12 +330,14 @@ export function PortalSidebar({
               href={basePath}
               onClick={onNavigate}
               aria-label="Go to dashboard"
-              className="
+              className={`
                 h-8
                 w-8
                 shrink-0
                 cursor-pointer
-              "
+                rounded-lg
+                ${FOCUS_RING}
+              `}
             >
               <BrandIcon alt="" className="h-full w-full" sizes="32px" />
             </Link>
@@ -365,7 +380,7 @@ export function PortalSidebar({
                 type="button"
                 onClick={onClose}
                 aria-label="Close menu"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5d6673] hover:bg-[#f3f4f7]"
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5d6673] hover:bg-[#f3f4f7] ${FOCUS_RING}`}
               >
                 <X size={18} />
               </button>
@@ -374,7 +389,7 @@ export function PortalSidebar({
               onClick={onToggle}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="
+              className={`
                 grid
                 h-7
                 w-7
@@ -383,7 +398,8 @@ export function PortalSidebar({
                 place-items-center
                 rounded-lg
                 hover:bg-[#f3f4f7]
-              "
+                ${FOCUS_RING}
+              `}
             >
               <ArrowLeftToLine
                 size={16}
@@ -518,6 +534,7 @@ export function PortalSidebar({
                   px-2.75
                   py-2.5
                   transition
+                  ${FOCUS_RING}
                   ${
                     collapsed
                       ? "justify-center px-2"
@@ -774,6 +791,7 @@ export function PortalSidebar({
               transition-all
               hover:bg-[#fdecec]
               hover:text-[#c43d3d]
+              ${FOCUS_RING}
               ${
                 collapsed
                   ? "absolute top-1/2 left-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"

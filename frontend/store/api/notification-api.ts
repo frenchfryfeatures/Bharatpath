@@ -38,13 +38,30 @@ function toNotification(item: NotificationInboxItem): Notification {
     timestamp: item.created_at,
     read: item.read_at !== null,
     href: notificationHref(item),
+    destination: item.destination,
   };
 }
 
+export type NotificationPortal = "student" | "employer" | "college" | "admin";
+
+/** Billing is the one destination every paying dashboard has its own page for. */
+const BILLING_HREF: Record<NotificationPortal, string | undefined> = {
+  student: "/student/subscription",
+  employer: "/employer/settings",
+  college: "/college/settings?tab=billing",
+  admin: undefined,
+};
+
 /** Where tapping a notification goes, for the templates that have a destination. */
-export function notificationHref(item: Pick<NotificationInboxItem, "template_code" | "destination">): string | undefined {
+export function notificationHref(
+  item: Pick<NotificationInboxItem, "template_code" | "destination">,
+  portal: NotificationPortal = "student",
+): string | undefined {
   const { destination, template_code: templateCode } = item;
   const id = destination?.id ? encodeURIComponent(destination.id) : undefined;
+  if (destination?.kind === "SUBSCRIPTION") return BILLING_HREF[portal];
+  // Every other server destination is a candidate's screen.
+  if (portal !== "student" && destination && destination.kind !== "INBOX") return undefined;
   // Business templates keep their portal routes even when the server sends INBOX.
   if (destination && destination.kind !== "INBOX") {
     switch (destination.kind) {
@@ -52,9 +69,9 @@ export function notificationHref(item: Pick<NotificationInboxItem, "template_cod
       case "APPLICATIONS": return "/student/board";
       case "JOB": return id ? `/student/jobs/${id}` : "/student/jobs";
       case "INTERVIEW_REPORT": return id ? `/student/interview/${id}/feedback` : "/student/interview";
-      case "SUBSCRIPTION": return "/student/subscription";
       case "PROFILE": return "/student/profile";
       case "STREAK": return "/student/streak";
+      case "SUPPORT": return id ? `/student/support?thread=${id}` : "/student/support";
     }
   }
   if (destination?.kind === "INBOX" && !templateCode.startsWith("IN_APP_KYB_")) return undefined;

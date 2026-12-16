@@ -141,6 +141,8 @@ async def test_the_dashboard_counts_the_organisations_jobs_and_pipeline(
         "applications": 2,
         "open": 2,
         "new_last_7_days": 2,
+        "unreviewed": 0,
+        "hired": 0,
         "last_applied_at": None,
     }
 
@@ -365,3 +367,65 @@ async def test_an_unpaid_employer_is_asked_to_pay(client: Any, mint_token: Any) 
         response = await client.get(url, headers=headers)
         assert response.status_code == 402, response.text
         assert response.json()["code"] == "subscription_required"
+
+
+async def test_the_funnel_counts_how_far_applications_ever_got(
+    client: Any, mint_token: Any
+) -> None:
+    """An application rejected after an interview still had one, and no step is
+    larger than the step before it."""
+    employer = await _employer(client, mint_token)
+    interviewed_then_rejected = await _applied(client, mint_token, employer)
+    shortlisted = await _applied(client, mint_token, employer)
+    await _applied(client, mint_token, employer)  # never opened
+    await _walk(client, interviewed_then_rejected, "SHORTLISTED", "INTERVIEW", "REJECTED")
+    await _walk(client, shortlisted, "SHORTLISTED")
+
+    body = await _dashboard(client, employer)
+
+    assert body["funnel"] == {
+        "applied": 3,
+        "viewed": 2,
+        "shortlisted": 2,
+        "interview": 1,
+        "decision": 0,
+        "hired": 0,
+    }
+
+
+async def test_review_speed_reports_what_was_opened_and_what_is_waiting(
+    client: Any, mint_token: Any
+) -> None:
+    employer = await _employer(client, mint_token)
+    empty = (await _dashboard(client, employer))["review_speed"]
+    assert empty == {
+        "median_hours_to_first_view": None,
+        "opened": 0,
+        "oldest_unreviewed_at": None,
+    }
+
+    opened = await _applied(client, mint_token, employer)
+    await _applied(client, mint_token, employer)
+    await _walk(client, opened, "SHORTLISTED")
+
+    speed = (await _dashboard(client, employer))["review_speed"]
+
+    assert speed["opened"] == 1, "the one still unopened has no time to measure"
+    assert 0 <= speed["median_hours_to_first_view"] < 1
+    assert speed["oldest_unreviewed_at"] is not None
+
+
+async def test_published_jobs_nobody_has_applied_to_are_named(client: Any, mint_token: Any) -> None:
+    employer = await _employer(client, mint_token)
+    wanted = await _job(client, employer, title="Wanted")
+    ignored = await _job(client, employer, title="Ignored")
+    await _job(client, employer, publish=False, title="Draft")
+    await _apply(client, await _candidate(mint_token), wanted)
+
+    body = await _dashboard(client, employer)
+
+    quiet = body["jobs_without_applicants"]
+    assert quiet["total"] == 1, "a draft is not on the board, so it is not quiet"
+    assert [(j["job_id"], j["title"]) for j in quiet["jobs"]] == [(ignored["id"], "Ignored")]
+    assert body["top_jobs"][0]["unreviewed"] == 1
+    assert body["top_jobs"][0]["hired"] == 0

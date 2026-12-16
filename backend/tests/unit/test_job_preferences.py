@@ -3,6 +3,8 @@ asked, and how each answer moves the job engine's ranking."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 
@@ -13,7 +15,7 @@ from app.modules.candidate.preferences import (
     PreferencesPayload,
     stored_preferences,
 )
-from app.modules.jobs.domain import JobFacts, MatchTerms, score_job
+from app.modules.jobs.domain import JobFacts, MatchTerms, meets_experience, score_job
 
 
 def test_preferences_ask_nothing_about_who_someone_is() -> None:
@@ -25,6 +27,11 @@ def test_preferences_ask_nothing_about_who_someone_is() -> None:
         "work_modes",
         "job_types",
         "open_to_relocation",
+        "shifts",
+        "travel",
+        "available_from",
+        "commute_origin",
+        "relocation",
         "preferred_locations",
         "preferred_salary",
         "preferred_salary_currency",
@@ -44,7 +51,7 @@ def test_choices_are_trimmed_deduplicated_and_capped() -> None:
     with pytest.raises(ValidationError):
         JobPreferences(preferred_roles=[f"Role {i}" for i in range(6)])
     with pytest.raises(ValidationError):
-        JobPreferences(work_modes=["ANYWHERE"])  # type: ignore[list-item]
+        JobPreferences.model_validate({"work_modes": ["ANYWHERE"]})
 
 
 def test_a_missing_or_malformed_block_reads_as_no_preference() -> None:
@@ -109,3 +116,74 @@ def test_no_preference_changes_nothing() -> None:
     """An empty tab must rank exactly as before it existed."""
     details = CareerDetails(key_skills=["SQL"], job_role="Analyst", preferred_locations=["Pune"])
     assert match_terms(details) == match_terms(details, preferences=JobPreferences())
+
+
+@pytest.mark.parametrize(
+    ("terms", "good", "bad", "reason"),
+    [
+        ({"shifts": ["NIGHT"]}, {"shift": "NIGHT"}, {"shift": "DAY"}, "SHIFT_MATCH"),
+        ({"travel": "OCCASIONAL"}, {"travel": "NONE"}, {"travel": "FREQUENT"}, "TRAVEL_MATCH"),
+        (
+            {"available_days": 15},
+            {"notice_period": "30_DAYS"},
+            {"notice_period": "IMMEDIATE"},
+            "AVAILABILITY_MATCH",
+        ),
+    ],
+)
+def test_work_requirements_refine_ranking_only_when_known(
+    terms: dict[str, Any], good: dict[str, Any], bad: dict[str, Any], reason: str
+) -> None:
+    base = MatchTerms.build(skills=["sql"])
+    candidate = MatchTerms.build(skills=["sql"], **terms)
+    yes = score_job(candidate, _job(**good))
+    no = score_job(candidate, _job(**bad))
+    neutral = score_job(candidate, _job())
+    assert yes and no and neutral and yes.relevance > neutral.relevance > no.relevance
+    assert reason in yes.reasons and reason not in no.reasons
+    assert score_job(base, _job(**good)) == score_job(base, _job()) == neutral
+    assert score_job(candidate, JobFacts(title="Unrelated", **good)) is None
+
+
+def test_apprenticeship_is_an_employment_kind() -> None:
+    terms = MatchTerms.build(skills=["sql"], job_types=["APPRENTICESHIP"])
+    match = score_job(terms, _job(job_type="FULL_TIME", employment_type="APPRENTICESHIP"))
+    assert match and "JOB_TYPE_MATCH" in match.reasons
+
+
+def test_relocation_requires_explicit_state() -> None:
+    terms = MatchTerms.build(
+        skills=["sql"], locations=["Pune"], relocation="WITHIN_STATE", state_code="MH"
+    )
+    same = score_job(terms, _job(location="Mumbai, Maharashtra"))
+    other = score_job(terms, _job(location="Noida, Uttar Pradesh"))
+    assert same and other and same.relevance > other.relevance
+    assert score_job(terms, _job(location="Mumbai")) == score_job(terms, _job(location=None))
+
+
+def test_optional_commute_and_degree_refine_relevant_jobs() -> None:
+    prefs = JobPreferences(commute_origin=(28.3321, 77.1334))
+    assert prefs.commute_origin == (28.33, 77.13)
+    terms = MatchTerms.build(
+        skills=["sql"], commute_origin=prefs.commute_origin, qualifications=["B.Com", "Finance"]
+    )
+    office = JobFacts(
+        title="Analyst",
+        skills=["SQL"],
+        work_mode="ONSITE",
+        pin=(28.34, 77.13),
+        radius_km=5,
+        degrees=["B.Com · Finance"],
+    )
+    match = score_job(terms, office)
+    assert match and {"NEARBY", "DEGREE_MATCH"} <= set(match.reasons)
+    neutral = score_job(MatchTerms.build(skills=["sql"]), office)
+    assert neutral and neutral.relevance < match.relevance
+    assert score_job(terms, JobFacts(title="Other", pin=office.pin, radius_km=5)) is None
+
+
+def test_explicit_fresher_requirement_only_blocks_known_experience() -> None:
+    for months in (0, None):
+        assert meets_experience(have_months=months, minimum_months=0, freshers_only=True)
+    assert not meets_experience(have_months=1, minimum_months=0, freshers_only=True)
+    assert meets_experience(have_months=1, minimum_months=0)

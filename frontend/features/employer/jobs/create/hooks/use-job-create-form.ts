@@ -73,6 +73,7 @@ export function useJobCreateForm(initialValues?: CreateJobFormValues) {
 
   return {
     values,
+    setValues,
     errors,
     setValue,
     setDetail,

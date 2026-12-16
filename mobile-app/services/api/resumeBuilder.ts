@@ -15,7 +15,7 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { attachmentName, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
-import { apiRequest, getAccessToken, getBaseUrl, ApiError } from './client';
+import { apiRequest } from './client';
 export type {
   StructuredResumeContacts,
   StructuredResumeExperience,
@@ -27,20 +27,59 @@ import type {
   StructuredResumeEducation,
 } from './resume';
 
-export type ResumeTemplateKey = 'classic' | 'modern' | 'sidebar' | 'minimal';
+export type ResumeTemplateKey =
+  | 'classic' | 'modern' | 'minimal' | 'sidebar' | 'executive' | 'corporate' | 'professional'
+  | 'elegant' | 'structured' | 'timeline' | 'prestige' | 'spotlight' | 'contemporary';
+
+/** A family from `templates.fonts`; the server refuses any other. */
+export type ResumeFontFamily = string;
+export type ResumeAccentKey =
+  | 'navy' | 'royal_blue' | 'teal' | 'forest' | 'maroon' | 'indigo' | 'charcoal' | 'black';
 
 export interface ResumeTemplateInfo {
   key: ResumeTemplateKey;
   name: string;
   description: string;
   columns: number;
+  /** The layout has a place for the profile photo. */
+  supports_photo?: boolean;
+  /** The template's own font and colour, used when the candidate picks none. */
+  font?: ResumeFontFamily;
+  accent?: ResumeAccentKey;
+}
+
+export interface ResumeFontInfo {
+  family: ResumeFontFamily;
+  category: 'sans-serif' | 'serif';
+}
+
+export interface ResumeAccentInfo {
+  key: ResumeAccentKey;
+  name: string;
+  hex: string;
 }
 
 export interface ResumeTemplatesResponse {
   templates: ResumeTemplateInfo[];
   default: ResumeTemplateKey;
   version: string;
+  fonts?: ResumeFontInfo[];
+  accents?: ResumeAccentInfo[];
 }
+
+/** The resume's look. `null` = the template's own; the photo is off unless switched on. */
+export interface ResumeStyle {
+  font: ResumeFontFamily | null;
+  accent: ResumeAccentKey | null;
+  show_photo: boolean;
+  hidden_sections?: string[];
+  section_order?: string[];
+  two_columns?: boolean;
+  sidebar_sections?: string[];
+  hidden_projects?: string[];
+}
+
+export const DEFAULT_RESUME_STYLE: ResumeStyle = { font: null, accent: null, show_photo: false };
 
 export interface StructuredResumeProject {
   start_date?: string | null;
@@ -94,17 +133,22 @@ export interface ResumeDraftResponse {
   saved: boolean;
   out_of_date?: boolean;
   updated_at?: string | null;
+  profile_revision?: string | null;
   first_downloaded_at?: string | null;
   last_downloaded_at?: string | null;
   download_count: number;
   pushed_version_id?: string | null;
   pushed_at?: string | null;
   pushed_is_current: boolean;
+  draft_conflicts?: string[];
+  style?: ResumeStyle;
+  /** The candidate has a profile photo the resume could print. */
+  photo_available?: boolean;
 }
 
 export interface ResumePreviewResponse {
   pages: string[];
-  mime: 'image/png' | 'image/svg+xml';
+  mime: 'image/png';
   page_count: number;
 }
 
@@ -136,12 +180,19 @@ export async function getResumeDraft(): Promise<ResumeDraftResponse> {
 export async function saveResumeDraft(
   templateKey: ResumeTemplateKey,
   content: ResumeBuilderContent,
+  style?: ResumeStyle,
+  expected_updated_at?: string | null,
+  expected_profile_revision?: string | null,
 ): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft', {
     method: 'PUT',
     body: {
       template_key: templateKey,
       content,
+      expected_updated_at,
+      expected_profile_revision,
+      // Omitted keeps the saved look.
+      ...(style ? { style } : {}),
     },
   });
 }
@@ -162,14 +213,15 @@ export async function resetResumeDraft(): Promise<ResumeDraftResponse> {
 export async function previewResumeDraft(
   templateKey: ResumeTemplateKey,
   content: ResumeBuilderContent,
-  format: 'png' | 'svg' = 'png',
+  style?: ResumeStyle,
 ): Promise<ResumePreviewResponse> {
   return apiRequest<ResumePreviewResponse>('/candidate/resume-builder/preview', {
     method: 'POST',
     body: {
       template_key: templateKey,
       content,
-      format,
+      format: 'png',
+      ...(style ? { style } : {}),
     },
   });
 }
@@ -177,8 +229,11 @@ export async function previewResumeDraft(
 /**
  * Use the saved draft as candidate resume (creates an unconfirmed BUILDER version).
  */
-export async function pushResumeDraft(): Promise<ResumePushResponse> {
-  return apiRequest<ResumePushResponse>('/candidate/resume-builder/push', {
+export async function pushResumeDraft(resolution?: 'draft'|'profile', revision?: string|null): Promise<ResumePushResponse> {
+  const params = new URLSearchParams();
+  if (resolution) params.set('resolution',resolution);
+  if (revision) params.set('expected_updated_at',revision);
+  return apiRequest<ResumePushResponse>('/candidate/resume-builder/push?'+params.toString(), {
     method: 'POST',
   });
 }
@@ -190,26 +245,25 @@ export async function pushResumeDraft(): Promise<ResumePushResponse> {
 export async function downloadAndShareResumePdf(
   candidateName?: string | null,
 ): Promise<{ uri: string; outcome: SaveOutcome }> {
-  const token = getAccessToken();
-  const baseUrl = getBaseUrl();
-  const downloadUrl = `${baseUrl}/candidate/resume-builder/download`;
-
-  const res = await fetch(downloadUrl, {
+  let contentDisposition: string | null = null;
+  const arrayBuffer = await apiRequest<ArrayBuffer>('/candidate/resume-builder/download', {
     method: 'POST',
+    responseType: 'arrayBuffer',
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Accept: 'application/pdf',
+    },
+    onResponseHeaders: (headers) => {
+      contentDisposition = headers.get('Content-Disposition');
     },
   });
-  if (!res.ok) {
-    throw new Error('Failed to download resume PDF.');
-  }
+
   // First_Last_BharatPath.pdf: the server's name, else the same rule here.
   const filename =
-    attachmentName(res.headers.get('Content-Disposition')) ||
+    attachmentName(contentDisposition) ||
     `${resumeDownloadName(candidateName)}.pdf`;
 
   if (Platform.OS === 'web') {
-    const blob = await res.blob();
+    const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
     const blobUrl = window.URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = blobUrl;
@@ -220,8 +274,6 @@ export async function downloadAndShareResumePdf(
     window.URL.revokeObjectURL(blobUrl);
     return { uri: blobUrl, outcome: { kind: 'saved', where: 'Downloads' } };
   }
-
-  const arrayBuffer = await res.arrayBuffer();
   const uint8 = new Uint8Array(arrayBuffer);
   let binary = '';
   const len = uint8.byteLength;
@@ -247,4 +299,10 @@ export async function downloadAndShareResumePdf(
 /** Keep the edited draft when a newer CV is available. */
 export async function keepResumeDraft(): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft/keep', {method:'POST'});
+}
+
+/** Names for the skills boxes: the employer catalogue, then known spellings. */
+export async function suggestResumeSkills(query: string): Promise<string[]> {
+  const response = await apiRequest<{ items: string[] }>(`/candidate/resume-builder/skills?q=${encodeURIComponent(query)}`);
+  return response.items;
 }

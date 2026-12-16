@@ -629,6 +629,7 @@ export function StudentSignup() {
     case "paid-scoring":
       return frame(
         <PaidScoringStep
+          onContinue={() => router.replace("/student")}
           versionId={stage.resumeVersionId}
           onConfirmed={(confirmedAt) => go({ name: "computing", confirmedAt })}
           onBack={() => go({ name: "review", resumeVersionId: stage.resumeVersionId })}

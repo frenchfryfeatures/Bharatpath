@@ -12,7 +12,11 @@ import { getScoreBand } from "../band";
 import { useCancelEmployerInvitationMutation } from "@/store/shortlist/shortlist.api";
 import { useConfirmDialog } from "@/features/employer/components/use-confirm-dialog";
 
-export function InvitationColumn({ status, jobId }: { status: "INVITED" | "DECLINED"; jobId?: string }) {
+/**
+ * One invitation list, with the drawer it opens. The board's columns and the
+ * Grid and List views share it.
+ */
+export function useInvitations(status: "INVITED" | "DECLINED", jobId?: string) {
   const [selected, setSelected] = useState<EmployerInvitation | null>(null);
   useScrollLock(selected !== null);
   const [load] = useLazyGetEmployerInvitationsQuery();
@@ -22,17 +26,7 @@ export function InvitationColumn({ status, jobId }: { status: "INVITED" | "DECLI
     const page = await load({ status, job_id: jobId, cursor, limit: 20 }).unwrap();
     return { items: page.items, nextCursor: page.next_cursor };
   }, [load, status, jobId]), [status, jobId]);
-  return <>
-  <section className="flex h-full min-h-0 w-64 shrink-0 flex-col overflow-hidden rounded-[11px] border border-[#e1e5eb] bg-[#f5f7f9]">
-    <header className="flex items-center gap-2 px-3 py-3"><h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#687384]">{status === "INVITED" ? "Invitation" : "Invitation rejected"}</h2><span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[10px] font-semibold text-[#687384]">{pages.items.length}{pages.hasMore ? "+" : ""}</span></header>
-    <div className="bp-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
-      {pages.isLoading ? <p role="status" className="text-xs text-[#687182]">Loading invitations...</p> : null}
-      {pages.error ? <EmployerErrorState error={pages.error} onRetry={pages.retry} /> : null}
-      {!pages.isLoading && !pages.error && pages.items.length === 0 ? <div className="flex flex-1 items-center justify-center px-4 text-center"><p className="text-[11px] leading-4 text-[#9aa2af]">{status === "INVITED" ? "No pending invitations" : "No rejected invitations"}</p></div> : null}
-      {pages.items.map((invitation) => <InvitationCard key={invitation.id} invitation={invitation} status={status} onClick={() => setSelected(invitation)} />)}
-      {pages.hasMore ? <button type="button" onClick={pages.loadMore} disabled={pages.isLoadingMore} className="w-full rounded-lg border border-[#d9dee7] bg-white p-2 text-xs text-[#51449a]">{pages.isLoadingMore ? "Loading..." : "Load more"}</button> : null}
-    </div>
-  </section>
+  const overlay = <>
   {selected && <InvitationDrawer invitation={selected} status={status} onClose={() => setSelected(null)} onCancel={status === "INVITED" ? () => confirm({
     title: "Cancel this invitation?",
     description: "The candidate will no longer be able to respond to this invitation. You can invite them again later.",
@@ -45,6 +39,24 @@ export function InvitationColumn({ status, jobId }: { status: "INVITED" | "DECLI
     },
   }) : undefined} />}
   {dialog}
+  </>;
+  return { pages, open: setSelected, overlay };
+}
+
+export function InvitationColumn({ status, jobId }: { status: "INVITED" | "DECLINED"; jobId?: string }) {
+  const { pages, open, overlay } = useInvitations(status, jobId);
+  return <>
+  <section className="flex h-full min-h-0 w-64 shrink-0 flex-col overflow-hidden rounded-[11px] border border-[#e1e5eb] bg-[#f5f7f9]">
+    <header className="flex items-center gap-2 px-3 py-3"><h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#687384]">{status === "INVITED" ? "Invitation" : "Invitation rejected"}</h2><span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[10px] font-semibold text-[#687384]">{pages.items.length}{pages.hasMore ? "+" : ""}</span></header>
+    <div className="bp-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
+      {pages.isLoading ? <p role="status" className="text-xs text-[#687182]">Loading invitations...</p> : null}
+      {pages.error ? <EmployerErrorState error={pages.error} onRetry={pages.retry} /> : null}
+      {!pages.isLoading && !pages.error && pages.items.length === 0 ? <div className="flex flex-1 items-center justify-center px-4 text-center"><p className="text-[11px] leading-4 text-[#9aa2af]">{status === "INVITED" ? "No pending invitations" : "No rejected invitations"}</p></div> : null}
+      {pages.items.map((invitation) => <InvitationCard key={invitation.id} invitation={invitation} status={status} onClick={() => open(invitation)} />)}
+      {pages.hasMore ? <button type="button" onClick={pages.loadMore} disabled={pages.isLoadingMore} className="w-full rounded-lg border border-[#d9dee7] bg-white p-2 text-xs text-[#51449a]">{pages.isLoadingMore ? "Loading..." : "Load more"}</button> : null}
+    </div>
+  </section>
+  {overlay}
   </>;
 }
 

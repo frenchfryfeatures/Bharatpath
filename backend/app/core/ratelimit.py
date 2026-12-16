@@ -119,6 +119,11 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # conversation is a few dozen messages; this stops a script, not a
     # person. The number is ours, not the client's.
     "assistant.message": Policy("assistant:message", Scope.USER, 120, 3600),
+    # Asking which of two saved resumes reads stronger. Per person, and a cost
+    # control: every comparison is a paid model call. A candidate weighing their
+    # versions makes a handful an hour; this is deliberately in the strict
+    # tier with `resume.preview` (see `test_rate_limit_policies`).
+    "resume.compare_ai": Policy("resume:compare_ai", Scope.USER, 10, 3600),
     # The resume builder's live preview (2026-10-13). Per person, per minute,
     # and a cost control: each call draws the resume on a CPU the API shares.
     # Generous enough for an editor that previews a moment after typing

@@ -30,6 +30,7 @@ export interface ScreeningAnswerView {
 export interface EmployerApplicationApiModel {
   id: string;
   /** Present only on the opened application; null when the job asked none. */
+  interviewAdjustments?:string|null;
   screeningAnswers?: ScreeningAnswerView[] | null;
   jobId: string;
   jobLocation: string | null;
@@ -50,6 +51,8 @@ export interface EmployerApplicationApiModel {
     location: string;
     jobTitle: string;
     unlocked: boolean;
+    experienceYears: number | null;
+    skills: string[];
   };
 }
 
@@ -59,6 +62,8 @@ interface EmployerApplicationResponse {
     band?: CandidateBand | null;
     city: string | null;
     state_code: string | null;
+    experience_years?: number;
+    skills?: string[];
     score?: number;
     resume?: RevealedCandidateResponse["resume"];
   } | null;
@@ -83,6 +88,7 @@ interface EmployerApplicationListItemResponse
 
 interface EmployerApplicationDetailResponse extends EmployerApplicationResponse {
   history: unknown[];
+  interview_adjustments?:string|null;
   screening_answers?: Array<{
     question_id: string;
     question: string;
@@ -112,7 +118,7 @@ function mapScreeningAnswers(
 
 /** An opened application: the list's mapping plus its screening answers. */
 function mapEmployerApplicationDetail(response: EmployerApplicationDetailResponse) {
-  return { ...mapEmployerApplication(response), screeningAnswers: mapScreeningAnswers(response) };
+  return { ...mapEmployerApplication(response), interviewAdjustments:response.interview_adjustments, screeningAnswers: mapScreeningAnswers(response) };
 }
 
 interface EmployerApplicationPage {
@@ -177,6 +183,8 @@ export function mapEmployerApplication(
       location: [application.candidate?.city, application.candidate?.state_code].filter(Boolean).join(" · ") || "Location not shared",
       jobTitle,
       unlocked: application.candidate?.score !== undefined,
+      experienceYears: application.candidate?.experience_years ?? null,
+      skills: application.candidate?.skills ?? [],
     },
   };
 }
@@ -191,15 +199,17 @@ export const employerApplicationsApi = baseApi.injectEndpoints({
     getEmployerApplications: builder.query<
       { items: EmployerApplicationApiModel[]; nextCursor: string | null },
       {
+        jobId?: string;
         stage?: EmployerApplicationStage;
         cursor?: string;
         limit?: number;
       }
     >({
-      query: ({ stage, cursor, limit }) => ({
+      query: ({ jobId, stage, cursor, limit }) => ({
         url: "/employer/applications",
         method: "GET",
         params: {
+          job_id: jobId,
           stage,
           cursor,
           limit,

@@ -1,0 +1,13 @@
+{
+	"repository": "https://github.com/reactive-resume/reactive-resume",
+	"commit": "22449107d00b983989ddeb3a8705ef8d95957878",
+	"date": "2026-12-01T12:15:23+01:00",
+	"packages": [
+		"schema",
+		"resume",
+		"pdf",
+		"fonts",
+		"utils"
+	],
+	"license": "MIT"
+}

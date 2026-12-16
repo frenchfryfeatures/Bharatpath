@@ -46,7 +46,7 @@ const monogram = (name: string) =>
     .toUpperCase() || "C";
 
 const primary =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-[#5F4DB2] px-5 py-2.5 text-[13px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(95,77,178,0.7)] transition hover:bg-[#51449a] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none";
+  "inline-flex items-center justify-center gap-2 rounded-full bg-[#5F4DB2] px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#51449a] disabled:cursor-not-allowed disabled:opacity-50";
 const secondary =
   "inline-flex items-center justify-center gap-2 rounded-full border border-[#D9D2C3] bg-white px-4 py-2 text-[13px] font-semibold text-[#3A4761] transition hover:bg-[#F7F4EC] disabled:cursor-not-allowed disabled:opacity-50";
 const danger =

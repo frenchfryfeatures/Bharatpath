@@ -2,6 +2,24 @@
 
 External Jobs imports India-relevant vacancies from approved company career sites. Students see them alongside BharatPath listings on the mobile Jobs screen, student web Jobs and public `/jobs`. The **Company site** badge identifies an imported listing. Imported roles send students to the company site. Links in the body of a description prompt the user before opening a website. The Apply button opens the application destination directly. BharatPath counts those outbound clicks by listing, reported portal surface and IST day.
 
+## Boards installed on deploy
+
+Running `alembic upgrade head` applies `0042_external_job_sources` and adds missing
+boards. A fresh database has **60 enabled Greenhouse boards, 40 paused Workday
+boards and zero listings**. Existing boards keep their settings, including staff
+edits and employer match decisions. Matching against approved employers runs
+separately in each environment.
+
+For the first listings, wait for the nightly Celery Beat run or choose **Sync all
+enabled** on the admin **External jobs** page. Both require a worker listening on
+the `ingest` queue. Check **Run history** for results. Before enabling Workday,
+verify one real board from the server. The Windows development client received
+HTTP 429.
+
+To ship additional boards to UAT and PROD, create a **new numbered migration**
+and a **new matching JSON file** under `backend/data/`. Keep previously applied
+migrations and their files unchanged. Admin additions apply only to that database.
+
 ## Sources
 
 Six providers are read. Five of them publish a public JSON feed and need nothing but the name in the company's career-page URL:
@@ -76,7 +94,7 @@ celery -A app.worker worker -Q ingest --loglevel=info --hostname=ingest@%h
 CELERY_BEAT_EXTERNAL_JOBS_ONLY=true celery -A app.worker beat --loglevel=info --schedule=external-jobs-beat
 ```
 
-The importer only closes missing jobs when all pages of a board scan succeed and the snapshot validates. Timeouts, blocked sources, duplicate IDs and incomplete pagination leave the last verified inventory available. A fresh database has no imported listings until at least one career board is added, enabled and synced. The moderation queue holds listings flagged for a possible age or gender restriction. Reviewing the original source is part of deciding whether to publish it.
+The importer only closes missing jobs when all pages of a board scan succeed and the snapshot validates. Timeouts, blocked sources, duplicate IDs and incomplete pagination leave the last verified inventory available. The moderation queue holds listings flagged for a possible age or gender restriction. Reviewing the original source is part of deciding whether to publish it.
 
 External listings have a separate identity, schema and API. They do not create BharatPath applications or enter eligibility scoring, recommendations, employer job management or college placement reports. The schema supports multiple locations, employment type, department, source dates, qualifications, skills, compensation and an optional experience range. Only supported provider fields are populated. Relative posting dates remain provider text and unknown compensation is displayed as undisclosed.
 

@@ -1,9 +1,9 @@
 "use client";
 
+import { resumeSourceLabel } from "@/lib/resume/resume-source";
 import { OriginalResumeView } from "@/components/resume/original-resume-view";
-import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, BookOpen, BriefcaseBusiness, FileText, Mic2, TrendingUp } from "lucide-react";
+import { BookOpen, BriefcaseBusiness, FileText, Mic2, TrendingUp } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
 import { usePageHeader } from "@/components/layout/header-context";
@@ -15,6 +15,7 @@ import {
   useGetCollegeStudentDetailsQuery,
   useGetCollegeStudentResumeQuery,
 } from "@/store/college/students/students.api";
+import { BackLink } from "@/components/common/back-link";
 
 const panel = "min-w-0 rounded-xl border border-[#e7e9ee] bg-white p-5";
 
@@ -64,7 +65,7 @@ export default function CollegeStudentPage() {
   usePageHeader("Students", "Roster, invites, bulk upload and consent...");
 
   if (student.isLoading) return <CollegeStudentPageSkeleton />;
-  if (student.error || !student.data) return <div className="mx-auto max-w-7xl"><Link href="/college/students" className="mb-4 inline-flex items-center gap-1 text-[12px] font-semibold text-[#315c9f]"><ArrowLeft size={14} /> Students</Link><CollegeErrorState error={student.error} fallback="This student is unavailable or has withdrawn visibility." /></div>;
+  if (student.error || !student.data) return <div className="mx-auto max-w-7xl"><BackLink href="/college/students" className="mb-4">Back to students</BackLink><CollegeErrorState error={student.error} fallback="This student is unavailable or has withdrawn visibility." /></div>;
 
   const profile = student.data;
   const initials = (profile.fullName ?? "Student").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -80,7 +81,7 @@ export default function CollegeStudentPage() {
   ];
 
   return <div className="mx-auto max-w-7xl space-y-5 pb-6 text-[#172033]">
-    <div><Link href="/college/students" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#315c9f] hover:underline"><ArrowLeft size={14} /> Students</Link></div>
+    <div><BackLink href="/college/students">Back to students</BackLink></div>
     <header className="flex flex-wrap items-center gap-3"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#eaf0f9] text-[16px] font-bold text-[#315c9f]">{initials}</div><div className="min-w-0"><h1 className="text-[21px] font-semibold tracking-tight">{profile.fullName ?? "Student"}</h1><p className="text-[12px] text-[#7b8494]">Visible since {formatDate(profile.visibleSince)}</p></div></header>
 
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summary.map(({ label, value, detail, icon: Icon }) => <div key={label} className={panel}><div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold text-[#7b8494]">{label}</span><Icon size={16} className="text-[#315c9f]" /></div><p className="mt-3 text-[25px] font-bold leading-none">{value}</p><p className="mt-1 text-[11px] text-[#7b8494]">{detail}</p></div>)}</div>
@@ -91,7 +92,7 @@ export default function CollegeStudentPage() {
       </Section>}
 
       {details.isLoading || (details.data?.resume_confirmed_at && resume.isLoading) ? <SectionSkeleton /> : <Section title="Resume" detail={resume.data?.confirmed_at ? `Confirmed ${formatDate(resume.data.confirmed_at)}` : undefined}>
-        {details.error ? <DetailsUnavailable notShared={notShared} onRetry={retryDetails} consentText={<>The student has not shared resume access with your college under the current consent.</>} /> : resume.error ? <Notice>The resume could not be opened right now.</Notice> : resume.data ? <div className="max-h-160 space-y-4 overflow-y-auto pr-2"><span className="inline-block rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-bold text-[#315c9f]">{humanise(resume.data.source)}</span><OriginalResumeView fileUrl={resume.data.file_url} fileMime={resume.data.file_mime} structured={resume.data.structured_status === "READY" ? resume.data.structured_resume : null} structuredStatus={resume.data.structured_status} />{resume.data.file_url && <a href={resume.data.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#d5dfee] px-3 py-2 text-[12px] font-semibold text-[#315c9f] hover:bg-[#f4f7fc]"><FileText size={15} /> Open uploaded resume</a>}</div> : <Notice>No confirmed resume is available.</Notice>}
+        {details.error ? <DetailsUnavailable notShared={notShared} onRetry={retryDetails} consentText={<>The student has not shared resume access with your college under the current consent.</>} /> : resume.error ? <Notice>The resume could not be opened right now.</Notice> : resume.data ? <div className="max-h-160 space-y-4 overflow-y-auto pr-2"><span className="inline-block rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-bold text-[#315c9f]">{resumeSourceLabel(resume.data.source)}</span><OriginalResumeView fileUrl={resume.data.file_url} fileMime={resume.data.file_mime} structured={resume.data.structured_status === "READY" ? resume.data.structured_resume : null} structuredStatus={resume.data.structured_status} />{resume.data.file_url && <a href={resume.data.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#d5dfee] px-3 py-2 text-[12px] font-semibold text-[#315c9f] hover:bg-[#f4f7fc]"><FileText size={15} /> Open uploaded resume</a>}</div> : <Notice>No confirmed resume is available.</Notice>}
       </Section>}
 
       <Section title="Bharatpath Score and outcomes" detail={profile.scoredAt ? `Scored ${formatDate(profile.scoredAt)}` : undefined}><div className="grid gap-4 sm:grid-cols-2"><Field label="Current Bharatpath Score" value={profile.score ?? "Not scored"} /><Field label="Bharatpath Score band" value={profile.band ? humanise(profile.band) : "Not scored"} /><Field label="Applications" value={profile.applications} /><Field label="Employer interviews reached" value={profile.interviews} /></div></Section>

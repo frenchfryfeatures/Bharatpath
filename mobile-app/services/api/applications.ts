@@ -7,9 +7,8 @@
  * data). Only applying is behind the subscription.
  *
  * The list endpoint is cursor-paginated and `total` is always `null` on the
- * board (the backend never computes it here). To count the candidate's
- * applications for the profile card we walk the pages; the board is not
- * expected to be large for a single candidate.
+ * board (the backend never computes it here). The profile card counts one
+ * page of ACTIVE applications, as the web portal does (`countActiveApplications`).
  */
 import { apiRequest, ApiError } from './client';
 import { publishApplicationChange } from '@/services/applicationEvents';
@@ -41,30 +40,33 @@ export async function listMyApplications(opts?: {
   return apiRequest<ApplicationPage>(endpoint);
 }
 
+/** The profile card's count of applications still in the pipeline. */
+export interface ActiveApplicationCount {
+  count: number;
+  /** More than one page exists: the card reads "100+", not an exact number. */
+  hasMore: boolean;
+}
+
 /**
- * Count all of the candidate's applications by walking the cursor pages.
+ * Count the candidate's ACTIVE applications (2026-12-15).
  *
- * Used by the profile screen's "Applied" stat card. A candidate's board is
- * small, so this is at most a couple of round trips. Returns 0 on error so
- * the card never shows a spinner forever - the number is a convenience, not
- * a guarantee, and a 402 (lapsed subscription) is a normal "no count" case
- * for reading-derived stats.
+ * The same rule and the same request as the web portal's "Active applications"
+ * card: `GET /candidate/applications?status=ACTIVE&limit=100`, counting that
+ * page and flagging a further one. ACTIVE is still in the pipeline (SUBMITTED
+ * to DECISION); a hire, a rejection, a withdrawal or an expiry is not. The
+ * board's "Active" tab is the same set. Throws on error: the caller decides
+ * what a failed count looks like.
  */
-export async function countMyApplications(): Promise<number> {
-  let count = 0;
-  let cursor: string | null = null;
-  // Hard cap to avoid an unbounded loop if the API misbehaves.
-  for (let page = 0; page < 50; page++) {
-    const result = await listMyApplications({ cursor, limit: 100 });
-    count += result.items.length;
-    if (result.total != null) {
-      // If the backend provides a total, trust it and stop.
-      return result.total;
-    }
-    if (!result.next_cursor) break;
-    cursor = result.next_cursor;
-  }
-  return count;
+export async function countActiveApplications(): Promise<ActiveApplicationCount> {
+  const page = await apiRequest<ApplicationPage>(
+    '/candidate/applications?limit=100&status=ACTIVE',
+  );
+  return { count: page.items.length, hasMore: Boolean(page.next_cursor) };
+}
+
+/** "7", or "100+" when there are more than one page of them. */
+export function formatActiveApplicationCount({ count, hasMore }: ActiveApplicationCount): string {
+  return `${count}${hasMore ? '+' : ''}`;
 }
 
 /**

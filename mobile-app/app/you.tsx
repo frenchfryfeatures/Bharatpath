@@ -4,9 +4,8 @@
  * Wires the profile screen to real backend data:
  *   - `GET /candidate/profile`        → full_name, city, state_code
  *   - `GET /candidate/score/me`      → score value + band (PENDING is normal)
- *   - `GET /candidate/applications`  → "Applied" count (walks cursor pages)
- *   - `GET /candidate/courses`       → completed courses (add-ons)
- *   - `GET /candidate/interview/sessions` → completed sessions (add-ons)
+ *   - `GET /candidate/applications?status=ACTIVE` → "Active applications" (the
+ *     web portal's rule: still in the pipeline, one page, "100+" past it)
  *
  * The profile response carries no phone number (only name + location), so the
  * subtitle is "City, ST" - never a masked phone. The score card shows a dash
@@ -36,9 +35,11 @@ import {
 } from '@/services/api/scoring';
 import { resolveCandidateFullName } from '@/services/profile/name';
 import { initialsFromName, nameFromEmail } from '@/services/profile/display';
-import { countMyApplications } from '@/services/api/applications';
-import { countCompletedCourses } from '@/services/api/courses';
-import { listInterviewSessions } from '@/services/api/interview';
+import {
+  countActiveApplications,
+  formatActiveApplicationCount,
+  type ActiveApplicationCount,
+} from '@/services/api/applications';
 import {
   getCandidateSubscription,
   SubscriptionResponse,
@@ -47,8 +48,7 @@ import {
 const YOU_CACHE_KEY = 'you:summary';
 interface YouSummary {
   locationLabel: string;
-  appliedCount: number | null;
-  addonsCount: number | null;
+  activeApplications: ActiveApplicationCount | null;
   subscription: SubscriptionResponse | null;
 }
 
@@ -89,13 +89,14 @@ export default function YouRoute() {
   const youFresh = isScreenCacheFresh(YOU_CACHE_KEY, 60_000);
   const [locationLabel, setLocationLabel] = useState<string>(cachedYou?.locationLabel ?? '');
   const score = candidateScore;
-  const [appliedCount, setAppliedCount] = useState<number | null>(cachedYou?.appliedCount ?? null);
-  const [addonsCount, setAddonsCount] = useState<number | null>(cachedYou?.addonsCount ?? null);
+  const [activeApplications, setActiveApplications] = useState<ActiveApplicationCount | null>(
+    cachedYou?.activeApplications ?? null,
+  );
   const [subscription, setSubscription] = useState<SubscriptionResponse | null>(cachedYou?.subscription ?? null);
   useEffect(() => {
-    if (appliedCount == null && addonsCount == null && !subscription && !locationLabel) return;
-    writeScreenCache(YOU_CACHE_KEY, { locationLabel, appliedCount, addonsCount, subscription });
-  }, [locationLabel, appliedCount, addonsCount, subscription]);
+    if (activeApplications == null && !subscription && !locationLabel) return;
+    writeScreenCache(YOU_CACHE_KEY, { locationLabel, activeApplications, subscription });
+  }, [locationLabel, activeApplications, subscription]);
 
   // Profile name + location. The name is resolved (and saved for an account
   // that has none) via `resolveCandidateFullName`; the location comes straight
@@ -155,23 +156,18 @@ export default function YouRoute() {
   }, [refreshSubscription]);
 
   // Counts and header details, re-read on every return and on pull
-  // (2026-11-23): they used to load once, so a new application or a finished
-  // course did not show until the app restarted.
+  // (2026-11-23): they used to load once, so a new application did not show
+  // until the app restarted.
   const loadExtras = useCallback(async () => {
-    const [profile, applied, courses, sessions] = await Promise.all([
+    const [profile, active] = await Promise.all([
       getCandidateProfile().catch(() => null),
-      countMyApplications().catch(() => null),
-      countCompletedCourses().catch(() => null),
-      listInterviewSessions()
-        .then((rows) => rows.filter((s) => s.state === 'COMPLETED' || s.state === 'EVALUATED').length)
-        .catch(() => 0),
+      countActiveApplications().catch(() => null),
     ]);
     if (profile) {
       if (profile.full_name?.trim()) setProfileName(profile.full_name.trim());
       setLocationLabel(formatLocation(profile));
     }
-    if (applied != null) setAppliedCount(applied);
-    if (courses != null) setAddonsCount(courses + sessions);
+    if (active != null) setActiveApplications(active);
   }, []);
   const { refreshing: pulling, onRefresh: pullToRefresh } = useScreenRefresh(() =>
     Promise.all([
@@ -190,41 +186,18 @@ export default function YouRoute() {
     }, [refreshScore, refreshSubscription])
   );
 
-  // Applied count. Walks cursor pages; 0 on any error (incl. 402).
+  // Active applications: one page of ACTIVE, as the web portal counts them.
+  // 0 on any error (incl. 402), as the web's card reads.
   useEffect(() => {
-    if (youFresh && cachedYou?.appliedCount != null) return;
+    if (youFresh && cachedYou?.activeApplications != null) return;
     let cancelled = false;
-    countMyApplications()
+    countActiveApplications()
       .then((n) => {
-        if (!cancelled) setAppliedCount(n);
+        if (!cancelled) setActiveApplications(n);
       })
       .catch(() => {
-        if (!cancelled) setAppliedCount(0);
+        if (!cancelled) setActiveApplications({ count: 0, hasMore: false });
       });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Add-ons count = completed courses + completed interview sessions.
-  // Both contribute to the score, so "completed" is the achievement count.
-  useEffect(() => {
-    if (youFresh && cachedYou?.addonsCount != null) return;
-    let cancelled = false;
-    (async () => {
-      const [courses, sessions] = await Promise.all([
-        countCompletedCourses(),
-        listInterviewSessions()
-          .then(
-            (rows) =>
-              rows.filter(
-                (s) => s.state === 'COMPLETED' || s.state === 'EVALUATED',
-              ).length,
-          )
-          .catch(() => 0),
-      ]);
-      if (!cancelled) setAddonsCount(courses + sessions);
-    })();
     return () => {
       cancelled = true;
     };
@@ -252,30 +225,19 @@ export default function YouRoute() {
       bandName={bandName}
       score={scoreValue}
       scorePending={score == null || score.status !== 'READY'}
-      appliedCount={appliedCount ?? undefined}
-      addonsCount={addonsCount ?? undefined}
+      activeApplications={activeApplications ? formatActiveApplicationCount(activeApplications) : undefined}
       subscriptionState={subscription?.state}
       hasSubscriptionAccess={!!subscription?.has_access}
       activeTab="you"
       onTabPress={handleTabPress}
-      onScorePress={() =>
-        router.push({
-          pathname: '/share-result',
-          params: {
-            score: scoreValue != null ? String(scoreValue) : '',
-            bandName: bandName || '',
-          },
-        } as any)
-      }
-      onAppliedPress={() => router.push('/board' as any)}
+      onScorePress={() => router.push('/score' as any)}
+      onActiveApplicationsPress={() => router.push({ pathname: '/board', params: { view: 'applications' } } as any)}
       onAddonsPress={() => router.push('/addons' as any)}
       onResumeDetailsPress={() => router.push('/profile-details' as any)}
       onResumeReviewPress={() => router.push('/resume-details' as any)}
       onSavedJobsPress={() => router.push('/saved-jobs' as any)}
       onSubscriptionPress={() => router.push('/subscription' as any)}
-      onAttributeReportPress={() => router.push('/attribute-report' as any)}
       onInterviewReportPress={() => router.push('/interview-sessions' as any)}
-      onCoursesPress={() => router.push('/courses' as any)}
       onCollegePress={() => router.push('/college' as any)}
       onLanguagePress={() => {
         AppAlert.alert(
@@ -287,7 +249,6 @@ export default function YouRoute() {
       onChangePasswordPress={() => setChangePasswordVisible(true)}
       onWhoHasSeenMePress={() => router.push('/who-has-seen-me' as any)}
       onSupportPress={() => router.push('/support' as any)}
-      onDownloadDataPress={() => router.push({ pathname: '/privacy-policy', params: { section: 'your-data' } } as any)}
       onPrivacyPolicyPress={() => router.push('/privacy-policy' as any)}
       onLogoutPress={() => {
         AppAlert.alert(

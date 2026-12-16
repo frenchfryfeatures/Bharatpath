@@ -13,9 +13,8 @@
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CalendarDays } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 
 import {
   AdminTabs,
@@ -77,6 +76,7 @@ import {
   organisationItems,
   supportItems,
 } from "./strips";
+import { BackLink } from "@/components/common/back-link";
 
 /* ------------------------------------------------------------------------ */
 /* The frame                                                                */
@@ -104,13 +104,7 @@ function DetailFrame({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href={back.href}
-          className="inline-flex h-8 w-fit items-center gap-1.5 rounded-full border border-[#e7e7ea] bg-white pl-2.5 pr-3 text-[12.5px] font-medium text-[#3f3f46] transition-colors hover:bg-[#fafafa] hover:text-[#18181b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18181b]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          {back.label}
-        </Link>
+        <BackLink href={back.href}>{back.label}</BackLink>
         {range && (
           <MetaPill
             icon={CalendarDays}

@@ -24,6 +24,7 @@ from app.modules.jobs.domain import (
     score_job,
     title_words,
 )
+from app.modules.jobs.service import candidate_experience_months
 
 
 def _match(terms: MatchTerms, **job: object) -> object:
@@ -52,10 +53,17 @@ def test_match_terms_hold_nothing_about_who_someone_is() -> None:
         "preferred_annual_salary_minor",
         "industries",
         "education_level",
+        "commute_origin",
+        "qualifications",
         "fresher",
         "work_modes",
         "job_types",
         "open_to_relocation",
+        "relocation",
+        "home_state",
+        "shifts",
+        "travel",
+        "available_days",
     }
 
 
@@ -93,6 +101,25 @@ def test_the_profile_terms_read_skills_roles_places_and_experience() -> None:
 def test_a_fresher_has_no_experience_and_an_unanswered_form_has_none_known() -> None:
     assert match_terms(CareerDetails(work_status="FRESHER")).experience_months == 0
     assert match_terms(CareerDetails()).experience_months is None
+
+
+@pytest.mark.parametrize(
+    ("details", "months"),
+    [
+        # A saved profile writes every field, so "never stated" arrives as zeros.
+        ({"work_status": "", "experience_years": 0, "experience_months": 0}, None),
+        ({}, None),
+        ({"work_status": "", "experience_years": 1, "experience_months": 0}, 12),
+        ({"work_status": "FRESHER", "experience_years": 0}, 0),
+        ({"work_status": "EXPERIENCED", "experience_years": 2, "experience_months": 7}, 31),
+    ],
+)
+def test_experience_nobody_stated_is_unknown_not_zero(
+    details: dict[str, object], months: int | None
+) -> None:
+    """The apply gate and the recommendation filter both read this. Unknown
+    does not block; zero would refuse every job that asks for any."""
+    assert candidate_experience_months({"details": details}) == months
 
 
 def test_the_profile_city_stands_in_for_an_unfilled_current_city() -> None:

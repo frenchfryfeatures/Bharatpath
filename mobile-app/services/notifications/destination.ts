@@ -25,6 +25,9 @@ export interface NotificationDestination {
 
 export type AppRoute = string | { pathname: string; params?: Record<string, string> };
 
+/** The Board tab's applications view; the tab itself opens on Invites (2026-12-15). */
+const APPLICATIONS_ROUTE: AppRoute = { pathname: '/board', params: { view: 'applications' } };
+
 const PROFILE_REVIEW_ROUTE: AppRoute = { pathname: '/support', params: { new: 'PROFILE_REVIEW' } };
 
 const KINDS: ReadonlySet<string> = new Set<DestinationKind>([
@@ -46,9 +49,9 @@ export function routeForDestination(destination: NotificationDestination): AppRo
   const id = destination.id ?? undefined;
   switch (destination.kind) {
     case 'APPLICATION':
-      return id ? { pathname: '/application-detail', params: { id } } : '/board';
+      return id ? { pathname: '/application-detail', params: { id } } : APPLICATIONS_ROUTE;
     case 'APPLICATIONS':
-      return '/board';
+      return APPLICATIONS_ROUTE;
     case 'JOB':
       return id ? { pathname: '/job-detail', params: { id } } : '/jobs';
     case 'INTERVIEW_REPORT':
@@ -75,7 +78,9 @@ export function routeForTemplate(code: string): AppRoute {
     case 'IN_APP_EMPLOYER_MESSAGE':
     case 'IN_APP_INTERVIEW_INVITATION':
     case 'IN_APP_ASSESSMENT_INVITATION':
+      return APPLICATIONS_ROUTE;
     case 'IN_APP_SHORTLIST_INVITED':
+      // An employer's invitation to apply waits on the Invites view, the tab's default.
       return '/board';
     case 'IN_APP_PAYMENT_RECEIVED':
     case 'IN_APP_PAYMENT_FAILED':

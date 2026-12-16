@@ -136,7 +136,7 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
       body: JSON.stringify(payload),
     });
   } catch (err: any) {
-    logger.error('Cognito', `<-- NETWORK FAILURE on ${action} (${Date.now() - startedAt}ms)`, err);
+    logger.warn('Cognito', `<-- NETWORK FAILURE on ${action} (${Date.now() - startedAt}ms)`, err);
     throw new ApiError({
       type: 'https://bharatpath.example/problems/network_error',
       title: 'Cannot connect to authentication service. Please check your internet connection.',
@@ -150,7 +150,21 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
   if (!response.ok) {
     const errorType = (data.__type || data.code || '').split('#').pop() || 'CognitoError';
     const message = data.message || 'Authentication request failed';
-    logger.error('Cognito', `<-- ${action} FAILED (${response.status} ${errorType}, ${durationMs}ms)`);
+    const isExpectedAuthOutcome =
+      errorType === 'NotAuthorizedException' ||
+      errorType === 'UserNotFoundException' ||
+      errorType === 'UserNotConfirmedException' ||
+      errorType === 'UsernameExistsException' ||
+      errorType === 'InvalidPasswordException' ||
+      errorType === 'CodeMismatchException' ||
+      errorType === 'ExpiredCodeException' ||
+      errorType === 'LimitExceededException' ||
+      (errorType === 'InvalidParameterException' && message.includes('no registered/verified email'));
+    if (isExpectedAuthOutcome) {
+      logger.warn('Cognito', `<-- ${action} refused (${response.status} ${errorType}, ${durationMs}ms)`);
+    } else {
+      logger.error('Cognito', `<-- ${action} FAILED (${response.status} ${errorType}, ${durationMs}ms)`);
+    }
 
     if (errorType === 'NotAuthorizedException' || errorType === 'UserNotFoundException') {
       throw new ApiError({

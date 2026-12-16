@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+
 /**
  * The People and Employers tabs of the Analytics page (2026-12-01): who the
  * candidates and the employers are, how far they get, what candidates want
@@ -860,26 +862,14 @@ function SegmentBar<T extends Record<string, string | boolean | undefined>>({
       {fields.map((f) => (
         <label key={f.key} className="flex flex-col gap-1">
           <span className="text-[11.5px] text-[#71717a]">{f.label}</span>
-          <select
+          <SelectDropdown
+            ariaLabel={f.label}
             value={value[f.key] === undefined ? "" : String(value[f.key])}
-            onChange={(e) =>
-              onChange({
-                ...value,
-                [f.key]:
-                  e.target.value === ""
-                    ? undefined
-                    : parseValue(e.target.value),
-              })
-            }
-            className="h-8 w-[160px] truncate rounded-full border border-[#e7e7ea] bg-white px-3 text-[12.5px] text-[#18181b] focus-visible:outline-2 focus-visible:outline-[#18181b]"
-          >
-            <option value="">All</option>
-            {f.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => onChange({...value,[f.key]:next === "" ? undefined : parseValue(next)})}
+            containerClassName="!w-[160px]"
+            className="!h-8"
+            options={[{value:"",label:"All"},...f.options.map(o=>({value:String(o.value),label:o.label}))]}
+          />
         </label>
       ))}
       {active && (

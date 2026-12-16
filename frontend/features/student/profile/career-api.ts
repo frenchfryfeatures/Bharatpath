@@ -10,7 +10,26 @@ export interface CareerField {
   section: "basic" | "employment" | "education" | "preferences";
   options: { value: string; label: string }[];
 }
+export interface ResumeImport {
+  changes: Record<string, {before: unknown; after: unknown}>;
+  readable: boolean;
+  revision: string | null;
+}
+
+export function describeFact(value: unknown): string {
+  if (Array.isArray(value)) return value.map(describeFact).join(" · ") || "None";
+  if (value && typeof value === "object") {
+    return Object.entries(value).filter(([,v])=> Array.isArray(v) ? v.length : Boolean(v))
+      .map(([k,v])=> k.replaceAll("_"," ")+" "+describeFact(v)).join(", ") || "None";
+  }
+  return String(value || "None");
+}
+
 export interface CareerProfile {
+  details_revision?: string;
+  resume_name_notice?: string | null;
+  external_resume_unchanged?: boolean;
+  professional?: import("@/components/resume/structured-resume").StructuredResume | null;
   details: CareerDetails;
   resume_version_id: string | null;
   resume_file_id: string | null;
@@ -23,8 +42,15 @@ export interface ResumeDraft {
   email: string;
   details: CareerDetails;
 }
+export type WorkProfile={ languages_spoken:string[]; languages_written:string[]; team_size_managed:number|null };
 export const careerApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getWorkProfile:builder.query<WorkProfile,void>({
+      query:()=>"/candidate/profile/work-details", providesTags:[{type:"Student",id:"WORK_DETAILS"}],
+    }),
+    saveWorkProfile:builder.mutation<WorkProfile,WorkProfile>({
+      query:body=>({url:"/candidate/profile/work-details",method:"PUT",body}), invalidatesTags:[{type:"Student",id:"WORK_DETAILS"}],
+    }),
     previewSignupResume: builder.mutation<ResumeDraft, File>({
       query: (file) => {
         const body = new FormData();
@@ -32,7 +58,7 @@ export const careerApi = baseApi.injectEndpoints({
         return { url: "/auth/resume-preview", method: "POST", body };
       },
     }),
-    intakeCareerResume: builder.mutation<{ resume_version_id: string }, File>({
+    intakeCareerResume: builder.mutation<{ resume_version_id: string; resume_name_notice?: string | null }, File>({
       query: (file) => {
         const body = new FormData();
         body.append("file", file);
@@ -62,6 +88,18 @@ export const careerApi = baseApi.injectEndpoints({
       query: () => "/candidate/profile/details",
       providesTags: [{ type: "Student", id: "CAREER" }],
     }),
+    getResumeImport: builder.query<ResumeImport,string>({
+      query: id=>`/candidate/profile/resume/${id}/changes`,
+      keepUnusedDataFor:0,
+    }),
+    savePrimaryResume: builder.mutation<CareerProfile, string | {id:string;revision:string|null}>({
+      query: input => ({
+        url: `/candidate/profile/resume/${typeof input==="string"?input:input.id}/save`,
+        params:typeof input==="string" || !input.revision ? undefined : {revision:input.revision},
+        method:"POST"
+      }),
+      invalidatesTags: [{type:"Student",id:"CAREER"}, {type:"Student",id:"PROFILE"}, {type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{type:"Student",id:"RESUME_FILES"}],
+    }),
     prefillCareerProfile: builder.mutation<CareerProfile, string>({
       query: (id) => ({
         url: `/candidate/profile/prefill/${id}`,
@@ -72,6 +110,7 @@ export const careerApi = baseApi.injectEndpoints({
     saveCareerProfile: builder.mutation<
       CareerProfile,
       {
+        expected_details_revision?: string;
         details: CareerDetails;
         resume_version_id?: string | null;
         resume_filename?: string;
@@ -84,6 +123,8 @@ export const careerApi = baseApi.injectEndpoints({
         body,
       }),
       invalidatesTags: [
+        { type: "Job", id: "STUDENT_LIST" },
+        {type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{type:"Student",id:"RESUME_FILES"},
         { type: "Student", id: "CAREER" },
         { type: "Student", id: "PROFILE" },
       ],
@@ -92,7 +133,7 @@ export const careerApi = baseApi.injectEndpoints({
     // profile and the "fits your profile" jobs, which read the same data.
     getJobPreferences: builder.query<JobPreferencesResponse, void>({
       query: () => "/candidate/profile/preferences",
-      providesTags: [{ type: "Student", id: "PREFERENCES" }],
+      providesTags: [{ type: "Student", id: "PREFERENCES" }, {type:"Student",id:"CAREER"}],
     }),
     getJobPreferenceOptions: builder.query<JobPreferenceOptions, void>({
       query: () => "/candidate/profile/preferences/options",
@@ -102,6 +143,7 @@ export const careerApi = baseApi.injectEndpoints({
       query: (body) => ({ url: "/candidate/profile/preferences", method: "PUT", body }),
       invalidatesTags: [
         { type: "Student", id: "PREFERENCES" },
+        { type: "Job", id: "STUDENT_LIST" },
         { type: "Student", id: "CAREER" },
       ],
     }),
@@ -114,10 +156,13 @@ export const careerApi = baseApi.injectEndpoints({
 export const {
   usePreviewSignupResumeMutation,
   useIntakeCareerResumeMutation,
+  useGetWorkProfileQuery,useSaveWorkProfileMutation,
   useGetCareerIdentityQuery,
   useGetCareerFieldsQuery,
   useGetCareerProfileQuery,
   useLazyGetCareerProfileQuery,
+  useGetResumeImportQuery,
+  useSavePrimaryResumeMutation,
   usePrefillCareerProfileMutation,
   useSaveCareerProfileMutation,
   useLazyGetProfileResumeDocumentQuery,
@@ -126,8 +171,8 @@ export const {
   useSaveJobPreferencesMutation,
 } = careerApi;
 
-export type WorkModePreference = "ONSITE" | "HYBRID" | "REMOTE";
-export type JobTypePreference = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERNSHIP" | "FREELANCE";
+export type WorkModePreference = "FIELD" | "ONSITE" | "HYBRID" | "REMOTE";
+export type JobTypePreference = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERNSHIP" | "FREELANCE" | "APPRENTICESHIP";
 
 /** What the job engine ranks by, beyond the profile itself. */
 export interface JobPreferences {
@@ -136,12 +181,18 @@ export interface JobPreferences {
   work_modes: WorkModePreference[];
   job_types: JobTypePreference[];
   open_to_relocation: boolean;
+  relocation: string;
+  shifts: string[];
+  travel: string;
+  commute_origin?: [number,number]|null;
+  available_from: string | null;
   preferred_locations: string[];
   preferred_salary: number | null;
   preferred_salary_currency: "INR" | "USD";
 }
 
 export interface JobPreferencesResponse extends JobPreferences {
+  notice_period: string;
   profile_completed: boolean;
   updated_at: string | null;
 }

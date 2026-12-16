@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { AppSelect } from "@/components/ui/app-select";
 
@@ -21,6 +22,12 @@ interface ApplicationFilterProps {
   onJobMenuOpenChange: (open: boolean) => void;
   onLoadMoreJobOptions: () => void;
   onLoadMore: () => void;
+  /** Set when only one stage is asked for, e.g. "shortlisted". */
+  stageLabel?: string;
+  /** Hidden where the list on screen is not applications. */
+  showStatus?: boolean;
+  /** Controls at the right-hand end of the row. */
+  children?: ReactNode;
 }
 
 export function ApplicationFilter({
@@ -40,11 +47,18 @@ export function ApplicationFilter({
   onJobMenuOpenChange,
   onLoadMoreJobOptions,
   onLoadMore,
+  stageLabel,
+  showStatus = true,
+  children,
 }: ApplicationFilterProps) {
+  const count = value === "all" ? loadedTotal : total;
+  const noun = count === 1 ? "application" : "applications";
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <AppSelect
+          variant="employer"
           value={value}
           onChange={onChange}
           options={options}
@@ -61,24 +75,23 @@ export function ApplicationFilter({
           isLoadingMoreOptions={isLoadingMoreJobOptions}
         />
 
-        <span
-          className="text-[12px] font-medium text-[#777f90]"
-          aria-live="polite"
-        >
-          {value === "all"
-            ? `${loadedTotal} ${
-                loadedTotal === 1 ? "application" : "applications"
-              } loaded`
-            : `${total} matching ${
-                total === 1 ? "application" : "applications"
-              } from ${loadedTotal} loaded`}
-          {hasNextPage
-            ? "; more organisation applications are available"
-            : "; all available applications are loaded"}
-        </span>
+        {showStatus ? (
+          <span
+            className="text-[12px] font-medium text-[#777f90]"
+            aria-live="polite"
+          >
+            {`${count} ${stageLabel ? `${stageLabel} ` : ""}${noun}`}
+            {value === "all" ? " loaded" : " for this job loaded"}
+            {hasNextPage
+              ? "; more are available"
+              : "; all available applications are loaded"}
+          </span>
+        ) : null}
       </div>
 
-      {hasNextPage ? (
+      <div className="flex flex-wrap items-center gap-2">
+      {children}
+      {hasNextPage && showStatus ? (
         <button
           type="button"
           onClick={onLoadMore}
@@ -113,6 +126,7 @@ export function ApplicationFilter({
           )}
         </button>
       ) : null}
+      </div>
     </div>
   );
 }

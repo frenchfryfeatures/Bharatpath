@@ -72,7 +72,7 @@ export const previewSignupResume = async (file: UploadedFileMeta) =>
     body: await resumeBody(file),
   });
 export const intakeCareerResume = async (file: UploadedFileMeta) =>
-  apiRequest<{ resume_version_id: string }>('/candidate/resume/intake', {
+  apiRequest<{ resume_version_id: string; resume_name_notice?: string | null }>('/candidate/resume/intake', {
     method: 'POST',
     body: await resumeBody(file),
   });
@@ -85,7 +85,26 @@ export interface CareerField {
   section: 'basic' | 'employment' | 'education' | 'preferences';
   options: { value: string; label: string }[];
 }
+export interface ResumeImport {
+  changes: Record<string, {before: unknown; after: unknown}>;
+  readable: boolean;
+  revision: string | null;
+}
+
+export function describeFact(value: unknown): string {
+  if (Array.isArray(value)) return value.map(describeFact).join(" · ") || "None";
+  if (value && typeof value === "object") {
+    return Object.entries(value).filter(([,v])=> Array.isArray(v) ? v.length : Boolean(v))
+      .map(([k,v])=> k.replaceAll("_"," ")+" "+describeFact(v)).join(", ") || "None";
+  }
+  return String(value || "None");
+}
+
 export interface CareerProfile {
+  details_revision?: string;
+  resume_name_notice?: string | null;
+  external_resume_unchanged?: boolean;
+  professional?: import("./resumeBuilder").ResumeBuilderContent | null;
   details: CareerDetails;
   resume_version_id: string | null;
   resume_file_id: string | null;
@@ -120,6 +139,11 @@ export const getCareerFields = async (): Promise<CareerField[]> => {
 };
 export const getCareerProfile = () =>
   apiRequest<CareerProfile>('/candidate/profile/details');
+export const getResumeImport = (id:string) =>
+  apiRequest<ResumeImport>(`/candidate/profile/resume/${encodeURIComponent(id)}/changes`);
+export const savePrimaryResume = (id: string,revision?:string|null) =>
+  apiRequest<CareerProfile>(`/candidate/profile/resume/${encodeURIComponent(id)}/save${revision?"?revision="+encodeURIComponent(revision):""}`, { method: 'POST' });
+
 export const prefillCareerProfile = (id: string) =>
   apiRequest<CareerProfile>(`/candidate/profile/prefill/${id}`, {
     method: 'POST',
@@ -321,11 +345,20 @@ export function cleanCareerDetailsForApi(raw: CareerDetails): CareerDetails {
   return cleaned as CareerDetails;
 }
 
+// A successful save should bypass the jobs tab's short refresh throttle.
+let matchingRevision = 0;
+export const getMatchingRevision = () => matchingRevision;
+function markMatchingChanged<T>(response: T): T {
+  matchingRevision += 1;
+  return response;
+}
+
 export const saveCareerProfile = (
   details: CareerDetails,
   resume_version_id: string | null,
   complete: boolean,
   resume_filename?: string,
+  expected_details_revision?: string,
 ) => {
   const cleanedDetails = cleanCareerDetailsForApi(details);
   const skills = cleanedDetails.key_skills;
@@ -346,6 +379,7 @@ export const saveCareerProfile = (
   return apiRequest<CareerProfile>('/candidate/profile/details', {
     method: 'PUT',
     body: {
+      expected_details_revision,
       details: cleanedDetails,
       resume_version_id: versionId,
       complete,
@@ -353,7 +387,7 @@ export const saveCareerProfile = (
         ? String(resume_filename).slice(0, 255)
         : null,
     },
-  });
+  }).then(markMatchingChanged);
 };
 export const getResumePreview = (id: string) =>
   apiRequest<{ pages: string[]; text: string; truncated: boolean }>(
@@ -448,8 +482,8 @@ export function fieldVisible(field: CareerField, details: CareerDetails) {
 // ─── Job preferences (2026-11-23) ─────────────────────────────
 // The profile's Preferences tab. The job engine ranks "Jobs that fit your
 // profile" by these; every answer is optional.
-export type WorkModePreference = 'ONSITE' | 'HYBRID' | 'REMOTE';
-export type JobTypePreference = 'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'INTERNSHIP' | 'FREELANCE';
+export type WorkModePreference = "FIELD" | 'ONSITE' | 'HYBRID' | 'REMOTE';
+export type JobTypePreference = 'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'INTERNSHIP' | 'FREELANCE' | "APPRENTICESHIP";
 
 export interface JobPreferences {
   preferred_roles: string[];
@@ -457,12 +491,18 @@ export interface JobPreferences {
   work_modes: WorkModePreference[];
   job_types: JobTypePreference[];
   open_to_relocation: boolean;
+  relocation: string;
+  shifts: string[];
+  travel: string;
+  commute_origin?: [number,number]|null;
+  available_from: string | null;
   preferred_locations: string[];
   preferred_salary: number | null;
   preferred_salary_currency: 'INR' | 'USD';
 }
 
 export interface JobPreferencesResponse extends JobPreferences {
+  notice_period: string;
   /** False until onboarding is finished; saving then answers 409. */
   profile_completed: boolean;
   updated_at: string | null;
@@ -488,4 +528,4 @@ export const saveJobPreferences = (preferences: JobPreferences) =>
   apiRequest<JobPreferencesResponse>('/candidate/profile/preferences', {
     method: 'PUT',
     body: preferences,
-  });
+  }).then(markMatchingChanged);

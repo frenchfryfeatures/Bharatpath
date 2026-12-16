@@ -111,15 +111,32 @@ below — never smuggled into a create or edit body.
 
 **Request:** optional query params:
 
-- `status`: one of `DRAFT`, `PUBLISHED`, `PAUSED`, `CLOSED`
+- `status`: one of `DRAFT`, `PUBLISHED`, `PAUSED`, `CLOSED`; repeat for several
 - `q`: case-insensitive text matched against title and location
+- `location`: a whole location, as `GET /employer/jobs/locations` lists them
+  (case and surrounding spaces ignored)
+- `has_applicants`: `true` for jobs with at least one application, `false`
+  for jobs with none
+- `work_mode`, `skill`, `created_from`, `created_to`: narrow further
+- `sort`: `created` (default), `title`, `applicants` or `pay`
+- `order`: `asc` or `desc`. Left out, each sort runs its usual way: newest
+  first, A to Z, most applicants first, highest pay first
 - `limit`: 1–100
-- `cursor`: the opaque `next_cursor` returned by the preceding page
+- `cursor`: the opaque `next_cursor` returned by the preceding page. It belongs
+  to the filters, `sort` and `order` it was issued under; a cursor from another
+  sort is `422 invalid_cursor`
+
+Filters combine (AND), and they and the sort apply to **all** the
+organisation's jobs, not to one page. `pay` compares the top of the range by
+the year, whatever period the job is posted in; a job with no figure
+(incentive only, or pay not filled in yet) sorts last either way, as does an
+untitled draft under `title`. Jobs tied on applicant count are newest first.
 
 No body. Omit `cursor` for the first page. Sending the returned cursor is what
 fetches the next page; the server does not preload or expose later rows.
 
-**Response** — `200 OK`, a cursor `Page[JobListItem]`, newest first:
+**Response** — `200 OK`, a cursor `Page[JobListItem]`, newest first unless
+`sort` says otherwise:
 
 ```json
 {
@@ -165,15 +182,27 @@ with a column per stage costs one request per page however many rows it shows.
 Don't loop `GET /employer/applications?job_id=…` over the rows to build the
 same numbers.
 
+### `GET /employer/jobs/locations` — the places the jobs name
+
+**Auth required:** any employer role + active subscription.
+
+For the list's location filter. **Response** — `200 OK`:
+
+```json
+{ "items": ["Bengaluru", "Noida", "Pune"] }
+```
+
+Each place once, whatever its case, A to Z, from the caller's own jobs only.
+
 ## 3. `GET /employer/jobs/{job_id}` — one job
 
 **Auth required:** any employer role + active subscription.
 
 **Request:** no body, `job_id` in the path.
 
-**Response** — `200 OK`, a single `JobResponse` (same shape as §1, **without
-`application_counts`** — that is on the list only). `404` (never `403`) for a
-job belonging to another organisation.
+**Response** — `200 OK`, a `JobResponse` (same shape as §1) **plus
+`application_counts`**, the same object a list row carries (§2), and
+`insights`. `404` (never `403`) for a job belonging to another organisation.
 
 ## 4. `PATCH /employer/jobs/{job_id}` — edit
 
@@ -453,6 +482,10 @@ shares (in the job's spelling), for a "Matches: Python, SQL" line:
   empty `items` with `has_basis: true` means nothing on the board matches
   right now.
 - **Jobs already applied to never appear**, in either section.
+- **Jobs asking for more experience than the profile states never appear**
+  either (2026-12-16): apply would answer `403 experience_requirement`. A
+  profile that states no experience rules nothing out. On the board's
+  `relevant` order they stay listed, in the last group.
 - **No relevance number** is returned. The order is the ranking, and a
   number beside a job would read as a second score.
 - **`match_reasons`** say why, as codes the client words: `STRONG_SKILLS_MATCH`,

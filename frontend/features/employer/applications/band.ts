@@ -23,6 +23,6 @@ function bandFromScore(score: number): string {
 export function getScoreBand(band: string | null | undefined, score?: number | null): ScoreBand {
   const key = band?.toUpperCase() ?? (typeof score === "number" ? bandFromScore(score) : "");
   return (
-    BANDS[key] ?? { label: "Profile not opened", background: "#f0f2f5", color: "#687384" }
+    BANDS[key] ?? { label: "No score available", background: "#f0f2f5", color: "#687384" }
   );
 }

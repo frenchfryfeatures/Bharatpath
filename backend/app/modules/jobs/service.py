@@ -41,6 +41,7 @@ from app.core.errors import (
     PermissionDeniedError,
     ValidationError,
 )
+from app.core.listing import SortOrder, ordering
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.pagination import (
@@ -56,6 +57,7 @@ from app.core.tenant import TenantContext
 from app.modules.discovery import service as discovery_service
 from app.modules.employer import service as employer_service
 from app.modules.jobs import repository
+from app.modules.jobs.availability import availability_days
 from app.modules.jobs.details import (
     candidate_screening,
     check_against_columns,
@@ -72,7 +74,9 @@ from app.modules.jobs.domain import (
     MatchTerms,
     MatchWeights,
     MatchWeightsError,
+    apply_rank,
     coarse_count,
+    education_level_of,
     eligibility,
     eligibility_rank,
     feed_sort_key,
@@ -89,9 +93,12 @@ from app.modules.jobs.schemas import (
     BoardJobDetail,
     BoardJobSummary,
     CreateJobRequest,
+    EmployerJobSort,
+    JobDetailResponse,
     JobListItem,
     JobResponse,
     JobSort,
+    PartialJobRequest,
     PublicJobSummary,
     RecommendedJob,
     RecommendedJobs,
@@ -155,13 +162,61 @@ async def _bind(session: AsyncSession, ctx: TenantContext) -> uuid.UUID:
     return ctx.tenant_id
 
 
-async def _load(session: AsyncSession, ctx: TenantContext, job_id: uuid.UUID) -> Any:
+async def _load(
+    session: AsyncSession, ctx: TenantContext, job_id: uuid.UUID, *, lock: bool = False
+) -> Any:
     tenant_id = await _bind(session, ctx)
-    job = await repository.get_job(session, tenant_id=tenant_id, job_id=job_id)
+    job = await repository.get_job(session, tenant_id=tenant_id, job_id=job_id, lock=lock)
     if job is None:
         # Another organisation's job reads as absent: 404, never 403.
         raise JobNotFoundError()
     return job
+
+
+async def job_insights(
+    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID
+) -> dict[str, int | float | None]:
+    return await repository.job_insights(
+        session, tenant_id=await _bind(session, ctx), job_id=job_id
+    )
+
+
+def _record(job: Any, fields: list[str]) -> None:
+    if fields:
+        entry = {"at": datetime.now(UTC).isoformat(), "fields": sorted(fields)}
+        job.editor_state = {**job.editor_state, "history": [entry, *job.history][:100]}
+
+
+async def _editor(
+    session: AsyncSession, ctx: TenantContext, job: Any, partial: PartialJobRequest | None
+) -> None:
+    from app.modules.support import service as support
+
+    posting = parse_stored(job.details).posting
+    if posting and posting.client_company:
+        employer = await employer_service.get_organisation(session, ctx=ctx)
+        if employer.employer_type != "STAFFING_AGENCY":
+            raise JobDetailsError(params={"reason": "Only staffing agencies may name a client."})
+    state = {
+        **job.editor_state,
+        "incomplete": partial is not None,
+        "missing_pay": partial.missing_pay if partial else [],
+    }
+    if posting and posting.candidate_fee and not state.get("review"):
+        ticket = await support.start_thread(
+            session,
+            user_id=ctx.user_id,
+            topic="OTHER",
+            subject="Job fee declaration for review",
+            body=(
+                "Publication blocked. The employer declared a fee or deposit for "
+                f"{job.title}. Job {job.id}, organisation {job.tenant_id}. "
+                "Please review with the employer."
+            ),
+        )
+        state["review"] = str(ticket.id)
+    job.editor_state = state
+    await session.flush()
 
 
 async def create_job(
@@ -169,11 +224,14 @@ async def create_job(
 ) -> Any:
     """A draft. Creating one needs no verification; publishing it does."""
     tenant_id = await _bind(session, ctx)
-    fields = payload.model_dump()
+    partial = payload if isinstance(payload, PartialJobRequest) else None
+    fields = payload.model_dump(exclude={"partial", "missing_pay"})
     # Stored as JSON, so dates become ISO strings and the document reads back
     # through `JobDetails` exactly as it was validated.
     fields["details"] = with_new_question_ids(payload.details).model_dump(mode="json")
     job = await repository.create_job(session, tenant_id=tenant_id, fields=fields)
+    _record(job, ["Created draft"])
+    await _editor(session, ctx, job, partial)
     await emit(
         session,
         event_type=f"{MODULE}.job_created",
@@ -182,20 +240,6 @@ async def create_job(
         payload={"tenant_id": str(tenant_id)},
     )
     return job
-
-
-def _employer_job_cursor_of(job: Any) -> str:
-    return encode_cursor({"c": job.created_at.isoformat(), "i": str(job.id)})
-
-
-def _employer_jobs_after(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
-    if cursor is None:
-        return None
-    payload = decode_cursor(cursor)
-    try:
-        return datetime.fromisoformat(str(payload["c"])), uuid.UUID(str(payload["i"]))
-    except (KeyError, ValueError) as exc:
-        raise ValidationError(code="invalid_cursor") from exc
 
 
 async def list_jobs(
@@ -208,11 +252,16 @@ async def list_jobs(
     skill: str | None = None,
     created_from: date | None = None,
     created_to: date | None = None,
+    location: str | None = None,
+    has_applicants: bool | None = None,
+    sort: EmployerJobSort = "created",
+    order: SortOrder | None = None,
     cursor: str | None = None,
     limit: int | None = None,
 ) -> Page[JobListItem]:
-    """The organisation's jobs, newest first, each with its pipeline counts.
-    Filters combine (AND); the dates are IST days, both ends inclusive.
+    """The organisation's jobs, newest first unless `sort` says otherwise,
+    each with its pipeline counts. Filters combine (AND); the dates are IST
+    days, both ends inclusive.
 
     The counts are a second aggregate over the page, not a query per job. An
     employer's list is the screen every other employer screen is reached
@@ -222,6 +271,7 @@ async def list_jobs(
     tenant_id = await _bind(session, ctx)
     start, end = ist_day_range(created_from, created_to)
     page_size = clamp_limit(limit)
+    ordered = ordering(repository.EMPLOYER_JOB_SORTS, sort=sort, order=order, cursor=cursor)
     rows = await repository.list_jobs(
         session,
         tenant_id=tenant_id,
@@ -231,10 +281,13 @@ async def list_jobs(
         skill=skill.strip() or None if skill is not None else None,
         created_from=start,
         created_before=end,
-        after=_employer_jobs_after(cursor),
+        location=location.strip() or None if location is not None else None,
+        has_applicants=has_applicants,
+        order=ordered,
         limit=page_size + 1,
     )
-    jobs, more = rows[:page_size], len(rows) > page_size
+    page, more = rows[:page_size], len(rows) > page_size
+    jobs = [row["Job"] for row in page]
     counts = await repository.stage_counts(
         session, tenant_id=tenant_id, job_ids=[job.id for job in jobs]
     )
@@ -248,18 +301,51 @@ async def list_jobs(
             )
             for job in jobs
         ],
-        next_cursor=_employer_job_cursor_of(jobs[-1]) if more and jobs else None,
+        next_cursor=ordered.next_cursor(page, page_size) if more else None,
     )
+
+
+async def job_locations(session: AsyncSession, *, ctx: TenantContext) -> list[str]:
+    tenant_id = await _bind(session, ctx)
+    return await repository.employer_job_locations(session, tenant_id=tenant_id)
 
 
 async def get_job(session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID) -> Any:
     return await _load(session, ctx, job_id)
 
 
+async def get_job_detail(
+    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID
+) -> JobDetailResponse:
+    """One job with its insights and where its applications stand now."""
+    job = await _load(session, ctx, job_id)
+    tenant_id = await _bind(session, ctx)
+    counts = await repository.stage_counts(session, tenant_id=tenant_id, job_ids=[job_id])
+    response = JobResponse.model_validate(job)
+    response.insights = await job_insights(session, ctx=ctx, job_id=job_id)
+    return JobDetailResponse(
+        **response.model_dump(),
+        application_counts=ApplicationStageCounts(
+            total=sum(counts[job_id].values()), by_stage=counts[job_id]
+        ),
+    )
+
+
 async def status_counts(session: AsyncSession, *, ctx: TenantContext) -> dict[str, int]:
     """The organisation's jobs counted by state, for the employer dashboard."""
     tenant_id = await _bind(session, ctx)
     return await repository.status_counts(session, tenant_id=tenant_id)
+
+
+async def published_except(
+    session: AsyncSession, *, ctx: TenantContext, job_ids: list[uuid.UUID], limit: int
+) -> tuple[int, list[tuple[uuid.UUID, str, datetime]]]:
+    """The organisation's published jobs outside `job_ids`, for the dashboard's
+    "no applicants yet" list."""
+    tenant_id = await _bind(session, ctx)
+    return await repository.published_except(
+        session, tenant_id=tenant_id, job_ids=job_ids, limit=limit
+    )
 
 
 async def titles(
@@ -280,13 +366,34 @@ async def labels(
 
 
 async def update_job(
-    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID, payload: UpdateJobRequest
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    job_id: uuid.UUID,
+    payload: UpdateJobRequest | PartialJobRequest,
 ) -> Any:
-    job = await _load(session, ctx, job_id)
+    job = await _load(session, ctx, job_id, lock=True)
     if not is_editable(job.status):
         raise JobNotEditableError(params={"status": job.status})
 
-    changes = payload.model_dump(exclude_unset=True)
+    partial = payload if isinstance(payload, PartialJobRequest) else None
+    if partial and job.status != "DRAFT":
+        raise JobNotEditableError(params={"status": job.status})
+    changes = payload.model_dump(exclude_unset=True, exclude={"partial", "missing_pay"})
+    if job.incomplete and not partial:
+        # Incomplete forms must pass the full create schema to unlock publishing.
+        if (
+            not {"title", "description", "salary_min_minor", "salary_max_minor", "details"}
+            <= changes.keys()
+        ):
+            raise JobDetailsError(params={"reason": "Complete the draft before publishing."})
+        from pydantic import ValidationError as SchemaError
+
+        try:
+            CreateJobRequest.model_validate(changes)
+        except SchemaError as exc:
+            raise JobDetailsError(params={"reason": "Complete the required job fields."}) from exc
+
     low = changes.get("salary_min_minor", job.salary_min_minor)
     high = changes.get("salary_max_minor", job.salary_max_minor)
     if high < low:
@@ -307,13 +414,40 @@ async def update_job(
     if problem:
         raise JobDetailsError(params={"reason": problem})
 
-    return await repository.apply_changes(session, job=job, changes=changes)
+    before = parse_stored(job.details)
+    after = parse_stored(changes.get("details", job.details))
+    if before.posting and not after.posting:
+        raise JobDetailsError(params={"reason": "Retain the job posting fields when editing."})
+    if job.published_at:
+        from difflib import SequenceMatcher
+
+        new_title = changes.get("title", job.title)
+        original = job.editor_state.get("title", job.title)
+        if (
+            (before.basics.category and before.basics.category != after.basics.category)
+            or SequenceMatcher(None, original.casefold(), new_title.casefold()).ratio() < 0.65
+            or (
+                before.posting
+                and before.posting.client_company
+                != (after.posting.client_company if after.posting else "")
+            )
+        ):
+            raise JobDetailsError(
+                params={"reason": "Duplicate the job to change its role, category or client."}
+            )
+    changed = [k for k, v in changes.items() if k != "details" and getattr(job, k) != v]
+    changed.extend(k for k in type(before).model_fields if getattr(before, k) != getattr(after, k))
+    _record(job, changed)
+    await repository.apply_changes(session, job=job, changes=changes)
+    await _editor(session, ctx, job, partial)
+    return job
 
 
 async def _move(session: AsyncSession, ctx: TenantContext, job_id: uuid.UUID, target: str) -> Any:
-    job = await _load(session, ctx, job_id)
+    job = await _load(session, ctx, job_id, lock=True)
     if refuse_transition(job.status, target) is not None:
         raise JobTransitionError(params={"from": job.status, "to": target})
+    _record(job, [target.title()])
     return job
 
 
@@ -325,6 +459,25 @@ async def publish_job(session: AsyncSession, *, ctx: TenantContext, job_id: uuid
     """
     job = await _move(session, ctx, job_id, "PUBLISHED")
 
+    stored = parse_stored(job.details)
+    if job.incomplete:
+        raise JobDetailsError(params={"reason": "Finish the draft before publishing."})
+    if stored.posting:
+        from app.modules.jobs.details import publication_problem
+
+        if stored.posting.experience == "EXPERIENCED" and not job.experience_min_months:
+            raise JobDetailsError(params={"reason": "Set the minimum experience."})
+        if stored.posting.experience == "FRESHER" and (
+            job.experience_min_months or stored.compensation.experience_max_months
+        ):
+            raise JobDetailsError(params={"reason": "Freshers only requires zero experience."})
+        problem = publication_problem(
+            stored, job.work_mode, job.salary_min_minor, job.salary_max_minor, datetime.now(IST)
+        )
+        if problem:
+            raise JobDetailsError(params={"reason": problem})
+    if "title" not in job.editor_state:
+        job.editor_state = {**job.editor_state, "title": job.title}
     kyb_status = await employer_service.kyb_status(session, ctx=ctx)
     if kyb_status != "APPROVED":
         raise KybRequiredError(params={"kyb_status": kyb_status})
@@ -383,7 +536,12 @@ async def close_job(session: AsyncSession, *, ctx: TenantContext, job_id: uuid.U
 
 
 async def threshold_preview(
-    session: AsyncSession, *, ctx: TenantContext, min_score: int
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    min_score: int,
+    skill: str | None = None,
+    months: int | None = None,
 ) -> dict[str, Any]:
     """How many visible candidates clear a threshold -- coarsely, and rarely.
 
@@ -398,7 +556,9 @@ async def threshold_preview(
         limit=THRESHOLD_PREVIEWS_PER_HOUR,
         window_seconds=3600,
     )
-    count = await discovery_service.count_visible_at_or_above(session, min_score=min_score)
+    count = await discovery_service.count_visible_at_or_above(
+        session, min_score=min_score, skill=skill, months=months
+    )
     approximate, fewer = coarse_count(count)
     return {"min_score": min_score, "approximate_count": approximate, "fewer_than_ten": fewer}
 
@@ -445,7 +605,11 @@ def _after(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
 
 
 def candidate_experience_months(career: dict[str, Any] | None) -> int | None:
-    """Months on the profile. A fresher is 0. Unknown experience does not block."""
+    """Months on the profile. A fresher is 0. Unknown experience does not block.
+
+    A saved profile writes every field, so "never stated" is a blank work
+    status with zeros, not missing keys (2026-12-16).
+    """
     if not isinstance(career, dict):
         return None
     raw_details = career.get("details")
@@ -455,12 +619,19 @@ def candidate_experience_months(career: dict[str, Any] | None) -> int | None:
     months = details.get("experience_months")
     if status == "FRESHER":
         return 0
-    has_amount = isinstance(years, (int, float)) or isinstance(months, (int, float))
-    if status == "EXPERIENCED" or has_amount:
-        year_count = int(years) if isinstance(years, (int, float)) else 0
-        month_count = int(months) if isinstance(months, (int, float)) else 0
-        return max(0, year_count) * 12 + max(0, month_count)
-    return None
+    year_count = max(0, int(years)) if isinstance(years, (int, float)) else 0
+    month_count = max(0, int(months)) if isinstance(months, (int, float)) else 0
+    total = year_count * 12 + month_count
+    return total if status == "EXPERIENCED" or total else None
+
+
+def _experience_met(job: Any, have_months: int | None) -> bool:
+    """`domain.meets_experience` for one job row."""
+    return meets_experience(
+        have_months=have_months,
+        minimum_months=job.experience_min_months,
+        freshers_only=((job.details or {}).get("posting") or {}).get("experience") == "FRESHER",
+    )
 
 
 def _summary(
@@ -471,11 +642,23 @@ def _summary(
     logos: dict[uuid.UUID, str],
     saved: set[uuid.UUID] | frozenset[uuid.UUID] = frozenset(),
     experience_months: int | None = None,
+    terms: MatchTerms | None = None,
 ) -> dict[str, Any]:
     stored = parse_stored(job.details)
+    now = datetime.now(IST)
+    dates = stored.posting.active_dates(now.date(), now.strftime("%H:%M")) if stored.posting else []
+    found = score_job(terms, job_facts(job)) if terms else None
     return {
         "id": job.id,
         "title": job.title,
+        "walk_in_date": dates[0] if dates else None,
+        "pay_kind": stored.compensation.salary_type,
+        "pay_period": stored.compensation.period,
+        "match_band": (
+            "High" if found.relevance >= 75 else "Medium" if found.relevance >= 50 else "Low"
+        )
+        if found
+        else None,
         "employer_name": employer_name,
         "employer_logo_url": logos.get(job.tenant_id),
         "skills": list(job.skills),
@@ -490,9 +673,7 @@ def _summary(
         # none, and its creation time stands in.
         "published_at": job.published_at or job.created_at,
         "eligibility": eligibility(min_score=job.min_score, score=score),
-        "experience_met": meets_experience(
-            have_months=experience_months, minimum_months=job.experience_min_months
-        ),
+        "experience_met": _experience_met(job, experience_months),
         "saved": job.id in saved,
     }
 
@@ -507,7 +688,9 @@ def _rank_offset(cursor: str | None) -> int | None:
         return None
 
 
-def _profile_terms_from_career(city: str | None, career: dict[str, Any]) -> MatchTerms | None:
+def _profile_terms_from_career(
+    city: str | None, career: dict[str, Any], state_code: str | None = None
+) -> MatchTerms | None:
     """Build MatchTerms from `candidate_profiles.career` (details + preferences)."""
     raw_details = career.get("details")
     raw_prefs = career.get("preferences")
@@ -570,7 +753,19 @@ def _profile_terms_from_career(city: str | None, career: dict[str, Any]) -> Matc
         fresher=work_status == "FRESHER",
         work_modes=work_modes,
         job_types=job_types,
+        education_level=education_level_of(str(details.get("highest_qualification") or "")),
+        qualifications=[
+            str(details.get(k) or "") for k in ("course", "specialization", "highest_qualification")
+        ],
+        commute_origin=tuple(prefs["commute_origin"]) if prefs.get("commute_origin") else None,
         open_to_relocation=open_to_relocation,
+        state_code=state_code,
+        relocation=prefs.get("relocation", ""),
+        shifts=[s for s in (prefs.get("shifts") or []) if isinstance(s, str)],
+        travel=prefs.get("travel", ""),
+        available_days=availability_days(
+            prefs.get("available_from"), details.get("notice_period", "")
+        ),
     )
     return None if terms.is_empty else terms
 
@@ -650,9 +845,11 @@ async def search_board(
         keyset_after = None if rank_offset is not None else _after(cursor)
 
     # Load personalization signals (profile + Job Preferences + recent applications).
-    city, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    city, state_code, career = await repository.candidate_matching_snapshot(
+        session, candidate_id=user_id
+    )
     have_months = candidate_experience_months(career)
-    profile_terms = _profile_terms_from_career(city, career)
+    profile_terms = _profile_terms_from_career(city, career, state_code)
     applied_terms, applied_count = await _applied_terms_for_candidate(session, candidate_id=user_id)
     should_rerank = keyset_after is None
 
@@ -672,14 +869,7 @@ async def search_board(
             exclude_applied_by=user_id if exclude_applied else None,
         )
         if eligible_only:
-            pool = [
-                job
-                for job in pool
-                if meets_experience(
-                    have_months=have_months,
-                    minimum_months=job.experience_min_months,
-                )
-            ]
+            pool = [job for job in pool if _experience_met(job, have_months)]
         if sort != "relevant":
             today = datetime.now(IST).date()
             ordered = sorted(
@@ -703,6 +893,7 @@ async def search_board(
                 score=score,
                 have_months=have_months,
                 page=page,
+                terms=profile_terms,
                 next_cursor=next_cursor,
             )
         weights = await load_match_weights(session)
@@ -724,10 +915,14 @@ async def search_board(
             for job in pool
         ]
         # Stable sort: pool is already newest-first, so equal scores keep newer
-        # jobs first. Eligible jobs come before pending and ineligible ones.
+        # jobs first. Jobs that can be applied to come before the rest.
         scored.sort(
             key=lambda entry: (
-                eligibility_rank(min_score=entry[1].min_score, score=score),
+                apply_rank(
+                    min_score=entry[1].min_score,
+                    score=score,
+                    experience_met=_experience_met(entry[1], have_months),
+                ),
                 -entry[0],
             )
         )
@@ -750,14 +945,7 @@ async def search_board(
             exclude_applied_by=user_id if exclude_applied else None,
         )
         if eligible_only:
-            rows = [
-                job
-                for job in rows
-                if meets_experience(
-                    have_months=have_months,
-                    minimum_months=job.experience_min_months,
-                )
-            ]
+            rows = [job for job in rows if _experience_met(job, have_months)]
         page, more = rows[:page_size], len(rows) > page_size
         next_cursor = _cursor_of(page[-1]) if more and page else None
 
@@ -768,6 +956,7 @@ async def search_board(
         score=score,
         have_months=have_months,
         page=page,
+        terms=profile_terms,
         next_cursor=next_cursor,
     )
 
@@ -780,6 +969,7 @@ async def _board_page(
     score: int | None,
     have_months: int | None,
     page: list[Any],
+    terms: MatchTerms | None,
     next_cursor: str | None,
 ) -> Page[BoardJobSummary]:
     """The candidate's view of one page of jobs: employer names and logos, where they
@@ -805,6 +995,7 @@ async def _board_page(
                     logos=logos,
                     saved=saved,
                     experience_months=have_months,
+                    terms=terms,
                 ),
                 **application_states.get(job.id, {}),
             )
@@ -850,7 +1041,12 @@ async def count_board(
         return len(asks)
     _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
     have_months = candidate_experience_months(career)
-    return sum(meets_experience(have_months=have_months, minimum_months=ask) for ask in asks)
+    return sum(
+        meets_experience(
+            have_months=have_months, minimum_months=ask, freshers_only=kind == "FRESHER"
+        )
+        for ask, kind in asks
+    )
 
 
 async def board_skills(
@@ -874,22 +1070,30 @@ async def get_board_job(
     logos = await profile_images_service.logo_urls(session, tenant_ids=[job.tenant_id])
     # The two conditions `apply` checks, so the employer's own link is never
     # a way round them.
-    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    city, state, career = await repository.candidate_matching_snapshot(
+        session, candidate_id=user_id
+    )
+    terms = _profile_terms_from_career(city, career, state)
     have_months = candidate_experience_months(career)
     eligible = eligibility(min_score=job.min_score, score=score) == "ELIGIBLE"
     may_apply = (
         eligible
-        and meets_experience(have_months=have_months, minimum_months=job.experience_min_months)
+        and _experience_met(job, have_months)
         and await discovery_service.is_candidate_visible(session, candidate_id=user_id)
     )
     stored = parse_stored(job.details)
-    details = for_candidate(stored, may_apply=may_apply)
     from app.modules.applications import service as applications_service
 
     application_states = await applications_service.states_for_jobs(
         session, ctx=ctx, job_ids=[job.id]
     )
     saved = await repository.saved_job_ids(session, candidate_id=user_id, job_ids=[job.id])
+    stage = application_states.get(job.id, {}).get("application_stage")
+    details = for_candidate(
+        stored,
+        may_apply=may_apply,
+        shortlisted=stage in {"SHORTLISTED", "INTERVIEW", "DECISION", "HIRED"},
+    )
     return BoardJobDetail(
         **_summary(
             job,
@@ -897,6 +1101,7 @@ async def get_board_job(
             score=score,
             logos=logos,
             saved=saved,
+            terms=terms,
             experience_months=have_months,
         ),
         **application_states.get(job.id, {}),
@@ -965,6 +1170,9 @@ async def recommend(
     their career profile (assembled by `candidate.service`, which owns the
     profile). Jobs already applied to are left out of both.
 
+    A job asking for more experience than the profile states is never
+    recommended: apply would refuse it (2026-12-16).
+
     `eligible_only` filters as the board's does. Jobs the candidate can apply
     to come first, best match first within each group: see the note on
     recommendations in `domain`. `min_relevance` drops jobs the
@@ -976,8 +1184,13 @@ async def recommend(
         return RecommendedJobs(items=[], has_basis=False)
     size = min(limit or RECOMMENDATIONS_DEFAULT, RECOMMENDATIONS_MAX)
     score = await current_score(session, user_id=user_id)
+    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
     pool = await repository.recommendation_pool(
-        session, candidate_id=user_id, terms=terms, pool=RECOMMENDATION_POOL
+        session,
+        candidate_id=user_id,
+        terms=terms,
+        have_months=candidate_experience_months(career),
+        pool=RECOMMENDATION_POOL,
     )
     if eligible_only:
         pool = [j for j in pool if eligibility(min_score=j.min_score, score=score) == "ELIGIBLE"]
@@ -1025,7 +1238,19 @@ def job_facts(job: Any) -> JobFacts:
         details = parse_stored(job.details)
     except Exception:  # one bad posting must not empty a list
         details = None
+    p = details.posting if details else None
     return JobFacts(
+        places=[*details.location.additional_locations, *([p.state, p.territory] if p else [])]
+        if details
+        else [],
+        accepts_relocation=p.accepts_relocation if p else None,
+        radius_km=p.radius_km if p else None,
+        pin=(p.latitude, p.longitude)
+        if p and p.latitude is not None and p.longitude is not None
+        else None,
+        degrees=p.degrees if p else [],
+        requested_industries=p.industries if p else [],
+        experience_kind=p.experience if p else "",
         title=job.title,
         skills=list(job.skills or []),
         location=job.location,
@@ -1042,6 +1267,10 @@ def job_facts(job: Any) -> JobFacts:
         industry=details.basics.industry if details else "",
         minimum_education=details.education.minimum if details else "",
         job_type=details.basics.job_type if details else "",
+        employment_type=details.basics.employment_type if details else "",
+        shift=details.requirements.shift if details else "",
+        travel=details.requirements.travel if details else "",
+        notice_period=details.requirements.notice_period if details else "",
     )
 
 
@@ -1089,7 +1318,10 @@ async def _recommended(
     saved = await repository.saved_job_ids(
         session, candidate_id=candidate_id, job_ids=[job.id for job, _, _ in entries]
     )
-    _, career = await repository.candidate_career_snapshot(session, candidate_id=candidate_id)
+    city, state, career = await repository.candidate_matching_snapshot(
+        session, candidate_id=candidate_id
+    )
+    terms = _profile_terms_from_career(city, career, state)
     have_months = candidate_experience_months(career)
     return [
         RecommendedJob(
@@ -1099,6 +1331,7 @@ async def _recommended(
                 score=score,
                 logos=logos,
                 saved=saved,
+                terms=terms,
                 experience_months=have_months,
             ),
             matched_skills=list(matched),
@@ -1140,6 +1373,7 @@ async def search_ranked(
     """
     user_id = await bind_candidate(session, ctx)
     score = await current_score(session, user_id=user_id)
+    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
     pool = await repository.search_pool(
         session,
         candidate_id=user_id,
@@ -1148,6 +1382,7 @@ async def search_ranked(
         work_mode=work_mode,
         min_salary_minor=min_salary_minor,
         max_experience_months=max_experience_months,
+        have_months=candidate_experience_months(career),
         eligible_at_score=score,
         eligible_only=eligible_only,
         pool=RECOMMENDATION_POOL,
@@ -1185,7 +1420,10 @@ async def board_jobs(
     tenant_ids = list({job.tenant_id for job in jobs})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
-    _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
+    city, state, career = await repository.candidate_matching_snapshot(
+        session, candidate_id=user_id
+    )
+    terms = _profile_terms_from_career(city, career, state)
     have_months = candidate_experience_months(career)
     visible = await discovery_service.is_candidate_visible(session, candidate_id=user_id)
     from app.modules.applications import service as applications_service
@@ -1200,11 +1438,14 @@ async def board_jobs(
     for job in jobs:
         # The same two conditions as `get_board_job`, for the same reason.
         eligible = eligibility(min_score=job.min_score, score=score) == "ELIGIBLE"
-        experience_ok = meets_experience(
-            have_months=have_months, minimum_months=job.experience_min_months
-        )
+        experience_ok = _experience_met(job, have_months)
         stored = parse_stored(job.details)
-        details = for_candidate(stored, may_apply=eligible and experience_ok and visible)
+        details = for_candidate(
+            stored,
+            may_apply=eligible and experience_ok and visible,
+            shortlisted=application_states.get(job.id, {}).get("application_stage")
+            in {"SHORTLISTED", "INTERVIEW", "DECISION", "HIRED"},
+        )
         out.append(
             BoardJobDetail(
                 **_summary(
@@ -1213,6 +1454,7 @@ async def board_jobs(
                     score=score,
                     logos=logos,
                     saved=saved,
+                    terms=terms,
                     experience_months=have_months,
                 ),
                 **application_states.get(job.id, {}),

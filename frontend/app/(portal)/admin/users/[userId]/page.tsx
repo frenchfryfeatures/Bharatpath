@@ -1,9 +1,9 @@
 "use client";
 
+import { resumeSourceLabel } from "@/lib/resume/resume-source";
 import { OriginalResumeView } from "@/components/resume/original-resume-view";
-import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, BriefcaseBusiness, BookOpen, FileText, Mic2, TrendingUp } from "lucide-react";
+import { BriefcaseBusiness, BookOpen, FileText, Mic2, TrendingUp } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
 import { type StructuredResume } from "@/components/resume/structured-resume";
@@ -24,6 +24,7 @@ import {
   useGetAdminCandidateApplicationsQuery,
   type ResumeVersion,
 } from "@/store/api/admin-api";
+import { BackLink } from "@/components/common/back-link";
 
 const panel = "min-w-0 rounded-xl border border-[#e5e8ee] bg-white p-5";
 const muted = "text-[12px] text-[#7b8494]";
@@ -74,7 +75,7 @@ function ResumeContent({ version, showFileLink = true }: { version: ResumeVersio
       : null;
   const structured = version.structured_status === "READY" ? version.structured_resume : storedResume;
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-bold text-[#315c9f]">{humanise(version.source)}</span><span className={muted}>{version.confirmed_at ? `Confirmed ${formatDate(version.confirmed_at)}` : `Added ${formatDate(version.created_at)}`}</span></div>
+    <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-bold text-[#315c9f]">{resumeSourceLabel(version.source)}</span><span className={muted}>{version.confirmed_at ? `Confirmed ${formatDate(version.confirmed_at)}` : `Added ${formatDate(version.created_at)}`}</span></div>
     <OriginalResumeView fileUrl={version.file_url} fileMime={(version as { file_mime?: string | null }).file_mime} structured={structured} structuredStatus={version.structured_status} />
     {showFileLink && version.file_url && <UploadedResumeLink url={version.file_url} />}
   </div>;
@@ -106,9 +107,7 @@ export default function AdminCandidatePage() {
   const confirmedResume = resume.data?.confirmed;
 
   return <div className="min-w-0 space-y-5 pb-6 text-[#172033]">
-    <Link href="/admin/users" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#315c9f] hover:underline">
-      <ArrowLeft size={15} aria-hidden="true" /> Back to People
-    </Link>
+    <BackLink href="/admin/users">Back to People</BackLink>
 
     <header className="flex flex-wrap items-center gap-3">
       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#eaf0f9] text-[16px] font-bold text-[#315c9f]">{initials}</div>

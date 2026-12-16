@@ -3,8 +3,6 @@
 import { humanizeCode } from "@/lib/format/labels";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 
 import { usePageHeader } from "@/components/layout/header-context";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
@@ -20,6 +18,7 @@ import {
   type RosterRowState,
 } from "@/store/college/roster-imports";
 import { CollegeErrorState } from "@/features/college/components/college-error-state";
+import { BackLink } from "@/components/common/back-link";
 
 export interface RosterPreviewProps {
   importId: string;
@@ -141,13 +140,7 @@ export function RosterPreview({ importId }: Readonly<RosterPreviewProps>) {
       className="mx-auto max-w-[1280px] space-y-4"
       style={{ fontFamily: "'General Sans', sans-serif" }}
     >
-      <Link
-        href="/college/students#roster-imports"
-        className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#5d6673] transition-colors hover:text-[#151b2b]"
-      >
-        <ArrowLeft size={15} />
-        Back to students
-      </Link>
+      <BackLink href="/college/students#roster-imports">Back to students</BackLink>
 
       <section className="overflow-hidden rounded-2xl border border-[#e7e9ee] bg-white shadow-2xs">
         <div className="border-b border-[#e7e9ee] px-6 py-4">

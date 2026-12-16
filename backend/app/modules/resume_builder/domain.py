@@ -1,10 +1,11 @@
 """resume_builder - pure domain logic
 
-A resume built from the candidate's own answers, laid out by one of four
-templates. **No model is called here**: the first draft is the candidate's
-own CV as the review screen already shows it (where they uploaded one), with
-the onboarding answers in its gaps; the candidate edits it, and the templates
-lay out exactly what is in it.
+A resume built from the candidate's own answers, laid out by one of the
+templates in `TEMPLATES`, in a font and accent colour they may choose, with
+their profile photo only if they switch it on. **No model is called here**:
+the first draft is the candidate's own CV as the review screen already shows
+it (where they uploaded one), with the onboarding answers in its gaps; the
+candidate edits it, and the templates lay out exactly what is in it.
 
 No I/O. No database, no HTTP, no clock. Everything here works on plain
 dicts in the shape of `resume.structuring.StructuredResume` -- the document
@@ -35,6 +36,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.core.forms import INDIAN_MOBILE_PATTERN
+from app.modules.discovery.domain import option_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,46 +46,255 @@ class Template:
     description: str
     #: 1 or 2. A client may show it beside the thumbnail.
     columns: int
+    #: Whether the layout has a place for a photo. Every current one does
+    #: (each was checked to print it); the field stays so a future layout
+    #: need not, and both apps disable the switch on one that says False.
+    supports_photo: bool
+    #: The Reactive Resume layout that draws it (`resume-renderer`). Never
+    #: shown to anyone: the names candidates see are ours.
+    engine_template: str
+    #: What the template starts with until the candidate picks otherwise.
+    font: str
+    accent: str
 
 
-#: The four layouts. Ours, not the client's: see `TEMPLATES_VERSION`.
+#: The layouts (2026-12-03): drawn by Reactive Resume's renderer
+#: (`resume-renderer/`, MIT), named by us. The first four keep the keys the
+#: Typst layouts had, so a saved draft keeps a template of the same kind.
+#: Ours, not the client's: see `TEMPLATES_VERSION`.
 TEMPLATES: Final[tuple[Template, ...]] = (
     Template(
         "classic",
         "Classic",
-        "Computer Modern serif, centred name and ruled small-caps headings: "
-        "the LaTeX article look.",
+        "A timeless single column with a serif face and a fine accent rule. Reads well everywhere.",
         1,
+        True,
+        "onyx",
+        "IBM Plex Serif",
+        "navy",
     ),
     Template(
         "modern",
         "Modern",
-        "Clean sans-serif with an accent colour and the dates set to the right.",
+        "Clean sans-serif, an accent colour on the headings and the dates set to the right.",
         1,
-    ),
-    Template(
-        "sidebar",
-        "Sidebar",
-        "Two columns: contact details, skills and languages in a tinted sidebar, "
-        "experience and education beside it.",
-        2,
+        True,
+        "rhyhorn",
+        "Inter",
+        "royal_blue",
     ),
     Template(
         "minimal",
         "Minimal",
-        "A quiet serif with no colour and generous spacing, plain enough for any "
-        "applicant tracking system.",
+        "Plain and quiet, with no decoration: the safest choice for applicant tracking systems.",
         1,
+        True,
+        "scizor",
+        "Source Sans 3",
+        "charcoal",
+    ),
+    Template(
+        "sidebar",
+        "Sidebar",
+        "Two columns under a coloured header: skills, certifications and languages "
+        "beside your experience.",
+        2,
+        True,
+        "ditto",
+        "Lato",
+        "teal",
+    ),
+    Template(
+        "executive",
+        "Executive",
+        "A strong capitalised name and ruled headings for senior and management roles.",
+        1,
+        True,
+        "persian",
+        "Merriweather",
+        "black",
+    ),
+    Template(
+        "corporate",
+        "Corporate",
+        "Capitalised section headings and a crisp, formal rhythm for corporate applications.",
+        1,
+        True,
+        "meowth",
+        "Open Sans",
+        "navy",
+    ),
+    Template(
+        "professional",
+        "Professional",
+        "A centred header and a balanced single column that suits any field.",
+        1,
+        True,
+        "kakuna",
+        "Source Serif 4",
+        "navy",
+    ),
+    Template(
+        "elegant",
+        "Elegant",
+        "A large name in a refined serif with generous spacing.",
+        1,
+        True,
+        "smeargle",
+        "EB Garamond",
+        "maroon",
+    ),
+    Template(
+        "structured",
+        "Structured",
+        "Section headings set in solid bands, so every part of your experience is easy to find.",
+        1,
+        True,
+        "porygon",
+        "Roboto",
+        "royal_blue",
+    ),
+    Template(
+        "timeline",
+        "Timeline",
+        "Two columns with your experience laid out along a timeline.",
+        2,
+        True,
+        "azurill",
+        "IBM Plex Sans",
+        "teal",
+    ),
+    Template(
+        "prestige",
+        "Prestige",
+        "A coloured name panel beside a sidebar, with room for your photo.",
+        2,
+        True,
+        "pikachu",
+        "Libre Baskerville",
+        "navy",
+    ),
+    Template(
+        "spotlight",
+        "Spotlight",
+        "A coloured sidebar that carries your name, contact details and skills.",
+        2,
+        True,
+        "gengar",
+        "Montserrat",
+        "indigo",
+    ),
+    Template(
+        "contemporary",
+        "Contemporary",
+        "Your experience first, with a slim sidebar on the right.",
+        2,
+        True,
+        "chikorita",
+        "Nunito Sans",
+        "forest",
     ),
 )
 TEMPLATE_KEYS: Final[tuple[str, ...]] = tuple(t.key for t in TEMPLATES)
+TEMPLATES_BY_KEY: Final[Mapping[str, Template]] = {t.key: t for t in TEMPLATES}
 DEFAULT_TEMPLATE: Final = "classic"
 
-#: **Placeholder.** The four designs are ours, made 2026-10-13 without a
-#: designer or the client. Bump it whenever a `.typ` file changes: it is
-#: stored on every pushed version, so the PDF an employer saw can be traced to
-#: the layout that drew it. Replacing the designs is a client decision.
-TEMPLATES_VERSION: Final = "placeholder-2026-10-13"
+
+@dataclass(frozen=True, slots=True)
+class Font:
+    #: The family as the renderer's catalogue names it. Also the key.
+    family: str
+    category: str  # "sans" | "serif"
+
+
+#: The faces a candidate may pick (2026-12-03). Every one carries Latin; the
+#: renderer adds Noto for Devanagari, Bengali, Gurmukhi, Gujarati, Kannada,
+#: Tamil and Telugu by itself. Held equal to `resume-renderer/catalogue.json`,
+#: which is what its font mirror is filled from: a family here that is not
+#: mirrored would print as boxes.
+FONTS: Final[tuple[Font, ...]] = (
+    Font("Inter", "sans"),
+    Font("Lato", "sans"),
+    Font("Roboto", "sans"),
+    Font("Open Sans", "sans"),
+    Font("Source Sans 3", "sans"),
+    Font("IBM Plex Sans", "sans"),
+    Font("Montserrat", "sans"),
+    Font("Nunito Sans", "sans"),
+    Font("Merriweather", "serif"),
+    Font("Libre Baskerville", "serif"),
+    Font("EB Garamond", "serif"),
+    Font("Source Serif 4", "serif"),
+    Font("IBM Plex Serif", "serif"),
+    Font("Lora", "serif"),
+)
+FONT_FAMILIES: Final[tuple[str, ...]] = tuple(f.family for f in FONTS)
+
+
+@dataclass(frozen=True, slots=True)
+class Accent:
+    key: str
+    name: str
+    #: `#rrggbb`, for the editor's swatch.
+    hex: str
+
+
+#: Colours a candidate may pick: muted, print-safe, readable on white.
+ACCENTS: Final[tuple[Accent, ...]] = (
+    Accent("navy", "Navy", "#1e3a5f"),
+    Accent("royal_blue", "Royal blue", "#1d4ed8"),
+    Accent("teal", "Teal", "#0f766e"),
+    Accent("forest", "Forest green", "#166534"),
+    Accent("maroon", "Maroon", "#7f1d1d"),
+    Accent("indigo", "Indigo", "#4338ca"),
+    Accent("charcoal", "Charcoal", "#374151"),
+    Accent("black", "Black", "#111827"),
+)
+ACCENT_KEYS: Final[tuple[str, ...]] = tuple(a.key for a in ACCENTS)
+ACCENTS_BY_KEY: Final[Mapping[str, Accent]] = {a.key: a for a in ACCENTS}
+
+
+def resolved_style(template_key: str, style: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The look a draft is drawn with: the candidate's choices where they made
+    one (and it is still offered), the template's own otherwise.
+
+    `show_photo` is the candidate's switch, never a default: the photo is
+    printed only when they turned it on (2026-12-03)."""
+    template = TEMPLATES_BY_KEY.get(template_key, TEMPLATES_BY_KEY[DEFAULT_TEMPLATE])
+    style = style or {}
+    font = style.get("font")
+    accent = style.get("accent")
+    return {
+        "font": font if font in FONT_FAMILIES else template.font,
+        "accent": accent if accent in ACCENTS_BY_KEY else template.accent,
+        "show_photo": style.get("show_photo") is True,
+    }
+
+
+def engine_style(template_key: str, style: Mapping[str, Any] | None) -> dict[str, Any]:
+    """`resolved_style` as the renderer takes it: a font family and an rgba colour."""
+    resolved = resolved_style(template_key, style)
+    hex_ = ACCENTS_BY_KEY[resolved["accent"]].hex.lstrip("#")
+    r, g, b = (int(hex_[i : i + 2], 16) for i in (0, 2, 4))
+    result: dict[str, Any] = {"font": resolved["font"], "accent": f"rgba({r}, {g}, {b}, 1)"}
+    if style and style.get("section_order"):
+        result["section_order"] = style["section_order"]
+        if style.get("two_columns") is not None:
+            result["two_columns"] = style["two_columns"]
+            result["sidebar_sections"] = style["sidebar_sections"]
+    return result
+
+
+def engine_template(template_key: str) -> str:
+    return TEMPLATES_BY_KEY.get(template_key, TEMPLATES_BY_KEY[DEFAULT_TEMPLATE]).engine_template
+
+
+#: **Placeholder.** The layouts are Reactive Resume's open-source designs
+#: under names of ours (2026-12-03), chosen without a designer or the client.
+#: Bump it whenever the catalogue, a mapping, or the vendored renderer
+#: changes: it is stored on every pushed version, so the PDF an employer saw
+#: can be traced to what drew it. Choosing the designs is a client decision.
+TEMPLATES_VERSION: Final = "placeholder-2026-12-15"
 
 #: Stored as the version's `extractor`, like every other source records its
 #: parser: a different builder produces a different document.
@@ -203,7 +414,7 @@ def prefill(
     answers = _from_answers(full_name=full_name, email=email, details=details)
     if not resume:
         return answers
-    return _printable(_merged(resume=resume, answers=answers))
+    return printable(_merged(resume=resume, answers=answers))
 
 
 def is_masked_phone(value: str) -> bool:
@@ -224,12 +435,12 @@ def indian_mobile(value: str) -> str:
 
 
 def _merged(*, resume: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, Any]:
-    """The CV, with the answers in its gaps. The name, headline and city are
-    the answers' first: the candidate typed them for us, and the name is the
-    one asked at sign-up."""
+    """The CV, with the answers in its gaps -- the name, headline and city
+    too, so the draft says what their resume says (2026-12-11; the answers
+    used to win those three)."""
     draft = copy.deepcopy(dict(resume))
     for key in ("full_name", "headline", "location"):
-        draft[key] = _text(answers.get(key)).strip() or _text(resume.get(key)).strip()
+        draft[key] = _text(resume.get(key)).strip() or _text(answers.get(key)).strip()
     contacts = dict(draft.get("contacts") or {})
     for key, value in (answers.get("contacts") or {}).items():
         existing = _text(contacts.get(key)).strip()
@@ -249,7 +460,7 @@ def _merged(*, resume: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[st
 MAX_SKILLS: Final = 150
 
 
-def _printable(doc: dict[str, Any]) -> dict[str, Any]:
+def printable(doc: dict[str, Any]) -> dict[str, Any]:
     """A draft from a read CV, without what the builder would refuse to save.
 
     The candidate did not type these, so refusing them would be refusing the
@@ -257,6 +468,7 @@ def _printable(doc: dict[str, Any]) -> dict[str, Any]:
     structuring prompt already asks for none), and a date a template cannot
     print is left empty for them to fill.
     """
+    doc = copy.deepcopy(doc)
     sections = []
     for section in _dicts(doc.get("other_sections")):
         items = _strings(section.get("items"))
@@ -430,9 +642,10 @@ def date_range(start: str, end: str, *, current: bool = False) -> str:
 def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
     """The draft as every template reads it.
 
-    All formatting happens here, so it is tested once rather than four times
-    in Typst, and so no template ever parses a candidate's text: each value
-    reaches the layout as a string and Typst prints a string as it is.
+    All formatting happens here, so it is tested once rather than in every
+    layout. Each value reaches the renderer as a string, and the renderer
+    escapes it (``resume-renderer/src/adapter.ts``), so nothing a candidate
+    types becomes markup.
     """
     contacts = doc.get("contacts") if isinstance(doc.get("contacts"), Mapping) else {}
     assert isinstance(contacts, Mapping)
@@ -656,3 +869,77 @@ def _year(value: object) -> str:
 def _year_of(value: str) -> int | None:
     parts = _date_parts(value.strip())
     return int(parts[0]) if parts else None
+
+
+# --- the skills box ------------------------------------------------------
+#: A catalogued skill and its other names, as (label, aliases).
+SkillOption = tuple[str, Sequence[str]]
+#: A shorter query must equal another name in full to find a skill by it.
+MIN_OTHER_NAME_QUERY: Final = 3
+_WORD: Final = re.compile(r"[a-z0-9+#]+")
+
+
+def _words(name: str) -> list[str]:
+    return _WORD.findall(name.lower())
+
+
+def _same_skill(a: str, b: str) -> bool:
+    """One skill spelled two ways ("Excel" and "MS Excel", "Team Work" and
+    "Teamwork"), rather than one that merely includes the other in an
+    employer's search ("PostgreSQL" under "SQL")."""
+    return "".join(_words(a)) == "".join(_words(b)) or bool(set(_words(a)) & set(_words(b)))
+
+
+def skill_suggestions(
+    query: str,
+    *,
+    catalogued: Sequence[SkillOption],
+    holders: Sequence[SkillOption],
+    spellings: Sequence[str],
+    limit: int,
+) -> list[str]:
+    """What the skills box lists for `query` (an `option_key`, never empty).
+
+    `catalogued` is the active catalogue options matching it, `holders` every
+    option, switched off or not, holding one of `spellings`, and `spellings`
+    the known names containing it. What the candidate picks is printed on their
+    CV, so a name is offered when it shows what was typed, and a catalogued
+    skill is otherwise found only from the start of a word of another name.
+    """
+    known = [
+        name
+        for name in spellings
+        if not any(
+            option_key(name) in {option_key(label), *map(option_key, aliases)}
+            and _same_skill(name, label)
+            for label, aliases in holders
+        )
+    ]
+    listed_apart = {option_key(name) for name in known}
+
+    def rank(name: str, aliases: Sequence[str] = ()) -> int | None:
+        key = option_key(name)
+        if key.startswith(query):
+            return 0
+        if any(word.startswith(query) for word in key.split()):
+            return 1
+        if query in key:
+            return 2
+        others = [option_key(alias) for alias in aliases]
+        # "PostgreSQL" is already listed as itself: don't add "SQL" for it.
+        if listed_apart.intersection(others):
+            return None
+        for alias in others:
+            if alias == query or (
+                len(query) >= MIN_OTHER_NAME_QUERY
+                and any(word.startswith(query) for word in alias.split())
+            ):
+                return 3
+        return None
+
+    ranked = [(rank(label, aliases), label) for label, aliases in catalogued]
+    ranked += [(rank(name), name) for name in known]
+    names: dict[str, str] = {}
+    for _, name in sorted(((r, n) for r, n in ranked if r is not None), key=lambda x: x[0]):
+        names.setdefault("".join(_words(name)), name)
+    return list(names.values())[:limit]

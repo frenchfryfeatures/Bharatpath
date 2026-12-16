@@ -25,6 +25,9 @@ export interface Notification {
 
   href?: string | null;
 
+  /** Kept so the link can be worked out for whichever dashboard is showing it. */
+  destination?: NotificationInboxItem["destination"];
+
   metadata?: Record<string, unknown>;
 }
 
@@ -41,7 +44,7 @@ export interface NotificationInboxItem {
 
   template_code: string;
 
-  destination?: { kind: "APPLICATION" | "APPLICATIONS" | "JOB" | "INTERVIEW_REPORT" | "SUBSCRIPTION" | "PROFILE" | "STREAK" | "INBOX"; id?: string | null } | null;
+  destination?: { kind: "APPLICATION" | "APPLICATIONS" | "JOB" | "INTERVIEW_REPORT" | "SUBSCRIPTION" | "PROFILE" | "STREAK" | "SUPPORT" | "INBOX"; id?: string | null } | null;
 
   body: string;
 

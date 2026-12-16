@@ -1,0 +1,348 @@
+diff --git a/@reactive-resume/pdf/src/templates/gengar/GengarPage.tsx b/@reactive-resume/pdf/src/templates/gengar/GengarPage.tsx
+index 0013b86..fb08fa7 100644
+--- a/@reactive-resume/pdf/src/templates/gengar/GengarPage.tsx
++++ b/@reactive-resume/pdf/src/templates/gengar/GengarPage.tsx
+@@ -68,7 +68,7 @@ export const GengarPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 	const { metadata } = data;
+ 	const { colors, styles } = useGengarTemplate();
+ 	const metrics = getTemplateMetrics(metadata.page);
+-	const showSidebar = !page.fullWidth || showHeader;
++	const showSidebar = !page.fullWidth;
+ 	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
+ 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
+ 	const { featuredSummarySection, regularSections: regularMainSections } = getFeaturedSummaryLayout({
+@@ -107,6 +107,7 @@ export const GengarPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 				)}
+ 
+ 				<View style={styles.mainColumn}>
++					{page.fullWidth && showHeader && <Header styles={styles} colors={colors} />}
+ 					{featuredSummarySection && (
+ 						<SemanticRegionTemplatePartView
+ 							region="featured"
+diff --git a/@reactive-resume/pdf/src/templates/kakuna/KakunaPage.tsx b/@reactive-resume/pdf/src/templates/kakuna/KakunaPage.tsx
+index c65cf92..099b476 100644
+--- a/@reactive-resume/pdf/src/templates/kakuna/KakunaPage.tsx
++++ b/@reactive-resume/pdf/src/templates/kakuna/KakunaPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -59,7 +60,6 @@ export const KakunaPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 	const { colors, styles } = useKakunaTemplate();
+ 	const metrics = getTemplateMetrics(metadata.page);
+ 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
+-	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
+ 
+ 	return (
+ 		<Page
+@@ -70,19 +70,12 @@ export const KakunaPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
+-					{mainSections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
+-
+-				{!page.fullWidth && (
+-					<SemanticRegionView
+-						region="sidebar"
+-						style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}
+-					>
+-						{sidebarSections.map((section) => (
+-							<Section key={section} section={section} placement="sidebar" />
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
++						{mainSections.map((section) => (
++							<Section key={section} section={section} placement="main" />
+ 						))}
+ 					</SemanticRegionView>
+ 				)}
+diff --git a/@reactive-resume/pdf/src/templates/meowth/MeowthPage.tsx b/@reactive-resume/pdf/src/templates/meowth/MeowthPage.tsx
+index 9eb10f7..164018d 100644
+--- a/@reactive-resume/pdf/src/templates/meowth/MeowthPage.tsx
++++ b/@reactive-resume/pdf/src/templates/meowth/MeowthPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -59,7 +60,6 @@ export const MeowthPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 	const { colors, styles } = useMeowthTemplate();
+ 	const metrics = getTemplateMetrics(metadata.page);
+ 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
+-	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
+ 
+ 	return (
+ 		<Page
+@@ -70,19 +70,12 @@ export const MeowthPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
+-					{mainSections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
+-
+-				{!page.fullWidth && (
+-					<SemanticRegionView
+-						region="sidebar"
+-						style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}
+-					>
+-						{sidebarSections.map((section) => (
+-							<Section key={section} section={section} placement="sidebar" />
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
++						{mainSections.map((section) => (
++							<Section key={section} section={section} placement="main" />
+ 						))}
+ 					</SemanticRegionView>
+ 				)}
+diff --git a/@reactive-resume/pdf/src/templates/onyx/OnyxPage.tsx b/@reactive-resume/pdf/src/templates/onyx/OnyxPage.tsx
+index d8661cc..0ac4a68 100644
+--- a/@reactive-resume/pdf/src/templates/onyx/OnyxPage.tsx
++++ b/@reactive-resume/pdf/src/templates/onyx/OnyxPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -43,7 +44,6 @@ export const OnyxPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pageN
+ 	const { colors, styles } = useOnyxTemplate();
+ 	const metrics = getTemplateMetrics(metadata.page);
+ 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
+-	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
+ 
+ 	return (
+ 		<Page
+@@ -54,19 +54,12 @@ export const OnyxPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pageN
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
+-					{mainSections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
+-
+-				{!page.fullWidth && (
+-					<SemanticRegionView
+-						region="sidebar"
+-						style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}
+-					>
+-						{sidebarSections.map((section) => (
+-							<Section key={section} section={section} placement="sidebar" />
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
++						{mainSections.map((section) => (
++							<Section key={section} section={section} placement="main" />
+ 						))}
+ 					</SemanticRegionView>
+ 				)}
+diff --git a/@reactive-resume/pdf/src/templates/persian/PersianPage.tsx b/@reactive-resume/pdf/src/templates/persian/PersianPage.tsx
+index 97ec24d..0cf76fa 100644
+--- a/@reactive-resume/pdf/src/templates/persian/PersianPage.tsx
++++ b/@reactive-resume/pdf/src/templates/persian/PersianPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleSlots } from "../shared/types";
+@@ -63,11 +64,15 @@ export function PersianPage({ page, pageSize, pageMinHeightStyle, showHeader, pa
+ 		>
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+-				<SemanticRegionView region="main" style={{ rowGap: metrics.gapY(1.5) }}>
+-					{sections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={{ rowGap: metrics.gapY(1.5) }}>
++						{sections.map((section) => (
++							<Section key={section} section={section} placement="main" />
++						))}
++					</SemanticRegionView>
++				)}
+ 			</TemplateProvider>
+ 		</Page>
+ 	);
+diff --git a/@reactive-resume/pdf/src/templates/porygon/PorygonPage.tsx b/@reactive-resume/pdf/src/templates/porygon/PorygonPage.tsx
+index e958175..9565152 100644
+--- a/@reactive-resume/pdf/src/templates/porygon/PorygonPage.tsx
++++ b/@reactive-resume/pdf/src/templates/porygon/PorygonPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -78,11 +79,15 @@ export const PorygonPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pa
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
+-					{sections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
++						{sections.map((section) => (
++							<Section key={section} section={section} placement="main" />
++						))}
++					</SemanticRegionView>
++				)}
+ 			</TemplateProvider>
+ 		</Page>
+ 	);
+diff --git a/@reactive-resume/pdf/src/templates/rhyhorn/RhyhornPage.tsx b/@reactive-resume/pdf/src/templates/rhyhorn/RhyhornPage.tsx
+index 2ff03d9..76e297b 100644
+--- a/@reactive-resume/pdf/src/templates/rhyhorn/RhyhornPage.tsx
++++ b/@reactive-resume/pdf/src/templates/rhyhorn/RhyhornPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -85,7 +86,6 @@ export const RhyhornPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pa
+ 	const { colors, styles } = useRhyhornTemplate();
+ 	const metrics = getTemplateMetrics(metadata.page);
+ 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
+-	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
+ 
+ 	return (
+ 		<Page
+@@ -96,19 +96,12 @@ export const RhyhornPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pa
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
+-					{mainSections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
+-
+-				{!page.fullWidth && (
+-					<SemanticRegionView
+-						region="sidebar"
+-						style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}
+-					>
+-						{sidebarSections.map((section) => (
+-							<Section key={section} section={section} placement="sidebar" />
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
++						{mainSections.map((section) => (
++							<Section key={section} section={section} placement="main" />
+ 						))}
+ 					</SemanticRegionView>
+ 				)}
+diff --git a/@reactive-resume/pdf/src/templates/scizor/ScizorPage.tsx b/@reactive-resume/pdf/src/templates/scizor/ScizorPage.tsx
+index 4169f15..8fc1e19 100644
+--- a/@reactive-resume/pdf/src/templates/scizor/ScizorPage.tsx
++++ b/@reactive-resume/pdf/src/templates/scizor/ScizorPage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -72,11 +73,15 @@ export const ScizorPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
+ 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
+ 				{showHeader && <Header styles={styles} />}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
+-					{sections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
++						{sections.map((section) => (
++							<Section key={section} section={section} placement="main" />
++						))}
++					</SemanticRegionView>
++				)}
+ 			</TemplateProvider>
+ 		</Page>
+ 	);
+diff --git a/@reactive-resume/pdf/src/templates/smeargle/SmearglePage.tsx b/@reactive-resume/pdf/src/templates/smeargle/SmearglePage.tsx
+index 3056dbc..ded8969 100644
+--- a/@reactive-resume/pdf/src/templates/smeargle/SmearglePage.tsx
++++ b/@reactive-resume/pdf/src/templates/smeargle/SmearglePage.tsx
+@@ -1,3 +1,4 @@
++import { CustomColumns } from "../shared/CustomColumns";
+ import type { TemplatePageProps } from "../../document";
+ import type { Style } from "../../forme/style-types";
+ import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
+@@ -96,11 +97,15 @@ export const SmearglePage = ({ page, pageSize, pageMinHeightStyle, showHeader, p
+ 					</SemanticRegionTemplatePartView>
+ 				)}
+ 
+-				<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
+-					{sections.map((section) => (
+-						<Section key={section} section={section} placement="main" />
+-					))}
+-				</SemanticRegionView>
++				{!page.fullWidth ? (
++					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
++				) : (
++					<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
++						{sections.map((section) => (
++							<Section key={section} section={section} placement="main" />
++						))}
++					</SemanticRegionView>
++				)}
+ 			</TemplateProvider>
+ 		</Page>
+ 	);
+diff --git a/@reactive-resume/pdf/src/templates/shared/CustomColumns.tsx b/@reactive-resume/pdf/src/templates/shared/CustomColumns.tsx
+new file mode 100644
+--- /dev/null
++++ b/@reactive-resume/pdf/src/templates/shared/CustomColumns.tsx
+@@ -0,0 +1,30 @@
++import type { TemplatePageProps } from "../../document";
++import { View } from "#react-pdf-renderer";
++import { useRender } from "../../context";
++import { useRenderedSectionIds } from "../../semantic/context";
++import { filterSections } from "./filtering";
++import { getTemplateMetrics } from "./metrics";
++import { SemanticRegionView } from "./primitives";
++import { Section } from "./sections";
++
++// Single-column templates retain their original header, typography and section styles.
++export function CustomColumns({page, pageNodeKey}: Pick<TemplatePageProps, "page"> & {pageNodeKey: string}) {
++	const data = useRender();
++	const metrics = getTemplateMetrics(data.metadata.page);
++	const main = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
++	const sidebar = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
++	return (
++		<View style={{flexDirection: "row", columnGap: metrics.columnGap}}>
++			<View style={{flex: 1}}>
++				<SemanticRegionView region="main" style={{rowGap: metrics.sectionGap}}>
++					{main.map(section => <Section key={section} section={section} placement="main" />)}
++				</SemanticRegionView>
++			</View>
++			<View style={{width: "35%"}}>
++				<SemanticRegionView region="sidebar" style={{rowGap: metrics.sectionGap}}>
++					{sidebar.map(section => <Section key={section} section={section} placement="sidebar" />)}
++				</SemanticRegionView>
++			</View>
++		</View>
++	);
++}

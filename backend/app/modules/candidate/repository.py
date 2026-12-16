@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,6 +65,11 @@ async def set_full_name(
 async def set_career(
     session: AsyncSession, *, user_id: uuid.UUID, career: dict[str, Any], city: str | None
 ) -> CandidateProfile:
+    if "professional" in career:
+        from app.modules.discovery.domain import displayable_skills
+
+        skills = career.get("details", {}).get("key_skills", [])
+        career = {**career, "search_skills": [s.strip() for s in skills if displayable_skills([s])]}
     await session.execute(
         insert(CandidateProfile)
         .values(user_id=user_id, career=career, city=city)
@@ -76,3 +81,42 @@ async def set_career(
     profile = await get_profile(session, user_id=user_id)
     assert profile is not None
     return profile
+
+
+async def link_primary(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    version_id: uuid.UUID,
+    file_id: uuid.UUID | None,
+    filename: str,
+) -> CandidateProfile:
+    """Merge only the document link, even when a profile edit races a save."""
+    link = {
+        "resume_version_id": str(version_id),
+        "resume_file_id": str(file_id) if file_id else None,
+        "resume_filename": filename,
+    }
+    stmt = insert(CandidateProfile).values(
+        user_id=user_id, primary_resume_id=version_id, career=link
+    )
+    await session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[CandidateProfile.user_id],
+            set_={
+                "primary_resume_id": version_id,
+                "career": CandidateProfile.career.op("||")(stmt.excluded.career),
+                "updated_at": func.now(),
+            },
+        )
+    )
+    profile = await get_profile(session, user_id=user_id)
+    assert profile is not None
+    return profile
+
+
+async def lock_profile(session: AsyncSession, user_id: uuid.UUID) -> None:
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+        {"key": f"professional-profile:{user_id}"},
+    )

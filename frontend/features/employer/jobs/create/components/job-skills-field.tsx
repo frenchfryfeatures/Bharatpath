@@ -1,5 +1,6 @@
 "use client";
 
+import { optionPanel, optionRow } from "@/components/ui/option-styles";
 import {
   Loader2,
   Plus,
@@ -179,7 +180,7 @@ export function JobSkillsField({
           <div
             id={listId}
             role="listbox"
-            className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-[10px] border border-[#e1e5ea] bg-white p-1 shadow-[0_8px_24px_rgba(19,26,38,0.10)]"
+            className={optionPanel + " absolute z-30 mt-1 max-h-56 w-full overflow-y-auto overscroll-contain"}
           >
             {isSearching || isBrowsingDefaults ? (
               <p
@@ -202,7 +203,7 @@ export function JobSkillsField({
                     role="option"
                     aria-selected="false"
                     onClick={() => addSkill(skill.label)}
-                    className="flex w-full cursor-pointer items-center rounded-[7px] px-3 py-2 text-left text-[12px] font-medium text-[#4f5969] hover:bg-[#f7f8fa]"
+                    className={optionRow(false)}
                   >
                     {skill.label}
                   </button>
@@ -214,7 +215,7 @@ export function JobSkillsField({
                     role="option"
                     aria-selected="false"
                     onClick={() => addSkill(typedQuery)}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-3 py-2 text-left text-[12px] font-semibold text-[#315f9b] hover:bg-[#f1f5fb]"
+                    className={optionRow(false)}
                   >
                     <Plus aria-hidden="true" size={14} />
                     Add &ldquo;{typedQuery}&rdquo;

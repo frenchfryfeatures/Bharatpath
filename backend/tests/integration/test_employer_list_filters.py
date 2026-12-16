@@ -18,9 +18,30 @@ from app.core.pagination import IST
 from tests.integration.test_applicant_profiles import _hide, _named
 from tests.integration.test_jobs import JOBS, _draft, _organisation, _set_kyb
 from tests.integration.test_masked_search import _token
-from tests.integration.test_pipeline import PIPELINE, _applied, _move
+from tests.integration.test_pipeline import (
+    PIPELINE,
+    _apply,
+    _candidate,
+    _employer,
+    _job,
+    _move,
+)
 
 pytestmark = pytest.mark.integration
+
+
+async def _applied_named(
+    client: Any, mint_token: Any, employer: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], str]:
+    """Apply as somebody who already has a name: the application keeps a copy."""
+    employer = employer or await _employer(client, mint_token)
+    job = await _job(client, employer)
+    candidate = await _candidate(mint_token)
+    name = await _named(candidate)
+    applied = await _apply(client, candidate, job)
+    assert applied.status_code == 201, applied.text
+    application = {"employer": employer, "candidate": candidate, "job": job}
+    return {**application, "id": applied.json()["id"]}, name
 
 
 def _days() -> tuple[str, str]:
@@ -65,11 +86,10 @@ async def test_the_job_list_filters_combine(client: Any, mint_token: Any) -> Non
 
 # --- applications -----------------------------------------------------------------
 async def test_the_application_list_filters_combine(client: Any, mint_token: Any) -> None:
-    first = await _applied(client, mint_token)
+    first, _ = await _applied_named(client, mint_token)
     employer = first["employer"]
-    second = await _applied(client, mint_token, employer)
-    third = await _applied(client, mint_token, employer)
-    names = [await _named(a["candidate"]) for a in (first, second, third)]
+    second, _ = await _applied_named(client, mint_token, employer)
+    third, third_name = await _applied_named(client, mint_token, employer)
     assert (await _move(client, second, "REJECTED")).status_code == 200
     await client.get(f"{PIPELINE}/{third['id']}", headers=employer["headers"])  # VIEWED
 
@@ -87,7 +107,7 @@ async def test_the_application_list_filters_combine(client: Any, mint_token: Any
     assert await ids(status="ACTIVE", stage=["REJECTED"]) == []
     assert await ids(status="ACTIVE", stage=["VIEWED", "REJECTED"]) == [third["id"]]
 
-    suffix = names[2].rsplit(" ", 1)[-1]
+    suffix = third_name.rsplit(" ", 1)[-1]
     assert await ids(q=suffix.upper()) == [third["id"]], "a name ignores case"
     assert await ids(q=suffix, status="CLOSED") == []
     assert await ids(q="Nobody By This Name") == []
@@ -117,8 +137,7 @@ async def test_the_application_list_filters_combine(client: Any, mint_token: Any
 
 
 async def test_a_hidden_candidate_is_not_found_by_name(client: Any, mint_token: Any) -> None:
-    a = await _applied(client, mint_token)
-    name = await _named(a["candidate"])
+    a, name = await _applied_named(client, mint_token)
     suffix = name.rsplit(" ", 1)[-1]
     params = {"job_id": a["job"]["id"], "q": suffix}
     headers = a["employer"]["headers"]

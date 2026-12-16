@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronRight, Plus, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronRight, Plus, RotateCcw, Search, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import {
@@ -16,6 +16,10 @@ import {
   isSubscriptionRequired,
 } from "@/features/employer/components/employer-error-state";
 
+import {
+  FilterPanelResizeHandle,
+  useFilterPanelWidth,
+} from "./filter-panel-resize";
 import type { CandidateBand, CandidateFiltersState } from "./types";
 
 function uniqueChoices<T extends { key: string; label: string }>(
@@ -66,6 +70,8 @@ interface CandidateFiltersProps {
     key: "skills" | "locations" | "experiences" | "addons",
     value: string,
   ) => void;
+  /** Clears the search box and every chosen filter. */
+  onReset: () => void;
 }
 
 export function CandidateFilters({
@@ -77,7 +83,10 @@ export function CandidateFilters({
   onStateChange,
   onToggleBand,
   onToggleFilter,
+  onReset,
 }: CandidateFiltersProps) {
+  const panelRef = useRef<HTMLElement>(null);
+  const panelWidth = useFilterPanelWidth(panelRef);
   const [skillQuery, setSkillQuery] = useState("");
   const [locationQuery, setLocationQuery] = useState("");
   // What the user has typed, used for instant local narrowing and the
@@ -185,33 +194,53 @@ export function CandidateFilters({
     ],
     [panel?.states],
   );
+  const canReset = Boolean(
+    search ||
+      skillQuery ||
+      locationQuery ||
+      filters.search ||
+      filters.state ||
+      filters.bands.length ||
+      filters.skills.length ||
+      filters.locations.length ||
+      filters.experiences.length ||
+      filters.addons.length,
+  );
+
+  function resetFilters() {
+    setSkillQuery("");
+    setLocationQuery("");
+    onReset();
+  }
 
   return (
     <aside
+      ref={panelRef}
       id="candidate-filters"
       data-scroll-lock-root
       aria-label="Candidate filters"
-      className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 right-0 z-[60] w-[min(320px,90vw)] flex-col border-l border-[#e7eaef] bg-white shadow-2xl lg:static lg:z-auto lg:flex lg:h-full lg:w-[268px] lg:shrink-0 lg:shadow-none`}
+      // Read by the desktop width class only: the narrow-screen drawer keeps its own.
+      style={
+        { "--filter-panel-width": `${panelWidth.width}px` } as React.CSSProperties
+      }
+      className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 right-0 z-[60] w-[min(320px,90vw)] flex-col border-l border-[#e7eaef] bg-white shadow-2xl lg:relative lg:z-auto lg:flex lg:h-full lg:w-[var(--filter-panel-width)] lg:shrink-0 lg:shadow-none`}
     >
+      <FilterPanelResizeHandle
+        controls="candidate-filters"
+        width={panelWidth.width}
+        max={panelWidth.max}
+        onPreview={panelWidth.preview}
+        onCommit={panelWidth.commit}
+      />
+
       {/* =================================================
-          FILTER CONTENT
+          HEADER - stays put while the filters scroll
           ================================================= */}
-      <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-[18px] pb-[64px] pt-4">
-        {/* =================================================
-            HEADER
-            ================================================= */}
-        <div className="flex items-center justify-between">
-          <span className="text-[14px] font-semibold leading-[18px] text-[#182132]">
-            Filters
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close filters"
-            className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-[#5d6673] hover:bg-[#f3f4f7] lg:hidden"
-          >
-            <X size={18} />
-          </button>
+      <div className="flex shrink-0 items-center gap-2 border-b border-[#eef0f3] px-[18px] py-[11px]">
+        <span className="text-[14px] font-semibold leading-[18px] text-[#182132]">
+          Filters
+        </span>
+        <div className="min-w-0 flex-1 overflow-hidden">
           {panelFetching ? (
             <div role="status" aria-busy="true">
               <span className="sr-only">
@@ -219,11 +248,33 @@ export function CandidateFilters({
                   ? "Loading filter options"
                   : "Updating filter options"}
               </span>
-              <Skeleton width={64} height={10} radius={5} />
+              <Skeleton width={40} height={10} radius={5} />
             </div>
           ) : null}
         </div>
+        <button
+          type="button"
+          onClick={resetFilters}
+          disabled={!canReset}
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#cfc9f5] bg-[#f6f5ff] px-2.5 text-[12px] font-semibold text-[#51449a] transition-colors hover:bg-[#e9e5ff] disabled:cursor-not-allowed disabled:border-[#e7eaef] disabled:bg-white disabled:text-[#a3abb8]"
+        >
+          <RotateCcw size={13} aria-hidden="true" />
+          Reset filters
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close filters"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5d6673] hover:bg-[#f3f4f7] lg:hidden"
+        >
+          <X size={18} />
+        </button>
+      </div>
 
+      {/* =================================================
+          FILTER CONTENT
+          ================================================= */}
+      <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-[18px] pb-[64px] pt-4">
         {panelError && !isSubscriptionRequired(panelError) ? (
           <EmployerErrorState
             error={panelError}
@@ -246,8 +297,8 @@ export function CandidateFilters({
             type="text"
             value={search}
             onChange={(e) => onSearch(e.target.value)}
-            placeholder="Search skills"
-            aria-label="Search candidates"
+            placeholder="Search words in skills"
+            aria-label="Search words in skills"
             className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal leading-[18px] text-[#182132] outline-none placeholder:text-[#687386]"
           />
         </div>

@@ -161,6 +161,7 @@ export function TeamTab() {
         </div>
 
         <AppSelect
+          variant="employer"
           value={roleFilter}
           onChange={(value) => {
             setRoleFilter(value);
@@ -172,6 +173,7 @@ export function TeamTab() {
         />
 
         <AppSelect
+          variant="employer"
           value={statusFilter}
           onChange={(value) => {
             setStatusFilter(value);

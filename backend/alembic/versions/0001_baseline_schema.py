@@ -291,6 +291,9 @@ def _create_candidate_tables() -> None:
     _create_from_metadata(
         "resume_files",
         "resume_versions",
+        "resume_score_usage",
+        # 2026-12-16, also created by 0039 on a database built before it.
+        "resume_checkpoints",
         # 2026-10-13, also created by 0019 on a database built before it.
         "resume_builder_drafts",
         # 2026-11-26, also created by 0029 on a database built before it.

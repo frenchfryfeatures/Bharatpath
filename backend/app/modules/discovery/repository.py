@@ -123,7 +123,9 @@ async def is_candidate_visible(session: AsyncSession, *, candidate_id: uuid.UUID
     return result.first() is not None
 
 
-async def count_visible_at_or_above(session: AsyncSession, *, min_score: int) -> int:
+async def count_visible_at_or_above(
+    session: AsyncSession, *, min_score: int, skill: str | None = None, months: int | None = None
+) -> int:
     """How many visible candidates' current score is at least `min_score`.
 
     Exact, and therefore **never returned to a client as it is**: the jobs
@@ -131,6 +133,7 @@ async def count_visible_at_or_above(session: AsyncSession, *, min_score: int) ->
     on the same CTE as search, so a suppressed or unchecked candidate is not
     counted -- a count that included them would reveal that they exist.
     """
+    filters = bool(skill or months)
     query = (
         "WITH "  # noqa: S608 - see the note on visible_candidate_ids
         + VISIBLE_CANDIDATES_CTE
@@ -144,16 +147,51 @@ async def count_visible_at_or_above(session: AsyncSession, *, min_score: int) ->
                  ORDER BY s.computed_at DESC, s.id DESC
                  LIMIT 1
                ) AS current ON true
-         WHERE current.raw_value >= :min_score
         """
+        + (
+            """ JOIN candidate_search_documents d ON d.user_id=vc.user_id
+                 AND d.resume_version_id=vc.resume_version_id
+                LEFT JOIN candidate_profiles p ON p.user_id=vc.user_id """
+            + _LIVE_FACTS
+            if filters
+            else ""
+        )
+        + " WHERE current.raw_value >= :min_score "
+        + (" AND facts.experience_months >= :months" if months else "")
+        + (
+            " AND EXISTS (SELECT 1 FROM unnest(facts.skills) skill "
+            "WHERE lower(trim(skill))=lower(:skill))"
+            if skill
+            else ""
+        )
     )
-    return int(await session.scalar(text(query), {"min_score": min_score}) or 0)
+    return int(
+        await session.scalar(
+            text(query), {"min_score": min_score, "skill": skill, "months": months}
+        )
+        or 0
+    )
 
 
 def _contains(value: str) -> str:
     """An ILIKE pattern matching `value` literally, wildcards and all."""
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
+
+
+# The assessment continues to govern visibility, ranking and badges. For
+# published profiles, filter and display the same current, contact-safe facts.
+_LIVE_FACTS = """
+          CROSS JOIN LATERAL (
+              SELECT CASE WHEN p.career ? 'search_skills'
+                       THEN ARRAY(SELECT jsonb_array_elements_text(p.career->'search_skills'))
+                       ELSE d.skills END AS skills,
+                     CASE WHEN p.career ? 'professional'
+                       THEN COALESCE((p.career->'details'->>'experience_years')::int*12
+                            + (p.career->'details'->>'experience_months')::int, d.experience_months)
+                       ELSE d.experience_months END AS experience_months
+          ) facts
+"""
 
 
 async def search_candidates(
@@ -171,20 +209,10 @@ async def search_candidates(
 ) -> list[Any]:
     """A page of masked search rows: stronger bands first, then by id.
 
-    **Selects nothing a card may not show.** No score and no contact -- the
-    search document does not hold them, and the profile is read for the name
-    and location only. The row is not a `MaskedCandidate` yet; the service
-    makes it one, and the schema drops whatever it cannot show.
-
-    **Only the filters asked for are in the SQL.** `(:x IS NULL OR ...)` would
-    be one statement for every search, and a generic plan for it can use none
-    of the GIN indexes, because the planner must assume any predicate might be
-    switched off. Composing the WHERE clause from constant fragments keeps
-    every value a bind parameter and every index usable.
-
-    **A skill group is one chosen skill and its catalogued spellings**, and
-    every group must match: `&&` per group, served by the same GIN index as
-    `@>`, and a group of one is exactly the old containment test. **Cities
+    Published skills are stripped of contact information at save time. The
+    latest assessment still controls visibility and band. Search terms are
+    bound parameters. Every skill group must match at least one spelling.
+    **Cities
     are any-of**: every spelling of every chosen city is one contains-match,
     ORed.
     """
@@ -194,13 +222,16 @@ async def search_candidates(
         predicates.append("d.band = ANY(CAST(:bands AS text[]))")
         params["bands"] = bands
     for index, group in enumerate(skill_groups):
-        predicates.append(f"d.skill_keys && CAST(:skills_{index} AS text[])")
+        predicates.append(
+            "ARRAY(SELECT lower(skill) FROM unnest(facts.skills) skill) "  # noqa: S608
+            f"&& CAST(:skills_{index} AS text[])"
+        )
         params[f"skills_{index}"] = list(group)
     if badges:
         predicates.append("d.badges @> CAST(:badges AS text[])")
         params["badges"] = badges
     if min_experience_months is not None:
-        predicates.append("d.experience_months >= :min_months")
+        predicates.append("facts.experience_months >= :min_months")
         params["min_months"] = min_experience_months
     if state_code:
         predicates.append("p.state_code = :state_code")
@@ -214,7 +245,10 @@ async def search_candidates(
             params[f"city_{index}"] = _contains(spelling)
         predicates.append("(" + " OR ".join(terms) + ")")
     if query:
-        predicates.append("d.search_vector @@ plainto_tsquery('simple', :query)")
+        predicates.append(
+            "to_tsvector('simple', array_to_string(facts.skills,' ')) @@ "
+            "plainto_tsquery('simple', :query)"
+        )
         params["query"] = query
     if after is not None:
         predicates.append(
@@ -227,7 +261,7 @@ async def search_candidates(
         "WITH "  # noqa: S608 - see the note on visible_candidate_ids
         + VISIBLE_CANDIDATES_CTE
         + """
-        SELECT d.user_id, d.band, d.band_rank, d.experience_months, d.skills, d.badges,
+        SELECT d.user_id, d.band, d.band_rank, facts.experience_months, facts.skills, d.badges,
                p.full_name, p.city, p.state_code
           FROM visible_candidates vc
           JOIN candidate_search_documents d
@@ -235,6 +269,9 @@ async def search_candidates(
            AND d.resume_version_id = vc.resume_version_id
           LEFT JOIN candidate_profiles p
             ON p.user_id = vc.user_id
+        """
+        + _LIVE_FACTS
+        + """
          WHERE """
         + (" AND ".join(predicates) if predicates else "true")
         + """
@@ -268,7 +305,7 @@ async def revealed_candidate(session: AsyncSession, *, candidate_id: uuid.UUID) 
         + """
         SELECT vc.user_id, vc.resume_version_id,
                COALESCE(NULLIF(p.career->'details'->>'phone', ''), u.phone) AS phone, u.email,
-               d.score_id, d.band, d.experience_months, d.skills, d.badges,
+               d.score_id, d.band, facts.experience_months, facts.skills, d.badges,
                p.full_name, p.city, p.state_code
           FROM visible_candidates vc
           JOIN users u
@@ -278,6 +315,9 @@ async def revealed_candidate(session: AsyncSession, *, candidate_id: uuid.UUID) 
            AND d.resume_version_id = vc.resume_version_id
           LEFT JOIN candidate_profiles p
             ON p.user_id = vc.user_id
+        """
+        + _LIVE_FACTS
+        + """
          WHERE vc.user_id = CAST(:cid AS uuid)
         """
     )
@@ -294,16 +334,42 @@ async def revealed_candidate(session: AsyncSession, *, candidate_id: uuid.UUID) 
 #: `applications` on the tenant is the first condition, the CTE the second.
 #: A candidate a HIGH signal is hiding is a miss, and the caller shows the
 #: application without the person.
+# A candidate without an assessment may submit to an open job. Only an
+# explicitly saved and checked submission qualifies, never an employer search.
+_APPLICANT_VISIBILITY = """,
+visible_applicants AS (
+    SELECT * FROM visible_candidates
+    UNION ALL
+    SELECT u.id, NULL::uuid FROM users u
+     WHERE u.pool='CANDIDATE' AND u.status='ACTIVE'
+       AND NOT EXISTS (SELECT 1 FROM scores s WHERE s.user_id=u.id)
+       AND NOT EXISTS (SELECT 1 FROM integrity_signals g WHERE g.candidate_id=u.id
+                       AND g.severity='HIGH' AND g.state IN ('OPEN','CONFIRMED'))
+)
+"""
 _APPLICANT_COLUMNS = """
-        a.id AS application_id, vc.user_id, vc.resume_version_id,
-        d.band, d.experience_months, d.skills, d.badges,
-        p.full_name, p.city, p.state_code
+        a.id AS application_id, vc.user_id,
+        COALESCE(frozen.resume_version_id, vc.resume_version_id) AS resume_version_id,
+        CASE WHEN a.submission IS NULL THEN d.band ELSE frozen.band END AS band,
+        CASE WHEN a.submission IS NULL THEN d.experience_months
+             ELSE frozen.experience_months END AS experience_months,
+        CASE WHEN a.submission IS NULL THEN d.skills ELSE frozen.skills END AS skills,
+        CASE WHEN a.submission IS NULL THEN d.badges ELSE frozen.badges END AS badges,
+        CASE WHEN a.submission IS NULL THEN p.full_name ELSE frozen.full_name END AS full_name,
+        CASE WHEN a.submission IS NULL THEN p.city ELSE frozen.city END AS city,
+        CASE WHEN a.submission IS NULL THEN p.state_code ELSE frozen.state_code END AS state_code
 """
 _APPLICANT_JOINS = """
           FROM applications a
-          JOIN visible_candidates vc
+          LEFT JOIN LATERAL jsonb_to_record(a.submission) AS frozen(
+              resume_version_id uuid, score_id uuid, full_name text, city text, state_code text,
+              band text, experience_months integer, skills text[], badges text[],
+              phone text, email text
+          ) ON true
+          JOIN visible_applicants vc
             ON vc.user_id = a.candidate_id
-          JOIN candidate_search_documents d
+           AND (vc.resume_version_id IS NOT NULL OR a.submission->>'resume_version_id' IS NOT NULL)
+          LEFT JOIN candidate_search_documents d
             ON d.user_id = vc.user_id
            AND d.resume_version_id = vc.resume_version_id
           LEFT JOIN candidate_profiles p
@@ -327,6 +393,7 @@ async def applicant_cards(
     query = (
         "WITH "
         + VISIBLE_CANDIDATES_CTE
+        + _APPLICANT_VISIBILITY
         + " SELECT "
         + _APPLICANT_COLUMNS
         + _APPLICANT_JOINS
@@ -360,15 +427,18 @@ async def applicants_named(
     query = (
         "WITH "  # noqa: S608
         + VISIBLE_CANDIDATES_CTE
+        + _APPLICANT_VISIBILITY
         + """
-        SELECT DISTINCT a.candidate_id
+        SELECT DISTINCT a.id
           FROM applications a
-          JOIN candidate_profiles p
+          LEFT JOIN candidate_profiles p
             ON p.user_id = a.candidate_id
-          JOIN visible_candidates vc
+          JOIN visible_applicants vc
             ON vc.user_id = a.candidate_id
+           AND (vc.resume_version_id IS NOT NULL OR a.submission->>'resume_version_id' IS NOT NULL)
          WHERE a.tenant_id = CAST(:tenant AS uuid)
-           AND p.full_name ILIKE :pattern ESCAPE '\\'
+           AND (CASE WHEN a.submission IS NULL THEN p.full_name ELSE a.submission->>'full_name' END)
+               ILIKE :pattern ESCAPE '\\'
         """
     )
     result = await session.execute(
@@ -389,9 +459,12 @@ async def applicant_profile(
     query = (
         "WITH "
         + VISIBLE_CANDIDATES_CTE
+        + _APPLICANT_VISIBILITY
         + " SELECT "
         + _APPLICANT_COLUMNS
-        + ", u.phone, u.email, d.score_id"
+        + """, CASE WHEN a.submission IS NULL THEN u.phone ELSE frozen.phone END AS phone,
+              CASE WHEN a.submission IS NULL THEN u.email ELSE frozen.email END AS email,
+              CASE WHEN a.submission IS NULL THEN d.score_id ELSE frozen.score_id END AS score_id"""
         + _APPLICANT_JOINS
         + """
           JOIN users u
@@ -445,7 +518,7 @@ async def shortlisted_cards(
         + """
         SELECT DISTINCT ON (vc.user_id)
                vc.user_id, vc.resume_version_id,
-               d.band, d.experience_months, d.skills, d.badges,
+               d.band, facts.experience_months, facts.skills, d.badges,
                p.full_name, p.city, p.state_code
           FROM visible_candidates vc
           JOIN employer_shortlists s
@@ -456,6 +529,9 @@ async def shortlisted_cards(
            AND d.resume_version_id = vc.resume_version_id
           LEFT JOIN candidate_profiles p
             ON p.user_id = vc.user_id
+        """
+        + _LIVE_FACTS
+        + """
          WHERE vc.user_id = ANY(CAST(:cids AS uuid[]))
          ORDER BY vc.user_id
         """
