@@ -15,8 +15,18 @@ from app.settings import Settings
 
 def test_otp_and_the_threshold_preview_are_the_tightest_limits() -> None:
     table = policies(Settings())
-    # Anonymous model calls intentionally share the strict cost-control tier.
-    guarded = {"otp.phone", "otp.ip", "jobs.threshold_preview", "resume.preview"}
+    # Model calls whose cost is the risk, not a leak, intentionally share the
+    # strict tier: the anonymous resume preview, and a signed-in candidate
+    # comparing two saved resumes (10 an hour; a handful is all anyone needs).
+    # Adding a name here cannot loosen the bar: it is the loosest limit in the
+    # set (30 an hour today), and these two sit at or under it.
+    guarded = {
+        "otp.phone",
+        "otp.ip",
+        "jobs.threshold_preview",
+        "resume.preview",
+        "resume.compare_ai",
+    }
     loosest_guarded = max(table[name].per_hour for name in guarded)
     tighter = sorted(
         name

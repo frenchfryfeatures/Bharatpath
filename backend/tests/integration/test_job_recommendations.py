@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from app.modules.jobs.domain import meets_experience
 from tests.integration.test_candidate_marketplace import (
     APPLICATIONS,
     _apply,
@@ -225,6 +226,128 @@ async def test_jobs_open_to_the_candidate_come_first(client: Any, mint_token: An
         open_job["id"],
         above["id"],
     ]
+
+
+# --- what a job asks in experience ---------------------------------------------
+#: (minimum months, `posting.experience`): one job of each shape the rule reads.
+ASKS: list[tuple[int | None, str | None]] = [
+    (None, None),
+    (0, None),
+    (24, None),
+    (72, None),
+    # Publishing refuses a freshers-only job that also asks for months.
+    (None, "FRESHER"),
+    (0, "FRESHER"),
+]
+
+
+@pytest.mark.parametrize(
+    ("work", "have_months"),
+    [
+        ({"work_status": "FRESHER"}, 0),
+        ({"work_status": "EXPERIENCED", "experience_years": 2}, 24),
+        ({"work_status": "EXPERIENCED", "experience_years": 6}, 72),
+        ({}, None),
+    ],
+    ids=["fresher", "two-years", "six-years", "unknown"],
+)
+async def test_only_jobs_whose_experience_ask_is_met_are_recommended(
+    client: Any, mint_token: Any, work: dict[str, Any], have_months: int | None
+) -> None:
+    """A job Apply would refuse for experience is not a recommendation. The
+    database filters; the expected set is the domain's own rule, so the two
+    cannot drift."""
+    me = await _candidate(mint_token)
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    jobs, expected = [], set()
+    for minimum, kind in ASKS:
+        posting = {"experience": kind, "candidate_fee": False}
+        extra: dict[str, Any] = {"details": {"posting": posting}} if kind else {}
+        job = await _job(
+            client,
+            employer,
+            title=f"{_word()} {_word()}",
+            skills=[skill],
+            experience_min_months=minimum,
+            **extra,
+        )
+        jobs.append(job)
+        if meets_experience(
+            have_months=have_months, minimum_months=minimum, freshers_only=kind == "FRESHER"
+        ):
+            expected.add(job["id"])
+    await _profile(client, me, key_skills=[skill], **work)
+
+    body = await _section(client, PROFILE, me)
+    listed = _ids(body, jobs)
+    assert set(listed) == expected
+    assert all(item["experience_met"] for item in body["items"] if item["id"] in listed)
+
+
+async def test_similar_jobs_leave_out_those_asking_for_more_experience(
+    client: Any, mint_token: Any
+) -> None:
+    me = await _candidate(mint_token)
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    applied = await _job(client, employer, title=f"{_word()} {_word()}", skills=[skill])
+    within = await _job(
+        client,
+        employer,
+        title=f"{_word()} {_word()}",
+        skills=[skill],
+        experience_min_months=24,
+    )
+    beyond = await _job(
+        client,
+        employer,
+        title=f"{_word()} {_word()}",
+        skills=[skill],
+        experience_min_months=72,
+    )
+    await _profile(client, me, work_status="EXPERIENCED", experience_years=2)
+    assert (await _apply(client, me, applied)).status_code == 201
+
+    body = await _section(client, SIMILAR, me)
+    assert _ids(body, [applied, within, beyond]) == [within["id"]]
+
+
+async def test_the_board_ranks_jobs_beyond_the_candidates_experience_last(
+    client: Any, mint_token: Any
+) -> None:
+    """The board keeps them -- it is browsing -- but behind every job that can
+    be applied to, however much better they match otherwise."""
+    me = await _candidate(mint_token)
+    skill, role = _word(), _word()
+    employer = await _employer(client, mint_token)
+    within = await _job(
+        client,
+        employer,
+        title=f"{_word()} {_word()}",
+        skills=[skill],
+        location="Chennai",
+        experience_min_months=24,
+    )
+    beyond = await _job(
+        client,
+        employer,
+        title=f"{role} {_word()}",
+        skills=[skill],
+        location="Pune",
+        experience_min_months=72,
+    )
+    await _profile(
+        client,
+        me,
+        work_status="EXPERIENCED",
+        experience_years=2,
+        key_skills=[skill],
+        job_role=role,
+        preferred_locations=["Pune"],
+    )
+
+    assert await _board_ids(client, me, skill=skill) == [within["id"], beyond["id"]]
 
 
 # --- who may ask --------------------------------------------------------------

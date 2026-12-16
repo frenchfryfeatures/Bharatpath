@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.core.forms import INDIAN_MOBILE_PATTERN
+from app.modules.discovery.domain import option_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,12 +271,18 @@ def resolved_style(template_key: str, style: Mapping[str, Any] | None) -> dict[s
     }
 
 
-def engine_style(template_key: str, style: Mapping[str, Any] | None) -> dict[str, str]:
+def engine_style(template_key: str, style: Mapping[str, Any] | None) -> dict[str, Any]:
     """`resolved_style` as the renderer takes it: a font family and an rgba colour."""
     resolved = resolved_style(template_key, style)
     hex_ = ACCENTS_BY_KEY[resolved["accent"]].hex.lstrip("#")
     r, g, b = (int(hex_[i : i + 2], 16) for i in (0, 2, 4))
-    return {"font": resolved["font"], "accent": f"rgba({r}, {g}, {b}, 1)"}
+    result: dict[str, Any] = {"font": resolved["font"], "accent": f"rgba({r}, {g}, {b}, 1)"}
+    if style and style.get("section_order"):
+        result["section_order"] = style["section_order"]
+        if style.get("two_columns") is not None:
+            result["two_columns"] = style["two_columns"]
+            result["sidebar_sections"] = style["sidebar_sections"]
+    return result
 
 
 def engine_template(template_key: str) -> str:
@@ -287,7 +294,7 @@ def engine_template(template_key: str) -> str:
 #: Bump it whenever the catalogue, a mapping, or the vendored renderer
 #: changes: it is stored on every pushed version, so the PDF an employer saw
 #: can be traced to what drew it. Choosing the designs is a client decision.
-TEMPLATES_VERSION: Final = "placeholder-2026-12-03"
+TEMPLATES_VERSION: Final = "placeholder-2026-12-15"
 
 #: Stored as the version's `extractor`, like every other source records its
 #: parser: a different builder produces a different document.
@@ -407,7 +414,7 @@ def prefill(
     answers = _from_answers(full_name=full_name, email=email, details=details)
     if not resume:
         return answers
-    return _printable(_merged(resume=resume, answers=answers))
+    return printable(_merged(resume=resume, answers=answers))
 
 
 def is_masked_phone(value: str) -> bool:
@@ -453,7 +460,7 @@ def _merged(*, resume: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[st
 MAX_SKILLS: Final = 150
 
 
-def _printable(doc: dict[str, Any]) -> dict[str, Any]:
+def printable(doc: dict[str, Any]) -> dict[str, Any]:
     """A draft from a read CV, without what the builder would refuse to save.
 
     The candidate did not type these, so refusing them would be refusing the
@@ -461,6 +468,7 @@ def _printable(doc: dict[str, Any]) -> dict[str, Any]:
     structuring prompt already asks for none), and a date a template cannot
     print is left empty for them to fill.
     """
+    doc = copy.deepcopy(doc)
     sections = []
     for section in _dicts(doc.get("other_sections")):
         items = _strings(section.get("items"))
@@ -861,3 +869,77 @@ def _year(value: object) -> str:
 def _year_of(value: str) -> int | None:
     parts = _date_parts(value.strip())
     return int(parts[0]) if parts else None
+
+
+# --- the skills box ------------------------------------------------------
+#: A catalogued skill and its other names, as (label, aliases).
+SkillOption = tuple[str, Sequence[str]]
+#: A shorter query must equal another name in full to find a skill by it.
+MIN_OTHER_NAME_QUERY: Final = 3
+_WORD: Final = re.compile(r"[a-z0-9+#]+")
+
+
+def _words(name: str) -> list[str]:
+    return _WORD.findall(name.lower())
+
+
+def _same_skill(a: str, b: str) -> bool:
+    """One skill spelled two ways ("Excel" and "MS Excel", "Team Work" and
+    "Teamwork"), rather than one that merely includes the other in an
+    employer's search ("PostgreSQL" under "SQL")."""
+    return "".join(_words(a)) == "".join(_words(b)) or bool(set(_words(a)) & set(_words(b)))
+
+
+def skill_suggestions(
+    query: str,
+    *,
+    catalogued: Sequence[SkillOption],
+    holders: Sequence[SkillOption],
+    spellings: Sequence[str],
+    limit: int,
+) -> list[str]:
+    """What the skills box lists for `query` (an `option_key`, never empty).
+
+    `catalogued` is the active catalogue options matching it, `holders` every
+    option, switched off or not, holding one of `spellings`, and `spellings`
+    the known names containing it. What the candidate picks is printed on their
+    CV, so a name is offered when it shows what was typed, and a catalogued
+    skill is otherwise found only from the start of a word of another name.
+    """
+    known = [
+        name
+        for name in spellings
+        if not any(
+            option_key(name) in {option_key(label), *map(option_key, aliases)}
+            and _same_skill(name, label)
+            for label, aliases in holders
+        )
+    ]
+    listed_apart = {option_key(name) for name in known}
+
+    def rank(name: str, aliases: Sequence[str] = ()) -> int | None:
+        key = option_key(name)
+        if key.startswith(query):
+            return 0
+        if any(word.startswith(query) for word in key.split()):
+            return 1
+        if query in key:
+            return 2
+        others = [option_key(alias) for alias in aliases]
+        # "PostgreSQL" is already listed as itself: don't add "SQL" for it.
+        if listed_apart.intersection(others):
+            return None
+        for alias in others:
+            if alias == query or (
+                len(query) >= MIN_OTHER_NAME_QUERY
+                and any(word.startswith(query) for word in alias.split())
+            ):
+                return 3
+        return None
+
+    ranked = [(rank(label, aliases), label) for label, aliases in catalogued]
+    ranked += [(rank(name), name) for name in known]
+    names: dict[str, str] = {}
+    for _, name in sorted(((r, n) for r, n in ranked if r is not None), key=lambda x: x[0]):
+        names.setdefault("".join(_words(name)), name)
+    return list(names.values())[:limit]

@@ -55,6 +55,9 @@ os.environ["SARVAM_API_KEY"] = ""
 # order-dependent and absent in CI's fresh database. Dummy keys are enough.
 os.environ.setdefault("AWS_ACCESS_KEY_ID", "testing")
 os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")
+# A route that queues a task publishes it for real. With no broker set the
+# default is SQS, so CI reached AWS with the dummy keys above and failed.
+os.environ.setdefault("CELERY_BROKER_URL", "memory://")
 
 # Complete `Base.metadata` for every test, not just the ones that happen to
 # build the app. A test that imports one module's models alone cannot resolve

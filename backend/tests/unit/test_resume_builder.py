@@ -19,7 +19,13 @@ import pytest
 from app.modules.resume.structured_text import render_structured_resume
 from app.modules.resume.structuring import StructuredResume
 from app.modules.resume_builder import domain
-from app.modules.resume_builder.schemas import AccentKey, FontFamily, TemplateKey
+from app.modules.resume_builder.schemas import (
+    AccentKey,
+    DraftStyle,
+    FontFamily,
+    SectionKey,
+    TemplateKey,
+)
 
 CAREER: dict[str, Any] = {
     "phone": "+919876543210",
@@ -106,6 +112,40 @@ def test_the_schema_literal_names_exactly_the_templates() -> None:
     assert domain.DEFAULT_TEMPLATE in domain.TEMPLATE_KEYS
     assert set(typing.get_args(FontFamily)) == set(domain.FONT_FAMILIES)
     assert set(typing.get_args(AccentKey)) == set(domain.ACCENT_KEYS)
+
+
+def test_section_order_round_trips_and_rejects_incomplete_or_repeated_keys() -> None:
+    order = list(reversed(typing.get_args(SectionKey)))
+    style = DraftStyle.model_validate({"section_order": order, "hidden_sections": ["projects"]})
+    saved = style.model_dump(mode="json")
+    assert DraftStyle.model_validate(saved) == style
+    assert domain.engine_style("modern", saved)["section_order"] == order
+    assert "section_order" not in DraftStyle().model_dump()
+    assert "section_order" not in domain.engine_style("modern", {})
+    for invalid in [order[:-1], [*order[:-1], order[0]], [*order[:-1], "invalid"]]:
+        with pytest.raises(ValueError):
+            DraftStyle.model_validate({"section_order": invalid})
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_custom_columns_keep_the_sidebar_when_temporarily_disabled(split: bool) -> None:
+    keys = list(typing.get_args(SectionKey))
+    layout = {
+        "section_order": keys,
+        "two_columns": split,
+        "sidebar_sections": ["skills", "experience"],
+    }
+    saved = DraftStyle.model_validate(layout).model_dump(mode="json")
+    rendered = domain.engine_style("contemporary", saved)
+    assert all(rendered[key] == value for key, value in layout.items())
+    assert DraftStyle.model_validate(saved).model_dump(mode="json") == saved
+    for bad in [
+        {"two_columns": True},
+        {**layout, "sidebar_sections": ["skills", "skills"]},
+        {**layout, "sidebar_sections": ["unknown"]},
+    ]:
+        with pytest.raises(ValueError):
+            DraftStyle.model_validate(bad)
 
 
 def test_the_renderer_can_draw_everything_we_offer() -> None:
@@ -450,7 +490,7 @@ def test_the_scored_text_says_what_they_did_and_not_who_they_are() -> None:
 def test_a_manual_form_renders_exactly_as_it_always_did() -> None:
     """The builder's keys print only when present. A manual-form version has
     none, so its text -- the extraction cache key -- is unchanged."""
-    manual = {
+    manual: dict[str, object] = {
         "full_name": "Asha",
         "headline": "Welder",
         "experience": [
@@ -477,3 +517,44 @@ def test_a_manual_form_renders_exactly_as_it_always_did() -> None:
         "- Welder trade, ITI Pune\n"
         "Skills: TIG, MIG"
     )
+
+
+# The skills box -------------------------------------------------------------
+_SQL = ("SQL", ("mysql", "postgresql", "postgres"))
+_PPT = ("MS PowerPoint", ("powerpoint",))
+
+
+def _offered(query: str, **over: Any) -> list[str]:
+    given: dict[str, Any] = {"catalogued": [], "holders": [], "spellings": [], "limit": 8}
+    return domain.skill_suggestions(query, **{**given, **over})
+
+
+def test_a_broader_catalogue_name_does_not_replace_the_skill_typed() -> None:
+    """Employer search widens SQL to PostgreSQL. A candidate's box must not."""
+    english = ("Basic English", ("spoken english",))
+    assert _offered(
+        "po",
+        catalogued=[_SQL, english, _PPT],
+        holders=[_SQL, _PPT],
+        spellings=["PowerPoint", "PostgreSQL"],
+    ) == ["PostgreSQL", "MS PowerPoint"]
+    assert _offered("postgre", catalogued=[_SQL], holders=[_SQL], spellings=["PostgreSQL"]) == [
+        "PostgreSQL"
+    ]
+    team = ("Teamwork", ("team work",))
+    assert _offered("team", catalogued=[team], holders=[team], spellings=["Team Work"]) == [
+        "Teamwork"
+    ]
+
+
+def test_a_catalogued_skill_is_found_by_its_other_names() -> None:
+    both = [("JavaScript", ("js",)), ("Customer Service", ("customer support",))]
+    assert _offered("js", catalogued=both, spellings=["Node.js"]) == ["Node.js", "JavaScript"]
+    assert _offered("supp", catalogued=both) == ["Customer Service"]
+    # Only from the start of a word, so a match never looks like a mistake.
+    assert _offered("pp", catalogued=both) == []
+    assert _offered("s", spellings=[f"Skill {n}" for n in range(20)], limit=3) == [
+        "Skill 0",
+        "Skill 1",
+        "Skill 2",
+    ]

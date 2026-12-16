@@ -18,20 +18,22 @@ could only be stored, never used.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import Field, field_validator
 
 from app.core.schemas import ApiSchema
 
-WorkMode = Literal["ONSITE", "HYBRID", "REMOTE"]
-JobType = Literal["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP", "FREELANCE"]
+WorkMode = Literal["ONSITE", "HYBRID", "REMOTE", "FIELD"]
+JobType = Literal["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP", "FREELANCE", "APPRENTICESHIP"]
 
 #: Labels shown in both apps' dropdowns, in this order.
 WORK_MODE_OPTIONS: Final[tuple[tuple[str, str], ...]] = (
     ("ONSITE", "Work from office"),
     ("HYBRID", "Hybrid"),
     ("REMOTE", "Remote"),
+    ("FIELD", "Field job"),
 )
 JOB_TYPE_OPTIONS: Final[tuple[tuple[str, str], ...]] = (
     ("FULL_TIME", "Full-time"),
@@ -39,6 +41,7 @@ JOB_TYPE_OPTIONS: Final[tuple[tuple[str, str], ...]] = (
     ("CONTRACT", "Contract"),
     ("INTERNSHIP", "Internship"),
     ("FREELANCE", "Freelance"),
+    ("APPRENTICESHIP", "Apprenticeship"),
 )
 MAX_CHOICES: Final = 5
 
@@ -58,6 +61,17 @@ def _distinct(values: list[Any]) -> list[Any]:
     return out
 
 
+class WorkProfile(ApiSchema):
+    languages_spoken: list[Choice] = Field(default_factory=list, max_length=20)
+    languages_written: list[Choice] = Field(default_factory=list, max_length=20)
+    team_size_managed: int | None = Field(default=None, ge=0, le=100000)
+
+    @field_validator("languages_spoken", "languages_written")
+    @classmethod
+    def unique_languages(cls, values: list[str]) -> list[str]:
+        return _distinct(values)
+
+
 class JobPreferences(ApiSchema):
     """The stored block. Every field optional: an empty answer means "no
     preference" and the engine leaves that dimension out, never penalises."""
@@ -68,12 +82,29 @@ class JobPreferences(ApiSchema):
     preferred_industries: Annotated[list[Choice], Field(max_length=MAX_CHOICES)] = Field(
         default_factory=list
     )
-    work_modes: Annotated[list[WorkMode], Field(max_length=3)] = Field(default_factory=list)
-    job_types: Annotated[list[JobType], Field(max_length=5)] = Field(default_factory=list)
+    work_modes: Annotated[list[WorkMode], Field(max_length=4)] = Field(default_factory=list)
+    job_types: Annotated[list[JobType], Field(max_length=6)] = Field(default_factory=list)
     #: A job outside the preferred places still fits partly.
     open_to_relocation: bool = False
+    relocation: Literal["", "YES", "NO", "WITHIN_STATE", "DEPENDS"] = ""
+    shifts: list[Literal["DAY", "EVENING", "NIGHT", "ROTATIONAL"]] = Field(
+        default_factory=list, max_length=4
+    )
+    travel: Literal["", "NONE", "OCCASIONAL", "FREQUENT", "FIELD_ROLE"] = ""
+    available_from: date | None = None
+    commute_origin: tuple[float, float] | None = None
 
-    @field_validator("preferred_roles", "preferred_industries", "work_modes", "job_types")
+    @field_validator("commute_origin")
+    @classmethod
+    def coarse_origin(cls, point: tuple[float, float] | None) -> tuple[float, float] | None:
+        if point is None:
+            return None
+        lat, lon = point
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("Invalid commute area")
+        return round(lat, 2), round(lon, 2)
+
+    @field_validator("preferred_roles", "preferred_industries", "work_modes", "job_types", "shifts")
     @classmethod
     def _dedupe(cls, value: list[Any]) -> list[Any]:
         return _distinct(value)
@@ -98,6 +129,7 @@ class PreferencesPayload(JobPreferences):
 class PreferencesResponse(PreferencesPayload):
     #: False until the profile is complete; the tab then asks the candidate to
     #: finish it first, and a save answers 409 `profile_incomplete`.
+    notice_period: str = ""
     profile_completed: bool
     updated_at: str | None = None
 

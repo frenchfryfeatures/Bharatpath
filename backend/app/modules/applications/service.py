@@ -15,12 +15,9 @@ whether an application can be made, checked in this order:
      between.
   2. **The job is on the board** -> otherwise `job_not_found`. A paused, closed
      or draft job reads as absent, exactly as it does in search.
-  3. **The candidate is visible to employers** -> otherwise
-     `application_unavailable` (or `score_pending` with no score at all).
-     Applying puts a candidate in front of an employer, so it passes the same
-     rule as discovery -- the one CTE. Without this, a CV held back by a HIGH
-     integrity signal would reach employers through the apply button, which
-     is the same bypass the CTE closes for search.
+  3. **The candidate and submitted document pass integrity checks.**
+     Discovery still requires a checked score. An application without one
+     needs a saved primary resume and a job with no score threshold.
   4. **The stored score meets the threshold** -> otherwise
      `eligibility_below_threshold`, with no number attached (R11).
 
@@ -79,6 +76,8 @@ from app.modules.applications.domain import (
     IST_ZONE_NAME,
     MAX_MESSAGES_PER_APPLICATION_PER_DAY,
     MESSAGEABLE_STAGES,
+    QUIET_JOBS_SHOWN,
+    RESPONSE_WINDOW,
     STATUS_STAGES,
     UPCOMING_INTERVIEWS,
     AskedQuestion,
@@ -94,6 +93,7 @@ from app.modules.applications.domain import (
     expires,
     expiry_horizon,
     expiry_rules_from_config,
+    funnel_reached,
     hire_state,
     refuse_meeting,
     refuse_message,
@@ -123,6 +123,9 @@ from app.modules.applications.schemas import (
     ApplicationCounts,
     ApplicationDetailResponse,
     ApplicationResponse,
+    BoardFilters,
+    BoardItem,
+    BoardPage,
     CandidateHistoryItem,
     CandidateShortlistState,
     DailyApplications,
@@ -131,10 +134,14 @@ from app.modules.applications.schemas import (
     EmployerApplicationSummary,
     EmployerDashboard,
     EmployerHistoryItem,
+    HiringFunnel,
     InterviewDetails,
     JobCounts,
+    JobsWithoutApplicants,
     NeedsAttention,
+    QuietJob,
     RevealCounts,
+    ReviewSpeed,
     ScreeningAnswerView,
     ScreeningSubmission,
     ShortlistEntry,
@@ -232,7 +239,7 @@ class ExperienceRequirementError(PermissionDeniedError):
     """The role asks for more experience than the profile states."""
 
     code = "experience_requirement"
-    title = "This role asks for more experience than your profile shows"
+    title = "Your profile does not match the experience required for this role"
 
 
 class BelowThresholdError(PermissionDeniedError):
@@ -477,6 +484,8 @@ async def apply(
     ctx: TenantContext,
     job_id: uuid.UUID,
     screening: ScreeningSubmission | None = None,
+    interview_adjustments: str = "",
+    expected_resume_version_id: uuid.UUID | None = None,
 ) -> tuple[ApplicationResponse, bool]:
     """Apply to a published job. Returns the application and whether it is new.
 
@@ -500,10 +509,40 @@ async def apply(
     if not meets_experience(
         have_months=jobs_service.candidate_experience_months(career),
         minimum_months=job.experience_min_months,
+        freshers_only=((job.details or {}).get("posting") or {}).get("experience") == "FRESHER",
     ):
         raise ExperienceRequirementError()
 
     screening_snapshot = _screening(job, screening)
+    if interview_adjustments.strip():
+        # Only this employer's protected application detail can read the request.
+        screening_snapshot = {
+            **(screening_snapshot or {}),
+            "interview_adjustments": interview_adjustments.strip(),
+        }
+
+    submission = await repository.submission_for(session, candidate_id=candidate_id)
+    if submission is None:
+        raise ApplicationUnavailableError()
+    if (
+        expected_resume_version_id
+        and str(expected_resume_version_id) != submission["resume_version_id"]
+    ):
+        raise ConflictError(
+            code="primary_resume_changed",
+            title="Your resume changed. Review it again before applying.",
+        )
+    if submission["resume_version_id"] != submission["assessed_version_id"]:
+        # A saved replacement has not necessarily been through the score worker.
+        # Check the actual document without consuming a score or recording a
+        # partial check as the full post-assessment integrity evaluation.
+        version = await resume_service.get_version_for_profile(
+            session,
+            user_id=candidate_id,
+            resume_version_id=uuid.UUID(submission["resume_version_id"]),
+        )
+        if await integrity_service.blocks_submission(session, parsed=version.parsed):
+            raise ApplicationUnavailableError()
 
     new_id = await repository.insert_if_absent(
         session,
@@ -511,6 +550,7 @@ async def apply(
         job_id=job.id,
         candidate_id=candidate_id,
         screening=screening_snapshot,
+        submission=submission,
     )
     if new_id is None:
         # Lost the race to a simultaneous apply. The winner has committed --
@@ -553,6 +593,44 @@ async def states_for_jobs(
     candidate_id = await jobs_service.bind_candidate(session, ctx)
     rows = await repository.latest_for_jobs(session, candidate_id=candidate_id, job_ids=job_ids)
     return {row.job_id: {"application_id": row.id, "application_stage": row.stage} for row in rows}
+
+
+async def student_board(
+    session: AsyncSession, *, ctx: TenantContext, filters: BoardFilters
+) -> BoardPage:
+    uid = await jobs_service.bind_candidate(session, ctx)
+    first, last = filters.start, filters.end
+    if filters.days:
+        if first or last:
+            raise ValidationError(code="invalid_date_range")
+        last = datetime.now(IST).date()
+        first = last - timedelta(days=filters.days - 1)
+    if last == date.max:
+        raise ValidationError(code="invalid_date_range")
+    start, end = ist_day_range(first, last)
+    after = _after(filters.cursor)
+    if after and after[0].tzinfo is None:
+        raise ValidationError(code="invalid_cursor")
+    rows, counts, companies, total = await repository.candidate_board(
+        session, candidate_id=uid, filters=filters, start=start, end=end, after=after
+    )
+    page = rows[: filters.limit]
+    cursor = None
+    if len(rows) > filters.limit:
+        tail = page[-1]
+        stamp = tail.updated_at if filters.sort == "updated" else tail.created_at
+        cursor = encode_cursor({"c": stamp.isoformat(), "i": str(tail.id)})
+    summaries = await _respond(session, ctx, page)
+    items = [
+        BoardItem(
+            **summary.model_dump(),
+            hired_at=row.candidate_confirmed_at if row.stage == "HIRED" else None,
+        )
+        for row, summary in zip(page, summaries, strict=True)
+    ]
+    return BoardPage(
+        items=items, counts=counts, companies=companies, total=total, next_cursor=cursor
+    )
 
 
 async def list_mine(
@@ -602,6 +680,7 @@ async def get_mine(
     events = await repository.events_for(session, application_id=row.id)
     return ApplicationDetailResponse(
         **summary.model_dump(),
+        submitted_resume_id=(row.submission or {}).get("resume_version_id"),
         history=[
             CandidateHistoryItem(
                 kind=e.kind,
@@ -767,6 +846,9 @@ async def _detail(
         # Their own words, so they follow the candidate block: hidden while
         # an integrity review hides the person.
         screening_answers=_answers(row) if candidate is not None else None,
+        interview_adjustments=(row.screening or {}).get("interview_adjustments")
+        if candidate is not None
+        else None,
         history=[
             EmployerHistoryItem(
                 kind=e.kind,
@@ -785,7 +867,7 @@ async def _detail(
 
 def _answers(row: Any) -> list[ScreeningAnswerView] | None:
     stored = row.screening
-    if not stored:
+    if not stored or "items" not in stored:
         return None
     return [ScreeningAnswerView.model_validate(item) for item in stored.get("items", [])]
 
@@ -814,7 +896,7 @@ async def _applicant_profile(
     session: AsyncSession, row: Any, ctx: TenantContext, request_id: str | None
 ) -> ApplicantProfile | None:
     """Null when the visibility rule hides the candidate now. The score shown
-    is `display_value` of the score the search document names, applied here.
+    comes from the submitted assessment when one was available at apply time.
 
     **Contact and the CV are for owners and recruiters**, the roles that may
     open a profile from search; a viewer sees who it is and the score, as a
@@ -828,17 +910,21 @@ async def _applicant_profile(
     )
     if opened is None:
         return None
-    score = await scoring_service.get_score(session, score_id=opened.score_id)
-    if score is None:  # the search document's foreign key makes this unreachable
+    score = (
+        await scoring_service.get_score(session, score_id=opened.score_id)
+        if opened.score_id
+        else None
+    )
+    if opened.score_id and score is None:
         return None
     full = ctx.role in CONTACT_ROLES
     return ApplicantProfile(
         **await _card(session, opened.card),
         phone=opened.phone if full else None,
         email=opened.email if full else None,
-        score=display_value(int(score.raw_value)),
+        score=display_value(int(score.raw_value)) if score else None,
         resume=(
-            await resume_service.shared_resume(
+            await resume_service.submitted_resume(
                 session,
                 user_id=opened.card.candidate_id,
                 resume_version_id=opened.card.resume_version_id,
@@ -885,12 +971,12 @@ async def list_for_employer(
     if status is not None:
         tab = STATUS_STAGES[status]
         wanted = tab if wanted is None else tuple(s for s in wanted if s in tab)
-    candidate_ids: list[uuid.UUID] | None = None
+    application_ids: list[uuid.UUID] | None = None
     if name is not None and name.strip():
-        candidate_ids = await discovery_service.applicants_named(
+        application_ids = await discovery_service.applicants_named(
             session, ctx=ctx, name=name.strip()
         )
-    if wanted == () or candidate_ids == []:
+    if wanted == () or application_ids == []:
         return Page[EmployerApplicationListItem](items=[], next_cursor=None)
     page_size = clamp_limit(limit)
     rows = await repository.list_for_employer(
@@ -898,7 +984,7 @@ async def list_for_employer(
         tenant_id=tenant_id,
         job_id=job_id,
         stages=wanted,
-        candidate_ids=candidate_ids,
+        application_ids=application_ids,
         applied_from=start,
         applied_before=end,
         newest_first=newest_first,
@@ -1218,6 +1304,16 @@ async def dashboard(
     per_day = await repository.submissions_by_day(
         session, tenant_id=tenant_id, since=trend_since, zone=IST_ZONE_NAME
     )
+    reached = funnel_reached(await repository.furthest_stages(session, tenant_id=tenant_id))
+    view_seconds, opened = await repository.first_view_times(
+        session, tenant_id=tenant_id, since=now - RESPONSE_WINDOW
+    )
+    quiet_total, quiet = await jobs_service.published_except(
+        session,
+        ctx=ctx,
+        job_ids=await repository.jobs_with_applications(session, tenant_id=tenant_id),
+        limit=QUIET_JOBS_SHOWN,
+    )
     jobs = await jobs_service.status_counts(session, ctx=ctx)
     revealed, revealed_recently = await discovery_service.revealed_counts(
         session, ctx=ctx, since=recent_since
@@ -1262,6 +1358,8 @@ async def dashboard(
                 applications=row.applications,
                 open=row.open,
                 new_last_7_days=row.new_recent,
+                unreviewed=row.unreviewed,
+                hired=row.hired,
                 last_applied_at=row.last_applied_at,
             )
             for row in busiest
@@ -1280,6 +1378,28 @@ async def dashboard(
             DailyApplications(date=day, count=count)
             for day, count in daily_series(per_day, now=now)
         ],
+        funnel=HiringFunnel(
+            applied=reached["SUBMITTED"],
+            viewed=reached["VIEWED"],
+            shortlisted=reached["SHORTLISTED"],
+            interview=reached["INTERVIEW"],
+            decision=reached["DECISION"],
+            hired=reached["HIRED"],
+        ),
+        review_speed=ReviewSpeed(
+            median_hours_to_first_view=(
+                None if view_seconds is None else round(view_seconds / 3600, 2)
+            ),
+            opened=opened,
+            oldest_unreviewed_at=counts["oldest_unreviewed_at"],
+        ),
+        jobs_without_applicants=JobsWithoutApplicants(
+            total=quiet_total,
+            jobs=[
+                QuietJob(job_id=job_id, title=title, published_at=published_at)
+                for job_id, title, published_at in quiet
+            ],
+        ),
     )
 
 

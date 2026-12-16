@@ -67,6 +67,22 @@ class Job(Base, UUIDPrimaryKey, TenantScoped, Timestamps):
         JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
     )
 
+    editor_state: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
+
+    @property
+    def incomplete(self) -> bool:
+        return bool(self.editor_state.get("incomplete"))
+
+    @property
+    def missing_pay(self) -> list[str]:
+        return list(self.editor_state.get("missing_pay", []))
+
+    @property
+    def history(self) -> list[dict[str, Any]]:
+        return list(self.editor_state.get("history", []))
+
     status: Mapped[str] = mapped_column(String(16), default="DRAFT", nullable=False)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

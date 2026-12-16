@@ -72,6 +72,10 @@ async def set_location(
     """Replace the location. It reaches masked search on the next query --
     search reads the profile live rather than copying it anywhere."""
     _candidate(ctx)
+    from app.modules.candidate import career_service
+
+    await career_service.lock_profile(session, ctx)
+    old = await career_service.get_details(session, ctx=ctx)
     profile = await repository.set_location(
         session, user_id=ctx.user_id, city=payload.city, state_code=payload.state_code
     )
@@ -85,6 +89,7 @@ async def set_location(
         profile = await repository.set_career(
             session, user_id=ctx.user_id, career=career, city=payload.city
         )
+    await career_service.refresh_document(session, ctx, old, profile)
     return await _own_profile(session, ctx, profile)
 
 
@@ -93,9 +98,14 @@ async def set_full_name(
 ) -> CandidateProfileResponse:
     """Replace the candidate's name. Not paywalled, like the location."""
     _candidate(ctx)
+    from app.modules.candidate import career_service
+
+    await career_service.lock_profile(session, ctx)
+    old = await career_service.get_details(session, ctx=ctx)
     profile = await repository.set_full_name(
         session, user_id=ctx.user_id, full_name=payload.full_name
     )
+    await career_service.refresh_document(session, ctx, old, profile, name=payload.full_name)
     return await _own_profile(session, ctx, profile)
 
 
@@ -189,8 +199,8 @@ async def reveal_to_employer(
         badges=opened.badges,
         city=opened.city,
         state_code=opened.state_code,
-        resume=await resume_service.shared_resume(
-            session, user_id=opened.candidate_id, resume_version_id=opened.resume_version_id
+        resume=await resume_service.discovery_resume(
+            session, user_id=opened.candidate_id, assessed_id=opened.resume_version_id
         ),
         shortlist=await applications_service.shortlist_state(
             session, ctx=ctx, candidate_id=opened.candidate_id

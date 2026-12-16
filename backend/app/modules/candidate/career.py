@@ -12,7 +12,9 @@ from app.core.schemas import ApiSchema
 from app.modules.candidate.domain import normalise_city
 from app.modules.candidate.onboarding_policy import field_rules, matches
 from app.modules.candidate.preferences import JobPreferences
-from app.modules.jobs.domain import MatchTerms, education_rank
+from app.modules.jobs.availability import availability_days
+from app.modules.jobs.domain import MatchTerms
+from app.modules.jobs.domain import education_level_of as education_level_of
 
 Text = Annotated[str, Field(max_length=300)]
 
@@ -137,6 +139,11 @@ class CareerDetails(ApiSchema):
 
 
 class CareerResponse(ApiSchema):
+    resume_name_notice: str | None = None
+    details_revision: str = ""
+    professional: dict[str, Any] | None = None
+    external_resume_unchanged: bool = False
+    draft_conflicts: list[str] = Field(default_factory=list)
     details: CareerDetails = Field(default_factory=CareerDetails)
     resume_version_id: uuid.UUID | None = None
     resume_file_id: uuid.UUID | None = None
@@ -146,6 +153,7 @@ class CareerResponse(ApiSchema):
 
 
 class CareerSaveRequest(ApiSchema):
+    expected_details_revision: str | None = None
     details: CareerDetails
     resume_version_id: uuid.UUID | None = None
     resume_filename: Annotated[str | None, Field(default=None, max_length=255)] = None
@@ -171,6 +179,7 @@ def match_terms(
     details: CareerDetails,
     *,
     city: str | None = None,
+    state_code: str | None = None,
     preferences: JobPreferences | None = None,
 ) -> MatchTerms:
     """What "jobs that fit your profile" matches on (2026-10-09).
@@ -218,43 +227,21 @@ def match_terms(
             *([details.industry] if details.industry else []),
         ],
         education_level=education_level_of(details.highest_qualification),
+        commute_origin=wanted.commute_origin,
+        qualifications=[details.course, details.specialization, details.highest_qualification],
         fresher=details.work_status == "FRESHER",
         work_modes=wanted.work_modes,
         job_types=wanted.job_types,
         open_to_relocation=wanted.open_to_relocation,
+        relocation=wanted.relocation,
+        state_code=state_code,
+        shifts=wanted.shifts,
+        travel=wanted.travel,
+        available_days=availability_days(
+            wanted.available_from.isoformat() if wanted.available_from else None,
+            details.notice_period,
+        ),
     )
-
-
-#: The education taxonomy's qualification names, read as the job composer's
-#: minimum-education levels. First match wins, most specific first.
-_QUALIFICATION_LEVELS: tuple[tuple[str, str], ...] = (
-    ("below 10", "NONE"),
-    ("doctor", "DOCTORATE"),
-    ("phd", "DOCTORATE"),
-    ("post grad", "POST_GRADUATE"),
-    ("master", "POST_GRADUATE"),
-    ("graduat", "GRADUATE"),
-    ("bachelor", "GRADUATE"),
-    ("professional", "GRADUATE"),
-    ("diploma", "DIPLOMA"),
-    ("polytechnic", "DIPLOMA"),
-    ("iti", "DIPLOMA"),
-    ("vocational", "DIPLOMA"),
-    ("12", "CLASS_12"),
-    ("10", "CLASS_10"),
-)
-
-
-def education_level_of(qualification: str) -> int | None:
-    """`jobs.domain.education_rank` of a highest qualification, or None when
-    it names nothing we recognise -- unknown is left out, never guessed."""
-    text = qualification.strip().lower()
-    if not text:
-        return None
-    for needle, level in _QUALIFICATION_LEVELS:
-        if needle in text:
-            return education_rank(level)
-    return None
 
 
 def form_fields() -> list[dict[str, Any]]:

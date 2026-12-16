@@ -31,6 +31,7 @@ from app.modules.candidate.preferences import (
     PreferenceOptions,
     PreferencesPayload,
     PreferencesResponse,
+    WorkProfile,
 )
 from app.modules.candidate.schemas import (
     CandidateProfileResponse,
@@ -66,6 +67,18 @@ async def save_career_details(
     return await career_service.save_details(session, ctx=user, payload=payload)
 
 
+@router.get("/profile/work-details", dependencies=[CandidateOnly])
+async def work_details(user: CurrentUser, session: DbSession) -> WorkProfile:
+    return await career_service.get_work_profile(session, ctx=user)
+
+
+@router.put("/profile/work-details", dependencies=[CandidateOnly])
+async def update_work_details(
+    payload: WorkProfile, user: CurrentUser, session: DbSession
+) -> WorkProfile:
+    return await career_service.save_work_profile(session, ctx=user, payload=payload)
+
+
 @router.get(
     "/profile/preferences", response_model=PreferencesResponse, dependencies=[CandidateOnly]
 )
@@ -95,6 +108,25 @@ async def job_preference_options(user: CurrentUser, session: DbSession) -> Prefe
     """Every option for the tab's dropdowns: work modes, job types, and the
     industries and roles of the job taxonomy."""
     return await career_service.preference_options(session, ctx=user)
+
+
+@router.get("/profile/resume/{version_id}/changes", dependencies=[CandidateOnly])
+async def review_resume_import(
+    version_id: uuid.UUID, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    return await career_service.review_upload(session, user, version_id)
+
+
+@router.post(
+    "/profile/resume/{version_id}/save", response_model=CareerResponse, dependencies=[CandidateOnly]
+)
+async def save_primary_resume(
+    version_id: uuid.UUID, user: CurrentUser, session: DbSession, revision: str | None = None
+) -> CareerResponse:
+    """Merge reviewed career facts and save the original document without scoring."""
+    return await career_service.save_primary(
+        session, ctx=user, version_id=version_id, revision=revision
+    )
 
 
 @router.post(

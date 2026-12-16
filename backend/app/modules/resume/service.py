@@ -147,6 +147,39 @@ class ScoringWindow:
     last_confirmed_at: datetime | None
     #: None when a confirmation is allowed now.
     next_scoring_at: datetime | None
+    remaining: int | None = None
+    resets_at: datetime | None = None
+
+
+def allowance_month(start: datetime, end: datetime, now: datetime) -> tuple[datetime, datetime]:
+    from app.modules.subscriptions.domain import add_months
+
+    months = (now.year - start.year) * 12 + now.month - start.month
+    if months and add_months(start, months) > now:
+        months -= 1
+    return (add_months(start, months) if months else start, min(end, add_months(start, months + 1)))
+
+
+async def can_retry_score(session: AsyncSession, *, version_id: uuid.UUID) -> bool:
+    usage = await repository.usage_for(session, version_id)
+    return usage is not None and usage.state == "FAILED"
+
+
+async def finish_score_request(
+    session: AsyncSession, *, version_id: uuid.UUID, success: bool
+) -> None:
+    usage = await repository.usage_for(session, version_id)
+    if usage and usage.state == "PENDING":
+        usage.state = "COMPLETED" if success else "FAILED"
+        await session.flush()
+
+
+async def lock_score_work(
+    session: AsyncSession, *, user_id: uuid.UUID, version_id: uuid.UUID
+) -> bool:
+    await repository.lock_confirmations(session, user_id=user_id)
+    usage = await repository.usage_for(session, version_id)
+    return usage is None or (usage.user_id == user_id and usage.state != "FAILED")
 
 
 async def load_scoring_interval(session: AsyncSession, *, now: datetime) -> ScoringInterval:
@@ -166,8 +199,21 @@ async def scoring_window(
 ) -> ScoringWindow:
     """Read-only: what the confirm gate would say about timing right now."""
     now = now or datetime.now(UTC)
-    interval = await load_scoring_interval(session, now=now)
     last = await repository.last_confirmed_at(session, user_id=user_id)
+    period = await repository.subscription_period(session, user_id)
+    if period:
+        start, end = allowance_month(*period, now)
+        remaining = max(0, 10 - await repository.credits_used(session, user_id, start, end))
+        return ScoringWindow(
+            interval_days=0 if remaining else 1,
+            last_confirmed_at=last,
+            next_scoring_at=None if remaining else end,
+            remaining=remaining,
+            resets_at=end,
+        )
+    # Legacy internal callers without a subscription retain the interval policy.
+    # The HTTP confirmation route still requires an active entitlement.
+    interval = await load_scoring_interval(session, now=now)
     return ScoringWindow(
         interval_days=interval.days,
         last_confirmed_at=last,
@@ -477,7 +523,7 @@ class VersionEntry:
 
     version: Any
     superseded: bool
-    #: The version a score is computed from now: the newest confirmed one.
+    #: The saved primary resume. Scoring is independent.
     current: bool
     #: The file's name, when the version has a file that kept one.
     filename: str | None
@@ -486,13 +532,25 @@ class VersionEntry:
 async def version_history(session: AsyncSession, *, user_id: uuid.UUID) -> list[VersionEntry]:
     """`list_versions`, with which one is current and each file's name.
 
-    **Current is the scoring rule's answer, not a guess from the list**: the
-    newest confirmed version (`latest_confirmed_version`), whichever chain it
-    is in. A pushed builder resume starts a chain of its own, so "confirmed
-    and not superseded" can hold for two versions at once; this cannot.
+    A reviewed save takes precedence over the legacy confirmed resume.
     """
     rows = await list_versions(session, user_id=user_id)
-    current = await repository.latest_confirmed_version(session, user_id=user_id)
+    current_id = await repository.primary_id(session, user_id=user_id)
+    if current_id is None:
+        latest = await repository.latest_confirmed_version(session, user_id=user_id)
+        current_id = latest.id if latest else None
+    if current_id and all(row.id != current_id for row, _ in rows):
+        primary = await repository.get_version(
+            session, user_id=user_id, resume_version_id=current_id
+        )
+        if primary:
+            rows.append(
+                (
+                    primary,
+                    await repository.successor_of(session, resume_version_id=primary.id)
+                    is not None,
+                )
+            )
     files = await repository.files_by_id(
         session,
         user_id=user_id,
@@ -502,7 +560,7 @@ async def version_history(session: AsyncSession, *, user_id: uuid.UUID) -> list[
         VersionEntry(
             version=row,
             superseded=superseded,
-            current=current is not None and row.id == current.id,
+            current=row.id == current_id,
             filename=(
                 files[row.resume_file_id].original_filename if row.resume_file_id in files else None
             ),
@@ -534,7 +592,12 @@ async def file_history(session: AsyncSession, *, user_id: uuid.UUID) -> list[Fil
     produced a version is listed too, with its parse state, so the history
     says an upload failed rather than silently missing it.
     """
-    current = await repository.latest_confirmed_version(session, user_id=user_id)
+    saved = await repository.primary_id(session, user_id=user_id)
+    current = (
+        await repository.get_version(session, user_id=user_id, resume_version_id=saved)
+        if saved
+        else await repository.latest_confirmed_version(session, user_id=user_id)
+    )
     current_file = current.resume_file_id if current is not None else None
     files = await repository.list_files(session, user_id=user_id, limit=MAX_FILE_HISTORY)
     if current_file is not None and current_file not in {f.id for f in files}:
@@ -565,12 +628,22 @@ async def file_history(session: AsyncSession, *, user_id: uuid.UUID) -> list[Fil
     ]
 
 
+async def saved_primary(session: AsyncSession, *, user_id: uuid.UUID) -> Any:
+    primary_id = await repository.primary_id(session, user_id=user_id)
+    if primary_id is None:
+        return None
+    return await repository.get_version(session, user_id=user_id, resume_version_id=primary_id)
+
+
 async def newest_text_version(
     session: AsyncSession, *, user_id: uuid.UUID
 ) -> tuple[uuid.UUID, datetime] | None:
     """`(id, created_at)` of the newest CV read from text, confirmed or not;
     never a built or form-built version. The resume builder compares it with
     when its draft last caught up. Owner-scoped, ids only."""
+    primary = await saved_primary(session, user_id=user_id)
+    if primary and isinstance(primary.parsed.get("raw_text"), str):
+        return primary.id, primary.created_at
     return await repository.newest_text_version(session, user_id=user_id)
 
 
@@ -618,6 +691,19 @@ async def edit_version(
     refusal = refuse_version_change(is_superseded=successor is not None)
     if refusal is not None:
         raise VersionSupersededError(code=refusal.code, params={"detail": refusal.detail})
+    if (
+        previous.resume_file_id
+        and previous.source != "BUILDER"
+        and (
+            payload.structured_resume is not None
+            or payload.structured is not None
+            or payload.edited_text() != previous.parsed.get("raw_text")
+        )
+    ):
+        raise ConflictError(
+            code="uploaded_resume_read_only",
+            title="Upload a replacement or use the resume builder.",
+        )
     if previous.source == "BUILDER":
         raise BuiltVersionEditError()
 
@@ -689,12 +775,8 @@ async def confirm_version(
     is a fact about them, not about how many times their phone lost signal
     mid-request.
 
-    **One confirmation per `resume.scoring_interval`** (2026-10-26), checked
-    after the retry so a lost response never reads as a refusal. Uploads and
-    corrections are unlimited; this is the only door to scoring, so it is the
-    only place the limit lives. Taken under a per-candidate lock, first, so a
-    concurrent confirm of the same version still finds it confirmed rather
-    than finding the interval spent.
+    A paid confirmation reserves one monthly credit under a candidate lock.
+    A terminal failure releases it and allows a retry of the same version.
     """
     await repository.lock_confirmations(session, user_id=user_id)
     existing = await repository.get_version(
@@ -709,7 +791,9 @@ async def confirm_version(
         raise VersionSupersededError(code=refusal.code, params={"detail": refusal.detail})
 
     if existing.confirmed_at is not None:
-        return existing, True
+        usage = await repository.usage_for(session, existing.id)
+        if not usage or usage.state != "FAILED":
+            return existing, True
 
     window = await scoring_window(session, user_id=user_id)
     if window.next_scoring_at is not None:
@@ -720,8 +804,12 @@ async def confirm_version(
             }
         )
 
-    row = await repository.confirm_version(
-        session, resume_version_id=resume_version_id, user_id=user_id
+    row = (
+        existing
+        if existing.confirmed_at is not None
+        else await repository.confirm_version(
+            session, resume_version_id=resume_version_id, user_id=user_id
+        )
     )
     if row is None:  # pragma: no cover - only reachable under a concurrent confirm
         # Lost a race with another confirm. That request won and the version
@@ -733,6 +821,9 @@ async def confirm_version(
         if refreshed is None or refreshed.confirmed_at is None:
             raise VersionNotFoundError()
         return refreshed, True
+
+    if window.remaining is not None:
+        await repository.reserve(session, user_id, row.id)
 
     # **This is the event scoring consumes, and `version_created` is not.**
     # Wiring recalculation to version creation would score every parse and
@@ -816,6 +907,38 @@ async def shared_resume(
     )
     if row is None or row.confirmed_at is None:
         return None
+    return await _shared_view(session, row=row, user_id=user_id, settings=settings)
+
+
+async def discovery_resume(
+    session: AsyncSession, *, user_id: uuid.UUID, assessed_id: uuid.UUID
+) -> SharedResumeView | None:
+    """Called only after the audited employer reveal. Never expose a pending upload."""
+    from app.modules.integrity import service as integrity_service
+
+    primary = await saved_primary(session, user_id=user_id)
+    if primary is None or primary.id == assessed_id:
+        return await shared_resume(session, user_id=user_id, resume_version_id=assessed_id)
+    if await integrity_service.blocks_submission(session, parsed=primary.parsed):
+        return None
+    return await _shared_view(session, row=primary, user_id=user_id, settings=get_settings())
+
+
+async def submitted_resume(
+    session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
+) -> SharedResumeView | None:
+    """Application-only path. The audited application query supplies the pinned id."""
+    row = await repository.get_version(
+        session, resume_version_id=resume_version_id, user_id=user_id
+    )
+    if row is None:
+        return None
+    return await _shared_view(session, row=row, user_id=user_id, settings=get_settings())
+
+
+async def _shared_view(
+    session: AsyncSession, *, row: Any, user_id: uuid.UUID, settings: Settings
+) -> SharedResumeView:
     parsed = row.parsed if isinstance(row.parsed, dict) else {}
     body = parsed.get("raw_text")
     text = body if isinstance(body, str) else None
@@ -888,6 +1011,16 @@ async def latest_version_for_profile(
     return row
 
 
+async def original_filename(session: AsyncSession, *, user_id: uuid.UUID, version: Any) -> str:
+    if version.resume_file_id:
+        file = await repository.get_resume_file(
+            session, resume_file_id=version.resume_file_id, user_id=user_id
+        )
+        if file and file.original_filename:
+            return str(file.original_filename)
+    return domain.download_filename(version_full_name(version.parsed))
+
+
 async def profile_resume_file(
     session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
 ) -> dict[str, str | None]:
@@ -913,19 +1046,13 @@ async def profile_resume_file(
         session, resume_file_id=version.resume_file_id, user_id=user_id
     )
     # A link to an object that is gone would hand the client a storage error;
-    # say there is no original instead, and clients use the rendered PDF.
+    # surface the failure instead of silently redrawing an uploaded file.
     if (
         row is None
         or await storage.head_object(bucket=get_settings().s3_bucket_resumes, key=row.s3_key)
         is None
     ):
-        logger.warning("resume_original_missing", resume_file_id=str(version.resume_file_id))
-        return {
-            "url": None,
-            "mime": None,
-            "filename": None,
-            "download_filename": domain.download_filename(name),
-        }
+        raise UploadNotFoundError()
     return {
         "url": url,
         "mime": row.mime,
@@ -988,6 +1115,7 @@ async def profile_resume_preview(
     structured, structured_status = structured_view(parsed)
     # Beside whatever the preview draws: the fields the candidate reviews.
     fields = {
+        "has_file": version.resume_file_id is not None,
         "structured_resume": structured.model_dump(mode="json") if structured else None,
         "structured_status": structured_status,
     }
@@ -1004,10 +1132,7 @@ async def profile_resume_preview(
     content = await storage.read_whole_object(
         bucket=get_settings().s3_bucket_resumes, key=row.s3_key
     )
-    # A missing object (`b""`) or one PDFium cannot open is not the
-    # candidate's error and must not be a 500 (2026-11-23): answer with no
-    # pages, and clients draw the rendered layout instead. Local storage
-    # (LocalStack) loses every object on restart, which is how this was found.
+    # With no pages, clients open the original file. Never substitute a template.
     if not content:
         logger.warning("resume_original_missing", resume_file_id=str(row.id))
         return {"pages": [], "text": text, "truncated": False, **fields}

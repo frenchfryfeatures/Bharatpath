@@ -213,8 +213,12 @@ async def is_candidate_visible(session: AsyncSession, *, candidate_id: uuid.UUID
     return await repository.is_candidate_visible(session, candidate_id=candidate_id)
 
 
-async def count_visible_at_or_above(session: AsyncSession, *, min_score: int) -> int:
-    return await repository.count_visible_at_or_above(session, min_score=min_score)
+async def count_visible_at_or_above(
+    session: AsyncSession, *, min_score: int, skill: str | None = None, months: int | None = None
+) -> int:
+    return await repository.count_visible_at_or_above(
+        session, min_score=min_score, skill=skill, months=months
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -485,7 +489,7 @@ class ApplicantCard:
     candidate_id: uuid.UUID
     resume_version_id: uuid.UUID
     full_name: str | None
-    band: str
+    band: str | None
     experience_years: int
     skills: list[str]
     badges: list[str]
@@ -496,7 +500,7 @@ class ApplicantCard:
 @dataclass(frozen=True, slots=True)
 class OpenedApplicant:
     card: ApplicantCard
-    score_id: uuid.UUID
+    score_id: uuid.UUID | None
     phone: str | None
     email: str | None
 
@@ -563,7 +567,7 @@ async def applicant_cards(
 async def applicants_named(
     session: AsyncSession, *, ctx: TenantContext, name: str
 ) -> list[uuid.UUID]:
-    """Candidate ids of this organisation's visible applicants whose name
+    """Application ids of this organisation's visible applicants whose name
     contains `name` -- the pipeline's search box. Ids only, and not audited:
     the page the caller then draws goes through `applicant_cards`, which is."""
     if ctx.tenant_id is None:
@@ -602,7 +606,7 @@ async def open_applicant(
         request_id=request_id,
         metadata={
             "application_id": str(application_id),
-            "score_id": str(row.score_id),
+            "score_id": str(row.score_id) if row.score_id else None,
             "resume_version_id": str(row.resume_version_id),
         },
     )
@@ -865,6 +869,27 @@ async def suggest_skills(session: AsyncSession, *, query: str, limit: int) -> Sk
         session, kind="SKILL", query=key, state_code=None, limit=min(limit, MAX_SUGGESTIONS)
     )
     return SkillSuggestions(items=[_skill_choice(o) for o in rows])
+
+
+async def skill_options_matching(
+    session: AsyncSession, *, query: str, limit: int
+) -> list[tuple[str, tuple[str, ...]]]:
+    """Active catalogued skills with `query` (an `option_key`) in their name or
+    another name, as (label, aliases). For the resume builder's skills box."""
+    rows = await repository.suggest_filter_options(
+        session, kind="SKILL", query=query, state_code=None, limit=limit
+    )
+    return [(o.label, tuple(o.aliases)) for o in rows]
+
+
+async def skill_options_holding(
+    session: AsyncSession, values: list[str]
+) -> list[tuple[str, tuple[str, ...]]]:
+    """Catalogued skills, switched off or not, holding one of `values` as their
+    key or an alias, as (label, aliases)."""
+    keys = sorted({option_key(v) for v in values})
+    options = await repository.options_claiming(session, kind="SKILL", keys=keys)
+    return [(o.label, tuple(o.aliases)) for o in options]
 
 
 async def suggest_cities(

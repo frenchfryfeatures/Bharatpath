@@ -228,6 +228,24 @@ async def test_jobs_not_open_to_the_candidate_are_never_listed(
     assert all(card["eligibility"] == "ELIGIBLE" for card in body["jobs"])
 
 
+async def test_jobs_asking_for_more_experience_are_never_listed(
+    client: Any, mint_token: Any
+) -> None:
+    """Apply would refuse them, so they are not open to the candidate either."""
+    me = await _candidate(mint_token)
+    skill = _word()
+    employer = await _employer(client, mint_token)
+    within = await _job(
+        client, employer, title=f"{_word()} {_word()}", skills=[skill], experience_min_months=24
+    )
+    await _job(
+        client, employer, title=f"{_word()} {_word()}", skills=[skill], experience_min_months=72
+    )
+    await _profile(client, me, work_status="EXPERIENCED", experience_years=2)
+
+    assert _ids(await _say(client, me, f"find {skill} jobs")) == [within["id"]]
+
+
 async def test_with_nothing_open_the_chat_says_so_and_shows_no_cards(
     client: Any, mint_token: Any
 ) -> None:

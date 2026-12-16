@@ -336,6 +336,29 @@ TREND_DAYS: Final = 30
 DEFAULT_TOP_JOBS: Final = 5
 MAX_TOP_JOBS: Final = 20
 UPCOMING_INTERVIEWS: Final = 5
+#: How far back "how quickly do you open applications" looks, so a slow month a
+#: year ago does not describe the team today.
+RESPONSE_WINDOW: Final = timedelta(days=90)
+#: Published jobs nobody has applied to, named on the dashboard at most this many.
+QUIET_JOBS_SHOWN: Final = 5
+
+#: The stages an application goes through on the way to a hire, in order.
+FUNNEL_STAGES: Final = (*PIPELINE, "HIRED")
+
+
+def funnel_reached(furthest: dict[int, int]) -> dict[str, int]:
+    """How many applications ever got to each funnel stage.
+
+    `furthest` counts applications by the index in `FUNNEL_STAGES` of the
+    furthest one each reached. Getting to a stage means having passed every
+    stage before it, so each step is a sum from there on: the figures never
+    rise from one step to the next, and one rejected after an interview still
+    counts at INTERVIEW.
+    """
+    return {
+        stage: sum(count for reached, count in furthest.items() if reached >= index)
+        for index, stage in enumerate(FUNNEL_STAGES)
+    }
 
 
 def trend_start(now: datetime) -> datetime:

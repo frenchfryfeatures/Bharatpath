@@ -368,6 +368,15 @@ _EXPORT_QUERIES: dict[str, str] = {
         SELECT full_name, city, state_code, career, updated_at
           FROM candidate_profiles WHERE user_id = :user_id
     """,
+    "resume_checkpoints": """
+        SELECT version_id, number, reason, restored_from, professional, publication,
+               label, bookmarked, saved_at
+          FROM resume_checkpoints WHERE user_id=:user_id ORDER BY number
+    """,
+    "resume_score_usage": """
+        SELECT version_id, reserved_at, state FROM resume_score_usage
+         WHERE user_id = :user_id ORDER BY reserved_at
+    """,
     "resumes": """
         SELECT v.id, v.source, v.parsed, v.confirmed_at, v.created_at
           FROM resume_versions v WHERE v.user_id = :user_id
@@ -410,7 +419,8 @@ _EXPORT_QUERIES: dict[str, str] = {
     """,
     "applications": """
         SELECT a.id, j.title, a.stage, a.created_at, a.interview_at,
-               a.screening AS screening_answers
+               a.screening AS screening_answers,
+               a.submission - 'score_id' AS submitted_details
           FROM applications a JOIN jobs j ON j.id = a.job_id
          WHERE a.candidate_id = :user_id
          ORDER BY a.created_at

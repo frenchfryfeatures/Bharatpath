@@ -187,7 +187,15 @@ async def test_the_window_says_when_and_the_confirm_route_answers_409(
     confirmed = await client.post(f"{API}/versions/{first.id}/confirm", headers=me["headers"])
     assert confirmed.status_code == 200, confirmed.text
 
+    for index in range(9):
+        version = await _paste(me["id"], CORRECTED + f" job {index}")
+        for _ in range(2):
+            response = await client.post(
+                f"{API}/versions/{version.id}/confirm", headers=me["headers"]
+            )
+            assert response.status_code == 200, response.text
     after = (await client.get(f"{API}/scoring-window", headers=me["headers"])).json()
+    assert after["remaining"] == 0
     assert after["can_confirm_now"] is False
     assert after["next_scoring_at"] is not None
 
@@ -206,3 +214,32 @@ async def test_the_window_is_not_paywalled(client: Any, mint_token: Any) -> None
     me = await _candidate(mint_token, scored=False, subscribed=False)
     response = await client.get(f"{API}/scoring-window", headers=me["headers"])
     assert response.status_code == 200, response.text
+
+
+async def test_released_credit_is_retryable_and_cannot_be_double_spent(
+    client: Any, mint_token: Any
+) -> None:
+    from app.tasks.score_resume import _release
+
+    me = await _candidate(mint_token, scored=False, subscribed=True)
+    first = await _paste(me["id"])
+    url = f"{API}/versions/{first.id}"
+    headers = me["headers"]
+    assert (await client.post(url + "/confirm", headers=headers)).status_code == 200
+    await _release(str(me["id"]), str(first.id))
+    assert (await client.get(url, headers=headers)).json()["score_retryable"]
+    assert (await client.get(f"{API}/scoring-window", headers=headers)).json()["remaining"] == 10
+    for _ in range(2):
+        assert (await client.post(url + "/confirm", headers=headers)).status_code == 200
+    assert (await client.get(f"{API}/scoring-window", headers=headers)).json()["remaining"] == 9
+
+
+def test_month_end_uses_original_anchor_and_clips_to_expiry() -> None:
+    from app.modules.resume.service import allowance_month
+
+    start = datetime(2026, 1, 31, 5, tzinfo=UTC)
+    end = datetime(2026, 4, 8, 5, tzinfo=UTC)
+    feb = datetime(2026, 2, 28, 5, tzinfo=UTC)
+    mar = datetime(2026, 3, 31, 5, tzinfo=UTC)
+    assert allowance_month(start, end, feb) == (feb, mar)
+    assert allowance_month(start, end, mar) == (mar, end)

@@ -136,6 +136,9 @@ async def intake(
             STRUCTURED_KEY: structured,
         },
     )
+    from app.modules.candidate.name_check import check_upload
+
+    await check_upload(session, row)
     await repository.set_parse_status(session, resume_file_id=file_id, status="DONE")
     await emit(
         session,

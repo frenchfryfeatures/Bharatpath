@@ -36,6 +36,7 @@ from sqlalchemy import (
     false,
     func,
     literal,
+    literal_column,
     or_,
     select,
     table,
@@ -48,9 +49,10 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.listing import Key, Ordering, SortField
 from app.core.models import ConfigValue
 from app.modules.applications.domain import STAGES
-from app.modules.jobs.domain import MatchTerms
+from app.modules.jobs.domain import PERIODS_PER_YEAR, MatchTerms
 from app.modules.jobs.models import JOB_STATES, Job, SavedJob
 
 #: The fields an edit may change. `status`, `published_at` and `closed_at` are
@@ -82,8 +84,11 @@ async def create_job(session: AsyncSession, *, tenant_id: uuid.UUID, fields: dic
     return job
 
 
-async def get_job(session: AsyncSession, *, tenant_id: uuid.UUID, job_id: uuid.UUID) -> Job | None:
-    result = await session.execute(select(Job).where(Job.id == job_id, Job.tenant_id == tenant_id))
+async def get_job(
+    session: AsyncSession, *, tenant_id: uuid.UUID, job_id: uuid.UUID, lock: bool = False
+) -> Job | None:
+    stmt = select(Job).where(Job.id == job_id, Job.tenant_id == tenant_id)
+    result = await session.execute(stmt.with_for_update() if lock else stmt)
     return result.scalar_one_or_none()
 
 
@@ -112,6 +117,8 @@ def _employer_job_filters(
     skill: str | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
+    location: str | None = None,
+    has_applicants: bool | None = None,
 ) -> list[Any]:
     filters: list[Any] = [Job.tenant_id == tenant_id]
     if statuses:
@@ -132,7 +139,78 @@ def _employer_job_filters(
         filters.append(Job.created_at >= created_from)
     if created_before is not None:
         filters.append(Job.created_at < created_before)
+    if location:
+        filters.append(
+            func.lower(func.btrim(Job.location)) == func.lower(func.btrim(literal(location)))
+        )
+    if has_applicants is not None:
+        applied = exists(
+            select(literal(1)).where(
+                _applications.c.job_id == Job.id, _applications.c.tenant_id == tenant_id
+            )
+        )
+        filters.append(applied if has_applicants else ~applied)
     return filters
+
+
+# ---------------------------------------------------------------------------
+# How the employer's list sorts
+# ---------------------------------------------------------------------------
+# The expressions are ours, never request text (`app.core.listing`).
+_APPLICANT_COUNT: Final = (
+    "(SELECT count(*) FROM applications a "
+    "WHERE a.job_id = jobs.id AND a.tenant_id = jobs.tenant_id)"
+)
+#: A posted range is per period, so pay is compared by the year.
+_PERIOD_WHENS: Final = " ".join(
+    f"WHEN '{period}' THEN {int(times)}" for period, times in PERIODS_PER_YEAR.items() if period
+)
+_PAY_FACTOR: Final = (
+    f"CASE jobs.details -> 'compensation' ->> 'period' {_PERIOD_WHENS} "
+    f"ELSE {int(PERIODS_PER_YEAR[''])} END"
+)
+#: "Incentive only" and "Pay pending" on the list: no figure to compare.
+_NO_PAY_FIGURE: Final = (
+    "jobs.details -> 'compensation' ->> 'salary_type' = 'INCENTIVE_ONLY' "
+    "OR COALESCE(jsonb_array_length(jobs.editor_state -> 'missing_pay'), 0) > 0"
+)
+
+
+def _yearly(column_name: str) -> str:
+    return (
+        f"CASE WHEN {_NO_PAY_FIGURE} THEN NULL "
+        f"ELSE CAST(jobs.{column_name} AS bigint) * ({_PAY_FACTOR}) END"
+    )
+
+
+_BY_ID: Final = Key("jobs.id", "uuid", "k_id")
+
+#: Held equal to the router's `JobSort` by a test.
+EMPLOYER_JOB_SORTS: Final[dict[str, SortField]] = {
+    "created": SortField(
+        (Key("jobs.created_at", "timestamptz", "k_created"), _BY_ID), default_order="desc"
+    ),
+    "title": SortField(
+        (Key("NULLIF(lower(jobs.title), '')", "text", "k_title", nullable=True), _BY_ID),
+        default_order="asc",
+    ),
+    "applicants": SortField(
+        (
+            Key(_APPLICANT_COUNT, "bigint", "k_applicants"),
+            Key("jobs.created_at", "timestamptz", "k_created", fixed="desc"),
+            Key("jobs.id", "uuid", "k_id", fixed="desc"),
+        ),
+        default_order="desc",
+    ),
+    "pay": SortField(
+        (
+            Key(_yearly("salary_max_minor"), "bigint", "k_pay_max", nullable=True),
+            Key(_yearly("salary_min_minor"), "bigint", "k_pay_min", nullable=True),
+            _BY_ID,
+        ),
+        default_order="desc",
+    ),
+}
 
 
 async def list_jobs(
@@ -145,23 +223,47 @@ async def list_jobs(
     skill: str | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
-    after: tuple[datetime, uuid.UUID] | None,
+    location: str | None = None,
+    has_applicants: bool | None = None,
+    order: Ordering,
     limit: int,
-) -> list[Job]:
-    stmt = select(Job).where(
-        *_employer_job_filters(
-            tenant_id=tenant_id,
-            statuses=statuses,
-            query=query,
-            work_mode=work_mode,
-            skill=skill,
-            created_from=created_from,
-            created_before=created_before,
+) -> list[dict[str, Any]]:
+    """Rows of `{"Job": job, <sort key>: value, ...}`, sorted and filtered in
+    the database so both hold across every page. The key values are what the
+    next cursor is made of."""
+    after_sql, after_params = order.where()
+    stmt = (
+        select(Job, *(literal_column(key.sql).label(key.column) for key in order.field.keys))
+        .where(
+            *_employer_job_filters(
+                tenant_id=tenant_id,
+                statuses=statuses,
+                query=query,
+                work_mode=work_mode,
+                skill=skill,
+                created_from=created_from,
+                created_before=created_before,
+                location=location,
+                has_applicants=has_applicants,
+            )
         )
+        .where(text(after_sql).bindparams(**after_params))
+        .order_by(text(order.order_by()))
+        .limit(limit)
     )
-    if after is not None:
-        stmt = stmt.where(tuple_(Job.created_at, Job.id) < after)
-    result = await session.execute(stmt.order_by(Job.created_at.desc(), Job.id.desc()).limit(limit))
+    result = await session.execute(stmt)
+    return [dict(row) for row in result.mappings()]
+
+
+async def employer_job_locations(session: AsyncSession, *, tenant_id: uuid.UUID) -> list[str]:
+    """Every place this organisation's jobs name, one spelling each."""
+    place = func.btrim(Job.location)
+    result = await session.execute(
+        select(func.min(place))
+        .where(Job.tenant_id == tenant_id, place != "")
+        .group_by(func.lower(place))
+        .order_by(func.lower(place))
+    )
     return list(result.scalars().all())
 
 
@@ -190,6 +292,7 @@ _candidate_profiles = table(
     column("user_id", PGUUID(as_uuid=True)),
     column("city", String),
     column("career", JSONB),
+    column("state_code", String),
 )
 
 
@@ -197,17 +300,28 @@ async def candidate_career_snapshot(
     session: AsyncSession, *, candidate_id: uuid.UUID
 ) -> tuple[str | None, dict[str, Any]]:
     """Return `(city, career_json)` for the signed-in candidate, or `(None, {})`."""
+    city, _, career = await candidate_matching_snapshot(session, candidate_id=candidate_id)
+    return city, career
+
+
+async def candidate_matching_snapshot(
+    session: AsyncSession, *, candidate_id: uuid.UUID
+) -> tuple[str | None, str | None, dict[str, Any]]:
     row = (
         await session.execute(
-            select(_candidate_profiles.c.city, _candidate_profiles.c.career)
+            select(
+                _candidate_profiles.c.city,
+                _candidate_profiles.c.career,
+                _candidate_profiles.c.state_code,
+            )
             .where(_candidate_profiles.c.user_id == candidate_id)
             .limit(1)
         )
     ).first()
     if row is None:
-        return None, {}
+        return None, None, {}
     career = row.career if isinstance(row.career, dict) else {}
-    return row.city, career
+    return row.city, row.state_code, career
 
 
 #: Every stage at zero. A stage missing from the map would leave a caller
@@ -255,6 +369,28 @@ async def status_counts(session: AsyncSession, *, tenant_id: uuid.UUID) -> dict[
     for state, in_state in rows:
         counts[state] = in_state
     return counts
+
+
+async def published_except(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    job_ids: Sequence[uuid.UUID],
+    limit: int,
+) -> tuple[int, list[tuple[uuid.UUID, str, datetime]]]:
+    """This organisation's PUBLISHED jobs outside `job_ids`: how many there
+    are, and `(id, title, published_at)` of the longest published."""
+    where = [Job.tenant_id == tenant_id, Job.status == "PUBLISHED"]
+    if job_ids:
+        where.append(Job.id.not_in(list(job_ids)))
+    total = await session.execute(select(func.count()).select_from(Job).where(*where))
+    rows = await session.execute(
+        select(Job.id, Job.title, Job.published_at)
+        .where(*where)
+        .order_by(Job.published_at.asc(), Job.id)
+        .limit(limit)
+    )
+    return total.scalar_one(), [(job_id, title, at) for job_id, title, at in rows]
 
 
 async def titles(
@@ -507,12 +643,14 @@ async def board_experience_asks(
     eligible_only: bool,
     limit: int,
     exclude_applied_by: uuid.UUID | None = None,
-) -> list[int | None]:
+) -> list[tuple[int | None, str | None]]:
     """What each job `search_board` would return asks of a candidate's experience, newest
     first and no more than `limit` of them. The count behind the filters needs only these:
     whether the candidate meets the ask is the domain's rule, applied by the caller."""
     stmt = _board_filters(
-        select(Job.experience_min_months).where(Job.status == "PUBLISHED", _listed()),
+        select(Job.experience_min_months, Job.details["posting"]["experience"].astext).where(
+            Job.status == "PUBLISHED", _listed()
+        ),
         query=query,
         location=location,
         work_mode=work_mode,
@@ -525,7 +663,7 @@ async def board_experience_asks(
     result = await session.execute(
         stmt.order_by(Job.published_at.desc(), Job.id.desc()).limit(limit)
     )
-    return list(result.scalars().all())
+    return [(minimum, kind) for minimum, kind in result]
 
 
 async def board_skills(session: AsyncSession, *, query: str | None, limit: int) -> list[str]:
@@ -681,22 +819,43 @@ def _shares_a_term(terms: MatchTerms) -> Any:
     return or_(*clauses) if clauses else false()
 
 
+def _within_experience(have_months: int | None) -> Any:
+    """`domain.meets_experience` as a filter, so it applies before the pool's
+    limit and jobs out of reach never crowd out ones within it. Unknown
+    experience rules nothing out."""
+    if have_months is None:
+        return true()
+    freshers_only = func.coalesce(Job.details["posting"]["experience"].astext, "") == "FRESHER"
+    asks = func.coalesce(Job.experience_min_months, 0)
+    if have_months == 0:
+        return or_(freshers_only, asks <= 0)
+    return and_(~freshers_only, asks <= have_months)
+
+
 async def recommendation_pool(
     session: AsyncSession,
     *,
     candidate_id: uuid.UUID,
     terms: MatchTerms,
+    have_months: int | None,
     pool: int,
 ) -> list[Job]:
-    """Listed, published jobs that share a term, newest first, leaving out
-    every job the candidate already applied to -- whatever became of it."""
+    """Listed, published jobs that share a term and whose experience ask the
+    candidate meets, newest first, leaving out every job they already applied
+    to -- whatever became of it."""
     applied = select(_applications.c.job_id).where(
         _applications.c.candidate_id == candidate_id,
         _applications.c.job_id == Job.id,
     )
     stmt = (
         select(Job)
-        .where(Job.status == "PUBLISHED", _listed(), _shares_a_term(terms), ~applied.exists())
+        .where(
+            Job.status == "PUBLISHED",
+            _listed(),
+            _shares_a_term(terms),
+            _within_experience(have_months),
+            ~applied.exists(),
+        )
         .order_by(Job.published_at.desc(), Job.id.desc())
         .limit(pool)
     )
@@ -713,6 +872,7 @@ async def search_pool(
     work_mode: str | None,
     min_salary_minor: int | None,
     max_experience_months: int | None,
+    have_months: int | None,
     eligible_at_score: int | None,
     eligible_only: bool,
     pool: int,
@@ -723,13 +883,17 @@ async def search_pool(
     Terms narrow only when there are some; with none this is the board's
     newest jobs under the filters. Locations are any-of, each a substring of
     the job's location as the board's filter matches one. Jobs already
-    applied to are left out, as in `recommendation_pool`.
+    applied to, and ones asking for more experience than the profile states,
+    are left out, as in `recommendation_pool`. `max_experience_months` is the
+    separate figure the candidate typed into the chat.
     """
     applied = select(_applications.c.job_id).where(
         _applications.c.candidate_id == candidate_id,
         _applications.c.job_id == Job.id,
     )
-    stmt = select(Job).where(Job.status == "PUBLISHED", _listed(), ~applied.exists())
+    stmt = select(Job).where(
+        Job.status == "PUBLISHED", _listed(), _within_experience(have_months), ~applied.exists()
+    )
     if not terms.is_empty:
         stmt = stmt.where(_shares_a_term(terms))
     if locations:
@@ -797,3 +961,40 @@ async def public_summaries(
         {"limit": limit, "before": before, "before_id": before_id},
     )
     return list(result.scalars().all())
+
+
+async def job_insights(
+    session: AsyncSession, *, tenant_id: uuid.UUID, job_id: uuid.UUID
+) -> dict[str, int | float | None]:
+    """Distinct applications ever reaching a stage, including those since closed."""
+    result = await session.execute(
+        text("""
+    WITH funnel AS (
+      SELECT a.id, a.created_at, a.stage,
+        min(e.occurred_at) FILTER (WHERE e.actor_type='EMPLOYER') AS first_response,
+        bool_or(e.to_stage='SHORTLISTED') AS shortlisted,
+        bool_or(e.to_stage='INTERVIEW') AS interviewed,
+        min(e.occurred_at) FILTER (WHERE e.to_stage='HIRED') AS hired_at
+      FROM applications a LEFT JOIN application_events e ON e.application_id=a.id
+      WHERE a.job_id=:job AND a.tenant_id=:tenant
+      GROUP BY a.id, a.created_at, a.stage
+    )
+    SELECT count(*) AS total,
+      count(*) FILTER (WHERE created_at >= now()-interval '7 days') AS recent,
+      count(*) FILTER (WHERE created_at >= now()-interval '14 days'
+        AND created_at < now()-interval '7 days') AS previous,
+      count(*) FILTER (WHERE stage='SUBMITTED' AND created_at<now()-interval '48 hours') AS waiting,
+      count(first_response) AS reviewed,
+      count(*) FILTER (WHERE shortlisted) AS shortlisted,
+      count(*) FILTER (WHERE interviewed) AS interviewed,
+      count(*) FILTER (WHERE stage='HIRED') AS hired,
+      count(*) FILTER (WHERE stage='WITHDRAWN') AS withdrawn,
+      percentile_cont(0.5) WITHIN GROUP
+        (ORDER BY extract(epoch FROM first_response-created_at)/3600) AS response_hours,
+      percentile_cont(0.5) WITHIN GROUP
+        (ORDER BY extract(epoch FROM hired_at-created_at)/86400) AS hire_days
+    FROM funnel
+    """),
+        {"job": job_id, "tenant": tenant_id},
+    )
+    return dict(result.mappings().one())

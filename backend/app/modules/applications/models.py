@@ -94,6 +94,8 @@ class Application(Base, UUIDPrimaryKey, TenantScoped, Timestamps):
     # changed: `guard_application_screening` (0028) refuses an UPDATE of it.
     # Null when the job asked nothing. A snapshot, not a reference to the
     # job's questions, so editing the job never changes an answer's meaning.
+    # Null only for applications from before the submission snapshot migration.
+    submission: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     screening: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     __table_args__ = (

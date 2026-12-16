@@ -25,21 +25,31 @@ Nothing here is paywalled: it happens before payment, by design.
 from __future__ import annotations
 
 import json
-from typing import Any
+from datetime import datetime
+from typing import Any, Final, Literal
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError, PermissionDeniedError, ValidationError
+from app.core.errors import (
+    AppError,
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
-from app.modules.candidate import career_service
+from app.modules.candidate import career_service, professional
 from app.modules.candidate import service as candidate_service
+from app.modules.discovery import service as discovery_service
+from app.modules.discovery.domain import option_key
 from app.modules.identity import service as identity_service
 from app.modules.profile_images import service as photo_service
 from app.modules.resume import domain as resume_domain
 from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import StructuredResume, structured_view
+from app.modules.resume.vocabulary import SKILLS as KNOWN_SKILLS
 from app.modules.resume_builder import domain, rendering, repository
 from app.modules.resume_builder.models import ResumeBuilderDraft
 from app.modules.resume_builder.schemas import (
@@ -51,6 +61,7 @@ from app.modules.resume_builder.schemas import (
     PreviewRequest,
     PreviewResponse,
     PushResponse,
+    SkillNames,
     TemplateInfo,
     TemplatesResponse,
 )
@@ -92,6 +103,32 @@ def _candidate(ctx: TenantContext) -> None:
         raise PermissionDeniedError()
 
 
+#: How many names the skills box lists (2026-12-12), chosen from at most this
+#: many catalogue matches.
+SKILL_SUGGESTIONS: Final = 8
+SKILL_OPTION_POOL: Final = 100
+
+
+async def skill_suggestions(session: AsyncSession, *, query: str) -> SkillNames:
+    """The employer filter's skill catalogue and the spellings the review
+    screen knows; `domain.skill_suggestions` decides which to offer."""
+    key = option_key(query)
+    if not key:
+        return SkillNames(items=[])
+    spellings = [skill for skill in KNOWN_SKILLS if key in option_key(skill)]
+    return SkillNames(
+        items=domain.skill_suggestions(
+            key,
+            catalogued=await discovery_service.skill_options_matching(
+                session, query=key, limit=SKILL_OPTION_POOL
+            ),
+            holders=await discovery_service.skill_options_holding(session, spellings),
+            spellings=spellings,
+            limit=SKILL_SUGGESTIONS,
+        )
+    )
+
+
 def templates() -> TemplatesResponse:
     return TemplatesResponse(
         templates=[
@@ -130,7 +167,9 @@ async def get_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespon
     _candidate(ctx)
     row = await repository.get_draft(session, user_id=ctx.user_id)
     if row is None:
+        career = await career_service.get_details(session, ctx=ctx)
         return DraftResponse(
+            profile_revision=career.updated_at or "empty",
             template_key=domain.DEFAULT_TEMPLATE,
             content=await _prefilled(session, ctx),
             saved=False,
@@ -153,7 +192,31 @@ async def save_draft(
     session: AsyncSession, *, ctx: TenantContext, payload: DraftRequest
 ) -> DraftResponse:
     _candidate(ctx)
+    await career_service.lock_profile(session, ctx)
+    if payload.expected_profile_revision and not payload.expected_updated_at:
+        career = await career_service.get_details(session, ctx=ctx)
+        if (career.updated_at or "empty") != payload.expected_profile_revision:
+            raise ConflictError(
+                code="profile_changed",
+                title="Your profile changed. Reopen the builder before saving.",
+            )
+    current = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if "expected_updated_at" in payload.model_fields_set:
+        if current and not payload.expected_updated_at:
+            raise ConflictError(
+                code="draft_changed", title="A draft was saved elsewhere. Reopen the builder."
+            )
+        check_revision(current, payload.expected_updated_at)
     content = await _replace_masked_phone(session, ctx, _checked(payload.content))
+    if (
+        current
+        and current.template_key == payload.template_key
+        and current.content == content
+        and (
+            payload.style is None or DraftStyle.model_validate(current.style or {}) == payload.style
+        )
+    ):
+        return await _synced_response(session, ctx, current)
     row = await repository.save_draft(
         session,
         user_id=ctx.user_id,
@@ -165,13 +228,13 @@ async def save_draft(
 
 
 async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
-    """Start again from the onboarding answers, keeping the template. The
-    editor's "fill in from my profile" button: edits to the draft never write
-    back to the profile, so this is how a changed profile reaches it."""
+    """Replace private edits with the published profile."""
     _candidate(ctx)
+    await career_service.lock_profile(session, ctx)
     current = await repository.get_draft(session, user_id=ctx.user_id)
     template_key = current.template_key if current is not None else domain.DEFAULT_TEMPLATE
     content = _checked(await _prefilled(session, ctx))
+    await career_service.clear_draft_conflicts(session, ctx)
     await repository.save_draft(
         session, user_id=ctx.user_id, template_key=template_key, content=content
     )
@@ -206,6 +269,7 @@ async def preview(
     await enforce("resume_builder.preview", subject=str(ctx.user_id))
     content = _checked(payload.content)
     style = _style(payload.style) or {}
+    content = visible(content, style)
     pages, count = await rendering.preview(
         payload.template_key,
         domain.template_view(content),
@@ -227,6 +291,7 @@ async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes,
         raise DraftMissingError()
     content = await _replace_masked_phone(session, ctx, _checked(row.content))
     _check_export_phone(content)
+    content = visible(content, row.style)
     document = await rendering.pdf(
         row.template_key,
         domain.template_view(content),
@@ -237,7 +302,13 @@ async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes,
     return document, _filename(content)
 
 
-async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
+async def push(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    resolution: Literal["draft", "profile"] | None = None,
+    expected_updated_at: datetime | None = None,
+) -> PushResponse:
     """Make the saved draft the candidate's resume.
 
     A new `BUILDER` version, with the PDF as its file, linked from the career
@@ -247,10 +318,25 @@ async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
     """
     _candidate(ctx)
     await enforce("resume_builder.export", subject=str(ctx.user_id))
+    await career_service.lock_profile(session, ctx)
+    career = await career_service.get_details(session, ctx=ctx)
+    base = await career_service.master(session, ctx, career)
     # Locked: two taps on "use this resume" must not write two versions.
     row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
     if row is None:
         raise DraftMissingError()
+    check_revision(row, expected_updated_at)
+    if career.draft_conflicts:
+        if not resolution:
+            raise ConflictError(
+                code="draft_conflict",
+                title="Choose which changes to use for the conflicting sections.",
+            )
+        if resolution == "profile":
+            merged = {**row.content, **{k: base[k] for k in career.draft_conflicts}}
+            row = await repository.save_draft(
+                session, user_id=ctx.user_id, template_key=row.template_key, content=merged
+            )
     original = _checked(row.content)
     content = await _replace_masked_phone(session, ctx, original)
     _check_export_phone(content)
@@ -262,9 +348,21 @@ async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
         row = await repository.save_draft(
             session, user_id=ctx.user_id, template_key=row.template_key, content=content
         )
-    elif row.pushed_version_id is not None and _pushed_is_current(row):
+    elif (
+        not career.draft_conflicts
+        and career.resume_version_id == row.pushed_version_id
+        and row.pushed_version_id is not None
+        and _pushed_is_current(row)
+    ):
         existing = await resume_service.get_version_for_profile(
             session, user_id=ctx.user_id, resume_version_id=row.pushed_version_id
+        )
+        await career_service.attach_resume(
+            session,
+            ctx=ctx,
+            resume_version_id=existing.id,
+            resume_file_id=existing.resume_file_id,
+            resume_filename=_filename(content),
         )
         return PushResponse(
             resume_version_id=existing.id,
@@ -273,29 +371,9 @@ async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
             confirmed=existing.confirmed_at is not None,
         )
 
-    picture = await _picture(session, ctx, row.template_key, row.style)
-    look = domain.resolved_style(row.template_key, row.style)
-    document = await rendering.pdf(
-        row.template_key, domain.template_view(content), style=row.style, picture=picture
-    )
-    version = await resume_service.create_builder_version(
-        session,
-        user_id=ctx.user_id,
-        fields=domain.scoring_fields(content),
-        structured=content,
-        pdf=document,
-        extractor={
-            "parser": domain.PARSER,
-            "parser_version": domain.PARSER_VERSION,
-            "template_key": row.template_key,
-            "templates_version": domain.TEMPLATES_VERSION,
-            "font": look["font"],
-            "accent": look["accent"],
-            # Whether this PDF carries the photo: an employer who opens it
-            # sees it, so the record says so (2026-12-03).
-            "photo_printed": picture is not None,
-        },
-        filename=_filename(content),
+    version = await render_version(session, ctx, content, row.template_key, row.style)
+    await career_service.publish_facts(
+        session, ctx, base, content, {"template_key": row.template_key, "style": row.style}
     )
     await career_service.attach_resume(
         session,
@@ -311,9 +389,130 @@ async def push(session: AsyncSession, *, ctx: TenantContext) -> PushResponse:
 
 
 # ---------------------------------------------------------------------------
+def check_revision(row: ResumeBuilderDraft | None, expected: datetime | None) -> None:
+    if expected and (not row or row.updated_at != expected):
+        raise ConflictError(
+            code="draft_changed", title="Your draft changed. Reopen the builder before saving."
+        )
+
+
+def visible(doc: dict[str, Any], style: dict[str, Any] | None) -> dict[str, Any]:
+    look = DraftStyle.model_validate(style or {})
+    result = dict(doc)
+    for key in look.hidden_sections:
+        result[key] = "" if key == "summary" else []
+    if look.hidden_projects:
+        result["projects"] = [
+            p for p in result["projects"] if p["name"] not in look.hidden_projects
+        ]
+    return result
+
+
+async def has_draft(session: AsyncSession, ctx: TenantContext) -> bool:
+    return await repository.get_draft(session, user_id=ctx.user_id) is not None
+
+
+async def restore_draft(
+    session: AsyncSession,
+    ctx: TenantContext,
+    base: dict[str, Any],
+    doc: dict[str, Any],
+    look: dict[str, Any],
+    version_id: Any,
+) -> list[str]:
+    """Restore published styling for clean drafts, retaining unpublished work."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row and not _pushed_is_current(row):
+        return await rebase_draft(session, ctx, base, doc, None)
+    if not look and not row:
+        return []
+    await repository.save_draft(
+        session,
+        user_id=ctx.user_id,
+        template_key=look.get("template_key", domain.DEFAULT_TEMPLATE),
+        content=domain.printable(doc),
+        style=look.get("style") or {},
+    )
+    await repository.mark_synced(session, user_id=ctx.user_id)
+    if look:
+        await repository.record_push(session, user_id=ctx.user_id, resume_version_id=version_id)
+    return []
+
+
+async def rebase_draft(
+    session: AsyncSession,
+    ctx: TenantContext,
+    base: dict[str, Any],
+    doc: dict[str, Any],
+    version_id: Any,
+) -> list[str]:
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row is None:
+        return []
+    clean = _pushed_is_current(row)
+    merged, conflicts = professional.rebase(base, doc, professional.checked(row.content))
+    await repository.save_draft(
+        session, user_id=ctx.user_id, template_key=row.template_key, content=merged
+    )
+    await repository.mark_synced(session, user_id=ctx.user_id)
+    if clean and version_id and merged == doc:
+        await repository.record_push(session, user_id=ctx.user_id, resume_version_id=version_id)
+    return conflicts
+
+
+async def render_version(
+    session: AsyncSession,
+    ctx: TenantContext,
+    doc: dict[str, Any],
+    template_key: str,
+    style: dict[str, Any] | None,
+) -> Any:
+    content = visible(_checked(doc), style)
+    _check_export_phone(content)
+    missing = domain.missing_for_push(content)
+    if missing:
+        raise DraftIncompleteError(params={"fields": missing})
+    picture = await _picture(session, ctx, template_key, style)
+    look = domain.resolved_style(template_key, style)
+    document = await rendering.pdf(
+        template_key, domain.template_view(content), style=style, picture=picture
+    )
+    version = await resume_service.create_builder_version(
+        session,
+        user_id=ctx.user_id,
+        fields=domain.scoring_fields(content),
+        structured=content,
+        pdf=document,
+        extractor={
+            "parser": domain.PARSER,
+            "parser_version": domain.PARSER_VERSION,
+            "template_key": template_key,
+            "templates_version": domain.TEMPLATES_VERSION,
+            **(
+                {
+                    k: style[k]
+                    for k in ("section_order", "sidebar_sections", "two_columns")
+                    if k in style
+                }
+                if style and style.get("section_order")
+                else {}
+            ),
+            "font": look["font"],
+            "accent": look["accent"],
+            # Whether this PDF carries the photo: an employer who opens it
+            # sees it, so the record says so (2026-12-03).
+            "photo_printed": picture is not None,
+        },
+        filename=_filename(content),
+    )
+    return version
+
+
 async def _prefilled(session: AsyncSession, ctx: TenantContext) -> dict[str, Any]:
     profile = await candidate_service.get_profile(session, ctx=ctx)
     career = await career_service.get_details(session, ctx=ctx)
+    if career.professional is not None:
+        return domain.printable(career.professional)
     email = await identity_service.email_of(session, user_id=ctx.user_id)
     return domain.prefill(
         full_name=profile.full_name or "",
@@ -337,7 +536,12 @@ async def _read_cv(session: AsyncSession, ctx: TenantContext) -> dict[str, Any] 
         v for v, _superseded in await resume_service.list_versions(session, user_id=ctx.user_id)
     ]
     by_id = {v.id: v for v in versions}
-    version = next((v for v in versions if _read_from_text(v)), None)
+    primary = await resume_service.saved_primary(session, user_id=ctx.user_id)
+    version = (
+        primary
+        if primary and _read_from_text(primary)
+        else next((v for v in versions if _read_from_text(v)), None)
+    )
     while version is not None and _read_from_text(version):
         structured, structured_status = structured_view(version.parsed)
         if structured is not None and structured_status == "READY":
@@ -406,6 +610,8 @@ async def _synced_response(
     counting either would ask the candidate to refill from what they have.
     """
     response = await _response(session, ctx, row)
+    if (await career_service.get_details(session, ctx=ctx)).professional is not None:
+        return response
     newest = await resume_service.newest_text_version(session, user_id=row.user_id)
     if newest is None or newest[1] <= row.synced_at:
         return response
@@ -431,6 +637,7 @@ async def _response(
         photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         saved=True,
         updated_at=row.updated_at,
+        draft_conflicts=(await career_service.get_details(session, ctx=ctx)).draft_conflicts,
         first_downloaded_at=row.first_downloaded_at,
         last_downloaded_at=row.last_downloaded_at,
         download_count=row.download_count,

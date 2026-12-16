@@ -242,3 +242,58 @@ async def resolve_signal(
         metadata={"outcome": outcome, "rule_id": row.rule_id, "severity": row.severity},
     )
     return row
+
+
+async def blocks_submission(session: AsyncSession, *, parsed: dict[str, Any]) -> bool:
+    """Inspect the exact replacement document even before an assessment exists."""
+    from datetime import UTC
+
+    from app.modules.resume.hidden_text import hidden_text_of
+    from app.modules.resume.structured_text import render_structured_resume
+
+    now = datetime.now(UTC)
+    body = parsed.get("raw_text")
+    claims = claims_from_extraction(
+        {},
+        visible_text=body if isinstance(body, str) else render_structured_resume(parsed),
+        hidden_text=hidden_text_of(parsed),
+    )
+    return suppresses_from_discovery(
+        detect(
+            claims,
+            as_of_month=month_index(now.year, now.month),
+            thresholds=await current_thresholds(session, as_of=now),
+        )
+    )
+
+
+async def open_resume_name_review(
+    session: AsyncSession, *, candidate_id: uuid.UUID, version_id: uuid.UUID, version_ids: list[str]
+) -> None:
+    """Route repeated mismatches to staff without changing eligibility or score."""
+    from app.modules.integrity.domain import Signal
+
+    await repository.insert_signals(
+        session,
+        candidate_id=candidate_id,
+        resume_version_id=version_id,
+        signals=[
+            Signal(
+                rule_id="resume_name_mismatch",
+                rule_version="1",
+                severity="MEDIUM",
+                evidence={"upload_count": len(version_ids), "resume_version_ids": version_ids},
+            )
+        ],
+        thresholds_version="name_check_v1",
+    )
+
+
+async def name_review_open(
+    session: AsyncSession, *, candidate_id: uuid.UUID, version_id: uuid.UUID
+) -> bool:
+    signals = await repository.signals_for_version(session, resume_version_id=version_id)
+    return any(
+        s.candidate_id == candidate_id and s.rule_id == "resume_name_mismatch" and s.state == "OPEN"
+        for s in signals
+    )

@@ -57,7 +57,10 @@ async def test_non_resume_bytes_are_refused():
 @pytest.mark.asyncio
 async def test_verified_intake_stores_owner_file_and_never_scores(monkeypatch):
     uid = uuid.uuid4()
-    version = SimpleNamespace(id=uuid.uuid4())
+    # What `create_version` hands back for an upload: the name check reads these.
+    version = SimpleNamespace(
+        id=uuid.uuid4(), source="UPLOAD", resume_file_id=uuid.uuid4(), parsed={}, user_id=uid
+    )
     client = Mock()
     monkeypatch.setattr(onboarding_service.storage, "get_s3_client", lambda: client)
     create_file = AsyncMock()

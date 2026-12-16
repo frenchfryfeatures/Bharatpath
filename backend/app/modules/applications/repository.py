@@ -28,14 +28,19 @@ from typing import Any
 
 from sqlalchemy import (
     Date,
+    and_,
+    case,
     cast,
+    column,
     delete,
     distinct,
+    exists,
     func,
     insert,
     literal,
     or_,
     select,
+    table,
     text,
     tuple_,
 )
@@ -43,13 +48,48 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
-from app.modules.applications.domain import INTERVIEW_STAGE, STAGES, TERMINAL_STAGES
+from app.modules.applications.domain import (
+    FUNNEL_STAGES,
+    INTERVIEW_STAGE,
+    STAGES,
+    TERMINAL_STAGES,
+)
 from app.modules.applications.models import (
     Application,
     ApplicationEvent,
     ApplicationMessage,
     EmployerShortlist,
 )
+from app.modules.applications.schemas import BoardFilters
+
+
+async def submission_for(
+    session: AsyncSession, *, candidate_id: uuid.UUID
+) -> dict[str, Any] | None:
+    """Freeze only the employer-facing fields. Never copy a signed document URL."""
+    result = await session.scalar(
+        text("""
+        SELECT jsonb_build_object(
+            'resume_version_id', COALESCE(p.primary_resume_id, d.resume_version_id),
+            'assessed_version_id', d.resume_version_id, 'score_id', d.score_id,
+            'full_name', p.full_name, 'city', p.city, 'state_code', p.state_code,
+            'email', u.email, 'phone', u.phone, 'band', d.band,
+            'skills', COALESCE(p.career->'details'->'key_skills', to_jsonb(d.skills), '[]'::jsonb),
+            'badges', COALESCE(to_jsonb(d.badges), '[]'::jsonb),
+            'experience_months', COALESCE(
+                (p.career->'details'->>'experience_years')::int * 12
+                + COALESCE((p.career->'details'->>'experience_months')::int, 0),
+                d.experience_months, 0)
+        )
+        FROM users u LEFT JOIN candidate_search_documents d ON u.id=d.user_id
+        LEFT JOIN candidate_profiles p ON p.user_id=u.id
+        JOIN resume_versions r ON r.id=COALESCE(p.primary_resume_id, d.resume_version_id)
+                              AND r.user_id=u.id
+        WHERE u.id=:uid AND u.status='ACTIVE' AND u.pool='CANDIDATE'
+    """),
+        {"uid": candidate_id},
+    )
+    return dict(result) if result else None
 
 
 async def insert_if_absent(
@@ -58,6 +98,7 @@ async def insert_if_absent(
     tenant_id: uuid.UUID,
     job_id: uuid.UUID,
     candidate_id: uuid.UUID,
+    submission: dict[str, Any],
     screening: dict[str, Any] | None = None,
 ) -> uuid.UUID | None:
     """Create a SUBMITTED application, or do nothing if one is already active.
@@ -79,6 +120,7 @@ async def insert_if_absent(
             # In the same statement as the row: an application and its
             # answers exist together or not at all.
             screening=screening,
+            submission=submission,
         )
         .on_conflict_do_nothing()
         .returning(Application.id)
@@ -179,6 +221,81 @@ def _keyset(after: tuple[datetime, uuid.UUID], *, descending: bool) -> Any:
     return left < right if descending else left > right
 
 
+async def candidate_board(
+    session: AsyncSession,
+    *,
+    candidate_id: uuid.UUID,
+    filters: BoardFilters,
+    start: datetime | None,
+    end: datetime | None,
+    after: tuple[datetime, uuid.UUID] | None,
+) -> tuple[list[Application], dict[str, int], list[str], int]:
+    """Keep the legacy CLOSED contract intact. All counts precede pagination.
+
+    Search only the two public job labels under the bound candidate policies.
+    Never load submission snapshots or screening answers to count matches.
+    """
+    a = Application
+    jobs = table("jobs", column("id"), column("title"))
+    employers = table("employers", column("tenant_id"), column("legal_name"))
+    proposed = and_(a.stage == "DECISION", a.employer_confirmed_at.is_not(None))
+    pending = and_(proposed, a.hire_disputed_at.is_(None))
+    state = case((pending, "PENDING"), (proposed, "DISPUTED"), else_=a.stage)
+    tabs = {
+        "ACTIVE": a.stage.not_in(TERMINAL_STAGES),
+        "ACTION": pending,
+        "HIRED": a.stage == "HIRED",
+        "CLOSED": a.stage.in_(("WITHDRAWN", "EXPIRED", "REJECTED")),
+        "ALL": a.id.is_not(None),
+    }
+    owner = a.candidate_id == candidate_id
+    company = employers.c.legal_name
+    # Tab totals and company choices describe the whole board, even when
+    # a narrow search has no results.
+    groups = await session.execute(
+        select(company, *(func.count().filter(expr) for expr in tabs.values()))
+        .select_from(a)
+        .outerjoin(employers, employers.c.tenant_id == a.tenant_id)
+        .where(owner)
+        .group_by(company)
+        .order_by(company)
+    )
+    counts = dict.fromkeys(tabs, 0)
+    companies = []
+    for row in groups:
+        if row[0]:
+            companies.append(row[0])
+        for tab, value in zip(tabs, row[1:], strict=True):
+            counts[tab] += value
+    stmt = select(a).where(owner, tabs[filters.tab])
+    if filters.status:
+        stmt = stmt.where(state == filters.status)
+    if filters.company or filters.q:
+        stmt = stmt.outerjoin(employers, employers.c.tenant_id == a.tenant_id)
+    if filters.company:
+        stmt = stmt.where(company == filters.company)
+    if filters.q.strip():
+        q = filters.q.strip()
+        stmt = stmt.outerjoin(jobs, jobs.c.id == a.job_id).where(
+            or_(jobs.c.title.icontains(q, autoescape=True), company.icontains(q, autoescape=True))
+        )
+    date_field = a.candidate_confirmed_at if filters.tab == "HIRED" else a.created_at
+    if start:
+        stmt = stmt.where(date_field >= start)
+    if end:
+        stmt = stmt.where(date_field < end)
+    total = await session.scalar(stmt.with_only_columns(func.count(a.id)))
+    stamp = a.updated_at if filters.sort == "updated" else a.created_at
+    asc = filters.sort == "oldest"
+    if after:
+        key = tuple_(stamp, a.id)
+        bound = tuple_(literal(after[0], stamp.type), literal(after[1], a.id.type))
+        stmt = stmt.where(key > bound if asc else key < bound)
+    order = (stamp.asc(), a.id.asc()) if asc else (stamp.desc(), a.id.desc())
+    rows = await session.scalars(stmt.order_by(*order).limit(filters.limit + 1))
+    return list(rows), counts, companies, int(total or 0)
+
+
 async def list_for_candidate(
     session: AsyncSession,
     *,
@@ -206,7 +323,7 @@ async def list_for_employer(
     tenant_id: uuid.UUID,
     job_id: uuid.UUID | None,
     stages: tuple[str, ...] | None,
-    candidate_ids: list[uuid.UUID] | None = None,
+    application_ids: list[uuid.UUID] | None = None,
     applied_from: datetime | None = None,
     applied_before: datetime | None = None,
     newest_first: bool = False,
@@ -218,15 +335,15 @@ async def list_for_employer(
     expiry. `newest_first` turns it round for a list that wants the latest.
 
     One job (`ix_applications_job_stage`) or, with `job_id` None, every job
-    the organisation has (`ix_applications_tenant_created`). `candidate_ids`
+    the organisation has (`ix_applications_tenant_created`). `application_ids`
     is a name search already resolved by discovery; an empty list is no one."""
     stmt = select(Application).where(Application.tenant_id == tenant_id)
     if job_id is not None:
         stmt = stmt.where(Application.job_id == job_id)
     if stages is not None:
         stmt = stmt.where(Application.stage.in_(stages))
-    if candidate_ids is not None:
-        stmt = stmt.where(Application.candidate_id.in_(candidate_ids))
+    if application_ids is not None:
+        stmt = stmt.where(Application.id.in_(application_ids))
     if applied_from is not None:
         stmt = stmt.where(Application.created_at >= applied_from)
     if applied_before is not None:
@@ -347,7 +464,7 @@ async def dashboard_counts(
     trend_since: datetime,
     interviews_until: datetime,
     expiry_horizon: datetime,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Every headline number in one pass over the organisation's applications.
 
     `FILTER` clauses rather than a query per tile, so the tiles are counted
@@ -388,6 +505,9 @@ async def dashboard_counts(
                 .filter(_OPEN, Application.employer_confirmed_at.is_(None))
                 .filter(last_activity < expiry_horizon)
                 .label("expiring"),
+                func.min(Application.created_at)
+                .filter(Application.stage == "SUBMITTED")
+                .label("oldest_unreviewed_at"),
             ).where(Application.tenant_id == tenant_id)
         )
     ).one()
@@ -423,6 +543,8 @@ async def top_jobs(
             total.label("applications"),
             func.count().filter(_OPEN).label("open"),
             func.count().filter(Application.created_at >= recent_since).label("new_recent"),
+            func.count().filter(Application.stage == "SUBMITTED").label("unreviewed"),
+            func.count().filter(Application.stage == "HIRED").label("hired"),
             last_applied.label("last_applied_at"),
         )
         .where(Application.tenant_id == tenant_id)
@@ -431,6 +553,82 @@ async def top_jobs(
         .limit(limit)
     )
     return list(result.all())
+
+
+async def jobs_with_applications(session: AsyncSession, *, tenant_id: uuid.UUID) -> list[uuid.UUID]:
+    """The organisation's jobs that anyone has ever applied to."""
+    result = await session.execute(
+        select(distinct(Application.job_id)).where(Application.tenant_id == tenant_id)
+    )
+    return list(result.scalars())
+
+
+async def furthest_stages(session: AsyncSession, *, tenant_id: uuid.UUID) -> dict[int, int]:
+    """Applications counted by the furthest funnel stage each ever reached, as
+    its index in `FUNNEL_STAGES`.
+
+    Read from the history as well as the current stage, so an application
+    rejected after an interview still counts as having had one. The events are
+    reached only through the join to `applications`, as everywhere here: they
+    have no RLS of their own.
+    """
+    order = {stage: index for index, stage in enumerate(FUNNEL_STAGES)}
+    now_at = case(order, value=Application.stage, else_=0)
+    ever_at = func.max(case(order, value=ApplicationEvent.to_stage, else_=0))
+    per_application = (
+        select(func.greatest(now_at, func.coalesce(ever_at, 0)).label("furthest"))
+        .select_from(Application)
+        .outerjoin(ApplicationEvent, ApplicationEvent.application_id == Application.id)
+        .where(Application.tenant_id == tenant_id)
+        .group_by(Application.id)
+        .subquery()
+    )
+    rows = await session.execute(
+        select(per_application.c.furthest, func.count()).group_by(per_application.c.furthest)
+    )
+    return {int(furthest): count for furthest, count in rows}
+
+
+async def first_view_times(
+    session: AsyncSession, *, tenant_id: uuid.UUID, since: datetime
+) -> tuple[float | None, int]:
+    """`(median seconds, how many)` from applying to the team's first action,
+    over applications received since `since` that the team has acted on.
+
+    Applications that came from an accepted invitation are left out: the
+    employer chose those people before they applied, so they would read as
+    opened instantly.
+    """
+    invited = exists().where(
+        EmployerShortlist.tenant_id == tenant_id,
+        EmployerShortlist.application_id == Application.id,
+    )
+    per_application = (
+        select(
+            func.extract(
+                "epoch", func.min(ApplicationEvent.occurred_at) - Application.created_at
+            ).label("seconds")
+        )
+        .select_from(Application)
+        .join(ApplicationEvent, ApplicationEvent.application_id == Application.id)
+        .where(
+            Application.tenant_id == tenant_id,
+            Application.created_at >= since,
+            ApplicationEvent.actor_type == "EMPLOYER",
+            ~invited,
+        )
+        .group_by(Application.id)
+        .subquery()
+    )
+    median, opened = (
+        await session.execute(
+            select(
+                func.percentile_cont(0.5).within_group(per_application.c.seconds.asc()),
+                func.count(),
+            ).select_from(per_application)
+        )
+    ).one()
+    return (None if median is None else float(median)), opened
 
 
 async def submissions_by_day(

@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Literal, get_args
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.resume.structuring import StructuredResume
@@ -81,6 +81,12 @@ class AccentInfo(ApiSchema):
     hex: str
 
 
+class SkillNames(ApiSchema):
+    """Suggestions for the skills box. Anything else typed is still a skill."""
+
+    items: list[str]
+
+
 class TemplatesResponse(ApiSchema):
     templates: list[TemplateInfo]
     default: TemplateKey
@@ -88,6 +94,20 @@ class TemplatesResponse(ApiSchema):
     version: str
     fonts: list[FontInfo] = Field(default_factory=list)
     accents: list[AccentInfo] = Field(default_factory=list)
+
+
+SectionKey = Literal[
+    "summary",
+    "experience",
+    "education",
+    "skills",
+    "projects",
+    "certifications",
+    "languages",
+    "achievements",
+    "interests",
+    "other_sections",
+]
 
 
 class DraftStyle(ApiSchema):
@@ -100,9 +120,42 @@ class DraftStyle(ApiSchema):
     font: FontFamily | None = None
     accent: AccentKey | None = None
     show_photo: bool = False
+    hidden_sections: list[SectionKey] = Field(
+        default_factory=list, max_length=10, exclude_if=lambda v: not v
+    )
+    section_order: list[SectionKey] = Field(
+        default_factory=list, max_length=10, exclude_if=lambda v: not v
+    )
+
+    two_columns: bool | None = Field(default=None, exclude_if=lambda v: v is None)
+    sidebar_sections: list[SectionKey] | None = Field(
+        default=None, max_length=10, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def valid_columns(self) -> DraftStyle:
+        if self.two_columns is not None or self.sidebar_sections is not None:
+            if not self.section_order or self.two_columns is None or self.sidebar_sections is None:
+                raise ValueError("Custom columns require an order and sidebar assignment.")
+            if len(set(self.sidebar_sections)) != len(self.sidebar_sections):
+                raise ValueError("A section cannot appear twice in the sidebar.")
+        return self
+
+    @field_validator("section_order")
+    @classmethod
+    def complete_order(cls, value: list[SectionKey]) -> list[SectionKey]:
+        if value and (len(value) != len(get_args(SectionKey)) or len(set(value)) != len(value)):
+            raise ValueError("Include each resume section exactly once.")
+        return value
+
+    hidden_projects: list[str] = Field(
+        default_factory=list, max_length=40, exclude_if=lambda v: not v
+    )
 
 
 class DraftRequest(ApiSchema):
+    expected_updated_at: datetime | None = None
+    expected_profile_revision: str | None = None
     template_key: TemplateKey
     content: StructuredResume
     #: Omitted by an app from before 2026-12-03: the stored style is kept.
@@ -110,6 +163,8 @@ class DraftRequest(ApiSchema):
 
 
 class DraftResponse(ApiSchema):
+    profile_revision: str | None = None
+    draft_conflicts: list[str] = Field(default_factory=list)
     template_key: TemplateKey
     content: StructuredResume
     style: DraftStyle = Field(default_factory=DraftStyle)

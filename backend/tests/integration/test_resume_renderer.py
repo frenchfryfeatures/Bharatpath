@@ -104,6 +104,29 @@ def test_a_template_prints_what_it_is_handed_and_runs_none_of_it(key: str) -> No
     assert all(link.startswith(("https://", "mailto:")) for link in links), links
 
 
+@pytest.mark.parametrize("key", domain.TEMPLATE_KEYS)
+@pytest.mark.parametrize("section", ["skills", "interests"])
+def test_a_word_list_runs_on_one_after_another_and_is_not_bold(key: str, section: str) -> None:
+    """One bold skill per row filled pages with a long list (2026-12-12)."""
+    words = ("Zythum", "Quokka", "Vellum")
+    fonts: dict[str, set[str]] = {}
+
+    def note(chunk: str, _cm: Any, _tm: Any, font: Any, _size: float) -> None:
+        for word in words:
+            if font and word.casefold() in chunk.casefold():
+                fonts.setdefault(word, set()).add(str(font.get("/BaseFont")))
+
+    document = _pdf(key, _doc(**{section: [f"{word} Mapping" for word in words]}))
+    pages = pypdf.PdfReader(io.BytesIO(document)).pages
+    flat = " ".join(" ".join(page.extract_text(visitor_text=note) for page in pages).split())
+    assert "zythum mapping | quokka mapping | vellum mapping" in flat.casefold(), (key, flat)
+    assert set(fonts) == set(words), (key, fonts)
+    assert not any("bold" in name.casefold() for seen in fonts.values() for name in seen), (
+        key,
+        fonts,
+    )
+
+
 @pytest.mark.parametrize("key", ["classic", "sidebar", "prestige"])
 def test_the_same_draft_draws_the_same_bytes(key: str) -> None:
     """No creation date, stable ids: a resume is a function of its draft."""

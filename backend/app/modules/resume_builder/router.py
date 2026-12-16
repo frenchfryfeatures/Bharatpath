@@ -11,7 +11,10 @@ step between the onboarding questions and the subscription screen.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.core.deps import CANDIDATE, CurrentUser, DbSession, require_role
 from app.modules.resume_builder import service
@@ -21,6 +24,7 @@ from app.modules.resume_builder.schemas import (
     PreviewRequest,
     PreviewResponse,
     PushResponse,
+    SkillNames,
     TemplatesResponse,
 )
 
@@ -37,6 +41,18 @@ CandidateOnly = Depends(require_role(CANDIDATE))
 )
 async def list_templates() -> TemplatesResponse:
     return service.templates()
+
+
+@router.get(
+    "/skills",
+    response_model=SkillNames,
+    dependencies=[CandidateOnly],
+    summary="Skill names matching what has been typed",
+)
+async def suggest_skills(
+    session: DbSession, q: Annotated[str, Query(max_length=80)] = ""
+) -> SkillNames:
+    return await service.skill_suggestions(session, query=q)
 
 
 @router.get(
@@ -126,9 +142,16 @@ async def download(user: CurrentUser, session: DbSession) -> Response:
     dependencies=[CandidateOnly],
     summary="Use the saved draft as my resume",
 )
-async def push(user: CurrentUser, session: DbSession) -> PushResponse:
+async def push(
+    user: CurrentUser,
+    session: DbSession,
+    resolution: Literal["draft", "profile"] | None = None,
+    expected_updated_at: datetime | None = None,
+) -> PushResponse:
     """Creates an unconfirmed resume version with the PDF as its file and
     links it from the career profile. Nothing is scored until the candidate
     pays and confirms the version
     (`POST /candidate/resume/versions/{id}/confirm`)."""
-    return await service.push(session, ctx=user)
+    return await service.push(
+        session, ctx=user, resolution=resolution, expected_updated_at=expected_updated_at
+    )

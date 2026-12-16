@@ -207,6 +207,8 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     # -- the person's own content: erased --------------------------------
     "candidate_profiles": _erase("user_id", "Their name, location and career profile details."),
     "resume_files": _erase("user_id", "The uploaded CV. The S3 object goes with the row."),
+    "resume_checkpoints": _erase("user_id", "Saved profile snapshots, labels and bookmarks."),
+    "resume_score_usage": _erase("user_id", "Monthly scoring reservations and outcomes."),
     "resume_versions": _erase("user_id", "Parsed CV content, every version in the chain."),
     "resume_builder_drafts": _erase(
         "user_id",
@@ -500,6 +502,8 @@ EXPORT_SECTIONS: Final = (
     "resumes",
     "resume_files",
     "resume_builder",
+    "resume_checkpoints",
+    "resume_score_usage",
     "support",
     "scores",
     "applications",

@@ -718,3 +718,31 @@ async def test_recompleting_a_parsed_upload_reports_its_real_state(
             session, user_id=candidate, upload_id=upload_id
         )
     assert retried_parse_status == "DONE"
+
+
+async def test_worker_name_check_counts_files_once(
+    candidate: uuid.UUID, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.candidate.name_check import notice
+    from app.modules.resume import service, structuring
+    from app.tasks.parse_resume import _parse
+
+    async def extract(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"status": "READY", "data": {"full_name": "Priya Sharma"}}
+
+    monkeypatch.setattr(structuring, "structure_resume", extract)
+    factory = sessions(_seed_url())
+    async with factory() as session, session.begin():
+        await session.execute(
+            text("INSERT INTO candidate_profiles (user_id,full_name) VALUES (:id,'Asha Singh')"),
+            {"id": candidate},
+        )
+    for expected in ("selected your own", "second", "under review"):
+        upload_id, _, _ = await service.issue_upload_ticket(user_id=candidate)
+        fake_s3.objects[upload_key(user_id=candidate, upload_id=upload_id)] = PDF
+        file_id, _ = await _complete(candidate, upload_id)
+        first = await _parse(str(file_id))
+        assert (await _parse(str(file_id)))["status"] == "already_parsed"
+        async with factory() as session:
+            message = await notice(session, candidate, uuid.UUID(first["resume_version_id"]))
+            assert message and expected in message
