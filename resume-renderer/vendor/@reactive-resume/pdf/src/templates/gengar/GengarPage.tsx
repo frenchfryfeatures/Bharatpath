@@ -68,7 +68,7 @@ export const GengarPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
 	const { metadata } = data;
 	const { colors, styles } = useGengarTemplate();
 	const metrics = getTemplateMetrics(metadata.page);
-	const showSidebar = !page.fullWidth || showHeader;
+	const showSidebar = !page.fullWidth;
 	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
 	const { featuredSummarySection, regularSections: regularMainSections } = getFeaturedSummaryLayout({
@@ -107,6 +107,7 @@ export const GengarPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
 				)}
 
 				<View style={styles.mainColumn}>
+					{page.fullWidth && showHeader && <Header styles={styles} colors={colors} />}
 					{featuredSummarySection && (
 						<SemanticRegionTemplatePartView
 							region="featured"

@@ -1,3 +1,4 @@
+import { CustomColumns } from "../shared/CustomColumns";
 import type { TemplatePageProps } from "../../document";
 import type { Style } from "../../forme/style-types";
 import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
@@ -59,7 +60,6 @@ export const MeowthPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
 	const { colors, styles } = useMeowthTemplate();
 	const metrics = getTemplateMetrics(metadata.page);
 	const mainSections = useRenderedSectionIds(pageNodeKey, filterSections(page.main, data));
-	const sidebarSections = useRenderedSectionIds(pageNodeKey, filterSections(page.sidebar, data));
 
 	return (
 		<Page
@@ -70,19 +70,12 @@ export const MeowthPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
 				{showHeader && <Header styles={styles} />}
 
-				<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
-					{mainSections.map((section) => (
-						<Section key={section} section={section} placement="main" />
-					))}
-				</SemanticRegionView>
-
-				{!page.fullWidth && (
-					<SemanticRegionView
-						region="sidebar"
-						style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}
-					>
-						{sidebarSections.map((section) => (
-							<Section key={section} section={section} placement="sidebar" />
+				{!page.fullWidth ? (
+					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
+				) : (
+					<SemanticRegionView region="main" style={composeStyles(styles.sectionGroup, { rowGap: metrics.sectionGap })}>
+						{mainSections.map((section) => (
+							<Section key={section} section={section} placement="main" />
 						))}
 					</SemanticRegionView>
 				)}

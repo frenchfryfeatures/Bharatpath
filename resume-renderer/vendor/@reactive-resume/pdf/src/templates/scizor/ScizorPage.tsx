@@ -1,3 +1,4 @@
+import { CustomColumns } from "../shared/CustomColumns";
 import type { TemplatePageProps } from "../../document";
 import type { Style } from "../../forme/style-types";
 import type { TemplateColorRoles, TemplateStyleContext, TemplateStyleSlots } from "../shared/types";
@@ -72,11 +73,15 @@ export const ScizorPage = ({ page, pageSize, pageMinHeightStyle, showHeader, pag
 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
 				{showHeader && <Header styles={styles} />}
 
-				<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
-					{sections.map((section) => (
-						<Section key={section} section={section} placement="main" />
-					))}
-				</SemanticRegionView>
+				{!page.fullWidth ? (
+					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
+				) : (
+					<SemanticRegionView region="main" style={composeStyles(styles.sections, { rowGap: metrics.sectionGap })}>
+						{sections.map((section) => (
+							<Section key={section} section={section} placement="main" />
+						))}
+					</SemanticRegionView>
+				)}
 			</TemplateProvider>
 		</Page>
 	);

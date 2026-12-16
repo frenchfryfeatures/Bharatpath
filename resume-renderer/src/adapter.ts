@@ -69,6 +69,9 @@ export type View = {
 };
 
 export type RenderStyle = {
+	section_order?: string[];
+	two_columns?: boolean;
+	sidebar_sections?: string[];
 	/** A family in Reactive Resume's font catalogue; the API allows only its own list. */
 	font: string;
 	/** rgba(r, g, b, 1) */
@@ -120,6 +123,12 @@ function bullets(items: string[]): string {
 
 function labelled(label: string, value: string): string {
 	return value.trim() ? `<p><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value.trim())}</p>` : "";
+}
+
+/** Short words one after another, "|" between them. The non-breaking space keeps a "|" off the start of a line. */
+function inlineList(items: string[]): string {
+	const kept = items.map((item) => item.trim()).filter(Boolean);
+	return kept.length ? `<p>${kept.map(escapeHtml).join(" | ")}</p>` : "";
 }
 
 const website = (url: string, label: string) => ({ url, label, inlineLink: false });
@@ -202,18 +211,6 @@ export function toResumeData(input: RenderInput): ResumeData {
 		description: labelled("Role", p.role) + paragraphs(p.description) + labelled("Technologies", p.technologies),
 	}));
 
-	s.skills.title = heading("skills", "Skills");
-	s.skills.layout = "inline";
-	s.skills.items = view.skills.map((name) => ({
-		id: nextId(),
-		hidden: false,
-		icon: "",
-		name,
-		proficiency: "",
-		level: 0,
-		keywords: [],
-	}));
-
 	s.certifications.title = heading("certifications", "Certifications");
 	s.certifications.items = view.certifications.map((c) => ({
 		id: nextId(),
@@ -234,32 +231,29 @@ export function toResumeData(input: RenderInput): ResumeData {
 		level: 0,
 	}));
 
-	s.interests.title = heading("interests", "Interests");
-	s.interests.items = view.interests.map((name) => ({
-		id: nextId(),
-		hidden: false,
-		icon: "",
-		name,
-		keywords: [],
-	}));
-
-	// Achievements and the candidate's own sections: one text block each.
-	const blocks = [
-		{ title: heading("achievements", "Achievements"), items: view.achievements },
-		...view.other_sections.map((o) => ({ title: o.heading, items: o.items })),
-	].filter((block) => block.items.some((item) => item.trim()));
-	data.customSections = blocks.map((block) => ({
-		id: nextId(),
-		type: "summary" as const,
-		title: block.title,
-		icon: "",
-		columns: 1,
-		hidden: false,
-		showHeading: true,
-		keepTogether: false,
-		startOnNewPage: false,
-		items: [{ id: nextId(), hidden: false, content: bullets(block.items) }],
-	}));
+	// Sections drawn as one block of text. Skills and interests are among them
+	// because Reactive Resume's own sections put one bold name on each row.
+	const textBlock = (title: string, content: string) =>
+		content
+			? {
+					id: nextId(),
+					type: "summary" as const,
+					title,
+					icon: "",
+					columns: 1,
+					hidden: false,
+					showHeading: true,
+					keepTogether: false,
+					startOnNewPage: false,
+					items: [{ id: nextId(), hidden: false, content }],
+				}
+			: null;
+	const skills = textBlock(heading("skills", "Skills"), inlineList(view.skills));
+	const interests = textBlock(heading("interests", "Interests"), inlineList(view.interests));
+	const achievements = textBlock(heading("achievements", "Achievements"), bullets(view.achievements));
+	const other = view.other_sections.map((o) => textBlock(o.heading, bullets(o.items))).filter(block => block !== null);
+	const extra = [achievements, ...other].filter(block => block !== null);
+	data.customSections = [skills, ...extra, interests].filter((block) => block !== null);
 
 	for (const key of Object.keys(s) as (keyof typeof s)[]) {
 		s[key].hidden = s[key].items.length === 0;
@@ -269,15 +263,45 @@ export function toResumeData(input: RenderInput): ResumeData {
 	s.references.hidden = true;
 
 	// --- layout and look ------------------------------------------------------
-	const custom = data.customSections.map((c) => c.id);
 	data.metadata.template = input.template as ResumeData["metadata"]["template"];
 	data.metadata.layout.pages = [
 		{
 			fullWidth: false,
-			main: ["summary", "experience", "projects", "education", ...custom],
-			sidebar: ["skills", "certifications", "languages", "interests"],
+			main: ["summary", "experience", "projects", "education", ...extra.map((block) => block.id)],
+			sidebar: [skills?.id, "certifications", "languages", interests?.id].filter((id) => id !== undefined),
 		},
 	];
+	// Only native sidebar designs use a split by default.
+	if (!["ditto","azurill","pikachu","gengar","chikorita"].includes(input.template)) {
+		const first = data.metadata.layout.pages[0]!;
+		first.main.push(...first.sidebar);
+		first.sidebar = [];
+		first.fullWidth = true;
+	}
+	if (style.section_order?.length) {
+		// Map only known keys to generated IDs. Never pass arbitrary section IDs to a template.
+		// Some templates pin the built-in summary above the layout. A custom text
+		// block keeps the same heading and formatted content in the requested slot.
+		const summary = data.summary.hidden ? null : textBlock(data.summary.title, data.summary.content);
+		data.summary.hidden = true;
+		data.summary.content = "";
+		if (summary) data.customSections.push(summary);
+		const blocks = new Map<string, (string | undefined)[]>([
+			["summary", [summary?.id]], ["experience", ["experience"]], ["education", ["education"]],
+			["projects", ["projects"]], ["skills", [skills?.id]], ["languages", ["languages"]],
+			["certifications", ["certifications"]], ["achievements", [achievements?.id]],
+			["interests", [interests?.id]], ["other_sections", other.map(block => block.id)],
+		]);
+		const order = new Set([...style.section_order, ...blocks.keys()]);
+		const split = style.two_columns === true;
+		const side = new Set(split ? style.sidebar_sections : []);
+		const sections = (sidebar: boolean) => Array.from(order)
+			.filter(key => side.has(key) === sidebar)
+			.flatMap(key => blocks.get(key) ?? [])
+			.filter(id => id !== undefined);
+		const layout = { fullWidth: !split, main: sections(false), sidebar: sections(true) };
+		data.metadata.layout.pages = [layout];
+	}
 	data.metadata.page = {
 		...data.metadata.page,
 		format: "a4",

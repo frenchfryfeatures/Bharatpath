@@ -1,3 +1,4 @@
+import { CustomColumns } from "../shared/CustomColumns";
 import type { TemplatePageProps } from "../../document";
 import type { Style } from "../../forme/style-types";
 import type { TemplateColorRoles, TemplateStyleSlots } from "../shared/types";
@@ -63,11 +64,15 @@ export function PersianPage({ page, pageSize, pageMinHeightStyle, showHeader, pa
 		>
 			<TemplateProvider pageNodeKey={pageNodeKey} styles={styles} colors={colors}>
 				{showHeader && <Header styles={styles} />}
-				<SemanticRegionView region="main" style={{ rowGap: metrics.gapY(1.5) }}>
-					{sections.map((section) => (
-						<Section key={section} section={section} placement="main" />
-					))}
-				</SemanticRegionView>
+				{!page.fullWidth ? (
+					<CustomColumns page={page} pageNodeKey={pageNodeKey} />
+				) : (
+					<SemanticRegionView region="main" style={{ rowGap: metrics.gapY(1.5) }}>
+						{sections.map((section) => (
+							<Section key={section} section={section} placement="main" />
+						))}
+					</SemanticRegionView>
+				)}
 			</TemplateProvider>
 		</Page>
 	);
