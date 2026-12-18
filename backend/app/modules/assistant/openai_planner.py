@@ -34,7 +34,7 @@ from app.modules.assistant.planner import AssistantUnavailableError
 
 logger = get_logger(__name__)
 
-PROMPT_VERSION: Final = "openai-assistant-v4-2026-11-30"
+PROMPT_VERSION: Final = "openai-assistant-v5-monthly"
 REASONING_EFFORT: Final = "low"
 MAX_OUTPUT_TOKENS: Final = 3_000
 SCHEMA_NAME: Final = "assistant_plan"
@@ -57,7 +57,8 @@ analyst", "delivery", "accountant"); "skills" are skills or tools ("python", \
 "tally", "driving"); also put the main role words in "skills" when they are \
 skills too. "locations" are cities or areas. "work_mode" is ONSITE, HYBRID or \
 REMOTE only when asked. "min_salary_rupees" only when they name a salary, as \
-rupees in the period they used. "experience_years" is the experience they \
+monthly rupees. Convert annual amounts and LPA to monthly rupees (divide by 12, round down). \
+"experience_years" is the experience they \
 say they have (0 for a fresher). The app only ever shows jobs open to \
 them and close to what they asked for, so set "only_jobs_open_to_me" to true. \
 A new search replaces the jobs on screen.

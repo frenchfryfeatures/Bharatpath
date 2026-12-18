@@ -152,6 +152,11 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         "schedule": crontab(hour="18", minute="30"),
         "options": {"expires": 43200.0},
     },
+    "job-index": {
+        "task": "jobs.maintain_index",
+        "schedule": crontab(minute="*/5"),
+        "options": {"expires": 290.0},
+    },
     # The streak calendar keeps a year of opened days (client, 2026-09-29).
     # 18:40 UTC is 00:10 IST, just after the window has moved by a day.
     "streak-activity-retention": {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const externalJobSummarySchema = z.object({
+  exposure_id:z.uuid().optional(), fit_reasons:z.array(z.string()).optional(),match_band:z.string().optional(),
   id: z.uuid(),
   provider: z.enum(["workday", "greenhouse", "lever", "ashby", "smartrecruiters", "recruitee"]),
   title: z.string(),

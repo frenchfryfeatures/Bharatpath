@@ -56,7 +56,7 @@ from app.core.ratelimit import STATIC_POLICIES, hit
 from app.core.tenant import TenantContext
 from app.modules.discovery import service as discovery_service
 from app.modules.employer import service as employer_service
-from app.modules.jobs import repository
+from app.modules.jobs import engine, ranking, repository
 from app.modules.jobs.availability import availability_days
 from app.modules.jobs.details import (
     candidate_screening,
@@ -81,6 +81,7 @@ from app.modules.jobs.domain import (
     eligibility_rank,
     feed_sort_key,
     is_editable,
+    match_weights_document,
     match_weights_from_config,
     meets_experience,
     refuse_transition,
@@ -108,6 +109,7 @@ from app.modules.jobs.schemas import (
 )
 from app.modules.profile_images import service as profile_images_service
 from app.modules.scoring import service as scoring_service
+from app.settings import get_settings
 
 logger = get_logger(__name__)
 
@@ -832,6 +834,38 @@ async def search_board(
     to `RECOMMENDATION_POOL` jobs, paged by offset like a ranked list. Each card still says
     whether the candidate can apply.
     """
+    if get_settings().job_ranking_v2:
+        start = _rank_offset(cursor) or 0
+        if cursor and _rank_offset(cursor) is None:
+            from app.core.errors import ValidationError
+
+            raise ValidationError(code="invalid_cursor")
+        size = clamp_limit(limit)
+        q = (query or "").strip()
+        mode = "search" if q else "feed"
+        ranked, _ = await engine.collect(
+            session,
+            ctx,
+            mode=mode,
+            query=q,
+            location=location,
+            work_mode=work_mode,
+            skill=skill,
+            salary=min_salary_minor,
+            eligible=eligible_only,
+            exclude=exclude_applied,
+            sort=sort,
+        )
+        return Page[BoardJobSummary](
+            items=await engine.present(
+                session,
+                ctx,
+                ranked[start : start + size],
+                mode if sort == "relevant" else sort,
+                start,
+            ),
+            next_cursor=f"rank:{start + size}" if start + size < len(ranked) else None,
+        )
     user_id = await bind_candidate(session, ctx)
     score = await current_score(session, user_id=user_id)
     page_size = clamp_limit(limit)
@@ -1094,16 +1128,22 @@ async def get_board_job(
         may_apply=may_apply,
         shortlisted=stage in {"SHORTLISTED", "INTERVIEW", "DECISION", "HIRED"},
     )
+    summary = _summary(
+        job,
+        employer_name=names.get(job.tenant_id),
+        score=score,
+        logos=logos,
+        saved=saved,
+        terms=terms,
+        experience_months=have_months,
+    )
+    if get_settings().job_ranking_v2:
+        value, reasons, _ = ranking.profile_fit(
+            job_facts(job), terms, preferred_roles(career), await ranking_weights(session)
+        )
+        summary.update(match_band=ranking.band(round(value, 2)), fit_reasons=reasons)
     return BoardJobDetail(
-        **_summary(
-            job,
-            employer_name=names.get(job.tenant_id),
-            score=score,
-            logos=logos,
-            saved=saved,
-            terms=terms,
-            experience_months=have_months,
-        ),
+        **summary,
         **application_states.get(job.id, {}),
         description=job.description,
         details=details,
@@ -1183,6 +1223,16 @@ async def recommend(
     if terms.is_empty:
         return RecommendedJobs(items=[], has_basis=False)
     size = min(limit or RECOMMENDATIONS_DEFAULT, RECOMMENDATIONS_MAX)
+    if get_settings().job_ranking_v2:
+        return await engine.suggestions(
+            session,
+            ctx,
+            "profile",
+            limit=size,
+            offset=offset,
+            floor=min_relevance,
+            surface="chat_profile" if min_relevance else "profile",
+        )
     score = await current_score(session, user_id=user_id)
     _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
     pool = await repository.recommendation_pool(
@@ -1224,6 +1274,24 @@ async def load_match_weights(session: AsyncSession, *, now: datetime | None = No
     )
     if row is None:
         return DEFAULT_MATCH_WEIGHTS
+    try:
+        return match_weights_from_config(row.value)
+    except MatchWeightsError as exc:
+        raise MatchWeightsInvalidError() from exc
+
+
+def preferred_roles(career: dict[str, Any]) -> list[str]:
+    prefs = career.get("preferences")
+    roles = prefs.get("preferred_roles") if isinstance(prefs, dict) else None
+    return [r for r in roles if isinstance(r, str) and r.strip()] if isinstance(roles, list) else []
+
+
+async def ranking_weights(session: AsyncSession) -> MatchWeights:
+    row = await repository.current_config(
+        session, key=MATCH_WEIGHTS_CONFIG_KEY, now=datetime.now(UTC)
+    )
+    if row is None or (row.version == 1 and row.value == match_weights_document()):
+        return MatchWeights(role=25, salary=5, education=4, industry=3, job_type=3)
     try:
         return match_weights_from_config(row.value)
     except MatchWeightsError as exc:
@@ -1345,6 +1413,7 @@ async def search_ranked(
     session: AsyncSession,
     *,
     ctx: TenantContext,
+    query: str = "",
     terms: MatchTerms,
     locations: tuple[str, ...] = (),
     work_mode: str | None = None,
@@ -1371,6 +1440,22 @@ async def search_ranked(
     search by place or work mode alone has nothing to be similar to, and its
     filters are already exact.
     """
+    if get_settings().job_ranking_v2:
+        chat_page = await engine.suggestions(
+            session,
+            ctx,
+            "chat",
+            limit=limit,
+            offset=offset,
+            floor=min_relevance,
+            query=query or " ".join(sorted(terms.title_words or terms.skills)),
+            chat_terms=terms,
+            location=",".join(locations),
+            salary=min_salary_minor,
+            work_mode=work_mode,
+            experience=max_experience_months,
+        )
+        return chat_page.items, chat_page.next_offset is not None
     user_id = await bind_candidate(session, ctx)
     score = await current_score(session, user_id=user_id)
     _, career = await repository.candidate_career_snapshot(session, candidate_id=user_id)
@@ -1484,6 +1569,15 @@ async def similar_to_applied(
     the candidate was looking for. Experience is not a term here: an
     application says what someone wants, not what they have done.
     """
+    if get_settings().job_ranking_v2:
+        return await engine.suggestions(
+            session,
+            ctx,
+            "similar",
+            limit=min(limit or RECOMMENDATIONS_DEFAULT, RECOMMENDATIONS_MAX),
+            floor=min_relevance,
+            surface="chat_similar" if min_relevance else "similar",
+        )
     user_id = await bind_candidate(session, ctx)
     job_ids = await repository.recently_applied_job_ids(
         session, candidate_id=user_id, exclude_stages=NOT_A_PREFERENCE, limit=RECENT_APPLICATIONS

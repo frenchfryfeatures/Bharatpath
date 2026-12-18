@@ -127,6 +127,7 @@ export type JobWorkMode =
 export type JobSort = "relevant" | "newest" | "deadline";
 
 export interface JobListing {
+  exposure_id?:string; fit_reasons?:string[]; missing_skills?:string[];
   id: string;
   title: string;
   employerName: string | null;

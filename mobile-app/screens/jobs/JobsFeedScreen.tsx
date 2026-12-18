@@ -40,6 +40,9 @@ import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
 import { useJobs } from '@/hooks/useJobs';
+import { Alert, type ViewToken } from 'react-native';
+import { rankingEvent } from '@/services/api/jobs';
+import { matchReasonText } from '@/utils/matchReasons';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
 import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
@@ -150,13 +153,22 @@ export function JobsFeedScreen({
   }, [reset]);
 
   const visibleJobs = React.useMemo(
+  const visibleChanged = useRef(({changed}:{changed:ViewToken[]})=>{
+    const ids=changed.flatMap(({item,isViewable})=>isViewable && item.exposure_id ? [item.exposure_id as string] : []);
+    if(ids.length) void rankingEvent('seen',ids);
+  }).current;
+  const visibility=useRef({itemVisiblePercentThreshold:50,minimumViewTime:700}).current;
+  async function feedback(action:'dismiss'|'hide_company'|'reset',id?:string){
+    if(await rankingEvent(action,id?[id]:[])) await reload();
+    else Alert.alert('Could not update preferences','Try again.');
+  }
     () =>
       jobs.filter((item) => {
-        if ('provider' in item) return true;
+        if ('provider' in item || search.trim()) return true;
         const stage = applications.byJob[item.id]?.stage ?? item.application_stage;
         return !stage;
       }),
-    [applications.byJob, jobs],
+    [applications.byJob, jobs, search],
   );
 
   // Jobs applied to during this visit are still hidden here, so a loaded
@@ -353,22 +365,32 @@ export function JobsFeedScreen({
         {/* Job list with infinite scroll */}
         <Animated.View style={{ flex: 1, opacity: listOpacity }}>
         <FlatList
+          onViewableItemsChanged={visibleChanged}
+          viewabilityConfig={visibility}
           data={visibleJobs}
           keyExtractor={(item) => ('provider' in item ? 'external:' : 'native:') + item.id}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => ('provider' in item ?
-            <ExternalJobCard job={item} onPress={() => onExternalJobPress?.(item.id)} /> :
-            <JobCard job={item} onPress={() => handleJobPress(item.id)}
+          renderItem={({ item }) => (<View>{'provider' in item ?
+            <ExternalJobCard job={item} onPress={() => {if(item.exposure_id) void rankingEvent('open',[item.exposure_id]);onExternalJobPress?.(item.id)}} /> :
+            <JobCard job={item} matchReason={matchReasonText(item.fit_reasons)} onPress={() => {if(item.exposure_id) void rankingEvent('open',[item.exposure_id]);handleJobPress(item.id)}}
               applicationStage={applications.byJob[item.id]?.stage ?? item.application_stage}
               statusLoading={applications.loading && !applications.byJob[item.id] && item.application_stage === undefined}
               statusError={applications.error && !applications.byJob[item.id] && item.application_stage === undefined} />
-          )}
+          }
+          {item.exposure_id && <View style={{paddingHorizontal:10}}>
+            {item.missing_skills?.length ? <Text style={{color:'#536079',fontSize:12}}>Skills to build: {item.missing_skills.join(', ')}</Text>:null}
+            <View style={{flexDirection:'row',gap:20}}>
+              <Pressable onPress={()=>feedback('dismiss',item.exposure_id)}><Text style={{color:'#514993',paddingVertical:12}}>Not interested</Text></Pressable>
+              <Pressable onPress={()=>feedback('hide_company',item.exposure_id)}><Text style={{color:'#514993',paddingVertical:12}}>Hide employer</Text></Pressable>
+            </View>
+          </View>}
+          </View>)}
           contentContainerStyle={[
             styles.listContent,
             visibleJobs.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={styles.cardGap} />}
-          ListHeaderComponent={renderRefreshBanner}
+          ListHeaderComponent={<>{renderRefreshBanner()}<Pressable accessibilityRole="button" onPress={()=>Alert.alert('Reset job personalization?', 'Restore hidden jobs and employers and clear ranking history. Your applications and saved jobs will stay intact.', [{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>void feedback('reset')}])}><Text style={{textAlign:'right',color:'#514993',paddingVertical:10,fontSize:12}}>Reset job personalization</Text></Pressable></>}
           ListFooterComponent={renderFooter}
           ListEmptyComponent={renderEmpty}
           onEndReached={() => loadMore()}

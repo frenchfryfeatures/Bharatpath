@@ -1,3 +1,4 @@
+import { matchReasonText } from '@/utils/matchReasons';
 import React, { useRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import {
@@ -170,6 +171,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
           ) : null}
         </View>
 
+        {job.match_band && <Text style={[styles.factText,styles.match]}>{[job.match_band+' match',matchReasonText(job.fit_reasons)].filter(Boolean).join(' / ')}</Text>}
         <View style={styles.facts}>
           <View style={styles.fact}>
             <Wallet size={16} color={MUTED} weight="fill" />

@@ -15,7 +15,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "dev", "staging", "prod"]
@@ -221,6 +221,12 @@ class Settings(BaseSettings):
     # when deployed) and are never committed. OpenAI processes in the US by
     # default, so CV text and interview transcripts sent to it leave India
     # (plan section 13, N2). Sarvam processes in India.
+    job_ranking_v2: bool = False
+    job_ranking_events: bool = False
+    job_semantic_search: bool = False
+    job_profile_floor: int = Field(default=55, ge=0, le=100)
+    job_similar_floor: int = Field(default=50, ge=0, le=100)
+    job_chat_floor: int = Field(default=50, ge=0, le=100)
     openai_api_key: SecretStr | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     sarvam_api_key: SecretStr | None = None

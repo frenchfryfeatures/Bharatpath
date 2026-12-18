@@ -185,8 +185,13 @@ def _filters(
         pay = ExternalJob.payload["compensation"]
         conditions.extend(
             [
-                pay["period"].astext == "monthly",
-                cast(pay["maximum_minor"].astext, BigInteger) >= min_salary_minor,
+                cast(pay["maximum_minor"].astext, BigInteger)
+                * case(
+                    {"annual": 1, "monthly": 12, "daily": 260, "hourly": 2080},
+                    value=pay["period"].astext,
+                    else_=0,
+                )
+                >= min_salary_minor * 12,
             ]
         )
     return conditions
@@ -194,7 +199,7 @@ def _filters(
 
 async def public_rows(
     session: AsyncSession,
-    limit: int,
+    limit: int | None,
     cursor: UUID | None = None,
     q: str = "",
     location: str = "",

@@ -40,6 +40,7 @@ export type EligibilityStatus =
  * send the threshold to candidates (R11). `eligibility` is the only signal.
  */
 export interface BoardJobSummary {
+  exposure_id?:string; fit_reasons?:string[]; missing_skills?:string[];
   /** Absent on older APIs; null means no previous application. */
   application_id?: string | null;
   application_stage?: import('./application').ApplicationStage | null;
@@ -204,6 +205,7 @@ export interface BoardJobDetail extends BoardJobSummary {
  * `next_cursor` for infinite scroll.
  */
 export interface ExternalJobSummary {
+  exposure_id?:string; fit_reasons?:string[]; missing_skills?:string[]; match_band?:string;
   id: string;
   provider: 'greenhouse' | 'workday' | 'lever' | 'ashby' | 'smartrecruiters' | 'recruitee';
   title: string;
@@ -261,6 +263,7 @@ export interface JobBoardQuery {
   /** Floor on monthly salary, in paise. */
   min_salary_minor?: number;
   /** When true, only return jobs the candidate is `ELIGIBLE` for. */
+  verified_only?: boolean;
   eligible_only?: boolean;
   /**
    * When true, the server leaves out jobs this candidate already applied to,
@@ -287,6 +290,7 @@ export interface JobBoardQuery {
  * is `null` when "any" is selected. These map directly to the query params.
  */
 export interface JobFilters {
+  verified_only?: boolean;
   eligible_only: boolean;
   location: string;
   work_mode: WorkMode | null;
@@ -296,6 +300,7 @@ export interface JobFilters {
 
 /** The default, empty filter state. */
 export const DEFAULT_JOB_FILTERS: JobFilters = {
+  verified_only:false,
   eligible_only: false,
   location: '',
   work_mode: null,

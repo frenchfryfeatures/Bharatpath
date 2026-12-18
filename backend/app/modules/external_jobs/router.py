@@ -65,6 +65,7 @@ async def list_candidate_job_feed(
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
     min_salary_minor: Annotated[int | None, Query(ge=0)] = None,
+    verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: Annotated[
         bool,
@@ -93,6 +94,7 @@ async def list_candidate_job_feed(
         work_mode=work_mode,
         skill=skill,
         min_salary_minor=min_salary_minor,
+        verified_only=verified_only,
         eligible_only=eligible_only,
         exclude_applied=exclude_applied,
         sort=sort,
@@ -108,6 +110,7 @@ async def count_candidate_job_feed(
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
     min_salary_minor: Annotated[int | None, Query(ge=0)] = None,
+    verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: Annotated[
         bool,
@@ -126,6 +129,7 @@ async def count_candidate_job_feed(
             work_mode=work_mode,
             skill=skill,
             min_salary_minor=min_salary_minor,
+            verified_only=verified_only,
             eligible_only=eligible_only,
             exclude_applied=exclude_applied,
         )

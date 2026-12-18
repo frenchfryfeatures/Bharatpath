@@ -40,6 +40,7 @@ function buildJobQuery(opts?: JobBoardQuery, path = '/candidate/job-feed'): stri
   if (opts?.skill && opts.skill.trim()) params.set('skill', opts.skill.trim());
   if (opts?.min_salary_minor != null)
     params.set('min_salary_minor', String(opts.min_salary_minor));
+  if (opts?.verified_only) params.set('verified_only', 'true');
   if (opts?.eligible_only) params.set('eligible_only', 'true');
   if (opts?.exclude_applied) params.set('exclude_applied', 'true');
   // A count is the same whatever the order, so only the feed is sent one.
@@ -225,3 +226,15 @@ export type {
   JobBoardQuery,
   WorkMode,
 };
+
+export function getRelatedJobs(id:string,limit:number):ReturnType<typeof getRecommendedJobs>{
+  return apiRequest(`/candidate/jobs/${id}/similar?limit=${Math.min(20,limit)}`);
+}
+
+export async function rankingEvent(event:'seen'|'open'|'dismiss'|'hide_company'|'reset', exposure_ids:string[]=[]):Promise<boolean>{
+  if(!exposure_ids.length && event!=='reset') return false;
+  try {
+    await apiRequest('/candidate/jobs/ranking-events',{method:'POST',body:{event,exposure_ids}});
+    return true;
+  } catch { return false; }
+}

@@ -249,15 +249,27 @@ export function JobFiltersSheet({
             </View>
             <Pressable
               style={styles.checkboxRow}
+              onPress={() => update({ verified_only: !draft.verified_only })}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: draft.verified_only }}
+              accessibilityLabel="BharatPath verified jobs"
+            >
+              <View style={[styles.checkbox, draft.verified_only && styles.checkboxChecked]}>
+                {draft.verified_only ? <Check size={13} color="#FFFFFF" weight="bold" /> : null}
+              </View>
+              <Text style={styles.checkboxLabel}>BharatPath verified jobs</Text>
+            </Pressable>
+            <Pressable
+              style={styles.checkboxRow}
               onPress={() => update({ eligible_only: !draft.eligible_only })}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: draft.eligible_only }}
-              accessibilityLabel="BharatPath verified jobs"
+              accessibilityLabel="Only jobs I qualify for on BharatPath"
             >
               <View style={[styles.checkbox, draft.eligible_only && styles.checkboxChecked]}>
                 {draft.eligible_only ? <Check size={13} color="#FFFFFF" weight="bold" /> : null}
               </View>
-              <Text style={styles.checkboxLabel}>BharatPath verified jobs</Text>
+              <Text style={styles.checkboxLabel}>Only jobs I qualify for on BharatPath</Text>
             </Pressable>
           </View>
 

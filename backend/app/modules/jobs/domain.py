@@ -471,7 +471,13 @@ def title_words(text: str) -> frozenset[str]:
     """
     words = re.findall(r"[a-z0-9]+", text.lower())
     return frozenset(
-        w for w in words if len(w) >= MIN_TITLE_WORD_LENGTH and w not in TITLE_STOPWORDS
+        w
+        for w in words
+        if (
+            len(w) >= MIN_TITLE_WORD_LENGTH
+            or w in {"hr", "qa", "ui", "ux", "bi", "ai", "ml", "ca", "pr", "rn", "it"}
+        )
+        and w not in TITLE_STOPWORDS
     )
 
 

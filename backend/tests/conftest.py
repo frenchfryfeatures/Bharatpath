@@ -437,3 +437,11 @@ def fake_renderer(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatc
     fake = FakeRenderer()
     monkeypatch.setattr(rendering, "_post", fake.post)
     return fake
+
+
+@pytest.fixture(params=[False, True], ids=["legacy", "hybrid"])
+def both_ranking_policies(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "job_ranking_v2", request.param)
+    monkeypatch.setattr(get_settings(), "job_ranking_events", request.param)

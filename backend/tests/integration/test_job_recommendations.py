@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 
 from app.modules.jobs.domain import meets_experience
+from app.settings import get_settings
 from tests.integration.test_candidate_marketplace import (
     APPLICATIONS,
     _apply,
@@ -63,6 +64,7 @@ async def _profile(client: Any, who: dict[str, Any], **details: Any) -> None:
 
 
 # --- similar to what you applied for ------------------------------------------
+@pytest.mark.usefixtures("both_ranking_policies")
 async def test_jobs_like_the_ones_applied_to_and_never_those(client: Any, mint_token: Any) -> None:
     skill, role = _word(), _word()
     employer = await _employer(client, mint_token)
@@ -82,7 +84,10 @@ async def test_jobs_like_the_ones_applied_to_and_never_those(client: Any, mint_t
     assert body["has_basis"] is True
     # Skill and title word, then the skill, then the title word: the job
     # engine (2026-11-23) weighs skills 25 against role 15.
-    assert _ids(body, jobs) == [both["id"], by_skill["id"], by_title["id"]]
+    expected = [both["id"], by_skill["id"]]
+    if not get_settings().job_ranking_v2:
+        expected.append(by_title["id"])
+    assert _ids(body, jobs) == expected
     item = next(i for i in body["items"] if i["id"] == both["id"])
     assert item["matched_skills"] == [skill]
     assert item["employer_name"] == employer["name"]
@@ -120,6 +125,7 @@ async def test_a_withdrawn_application_is_not_a_preference(client: Any, mint_tok
 
 
 # --- jobs that fit your profile -------------------------------------------------
+@pytest.mark.usefixtures("both_ranking_policies")
 async def test_jobs_that_fit_the_profile_best_first(client: Any, mint_token: Any) -> None:
     skill, role = _word(), _word()
     employer = await _employer(client, mint_token)
@@ -159,7 +165,10 @@ async def test_jobs_that_fit_the_profile_best_first(client: Any, mint_token: Any
     assert body["has_basis"] is True
     # skill + city > skill elsewhere > a shared role word alone: skills weigh
     # 25, role 15, location 10 (job engine, 2026-11-23).
-    assert _ids(body, jobs) == [skill_here["id"], skill_elsewhere["id"], role_elsewhere["id"]]
+    expected = [skill_here["id"], skill_elsewhere["id"]]
+    if not get_settings().job_ranking_v2:
+        expected.append(role_elsewhere["id"])
+    assert _ids(body, jobs) == expected
 
 
 async def test_a_profile_with_no_skill_and_no_role_is_no_basis(
@@ -179,6 +188,7 @@ async def test_a_profile_with_no_skill_and_no_role_is_no_basis(
     }
 
 
+@pytest.mark.usefixtures("both_ranking_policies")
 async def test_eligible_only_filters_and_the_threshold_never_shows(
     client: Any, mint_token: Any
 ) -> None:
@@ -198,12 +208,16 @@ async def test_eligible_only_filters_and_the_threshold_never_shows(
         for i in every["items"]
         if i["id"] in {open_job["id"], above["id"]}
     }
-    assert states == {open_job["id"]: "ELIGIBLE", above["id"]: "BELOW_THRESHOLD"}
+    expected = {open_job["id"]: "ELIGIBLE"}
+    if not get_settings().job_ranking_v2:
+        expected[above["id"]] = "BELOW_THRESHOLD"
+    assert states == expected
 
     eligible = await _section(client, PROFILE, me, eligible_only="true")
     assert _ids(eligible, [open_job, above]) == [open_job["id"]]
 
 
+@pytest.mark.usefixtures("both_ranking_policies")
 async def test_jobs_open_to_the_candidate_come_first(client: Any, mint_token: Any) -> None:
     """Client-approved 2026-11-30. The not-eligible job is posted later and
     matches exactly as well, so newest-first would put it on top; eligibility
@@ -219,7 +233,10 @@ async def test_jobs_open_to_the_candidate_come_first(client: Any, mint_token: An
     await _profile(client, me, key_skills=[skill])
 
     profile = await _section(client, PROFILE, me)
-    assert _ids(profile, [open_job, above]) == [open_job["id"], above["id"]]
+    expected = [open_job["id"]]
+    if not get_settings().job_ranking_v2:
+        expected.append(above["id"])
+    assert _ids(profile, [open_job, above]) == expected
 
     board = await _board_ids(client, me, skill=skill)
     assert [i for i in board if i in {open_job["id"], above["id"]}] == [

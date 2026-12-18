@@ -290,6 +290,8 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "A qualification, course or specialisation they typed as 'Other' (0025). "
         "Same reasoning as other_submissions.",
     ),
+    "job_exposures": _erase("candidate_id", "Job impressions, opens and private preferences."),
+    "job_vectors": _not_personal("Public listing content only."),
     "saved_jobs": _erase(
         "candidate_id",
         "The jobs they bookmarked on the board (2026-12-01): what they were "
@@ -496,6 +498,7 @@ def tables_with_disposition(disposition: Disposition) -> tuple[str, ...]:
 #: breakdown handed over in an export is the explanation, delivered by another
 #: door. The value is included; the reasoning is not.
 EXPORT_SECTIONS: Final = (
+    "job_exposures",
     "profile_insights",
     "account",
     "profile",

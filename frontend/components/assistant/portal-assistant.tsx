@@ -1,5 +1,6 @@
 "use client";
 
+import { RankedCard } from "@/features/student/jobs/ranked-card";
 import { BrandWordmark } from "@/components/common/brand-wordmark";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
@@ -463,7 +464,7 @@ function AssistantAnswer({
         <div aria-live="polite" className="rounded-2xl rounded-tl-[6px] border border-[#E9E2F0] bg-white px-4 py-3 text-[13px] leading-[1.6] text-[#26334B] shadow-[0_5px_16px_rgba(42,30,84,.045)]"><span className="sr-only">{response.reply}</span><span aria-hidden="true" className="whitespace-pre-wrap">{characters.slice(0, shown).join("")}{!complete && <span className="bp-assistant-caret">|</span>}</span></div>
       </div>
       {complete && <>
-        {response.jobs.length > 0 && <div className="space-y-2">{response.jobs.map((job) => <AssistantJobCard key={job.id} job={job} onClose={onClose} selection={selection} isApplying={isJobApplying(job.id)} isApplied={isJobApplied(job)} />)}</div>}
+        {response.jobs.length > 0 && <div className="space-y-2">{response.jobs.map((job) => <RankedCard key={job.id} job={job}><AssistantJobCard job={job} onClose={onClose} selection={selection} isApplying={isJobApplying(job.id)} isApplied={isJobApplied(job)} /></RankedCard>)}</div>}
         {response.job && <AssistantJobCard job={response.job} onClose={onClose} selection={selection} isApplying={isJobApplying(response.job.id)} isApplied={isJobApplied(response.job)} />}
         {response.applications.length > 0 && <div className="space-y-2">{response.applications.map((application) => <ApplicationMiniCard key={application.id} application={application} onClose={onClose} />)}</div>}
         {response.apply && (response.apply.inApp ? <div className="rounded-2xl border border-[var(--assistant-border)] bg-[var(--assistant-soft)] p-3"><p className="text-[12px] font-semibold text-[#0A1931]">Apply to {response.apply.jobTitle}?</p><p className="mt-0.5 text-[11px] text-[#647087]">{response.apply.employerName ?? "Employer"}</p><button type="button" onClick={onApply} disabled={applyStatus === "loading" || applyStatus === "done"} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--assistant-accent)] px-4 py-2 text-[12px] font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-60">{applyStatus === "done" ? <><Check size={14} /> Applied</> : applyStatus === "loading" ? "Applying…" : "Confirm application"}</button>{applyError && <p role="alert" className="mt-2 text-[11px] text-[#993A22]">{applyError}</p>}</div> : <Link href={`/student/jobs/${response.apply.jobId}`} onClick={onClose} className="bp-assistant-card-link inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--assistant-accent)]">Open job <ExternalLink size={13} /></Link>)}

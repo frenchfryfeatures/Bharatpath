@@ -1,6 +1,6 @@
 """Compose the student feed from marketplace jobs and company listings.
 
-Three orders (2026-12-15), chosen with `sort`:
+V2 ranks active listings together. The legacy rollout fallback uses three orders:
 
 * `relevant`, the default: BharatPath's own jobs as the job engine ranks them, with company
   listings -- which the engine does not rank -- slotted in newest first, about one in four.
@@ -13,6 +13,7 @@ offset, company listings by position), so a page never repeats a job or skips on
 """
 
 from datetime import datetime
+from hashlib import sha256
 from itertools import zip_longest
 from uuid import UUID
 
@@ -23,13 +24,23 @@ from app.core.errors import ValidationError
 from app.core.pagination import IST, Page, decode_cursor, encode_cursor
 from app.core.schemas import ApiSchema
 from app.core.tenant import TenantContext
+from app.modules.jobs import engine
 from app.modules.jobs import service as jobs
-from app.modules.jobs.domain import COMPANY_LISTINGS, OWN_JOBS, feed_sort_key, posted_micros
+from app.modules.jobs.domain import (
+    COMPANY_LISTINGS,
+    OWN_JOBS,
+    JobFacts,
+    feed_sort_key,
+    posted_micros,
+)
+from app.modules.jobs.ranking import Listing, Ranked
 from app.modules.jobs.schemas import BoardJobSummary, JobSort
+from app.settings import get_settings
 
+from . import repository
 from .domain import Position
 from .schemas import JobSummary
-from .service import OrderedListings, count_public_jobs, ordered_public_jobs
+from .service import OrderedListings, count_public_jobs, job_summary, ordered_public_jobs
 
 FeedJob = BoardJobSummary | JobSummary
 
@@ -89,6 +100,7 @@ async def candidate_feed(
     work_mode: str | None = None,
     skill: str | None = None,
     min_salary_minor: int | None = None,
+    verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: bool = False,
     sort: JobSort = "relevant",
@@ -102,7 +114,39 @@ async def candidate_feed(
     if state.sort != sort:
         # A cursor is a place in one order; it means nothing in another.
         raise ValidationError(code="invalid_cursor")
-    if eligible_only:
+    if get_settings().job_ranking_v2:
+        q = (query or "").strip()
+        mode = "search" if q else "feed"
+        mixed = await _mixed(
+            session,
+            ctx,
+            mode,
+            q,
+            location,
+            work_mode,
+            skill,
+            min_salary_minor,
+            eligible_only,
+            verified_only,
+            exclude_applied,
+            sort,
+        )
+        start = _offset(state.marketplace)
+        state.marketplace = f"rank:{start + limit}"
+        return Page[FeedJob](
+            items=await engine.present(
+                session,
+                ctx,
+                mixed[start : start + limit],
+                mode if sort == "relevant" else sort,
+                start,
+            ),
+            next_cursor=encode_cursor(state.model_dump(mode="json"))
+            if start + limit < len(mixed)
+            else None,
+            total=len(mixed),
+        )
+    if eligible_only or verified_only:
         state.external_done = True
 
     if sort == "relevant":
@@ -317,6 +361,7 @@ async def candidate_feed_count(
     work_mode: str | None = None,
     skill: str | None = None,
     min_salary_minor: int | None = None,
+    verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: bool = False,
 ) -> int:
@@ -324,6 +369,24 @@ async def candidate_feed_count(
     last: BharatPath's own jobs, plus company listings unless the candidate asked for
     BharatPath's verified jobs only, which the feed leaves them out of too. The same in
     every order: a sort changes which job is first, never how many there are."""
+    if get_settings().job_ranking_v2:
+        q = (query or "").strip()
+        mode = "search" if q else "feed"
+        mixed = await _mixed(
+            session,
+            ctx,
+            mode,
+            q,
+            location,
+            work_mode,
+            skill,
+            min_salary_minor,
+            eligible_only,
+            verified_only,
+            exclude_applied,
+            "count",
+        )
+        return len(mixed)
     own = await jobs.count_board(
         session,
         ctx=ctx,
@@ -335,7 +398,7 @@ async def candidate_feed_count(
         eligible_only=eligible_only,
         exclude_applied=exclude_applied,
     )
-    if eligible_only:
+    if eligible_only or verified_only:
         return own
     company = await count_public_jobs(
         session,
@@ -346,3 +409,70 @@ async def candidate_feed_count(
         min_salary_minor=min_salary_minor,
     )
     return own + company
+
+
+async def _mixed(
+    session: AsyncSession,
+    ctx: TenantContext,
+    mode: str,
+    q: str,
+    location: str | None,
+    work_mode: str | None,
+    skill: str | None,
+    salary: int | None,
+    eligible: bool,
+    verified: bool,
+    exclude: bool,
+    sort: str,
+) -> list[Ranked]:
+    listings = []
+    if not (verified or eligible):
+        for row, source in await repository.public_rows(
+            session, None, location=location or "", work_mode=work_mode, min_salary_minor=salary
+        ):
+            card = job_summary(row, source)
+            pay = card.compensation
+            facts = JobFacts(
+                title=card.title,
+                skills=card.skills,
+                places=card.locations,
+                location=next(iter(card.locations), None),
+                work_mode=(card.work_mode or "").upper(),
+                employment_type=(card.employment_type or "").upper(),
+                experience_min_months=card.experience_min_years * 12
+                if card.experience_min_years is not None
+                else None,
+                experience_max_months=card.experience_max_years * 12
+                if card.experience_max_years is not None
+                else None,
+                description=row.payload.get("description") or "",
+                salary_max_minor=pay.maximum_minor if pay else None,
+                salary_period=(pay.period or "").upper() if pay else "",
+            )
+            listings.append(
+                Listing(
+                    card.id,
+                    card.company,
+                    sha256((source.company_key or card.company.casefold()).encode()).hexdigest(),
+                    card.posted_at or row.first_seen_at,
+                    facts,
+                    card,
+                    0,
+                    True,
+                )
+            )
+    ranked, _ = await engine.collect(
+        session,
+        ctx,
+        mode=mode,
+        query=q,
+        location=location,
+        work_mode=work_mode,
+        skill=skill,
+        salary=salary,
+        eligible=eligible,
+        exclude=exclude,
+        sort=sort,
+        external=listings,
+    )
+    return ranked

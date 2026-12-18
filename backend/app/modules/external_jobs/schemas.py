@@ -169,6 +169,9 @@ class ImportedJob(JobFields):
 
 
 class JobSummary(JobFields):
+    exposure_id: UUID | None = Field(default=None, exclude_if=lambda x: x is None)
+    match_band: str | None = Field(default=None, exclude_if=lambda x: x is None)
+    fit_reasons: list[str] = Field(default_factory=list, exclude_if=lambda x: not x)
     id: UUID
     company: str
     provider: Provider

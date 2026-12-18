@@ -172,6 +172,7 @@ async def test_newest_with_only_bharatpaths_jobs_leaves_company_listings_out(
 # -- deadline ---------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("both_ranking_policies")
 async def test_deadline_puts_what_closes_first_first_across_both_sources(
     client: Any, mint_token: Any
 ) -> None:
@@ -203,6 +204,10 @@ async def test_deadline_puts_what_closes_first_first_across_both_sources(
         # A deadline already gone: last, so it never crowds out what can still be applied to.
         f"Mgone {tag}",
     ]
+    from app.settings import get_settings
+
+    if get_settings().job_ranking_v2:
+        expected.remove(f"Mgone {tag}")
     for size in (50, 3, 1):
         rows = await read(client, candidate["headers"], size=size, q=tag, sort="deadline")
         assert titles(rows) == expected, f"page size {size}"

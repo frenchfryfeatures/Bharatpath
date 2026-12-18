@@ -52,7 +52,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.listing import Key, Ordering, SortField
 from app.core.models import ConfigValue
 from app.modules.applications.domain import STAGES
-from app.modules.jobs.domain import PERIODS_PER_YEAR, MatchTerms
+from app.modules.jobs.domain import PERIODS_PER_YEAR, SKILL_SYNONYMS, MatchTerms, skill_key
 from app.modules.jobs.models import JOB_STATES, Job, SavedJob
 
 #: The fields an edit may change. `status`, `published_at` and `closed_at` are
@@ -96,6 +96,10 @@ def _has_skill(skill: str) -> Any:
     """The job asks for `skill` (or any of comma-separated skills), compared
     case-insensitively and whole."""
     skills = [part.strip().lower() for part in skill.split(",") if part.strip()]
+    keys = {skill_key(s) for s in skills}
+    skills = sorted(
+        keys | {name for family in SKILL_SYNONYMS if family[0] in keys for name in family}
+    )
     if len(skills) <= 1:
         target = skills[0] if skills else skill.lower()
         return text(
@@ -567,7 +571,7 @@ def _board_filters(
         stmt = stmt.where(_has_skill(skill))
     if min_salary_minor is not None:
         # A range that reaches the asked-for figure, not one that starts at it.
-        stmt = stmt.where(Job.salary_max_minor >= min_salary_minor)
+        stmt = stmt.where(literal_column(_yearly("salary_max_minor")) >= min_salary_minor * 12)
     if eligible_only:
         if eligible_at_score is None:
             stmt = stmt.where(false())
@@ -903,7 +907,7 @@ async def search_pool(
     if work_mode:
         stmt = stmt.where(Job.work_mode == work_mode)
     if min_salary_minor is not None:
-        stmt = stmt.where(Job.salary_max_minor >= min_salary_minor)
+        stmt = stmt.where(literal_column(_yearly("salary_max_minor")) >= min_salary_minor * 12)
     if max_experience_months is not None:
         stmt = stmt.where(
             or_(
@@ -998,3 +1002,64 @@ async def job_insights(
         {"job": job_id, "tenant": tenant_id},
     )
     return dict(result.mappings().one())
+
+
+async def inventory(
+    session: AsyncSession,
+    *,
+    candidate_id: uuid.UUID,
+    score: int | None,
+    have: int | None,
+    eligible: bool,
+    exclude: bool,
+    location: str | None,
+    work_mode: str | None,
+    salary: int | None,
+    experience: int | None,
+    today: str,
+) -> list[Job]:
+    """Hard constraints precede ranking. A publication date is never a retrieval cutoff."""
+    stmt = _board_filters(
+        select(Job).where(Job.status == "PUBLISHED", _listed()),
+        query=None,
+        location=location,
+        work_mode=work_mode,
+        skill=None,
+        min_salary_minor=salary,
+        eligible_at_score=score,
+        eligible_only=eligible,
+        exclude_applied_by=candidate_id if exclude else None,
+    )
+    if eligible:
+        stmt = stmt.where(_within_experience(have))
+    if experience is not None:
+        stmt = stmt.where(func.coalesce(Job.experience_min_months, 0) <= experience)
+    deadline = Job.details["application"]["deadline"].astext
+    stmt = stmt.where(or_(deadline.is_(None), deadline == "", deadline >= today))
+    return list(await session.scalars(stmt))
+
+
+async def interests(session: AsyncSession, candidate_id: uuid.UUID) -> list[Any]:
+    return list(
+        (
+            await session.execute(
+                text("""
+    WITH signals AS (
+        (SELECT job_id,created_at AS at, 'apply' AS kind FROM applications
+        WHERE candidate_id=:user AND stage!='WITHDRAWN' ORDER BY created_at DESC LIMIT 20)
+        UNION ALL
+        (SELECT job_id,created_at,'save' FROM saved_jobs WHERE candidate_id=:user
+         ORDER BY created_at DESC LIMIT 20)
+        UNION ALL
+        (SELECT listing_id,max(opened_at),'view' FROM job_exposures
+        WHERE candidate_id=:user AND opened_at IS NOT NULL
+        GROUP BY listing_id HAVING count(*)>=2 ORDER BY max(opened_at) DESC LIMIT 10)
+    ) SELECT * FROM signals WHERE at > greatest(now()-interval '90 days',
+        coalesce((SELECT max(created_at) FROM job_exposures
+                  WHERE candidate_id=:user AND feedback='reset'),'-infinity'))
+    ORDER BY at DESC
+    """),
+                {"user": candidate_id},
+            )
+        ).all()
+    )

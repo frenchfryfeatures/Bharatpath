@@ -11,7 +11,8 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { ArrowRight } from 'phosphor-react-native';
 import { JobCard } from '@/components/jobs/JobCard';
-import { getRecommendedJobs, type RecommendationKind } from '@/services/api/jobs';
+import { RankedItem } from './RankedItem';
+import { rankingEvent,getRelatedJobs,getRecommendedJobs, type RecommendationKind } from '@/services/api/jobs';
 import { readScreenCache, writeScreenCache } from '@/services/cache/screenCache';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
 import { JOB_CAROUSEL_GAP, jobCarouselLayout } from '@/utils/jobCarouselLayout';
@@ -145,7 +146,7 @@ function RecommendationResults({
     let active = true;
     setLoading(true);
     setError(false);
-    void getRecommendedJobs(kind, limit + (excludeJobId ? 1 : 0))
+    void (excludeJobId ? getRelatedJobs(excludeJobId,limit) : getRecommendedJobs(kind,limit))
       .then((data) => {
         if (!active) return;
         const next = { ...data, items: data.items.filter((job) => job.id !== excludeJobId).slice(0, limit) };
@@ -197,16 +198,15 @@ function RecommendationResults({
       accessibilityLabel={title}
     >
       {result.items.map((job) => (
-        <JobCard
-          key={job.id}
+        <RankedItem key={job.id} id={job.exposure_id}><JobCard
           style={[styles.carouselCard, cardHeight !== undefined && { minHeight: cardHeight }]}
           carouselLayout={layout}
           onContentHeightChange={onCardHeightChange ? (height) => measureCard(job.id, height) : undefined}
           job={job}
           applicationStage={job.application_stage}
-          onPress={() => onJobPress?.(job.id)}
+          onPress={() => {if(job.exposure_id) void rankingEvent('open',[job.exposure_id]);onJobPress?.(job.id)}}
           matchReason={matchReasonText(job.match_reasons)}
-        />
+        /></RankedItem>
       ))}
     </ScrollView>
   );

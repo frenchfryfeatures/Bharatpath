@@ -35,7 +35,7 @@ from app.core.deps import (
 )
 from app.core.listing import SortOrder
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.jobs import service
+from app.modules.jobs import engine, service
 from app.modules.jobs.domain import THRESHOLD_STEP
 from app.modules.jobs.schemas import (
     BoardJobDetail,
@@ -50,6 +50,8 @@ from app.modules.jobs.schemas import (
     JobStatus,
     PartialJobRequest,
     PublicJobSummary,
+    RankingEvent,
+    RecommendedJobs,
     SavedJob,
     SavedJobState,
     ThresholdPreviewResponse,
@@ -253,6 +255,23 @@ async def close_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) ->
 # Pay-first (R13): the role guard runs first, so an employer is told 403
 # rather than asked to pay for a surface they cannot use.
 PayingCandidate = [Depends(require_role(CANDIDATE)), Depends(require_active_subscription)]
+
+
+@candidate_router.post("/ranking-events", dependencies=PayingCandidate, status_code=204)
+async def ranking_event(payload: RankingEvent, user: CurrentUser, session: DbSession) -> None:
+    await engine.record(session, user, payload.event, payload.exposure_ids)
+
+
+@candidate_router.get(
+    "/{job_id}/similar", response_model=RecommendedJobs, dependencies=PayingCandidate
+)
+async def similar_jobs(
+    job_id: uuid.UUID,
+    user: CurrentUser,
+    session: DbSession,
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> RecommendedJobs:
+    return await engine.suggestions(session, user, "detail", reference=job_id, limit=limit)
 
 
 @candidate_router.get(

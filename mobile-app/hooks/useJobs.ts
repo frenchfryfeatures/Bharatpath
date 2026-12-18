@@ -74,6 +74,7 @@ export function filtersToQuery(
   // Applications board), so the server leaves them out before paging.
   const query: JobBoardQuery = { limit: 20, exclude_applied: !search.trim() };
   if (search.trim()) query.q = search.trim();
+  if(filters.verified_only) query.verified_only=true;
   if (filters.eligible_only) query.eligible_only = true;
   if (filters.location.trim()) query.location = filters.location.trim();
   if (filters.work_mode) query.work_mode = filters.work_mode;
@@ -87,6 +88,7 @@ export function filtersToQuery(
 
 function filtersEqual(a: JobFilters, b: JobFilters): boolean {
   return (
+    !!a.verified_only === !!b.verified_only &&
     a.eligible_only === b.eligible_only &&
     a.location === b.location &&
     a.work_mode === b.work_mode &&

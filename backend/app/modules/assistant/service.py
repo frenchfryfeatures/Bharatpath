@@ -74,6 +74,7 @@ from app.modules.identity import service as identity_service
 from app.modules.jobs import service as jobs_service
 from app.modules.jobs.domain import RECOMMENDATIONS_MAX, MatchTerms
 from app.modules.jobs.schemas import BoardJobDetail, RecommendedJob
+from app.settings import get_settings
 
 logger = get_logger(__name__)
 
@@ -96,9 +97,20 @@ async def _min_relevance(session: AsyncSession) -> int:
         session, key=MATCH_THRESHOLD_CONFIG_KEY, now=datetime.now(UTC)
     )
     if row is None:
-        return DEFAULT_MIN_RELEVANCE
+        return (
+            get_settings().job_chat_floor
+            if get_settings().job_ranking_v2
+            else DEFAULT_MIN_RELEVANCE
+        )
     try:
-        return match_threshold_from_config(row.value)
+        threshold = match_threshold_from_config(row.value)
+        if (
+            get_settings().job_ranking_v2
+            and row.version == 1
+            and threshold == DEFAULT_MIN_RELEVANCE
+        ):
+            return get_settings().job_chat_floor
+        return threshold
     except MatchThresholdError as exc:
         raise MatchThresholdInvalidError() from exc
 
@@ -124,7 +136,7 @@ def _in_view(jobs: list[BoardJobDetail]) -> tuple[JobInView, ...]:
                 disclosed=job.salary_disclosed,
             ),
             description=excerpt(job.description),
-            open_to_you=OPEN_TO_YOU[job.eligibility],
+            open_to_you=OPEN_TO_YOU[job.eligibility if job.experience_met else "BELOW_THRESHOLD"],
         )
         for n, job in enumerate(jobs, start=1)
     )
@@ -174,6 +186,7 @@ async def _listing(
             session,
             ctx=ctx,
             terms=terms,
+            query=" ".join(search.keywords or search.skills),
             locations=search.locations,
             work_mode=search.work_mode,
             min_salary_minor=(
@@ -185,6 +198,20 @@ async def _listing(
             limit=RESULTS_PER_TURN,
             min_relevance=min_relevance,
         )
+    if get_settings().job_ranking_v2:
+        from app.modules.jobs import engine
+
+        mode = "profile" if source == "MATCH_MY_PROFILE" else "similar"
+        section_v2 = await engine.suggestions(
+            session,
+            ctx,
+            mode,
+            limit=RESULTS_PER_TURN,
+            offset=offset,
+            floor=min_relevance,
+            surface="chat_" + mode,
+        )
+        return section_v2.items, section_v2.next_offset is not None
     # The home screen's sections are short lists, not paginated; a page of
     # one is a slice of the list as long as it needs to be.
     wanted = min(offset + RESULTS_PER_TURN + 1, RECOMMENDATIONS_MAX)
@@ -262,7 +289,7 @@ async def respond(
         # `parse_plan` held the number to the jobs in view.
         job = view[(plan.job_number or 1) - 1]
         update: dict[str, Any] = {"job": job}
-        if plan.action == "APPLY" and job.eligibility == "ELIGIBLE":
+        if plan.action == "APPLY" and job.eligibility == "ELIGIBLE" and job.experience_met:
             update["apply"] = ApplyProposal(
                 job_id=job.id,
                 job_title=job.title,

@@ -24,7 +24,7 @@ import { useGetStudentJobFeedCountQuery, useGetStudentJobSkillsQuery } from "@/s
 
 /** What the feed is filtered by. Cities and skills are comma-separated, as the API takes them. */
 export interface JobFilterValues {
-  qualifiedOnly: boolean;
+  verifiedOnly:boolean; qualifiedOnly: boolean;
   workMode: string | null;
   location: string;
   skill: string;
@@ -32,7 +32,7 @@ export interface JobFilterValues {
 }
 
 interface Draft {
-  qualifiedOnly: boolean;
+  verifiedOnly:boolean; qualifiedOnly: boolean;
   workMode: string | null;
   cities: string[];
   skills: string[];
@@ -63,7 +63,7 @@ const has = (list: string[], item: string) => list.some((entry) => entry.toLower
 const without = (list: string[], item: string) => list.filter((entry) => entry.toLowerCase() !== item.toLowerCase());
 
 const toDraft = (values: JobFilterValues): Draft => ({
-  qualifiedOnly: values.qualifiedOnly,
+  verifiedOnly:values.verifiedOnly, qualifiedOnly: values.qualifiedOnly,
   workMode: values.workMode,
   cities: toList(values.location),
   skills: toList(values.skill),
@@ -71,18 +71,18 @@ const toDraft = (values: JobFilterValues): Draft => ({
 });
 
 const toValues = (draft: Draft): JobFilterValues => ({
-  qualifiedOnly: draft.qualifiedOnly,
+  verifiedOnly:draft.verifiedOnly, qualifiedOnly: draft.qualifiedOnly,
   workMode: draft.workMode,
   location: draft.cities.join(", "),
   skill: draft.skills.join(", "),
   minSalaryMinor: draft.minSalaryMinor,
 });
 
-const EMPTY: Draft = { qualifiedOnly: false, workMode: null, cities: [], skills: [], minSalaryMinor: null };
+const EMPTY: Draft = { verifiedOnly:false, qualifiedOnly: false, workMode: null, cities: [], skills: [], minSalaryMinor: null };
 
 function activeFilters(draft: Draft): number {
   return [
-    draft.qualifiedOnly,
+    draft.verifiedOnly, draft.qualifiedOnly,
     draft.workMode !== null,
     draft.cities.length > 0,
     draft.skills.length > 0,
@@ -134,7 +134,7 @@ export function JobFiltersDrawer({
       workMode: draft.workMode ?? undefined,
       skill: draft.skills.join(", ") || undefined,
       minSalaryMinor: draft.minSalaryMinor ?? undefined,
-      eligibleOnly: draft.qualifiedOnly || undefined,
+      verifiedOnly:draft.verifiedOnly, eligibleOnly: draft.qualifiedOnly || undefined,
     }),
     [search, draft],
   );
@@ -219,19 +219,20 @@ export function JobFiltersDrawer({
             <button
               type="button"
               role="switch"
-              aria-checked={draft.qualifiedOnly}
-              onClick={() => update("qualifiedOnly", !draft.qualifiedOnly)}
-              className={`flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border p-3.5 text-left transition ${draft.qualifiedOnly ? "border-[#C9BEEB] bg-[#F5F1FC]" : "border-[#E7E0D4] bg-white hover:border-[#C9BEEB]"}`}
+              aria-checked={draft.verifiedOnly}
+              onClick={() => update("verifiedOnly", !draft.verifiedOnly)}
+              className={`flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border p-3.5 text-left transition ${draft.verifiedOnly ? "border-[#C9BEEB] bg-[#F5F1FC]" : "border-[#E7E0D4] bg-white hover:border-[#C9BEEB]"}`}
             >
-              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${draft.qualifiedOnly ? "bg-[#5F4DB2] text-white" : "bg-[#F1EAF7] text-[#5F4DB2]"}`}><ShieldCheck size={19} aria-hidden="true" /></span>
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${draft.verifiedOnly ? "bg-[#5F4DB2] text-white" : "bg-[#F1EAF7] text-[#5F4DB2]"}`}><ShieldCheck size={19} aria-hidden="true" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-semibold text-[#0A1931]">BharatPath verified jobs</span>
                 <span className="block text-[12px] leading-5 text-[#5F6B80] lg:text-[13px]">Jobs from employers on BharatPath that you can apply to right here.</span>
               </span>
-              <span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${draft.qualifiedOnly ? "bg-[#5F4DB2]" : "bg-[#D5D0C4]"}`}>
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${draft.qualifiedOnly ? "left-[22px]" : "left-0.5"}`} />
+              <span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${draft.verifiedOnly ? "bg-[#5F4DB2]" : "bg-[#D5D0C4]"}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${draft.verifiedOnly ? "left-[22px]" : "left-0.5"}`} />
               </span>
             </button>
+            <label className="mt-2 flex items-center gap-3 p-3 text-sm font-medium"><input type="checkbox" checked={draft.qualifiedOnly} onChange={()=>update("qualifiedOnly",!draft.qualifiedOnly)}/>Only jobs I qualify for on BharatPath</label>
           </Group>
 
           <Group icon={<MapPin size={15} />} label="Location" hint={draft.cities.length ? `${draft.cities.length} of ${MAX_CITIES}` : "Any city in India"}>

@@ -7,6 +7,7 @@ from app.core.db import tenant_session
 from app.modules.external_jobs.models import ExternalSource
 from app.modules.external_jobs.schemas import Compensation, ImportedJob, SourceInput
 from app.modules.external_jobs.service import apply_snapshot
+from app.settings import get_settings
 from tests.integration.test_candidate_marketplace import APPLICATIONS, _candidate, _employer, _job
 
 pytestmark = pytest.mark.integration
@@ -14,6 +15,7 @@ pytestmark = pytest.mark.integration
 FEED = "/api/v1/candidate/job-feed"
 
 
+@pytest.mark.usefixtures("both_ranking_policies")
 async def test_native_and_external_jobs_share_one_feed_and_cursor(
     client: Any, mint_token: Any
 ) -> None:
@@ -50,7 +52,7 @@ async def test_native_and_external_jobs_share_one_feed_and_cursor(
         response = await client.get(FEED, headers=candidate["headers"], params=params)
         assert response.status_code == 200, response.text
         page = response.json()
-        if not seen:
+        if not seen and not get_settings().job_ranking_v2:
             assert page["items"][0]["id"] == regular["id"]
             assert page["items"][1]["provider"] == "greenhouse"
         seen.extend(page["items"])
@@ -135,3 +137,82 @@ async def test_exclude_applied_hides_applied_marketplace_jobs_only(
     assert applied_job["id"] not in filtered_ids
     assert open_job["id"] in filtered_ids
     assert sum("provider" in row for row in filtered_items) == 1
+
+
+async def test_ranking_receipts(client: Any, mint_token: Any, monkeypatch: Any) -> None:
+    from sqlalchemy import text
+
+    from app.core.db import get_admin_session_factory
+    from app.modules.jobs.semantic import _PUBLIC, maintain
+
+    monkeypatch.setattr(get_settings(), "job_ranking_v2", True)
+    monkeypatch.setattr(get_settings(), "job_ranking_events", True)
+    tag = uuid4().hex[:10]
+    employer = await _employer(client, mint_token)
+    regular = await _job(client, employer, title=f"Engineer {tag}")
+    owner = await _candidate(mint_token, scored=False)
+    candidate = owner["headers"]
+    other = (await _candidate(mint_token, scored=False))["headers"]
+    params = {"q": tag, "verified_only": "true"}
+    events = "/api/v1/candidate/jobs/ranking-events"
+
+    async def count() -> int:
+        return int(
+            (await client.get(FEED + "/count", headers=candidate, params=params)).json()["count"]
+        )
+
+    response = await client.get(FEED, headers=candidate, params=params)
+    assert response.status_code == 200, response.text
+    (item,) = response.json()["items"]
+    assert item["id"] == regular["id"]
+    token = item["exposure_id"]
+
+    async def event(action: str, headers: Any = candidate) -> None:
+        result = await client.post(
+            events, headers=headers, json={"event": action, "exposure_ids": [token]}
+        )
+        assert result.status_code == 204, result.text
+
+    await event("dismiss", other)
+    assert await count() == 1
+    await event("seen")
+    await event("open")
+    from scripts.ranking_data import DATA
+
+    from app.core.db import set_transaction_user
+
+    async with tenant_session(None) as session:
+        await set_transaction_user(session, owner["id"])
+        assert not (await session.execute(text(DATA))).all()
+        await session.execute(
+            text("""UPDATE job_exposures SET created_at=now()-interval '9 days',
+            seen_at=now()-interval '9 days',opened_at=now()-interval '8 days' WHERE id=:id"""),
+            {"id": token},
+        )
+        (sample,) = (await session.execute(text(DATA))).mappings().all()
+        assert sample["label"] == 1
+        assert {"candidate_id", "company_key", "listing_id", "batch_id"}.isdisjoint(sample)
+    await event("dismiss")
+    assert await count() == 0
+    async with get_admin_session_factory()() as session:
+        assert (
+            await session.scalar(
+                text(
+                    "select count(*) from job_exposures where id=:id "
+                    "and opened_at is not null and seen_at is not null"
+                ),
+                {"id": token},
+            )
+            == 1
+        )
+
+        await session.execute(text(_PUBLIC))
+        await session.execute(text(DATA))
+        await maintain(session)
+    await event("reset")
+    assert await count() == 1
+    result = await client.get(
+        "/api/v1/candidate/jobs/" + item["id"] + "/similar", headers=candidate
+    )
+    assert result.status_code == 200, result.text
+    assert not any(row["id"] == item["id"] for row in result.json()["items"])

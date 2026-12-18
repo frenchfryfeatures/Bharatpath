@@ -1,5 +1,6 @@
 "use client";
 
+import { RankedCard } from "@/features/student/jobs/ranked-card";
 import Link from "next/link";
 import { useRef } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -96,7 +97,7 @@ function RecommendationSection({
             makes room for both; the negative margins keep the cards where they were. */}
         <div ref={railRef} tabIndex={0} aria-label={`${section.title}, scroll horizontally for more jobs`} className="no-scrollbar -mx-4 -mb-3 -mt-2 flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-6 pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5F4DB2]/30">
           {result.data.items.map((job) => (
-            <div key={job.id} className="w-[min(85vw,340px)] shrink-0 snap-start [&>div]:h-full"><JobCard job={job} matchedSkills={job.matchedSkills} matchReasons={job.matchReasons} /></div>
+            <div key={job.id} className="w-[min(85vw,340px)] shrink-0 snap-start [&>div]:h-full"><RankedCard job={job}><JobCard job={job} matchedSkills={job.matchedSkills} matchReasons={job.matchReasons} /></RankedCard></div>
           ))}
         </div>
         </div>

@@ -145,3 +145,41 @@ class SavedJob(Base, UUIDPrimaryKey):
         Index("ix_saved_jobs_candidate_created", "candidate_id", "created_at", "id"),
         Index("ix_saved_jobs_job_id", "job_id"),
     )
+
+
+class JobExposure(Base, UUIDPrimaryKey):
+    """One result sent. Only a client visibility receipt makes it an impression."""
+
+    __tablename__ = "job_exposures"
+    __table_args__ = (
+        Index("ix_job_exposure_owner", "candidate_id", "created_at"),
+        Index("ix_job_exposure_expiry", "created_at"),
+        Index("ix_job_exposure_listing", "listing_id"),
+    )
+    candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    listing_id: Mapped[uuid.UUID | None]
+    company_key: Mapped[str] = mapped_column(String(80))
+    batch_id: Mapped[uuid.UUID]
+    position: Mapped[int]
+    surface: Mapped[str] = mapped_column(String(32))
+    version: Mapped[str] = mapped_column(String(32))
+    external: Mapped[bool]
+    features: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    feedback: Mapped[str | None] = mapped_column(String(20))
+
+
+class JobVector(Base):
+    """Public listing embeddings only. Text is portable to Postgres without pgvector."""
+
+    __tablename__ = "job_vectors"
+    listing_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+    embedding: Mapped[str] = mapped_column(Text)
+    indexed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )

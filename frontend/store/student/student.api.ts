@@ -117,6 +117,8 @@ export interface JobResponse {
   salary_min_minor: number;
   salary_max_minor: number;
   salary_disclosed?: boolean;
+
+  exposure_id?:string; fit_reasons?:string[]; missing_skills?:string[];
   walk_in_date?:string;match_band?:string;pay_kind?:string;pay_period?:JobListing["payPeriod"];
   can_apply_externally?: boolean;
   published_at: string;
@@ -280,6 +282,7 @@ export function mapJob(response: JobResponse): JobListing {
     salaryMinMinor: response.salary_min_minor,
     salaryMaxMinor: response.salary_max_minor,
     salaryDisclosed: response.salary_disclosed ?? true,
+    exposure_id:response.exposure_id,fit_reasons:response.fit_reasons,missing_skills:response.missing_skills,
     matchBand:response.match_band,walkInDate:response.walk_in_date,payKind:response.pay_kind,payPeriod:response.pay_period,
     canApplyExternally: response.can_apply_externally ?? false,
     publishedAt: response.published_at,
@@ -520,7 +523,7 @@ export const studentApi = baseApi.injectEndpoints({
         workMode?: string;
         skill?: string;
         minSalaryMinor?: number;
-        eligibleOnly?: boolean;
+        eligibleOnly?: boolean; verifiedOnly?:boolean;
       }
     >({
       query: (args) => ({
@@ -531,7 +534,7 @@ export const studentApi = baseApi.injectEndpoints({
           work_mode: args.workMode || undefined,
           skill: args.skill || undefined,
           min_salary_minor: args.minSalaryMinor,
-          eligible_only: args.eligibleOnly,
+          eligible_only: args.eligibleOnly, verified_only:args.verifiedOnly,exclude_applied:!args.q?.trim(),
         },
       }),
       transformResponse: (response: { count: number }) => response.count,
@@ -546,7 +549,7 @@ export const studentApi = baseApi.injectEndpoints({
         workMode?: string;
         skill?: string;
         minSalaryMinor?: number;
-        eligibleOnly?: boolean;
+        eligibleOnly?: boolean; verifiedOnly?:boolean;
         /** The order to read in; the job engine's own ("relevant") when left out. */
         sort?: JobSort;
         cursor?: string;
@@ -562,7 +565,7 @@ export const studentApi = baseApi.injectEndpoints({
               work_mode: args.workMode || undefined,
               skill: args.skill || undefined,
               min_salary_minor: args.minSalaryMinor,
-              eligible_only: args.eligibleOnly,
+              eligible_only: args.eligibleOnly, verified_only:args.verifiedOnly,exclude_applied:!args.q?.trim(),
               sort: args.sort && args.sort !== "relevant" ? args.sort : undefined,
               cursor: args.cursor,
               limit: args.limit,
@@ -591,6 +594,15 @@ export const studentApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: { items: string[] }) => response.items,
       providesTags: [{ type: "Job", id: "STUDENT_SKILLS" }],
+    }),
+    rankEvent: builder.mutation<void, {event:"seen"|"open"|"dismiss"|"hide_company"|"reset";exposure_ids?:string[]}>({
+      query: body=>({url:"/candidate/jobs/ranking-events",method:"POST",body}),
+      invalidatesTags: (_result,error,{event})=>error || event==="seen" || event==="open" ? [] : ["Job"],
+    }),
+    getRelatedJobs: builder.query<RecommendedJobs,string>({
+      query: id=>`/candidate/jobs/${id}/similar`,
+      transformResponse: mapRecommendedJobs,
+      providesTags:["Job"],
     }),
     getJobsSimilarToApplied: builder.query<RecommendedJobs, { limit: number; eligibleOnly?: boolean }>({
       query: ({ limit, eligibleOnly }) => ({
@@ -887,6 +899,7 @@ export const {
   useGetStudentJobSkillsQuery,
   useGetReferenceCitiesQuery,
   useGetJobsSimilarToAppliedQuery,
+  useRankEventMutation, useGetRelatedJobsQuery,
   useGetJobsMatchingProfileQuery,
   useLazyGetStudentJobsQuery,
   useLazyGetStudentJobFeedQuery,

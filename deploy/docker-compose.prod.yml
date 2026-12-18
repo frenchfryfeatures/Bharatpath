@@ -40,6 +40,9 @@ x-app-image: &app-image
   # below (2026-12-03). Not a `depends_on`: with it down the builder answers
   # 503 `resume_renderer_unavailable` and everything else carries on.
   environment:
+    JOB_RANKING_V2: ${JOB_RANKING_V2:-true}
+    JOB_RANKING_EVENTS: ${JOB_RANKING_EVENTS:-true}
+    JOB_SEMANTIC_SEARCH: ${JOB_SEMANTIC_SEARCH:-false}
     RESUME_RENDERER_URL: http://renderer:8300
   depends_on: &app-depends
     # `required: false` because Postgres is either this container (profile
@@ -132,7 +135,7 @@ services:
       [
         "sh",
         "-c",
-        "python -m alembic upgrade head && python scripts/seed_catalogue.py && python scripts/seed_config.py && python scripts/seed_filter_options.py && python scripts/seed_education_taxonomy.py --allow-remote --seed-only && python scripts/seed_job_taxonomy.py --allow-remote --seed-only",
+        "python -m alembic upgrade head && python scripts/prepare_job_ranking.py && python scripts/seed_catalogue.py && python scripts/seed_config.py && python scripts/seed_filter_options.py && python scripts/seed_education_taxonomy.py --allow-remote --seed-only && python scripts/seed_job_taxonomy.py --allow-remote --seed-only",
       ]
     environment:
       DATABASE_URL: ${DATABASE_URL_MIGRATOR:?set DATABASE_URL_MIGRATOR in .env}

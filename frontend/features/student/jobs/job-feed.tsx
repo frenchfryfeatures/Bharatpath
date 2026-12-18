@@ -1,5 +1,6 @@
 "use client";
 
+import { RankedCard } from "@/features/student/jobs/ranked-card";
 import { usePageSearch } from "@/lib/hooks/use-page-search";
 
 import {
@@ -18,7 +19,7 @@ import {
   selectJobWorkMode,
   setJobWorkMode,
   toggleQualifiedOnly,
-  useGetStudentJobFeedCountQuery,
+  useRankEventMutation, useGetStudentJobFeedCountQuery,
   useLazyGetStudentJobFeedQuery,
 } from "@/store/student";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
@@ -50,6 +51,9 @@ export function JobFeed() {
   const [location, setLocation] = useState("");
   const [skill, setSkill] = useState("");
   const [minSalaryMinor, setMinSalaryMinor] = useState<number | null>(null);
+  const [verifiedOnly,setVerifiedOnly]=useState(false);
+  const [revision,bump]=useState(0);
+  const [reset,resetStatus]=useRankEventMutation();
   const [sort, setSort] = useState<JobSort>("relevant");
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   // How many jobs the feed lists in all, so the label is not just what has loaded so far.
@@ -59,7 +63,7 @@ export function JobFeed() {
     workMode: workMode ?? undefined,
     skill: skill || undefined,
     minSalaryMinor: minSalaryMinor ?? undefined,
-    eligibleOnly: qualifiedOnly || undefined,
+    verifiedOnly, eligibleOnly: qualifiedOnly || undefined,
   });
 
   const jobs = useCursorLoadMore(
@@ -71,15 +75,15 @@ export function JobFeed() {
           workMode: workMode ?? undefined,
           skill: skill || undefined,
           minSalaryMinor: minSalaryMinor ?? undefined,
-          eligibleOnly: qualifiedOnly,
+          verifiedOnly, eligibleOnly: qualifiedOnly,
           sort,
           cursor,
           limit: JOBS_PAGE_SIZE,
         }).unwrap(),
-      [fetchJobs, debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort],
+      [fetchJobs, debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort, verifiedOnly],
     ),
     // A new order starts again from the first page: a cursor belongs to the order it came from.
-    [debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort],
+    [debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort, verifiedOnly, revision],
     true,
     { keepPreviousData: true, refreshOnFocus: true },
   );
@@ -124,7 +128,7 @@ export function JobFeed() {
             </label>
             <button type="button" onClick={() => setFiltersOpen(true)} aria-label="Open job filters" className="relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] bg-white text-[#0A1931] transition hover:border-[#C9BEEB] hover:bg-[#F7F4EC]">
               <SlidersHorizontal size={19} />
-              {(qualifiedOnly || workMode || location || skill || minSalaryMinor) && <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#5F4DB2]" />}
+              {(verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor) && <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#5F4DB2]" />}
             </button>
           </div>
         </div>
@@ -170,9 +174,9 @@ export function JobFeed() {
         ) : jobs.items.length ? (
           <>
             <div aria-busy={jobs.isRefreshing} className={`grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
-              {jobs.items.map((job) => "provider" in job
-                ? <ExternalJobCard key={"external:" + job.id} job={job} />
-                : <JobCard key={"native:" + job.id} job={job} />)}
+              {jobs.items.map(job=><RankedCard key={job.id} job={job} onChange={()=>{bump(v=>v+1); void total.refetch();}}>
+              {"provider" in job ? <ExternalJobCard job={job}/> : <JobCard job={job} matchReasons={job.fit_reasons}/>}
+              </RankedCard>)}
               {jobs.isLoadingMore ? (
                 <>
                   <span role="status" className="sr-only">Loading more jobs</span>
@@ -204,17 +208,23 @@ export function JobFeed() {
           </>
         ) : jobs.isRefreshing ? <p role="status">Finding jobs…</p> : (
           <EmptyState
-            icon={debouncedSearch.trim() || qualifiedOnly || workMode || location || skill || minSalaryMinor ? <Search size={22} /> : <BriefcaseBusiness size={22} />}
-            title={debouncedSearch.trim() ? "No results found" : qualifiedOnly || workMode || location || skill || minSalaryMinor ? "No jobs match these filters" : "No jobs in your area yet"}
-            message={debouncedSearch.trim() ? "Try a different search or clear your search." : qualifiedOnly || workMode || location || skill || minSalaryMinor ? "Try clearing a filter." : "Adjust your filters to explore opportunities in other locations."}
-            action={!debouncedSearch.trim() && !(qualifiedOnly || workMode || location || skill || minSalaryMinor) ? <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button> : undefined}
+            icon={debouncedSearch.trim() || verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? <Search size={22} /> : <BriefcaseBusiness size={22} />}
+            title={debouncedSearch.trim() ? "No results found" : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "No jobs match these filters" : "No jobs in your area yet"}
+            message={debouncedSearch.trim() ? "Try a different search or clear your search." : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "Try clearing a filter." : "Adjust your filters to explore opportunities in other locations."}
+            action={!debouncedSearch.trim() && !(verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor) ? <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button> : undefined}
           />
         )}
+      </div>
+      <div className="text-center text-xs text-slate-600">
+        <button type="button" className="py-3 underline" onClick={async()=>{
+          if(window.confirm("Clear ranking history and restore hidden jobs and employers? Your applications, profile and saved jobs will stay intact.") && "data" in await reset({event:"reset"})){bump(v=>v+1);void total.refetch();}
+        }}>Reset job personalization</button>
+        {resetStatus.isError && <p role="alert">Could not reset. Try again.</p>}
       </div>
       {filtersOpen && (
         <JobFiltersDrawer
           search={debouncedSearch}
-          qualifiedOnly={qualifiedOnly}
+          verifiedOnly={verifiedOnly} qualifiedOnly={qualifiedOnly}
           workMode={workMode}
           location={location}
           skill={skill}
@@ -223,6 +233,7 @@ export function JobFeed() {
           onApply={(next) => {
             if (next.qualifiedOnly !== qualifiedOnly) dispatch(toggleQualifiedOnly());
             if (next.workMode !== workMode) dispatch(setJobWorkMode(next.workMode));
+            setVerifiedOnly(next.verifiedOnly);
             setLocation(next.location);
             setSkill(next.skill);
             setMinSalaryMinor(next.minSalaryMinor);

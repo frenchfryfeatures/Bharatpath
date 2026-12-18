@@ -1,3 +1,4 @@
+import { matchReasonText } from "./match-reasons";
 import Link from "next/link";
 import { ChevronRight, ExternalLink } from "lucide-react";
 
@@ -23,6 +24,7 @@ export function ExternalJobCard({ job }: { job: ExternalJobSummary }) {
         {job.locations.length > 0 && <span>{job.locations.join(" · ")}</span>}
         {job.work_mode && <span>{job.work_mode}</span>}
       </div>
+      {job.match_band && <p className="text-xs font-semibold text-violet-800">{[job.match_band+" match",matchReasonText(job.fit_reasons)].filter(Boolean).join(" / ")}</p>}
       <div className="mt-auto flex items-center gap-2 border-t border-[#F0EBDF] pt-3">
         <span className="flex-1 text-[12px] text-[#5F6B80]">
           {job.posted_at ? "Posted " + formatDate(job.posted_at) : job.posted_label}

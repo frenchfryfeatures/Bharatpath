@@ -356,6 +356,10 @@ async def erase_candidate(
 #: `domain.EXPORT_FORBIDDEN_FIELDS`, and a test asserts that against the
 #: returned keys rather than against this text.
 _EXPORT_QUERIES: dict[str, str] = {
+    "job_exposures": (
+        "SELECT listing_id, surface, position, created_at, seen_at, opened_at, feedback "
+        "FROM job_exposures WHERE candidate_id=:user_id ORDER BY created_at"
+    ),
     "profile_insights": (
         "SELECT day,metric,count FROM profile_insight_days "
         "WHERE candidate_id=:user_id ORDER BY day,metric"

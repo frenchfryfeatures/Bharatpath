@@ -197,6 +197,9 @@ EligibilityStatus = Literal["ELIGIBLE", "BELOW_THRESHOLD", "SCORE_PENDING"]
 
 
 class BoardJobSummary(_Base):
+    exposure_id: uuid.UUID | None = Field(default=None, exclude_if=lambda x: x is None)
+    fit_reasons: list[str] = Field(default_factory=list, exclude_if=lambda x: not x)
+    missing_skills: list[str] = Field(default_factory=list, exclude_if=lambda x: not x)
     walk_in_date: date | None = Field(default=None, exclude_if=lambda x: x is None)
     match_band: Literal["High", "Medium", "Low"] | None = Field(
         default=None, exclude_if=lambda x: x is None
@@ -288,6 +291,11 @@ class RecommendedJob(BoardJobSummary):
     #: PREFERRED_LOCATION, REMOTE, SALARY_FITS, EDUCATION_FITS,
     #: INDUSTRY_MATCH, ENTRY_LEVEL. Never a number.
     match_reasons: list[str] = Field(default_factory=list)
+
+
+class RankingEvent(_Base):
+    event: Literal["seen", "open", "dismiss", "hide_company", "reset"]
+    exposure_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
 
 
 class RecommendedJobs(_Base):

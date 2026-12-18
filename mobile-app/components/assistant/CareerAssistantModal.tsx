@@ -1,3 +1,4 @@
+import { RankedItem } from '@/components/jobs/RankedItem';
 import { BrandWordmark } from "@/components/BrandWordmark";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppModal as Modal } from '@/components/layout/AppModal';
@@ -36,7 +37,7 @@ import {
   type AssistantReplyJob,
   type AssistantReplyApplication,
 } from '@/services/api/assistant';
-import { applyToJob, applyErrorMessage } from '@/services/api/jobs';
+import { rankingEvent, applyToJob, applyErrorMessage } from '@/services/api/jobs';
 import { HeartbeatThinking } from '@/components/feedback/HeartbeatThinking';
 import { TypewriterText } from '@/components/feedback/TypewriterText';
 import { hasActiveApplication } from '@/utils/applyBatch';
@@ -479,10 +480,9 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                   {res.jobs?.length > 0 && (
                     <View style={styles.cardsBlock}>
                       {res.jobs.map((job, idx) => (
-                        <AssistantJobCard
-                          key={`job-${job.id}-${idx}`}
+                        <RankedItem id={job.exposure_id} key={`job-${job.id}-${idx}`}><AssistantJobCard
                           job={job}
-                          onPress={() => openJob(job.id)}
+                          onPress={() => {if(job.exposure_id) void rankingEvent('open',[job.exposure_id]);openJob(job.id)}}
                           selection={selection}
                           isApplying={batch.applyingJobId === job.id || appliedJobs[job.id] === 'loading'}
                           isApplied={
@@ -491,7 +491,7 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                             appliedJobs[job.id] === 'done' ||
                             hasActiveApplication(job.application_stage)
                           }
-                        />
+                        /></RankedItem>
                       ))}
                     </View>
                   )}

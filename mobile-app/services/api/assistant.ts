@@ -22,6 +22,7 @@ export interface AssistantMessageRequest {
 }
 
 export interface AssistantReplyJob {
+  exposure_id?:string; fit_reasons?:string[]; missing_skills?:string[];
   id: string;
   title: string;
   employer_name?: string | null;

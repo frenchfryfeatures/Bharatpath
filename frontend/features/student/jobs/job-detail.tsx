@@ -1,5 +1,6 @@
 "use client";
 
+import { RankedCard } from "@/features/student/jobs/ranked-card";
 import Link from "next/link";
 
 import { Avatar } from "@/components/ui/avatar";
@@ -14,7 +15,7 @@ import {
   useRenderResumeDocumentMutation,
   useGetStudentApplicationsQuery,
   useGetStudentJobQuery,
-  useGetStudentJobsQuery,
+  useGetRelatedJobsQuery,
   useSetStudentJobSavedMutation,
 } from "@/store/student";
 import {
@@ -359,7 +360,7 @@ export function JobDetail() {
             ) : null}
             <SimilarJobs
               jobId={listing.id}
-              skill={details.skills.primary || listing.skills[0]}
+
             />
           </>
         }
@@ -392,13 +393,11 @@ export function JobDetail() {
 /** Other published jobs asking for this job's main skill. */
 function SimilarJobs({
   jobId,
-  skill,
 }: {
   jobId: string;
-  skill: string | undefined;
 }) {
   const router = useRouter();
-  const similar = useGetStudentJobsQuery({ skill, limit: 6 });
+  const similar = useGetRelatedJobsQuery(jobId);
   const jobs = (similar.data?.items ?? [])
     .filter((item) => item.id !== jobId)
     .slice(0, 5);
@@ -419,11 +418,11 @@ function SimilarJobs({
       ) : (
         <ul className="flex flex-col divide-y divide-[#EEE9F3]">
           {jobs.map((item) => (
-            <li key={item.id}>
+            <li key={item.id}><RankedCard job={item}>
               <SimilarJobRow
                 job={item}
                 onOpen={() => router.push(`/student/jobs/${item.id}`)}
-              />
+              /></RankedCard>
             </li>
           ))}
         </ul>
@@ -443,7 +442,7 @@ function SimilarJobRow({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      data-open-job onClick={onOpen}
       className={`flex w-full flex-col gap-1 rounded-xl px-1 py-3 text-left ${interactiveCardClass} hover:translate-y-0 hover:shadow-none`}
     >
       <span className="text-[14px] font-semibold leading-5 text-[#0A1931]">
