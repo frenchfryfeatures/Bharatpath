@@ -334,6 +334,9 @@ def _create_employer_tables() -> None:
         "employer_shortlists",
         # 2026-12-01, also created by 0033 on a database built before it.
         "saved_jobs",
+        # Migration 0045 also creates these on existing installations.
+        "job_exposures",
+        "job_vectors",
     )
 
 
