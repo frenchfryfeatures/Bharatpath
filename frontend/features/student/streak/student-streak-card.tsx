@@ -1,13 +1,53 @@
 "use client";
 
+import { Check } from "lucide-react";
 import Link from "next/link";
-import { Flame } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
-import { useGetStudentStreakSessionQuery } from "@/store/student";
-
-import { statusClasses, statusLabel } from "./streak-utils";
 import { StudentErrorState } from "@/features/student/components/student-error-state";
+import type { StudentStreak } from "@/features/student/types";
+import {
+  useGetStudentStreakCalendarQuery,
+  useGetStudentStreakSessionQuery,
+} from "@/store/student";
+
+import {
+  activeDateKeys,
+  statusClasses,
+  statusLabel,
+  toDateKey,
+  WEEKDAY_LABELS,
+  weekFor,
+} from "./streak-utils";
+
+const cardStyle =
+  "@container flex h-full min-h-[214px] flex-col justify-between gap-3 rounded-[22px] border border-[#edeaff] bg-linear-to-br from-white to-[#f8f8ff] px-4 py-4 text-[#24324A] shadow-[0_4px_16px_rgba(70,50,170,0.08)] sm:px-5";
+
+function StreakFlame({ small = false }: { small?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid shrink-0 place-items-center rounded-full bg-radial from-orange-100 to-orange-50/50 ${small ? "size-7" : "size-[clamp(46px,24cqw,76px)]"}`}
+    >
+      <svg viewBox="0 0 48 60" className="h-4/5 drop-shadow-[0_3px_6px_#ff892433]">
+        <path
+          fill="#ff8526"
+          d="M27 2C18 3 12 14 16 23c2 4 1 9-2 9-4 0-2-9-6-7C3 29 1 36 3 43c2 10 11 16 22 15s20-9 20-21c0-7-3-14-9-19C30 13 27 9 29 4c.5-1.5 0-2.5-2-2Z"
+        />
+        <path fill="#ffc16b" d="M18 41c0-3 4-2 7-2s7-2 7 1c0 4-4 7-8 7s-6-3-6-6Z" />
+      </svg>
+    </span>
+  );
+}
+
+function StreakTitle() {
+  return (
+    <span className="flex items-center gap-1.5 text-sm font-semibold">
+      <StreakFlame small />
+      Daily Streak
+    </span>
+  );
+}
 
 export function StudentStreakCard() {
   const streak = useGetStudentStreakSessionQuery();
@@ -18,13 +58,8 @@ export function StudentStreakCard() {
 
   if (streak.error || !streak.data) {
     return (
-      <div className="flex min-h-44 flex-col justify-between gap-5 rounded-[24px] border border-[#E7E0D4] bg-white p-5 sm:p-6">
-        <div className="flex items-center gap-2 text-[#5F6B80]">
-          <Flame size={16} className="text-[#F97316]" aria-hidden="true" />
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
-            Daily streak
-          </span>
-        </div>
+      <div className={cardStyle}>
+        <StreakTitle />
         <StudentErrorState
           variant="inline"
           error={streak.error}
@@ -36,93 +71,90 @@ export function StudentStreakCard() {
   }
 
   const data = streak.data;
-  const dayLabel = data.currentStreak === 1 ? "day" : "days";
-
   return (
     <Link
       href="/student/streak"
-      aria-label="Open daily streak details"
-      className="group block h-full overflow-hidden rounded-[24px] border border-[#E7E0D4] bg-white shadow-[0_5px_18px_rgba(10,25,49,0.06)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#D8C7B0] hover:shadow-[0_12px_30px_rgba(10,25,49,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30"
+      className={`${cardStyle} transition-shadow hover:shadow-[0_8px_24px_rgba(70,50,170,0.14)] focus-visible:outline-2 focus-visible:outline-[#5738ed]`}
     >
-      <span className="flex h-full flex-col gap-6 p-5 sm:p-6">
-        <span className="flex flex-wrap items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-[#5F6B80]">
-            <Flame size={16} className="text-[#F97316]" aria-hidden="true" />
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
-              Daily streak
-            </span>
-          </span>
-          <span
-            className={[
-              "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold",
-              statusClasses(data.status),
-            ].join(" ")}
-          >
-            <span className="h-2 w-2 rounded-full bg-current" />
-            {statusLabel(data.status)}
-          </span>
-        </span>
-
-        <span className="grid flex-1 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-4 xl:grid-cols-[auto_minmax(0,1fr)_auto]">
-          <span className="grid h-16 w-16 place-items-center rounded-full border border-[#F3D6B4] bg-[#FFF5E8] text-[#F97316] sm:h-[72px] sm:w-[72px]">
-            <Flame
-              size={36}
-              fill="currentColor"
-              strokeWidth={1.7}
-              aria-hidden="true"
-            />
-          </span>
-          <span className="min-w-0">
-            <span className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-[34px] font-extrabold leading-none tracking-[-0.04em] text-[#0A1931] sm:text-[42px]">
-                {data.currentStreak}
-              </span>
-              <span className="text-[17px] font-semibold tracking-normal text-[#3A4761] sm:text-[19px] xl:text-[16px]">
-                {dayLabel} streak
-              </span>
-            </span>
-            <span className="mt-2 block text-[12px] text-[#5F6B80]">
-              Longest Streak: {data.longestStreak}{" "}
-              {data.longestStreak === 1 ? "day" : "days"}
-            </span>
-          </span>
-          <span className="col-span-2 flex items-end justify-between border-t border-[#F0EBDF] pt-4 xl:col-span-1 xl:block xl:w-[112px] xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0 xl:text-right">
-            <span className="block text-[26px] font-bold leading-none text-[#0A1931]">
-              {data.pointsBalance}
-              <span className="ml-1 text-[14px] font-semibold text-[#3A4761]">
-                pts
-              </span>
-            </span>
-            <span className="mt-1 block text-[11px] text-[#5F6B80]">
-              Engagement balance
-            </span>
-          </span>
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        <StreakTitle />
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusClasses(data.status)}`}
+        >
+          <span className="size-2 rounded-full bg-current" />
+          {statusLabel(data.status)}
         </span>
       </span>
+
+      <span className="grid grid-cols-[auto_1fr_1fr] items-center text-center tabular-nums">
+        <StreakFlame />
+        <span className="flex flex-col items-center gap-1 font-semibold">
+          <span className="text-[clamp(32px,13cqw,42px)] leading-none tracking-tight">
+            {data.currentStreak}
+          </span>
+          <span className="text-[clamp(12px,5cqw,16px)] font-medium leading-tight">
+            {data.currentStreak === 1 ? "day" : "days"} streak
+          </span>
+        </span>
+        <span className="flex flex-col items-center gap-1.5 border-l border-[#e6e5fa] py-1 pl-2">
+          <span className="text-[28px] font-medium leading-none">{data.longestStreak}</span>
+          <span className="text-xs font-medium text-[#454579]">Longest streak</span>
+        </span>
+      </span>
+
+      <StreakWeek streak={data} />
     </Link>
+  );
+}
+
+function StreakWeek({ streak }: { streak: StudentStreak }) {
+  const calendar = useGetStudentStreakCalendarQuery({ period: "week", date: streak.today });
+  const active = activeDateKeys(streak, calendar.currentData?.days);
+
+  return (
+    <span className="relative flex justify-between border-t border-[#edecfa] pt-3">
+      <span className="absolute inset-x-3 top-[21px] h-0.5 bg-[#eeecfc]" />
+      {weekFor(streak.today).map((date, index) => {
+        const key = toDateKey(date);
+        const completed = active.has(key);
+        const today = key === streak.today;
+        return (
+          <span
+            key={key}
+            aria-current={today ? "date" : undefined}
+            className={`relative flex w-6 flex-col items-center gap-1.5 text-[11px] ${today ? "font-semibold text-[#4526cb]" : "font-medium text-[#454579]"}`}
+          >
+            <span
+              className={`grid size-5 place-items-center rounded-full ${completed ? "bg-[#5738ed] text-white" : "bg-[#e4e4f4] shadow-inner"}`}
+            >
+              {completed && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+            </span>
+            {WEEKDAY_LABELS[index]}
+            <span className="sr-only">
+              {completed ? " active" : key > streak.today ? " upcoming" : " no activity recorded"}
+            </span>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
 function StudentStreakCardSkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      className="h-full min-h-48 overflow-hidden rounded-[24px] border border-[#E7E0D4] bg-white"
-    >
+    <div role="status" aria-busy="true" className={cardStyle}>
       <span className="sr-only">Loading daily streak</span>
-      <div className="flex flex-col gap-6 p-5 sm:p-6">
-        <div className="flex justify-between gap-3">
-          <Skeleton width={112} height={12} radius={6} />
-          <Skeleton width={142} height={28} radius={999} />
-        </div>
-        <div className="flex items-center gap-4">
-          <Skeleton width={72} height={72} circle />
-          <div className="flex-1">
-            <Skeleton width="55%" height={36} radius={8} />
-            <Skeleton className="mt-2" width={118} height={11} radius={5} />
-          </div>
-        </div>
+      <div className="flex justify-between gap-3">
+        <Skeleton width="36%" height={24} radius={6} />
+        <Skeleton width="42%" height={26} radius={999} />
+      </div>
+      <div className="flex items-center justify-between">
+        <Skeleton width={64} height={64} circle />
+        <Skeleton width="27%" height={48} radius={8} />
+        <Skeleton width="27%" height={40} radius={8} />
+      </div>
+      <div className="flex justify-between border-t border-[#edecfa] py-3">
+        {WEEKDAY_LABELS.map((day) => <Skeleton key={day} width={20} height={20} circle />)}
       </div>
     </div>
   );

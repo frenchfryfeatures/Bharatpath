@@ -534,7 +534,9 @@ export const studentApi = baseApi.injectEndpoints({
           work_mode: args.workMode || undefined,
           skill: args.skill || undefined,
           min_salary_minor: args.minSalaryMinor,
-          eligible_only: args.eligibleOnly, verified_only:args.verifiedOnly,exclude_applied:!args.q?.trim(),
+          eligible_only: args.eligibleOnly,
+          verified_only: args.verifiedOnly,
+          exclude_applied: true,
         },
       }),
       transformResponse: (response: { count: number }) => response.count,
@@ -565,12 +567,14 @@ export const studentApi = baseApi.injectEndpoints({
               work_mode: args.workMode || undefined,
               skill: args.skill || undefined,
               min_salary_minor: args.minSalaryMinor,
-              eligible_only: args.eligibleOnly, verified_only:args.verifiedOnly,exclude_applied:!args.q?.trim(),
+              eligible_only: args.eligibleOnly,
+              verified_only: args.verifiedOnly,
+              exclude_applied: true,
               sort: args.sort && args.sort !== "relevant" ? args.sort : undefined,
               cursor: args.cursor,
               limit: args.limit,
             }
-          : undefined,
+          : { exclude_applied: true },
       }),
       transformResponse: (response: ApiPage<JobResponse | ExternalJobSummary>) => ({
         items: response.items.map((job) => "provider" in job ? job : mapJob(job)),
@@ -595,7 +599,7 @@ export const studentApi = baseApi.injectEndpoints({
       transformResponse: (response: { items: string[] }) => response.items,
       providesTags: [{ type: "Job", id: "STUDENT_SKILLS" }],
     }),
-    rankEvent: builder.mutation<void, {event:"seen"|"open"|"dismiss"|"hide_company"|"reset";exposure_ids?:string[]}>({
+    rankEvent: builder.mutation<void, {event:"seen"|"open"|"dismiss"|"hide_company";exposure_ids?:string[]}>({
       query: body=>({url:"/candidate/jobs/ranking-events",method:"POST",body}),
       invalidatesTags: (_result,error,{event})=>error || event==="seen" || event==="open" ? [] : ["Job"],
     }),

@@ -216,17 +216,10 @@ function WeeklyActivity({ streak }: { streak: StudentStreak }) {
    * run, which is exactly derivable from the streak - older activity is never
    * guessed at.
    */
-  const active = useMemo(() => {
-    const days = calendar.data?.days;
-    if (days) {
-      return new Set(
-        days
-          .filter((day) => day.status === "ACTIVE")
-          .map((day) => day.date),
-      );
-    }
-    return activeDateKeys(streak);
-  }, [calendar.data, streak]);
+  const active = useMemo(
+    () => activeDateKeys(streak, calendar.data?.days),
+    [calendar.data, streak],
+  );
 
   return (
     <section className="flex min-w-0 flex-col gap-3 xl:col-span-7">

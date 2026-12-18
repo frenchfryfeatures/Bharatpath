@@ -1,4 +1,5 @@
 import type {
+  StreakCalendarDay,
   StreakStatus,
   StudentStreak,
 } from "@/features/student/types";
@@ -36,7 +37,14 @@ export function weekFor(today: string): Date[] {
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }
 
-export function activeDateKeys(streak: StudentStreak): Set<string> {
+export function activeDateKeys(
+  streak: StudentStreak,
+  days?: StreakCalendarDay[],
+): Set<string> {
+  if (days) {
+    return new Set(days.filter((day) => day.status === "ACTIVE").map((day) => day.date));
+  }
+
   if (streak.currentStreak === 0 || !streak.lastActiveOn) {
     return new Set();
   }

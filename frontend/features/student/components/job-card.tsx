@@ -35,7 +35,7 @@ export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing;
           open();
         }
       }}
-      className={`flex flex-col gap-3.5 rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
+      className={`flex min-w-0 grow flex-col gap-3.5 rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
     >
       <div className="flex items-center gap-3">
         <MonogramTile tint="indigo" logoUrl={job.employerLogoUrl}>
@@ -75,7 +75,7 @@ export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing;
       ) : null}
       {reason ? <p className="text-[12px] leading-4 text-[#4A3E8F]">{reason}</p> : null}
 
-      <div className="flex items-center gap-2 border-t border-[#F0EBDF] pt-3">
+      <div className="mt-auto flex items-center gap-2 border-t border-[#F0EBDF] pt-3">
         <Clock size={14} className="text-[#5F6B80]" />
         <span className="flex-1 text-[12px] leading-4 text-[#5F6B80]">
           Posted {formatDate(job.publishedAt)}

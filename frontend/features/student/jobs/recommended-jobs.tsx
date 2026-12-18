@@ -2,8 +2,8 @@
 
 import { RankedCard } from "@/features/student/jobs/ranked-card";
 import Link from "next/link";
-import { useRef } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { RecommendedJobs } from "@/features/student/types";
 import { EmptyState, JobCard, StudentErrorState } from "@/features/student/components";
@@ -13,6 +13,8 @@ import {
   useGetJobsMatchingProfileQuery,
   useGetJobsSimilarToAppliedQuery,
 } from "@/store/student";
+
+const arrowClass = "grid size-9 cursor-pointer place-items-center rounded-full border border-[#DDD6F1] bg-white text-[#5F4DB2] transition-colors enabled:hover:bg-[#F1EAF7] focus-visible:outline-2 focus-visible:outline-[#5F4DB2] disabled:cursor-default disabled:opacity-40";
 
 type RecommendationKind = "similar-to-applied" | "matching-profile";
 
@@ -64,6 +66,34 @@ function RecommendationSection({
   const section = sections[kind];
   const railRef = useRef<HTMLDivElement>(null);
   const href = `/student/recommended-jobs/${kind}`;
+  const count = result.data?.items.length ?? 0;
+  const [edges, setEdges] = useState({ start: true, end: true });
+
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail || fullPage) return;
+    const update = () => {
+      setEdges({
+        start: rail.scrollLeft <= 1,
+        end: rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1,
+      });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(rail);
+    rail.addEventListener("scroll", update);
+    return () => {
+      observer.disconnect();
+      rail.removeEventListener("scroll", update);
+    };
+  }, [count, fullPage, result.data?.hasBasis]);
+
+  function move(direction: number) {
+    const rail = railRef.current;
+    if (!rail || rail.children.length < 2) return;
+    const step = rail.children[1].getBoundingClientRect().left - rail.children[0].getBoundingClientRect().left;
+    rail.scrollBy({ left: direction * step });
+  }
+
   const content = (
     <section className="flex flex-col gap-3" aria-label={section.title}>
       {fullPage ? (
@@ -72,8 +102,37 @@ function RecommendationSection({
           <p className="text-[13px] text-[#5F6B80]">{section.description}</p>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-[18px] font-semibold leading-6 tracking-[-0.02em] text-[#0A1931]">{section.title}</h2>
-          {result.data?.hasBasis && result.data.items.length > 0 && <Link href={href} className="flex shrink-0 items-center gap-1 rounded-full border border-[#DDD6C7] bg-white px-3 py-2 text-[12px] font-semibold text-[#0A1931] hover:bg-[#F7F4EC]">See more jobs <ArrowRight size={13}/></Link>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.02em] text-[#0A1931]">{section.title}</h2>
+          {result.data?.hasBasis && count > 0 && (
+            <div className="ml-auto flex items-center gap-2">
+              <Link href={href} className="mr-1 rounded-md text-[13px] font-semibold text-[#5F4DB2] hover:underline">
+                See more jobs
+              </Link>
+              {!(edges.start && edges.end) && (
+                <>
+                  <button
+                    type="button"
+                    className={arrowClass}
+                    aria-label={`Previous job in ${section.title}`}
+                    disabled={edges.start}
+                    onClick={() => move(-1)}
+                  >
+                    <ChevronLeft size={18} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className={arrowClass}
+                    aria-label={`Next job in ${section.title}`}
+                    disabled={edges.end}
+                    onClick={() => move(1)}
+                  >
+                    <ChevronRight size={18} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -92,14 +151,23 @@ function RecommendationSection({
           }
         />
       ) : result.data.items.length ? (
-        <div className="min-w-0"><div className="mb-2 flex justify-end gap-2">{([-1, 1] as const).map(direction => <button key={direction} type="button" aria-label={`Scroll ${section.title} ${direction < 0 ? 'left' : 'right'}`} onClick={() => railRef.current?.scrollBy({ left: direction * (railRef.current.clientWidth || 340), behavior: 'smooth' })} className="grid h-10 w-10 place-items-center rounded-full border border-[#E7E0D4] bg-white text-[#5F4DB2] hover:bg-[#F1EAF7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30">{direction < 0 ? <ArrowLeft size={17}/> : <ArrowRight size={17}/>}</button>)}</div>
-        {/* A scrolling box clips what leaves it, such as a card's hover lift and shadow. The padding
-            makes room for both; the negative margins keep the cards where they were. */}
-        <div ref={railRef} tabIndex={0} aria-label={`${section.title}, scroll horizontally for more jobs`} className="no-scrollbar -mx-4 -mb-3 -mt-2 flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-6 pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5F4DB2]/30">
-          {result.data.items.map((job) => (
-            <div key={job.id} className="w-[min(85vw,340px)] shrink-0 snap-start [&>div]:h-full"><RankedCard job={job}><JobCard job={job} matchedSkills={job.matchedSkills} matchReasons={job.matchReasons} /></RankedCard></div>
-          ))}
-        </div>
+        <div className="@container min-w-0">
+          <div
+            ref={railRef}
+            aria-label={section.title}
+            role="group"
+            className={fullPage
+              ? "grid auto-rows-fr gap-3 @min-[600px]:grid-cols-2 @min-[920px]:grid-cols-3 @min-[1300px]:grid-cols-4"
+              : "no-scrollbar -my-2 [&_[role=button]:focus-visible]:ring-inset grid snap-x snap-mandatory auto-cols-[100%] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain py-2 motion-safe:scroll-smooth @min-[600px]:auto-cols-[calc((100%_-_0.75rem)/2)] @min-[920px]:auto-cols-[calc((100%_-_1.5rem)/3)] @min-[1300px]:auto-cols-[calc((100%_-_2.25rem)/4)]"}
+          >
+            {result.data.items.map((job) => (
+              <div key={job.id} className="min-w-0 snap-start [&>div]:h-full">
+                <RankedCard job={job}>
+                  <JobCard job={job} matchedSkills={job.matchedSkills} matchReasons={job.matchReasons} />
+                </RankedCard>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <EmptyState title="No matching jobs right now" message="Check back as new jobs are posted." />

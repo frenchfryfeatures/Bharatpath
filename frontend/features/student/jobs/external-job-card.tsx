@@ -10,7 +10,7 @@ export function ExternalJobCard({ job }: { job: ExternalJobSummary }) {
   return (
     <Link
       href={`/student/jobs/external/${job.id}`}
-      className={`flex flex-col gap-3.5 rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
+      className={`flex min-w-0 grow flex-col gap-3.5 rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
     >
       <div className="flex items-center gap-3">
         <MonogramTile tint="indigo">{employerMonogram(job.company)}</MonogramTile>
