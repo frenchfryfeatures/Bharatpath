@@ -152,7 +152,6 @@ export function JobsFeedScreen({
     reset();
   }, [reset]);
 
-  const visibleJobs = React.useMemo(
   const visibleChanged = useRef(({changed}:{changed:ViewToken[]})=>{
     const ids=changed.flatMap(({item,isViewable})=>isViewable && item.exposure_id ? [item.exposure_id as string] : []);
     if(ids.length) void rankingEvent('seen',ids);
@@ -162,6 +161,7 @@ export function JobsFeedScreen({
     if(await rankingEvent(action,id?[id]:[])) await reload();
     else Alert.alert('Could not update preferences','Try again.');
   }
+  const visibleJobs = React.useMemo(
     () =>
       jobs.filter((item) => {
         if ('provider' in item || search.trim()) return true;

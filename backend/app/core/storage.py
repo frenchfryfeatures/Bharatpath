@@ -139,22 +139,24 @@ async def presign_put(
     params: dict[str, Any] = {"Bucket": bucket, "Key": key}
     if content_length is not None:
         params["ContentLength"] = content_length
-    return await asyncio.to_thread(
+    url: str = await asyncio.to_thread(
         client.generate_presigned_url,
         "put_object",
         Params=params,
         ExpiresIn=expires_in,
     )
+    return url
 
 
 async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
     client = _get_presign_client()
-    return await asyncio.to_thread(
+    url: str = await asyncio.to_thread(
         client.generate_presigned_url,
         "get_object",
         Params={"Bucket": bucket, "Key": key},
         ExpiresIn=expires_in,
     )
+    return url
 
 
 async def head_object(*, bucket: str, key: str) -> dict[str, Any] | None:

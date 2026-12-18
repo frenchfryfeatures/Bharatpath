@@ -171,7 +171,6 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
           ) : null}
         </View>
 
-        {job.match_band && <Text style={[styles.factText,styles.match]}>{[job.match_band+' match',matchReasonText(job.fit_reasons)].filter(Boolean).join(' / ')}</Text>}
         <View style={styles.facts}>
           <View style={styles.fact}>
             <Wallet size={16} color={MUTED} weight="fill" />
@@ -266,6 +265,7 @@ export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onP
             <Text style={styles.company} numberOfLines={1}>{job.company}</Text>
           </View>
         </View>
+        {job.match_band && <Text style={[styles.factText,styles.match]}>{[job.match_band+' match',matchReasonText(job.fit_reasons)].filter(Boolean).join(' / ')}</Text>}
         <View style={styles.facts}>
           <View style={styles.fact}>
             <Wallet size={16} color={MUTED} weight="fill" />
