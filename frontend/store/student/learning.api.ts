@@ -34,7 +34,34 @@ export type DeviceCheckReadings = {
 };
 const deviceHeaders = (scope: string) => ({ "X-Interview-Device": scope });
 export type InterviewQuestionAudio = { url: string; expires_in_seconds: number; mime: string };
+export type FeedbackLevel = "STRONG" | "DEVELOPING" | "FOCUS_AREA";
+type Insight = { observation: string; question_codes: string[] };
+type StarPart = { status: "Present" | "Partial" | "Missing"; observation: string };
+
+export type AnswerCoach = {
+  question_code: string;
+  evidence: string | null;
+  strength: string | null;
+  gap: string | null;
+  interviewer_perspective: string;
+  next_step: string;
+  improved_answer: string;
+  follow_up: string;
+  star: Record<"situation" | "task" | "action" | "result", StarPart> | null;
+  role_skills: Array<{ name: string; level: FeedbackLevel; reasoning: string }>;
+};
+
+export type Coaching = {
+  dimensions: Record<string, Insight>;
+  summary: string;
+  strengths: Insight[];
+  priorities: Insight[];
+  practice_plan: string[];
+  answers: AnswerCoach[];
+};
+
 export type InterviewReport = {
+  coaching?: Coaching | null;
   session_id: string;
   status: "PENDING" | "READY" | "FAILED";
   failure_reason: string | null;
@@ -43,7 +70,7 @@ export type InterviewReport = {
   dimensions: Array<{ code: string; label: string; level: "STRONG" | "DEVELOPING" | "FOCUS_AREA"; what_good_looks_like: string }>;
   strengths: string[];
   focus_areas: string[];
-  questions: Array<{ index: number; code: string; prompt: string; looking_for: string; transcript: string; spoken: boolean; comment: string | null }>;
+  questions: Array<{ index: number; code: string; prompt: string; looking_for: string; transcript: string; spoken: boolean; levels?: Record<string, FeedbackLevel>; comment: string | null }>;
 };
 
 export const learningApi = baseApi.injectEndpoints({

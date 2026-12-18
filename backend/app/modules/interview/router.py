@@ -429,6 +429,7 @@ async def get_report(
         status="READY",
         evaluated_at=view.evaluated_at,
         report_version=report.report_version,
+        coaching=report.coaching,
         dimensions=[
             DimensionFeedbackSchema(
                 code=d.code,
@@ -450,6 +451,7 @@ async def get_report(
                 transcript=q.transcript,
                 spoken=q.spoken,
                 comment=q.comment,
+                levels=q.levels,
             )
             for q in report.questions
         ],

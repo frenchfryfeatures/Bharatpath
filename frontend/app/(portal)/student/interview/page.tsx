@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Clock3,
   HardDrive,
   Mic2,
   Play,
@@ -12,7 +11,7 @@ import {
   Sparkles,
   Wifi,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/common/loading";
 
 import { StudentAudioPlayer, StudentErrorState } from "@/features/student/components";
@@ -58,6 +57,9 @@ export default function StudentInterviewPage() {
   const [retesting, setRetesting] = useState(false);
   const [expiredCheck, setExpiredCheck] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  // Set by a press on the payment button with the box still empty.
+  const [ackMissing, setAckMissing] = useState(false);
+  const ackRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<unknown>(null);
   const [paymentPending, setPaymentPending] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
@@ -109,6 +111,13 @@ export default function StudentInterviewPage() {
     setPaymentPending(false);
     setPaymentComplete(false);
 
+    if (offerData?.requiresAcknowledgement && !acknowledged) {
+      setAckMissing(true);
+      ackRef.current?.focus({ preventScroll: true });
+      ackRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     try {
       const payment = await checkout({
         scope,
@@ -142,6 +151,52 @@ export default function StudentInterviewPage() {
     }
   }
 
+  const canBuy = Boolean(
+    offerData && !offerData.openSessionId && offerData.sessionsAvailable === 0,
+  );
+
+  const payButton = (
+    <button
+      type="button"
+      onClick={() => void buy()}
+      disabled={buying.isLoading || paymentPending || !offerData?.onSale || !hasPassedCheck}
+      className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#5F4DB2] px-4 py-3 text-[12px] font-bold text-white shadow-sm transition-colors hover:bg-[#4A3E8F] disabled:cursor-not-allowed disabled:bg-[#C9BEEB] disabled:text-[#4A3E8F]"
+    >
+      {buying.isLoading ? "Opening secure checkout…" : "Proceed"}
+      {!buying.isLoading && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+    </button>
+  );
+
+  const checkoutNotes = (
+    <>
+      {error !== null && (
+        <StudentErrorState variant="inline" error={error} className="mt-4" />
+      )}
+      {paymentPending && (
+        <div
+          role="status"
+          className="mt-4 rounded-xl border border-[#C9BEEB] bg-[#F1EAF7] p-3.5 text-[12px] leading-5 text-[#4A3E8F]"
+        >
+          Checkout was created, but no payment page was returned.
+          Your session has not been purchased yet. Please contact
+          support before trying checkout again.
+        </div>
+      )}
+    </>
+  );
+
+  const offSale = offerData && !offerData.onSale && (
+    <p className="mt-3 text-center text-[11px] leading-5 text-[#5F6B80]">
+      New interview sessions are not available right now.
+    </p>
+  );
+
+  const checkHint = !hasPassedCheck && !offer.isLoading && !offer.isError && !offerData?.openSessionId && (
+    <p className="mt-2 text-center text-[10px] leading-5 text-[#5F6B80]">
+      Complete the device check to enable {hasPurchasedSession ? "your interview" : "payment"}.
+    </p>
+  );
+
   return (
     <StudentPage>
       <div className="space-y-6">
@@ -160,6 +215,11 @@ export default function StudentInterviewPage() {
                   Practise answering interview questions, record your responses,
                   and review your feedback when you finish.
                 </p>
+                {canBuy && price && (
+                  <p className="mt-2 text-[13px] font-bold text-[#4A3E8F]">
+                    {price} per practice session
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-3 rounded-xl border border-white/80 bg-white/80 px-4 py-3 shadow-sm">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#F1EAF7] text-[#5F4DB2]">
@@ -262,41 +322,46 @@ export default function StudentInterviewPage() {
                     </button>
                   )}
 
-                  {offerData?.requiresAcknowledgement &&
-                    !offerData.openSessionId &&
-                    offerData.sessionsAvailable === 0 && (
-                      <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E9D9A9] bg-[#F7EFD6] p-3.5 text-[11px] leading-5 text-[#7A5C0E]">
+                  {canBuy && offerData?.requiresAcknowledgement && (
+                    <div className="mt-4">
+                      <label
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-xl border bg-[#F7EFD6] p-3.5 text-[11px] leading-5 text-[#7A5C0E] ${
+                          ackMissing ? "border-[#B42318]" : "border-[#E9D9A9]"
+                        }`}
+                      >
                         <input
+                          ref={ackRef}
                           type="checkbox"
                           checked={acknowledged}
-                          onChange={(event) =>
-                            setAcknowledged(event.target.checked)
-                          }
+                          onChange={(event) => {
+                            setAcknowledged(event.target.checked);
+                            setAckMissing(false);
+                          }}
+                          aria-invalid={ackMissing}
+                          aria-describedby={ackMissing ? "interview-ack-error" : undefined}
                           className="mt-1 accent-[#5F4DB2]"
                         />
-                        I understand that this session will not increase my
-                        score.
+                        I understand this session won’t change my Bharatpath Score.
                       </label>
-                    )}
-
-                  {error !== null && (
-                    <StudentErrorState
-                      variant="inline"
-                      error={error}
-                      className="mt-4"
-                    />
-                  )}
-
-                  {paymentPending && (
-                    <div
-                      role="status"
-                      className="mt-4 rounded-xl border border-[#C9BEEB] bg-[#F1EAF7] p-3.5 text-[12px] leading-5 text-[#4A3E8F]"
-                    >
-                      Checkout was created, but no payment page was returned.
-                      Your session has not been purchased yet. Please contact
-                      support before trying checkout again.
+                      {ackMissing && (
+                        <p
+                          id="interview-ack-error"
+                          role="alert"
+                          className="mt-1.5 text-[12px] font-semibold text-[#B42318]"
+                        >
+                          Tick this box to proceed.
+                        </p>
+                      )}
                     </div>
                   )}
+
+                  {/* A narrow screen shows these beside the pinned button instead. */}
+                  {canBuy && <div className="mt-4 hidden max-w-[300px] lg:block">{payButton}</div>}
+                  <div className={canBuy ? "hidden lg:block" : undefined}>{checkoutNotes}</div>
+                  <div className={canBuy ? "hidden max-w-[300px] lg:block" : "max-w-[300px]"}>
+                    {offSale}
+                    {checkHint}
+                  </div>
                   {paymentComplete && (
                     <p
                       role="status"
@@ -310,67 +375,7 @@ export default function StudentInterviewPage() {
             </div>
 
             <aside className="h-fit rounded-xl border border-[#E7E0D4] bg-[#FFFCF7] p-4 sm:p-5">
-              <div className="flex items-center gap-2">
-                <Clock3 className="h-4 w-4 text-[#5F4DB2]" aria-hidden="true" />
-                <h3 className="text-[13px] font-semibold text-[#0A1931]">
-                  Session checkout
-                </h3>
-              </div>
-              <p className="mt-1 text-[11px] leading-5 text-[#5F6B80]">
-                Each session is purchased separately.
-              </p>
-              <div className="my-4 border-t border-[#E7E0D4]" />
-              <div className="flex items-end justify-between gap-3">
-                <span className="text-[12px] font-medium text-[#5F6B80]">
-                  Total
-                </span>
-                <span className="text-2xl font-bold tracking-tight text-[#0A1931]">
-                  {price ?? (offerData?.onSale === false ? "Unavailable" : "-")}
-                </span>
-              </div>
-              <p className="mt-1 text-right text-[10px] text-[#5F6B80]">
-                Inclusive of applicable taxes
-              </p>
-
-              {offerData && !offerData.openSessionId && offerData.sessionsAvailable === 0 && (
-                <button
-                  type="button"
-                  onClick={() => void buy()}
-                  disabled={
-                    buying.isLoading ||
-                                        paymentPending ||
-                    !offerData.onSale ||
-                    !hasPassedCheck ||
-                    (offerData.requiresAcknowledgement && !acknowledged)
-                  }
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#5F4DB2] px-4 py-3 text-[12px] font-bold text-white shadow-sm transition-colors hover:bg-[#4A3E8F] disabled:cursor-not-allowed disabled:bg-[#C9BEEB] disabled:text-[#4A3E8F]"
-                >
-                  {buying.isLoading
-                    ? "Opening secure checkout…"
-                    : "Continue to payment"}
-                  {!buying.isLoading && (
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              )}
-
-              {offerData && !offerData.onSale && (
-                <p className="mt-3 text-center text-[11px] leading-5 text-[#5F6B80]">
-                  New interview sessions are not available right now.
-                </p>
-              )}
-              {!hasPassedCheck &&
-                !offer.isLoading &&
-                !offer.isError &&
-                !offerData?.openSessionId && (
-                  <p className="mt-2 text-center text-[10px] leading-5 text-[#5F6B80]">
-                    Complete the device check to enable {hasPurchasedSession
-                      ? "your interview"
-                      : "payment"}.
-                  </p>
-                )}
-
-              <div className="mt-5 space-y-2 border-t border-[#E7E0D4] pt-4">
+              <div className="space-y-2">
                 <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#5F6B80]">
                   What we check
                 </p>
@@ -515,13 +520,31 @@ export default function StudentInterviewPage() {
             </div>
           )}
         </section>
+
+        {canBuy && (
+          <div
+            data-sticky-cta
+            className="sticky bottom-0 z-[31] -mx-4 -mb-4 border-t border-[#E7E0D4] bg-white px-4 pb-4 pt-3 shadow-[0_-8px_24px_rgba(10,25,49,0.08)] lg:hidden"
+          >
+            <div className="mx-auto max-w-[560px]">
+              {payButton}
+              {checkoutNotes}
+              {offSale}
+              {checkHint}
+            </div>
+          </div>
+        )}
       </div>
       {simulated ? (
         <SimulatedPaymentDialog
           paymentId={simulated.id}
           amountMinor={simulated.amountMinor}
           currency={simulated.currency}
-          title="Mock interview session"
+          title="Single practice session"
+          placement="bottom"
+          checkoutContent={
+            <p className="mt-3 text-xs text-[#64748b]">Inclusive of applicable taxes</p>
+          }
           onComplete={async () => {
             await Promise.all([offer.refetch(), history.refetch()]);
             setPaymentComplete(true);

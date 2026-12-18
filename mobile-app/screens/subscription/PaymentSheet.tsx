@@ -49,16 +49,34 @@ const POLL_START_MS = 2500;
 const POLL_MAX_MS = 10000;
 const MAX_POLLS = 16;
 
+// The words that depend on what is being bought.
+const COPY = {
+  membership: {
+    subtitle: 'BharatPath membership',
+    paid: 'Your membership is active. Return to start resume scoring.',
+    pending: 'Your membership opens only after the bank confirms.',
+    back: 'Back to plans',
+  },
+  interview: {
+    subtitle: 'Full AI evaluation and diagnostic',
+    paid: 'Your practice session is ready.',
+    pending: 'Your session opens only after the bank confirms.',
+    back: 'Close',
+  },
+} as const;
+
 export interface PaymentSheetProps {
   checkout: CheckoutResponse;
   planLabel: string;
+  kind?: keyof typeof COPY;
   onPaid: (subscription: SubscriptionResponse) => void;
   onClose: () => void;
 }
 
 type SheetStatus = 'waiting' | 'settling' | 'paid' | 'failed';
 
-export function PaymentSheet({ checkout, planLabel, onPaid, onClose }: PaymentSheetProps) {
+export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid, onClose }: PaymentSheetProps) {
+  const copy = COPY[kind];
   const isStub = isStubCheckout(checkout.redirect_url);
   const insets = useSafeAreaInsets();
   
@@ -174,7 +192,7 @@ export function PaymentSheet({ checkout, planLabel, onPaid, onClose }: PaymentSh
     checkout.list_amount_minor != null && checkout.list_amount_minor > checkout.amount_minor;
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={onClose}>
+    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
       <TouchableWithoutFeedback onPress={status === 'paid' ? undefined : onClose}>
         <View style={styles.overlay}>
           <TouchableWithoutFeedback>
@@ -184,7 +202,7 @@ export function PaymentSheet({ checkout, planLabel, onPaid, onClose }: PaymentSh
               <View style={styles.headerRow}>
                 <View style={styles.headerInfo}>
                   <Text style={styles.itemTitle}>{planLabel}</Text>
-                  <Text style={styles.itemSubtitle}>BharatPath membership</Text>
+                  <Text style={styles.itemSubtitle}>{copy.subtitle}</Text>
                 </View>
                 <View style={styles.amountBlock}>
                   {hasDiscount && (
@@ -202,9 +220,7 @@ export function PaymentSheet({ checkout, planLabel, onPaid, onClose }: PaymentSh
                 <View style={styles.resultBlock}>
                   <CheckCircle size={40} color="#1F6B45" weight="fill" />
                   <Text style={styles.resultTitle}>Payment confirmed</Text>
-                  <Text style={styles.resultBody}>
-                    Your membership is active. Return to start resume scoring.
-                  </Text>
+                  <Text style={styles.resultBody}>{copy.paid}</Text>
                 </View>
               ) : status === 'failed' ? (
                 <View style={styles.resultBlock}>
@@ -216,7 +232,7 @@ export function PaymentSheet({ checkout, planLabel, onPaid, onClose }: PaymentSh
                     onPress={onClose}
                     accessibilityRole="button"
                   >
-                    <Text style={styles.payButtonText}>Back to plans</Text>
+                    <Text style={styles.payButtonText}>{copy.back}</Text>
                   </Pressable>
                 </View>
               ) : isStub ? (
@@ -261,8 +277,7 @@ export function PaymentSheet({ checkout, planLabel, onPaid, onClose }: PaymentSh
                   <View style={styles.noteBox}>
                     <ShieldCheck size={18} color="#3A4761" weight="bold" />
                     <Text style={styles.noteText}>
-                      Your membership opens only after the bank confirms. If the payment fails,
-                      nothing is charged.
+                      {copy.pending} If the payment fails, nothing is charged.
                     </Text>
                   </View>
 

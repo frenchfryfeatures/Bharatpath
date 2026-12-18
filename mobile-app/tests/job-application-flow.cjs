@@ -95,7 +95,10 @@ assert.equal(selectApplicationResume([]), undefined);
     render();effects.forEach(fn=>fn());await new Promise(resolve=>setImmediate(resolve));
     let tree=render();assert.equal(submissions,0,'Opening the preview must not apply');
     const close=find(tree,node=>node.props?.accessibilityLabel==='Close resume preview');close.props.onPress();assert.equal(closes,1);assert.equal(submissions,0);
-    const confirm=find(tree,node=>node.type==='Pressable'&&text(node).includes('Confirm & apply'));
+    assert.ok(!text(tree).includes('The employer receives'), 'The popup has no sharing paragraph');
+    assert.ok(!find(tree,node=>node.props?.accessibilityLabel==='Interview adjustments'), 'The popup has no adjustments field');
+    const confirm=find(tree,node=>node.type==='Pressable'&&text(node)==='Next');
+    assert.ok(confirm, 'The popup button reads Next');
     if(noResume){assert.equal(confirm.props.disabled,true);return}
     assert.equal(confirm.props.disabled,false);
     if(changeResume)versions=[{...current,resume_version_id:'changed'}];

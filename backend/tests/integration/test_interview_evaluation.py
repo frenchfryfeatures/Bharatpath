@@ -112,7 +112,15 @@ async def test_a_completed_session_becomes_a_report_in_words(
     report = await client.get(report_url, headers=me["headers"])
     assert report.status_code == 200, report.text
     body = report.json()
-    assert body["status"] == "READY" and body["report_version"]
+    assert body["status"] == "READY" and body["report_version"] == "report-2"
+    coaching = body["coaching"]
+    assert len(coaching["practice_plan"]) == 3
+    assert set(coaching["dimensions"]) == {d["code"] for d in body["dimensions"]}
+    assert len(coaching["answers"]) == QUESTIONS_PER_SESSION
+    for answer, question in zip(coaching["answers"], body["questions"], strict=True):
+        assert answer["question_code"] == question["code"]
+        assert answer["evidence"] in question["transcript"]
+        assert set(question["levels"].values()) <= {"STRONG", "DEVELOPING", "FOCUS_AREA"}
     assert [q["index"] for q in body["questions"]] == list(range(QUESTIONS_PER_SESSION))
     assert all(q["spoken"] and q["transcript"] and q["looking_for"] for q in body["questions"])
     assert {d["level"] for d in body["dimensions"]} <= {"STRONG", "DEVELOPING", "FOCUS_AREA"}
@@ -288,3 +296,24 @@ def test_the_evaluator_is_given_nothing_about_the_person() -> None:
     fields = set(AnswerForEvaluation.__dataclass_fields__)
     assert fields == {"question_code", "prompt", "looking_for", "transcript"}
     assert SET_ONE.questions[0].looking_for
+
+
+class _LegacyEvaluator(StubEvaluationProvider):
+    async def evaluate(self, *, answers: list[AnswerForEvaluation]) -> dict[str, Any]:
+        raw = await super().evaluate(answers=answers)
+        del raw["coaching"]
+        return raw
+
+
+async def test_legacy_feedback_stays_readable(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
+    me = await _paying(client, mint_token)
+    session_id = await _full_session(client, fake_s3, me)
+    assert await _evaluate(session_id, evaluator=_LegacyEvaluator()) == "EVALUATED"
+    report = await client.get(f"{BASE}/sessions/{session_id}/report", headers=me["headers"])
+    assert report.status_code == 200
+    body = report.json()
+    assert body["report_version"] == "report-1"
+    assert body["coaching"] is None
+    assert all(q["comment"] for q in body["questions"])

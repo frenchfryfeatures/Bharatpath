@@ -84,6 +84,8 @@ async def test_search_is_counted_only_after_visible_receipt_and_cannot_be_replay
     await sweep()
     after = (await client.get(BASE, headers=candidate["headers"])).json()
     assert after["search"]["current"] == 1
+    assert len(after["daily"]["search"]) == after["days"]
+    assert sum(after["daily"]["search"]) == 1
     assert {item["keyword"] for item in after["keywords"]} == {"sap"}
 
 
@@ -109,6 +111,8 @@ async def test_recruiter_actions_are_idempotent_and_never_return_recruiter_ident
     await sweep()
     result = (await client.get(BASE, headers=candidate["headers"])).json()
     assert result["actions"]["current"] == 1
+    assert sum(result["daily"]["actions"]) == 1
+    assert sum(result["daily"]["views"]) == result["views"]["current"]
     assert result["companies"][0]["name"] == employer["name"]
     assert set(result["companies"][0]) == {"name", "industry", "city", "actions"}
     forbidden = await client.get("/api/v1/admin/insights/config", headers=candidate["headers"])
@@ -157,6 +161,7 @@ async def test_config_is_admin_only_versioned_and_switches_off_metrics(
         assert stale.status_code == 409
         overview = (await client.get(BASE, headers=candidate["headers"])).json()
         assert "views" not in overview
+        assert "views" not in overview["daily"]
     finally:
         current = (
             await client.get("/api/v1/admin/insights/config", headers=staff["headers"])

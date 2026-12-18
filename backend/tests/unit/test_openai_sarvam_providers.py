@@ -272,7 +272,12 @@ async def test_evaluation_sends_only_the_answers_and_fits_parse_evaluation(
     sent = json.loads(seen[0].content)
     assert "accent" in sent["instructions"] and "filler words" in sent["instructions"]
     assert "Maine galti ki" in sent["input"]
-    items = sent["text"]["format"]["schema"]["properties"]["questions"]
+    schema = sent["text"]["format"]["schema"]
+    assert "coaching" in schema["required"]
+    assert schema["$defs"]["AnswerCoach"]["properties"]["question_code"]["enum"] == ["Q1", "Q2"]
+    assert set(schema["$defs"]["DimensionInsights"]["required"]) == DIMENSION_CODES
+    assert set(schema["$defs"]["Star"]["required"]) == {"situation", "task", "action", "result"}
+    items = schema["properties"]["questions"]
     assert items["items"]["properties"]["question_code"]["enum"] == ["Q1", "Q2"]
     assert set(items["items"]["properties"]["ratings"]["required"]) == DIMENSION_CODES
 

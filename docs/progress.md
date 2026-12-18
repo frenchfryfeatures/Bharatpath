@@ -9,6 +9,43 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-18 — Local demo employers; servers restarted on the new code
+
+Local database only. No code changed.
+
+- **Five made-up employers, 18 published jobs**, one per student group: Nimbus
+  Codeworks (B.Tech/BCA/MCA), Saffron Ledger (B.Com/M.Com/MBA), GreenLeaf
+  Health (nursing, lab, pharmacy), Vayu Engineering (ITI, diploma, mechanical),
+  Marigold Retail (12th pass, arts, design). Verification marked approved with
+  no documents; plan bought through the stub gateway. Their `example.com`
+  accounts cannot sign in. `scripts/seed_demo_jobs.py` rewrites every published
+  job, these included.
+- **The local database was at `0044`; upgraded to `0045_job_ranking`.** The API
+  and worker had been running since before that day's ranking commits, and the
+  worker failed every notification with `cannot import name 'JobExposure'`.
+  Restarted; the ten failed tasks (all from the seeding) re-ran cleanly.
+  **After pulling: `alembic upgrade head`, then restart the API and worker** --
+  neither reloads by itself.
+
+## 2026-12-18 — Interview payment step, Profile insights, report wording
+
+Not committed.
+
+- **Interview payment step** (app and web): a checkbox with an error replaces
+  the score-cap toggle, the button stays at the bottom, payment opens from
+  below.
+- **Mobile Profile insights** redrawn and shortened. The web page is unchanged.
+- **Interview report showed internal question codes** ("S7Q1-S7Q4") inside the
+  evaluator's sentences. `assemble_report` now says "Q1-Q4", for saved reports
+  too; the code references the screens link on are unchanged.
+- **Report, web and app:** the tick sits beside the title instead of on a row
+  of its own; "A strong answer includes:" repeated the text after it, now
+  "What we looked for:"; skill headings start with a capital.
+- `tests/conftest.py` now pins `INTERVIEW_QUESTION_SPEECH_PROVIDER=none`: a
+  local `.env` naming Sarvam stopped every test from starting.
+- Local only: the AI providers were not set in `backend/.env`, so questions
+  repeated and no feedback arrived.
+
 ## 2026-12-16 — Merged into `uat`
 
 The entries below that say *Not committed* or *(uncommitted)* are committed
@@ -7907,3 +7944,12 @@ The External jobs admin page now reports outbound Apply clicks by day, portal su
 Company career-site jobs now share the main jobs list on student web, mobile and the public jobs page. Imported cards show a company-site badge. The candidate feed keeps the existing marketplace ranking and tracks each source independently during pagination.
 
 Configured the local UAT copy to refresh approved external job boards every day at 02:30 IST. The local Beat instance schedules ingestion only, using the existing dedicated ingestion queue.
+
+## 2026-12-18 — Enhancements branch to UAT
+
+Branch `rishabh/enhancements`, into `uat`, then the UAT host.
+
+- **"Reset job personalization" removed** from the web and mobile job lists. The
+  API still accepts the `reset` event.
+- **Mobile:** long chips on the job page wrap inside their card, and a two-button
+  popup stacks its buttons when a label is too long for half its width.

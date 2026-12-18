@@ -718,3 +718,10 @@ body {
   .bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply):is(:hover, :focus-visible) { transform: none; }
   .bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply) > svg { transform: none !important; }
 }
+
+/* A page with its own pinned button: the assistant sits above it, not over it. */
+@media (max-width: 1023.98px) {
+  body:has([data-sticky-cta]) .bp-assistant-launcher {
+    bottom: 6rem;
+  }
+}

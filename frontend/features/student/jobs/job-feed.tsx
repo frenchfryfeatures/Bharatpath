@@ -19,7 +19,7 @@ import {
   selectJobWorkMode,
   setJobWorkMode,
   toggleQualifiedOnly,
-  useRankEventMutation, useGetStudentJobFeedCountQuery,
+  useGetStudentJobFeedCountQuery,
   useLazyGetStudentJobFeedQuery,
 } from "@/store/student";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
@@ -53,7 +53,6 @@ export function JobFeed() {
   const [minSalaryMinor, setMinSalaryMinor] = useState<number | null>(null);
   const [verifiedOnly,setVerifiedOnly]=useState(false);
   const [revision,bump]=useState(0);
-  const [reset,resetStatus]=useRankEventMutation();
   const [sort, setSort] = useState<JobSort>("relevant");
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   // How many jobs the feed lists in all, so the label is not just what has loaded so far.
@@ -173,7 +172,7 @@ export function JobFeed() {
           />
         ) : jobs.items.length ? (
           <>
-            <div aria-busy={jobs.isRefreshing} className={`grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
+            <div aria-busy={jobs.isRefreshing} className={`grid auto-rows-fr gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
               {jobs.items.map(job=><RankedCard key={job.id} job={job} onChange={()=>{bump(v=>v+1); void total.refetch();}}>
               {"provider" in job ? <ExternalJobCard job={job}/> : <JobCard job={job} matchReasons={job.fit_reasons}/>}
               </RankedCard>)}
@@ -214,12 +213,6 @@ export function JobFeed() {
             action={!debouncedSearch.trim() && !(verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor) ? <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button> : undefined}
           />
         )}
-      </div>
-      <div className="text-center text-xs text-slate-600">
-        <button type="button" className="py-3 underline" onClick={async()=>{
-          if(window.confirm("Clear ranking history and restore hidden jobs and employers? Your applications, profile and saved jobs will stay intact.") && "data" in await reset({event:"reset"})){bump(v=>v+1);void total.refetch();}
-        }}>Reset job personalization</button>
-        {resetStatus.isError && <p role="alert">Could not reset. Try again.</p>}
       </div>
       {filtersOpen && (
         <JobFiltersDrawer

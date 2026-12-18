@@ -15,6 +15,8 @@ type SimulatedPaymentDialogProps = {
   onComplete: () => unknown | Promise<unknown>;
   onClose: () => void;
   checkoutContent?: ReactNode;
+  /** "bottom" rises from the foot of a phone-width screen; wider stays centred. */
+  placement?: "center" | "bottom";
 };
 
 const money = (amountMinor: number, currency: string) =>
@@ -32,6 +34,7 @@ export function SimulatedPaymentDialog({
   onComplete,
   onClose,
   checkoutContent,
+  placement = "center",
 }: SimulatedPaymentDialogProps) {
   const [stage, setStage] = useState<"ready" | "processing" | "success" | "error">("ready");
   const [message, setMessage] = useState<string | null>(null);
@@ -63,10 +66,11 @@ export function SimulatedPaymentDialog({
   }
 
   const canClose = stage !== "processing";
+  const fromBottom = placement === "bottom";
 
   return (
-    <div className="fixed inset-0 z-[100] grid place-items-center bg-[#071225]/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="simulated-payment-title">
-      <div className="relative w-full max-w-[430px] overflow-hidden rounded-[24px] bg-white shadow-2xl">
+    <div className={`fixed inset-0 z-[100] bg-[#071225]/60 backdrop-blur-sm ${fromBottom ? "flex items-end justify-center sm:items-center sm:p-4" : "grid place-items-center p-4"}`} role="dialog" aria-modal="true" aria-labelledby="simulated-payment-title">
+      <div className={`relative w-full max-w-[430px] overflow-hidden bg-white shadow-2xl ${fromBottom ? "payment-sheet max-h-[92dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px]" : "rounded-[24px]"}`}>
         {canClose && stage !== "success" ? (
           <button type="button" onClick={onClose} aria-label="Close payment" className="absolute right-4 top-4 z-10 rounded-full p-2 text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
             <X size={18} />
@@ -111,9 +115,11 @@ export function SimulatedPaymentDialog({
       <style jsx global>{`
         @keyframes payment-pop { 0% { transform: scale(.35); opacity: 0 } 70% { transform: scale(1.1); opacity: 1 } 100% { transform: scale(1) } }
         @keyframes payment-check { 0% { stroke-dashoffset: 80 } 100% { stroke-dashoffset: 0 } }
+        @keyframes payment-sheet-up { from { transform: translateY(100%) } to { transform: translateY(0) } }
+        @media (max-width: 639.98px) { .payment-sheet { animation: payment-sheet-up .3s cubic-bezier(.16, 1, .3, 1) both; } }
         .payment-success-ring { animation: payment-pop .55s cubic-bezier(.16, 1, .3, 1) both; }
         .payment-success-check { stroke-dasharray: 80; animation: payment-check .5s .3s ease-out both; }
-        @media (prefers-reduced-motion: reduce) { .payment-success-ring, .payment-success-check { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .payment-success-ring, .payment-success-check, .payment-sheet { animation: none; } }
       `}</style>
     </div>
   );

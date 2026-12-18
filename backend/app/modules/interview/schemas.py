@@ -23,6 +23,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.core.schemas import ApiSchema
+from app.modules.interview.coaching import Coaching
 
 
 class _Base(ApiSchema):
@@ -181,6 +182,7 @@ class QuestionFeedbackSchema(_Base):
     transcript: str = Field(description="What the speech model heard. Empty when nothing was.")
     spoken: bool
     comment: str | None = None
+    levels: dict[str, str] = Field(default_factory=dict)
 
 
 class InterviewReportResponse(_Base):
@@ -197,6 +199,7 @@ class InterviewReportResponse(_Base):
     failure_reason: str | None = None
     evaluated_at: datetime | None = None
     report_version: str | None = None
+    coaching: Coaching | None = None
     dimensions: list[DimensionFeedbackSchema] = Field(default_factory=list)
     strengths: list[str] = Field(default_factory=list, description="Dimension codes.")
     focus_areas: list[str] = Field(default_factory=list, description="Dimension codes.")

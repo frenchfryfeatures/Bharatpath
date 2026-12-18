@@ -34,6 +34,7 @@ export function DropdownSelect({
   compact = false,
   triggerStyle,
   selectedLabel: savedLabel,
+  icon,
 }: {
   value: string;
   options: readonly SelectOption[];
@@ -48,6 +49,8 @@ export function DropdownSelect({
   /** For a dropdown that is not a form field, such as a list's sort control. */
   triggerStyle?: StyleProp<ViewStyle>;
   selectedLabel?: string;
+  /** Draws the trigger as this alone, for a header button; `triggerStyle` then styles all of it. */
+  icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -74,7 +77,7 @@ export function DropdownSelect({
         accessibilityLabel={modalTitle}
         accessibilityValue={value ? { text: selectedLabel || savedLabel || value } : undefined}
         style={({ pressed }) => [
-          styles.trigger,
+          !icon && styles.trigger,
           compact && styles.triggerCompact,
           triggerStyle,
           invalid && styles.triggerInvalid,
@@ -82,16 +85,20 @@ export function DropdownSelect({
           pressed && styles.triggerPressed,
         ]}
       >
-        <Text
-          style={[
-            styles.triggerText,
-            (!value || !selectedLabel) && !savedLabel && styles.triggerPlaceholder,
-          ]}
-          numberOfLines={1}
-        >
-          {selectedLabel || savedLabel || placeholder}
-        </Text>
-        <CaretDown size={16} color="#5F6B80" weight="bold" />
+        {icon ?? (
+          <>
+            <Text
+              style={[
+                styles.triggerText,
+                (!value || !selectedLabel) && !savedLabel && styles.triggerPlaceholder,
+              ]}
+              numberOfLines={1}
+            >
+              {selectedLabel || savedLabel || placeholder}
+            </Text>
+            <CaretDown size={16} color="#5F6B80" weight="bold" />
+          </>
+        )}
       </Pressable>
 
       <Modal

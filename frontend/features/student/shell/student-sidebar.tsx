@@ -60,7 +60,7 @@ export function StudentSidebarContent({
 
   const rowClass = (active: boolean) =>
     [
-      "flex items-center min-h-10 rounded-lg text-[13px] leading-[17px] font-semibold transition-colors",
+      "flex items-center min-h-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5F4DB2] rounded-lg text-[13px] leading-[17px] font-semibold transition-colors",
       collapsed ? "justify-center px-2 py-2.5" : "gap-2.75 px-2.75 py-2.5",
       active
         ? "bg-[#F1EAF7] text-[#0A1931]"

@@ -42,6 +42,7 @@ os.environ.setdefault("RATE_LIMIT_GLOBAL_ENABLED", "false")
 os.environ["SCORING_EXTRACTION_ENABLED"] = "false"
 os.environ["INTERVIEW_EVALUATION_PROVIDER"] = "none"
 os.environ["INTERVIEW_TRANSCRIPTION_PROVIDER"] = "none"
+os.environ["INTERVIEW_QUESTION_SPEECH_PROVIDER"] = "none"
 # The question writer has no "none": tests use the stub, never the model.
 os.environ["INTERVIEW_QUESTION_PROVIDER"] = "stub"
 # Nor the chat assistant: the stub reads keywords, never a model.

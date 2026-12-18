@@ -1,16 +1,15 @@
 import { useScreenRefresh } from '@/hooks/useScreenRefresh';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
@@ -21,8 +20,8 @@ import {
   WarningCircle,
   ArrowRight,
   ChartBar,
+  Check,
   Lightning,
-  Lock,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import {
@@ -52,6 +51,11 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
   // Payment checkout state
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
   const [acknowledgedNoScore, setAcknowledgedNoScore] = useState(false);
+  // Set by a press on the payment button with the box still empty.
+  const [ackMissing, setAckMissing] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const ackTop = useRef(0);
+  const insets = useSafeAreaInsets();
 
   const load = useCallback(async () => {
     setError(null);
@@ -87,7 +91,8 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       return;
     }
     if (offer.requires_acknowledgement && !acknowledgedNoScore) {
-      setError('Please acknowledge that this practice session will not increase your Bharatpath Score.');
+      setAckMissing(true);
+      scrollRef.current?.scrollTo({ y: Math.max(0, ackTop.current - Spacing.base), animated: true });
       return;
     }
 
@@ -164,6 +169,8 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       </View>
 
       <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} />}
         showsVerticalScrollIndicator={false}
@@ -218,6 +225,9 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   <Text style={styles.heroSubtitle}>
                     Answer 6 adaptive questions with real-time speech evaluation, instant feedback, and candidate Bharatpath Score calibration.
                   </Text>
+                  {offer.price_minor != null ? (
+                    <Text style={styles.heroPrice}>{priceDisplay} per practice session</Text>
+                  ) : null}
                 </View>
 
                 {/* What's Included Grid */}
@@ -277,61 +287,40 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
 
                 {/* Score Cap Acknowledgement (if needed) */}
                 {offer.requires_acknowledgement && (
-                  <View style={styles.ackCard}>
+                  <Pressable
+                    style={[styles.ackCard, ackMissing && styles.ackCardError]}
+                    onPress={() => {
+                      setAcknowledgedNoScore((checked) => !checked);
+                      setAckMissing(false);
+                    }}
+                    onLayout={(event) => {
+                      ackTop.current = event.nativeEvent.layout.y;
+                    }}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: acknowledgedNoScore }}
+                  >
                     <View style={styles.ackRow}>
-                      <View style={styles.ackTextCol}>
-                        <Text style={styles.ackTitle}>Bharatpath Score cap reached</Text>
-                        <Text style={styles.ackDesc}>
-                          You have completed the maximum scored sessions. This session is for practice only and will not change your Bharatpath Score.
-                        </Text>
+                      <View
+                        style={[
+                          styles.checkbox,
+                          ackMissing && styles.checkboxError,
+                          acknowledgedNoScore && styles.checkboxChecked,
+                        ]}
+                      >
+                        {acknowledgedNoScore ? <Check size={14} color="#FFFFFF" weight="bold" /> : null}
                       </View>
-                      <Switch
-                        value={acknowledgedNoScore}
-                        onValueChange={setAcknowledgedNoScore}
-                        trackColor={{ false: '#E2DDEB', true: '#5F4DB2' }}
-                        thumbColor="#FFFFFF"
-                      />
+                      <View style={styles.ackTextCol}>
+                        <Text style={styles.ackDesc}>I understand this session won’t change my Bharatpath Score.</Text>
+                        {ackMissing ? (
+                          <Text style={styles.ackError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                            Tick this box to proceed.
+                          </Text>
+                        ) : null}
+                      </View>
                     </View>
-                  </View>
+                  </Pressable>
                 )}
 
-                {/* Pricing & Purchase Box */}
-                <View style={styles.pricingCard}>
-                  <View style={styles.pricingHeader}>
-                    <View>
-                      <Text style={styles.pricingPlanName}>Single Practice Session</Text>
-                      <Text style={styles.pricingPlanMeta}>Full AI Evaluation & Diagnostic</Text>
-                    </View>
-                    <Text style={styles.pricingValue}>{priceDisplay}</Text>
-                  </View>
-
-                  <View style={styles.pricingDivider} />
-
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.purchaseBtn,
-                      pressed && styles.btnPressed,
-                      purchasing && styles.btnDisabled,
-                    ]}
-                    onPress={handlePurchase}
-                    disabled={purchasing}
-                  >
-                    {purchasing ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Lock size={16} color="#FFFFFF" weight="bold" />
-                        <Text style={styles.purchaseBtnText}>
-                          {devicePassed ? `Continue to payment (${priceDisplay})` : 'Check device before payment'}
-                        </Text>
-                      </>
-                    )}
-                  </Pressable>
-
-                  <Text style={styles.pricingNote}>
-                    Complete the device check before paying for an interview.
-                  </Text>
-                </View>
               </>
             )}
 
@@ -393,6 +382,12 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                       Complete the device check before starting the interview.
                     </Text>
                   )}
+
+                  {error ? (
+                    <Text style={styles.actionError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                      {error}
+                    </Text>
+                  ) : null}
                 </View>
 
                 {devicePassed && (
@@ -414,11 +409,43 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
         ) : null}
       </ScrollView>
 
+      {/* The payment button stays put under the page. */}
+      {offer && !hasPurchasedSessions && !hasOpenSession ? (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
+          {error ? (
+            <Text style={styles.actionError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          ) : null}
+          <Pressable
+            style={({ pressed }) => [
+              styles.purchaseBtn,
+              pressed && styles.btnPressed,
+              purchasing && styles.btnDisabled,
+            ]}
+            onPress={handlePurchase}
+            disabled={purchasing}
+          >
+            {purchasing ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <>
+                <Text style={styles.purchaseBtnText}>
+                  {devicePassed ? 'Proceed' : 'Check device to proceed'}
+                </Text>
+                <ArrowRight size={16} color="#FFFFFF" weight="bold" />
+              </>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
+
       {/* Payment Sheet Modal */}
       {checkout && (
         <PaymentSheet
           checkout={checkout}
-          planLabel="Mock Interview Practice Session"
+          planLabel="Single practice session"
+          kind="interview"
           onPaid={handlePaymentSuccess}
           onClose={() => setCheckout(null)}
         />
@@ -456,10 +483,28 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#0A1931',
   },
+  scroll: {
+    flex: 1,
+  },
   content: {
     padding: Spacing.base,
-    paddingBottom: 40,
+    paddingBottom: 24,
     gap: 16,
+  },
+  footer: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#EBE5D8',
+    paddingHorizontal: Spacing.base,
+    paddingTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  actionError: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#993A22',
+    textAlign: 'center',
   },
   centerContainer: {
     paddingVertical: 80,
@@ -570,6 +615,12 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: 'rgba(255, 255, 255, 0.8)',
   },
+  heroPrice: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 14,
+    lineHeight: 19,
+    color: '#FFFFFF',
+  },
   // Features Section
   featuresSection: {
     backgroundColor: '#FFFFFF',
@@ -622,66 +673,50 @@ const styles = StyleSheet.create({
     borderRadius: Radii.card,
     padding: 16,
   },
+  ackCardError: {
+    borderColor: '#B42318',
+    borderWidth: 1.5,
+  },
   ackRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: 12,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#9AA2AF',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxError: {
+    borderColor: '#B42318',
+  },
+  checkboxChecked: {
+    borderColor: '#5F4DB2',
+    backgroundColor: '#5F4DB2',
+  },
+  ackError: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#B42318',
+    marginTop: 4,
   },
   ackTextCol: {
     flex: 1,
     gap: 3,
   },
-  ackTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    color: '#92400E',
-  },
   ackDesc: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 13,
+    lineHeight: 19,
     color: '#78350F',
   },
-  // Pricing Card
-  pricingCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    borderColor: '#5F4DB2',
-    padding: 20,
-    gap: 14,
-    shadowColor: '#5F4DB2',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  pricingHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  pricingPlanName: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 16,
-    color: '#0A1931',
-  },
-  pricingPlanMeta: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  pricingValue: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 24,
-    color: '#5F4DB2',
-  },
-  pricingDivider: {
-    height: 1,
-    backgroundColor: '#F1EAF7',
-  },
+  // Proceed button
   purchaseBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -695,12 +730,6 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Bold',
     fontSize: 15,
     color: '#FFFFFF',
-  },
-  pricingNote: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    color: '#64748B',
-    textAlign: 'center',
   },
   // Session Ready Card
   sessionReadyCard: {

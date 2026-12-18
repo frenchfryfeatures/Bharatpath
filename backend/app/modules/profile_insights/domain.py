@@ -32,21 +32,61 @@ METRIC_FLAGS = {
     **dict.fromkeys(ACTIONS, "actions"),
 }
 RULES = [
-    ("full_name", "Add your name", "Help recruiters identify your profile.", 10),
-    ("current_city", "Add your current city", "Help recruiters understand your location.", 10),
-    ("headline", "Add a profile headline", "Summarise your strengths for recruiters.", 10),
-    ("key_skills", "Add your skills", "Describe the work you can do.", 15),
-    ("highest_qualification", "Add your highest qualification", "Make your education clear.", 10),
-    ("institution", "Add your institute", "Give context to your education.", 5),
-    ("work_status", "Add your work status", "Help recruiters understand your experience.", 10),
+    ("full_name", "Add your name", "Use the same full name as on your resume.", 10),
+    (
+        "current_city",
+        "Add your current city",
+        "Choose where you live now. Set preferred work locations separately.",
+        10,
+    ),
+    (
+        "headline",
+        "Add a profile headline",
+        "Pair your target role with a skill or project that shows your experience.",
+        10,
+    ),
+    (
+        "key_skills",
+        "Add your skills",
+        "List tools and skills you used in a project, internship or job.",
+        15,
+    ),
+    (
+        "highest_qualification",
+        "Add your highest qualification",
+        "Select the highest qualification you have earned or are pursuing.",
+        10,
+    ),
+    (
+        "institution",
+        "Add your institute",
+        "Use the official name of your college or university.",
+        5,
+    ),
+    (
+        "work_status",
+        "Add your work status",
+        "Choose fresher or experienced so your work history is clear.",
+        10,
+    ),
     (
         "company_name",
         "Add your employment details",
-        "Describe your current or previous employer.",
+        "Enter the name of your current or most recent employer.",
         10,
     ),
-    ("resume", "Create or upload your resume", "Give recruiters a document they can review.", 15),
-    ("photo", "Add a profile photo", "Help recruiters recognise your profile.", 5),
+    (
+        "resume",
+        "Create or upload your resume",
+        "Include a recent project, your contribution and the result.",
+        15,
+    ),
+    (
+        "photo",
+        "Add a profile photo",
+        "Choose a clear, recent photo if you want one on your profile.",
+        5,
+    ),
 ]
 RULE_KEYS = tuple(row[0] for row in RULES)
 #: Rules for things the profile form does not require (2026-11-23). They
@@ -125,7 +165,12 @@ def strength(facts: dict[str, Any], rules: list[dict[str, Any]]) -> dict[str, An
                 "key": rule["key"],
                 "label": rule["label"],
                 "benefit": rule["benefit"],
-                "optional": rule["key"] in OPTIONAL_RULE_KEYS,
+                "optional": rule not in counted,
+                "gain": (
+                    round(100 * (earned + rule["weight"]) / total) - round(100 * earned / total)
+                    if rule in counted and total
+                    else 0
+                ),
             }
             for rule in missing
         ],

@@ -41,8 +41,8 @@ export function RankedCard({job, children, onChange}:{
    if(id && target?.matches('a[href*="/jobs/"],[role=button],[data-open-job]')) void send({event:"open",exposure_ids:[id]});
  }}>
  {children}
- {onChange && id && <div className="px-2 text-xs text-slate-600">
- {job.missing_skills?.length ? <p className="mb-1">Skills to build · {job.missing_skills.join(", ")}</p>:null}
+ {onChange && id && <div className="flex min-h-14 flex-col justify-end px-2 text-xs text-slate-600">
+ {job.missing_skills?.length ? <p className="mb-1 line-clamp-1" title={job.missing_skills.join(", ")}>Skills to build · {job.missing_skills.join(", ")}</p>:null}
  <div className="flex gap-4">
  <button type="button" className="py-2 hover:underline" onClick={()=>feedback("dismiss")}>Not interested</button>
  <button type="button" className="py-2 hover:underline" onClick={()=>feedback("hide_company")}>Hide employer</button>
