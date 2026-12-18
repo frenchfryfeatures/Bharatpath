@@ -120,7 +120,7 @@ export function getRecommendedJobs(kind: RecommendationKind, limit = 12): Promis
  *   - 404                              - job has closed
  *   - 402 `subscription_required`       - paywall
  */
-export async function applyToJob(jobId: string, screening?: ScreeningSubmission | null, expectedResumeVersionId?: string,adjustments?:string): Promise<{
+export async function applyToJob(jobId: string, screening?: ScreeningSubmission | null, expectedResumeVersionId?: string): Promise<{
   id: string;
   job_id: string;
   job_title: string | null;
@@ -135,7 +135,7 @@ export async function applyToJob(jobId: string, screening?: ScreeningSubmission 
     method: 'POST',
     // Answers go with the application, in the same request: the server saves
     // both or neither. A retry is safe (200, the same application).
-    body: { job_id: jobId, ...(adjustments?.trim()?{interview_adjustments:adjustments.trim()}:{}), ...(screening ? { screening } : {}), ...(expectedResumeVersionId ? { expected_resume_version_id: expectedResumeVersionId } : {}) },
+    body: { job_id: jobId, ...(screening ? { screening } : {}), ...(expectedResumeVersionId ? { expected_resume_version_id: expectedResumeVersionId } : {}) },
   });
   // 201 new or 200 already applied: either way every screen now knows.
   publishApplicationChange(application as any);
@@ -231,8 +231,8 @@ export function getRelatedJobs(id:string,limit:number):ReturnType<typeof getReco
   return apiRequest(`/candidate/jobs/${id}/similar?limit=${Math.min(20,limit)}`);
 }
 
-export async function rankingEvent(event:'seen'|'open'|'dismiss'|'hide_company'|'reset', exposure_ids:string[]=[]):Promise<boolean>{
-  if(!exposure_ids.length && event!=='reset') return false;
+export async function rankingEvent(event:'seen'|'open'|'dismiss'|'hide_company', exposure_ids:string[]=[]):Promise<boolean>{
+  if(!exposure_ids.length) return false;
   try {
     await apiRequest('/candidate/jobs/ranking-events',{method:'POST',body:{event,exposure_ids}});
     return true;

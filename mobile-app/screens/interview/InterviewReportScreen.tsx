@@ -9,16 +9,17 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { PracticeAnswer } from './PracticeAnswer';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ArrowLeft,
   CheckCircle,
-  Clock,
   Lightbulb,
   WarningCircle,
 } from 'phosphor-react-native';
 import { Radii } from '@/theme/tokens';
 import {
+  AnswerCoach,
   FeedbackLevel,
   InterviewReport,
   getInterviewReport,
@@ -32,39 +33,31 @@ interface Props {
 
 export function InterviewReportScreen({ sessionId }: Props) {
   const router = useRouter();
+  const [practice, setPractice] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => () => setPractice(null), []));
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isSynthesized, setIsSynthesized] = useState(false);
+  const [pending, setPending] = useState(false);
   const silentPollCountRef = React.useRef(0);
 
   const load = useCallback(async () => {
     setError(null);
     silentPollCountRef.current = 0;
     try {
-      const [reportRes] = await Promise.allSettled([getInterviewReport(sessionId)]);
+      const rep = await getInterviewReport(sessionId);
 
-      if (reportRes.status === 'fulfilled') {
-        const rep = reportRes.value;
-        if (rep.status === 'READY') {
-          setReport(rep);
-          setIsSynthesized(false);
-          setLoading(false);
-          return;
-        }
-        if (rep.status === 'FAILED') {
-          setReport(rep);
-          setIsSynthesized(false);
-          setLoading(false);
-          return;
-        }
+      if (rep.status !== 'PENDING') {
+        setReport(rep);
+        setPending(false);
+        return;
       }
 
       // PENDING (2026-11-23): say so. This used to invent a report on the
       // device -- fixed "STRONG"/"DEVELOPING" levels shown as if an evaluator
       // had heard the candidate. Feedback nobody gave is worse than none.
       setReport(null);
-      setIsSynthesized(true);
+      setPending(true);
     } catch (caught) {
       setError(interviewErrorMessage(caught, 'Could not load the interview report.'));
     } finally {
@@ -76,10 +69,10 @@ export function InterviewReportScreen({ sessionId }: Props) {
     load();
   }, [load]);
 
-  // When a synthesized report is displayed while backend evaluation is still pending,
+  // While backend evaluation is pending,
   // silently poll in the background to swap in official AI evaluator feedback when ready.
   useEffect(() => {
-    if (!isSynthesized) return;
+    if (!pending) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let isMounted = true;
 
@@ -88,9 +81,9 @@ export function InterviewReportScreen({ sessionId }: Props) {
       try {
         const res = await getInterviewReport(sessionId);
         if (!isMounted) return;
-        if (res.status === 'READY') {
+        if (res.status !== 'PENDING') {
           setReport(res);
-          setIsSynthesized(false);
+          setPending(false);
           return;
         }
       } catch {
@@ -108,7 +101,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
       isMounted = false;
       if (timer) clearTimeout(timer);
     };
-  }, [sessionId, isSynthesized]);
+  }, [sessionId, pending]);
 
   const home = () => router.replace('/home');
 
@@ -129,7 +122,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
           <State icon={<ActivityIndicator size="large" color="#5F4DB2" />} title="Loading your report" body="Reading your interview feedback…" />
         ) : error && !report ? (
           <State icon={<WarningCircle size={42} color="#993A22" weight="fill" />} title="Report unavailable" body={error} action={load} actionLabel="Try again" />
-        ) : isSynthesized && !report ? (
+        ) : pending && !report ? (
           <State
             icon={<ActivityIndicator size="large" color="#5F4DB2" />}
             title="Your feedback is being prepared"
@@ -148,12 +141,41 @@ export function InterviewReportScreen({ sessionId }: Props) {
         ) : report ? (
           <>
             <View style={styles.hero}>
-              <CheckCircle size={34} color="#FFFFFF" weight="fill" />
-              <Text style={styles.heroTitle}>Your practice feedback</Text>
+              <View style={styles.heroHeading}>
+                <CheckCircle size={26} color="#FFFFFF" weight="fill" />
+                <Text style={styles.heroTitle}>Your practice feedback</Text>
+              </View>
               <Text style={styles.heroBody}>
+                {report.questions.filter(q => q.spoken).length} of {report.questions.length} answers assessed.{' '}
                 Levels describe this recording only. They do not change your Bharatpath Score.
               </Text>
+              {report.coaching && <Text style={styles.heroBody}>{report.coaching.summary}</Text>}
             </View>
+
+            {report.coaching && (
+              <>
+                <Text style={styles.sectionLabel}>WHAT STOOD OUT</Text>
+                <View style={styles.card}>
+                  {[...report.coaching.strengths, ...report.coaching.priorities].map((item, i) => (
+                    <View key={i} style={styles.dimension}>
+                      <Text style={styles.focusTitle}>
+                        {i < (report.coaching?.strengths.length ?? 0) ? 'Keep doing' : 'Work on'}
+                      </Text>
+                      <Text style={styles.goodLooks}>{item.observation}</Text>
+                      <Text style={styles.lookingFor}>
+                        {report.questions.filter(q => item.question_codes.includes(q.code)).map(q => 'Q' + (q.index + 1)).join(', ')}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.sectionLabel}>YOUR PRACTICE PLAN</Text>
+                <View style={styles.plan}>
+                  {report.coaching.practice_plan.map((step, i) => (
+                    <Text key={i} style={styles.goodLooks}><Text style={styles.answerNumber}>{i + 1}. </Text>{step}</Text>
+                  ))}
+                </View>
+              </>
+            )}
 
             <Text style={styles.sectionLabel}>FEEDBACK AREAS</Text>
             <View style={styles.card}>
@@ -166,7 +188,12 @@ export function InterviewReportScreen({ sessionId }: Props) {
                     <Text style={styles.dimensionLabel}>{dimension.label}</Text>
                     <LevelBadge level={dimension.level} />
                   </View>
-                  <Text style={styles.goodLooks}>{dimension.what_good_looks_like}</Text>
+                  <Text style={styles.goodLooks}>
+                    {report.coaching?.dimensions[dimension.code]?.observation ?? dimension.what_good_looks_like}
+                  </Text>
+                  {report.coaching && <Text style={styles.lookingFor}>
+                    {report.questions.filter(q => report.coaching?.dimensions[dimension.code]?.question_codes.includes(q.code)).map(q => 'Q' + (q.index + 1)).join(', ')}
+                  </Text>}
                 </View>
               ))}
             </View>
@@ -197,10 +224,18 @@ export function InterviewReportScreen({ sessionId }: Props) {
                       {question.spoken ? 'Speech detected' : 'No speech detected'}
                     </Text>
                     {question.comment && <Text style={styles.answerComment}>{question.comment}</Text>}
-                    <Text style={styles.lookingFor}>A strong answer includes: {question.looking_for}</Text>
+                    <Text style={styles.lookingFor}>What we looked for: {question.looking_for}</Text>
                     {question.transcript ? (
                       <Text style={styles.transcript}>“{question.transcript}”</Text>
                     ) : null}
+                    <Review coach={report.coaching?.answers.find(a => a.question_code === question.code)}
+                      dimensions={report.dimensions} question={question} />
+                    <Pressable accessibilityRole="button" style={styles.outline}
+                      accessibilityState={{ expanded: practice === question.code }}
+                      onPress={() => setPractice(practice === question.code ? null : question.code)}>
+                      <Text style={styles.outlineText}>{practice === question.code ? 'Close and discard practice' : 'Practise this question'}</Text>
+                    </Pressable>
+                    {practice === question.code && <PracticeAnswer />}
                   </View>
                 </View>
               ))}
@@ -246,6 +281,67 @@ function State({
   );
 }
 
+function Review({ question, dimensions, coach }: {
+  question: InterviewReport['questions'][number];
+  dimensions: InterviewReport['dimensions'];
+  coach?: AnswerCoach;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!coach) return null;
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.review}
+        onPress={() => setExpanded(!expanded)}>
+        <Text style={styles.lookingFor}>{expanded ? 'Hide detailed feedback' : 'Show detailed feedback'}</Text>
+      </Pressable>
+      {expanded && (
+        <View style={styles.review}>
+          {coach.evidence && <Text style={styles.transcript}>&ldquo;{coach.evidence}&rdquo;</Text>}
+          {coach.strength && <Note label="What worked" body={coach.strength} />}
+          {coach.gap && <Note label="What was missing" body={coach.gap} />}
+          <Note label="Interviewer perspective" body={coach.interviewer_perspective} />
+          {dimensions.map(d => {
+            const level = question.levels?.[d.code];
+            return level && (
+              <View key={d.code} style={styles.dimensionHeader}>
+                <Text style={styles.dimensionLabel}>{d.label}</Text>
+                <LevelBadge level={level} />
+              </View>
+            );
+          })}
+          {coach.role_skills.map((skill, i) => (
+            <View key={i} style={styles.review}>
+              <View style={styles.dimensionHeader}>
+                <Text style={styles.dimensionLabel}>{skill.name.charAt(0).toUpperCase() + skill.name.slice(1)}</Text>
+                <LevelBadge level={skill.level} />
+              </View>
+              <Text style={styles.goodLooks}>{skill.reasoning}</Text>
+            </View>
+          ))}
+          {coach.star && (
+            <View style={styles.plan}>
+              <Text style={styles.focusTitle}>STAR analysis</Text>
+              {Object.entries(coach.star).map(([name, part]) => (
+                <Note key={name} label={name[0].toUpperCase() + name.slice(1) + ' - ' + part.status} body={part.observation} />
+              ))}
+            </View>
+          )}
+          <Note label="Try this change" body={coach.next_step} />
+          <View style={styles.improved}>
+            <Note label="A stronger answer" body={coach.improved_answer} />
+            <Text style={styles.answerMeta}>Use only true details and fill in any brackets yourself.</Text>
+          </View>
+          <Note label="Possible follow-up" body={coach.follow_up} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Note({ label, body }: { label: string; body: string }) {
+  return <View style={styles.note}><Text style={styles.focusTitle}>{label}</Text><Text style={styles.goodLooks}>{body}</Text></View>;
+}
+
 function LevelBadge({ level }: { level: FeedbackLevel }) {
   const label = {
     STRONG: 'Strong',
@@ -266,6 +362,9 @@ function failureCopy(reason: string | null): string {
 }
 
 const styles = StyleSheet.create({
+  plan: { padding: 16, gap: 12, borderRadius: Radii.card, backgroundColor: '#F2EFFB' },
+  review: { gap: 10, paddingVertical: 8 },
+  improved: { backgroundColor: '#EAF5EE', padding: 12, gap: 6, borderRadius: 12 },
   safe: { flex: 1, backgroundColor: '#FFFCF7' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 },
   back: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: '#E7E0D4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
@@ -275,7 +374,8 @@ const styles = StyleSheet.create({
   stateTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 25, color: '#0A1931', textAlign: 'center' },
   stateBody: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 21, color: '#3A4761', textAlign: 'center' },
   hero: { gap: 10, padding: 21, borderRadius: Radii.card, backgroundColor: '#5F4DB2' },
-  heroTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 25, color: '#FFFFFF' },
+  heroHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroTitle: { flexShrink: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 21, color: '#FFFFFF' },
   heroBody: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: '#E8E3FA' },
   sectionLabel: { marginTop: 8, fontFamily: 'SpaceMono-Bold', fontSize: 11, letterSpacing: 1.1, color: '#5F6B80' },
   card: { borderWidth: 1, borderColor: '#E7E0D4', borderRadius: Radii.card, paddingHorizontal: 16, backgroundColor: '#FFFFFF' },
@@ -291,6 +391,7 @@ const styles = StyleSheet.create({
   badgeText: { fontFamily: 'GeneralSans-Semibold', fontSize: 11, color: '#26344D' },
   focus: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: Radii.card, backgroundColor: '#F2EFFB' },
   focusCopy: { flex: 1, gap: 4 },
+  note: { gap: 4 },
   focusTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: '#0A1931' },
   focusText: { fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#3A4761' },
   answers: { gap: 10 },

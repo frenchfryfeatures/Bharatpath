@@ -101,30 +101,57 @@ export interface AnswerUploadTicket {
 
 export type FeedbackLevel = 'STRONG' | 'DEVELOPING' | 'FOCUS_AREA';
 
+type Insight = { observation: string; question_codes: string[] };
+type StarPart = { status: "Present" | "Partial" | "Missing"; observation: string };
+
+export type AnswerCoach = {
+  question_code: string;
+  evidence: string | null;
+  strength: string | null;
+  gap: string | null;
+  interviewer_perspective: string;
+  next_step: string;
+  improved_answer: string;
+  follow_up: string;
+  star: Record<"situation" | "task" | "action" | "result", StarPart> | null;
+  role_skills: { name: string; level: FeedbackLevel; reasoning: string }[];
+};
+
+export type Coaching = {
+  dimensions: Record<string, Insight>;
+  summary: string;
+  strengths: Insight[];
+  priorities: Insight[];
+  practice_plan: string[];
+  answers: AnswerCoach[];
+};
+
 export interface InterviewReport {
+  coaching?: Coaching | null;
   session_id: string;
   status: 'PENDING' | 'READY' | 'FAILED';
   failure_reason: string | null;
   evaluated_at: string | null;
   report_version: string | null;
-  dimensions: Array<{
+  dimensions: {
     code: string;
     key: string;
     label: string;
     level: FeedbackLevel;
     what_good_looks_like: string;
-  }>;
+  }[];
   strengths: string[];
   focus_areas: string[];
-  questions: Array<{
+  questions: {
     index: number;
     code: string;
     prompt: string;
     looking_for: string;
     transcript: string;
     spoken: boolean;
+    levels?: Record<string, FeedbackLevel>;
     comment: string | null;
-  }>;
+  }[];
 }
 
 

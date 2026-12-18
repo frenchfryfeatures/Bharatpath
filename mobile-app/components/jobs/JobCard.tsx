@@ -224,7 +224,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
         <View style={[styles.footerInfo, compact && styles.compactFooterInfo]}>
           <View style={styles.fact}>
             <StatusIcon size={14} color={statusColor} weight="fill" />
-            <Text style={[styles.footerText, { color: statusColor }]} numberOfLines={compact ? 1 : undefined}>
+            <Text style={[styles.footerText, styles.statusText, { color: statusColor }]} numberOfLines={compact ? 1 : undefined}>
               {status.label}
             </Text>
           </View>
@@ -373,6 +373,9 @@ const styles = StyleSheet.create({
   compactFooterInfo: { flexBasis: 0 },
   fullRow: { width: '100%' },
   footerText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 16, color: MUTED },
+  // Fills its row: Android can measure a label narrower than it draws it, and a
+  // label that only hugs its words then loses the last one.
+  statusText: { flexGrow: 1 },
   closingSoon: { fontFamily: 'GeneralSans-Semibold', color: '#9A4B12' },
   action: {
     marginLeft: 'auto',

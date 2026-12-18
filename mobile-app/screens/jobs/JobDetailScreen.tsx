@@ -316,7 +316,6 @@ export function JobDetailScreen({
     job.can_apply_externally && job.details?.application?.external_url,
   );
 
-  const adjustmentNote = useRef("");
   const reviewedResumeId = useRef<string | undefined>(undefined);
   const submitApplication = useCallback(async (screening: CandidateScreening | null, answersNow: ScreeningAnswers) => {
     // A ref, not state: two taps inside one render both saw 'idle' before.
@@ -324,7 +323,7 @@ export function JobDetailScreen({
     submittingRef.current = true;
     setApplyState({ kind: 'submitting' });
     try {
-      const application = await applyToJob(job.id, screening ? toSubmission(screening, answersNow) : null, reviewedResumeId.current,adjustmentNote.current);
+      const application = await applyToJob(job.id, screening ? toSubmission(screening, answersNow) : null, reviewedResumeId.current);
       setSubmitted(true);
       setApplyState({ kind: 'done' });
       setPreviewOpen(false);
@@ -417,13 +416,12 @@ export function JobDetailScreen({
   ]);
 
   // A company's own career-site job skips the resume check and just opens the
-  // site, so it passes no resume or note; the in-app path always passes both.
-  const handleApply = useCallback(async (resumeId?: string, adjustments = '') => {
+  // site, so it passes no resume; the in-app path always passes one.
+  const handleApply = useCallback(async (resumeId?: string) => {
     if (isExternalApply && job.details?.application?.external_url) {
       await openJobWebsite(job.details.application.external_url);
       return;
     }
-    adjustmentNote.current = adjustments;
     reviewedResumeId.current = resumeId;
     if ((job.screening?.questions.length ?? 0) > 0) {
       // The employer's questions come after the resume check; the answers
@@ -1189,6 +1187,7 @@ const styles = StyleSheet.create({
   company: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: MUTED },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chip: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -1198,7 +1197,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFEBFA',
   },
   chipUrgent: { backgroundColor: Colors.amber.bg },
-  chipText: { fontFamily: 'GeneralSans-Medium', fontSize: 12.5, lineHeight: 16, color: '#4A3E8F' },
+  chipText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 12.5, lineHeight: 16, color: '#4A3E8F' },
 
   content: { paddingHorizontal: 16, gap: 12 },
   applicationLink: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent, marginTop: -6, paddingHorizontal: 4 },
@@ -1274,6 +1273,7 @@ const styles = StyleSheet.create({
 
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   skillChip: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -1282,17 +1282,18 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     backgroundColor: '#F4F1FC',
   },
-  skillChipText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: NAVY },
+  skillChipText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: NAVY },
   skillChipPrimary: { backgroundColor: Colors.brandAccent },
   skillChipPrimaryText: { color: '#FFFFFF' },
   skillChipOutline: {
+    maxWidth: '100%',
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: Radii.pill,
     borderWidth: 1,
     borderColor: '#DED7F3',
   },
-  skillChipOutlineText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: Colors.text.primary },
+  skillChipOutlineText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: Colors.text.primary },
 
   pairList: { gap: 10 },
   pair: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
@@ -1309,6 +1310,7 @@ const styles = StyleSheet.create({
   docsNoteText: { flex: 1, fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: MUTED },
 
   benefitChip: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -1317,7 +1319,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     backgroundColor: Colors.green.bg,
   },
-  benefitChipText: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: Colors.green.fg },
+  benefitChipText: { flexShrink: 1, fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 17, color: Colors.green.fg },
 
   // Footer: the apply button stays put, on a soft wave
   stickyFooter: {

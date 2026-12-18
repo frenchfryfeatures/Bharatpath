@@ -32,6 +32,7 @@ import { StatusBar } from 'expo-status-bar';
 import {
   MapPin,
   SlidersHorizontal,
+  ArrowsDownUp,
   MagnifyingGlass,
   Briefcase,
   X,
@@ -39,10 +40,10 @@ import {
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
-import { useJobs } from '@/hooks/useJobs';
 import { Alert, type ViewToken } from 'react-native';
 import { rankingEvent } from '@/services/api/jobs';
 import { matchReasonText } from '@/utils/matchReasons';
+import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
 import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { useJobApplications } from '@/hooks/useJobApplications';
@@ -157,7 +158,7 @@ export function JobsFeedScreen({
     if(ids.length) void rankingEvent('seen',ids);
   }).current;
   const visibility=useRef({itemVisiblePercentThreshold:50,minimumViewTime:700}).current;
-  async function feedback(action:'dismiss'|'hide_company'|'reset',id?:string){
+  async function feedback(action:'dismiss'|'hide_company',id?:string){
     if(await rankingEvent(action,id?[id]:[])) await reload();
     else Alert.alert('Could not update preferences','Try again.');
   }
@@ -297,11 +298,26 @@ export function JobsFeedScreen({
               </View>
             </View>
 
-            {/* Top action button: Filter */}
+            {/* Sort, filter and notifications */}
             <View style={styles.topActionsRow}>
+              {/* Order: the job engine's own, or by posted date, or by closing date.
+                  The dot says an order other than the default is on. */}
+              <DropdownSelect
+                icon={
+                  <>
+                    <ArrowsDownUp size={18} color={Colors.navy} weight="bold" />
+                    {sort !== 'relevant' && <View style={styles.goldBadgeDot} />}
+                  </>
+                }
+                triggerStyle={styles.headerIconBtn}
+                modalTitle="Sort jobs"
+                value={sort}
+                options={JOB_SORT_OPTIONS}
+                onChange={(value) => setSort(value as JobSort)}
+              />
               <Pressable
                 style={({ pressed }) => [
-                  styles.filterIconBtn,
+                  styles.headerIconBtn,
                   pressed && styles.btnPressed,
                 ]}
                 onPress={() => setIsFilterSheetOpen(true)}
@@ -344,22 +360,6 @@ export function JobsFeedScreen({
               </Pressable>
             )}
           </View>
-
-
-          {/* Order: the job engine's own, or by posted date, or by closing date. */}
-          <View style={styles.sortRow}>
-            <Text style={styles.sortLabel}>Sort by</Text>
-            <View style={styles.sortDropdown}>
-              <DropdownSelect
-                compact
-                triggerStyle={styles.sortTrigger}
-                modalTitle="Sort jobs"
-                value={sort}
-                options={JOB_SORT_OPTIONS}
-                onChange={(value) => setSort(value as JobSort)}
-              />
-            </View>
-          </View>
         </View>
 
         {/* Job list with infinite scroll */}
@@ -390,7 +390,7 @@ export function JobsFeedScreen({
             visibleJobs.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={styles.cardGap} />}
-          ListHeaderComponent={<>{renderRefreshBanner()}<Pressable accessibilityRole="button" onPress={()=>Alert.alert('Reset job personalization?', 'Restore hidden jobs and employers and clear ranking history. Your applications and saved jobs will stay intact.', [{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>void feedback('reset')}])}><Text style={{textAlign:'right',color:'#514993',paddingVertical:10,fontSize:12}}>Reset job personalization</Text></Pressable></>}
+          ListHeaderComponent={renderRefreshBanner()}
           ListFooterComponent={renderFooter}
           ListEmptyComponent={renderEmpty}
           onEndReached={() => loadMore()}
@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  filterIconBtn: {
+  headerIconBtn: {
     position: 'relative',
     width: 40,
     height: 40,
@@ -539,19 +539,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.navy,
     padding: 0,
-  },
-  sortRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  sortDropdown: { width: 176 },
-  sortTrigger: { minHeight: 40, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20 },
-  sortLabel: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
   },
   listContent: {
     paddingHorizontal: 20,

@@ -24,7 +24,7 @@ export function ZoomableResumePages({ pages, mime = 'image/png', truncated = fal
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState(windowWidth);
   const pageWidth = Math.max(1, width - 24) * zoom;
-  return <GestureHandlerRootView style={styles.root} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+  return <GestureHandlerRootView style={styles.root}>
     <View style={styles.toolbar}>
       <View style={styles.zoomGroup}>
         <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" disabled={zoom <= 0.5} onPress={() => updateZoom(zoomRef.current - 0.25)} style={({ pressed }) => [styles.control, pressed && styles.pressed]}><Minus size={18} color={zoom <= 0.5 ? '#A0A7B2' : '#5F4DB2'}/></Pressable>
@@ -34,7 +34,7 @@ export function ZoomableResumePages({ pages, mime = 'image/png', truncated = fal
       <Pressable accessibilityRole="button" accessibilityLabel="Fit resume to width" onPress={() => updateZoom(1)} style={({ pressed }) => [styles.fit, pressed && styles.pressed]}><CornersOut size={17} color="#5F4DB2"/><Text style={styles.label}>Fit width</Text></Pressable>
     </View>
     <GestureDetector gesture={pinch}>
-    <View collapsable={false} style={styles.root}>
+    <View collapsable={false} style={styles.root} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     <ScrollView horizontal nestedScrollEnabled pinchGestureEnabled={false} style={styles.viewport} contentContainerStyle={{ minWidth: '100%' }}>
       <ScrollView nestedScrollEnabled style={{ width: Math.max(width, pageWidth + 24) }} contentContainerStyle={styles.pages}>
         {pages.map((page, index) => <View key={index} style={{ width: pageWidth, gap: 8 }}><Text style={styles.caption}>Page {index + 1} of {pages.length}{truncated ? '+' : ''}</Text><Image accessibilityLabel={`Resume page ${index + 1}`} source={{ uri: `data:${mime};base64,${page}` }} style={{ width: pageWidth, aspectRatio: 210 / 297, backgroundColor: '#FFFFFF' }} resizeMode="contain"/></View>)}

@@ -83,7 +83,12 @@ export function AppAlertRoot() {
   };
 
   const rawButtons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
-  const isStacked = config.stackActions || rawButtons.length > 2;
+  // Half of the dialog holds about 13 characters. A longer label would wrap
+  // there, so such a pair is stacked, as three or more buttons are.
+  const isStacked =
+    config.stackActions ||
+    rawButtons.length > 2 ||
+    (rawButtons.length === 2 && rawButtons.some((b) => b.text.length > 13));
   // In a vertical stack, place cancel below the other actions.
   const buttons = isStacked
     ? [
@@ -223,7 +228,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 12,
-    alignItems: 'center',
+    alignItems: 'stretch',
   },
   actionsStacked: {
     flexDirection: 'column',
@@ -243,6 +248,7 @@ const styles = StyleSheet.create({
   },
   buttonHalf: {
     flex: 1,
+    paddingHorizontal: 12,
   },
   buttonPrimary: {
     backgroundColor: '#5F4DB2',
