@@ -60,3 +60,14 @@ def test_required_steps_come_before_optional_suggestions():
     steps = strength({}, default_config()["rules"])["next_steps"]
     optional = [step["optional"] for step in steps]
     assert optional == sorted(optional)
+
+
+def test_optional_items_do_not_promise_progress_and_gains_use_applicable_weights():
+    rules = default_config()["rules"]
+    facts = {"work_status": "FRESHER", "full_name": "Student"}
+    report = strength(facts, rules)
+    for step in report["next_steps"]:
+        updated = strength({**facts, step["key"]: True}, rules)
+        assert step["gain"] == updated["score"] - report["score"]
+        if step["optional"]:
+            assert step["gain"] == 0

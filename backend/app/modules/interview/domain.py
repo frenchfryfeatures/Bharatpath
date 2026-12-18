@@ -44,6 +44,7 @@ from app.modules.interview.bank import (
     InterviewQuestion,
     set_for_session,
 )
+from app.modules.interview.coaching import Coaching
 
 # ---------------------------------------------------------------------------
 # The contribution
@@ -246,7 +247,7 @@ def validate_answer(*, head: bytes, size_bytes: int, duration_ms: int) -> Answer
 # ---------------------------------------------------------------------------
 #: Stored on every evaluation. **Bump when the report's shape or the level
 #: thresholds change**, so an old report can still be read as it was written.
-REPORT_VERSION: Final = "report-1"
+REPORT_VERSION: Final = "report-2"
 
 #: The two outcomes an evaluation records. A session moves to the same state.
 EVALUATION_OUTCOMES: Final = frozenset({"EVALUATED", "FAILED"})
@@ -364,6 +365,7 @@ class QuestionFeedback:
     transcript: str
     spoken: bool
     comment: str | None
+    levels: dict[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -373,6 +375,28 @@ class InterviewReport:
     strengths: tuple[str, ...]
     focus_areas: tuple[str, ...]
     questions: tuple[QuestionFeedback, ...]
+    coaching: Coaching | None
+
+
+#: Fields of the coaching that are references or quotations, not our prose.
+_NOT_PROSE: Final = frozenset({"question_code", "question_codes", "evidence"})
+
+
+def _by_number(value: object, questions: tuple[InterviewQuestion, ...]) -> object:
+    """The evaluator cites questions by their internal code ("S7Q1") inside its
+    sentences. The candidate knows them by number, so prose says "Q1"."""
+    if isinstance(value, str):
+        for index, question in enumerate(questions):
+            value = re.sub(rf"\b{re.escape(question.code)}\b", f"Q{index + 1}", value)
+        return value
+    if isinstance(value, list):
+        return [_by_number(item, questions) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: item if key in _NOT_PROSE else _by_number(item, questions)
+            for key, item in value.items()
+        }
+    return value
 
 
 def assemble_report(
@@ -380,6 +404,7 @@ def assemble_report(
     questions: tuple[InterviewQuestion, ...],
     transcripts: dict[int, str],
     evaluations: tuple[QuestionEvaluation, ...],
+    coaching: Coaching | None = None,
 ) -> InterviewReport:
     """The candidate's feedback, from stored transcripts and stored ratings.
 
@@ -409,12 +434,20 @@ def assemble_report(
             looking_for=q.looking_for,
             transcript=(transcripts.get(index) or "").strip(),
             spoken=is_spoken(transcripts.get(index)),
-            comment=(rated[q.code].comment or None) if q.code in rated else None,
+            levels={k: level_for([v]) for k, v in rated[q.code].ratings.items()}
+            if q.code in rated
+            else {},
+            comment=str(_by_number(rated[q.code].comment, questions)) or None
+            if q.code in rated
+            else None,
         )
         for index, q in enumerate(questions)
     )
     return InterviewReport(
-        report_version=REPORT_VERSION,
+        report_version=REPORT_VERSION if coaching else "report-1",
+        coaching=Coaching.model_validate(_by_number(coaching.model_dump(), questions))
+        if coaching
+        else None,
         dimensions=dimensions,
         strengths=tuple(d.code for d in dimensions if d.level == LEVEL_STRONG),
         focus_areas=tuple(d.code for d in dimensions if d.level == LEVEL_FOCUS_AREA),

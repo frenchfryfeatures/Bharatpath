@@ -63,6 +63,7 @@ from app.modules.interview.bank import (
     InterviewQuestion,
     QuestionSet,
 )
+from app.modules.interview.coaching import Coaching
 from app.modules.interview.domain import (
     ACCEPTED_AUDIO_TYPES,
     ADAPTIVE_SET_CODE,
@@ -86,7 +87,6 @@ from app.modules.interview.domain import (
     REPORT_VERSION,
     SOURCE_MODEL,
     DeviceReadings,
-    EvaluationInvalid,
     InterviewReport,
     QuestionEvaluation,
     QuestionInvalid,
@@ -1224,6 +1224,7 @@ async def evaluate_session(
 
     raw: dict[str, Any] | None = None
     ratings: list[dict[str, Any]] = []
+    coaching = None
     failure: str | None = None
     if not spoken:
         failure = FAILURE_NO_SPEECH
@@ -1248,8 +1249,11 @@ async def evaluate_session(
                 question_codes=tuple(question.code for _, question in spoken),
                 dimension_codes=DIMENSION_CODES,
             )
-        except EvaluationInvalid as exc:
-            logger.warning("interview_evaluation_invalid", error=str(exc))
+            if raw is not None and ("coaching" in raw or provider.name == "openai"):
+                coaching = Coaching.model_validate(raw.get("coaching"))
+                coaching.verify({q.code: heard[i].strip() for i, q in spoken})
+        except ValueError as exc:
+            logger.warning("interview_evaluation_invalid", error=type(exc).__name__)
             failure = FAILURE_EVALUATION_INVALID
         else:
             ratings = [
@@ -1267,7 +1271,7 @@ async def evaluate_session(
         model_id=provider.model_id,
         prompt_version=provider.prompt_version,
         rubric_version=RUBRIC_VERSION,
-        report_version=REPORT_VERSION,
+        report_version=REPORT_VERSION if coaching and not failure else "report-1",
         ratings=ratings,
         raw_response=raw,
     )
@@ -1309,8 +1313,20 @@ async def get_report(
     if evaluation.outcome == "FAILED":
         return ReportView("FAILED", evaluation.failure_reason, None, evaluation.created_at)
     transcripts = await repository.transcripts_for(session, session_id=row.id)
+    questions = (await _questions_of(session, row)).questions
+    coaching = None
+    if evaluation.report_version == REPORT_VERSION and evaluation.raw_response:
+        coaching = Coaching.model_validate(evaluation.raw_response["coaching"])
+        coaching.verify(
+            {
+                questions[t.question_index].code: t.text.strip()
+                for t in transcripts
+                if is_spoken(t.text)
+            }
+        )
     report = assemble_report(
-        questions=(await _questions_of(session, row)).questions,
+        coaching=coaching,
+        questions=questions,
         transcripts={t.question_index: t.text for t in transcripts},
         evaluations=tuple(
             QuestionEvaluation(

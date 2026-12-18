@@ -14,7 +14,7 @@ from app.core.errors import ConflictError, PermissionDeniedError
 from app.core.tenant import TenantContext
 
 from . import repository as repo
-from .domain import ACTIONS, IST, METRICS, comparison, default_config, strength
+from .domain import ACTIONS, IST, METRIC_FLAGS, METRICS, comparison, default_config, strength
 from .models import InsightRollup
 from .schemas import ConfigRequest, RecruiterAction
 
@@ -185,6 +185,9 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         today = datetime.now(UTC).astimezone(IST).date()
         start = today - timedelta(days=days - 1)
         rows = await repo.daily(reader, ctx.user_id, today - timedelta(days=2 * days - 1), today)
+        daily = {
+            key: [0] * days for key in ("search", "views", "actions") if config["metrics"][key]
+        }
         current: dict[str, int] = {}
         previous: dict[str, int] = {}
         companies: dict[uuid.UUID, int] = {}
@@ -192,6 +195,9 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         for metric, day, company, keyword, count in rows:
             target = current if day >= start else previous
             target[metric] = target.get(metric, 0) + count
+            series = daily.get(METRIC_FLAGS.get(metric, ""))
+            if day >= start and series is not None:
+                series[(day - start).days] += count
             if day >= start and metric in ACTIONS:
                 companies[company] = companies.get(company, 0) + count
             if day >= start and metric == "SEARCH_KEYWORD":
@@ -213,9 +219,10 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         "period_start": start.isoformat(),
         "period_end": today.isoformat(),
         "timezone": "Asia/Kolkata",
+        "daily": daily,
         "coverage_note": (
-            "Historical profile views use existing view logs. Search appearances and recruiter "
-            "actions are recorded from this release; earlier activity may be unavailable."
+            "Profile views count each recruiter once per day. Search and action history "
+            "may be incomplete for dates before tracking began."
         ),
         "aggregated_at": aggregated.isoformat() if aggregated else None,
     }

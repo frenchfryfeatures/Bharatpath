@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from app.modules.interview.bank import DIMENSION_CODES, DIMENSIONS, SET_ONE
+from app.modules.interview.coaching import Coaching
 from app.modules.interview.domain import (
     LEVEL_DEVELOPING,
     LEVEL_FOCUS_AREA,
@@ -159,6 +160,33 @@ def test_the_report_carries_no_number_about_the_candidate() -> None:
         return []
 
     assert numbers(report) == []
+    assert report.report_version == "report-1" and report.coaching is None
+    assert report.questions[2].levels == {}
+    assert set(report.questions[0].levels.values()) == {LEVEL_STRONG}
+
+
+async def test_the_report_names_questions_by_number_not_by_internal_code() -> None:
+    first, second = CODES
+    answers = [AnswerForEvaluation(c, "Question", "Criteria", c + " example") for c in CODES]
+    raw = (await StubEvaluationProvider().evaluate(answers=answers))["coaching"]
+    raw["summary"] = f"{first} was your clearest answer."
+    raw["dimensions"]["CLARITY"]["observation"] = f"Shorten {first}-{second}."
+    raw["practice_plan"][0] = f"Redo {second} in a minute."
+    referenced = list(raw["dimensions"]["CLARITY"]["question_codes"])
+    report = assemble_report(
+        questions=SET_ONE.questions,
+        transcripts={0: "An answer.", 1: "Another answer."},
+        evaluations=(QuestionEvaluation(first, _ratings(3), f"{first} needs a result."),),
+        coaching=Coaching.model_validate(raw),
+    )
+    assert report.coaching is not None
+    assert report.coaching.summary == "Q1 was your clearest answer."
+    assert report.coaching.dimensions.CLARITY.observation == "Shorten Q1-Q2."
+    assert report.coaching.practice_plan[0] == "Redo Q2 in a minute."
+    assert report.questions[0].comment == "Q1 needs a result."
+    # The references themselves stay as codes: the screens link on them.
+    assert report.coaching.dimensions.CLARITY.question_codes == referenced
+    assert [a.question_code for a in report.coaching.answers] == list(CODES)
 
 
 def test_strengths_and_focus_areas_follow_the_levels() -> None:
@@ -218,3 +246,32 @@ def test_the_stub_evaluator_is_refused_outside_development(environment: str) -> 
             auth_allow_local_tokens=False,
             cognito_candidate_pool_id="ap-south-1_x",
         )
+
+
+async def test_coaching_is_grounded_in_spoken_answers() -> None:
+    answers = [AnswerForEvaluation(c, "Question", "Criteria", c + " example") for c in CODES]
+    raw = (await StubEvaluationProvider().evaluate(answers=answers))["coaching"]
+    transcripts = {a.question_code: a.transcript for a in answers}
+    raw["answers"][0]["evidence"] = "invented"
+    raw["answers"][0]["star"] = {
+        key: {"status": "Partial", "observation": "Explain your role."}
+        for key in ("situation", "task", "action", "result")
+    }
+    raw["answers"][0]["role_skills"] = [
+        {"name": "Escalation", "level": "DEVELOPING", "reasoning": "Explain when."}
+    ]
+    coach = Coaching.model_validate(raw)
+    coach.verify(transcripts)
+    assert coach.answers[0].evidence is None
+    assert coach.answers[1].evidence == answers[1].transcript
+    assert coach.answers[0].star and coach.answers[0].star.task.status == "Partial"
+    assert coach.answers[1].star is None
+    coach.priorities[0].question_codes.append("silent")
+    with pytest.raises(ValueError, match="Unknown evidence"):
+        coach.verify(transcripts)
+    raw["answers"][1]["question_code"] = CODES[0]
+    with pytest.raises(ValueError, match="exactly once"):
+        Coaching.model_validate(raw).verify(transcripts)
+    raw["answers"][0]["role_skills"][0]["level"] = 4
+    with pytest.raises(ValueError):
+        Coaching.model_validate(raw)

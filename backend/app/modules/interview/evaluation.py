@@ -142,7 +142,7 @@ class StubEvaluationProvider:
 
     name = "stub"
     model_id = "stub-evaluator"
-    prompt_version = "stub-1"
+    prompt_version = "stub-2"
 
     async def evaluate(self, *, answers: list[AnswerForEvaluation]) -> dict[str, Any]:
         questions = []
@@ -156,7 +156,37 @@ class StubEvaluationProvider:
                     "comment": "Stub feedback: no evaluator is configured.",
                 }
             )
-        return {"questions": questions}
+        note = "Stub feedback: no evaluator is configured."
+        return {
+            "questions": questions,
+            "coaching": {
+                "summary": note,
+                "dimensions": {
+                    d.code: {"question_codes": [answers[0].question_code], "observation": note}
+                    for d in DIMENSIONS
+                },
+                "strengths": [],
+                "priorities": [
+                    {"question_codes": [a.question_code for a in answers], "observation": note}
+                ],
+                "practice_plan": [note] * 3,
+                "answers": [
+                    {
+                        "question_code": a.question_code,
+                        "evidence": a.transcript[:80],
+                        "strength": None,
+                        "gap": None,
+                        "interviewer_perspective": note,
+                        "next_step": note,
+                        "improved_answer": note,
+                        "follow_up": note,
+                        "star": None,
+                        "role_skills": [],
+                    }
+                    for a in answers
+                ],
+            },
+        }
 
 
 @lru_cache(maxsize=1)
