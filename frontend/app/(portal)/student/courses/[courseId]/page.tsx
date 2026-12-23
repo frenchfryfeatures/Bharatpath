@@ -6,11 +6,12 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Check, CircleCheck, Clock3, LockKeyhole, Play, Sparkles, Video } from "lucide-react";
 
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
+import { AssessmentPanel } from "@/features/student/courses/assessment-panel";
 import { CourseDetailSkeleton } from "@/features/student/courses/course-skeletons";
 import { EmptyState, MeterBar, NoteStrip, PillButton, StatusChip, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
 import { isStubPaymentUrl } from "@/store/api/payment.api";
-import { type CourseLesson, type PaymentCheckout, useCheckoutCourseMutation, useGetCourseDetailQuery, useUpdateLessonProgressMutation } from "@/store/student/learning.api";
+import { type AssessmentSummary, type CourseLesson, type PaymentCheckout, useCheckoutCourseMutation, useGetCourseDetailQuery, useUpdateLessonProgressMutation } from "@/store/student/learning.api";
 
 function durationLabel(seconds: number) {
   const minutes = Math.max(1, Math.round(seconds / 60));
@@ -29,6 +30,7 @@ export default function CoursePage() {
   const [currentPosition, setCurrentPosition] = useState(0);
   const [error, setError] = useState("");
   const [completing, setCompleting] = useState(false);
+  const [pauseRequest, setPauseRequest] = useState(0);
   const completionPending = useRef(false);
   const progressQueue = useRef<Promise<unknown>>(Promise.resolve());
   const visibleLesson = useRef<string | undefined>(undefined);
@@ -53,6 +55,9 @@ export default function CoursePage() {
 
   const data = course.data;
   const price = new Intl.NumberFormat("en-IN", { style: "currency", currency: data.currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(data.price_minor / 100);
+
+  const assessmentsOwed = data.assessments_total - data.assessments_passed;
+  const assessmentPanel = (assessment: AssessmentSummary) => <AssessmentPanel key={assessment.id} courseId={id} assessment={assessment} onChanged={() => void course.refetch()} onOpen={() => setPauseRequest((count) => count + 1)} />;
 
   async function buy() {
     setError("");
@@ -110,7 +115,7 @@ export default function CoursePage() {
     {error ? <NoteStrip tone="amber">{error}</NoteStrip> : null}
     {data.locked ? <section className="rounded-[22px] border border-[#E7E0D4] bg-white p-5 sm:p-7"><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#F1EAF7] text-[#5F4DB2]"><LockKeyhole size={22} /></span><div><h2 className="text-[20px] font-semibold text-[#0A1931]">Unlock this course</h2><p className="mt-1 text-[14px] leading-6 text-[#5F6B80]">Purchase once to watch every lesson and save your progress.</p></div></div><div className="mt-5"><PillButton onClick={() => void buy()} disabled={payment.isLoading}>{payment.isLoading ? "Preparing payment…" : `Unlock for ${price}`}</PillButton></div></section>
       : activeLesson ? <section className="overflow-hidden rounded-[22px] border border-[#DCD5C9] bg-[#0A1931] shadow-[0_14px_35px_rgba(10,25,49,0.12)]">
-        <LessonPlayer key={activeLesson.id} lesson={activeLesson} onPosition={setCurrentPosition} onProgress={(position) => void reportProgress(activeLesson, position)} />
+        <LessonPlayer key={activeLesson.id} lesson={activeLesson} pauseRequest={pauseRequest} onPosition={setCurrentPosition} onProgress={(position) => void reportProgress(activeLesson, position)} />
         <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div className="min-w-0"><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#44D6A2]"><span className="h-2 w-2 rounded-full bg-[#44D6A2]" /> Now playing</p><p className="mt-1 truncate text-[16px] font-semibold text-white">Lesson {activeIndex + 1}: {stripOrdinal(activeLesson.title)}</p></div><div className="flex shrink-0 gap-2">
           <button type="button" disabled={completing || activeLesson.completed} onClick={() => void reportProgress(activeLesson, Math.max(currentPosition, activeLesson.position_seconds), false)} className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-4 text-[12px] font-bold text-[#5F4DB2] disabled:cursor-not-allowed disabled:opacity-70 sm:flex-none"><Check size={15} /> {activeLesson.completed ? "Completed" : completing ? "Saving…" : "Complete"}</button>
           <button type="button" disabled={!lessons[activeIndex + 1]} onClick={() => lessons[activeIndex + 1] && chooseLesson(lessons[activeIndex + 1])} className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#6B4FC7] px-5 text-[12px] font-bold text-white disabled:cursor-default disabled:opacity-40 sm:flex-none">Next <ArrowRight size={15} /></button>
@@ -131,15 +136,16 @@ export default function CoursePage() {
       </div>
       <h2 className="mt-4 text-[23px] font-semibold tracking-[-0.03em] text-[#0A1931]">{data.title}</h2>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-[#5F6B80]"><span className="inline-flex items-center gap-2"><BookOpen size={16} /> {data.lessons_total} Lessons</span><span className="inline-flex items-center gap-2"><Clock3 size={16} /> Self-paced learning</span></div>
-      {!data.locked ? <div className="mt-5"><div className="mb-2 flex justify-between gap-4 text-[12px]"><span className="font-bold text-[#0A1931]">{data.percent_complete}% completed</span><span className="text-[#5F6B80]">{data.lessons_completed} of {data.lessons_total} watched</span></div><MeterBar value={data.percent_complete} height={7} /></div> : null}
+      {!data.locked ? <div className="mt-5"><div className="mb-2 flex justify-between gap-4 text-[12px]"><span className="font-bold text-[#0A1931]">{data.percent_complete}% completed</span><span className="text-right text-[#5F6B80]">{data.lessons_completed} of {data.lessons_total} watched{data.assessments_total ? ` · ${data.assessments_passed} of ${data.assessments_total} ${data.assessments_total === 1 ? "assessment" : "assessments"} passed` : ""}</span></div><MeterBar value={data.percent_complete} height={7} />{!data.completed && assessmentsOwed > 0 && data.lessons_completed === data.lessons_total ? <p className="mt-3 text-[13px] leading-5 text-[#3A4761]">Every lesson is watched. Pass the {assessmentsOwed === 1 ? "last required assessment" : `${assessmentsOwed} required assessments left`} to complete the course.</p> : null}</div> : null}
     </section>
 
     <section><h2 className="mb-3 text-[13px] font-semibold uppercase tracking-[0.16em] text-[#5F6B80]">Course syllabus</h2><div className="space-y-4">
-      {data.modules.length ? data.modules.map((module, moduleIndex) => <article key={module.id} className="rounded-[22px] border border-[#E7E0D4] bg-white p-4 sm:p-5"><h3 className="mb-4 text-[17px] font-semibold text-[#0A1931]">Module {moduleIndex + 1}: {stripOrdinal(module.title)}</h3><div className="space-y-3">{module.lessons.map((lesson) => {
+      {data.modules.length ? data.modules.map((module, moduleIndex) => <article key={module.id} className="rounded-[22px] border border-[#E7E0D4] bg-white p-4 sm:p-5"><h3 className="mb-4 text-[17px] font-semibold text-[#0A1931]">Module {moduleIndex + 1}: {stripOrdinal(module.title)}</h3><div className="space-y-3">{module.lessons.flatMap((lesson) => {
         const index = lessons.findIndex((item) => item.id === lesson.id);
         const playing = activeLesson?.id === lesson.id && !data.locked;
-        return <button key={lesson.id} type="button" disabled={data.locked} onClick={() => chooseLesson(lesson)} className={`flex w-full items-start gap-3 rounded-[16px] border p-4 text-left transition disabled:cursor-not-allowed ${playing ? "border-[#6B4FC7] bg-[#F7F3FF]" : "border-[#ECE7DE] bg-[#FFFEFC] hover:border-[#CFC3EB]"}`}><span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${lesson.completed ? "bg-[#23835B] text-white" : playing ? "bg-[#6B4FC7] text-white" : "border border-[#6B4FC7] text-[#6B4FC7]"}`}>{lesson.completed ? <Check size={15} /> : data.locked ? <LockKeyhole size={13} /> : <Play size={13} fill="currentColor" />}</span><span className="min-w-0 flex-1"><span className={`block text-[14px] font-bold leading-5 ${playing ? "text-[#5F4DB2]" : "text-[#0A1931]"}`}>Lesson {index + 1}: {stripOrdinal(lesson.title)}</span>{lesson.description ? <span className="mt-1 block text-[12px] leading-5 text-[#5F6B80]">{lesson.description}</span> : null}<span className="mt-2 block text-[11px] text-[#8290A4]">{durationLabel(lesson.duration_seconds)}{lesson.completed ? " · Finished" : ""}</span></span>{playing ? <span className="mt-1 rounded-full bg-[#6B4FC7] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-white">Playing</span> : null}</button>;
-      })}</div></article>) : <EmptyState icon={<Video size={22} />} title="Lessons coming soon" message="Lessons will appear here when this course is published." />}
+        return [<button key={lesson.id} type="button" disabled={data.locked} onClick={() => chooseLesson(lesson)} className={`flex w-full items-start gap-3 rounded-[16px] border p-4 text-left transition disabled:cursor-not-allowed ${playing ? "border-[#6B4FC7] bg-[#F7F3FF]" : "border-[#ECE7DE] bg-[#FFFEFC] hover:border-[#CFC3EB]"}`}><span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${lesson.completed ? "bg-[#23835B] text-white" : playing ? "bg-[#6B4FC7] text-white" : "border border-[#6B4FC7] text-[#6B4FC7]"}`}>{lesson.completed ? <Check size={15} /> : data.locked ? <LockKeyhole size={13} /> : <Play size={13} fill="currentColor" />}</span><span className="min-w-0 flex-1"><span className={`block text-[14px] font-bold leading-5 ${playing ? "text-[#5F4DB2]" : "text-[#0A1931]"}`}>Lesson {index + 1}: {stripOrdinal(lesson.title)}</span>{lesson.description ? <span className="mt-1 block text-[12px] leading-5 text-[#5F6B80]">{lesson.description}</span> : null}<span className="mt-2 block text-[11px] text-[#8290A4]">{durationLabel(lesson.duration_seconds)}{lesson.completed ? " · Finished" : ""}</span></span>{playing ? <span className="mt-1 rounded-full bg-[#6B4FC7] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-white">Playing</span> : null}</button>, ...module.assessments.filter((assessment) => assessment.lesson_id === lesson.id).map(assessmentPanel)];
+      })}{module.assessments.filter((assessment) => !module.lessons.some((lesson) => lesson.id === assessment.lesson_id)).map(assessmentPanel)}</div></article>) : <EmptyState icon={<Video size={22} />} title="Lessons coming soon" message="Lessons will appear here when this course is published." />}
+      {data.course_assessments.length ? <article className="rounded-[22px] border border-[#E7E0D4] bg-white p-4 sm:p-5"><h3 className="mb-4 text-[17px] font-semibold text-[#0A1931]">Course assessment</h3><div className="space-y-3">{data.course_assessments.map(assessmentPanel)}</div></article> : null}
     </div></section>
 
     {data.completed ? <div className="flex items-center gap-3 rounded-[18px] border border-[#CDE6D7] bg-[#F0F8F3] p-4 text-[#1F6B45]"><CircleCheck size={22} /><div><p className="text-[14px] font-bold">Course completed</p><p className="text-[12px]">Your learning achievement has been recorded.</p></div></div> : null}
@@ -147,17 +153,23 @@ export default function CoursePage() {
   </div></StudentPage>;
 }
 
-function LessonPlayer({ lesson, onPosition, onProgress }: { lesson: CourseLesson; onPosition: (position: number) => void; onProgress: (position: number) => void }) {
+/** `pauseRequest` counts up each time an assessment opens over the page; the lesson stops talking over it. */
+type PlayerProps = { lesson: CourseLesson; pauseRequest: number; onPosition: (position: number) => void; onProgress: (position: number) => void };
+
+function LessonPlayer({ lesson, pauseRequest, onPosition, onProgress }: PlayerProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (pauseRequest) videoRef.current?.pause(); }, [pauseRequest]);
   const lastReported = useRef(lesson.position_seconds);
   // The parent keys by lesson id; fresh signed links must not restart playback.
   const [mediaUrl] = useState(lesson.media_url);
   if (!lesson.media_url) return <div className="grid aspect-video place-items-center bg-[#101D34] px-5 text-center text-[13px] text-white/70">This lesson&apos;s video is temporarily unavailable.</div>;
-  if (lesson.media_kind === "YOUTUBE") return <YouTubePlayer lesson={lesson} onPosition={onPosition} onProgress={onProgress} />;
-  return <video controls playsInline src={mediaUrl ?? undefined} className="aspect-video w-full bg-black object-contain" onLoadedMetadata={(event) => { event.currentTarget.currentTime = Math.min(lesson.position_seconds, event.currentTarget.duration || lesson.position_seconds); onPosition(lesson.position_seconds); }} onTimeUpdate={(event) => { const position = Math.floor(event.currentTarget.currentTime); onPosition(position); if (position - lastReported.current >= 15) { lastReported.current = position; onProgress(position); } }} onPause={(event) => onProgress(Math.floor(event.currentTarget.currentTime))} onEnded={() => onProgress(lesson.duration_seconds)} />;
+  if (lesson.media_kind === "YOUTUBE") return <YouTubePlayer lesson={lesson} pauseRequest={pauseRequest} onPosition={onPosition} onProgress={onProgress} />;
+  return <video ref={videoRef} controls playsInline src={mediaUrl ?? undefined} className="aspect-video w-full bg-black object-contain" onLoadedMetadata={(event) => { event.currentTarget.currentTime = Math.min(lesson.position_seconds, event.currentTarget.duration || lesson.position_seconds); onPosition(lesson.position_seconds); }} onTimeUpdate={(event) => { const position = Math.floor(event.currentTarget.currentTime); onPosition(position); if (position - lastReported.current >= 15) { lastReported.current = position; onProgress(position); } }} onPause={(event) => onProgress(Math.floor(event.currentTarget.currentTime))} onEnded={() => onProgress(lesson.duration_seconds)} />;
 }
 
-function YouTubePlayer({ lesson, onPosition, onProgress }: { lesson: CourseLesson; onPosition: (position: number) => void; onProgress: (position: number) => void }) {
+function YouTubePlayer({ lesson, pauseRequest, onPosition, onProgress }: PlayerProps) {
   const playerMountRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<YouTubePlayerInstance | null>(null);
   const positionRef = useRef(lesson.position_seconds);
   const initialPosition = useRef(lesson.position_seconds);
   const positionCallback = useRef(onPosition);
@@ -167,6 +179,9 @@ function YouTubePlayer({ lesson, onPosition, onProgress }: { lesson: CourseLesso
     positionCallback.current = onPosition;
     progressCallback.current = onProgress;
   }, [onPosition, onProgress]);
+
+  // Not every method exists until the player has loaded, and one still loading is not playing.
+  useEffect(() => { if (pauseRequest) playerRef.current?.pauseVideo?.(); }, [pauseRequest]);
 
   useEffect(() => {
     const startPosition = initialPosition.current;
@@ -195,6 +210,7 @@ function YouTubePlayer({ lesson, onPosition, onProgress }: { lesson: CourseLesso
           },
         },
       });
+      playerRef.current = player;
       timer = window.setInterval(() => {
         if (!player) return;
         positionRef.current = Math.floor(player.getCurrentTime());
@@ -207,6 +223,7 @@ function YouTubePlayer({ lesson, onPosition, onProgress }: { lesson: CourseLesso
       disposed = true;
       if (timer !== null) window.clearInterval(timer);
       if (positionRef.current > startPosition) progressCallback.current(positionRef.current);
+      playerRef.current = null;
       player?.destroy();
     };
   }, [lesson.id, lesson.media_url, lesson.duration_seconds]);
@@ -220,6 +237,7 @@ function YouTubePlayer({ lesson, onPosition, onProgress }: { lesson: CourseLesso
 type YouTubePlayerInstance = {
   getCurrentTime: () => number;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
+  pauseVideo?: () => void;
   destroy: () => void;
 };
 

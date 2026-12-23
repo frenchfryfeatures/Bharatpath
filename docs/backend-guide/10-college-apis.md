@@ -425,6 +425,13 @@ version, and this one stayed as it was.
     "reached": { "SHORTLISTED": 1, "INTERVIEW": 1, "DECISION": 0, "HIRED": 0 } }
 }
 ```
+- **`courses[].percent_complete` follows the course's own rule** (2026-12-21): the
+  videos watched **and the required assessments passed**, so `lessons_completed ==
+  lessons_total` can still read below 100 while an assessment is to pass, and
+  `completed_at` stays `null` until the course is complete. It is 100 for a course
+  the student has completed, whatever was added to it afterwards. **A college sees
+  no assessment detail** -- no marks, attempts, questions or answers, and no count
+  of assessments; the response carries these seven fields and no others.
 - `409 college_student_details_not_shared` — the student lets you see them,
   but under version 1, which did not include this. Only they can agree to
   version 2. `404` without live consent at all.

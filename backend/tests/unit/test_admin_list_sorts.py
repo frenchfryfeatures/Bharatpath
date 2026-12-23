@@ -16,7 +16,12 @@ from typing import Any
 import pytest
 
 from app.core.staff_permissions import SYSTEM_ROLES
-from app.modules.admin import analytics_depth_repository, router
+from app.modules.admin import (
+    analytics_depth_repository,
+    course_analytics_repository,
+    course_funnel_repository,
+    router,
+)
 from app.modules.admin import repository as admin_repository
 from app.modules.admin.domain import PersonSearch, partial_contact_search
 from app.modules.billing import repository as billing_repository
@@ -27,6 +32,16 @@ from app.modules.identity import repository as identity_repository
 LISTS: list[tuple[Any, Any, dict]] = [
     (router.list_candidates, router.CandidateSort, admin_repository.CANDIDATE_SORTS),
     (router.list_leads, router.LeadSort, admin_repository.LEAD_SORTS),
+    (
+        router.list_course_learners,
+        router.CourseLearnerSort,
+        course_analytics_repository.COURSE_LEARNER_SORTS,
+    ),
+    (
+        router.list_course_funnel_people,
+        router.CourseFunnelSort,
+        course_funnel_repository.COURSE_FUNNEL_SORTS,
+    ),
     (router.list_kyb_submissions, router.KybSort, admin_repository.KYB_SORTS),
     (router.integrity_queue, router.SignalSort, admin_repository.SIGNAL_SORTS),
     (router.dispute_queue, router.DisputeSort, admin_repository.DISPUTE_SORTS),

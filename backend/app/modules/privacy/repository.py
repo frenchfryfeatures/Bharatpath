@@ -463,6 +463,26 @@ _EXPORT_QUERIES: dict[str, str] = {
          WHERE p.user_id = :user_id
          ORDER BY p.first_opened_at
     """,
+    # Their results in each assessment (2026-12-21), submitted attempts only:
+    # which, when, marks and the verdict. **Never the answers, the questions or
+    # the reasons.** An archive is not a way to read an assessment, and what
+    # they answered is erased with the attempt anyway.
+    "course_assessments": """
+        SELECT a.course_code, a.title AS assessment, t.number, t.marks_awarded,
+               t.marks_total, t.percent, t.passed, t.submitted_at
+          FROM course_assessment_attempts t
+          JOIN course_assessments a ON a.id = t.assessment_id
+         WHERE t.user_id = :user_id AND t.submitted_at IS NOT NULL
+         ORDER BY t.submitted_at, t.number
+    """,
+    # Courses they opened and had not bought (2026-12-22). Dates, because dates
+    # are all we keep.
+    "course_interest": """
+        SELECT course_code, first_viewed_at, last_viewed_at
+          FROM course_views
+         WHERE user_id = :user_id
+         ORDER BY first_viewed_at, course_code
+    """,
     # What employers sent them. Never which recruiter: that is the employer's.
     "messages": """
         SELECT m.application_id, m.kind, m.body, m.scheduled_at, m.link, m.created_at

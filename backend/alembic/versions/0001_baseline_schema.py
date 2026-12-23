@@ -359,6 +359,17 @@ def _create_billing_tables() -> None:
         "course_modules",
         "course_lessons",
         "course_lesson_progress",
+        # 2026-12-21, also created by 0046 on a database built before it. That
+        # revision adds the attempt guard and the grants either way.
+        "course_settings",
+        "course_assessments",
+        "course_assessment_versions",
+        "course_assessment_attempts",
+        "course_assessment_answers",
+        "course_assessment_resets",
+        # 2026-12-22, also created by 0047, which makes the grants either way.
+        "course_views",
+        "course_nudges",
         "interview_products",
         "interview_checkout_notices",
         "interview_purchases",

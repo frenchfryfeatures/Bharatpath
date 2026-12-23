@@ -43,22 +43,31 @@ from app.core.tenant import TenantContext
 from app.modules.access import service as access_service
 from app.modules.applications import service as applications_service
 from app.modules.college import service as college_service
+from app.modules.courses import service as courses_service
 from app.modules.engagement import service as engagement_service
 from app.modules.identity import service as identity_service
 from app.modules.kyb import service as kyb_service
 from app.modules.notifications import repository, unsubscribe
 from app.modules.notifications.domain import (
+    COURSE_NUDGE_TEMPLATES,
     DAILY_REMINDER_TEMPLATE,
+    DEFAULT_COURSE_NUDGE_RULES,
     DEFAULT_NUDGE_RULES,
     IST,
     KYB_REVIEWER_PERMISSION,
     NUDGE_TEMPLATES,
     SUPPORT_PERMISSION,
+    CourseNudgeRules,
+    CourseNudgeRulesError,
+    DueCourse,
     NudgeRules,
     NudgeRulesError,
     Planned,
     Preferences,
     Recipient,
+    choose_course_nudge,
+    course_nudge_due,
+    course_nudge_rules_from_config,
     daily_reminder_due,
     delivery_decision,
     destination_for,
@@ -69,6 +78,7 @@ from app.modules.notifications.domain import (
     nudge_rules_from_config,
     plan_for,
     render,
+    same_ist_day,
     within_sending_hours,
 )
 from app.modules.notifications.providers import (
@@ -93,6 +103,7 @@ from app.modules.resume import service as resume_service
 logger = get_logger(__name__)
 
 NUDGE_CONFIG_KEY: Final = "notifications.nudges"
+COURSE_NUDGE_CONFIG_KEY: Final = "notifications.course_nudges"
 NUDGE_PAGE_SIZE: Final = 500
 EMPLOYER_OWNER_ROLES: Final = frozenset({"EMPLOYER_OWNER"})
 COLLEGE_ADMIN_ROLES: Final = frozenset({"COLLEGE_ADMIN"})
@@ -122,6 +133,15 @@ class NudgeRulesInvalidError(AppError):
     status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
     code = "nudge_rules_invalid"
     title = "Nudge rules are misconfigured"
+
+
+class CourseNudgeRulesInvalidError(AppError):
+    """A bad `notifications.course_nudges` row stops the sweep, and the course
+    analytics that reads its stalled threshold, for the same reason."""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    code = "course_nudge_rules_invalid"
+    title = "Course reminder rules are misconfigured"
 
 
 @dataclass(frozen=True, slots=True)
@@ -373,6 +393,7 @@ async def _write(
     source_event_id: uuid.UUID | None,
     mandatory: bool,
     now: datetime,
+    target_id: uuid.UUID | None = None,
 ) -> Outgoing | None:
     channel = template.channel
     body = render(
@@ -401,6 +422,7 @@ async def _write(
         state=state,
         skip_reason=reason,
         source_event_id=source_event_id,
+        target_id=target_id,
         dedupe_key=dedupe_key,
         sent_at=now if state == "DELIVERED" else None,
     )
@@ -541,6 +563,20 @@ async def load_nudge_rules(session: AsyncSession, *, now: datetime) -> tuple[Nud
         raise NudgeRulesInvalidError() from exc
 
 
+async def load_course_nudge_rules(
+    session: AsyncSession, *, now: datetime
+) -> tuple[CourseNudgeRules, int]:
+    """The course reminders' rules and their config version (0: our defaults)."""
+    row = await repository.current_config(session, key=COURSE_NUDGE_CONFIG_KEY, now=now)
+    if row is None:
+        return DEFAULT_COURSE_NUDGE_RULES, 0
+    try:
+        return course_nudge_rules_from_config(row.value), row.version
+    except CourseNudgeRulesError as exc:
+        logger.error("course_nudge_rules_invalid", config_version=row.version, error=str(exc))
+        raise CourseNudgeRulesInvalidError() from exc
+
+
 @dataclass(frozen=True, slots=True)
 class NudgePage:
     examined: int
@@ -630,6 +666,102 @@ async def nudge_page(
         outgoing=outgoing,
         next_after=page[-1] if len(page) == limit else None,
     )
+
+
+async def course_nudge_page(
+    session: AsyncSession,
+    *,
+    now: datetime | None = None,
+    after_id: uuid.UUID | None = None,
+    limit: int = NUDGE_PAGE_SIZE,
+) -> NudgePage:
+    """One page of the weekly course reminders (2026-12-22): people who bought,
+    started paying for, or opened a course.
+
+    `courses` says who is waiting on what; this decides whether to say so now.
+    A person gets **at most one a day**, the one that matters most
+    (`choose_course_nudge`); the others are not claimed, so waiting uses none of
+    them up. The reminder is claimed before its message is written, so two
+    sweeps at once send one. In the app only: the push relay does the rest.
+    """
+    now = _now(now)
+    rules, version = await load_course_nudge_rules(session, now=now)
+    if not rules.enabled or not within_sending_hours(now, rules):
+        return NudgePage(examined=0, nudged=0, outgoing=[], next_after=None)
+
+    page = await courses_service.people_with_course_interest(
+        session, after_id=after_id, limit=limit
+    )
+    waiting = await courses_service.course_nudge_candidates(
+        session, user_ids=page, now=now, rules=rules
+    )
+    history = await repository.course_nudge_history(
+        session, user_ids=list({due.user_id for due in waiting})
+    )
+    reminded_today = {
+        user_id for (user_id, *_), (_, last) in history.items() if same_ist_day(last, now)
+    }
+    last_sent: dict[tuple[uuid.UUID, str, str], datetime] = {}
+    for (user_id, code, kind, _), (_, last) in history.items():
+        key = (user_id, code, kind)
+        last_sent[key] = max(last, last_sent.get(key, last))
+    due: dict[uuid.UUID, list[DueCourse]] = {}
+    for item in waiting:
+        sent, _ = history.get(_episode(item), (0, None))
+        if item.user_id not in reminded_today and course_nudge_due(
+            kind=item.kind,
+            anchor_at=item.anchor_at,
+            now=now,
+            sent_in_episode=sent,
+            last_sent_at=last_sent.get((item.user_id, item.course_code, item.kind)),
+            rules=rules,
+        ):
+            due.setdefault(item.user_id, []).append(item)
+
+    nudged = 0
+    for addressee in await _account_addressees(session, list(due)):
+        if not addressee.preferences.nudges_enabled or not addressee.recipient.account_active:
+            continue
+        assert addressee.user_id is not None
+        chosen = choose_course_nudge(due[addressee.user_id])
+        assert chosen is not None
+        nudge_id = await repository.record_course_nudge(
+            session,
+            due=chosen,
+            sequence=history.get(_episode(chosen), (0, None))[0] + 1,
+            rules_version=version,
+            now=now,
+        )
+        if nudge_id is None:
+            continue
+        nudged += 1
+        code = COURSE_NUDGE_TEMPLATES[chosen.kind]
+        template = template_by_code(code)
+        assert template is not None, code
+        await _write(
+            session,
+            addressee=addressee,
+            template=template,
+            category="NUDGE",
+            values={"course": chosen.title},
+            dedupe_key=f"course_nudge:{nudge_id}",
+            source_event_id=None,
+            mandatory=False,
+            now=now,
+            target_id=chosen.course_id,
+        )
+
+    logger.info("course_nudge_page", examined=len(page), nudged=nudged)
+    return NudgePage(
+        examined=len(page),
+        nudged=nudged,
+        outgoing=[],
+        next_after=page[-1] if len(page) == limit else None,
+    )
+
+
+def _episode(due: DueCourse) -> tuple[uuid.UUID, str, str, datetime]:
+    return (due.user_id, due.course_code, due.kind, due.anchor_at)
 
 
 async def daily_reminder_page(
@@ -753,6 +885,7 @@ def _inbox_item(
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
         payload=payload,
+        target_id=row.target_id,
     )
     item = InboxItem.model_validate(row)
     item.destination = InboxDestination(kind=target.kind, id=target.id)

@@ -121,7 +121,9 @@ class CourseCompletion(Base, UUIDPrimaryKey):
     # Which version of the contribution rules applied when this was recorded.
     # Without it, replaying an old score after the client changes the points
     # gives a different number.
-    contribution_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    #: 64, not 32: `lessons-and-assessments-1-2026-12-21` is 36 characters
+    #: (0046 widened it on databases built before).
+    contribution_version: Mapped[str] = mapped_column(String(64), nullable=False)
     # The points this completion is worth, frozen when it was recorded. A
     # course row re-priced later must not change what an earlier completion
     # contributes to a score computed after it.
@@ -196,11 +198,17 @@ class CourseLesson(Base, UUIDPrimaryKey, Timestamps):
     mime: Mapped[str | None] = mapped_column(String(32))
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    #: Shapes the course's progress percentage in MANUAL marks mode (2026-12-21).
+    #: NULL reads as 1. It never decides completion.
+    weight: Mapped[int | None] = mapped_column(Integer)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "weight IS NULL OR weight BETWEEN 1 AND 100", name="ck_course_lessons_weight"
+        ),
         CheckConstraint(
             "duration_seconds > 0 AND duration_seconds <= 14400",
             name="ck_course_lessons_duration",
@@ -253,3 +261,9 @@ class CourseLessonProgress(Base, Timestamps):
         ),
         Index("ix_course_lesson_progress_lesson", "lesson_id"),
     )
+
+
+# The assessment and engagement tables live in their own files; importing them
+# here is what puts them in `Base.metadata` (`app.core.metadata` imports
+# `<module>.models` only).
+from app.modules.courses import assessment_models, engagement_models  # noqa: E402,F401

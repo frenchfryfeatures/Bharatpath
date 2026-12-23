@@ -1743,12 +1743,13 @@ class StudentCourse:
     lessons_total: int
     lessons_completed: int
     completed_at: datetime | None
+    #: Read from the database's statement of the course rule, never worked out
+    #: here from the lesson counts: watching every video is no longer "done".
+    progress_percent: int
 
     @property
     def percent_complete(self) -> int:
-        if self.lessons_total <= 0:
-            return 0
-        return (100 * min(self.lessons_completed, self.lessons_total)) // self.lessons_total
+        return self.progress_percent
 
 
 @dataclass(frozen=True, slots=True)
@@ -1830,6 +1831,7 @@ async def open_student_details(
                 c.lessons_total,
                 c.lessons_completed,
                 c.completed_at,
+                c.progress_percent,
             )
             for c in courses
         ],

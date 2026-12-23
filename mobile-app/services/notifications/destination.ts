@@ -16,6 +16,7 @@ export type DestinationKind =
   | 'PROFILE'
   | 'STREAK'
   | 'SUPPORT'
+  | 'COURSE'
   | 'INBOX';
 
 export interface NotificationDestination {
@@ -31,7 +32,7 @@ const APPLICATIONS_ROUTE: AppRoute = { pathname: '/board', params: { view: 'appl
 const PROFILE_REVIEW_ROUTE: AppRoute = { pathname: '/support', params: { new: 'PROFILE_REVIEW' } };
 
 const KINDS: ReadonlySet<string> = new Set<DestinationKind>([
-  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'SUPPORT', 'INBOX',
+  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'SUPPORT', 'COURSE', 'INBOX',
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,6 +65,8 @@ export function routeForDestination(destination: NotificationDestination): AppRo
       return '/streak';
     case 'SUPPORT':
       return id ? { pathname: '/support', params: { thread: id } } : '/support';
+    case 'COURSE':
+      return id ? { pathname: '/course-detail', params: { courseId: id } } : '/courses';
     case 'INBOX':
     default:
       return '/notifications';

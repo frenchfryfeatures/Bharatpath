@@ -104,8 +104,9 @@ route table and fails on any route no guide document describes. Not in CI.
 
 ## Configuration is rows, and `seed_config.py` writes them
 
-Eight `config_values` keys steer things a customer feels, and until 2026-09-22
-**none of them had a row anywhere** -- every reader fell back to a default in
+Thirteen `config_values` keys (`seed_config.py` lists them; it said eight until
+2026-12-21, which was already out of date) steer things a customer feels, and
+until 2026-09-22 **none of them had a row anywhere** -- every reader fell back to a default in
 code, so production ran on invisible numbers, all of them ours.
 
 - `scripts/seed_config.py` builds each document **from the module's own default
@@ -315,6 +316,7 @@ test asserts**, so a placeholder cannot quietly become the product:
 | `billing/domain.py` | `DISCOUNT_POLICY_VERSION` starts `placeholder-` — first checkout only, one use per payer (blockers E36). 100% codes are the client's (2026-10-09) |
 | `resume/vocabulary.py` | `VOCABULARY_VERSION` starts `placeholder-` — the spellings the review screen flags near misses of |
 | `discovery/catalogue.py` | `FILTER_CATALOGUE_VERSION` starts `placeholder-` — the starter skills and cities in the employer filter panel |
+| `notifications/domain.py` | `COURSE_NUDGES_PLACEHOLDER` — when a course reminder goes out (7 days quiet, 1 day after a checkout, 2 after a look, weekly, four in a spell). The client asked for weekly; the rest is ours |
 | `resume_builder/domain.py` | `TEMPLATES_VERSION` starts `placeholder-` — the thirteen resume layouts (names ours, drawn by Reactive Resume's renderer), fonts and colours, chosen without a designer |
 
 Flipping one of these is a client decision, not a tidy-up.
@@ -1048,6 +1050,150 @@ the `ingest` queue.
   (run by `reset_local_db.sh`). Other tests seed `TEST_…` plans, so assert on a
   plan's audience, not on the catalogue being the only rows.
 
+## Course assessments — 2026-12-21
+
+`app/modules/courses/assessment_*.py`, migration `0046`, `docs/backend-guide/08`
+§5c-§5f (learner) and `13` (staff), design in
+`docs/superpowers/specs/2026-12-21-course-assessments-and-engagement-design.md`.
+This **reverses the 2026-09-29 client rule "there is no assessment"**. Built: the
+backend, the console's builder and analytics (_The course workspace_ below), and
+the learner screens on the web and in the app (2026-12-22). The reminders are
+_Course reminders and the funnel_ below.
+
+- **A course is complete when every published lesson is watched AND every
+  required published assessment is passed** (`domain.evaluate_completion`, rule
+  version `lessons-and-assessments-1-2026-12-21`). A course with no lesson never
+  completes, and a completion on record is a latch: an assessment added later
+  changes nothing. `courses.service.complete_if_done` is the one function both
+  triggers call (a lesson watched, an assessment passed), under an advisory
+  lock, so the last video and the last pass arriving together still complete it.
+  **A pending assessment never blocks a later video.**
+- **The percentage is said twice and held equal**: `courses.service.course_progress`
+  (Python) and the SQL function `course_progress_for(user, code)` (0046). Nothing
+  else computes one: not the router, not a screen. It is held at **99 until the
+  course is complete** (`displayed_percent`), so 100 means done and nothing else.
+  `tests/integration/test_college_course_progress.py` walks both through every
+  branch; a `numeric` cast to `integer` rounds half up and read 67 for 66.7,
+  which is why the SQL divides in bigint. A change to one is a change to the other.
+- **Marks** are per course: AUTOMATIC (every video and required assessment counts
+  the same) or MANUAL (weights 1-100; a weight nobody set is the average of those
+  that were). **Weights shape the percentage only, never completion.** Say
+  "marks", never points or credit (invariant 6), and **an assessment is worth no
+  score**: only the course completion is, by the route that already existed.
+- **Content is versioned, never edited**: `course_assessment_versions` is
+  append-only JSONB (`AssessmentDefinition`: SINGLE, MULTI by exact set, NUMBER
+  with a tolerance, parsed as `Decimal`), graded by code on the server. **An open
+  attempt is graded on the version and pass line it opened with**; someone who
+  has not passed takes the newest version; a pass survives a new one.
+  `AssessmentDefinition` strips control characters itself because `ApiSchema` does
+  not reach into a nested plain model (a NUL reached JSONB and answered 500).
+- **No answer or reason reaches a learner early.** `learner_questions` carries
+  neither; the review comes only as `review_policy` allows
+  (`tests/invariants/test_assessment_never_leaks_answers.py` walks every learner
+  schema). Staff read answers through the console's assessment view (`GET
+  /admin/course-assessments/{id}`, `courses.manage`; the create, edit and publish
+  responses return the same view, so a publish-only custom role sees them too); the
+  course list carries summaries only. Audit rows say what
+  changed, never a question or an answer. **A college sees no assessment detail**:
+  only the course and one percentage (`college_student_courses.progress_percent`).
+- **Pass 70, three attempts, then a 24-hour cooldown, never a permanent lock.**
+  An attempt counts only when submitted; a pass is a latch;
+  `guard_course_assessment_attempt` holds the machine for every writer, the
+  migrator included (opened only for a published, active assessment whose
+  videos are watched; a submitted attempt never changes). Staff can give one
+  learner a fresh round (`/reset`) and try answers without recording anything
+  (`/preview`).
+- **Stopping a requirement completes whoever had finished the rest.** Both
+  triggers are a learner's own act, so an assessment taken down, switched off or
+  made optional calls `courses.service.complete_waiting_learners` in the same
+  transaction; without it those learners read 100 with no completion and no
+  points for good. **Switching off a lesson or module does not** (the same gap,
+  older than assessments, and not closed here).
+- **A video or module that a published assessment follows cannot be switched
+  off** (409 `assessment_anchor_active`); take the assessment down first. An
+  assessment is also hidden from anyone who has not bought the course.
+- **The kill-switch is config `courses.assessments`, `{"enabled": bool}`**, seeded
+  OFF and **read only when publishing** (409 `assessments_disabled`); taking an
+  assessment down is always allowed. **Do not switch it on for a live course
+  until the mobile build with the learner screens is in the stores**: a phone
+  without them would show a course it can never finish.
+- **The learner screens' rules exist twice**: `assessment-answers.ts` (web,
+  `frontend/features/student/courses/`) and `mobile-app/utils/assessmentAnswers.ts`,
+  byte for byte the same; `mobile-app/tests/assessment-answers.cjs` fails if they
+  differ. **A client never reads or corrects a number**: it sends what was typed and
+  the server refuses it with `params.question_key`, which is the question to mark.
+  Number boxes avoid decimal keypads, because an iPhone's has no minus. A course from
+  a server without the assessment fields reads as having none.
+- **Erasure and export**: `erase_with_course_assessments()` in 0046 is built on
+  0045's `erase_with_job_exposures()`, never on an older revision's function
+  (that would quietly stop erasing what the newer ones added); the three attempt
+  tables are ERASE in `privacy/domain.py` and in the export. Tests that need a
+  config row insert it at `coalesce(max(version), 0) + 1` and delete it in a
+  `finally` (`_enable_assessments` in `test_course_assessments_authoring.py`).
+
+## The course workspace — 2026-12-22
+
+`/admin/courses` is a grid of every course; `/admin/courses/<code>` is where one
+is built (tab `content`) and followed (tab `analytics`, in `?tab=`). Web in
+`frontend/features/admin/courses`, reads in
+`backend/app/modules/admin/course_analytics_*.py`, guide `13` _One course's
+analytics_, plan `docs/superpowers/plans/2026-12-22-course-workspace.md`.
+
+- **Status is one rule, `courses.domain.learner_status`**: completed, not started
+  (never opened), inactive (30 days quiet), stalled (7), else in progress. Quiet
+  runs from the last video or attempt, or from the purchase when there was none.
+  The screens only name it (`course-learners.ts`).
+- **The percentage is `course_progress_for`** (0046), as for a college. The console
+  reads it in the read-only bypass session, hence the grant to `bharatpath_admin`.
+- **Contacts are masked for everyone here**, holders of `candidate_contact.view`
+  included: that permission is HIGH and these routes (`courses.view`) cannot ask
+  for a reason. The whole contact is on the candidate's page. There is no
+  learner export for the same reason (`analytics/csv.ts`: aggregates only).
+- A learner's page carries results, **never a question, an answer or a reason**;
+  a question is known by its position.
+- **`assessment-form.ts` names the server's own publish codes**
+  (`assessment_domain.publish_issues`). A code added there needs its words in
+  `ISSUE_TEXT`. The editor sends `definition` only when it changed, because each
+  send is a new version.
+- A drawer with a question open over it decides Escape by whether it could close
+  **when the key went down** (`CourseDrawer`): the answer re-enables it before the
+  same key press reaches the window.
+
+## Course reminders and the funnel — 2026-12-22
+
+`notifications.service.course_nudge_page`, `courses.repository._WAITING`,
+`app/tasks/course_nudges.py` (hourly at :15), migration `0047`, guide `14` (_Course
+reminders_) and `13` (_Who looked and who bought_), plan
+`docs/superpowers/plans/2026-12-21-course-nudges.md`.
+
+- **Three kinds, one a day per person** (`COURSE_NUDGE_PRIORITY`: finish checkout,
+  continue, viewed), weekly, four per *episode*. An episode is `anchor_at`: the last
+  activity, checkout or look. Doing anything moves the anchor, which restarts the
+  count, **but the week runs from the last reminder of that kind for that course in
+  any episode**: tapping one is itself a new look. **The ones not chosen are not claimed**, so waiting a day uses none up.
+- **`course_nudges` is the claim** (`uq_course_nudges_claim`), written before the
+  message; two sweeps send one. Nothing is claimed when they are switched off,
+  outside sending hours, opted out (`nudges_enabled`) or the account is not active.
+- **Only people who still have access**: a subscription in period or a live college
+  seat, in SQL inside `_WAITING`. A test holds it equal to `core.entitlements`; change
+  one, change both.
+- **It opens the version their own list shows** (newest on sale, else the one they
+  bought), stored as `notifications.target_id`, because no event is behind it.
+  Destination kind `COURSE`. A phone build that does not know the kind opens the
+  course list.
+- **A push never names the course** (a locked phone shows it), and no reminder says
+  anything about the score or what finishing is worth.
+- **`course_views` is one row per person and course code**, written by the course
+  page only while they do not own it, at most hourly. Never a count of opens.
+- **Live as soon as `0047` and the Beat entry are deployed**, whatever
+  `courses.assessments` says, and the first sweep also reaches people who went quiet
+  long ago. Stop them with version 2 of `notifications.course_nudges`,
+  `{"enabled": false}`.
+- **The console's `stalled_after_days` is `inactive_after_days`** of the same row, so
+  STALLED and "being reminded" are the same people.
+- **The funnel counts people per step in the window, not a cohort**
+  (`course_funnel_repository._STEPS_CTE`; the counts and the lists read the same CTE).
+
 ## Questionnaire and mock interview — Day 16
 
 - **The questionnaire is worth zero points.** Its event routes to nothing,
@@ -1495,8 +1641,10 @@ Client requests for all four portals (answers-log Round 11); migration
   YouTube id or an S3 upload checked by magic bytes), keyed on course
   **code**, not the version row. A course is on sale only when staff publish it
   with a playable lesson; `sync_catalogue` no longer decides `active`.
-  **Completion = every published lesson watched** (90% reached *and* half its
-  length elapsed since first opened), recorded by `record_progress` as SYSTEM.
+  **Completion = every published lesson watched**, and watched means **10
+  seconds since it was first opened** (`domain.MIN_WATCH_SECONDS`; the user's
+  decision, 2026-12-23, replacing 90% reached and half its length elapsed),
+  recorded by `record_progress` as SYSTEM.
   Unlisted YouTube is not paywalled; uploads are.
 - **Employer messages** (`application_messages`, not under RLS -- read only by
   application id after the application loaded under the caller's policy, like

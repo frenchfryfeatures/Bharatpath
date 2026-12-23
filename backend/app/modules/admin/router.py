@@ -26,7 +26,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.core.deps import (
     CurrentUser,
@@ -36,7 +36,13 @@ from app.core.deps import (
     require_role,
 )
 from app.core.listing import SortOrder
-from app.modules.admin import analytics_depth_service, analytics_service, service
+from app.modules.admin import (
+    analytics_depth_service,
+    analytics_service,
+    course_analytics_service,
+    course_funnel_service,
+    service,
+)
 from app.modules.admin.analytics_schemas import (
     AddonsAnalytics,
     AnalyticsOverview,
@@ -58,10 +64,21 @@ from app.modules.admin.analytics_schemas import (
     RevenueAnalytics,
     SupportStrip,
 )
+from app.modules.admin.course_analytics_schemas import (
+    CourseAnalytics,
+    CourseLearnerDetail,
+    CourseLearnersPage,
+)
+from app.modules.admin.course_funnel_schemas import (
+    CourseFunnel,
+    CourseFunnelPeoplePage,
+    FunnelStage,
+)
 from app.modules.admin.domain import DISPUTE_RAISER_ROLES, LeadStage
 from app.modules.admin.schemas import (
     AccountFormsResponse,
     AddOrganisationMemberRequest,
+    AdminAssessmentView,
     AdminCourseView,
     AdminDashboard,
     AdminLessonView,
@@ -74,6 +91,7 @@ from app.modules.admin.schemas import (
     CandidatesPage,
     CollegeDrilldown,
     CourseStatusRow,
+    CreateCourseAssessmentRequest,
     CreateCourseLessonRequest,
     CreateCourseModuleRequest,
     CreateCourseRequest,
@@ -99,27 +117,34 @@ from app.modules.admin.schemas import (
     LeadsSummary,
     LessonUploadResponse,
     MyDisputeResponse,
+    PreviewAssessmentRequest,
+    PreviewAssessmentResponse,
     ProvisionCandidateRequest,
     ProvisionCollegeRequest,
     ProvisionedAccountResponse,
     ProvisionEmployerRequest,
+    PublishCourseAssessmentRequest,
     PublishCourseRequest,
     RaiseDisputeRequest,
     ReorderCourseItemsRequest,
+    ResetAssessmentAttemptsRequest,
     ResolveDisputeRequest,
     ResolveSignalRequest,
     ScoreTimeline,
     SearchFilterOptionResponse,
     SearchFilterOptionsPage,
     SeatAllocationResponse,
+    SetCourseMarksRequest,
     SuspendTenantRequest,
     SuspensionResponse,
     TenantsPage,
+    UpdateCourseAssessmentRequest,
     UpdateCourseLessonRequest,
     UpdateCourseModuleRequest,
     UpdateSearchFilterOptionRequest,
 )
 from app.modules.billing.domain import DiscountStatus
+from app.modules.courses.domain import LearnerStatus
 from app.modules.kyb.schemas import KybSubmissionResponse
 from app.modules.notifications import service as notifications_service
 from app.modules.notifications.schemas import SuppressRequest, SuppressResponse
@@ -165,6 +190,8 @@ DisputeSort = Literal["created_at", "resolved_at"]
 DiscountCodeSort = Literal["created_at", "code", "valid_until"]
 RedemptionSort = Literal["redeemed_at", "amount_minor"]
 FilterOptionSort = Literal["key", "label", "created_at"]
+CourseLearnerSort = Literal["purchased_at", "last_activity_at", "percent", "full_name"]
+CourseFunnelSort = Literal["at", "full_name"]
 EmployerTableSort = Literal[
     "signed_up", "name", "live_jobs", "applications", "reveals", "hires", "last_active"
 ]
@@ -2097,3 +2124,296 @@ async def publish_course(
         published=payload.published,
         request_id=get_request_id(request),
     )
+
+
+# ---------------------------------------------------------------------------
+# Assessments (2026-12-21)
+# ---------------------------------------------------------------------------
+@router.get(
+    "/courses/{code}/analytics",
+    response_model=CourseAnalytics,
+    dependencies=can("courses.view"),
+    summary="One course: learners by status, lesson drop-off, assessment results (audited)",
+)
+async def course_analytics(
+    code: str, request: Request, user: CurrentUser, session: DbSession
+) -> CourseAnalytics:
+    """Everyone enrolled is in exactly one status. The averages are null, not
+    zero, while there is nobody to average. A question is its position and how
+    often it was answered correctly, never its words."""
+    return await course_analytics_service.course_analytics(
+        session, ctx=user, code=code, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/courses/{code}/learners",
+    response_model=CourseLearnersPage,
+    dependencies=can("courses.view"),
+    summary="Who bought a course, how far they are, and how long since they were active (audited)",
+)
+async def list_course_learners(
+    code: str,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    status: list[LearnerStatus] | None = Query(
+        default=None, description="Repeat to ask for several. Default: everyone."
+    ),
+    q: str | None = PersonQuery,
+    sort: CourseLearnerSort = "purchased_at",
+    order: SortOrder | None = Order,
+    cursor: str | None = None,
+    limit: int | None = Limit,
+) -> CourseLearnersPage:
+    """Newest purchase first by default. `last_activity_at` runs from the
+    person away longest, with those who never opened the course last. Phone and
+    email are masked for every role; the candidate's page shows them whole."""
+    return await course_analytics_service.list_course_learners(
+        session,
+        ctx=user,
+        code=code,
+        statuses=list(status) if status else None,
+        query=q,
+        sort=sort,
+        order=order,
+        cursor=cursor,
+        limit=limit,
+        request_id=get_request_id(request),
+    )
+
+
+@router.get(
+    "/courses/{code}/learners/{user_id}",
+    response_model=CourseLearnerDetail,
+    dependencies=can("courses.view"),
+    summary="One learner: every lesson, and every assessment attempt's result (audited)",
+)
+async def get_course_learner(
+    code: str, user_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
+) -> CourseLearnerDetail:
+    """404 `learner_not_found` for anyone who has not bought this course. Each
+    assessment's state is the one the learner sees; what they answered is not
+    here."""
+    return await course_analytics_service.get_course_learner(
+        session, ctx=user, code=code, user_id=user_id, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/courses/{code}/funnel",
+    response_model=CourseFunnel,
+    dependencies=can("courses.view"),
+    summary="One course: how many people looked, began to pay, stopped and bought (audited)",
+)
+async def course_funnel(
+    code: str,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+) -> CourseFunnel:
+    """Each number is the people who reached that step in these dates, not one
+    group followed through, and `note` says so. Views are counted from
+    2026-12-22, when they began to be recorded."""
+    return await course_funnel_service.course_funnel(
+        session, ctx=user, code=code, start=start, end=end, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/courses/{code}/funnel/people",
+    response_model=CourseFunnelPeoplePage,
+    dependencies=can("courses.view"),
+    summary="The people behind one step, and when each was last reminded (audited)",
+)
+async def list_course_funnel_people(
+    code: str,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    stage: FunnelStage,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    q: str | None = PersonQuery,
+    sort: CourseFunnelSort = "at",
+    order: SortOrder | None = Order,
+    cursor: str | None = None,
+    limit: int | None = Limit,
+) -> CourseFunnelPeoplePage:
+    """Latest first by default. As many people as the step's number says.
+    `bought` is true for somebody who owns the course by now. Phone and email
+    are masked for every role."""
+    return await course_funnel_service.list_course_funnel_people(
+        session,
+        ctx=user,
+        code=code,
+        stage=stage,
+        start=start,
+        end=end,
+        query=q,
+        sort=sort,
+        order=order,
+        cursor=cursor,
+        limit=limit,
+        request_id=get_request_id(request),
+    )
+
+
+@router.put(
+    "/courses/{code}/marks",
+    response_model=AdminCourseView,
+    dependencies=can("courses.manage"),
+    summary="Choose how a course shares out progress, and set the weights",
+)
+async def set_course_marks(
+    code: str,
+    payload: SetCourseMarksRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminCourseView:
+    """AUTOMATIC: every video and required assessment counts the same.
+    MANUAL: by weight (1-100), the average of those set where one is not.
+    **Weights shape the percentage only, never whether the course is complete.**
+    422 `course_marks_invalid` (`params.reason`: `mode_unknown`,
+    `weight_out_of_range`, `unknown_item`) and nothing is saved."""
+    return await service.set_course_marks(
+        session,
+        ctx=user,
+        code=code,
+        mode=payload.mode,
+        weights=payload.weights,
+        request_id=get_request_id(request),
+    )
+
+
+@router.post(
+    "/courses/{code}/assessments",
+    response_model=AdminAssessmentView,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=can("courses.manage"),
+    summary="Add an assessment (a draft) after a video, a module or the whole course",
+)
+async def create_course_assessment(
+    code: str,
+    payload: CreateCourseAssessmentRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminAssessmentView:
+    """A draft may be unfinished; only publishing asks for questions and
+    answers. 422 `assessment_anchor_invalid` when what it follows does not match
+    its kind; 404 for a video or module that is not this course's."""
+    return await service.create_course_assessment(
+        session, ctx=user, code=code, payload=payload, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/course-assessments/{assessment_id}",
+    response_model=AdminAssessmentView,
+    dependencies=can("courses.manage"),
+    summary="One assessment with its questions and answers",
+)
+async def get_course_assessment(
+    assessment_id: uuid.UUID, session: DbSession
+) -> AdminAssessmentView:
+    """The answers and reasons are here, which is why this is `courses.manage`
+    and not `courses.view`: the list in `GET /admin/courses` carries summaries."""
+    return await service.get_course_assessment(session, assessment_id=assessment_id)
+
+
+@router.patch(
+    "/course-assessments/{assessment_id}",
+    response_model=AdminAssessmentView,
+    dependencies=can("courses.manage"),
+    summary="Change an assessment's settings or add a version of its questions",
+)
+async def update_course_assessment(
+    assessment_id: uuid.UUID,
+    payload: UpdateCourseAssessmentRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminAssessmentView:
+    """A field left out stays. `definition` adds the next version: an attempt
+    already open finishes on the version it opened with, the next learner gets
+    this one. A published assessment must stay publishable
+    (409 `assessment_not_publishable`)."""
+    return await service.update_course_assessment(
+        session,
+        ctx=user,
+        assessment_id=assessment_id,
+        payload=payload,
+        request_id=get_request_id(request),
+    )
+
+
+@router.put(
+    "/course-assessments/{assessment_id}/published",
+    response_model=AdminAssessmentView,
+    dependencies=can("courses.publish"),
+    summary="Put an assessment in front of learners, or take it down",
+)
+async def publish_course_assessment(
+    assessment_id: uuid.UUID,
+    payload: PublishCourseAssessmentRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> AdminAssessmentView:
+    """409 `assessments_disabled` while the platform switch `courses.assessments`
+    is off; 409 `assessment_not_publishable` (`params.issues`) for a document
+    with no questions, a missing answer, MANUAL marks left blank, or a video or
+    module that is switched off. Taking one down is always allowed."""
+    return await service.publish_course_assessment(
+        session,
+        ctx=user,
+        assessment_id=assessment_id,
+        published=payload.published,
+        request_id=get_request_id(request),
+    )
+
+
+@router.post(
+    "/course-assessments/{assessment_id}/reset",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=can("courses.manage"),
+    summary="Give one learner a fresh round of attempts",
+)
+async def reset_assessment_attempts(
+    assessment_id: uuid.UUID,
+    payload: ResetAssessmentAttemptsRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> Response:
+    """Failures before now stop counting and any cooldown ends, for that
+    learner only. A pass is not undone. 404 for an unknown learner."""
+    await service.reset_assessment_attempts(
+        session,
+        ctx=user,
+        assessment_id=assessment_id,
+        user_id=payload.user_id,
+        request_id=get_request_id(request),
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/course-assessments/{assessment_id}/preview",
+    response_model=PreviewAssessmentResponse,
+    dependencies=can("courses.manage"),
+    summary="Try answers against an assessment without recording anything",
+)
+async def preview_course_assessment(
+    assessment_id: uuid.UUID, payload: PreviewAssessmentRequest, session: DbSession
+) -> PreviewAssessmentResponse:
+    """Graded in memory against the newest version, a draft included. No
+    attempt, no answer row, no audit entry. Always shows the review."""
+    percent, passed, review = await service.preview_course_assessment(
+        session, assessment_id=assessment_id, answers=payload.answers
+    )
+    return PreviewAssessmentResponse(percent=percent, passed=passed, review=review)

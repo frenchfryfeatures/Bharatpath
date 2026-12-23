@@ -9,6 +9,189 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-22 — Course reminders, and who looked but did not buy
+
+`superpowers/plans/2026-12-21-course-nudges.md`, all tasks. Migration `0047`.
+**Not committed.** This was the last open phase of the course assessments plan.
+
+- **Three reminders**, in the app and as a push to an opted-in phone: *pick up where
+  you left off* (bought, quiet for 7 days), *finish checking out* (a day after an
+  unpaid checkout) and *still waiting for you* (two days after a look). One a day per
+  person at most, a week between two of a kind for a course, four in one quiet spell.
+  They stop on buying, finishing, losing access or opting out. In six languages, ours
+  and unreviewed.
+- **Tapping one opens that course**, on the web and in the app. An app build that does
+  not know the new kind opens the course list.
+- **Course opens are recorded** (`course_views`): first and last date per person and
+  course, before they own it. Not a count. There is nothing before `0047` is applied.
+- **Console**: "From looking to buying" in a course's Analytics tab, with the people
+  behind each number, when each was last reminded, and masked contacts for every role.
+- The console's *stalled* now reads the reminders' own setting, so the two agree.
+
+**Found in review and fixed:** opening the course from a reminder counted as a new
+look, so the next one could come after two days instead of a week.
+
+**Goes live on deploy.** Unlike assessments there is no switch to turn on: once `0047`
+and the Beat entry are out, the next hourly run between 9 am and 9 pm sends. **The
+first run also reaches everyone who went quiet, or left a checkout, at any time in the
+past.** To hold them back, insert version 2 of `notifications.course_nudges` with
+`{"enabled": false}` before Beat starts.
+
+**Checked.** Full backend suite in six parts, three at once: 4,871 passed, 73 skipped,
+6 failed. Five of the six were the test database running out of connections (a demo ran
+beside it); their four files were rerun whole and pass. The sixth is `test_cors.py`,
+which fails only because the local `backend/.env` leaves out `localhost:5173`. Web 104
+tests, app 48 test files, types and lint. The real Celery task was run twice on a demo
+database: 5 of 7 people reminded, then none. The console section and a tapped reminder
+were looked at in a browser. **Not checked:** a push arriving on a real phone, and any of
+it on UAT or production.
+
+## 2026-12-22 — Students can take an assessment, on the web and in the app
+
+`superpowers/plans/2026-12-21-course-assessments-clients.md`, tasks 1-4 and 6
+(task 5, the console's builder, came with the workspace below). **Not committed.**
+
+- **Course page, both clients**: an assessment sits after the video it follows, at
+  the end of its module, or after the last module, with its state, attempts left
+  and best result. A pending one never holds a video back. The progress line counts
+  passed assessments, and says so when they are all that is left.
+- **Taking one**: a dialog on the web, a full-screen modal in the app. Closing keeps
+  the answers while the page stays open; a question left out is asked about before
+  sending; two quick presses send once; a failed connection keeps the answers.
+- **Result**: passed or not, the percentage, the wait before the next round, and the
+  answers with reasons when the assessment's review rule sends them.
+- **API**: `assessment_answer_invalid` now carries `params.question_key`, so the
+  screen marks the right question.
+
+**Checked in a browser**, against a fresh database: the web flow from locked to a
+completed course (both kinds of choice question, an unreadable number, no
+connection, an attempt already sent from another tab, the 24-hour wait, a staff
+reset, phone width). The app's assessment card and modal were run the same way, as
+a web render of the real components and API code.
+**Not exercised:** the app on a phone or emulator, so not its course screen, its
+keyboard, or the lesson pausing when the questions open; that pause was not
+observed on the web either.
+
+**Tests:** web 104, app 47 files, types clean. Whole backend suite: 4749 pass, 73
+skip (they need the resume renderer running), and `test_cors.py` fails for the
+`backend/.env` reason in the entry below.
+`mobile-app/screens/courses/CourseDetailScreen.tsx` has one older lint error (an
+unescaped apostrophe) that `npm run lint` does not reach: `expo lint` skips
+`screens/`.
+
+**Still off:** `courses.assessments` stays `{"enabled": false}` until the app build
+with these screens is in the stores.
+
+## 2026-12-22 — Courses as a grid, a workspace per course, and its analytics
+
+`superpowers/plans/2026-12-22-course-workspace.md`, asked for by the user after
+finding no assessment button in the console. **Not committed.**
+
+- **Grid** (`/admin/courses`): a card per course with its state, price, modules,
+  lessons, assessments and length. A new course opens straight into its workspace.
+- **Workspace** (`/admin/courses/<code>`), tab **Content**: modules and lessons as
+  before, plus assessments after a video, a module or the whole course; an editor
+  for radio, checkbox and number questions with reasons, a preview the server
+  grades, publish and take down; course marks Automatic or Manual with live shares.
+- Tab **Analytics**: bought, not started, in progress, stalled, inactive,
+  completed; how many finish each video; pass rates and the questions people get
+  wrong; every learner with percentage and days quiet; one learner's videos and
+  attempts, and a fresh round of attempts for someone who has run out.
+- Three new reads: `GET /admin/courses/{code}/analytics`, `/learners` and
+  `/learners/{user_id}` (`courses.view`, audited, contacts masked).
+
+**To run it:** the database needs migration `0046` (`alembic upgrade head`), or the
+courses list itself fails.
+
+**Checked in a browser** on a fresh database built by the migrations: grid; a new
+course with a module, a YouTube lesson and a published checkbox assessment; radio
+and number questions, edit and preview; the refusal while assessments are switched
+off; manual marks; the learners filter, search and all five orders; one learner and
+a reset; an unknown code; a course nobody bought; a view-only role; phone width.
+**Not exercised there:** dragging to reorder, uploading a video file, and paging
+past one page of learners.
+
+**Tests:** the whole backend suite passes but one: `test_cors.py` expects
+`http://localhost:5173`, which this machine's `backend/.env` leaves out of
+`CORS_ALLOWED_ORIGINS` (it passes with it). Web: 93 tests, types and lint clean.
+
+**Found on the way:** Escape on "Leave without saving?" reopened the question,
+because answering it re-enabled the drawer before the same key press reached the
+window.
+
+**Still off, still to build:** `courses.assessments` stays `{"enabled": false}`
+until students have the screens to take one. The learner screens (web and mobile)
+and the nudges (migration `0047`) are not started.
+
+## 2026-12-21 — Course assessments: backend built (Plan 1)
+
+`superpowers/plans/2026-12-21-course-assessments-backend.md`, tasks 1-10, built
+in this working tree and **not committed** (no commit was asked for).
+
+**What exists.** Migration `0046` (six tables, `course_lessons.weight`, the attempt
+guard, the erasure function, `course_progress_for`, the college read). Staff build
+an assessment after a video, a module or the whole course: three objective
+question types, marks AUTOMATIC or MANUAL, pass line, attempts, cooldown, review
+policy, preview and a per-learner reset (`/admin/courses/{code}/assessments`,
+`/admin/course-assessments/*`, guide 13). A learner takes them at
+`/candidate/courses/{id}/assessments/*` (guide 08 §5c-§5f). A course completes
+when every published lesson is watched and every required assessment passed; the
+percentage has one Python statement and one SQL statement, held equal by a test.
+The college sees the same percentage and no assessment detail.
+
+**Switched off.** Config `courses.assessments` is seeded `{"enabled": false}`.
+Publishing needs it on, and it should not be turned on for a live course until
+the mobile build with the learner screens is in the stores.
+
+**Not built** (the other three plans): the admin builder and the web and mobile
+learner screens; per-course analytics for staff; the weekly stalled-learner
+nudges and the viewed-but-unbought funnel (migration `0047`).
+
+**Found on the way:** a learner who has done everything but one required
+assessment is never completed when staff take that assessment down (both
+completion triggers are the learner's own act), so taking one down, switching
+it off or making it optional now completes them
+(`courses.service.complete_waiting_learners`); switching off a *video* or
+module has the same older gap and was left alone. `ApiSchema` does not clean strings inside a nested plain
+model, so a NUL byte in a question reached Postgres and answered 500
+(`AssessmentDefinition` cleans itself now); a `numeric` cast to `integer` rounds,
+which made the SQL percentage read 67 for 66.7 until the equality test caught it.
+`scripts/check_api_guide.py` still fails on routes this work did not add
+(`/candidate/insights`, `/taxonomy/*`, `/education-taxonomy/*`,
+`/candidate/profile/work-details`, `/employer/insights/*`), so the checklist
+rows for the eleven new operations were written by hand.
+
+## 2026-12-21 — Design: course assessments, analytics, nudges
+
+Design only. No code, migration or config changed. Written up in
+[`superpowers/specs/2026-12-21-course-assessments-and-engagement-design.md`](superpowers/specs/2026-12-21-course-assessments-and-engagement-design.md),
+**approved by the user 2026-12-21**. The implementation plans are written (see
+below); building starts only when the user says so.
+
+**Plans** (`superpowers/plans/`, start at
+[`2026-12-21-course-assessments-index.md`](superpowers/plans/2026-12-21-course-assessments-index.md)):
+backend assessments (migration `0046`), clients (admin builder, web and mobile
+learner screens), per-course analytics, nudges and the staff funnel
+(migration `0047`). Plan 1 goes first; 2, 3 and 4 then stand apart. A check of
+the code while writing them corrected the design in two places: there is no
+app-version gate to build a minimum-version prompt on (the kill-switch and
+the store release are the only guard), and a nudge has no source event, so
+`notifications` gains a nullable `target_id` for its destination.
+
+- **Reverses the 2026-09-29 client rule "there is no assessment".** A course
+  would be complete when every lesson is watched *and* every required
+  assessment is passed. The completion rule version is bumped; completions
+  already recorded stay frozen under the old one.
+- **Objective questions only in v1** (radio, checkbox, number), graded by
+  code on the server. Short answer with key terms was left out on purpose and
+  slots in later as one more registered type.
+- **Colleges** keep seeing completed courses and one percentage, with no
+  assessment detail. Their current percentage counts lessons only, in its own
+  SQL function, so it would read 100% for a student with an assessment still
+  pending: it moves to the shared percentage function.
+- **Not built yet:** everything. Before any assessment is published on a live
+  course, the mobile build with the learner screens must be in the stores.
+
 ## 2026-12-18 — Local demo employers; servers restarted on the new code
 
 Local database only. No code changed.

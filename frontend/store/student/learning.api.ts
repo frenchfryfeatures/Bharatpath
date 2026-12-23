@@ -1,10 +1,23 @@
+import type { AnswerValue, AssessmentState, DraftAnswers } from "@/features/student/courses/assessment-answers";
 import { baseApi } from "@/store/api/base-api";
 
 export type CourseLesson = { id: string; title: string; description: string | null; media_kind: "YOUTUBE" | "UPLOAD"; media_url: string | null; position_seconds: number; duration_seconds: number; completed: boolean };
 export type CourseDetail = {
   id: string; title: string; price_minor: number; currency: string; purchased: boolean; locked: boolean; completed: boolean; lessons_total: number; lessons_completed: number; percent_complete: number;
-  modules: Array<{ id: string; title: string; lessons: CourseLesson[] }>;
+  /** Required assessments, and how many of them are passed. */
+  assessments_total: number; assessments_passed: number;
+  modules: Array<{ id: string; title: string; lessons: CourseLesson[]; assessments: AssessmentSummary[] }>;
+  course_assessments: AssessmentSummary[];
 };
+export type AssessmentSummary = {
+  id: string; title: string; anchor_kind: "LESSON" | "MODULE" | "COURSE"; lesson_id: string | null; required: boolean;
+  state: AssessmentState; pass_percent: number; attempts_left: number; available_at: string | null; best_percent: number | null; question_count: number;
+};
+/** A question as it is asked. It never says which answer is right. */
+export type AssessmentQuestion = { key: string; type: "SINGLE" | "MULTI" | "NUMBER"; prompt: string; options: Array<{ key: string; text: string }>; unit: string | null; marks: number };
+export type AttemptQuestions = { attempt_id: string; number: number; questions: AssessmentQuestion[] };
+export type QuestionReview = { question_key: string; correct: boolean; correct_answer: AnswerValue; reason: string | null };
+export type AttemptResult = { percent: number; passed: boolean; attempts_left: number; available_at: string | null; course_completed: boolean; review: QuestionReview[] | null };
 export type LessonProgress = { lesson_id: string; position_seconds: number; completed: boolean; lessons_total: number; lessons_completed: number; percent_complete: number; course_completed: boolean };
 export type PaymentCheckout = { payment_id: string; redirect_url: string | null; status: string; amount_minor: number; list_amount_minor: number | null; currency: string };
 export type InterviewHistory = { id: string; session_number: number; state: string; created_at: string; completed_at: string | null; question_set_title: string; questions_asked: number; answers_stored: number; report_status: string };
@@ -75,10 +88,30 @@ export type InterviewReport = {
 
 export const learningApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getCourseDetail: builder.query<CourseDetail, string>({ query: (id) => `/candidate/courses/${id}`, providesTags: ["Student"] }),
+    getCourseDetail: builder.query<CourseDetail, string>({
+      query: (id) => `/candidate/courses/${id}`,
+      // The web can be out before the server that knows assessments.
+      transformResponse: (course: CourseDetail) => ({
+        ...course,
+        assessments_total: course.assessments_total ?? 0,
+        assessments_passed: course.assessments_passed ?? 0,
+        course_assessments: course.course_assessments ?? [],
+        modules: course.modules.map((module) => ({ ...module, assessments: module.assessments ?? [] })),
+      }),
+      providesTags: ["Student"],
+    }),
     checkoutCourse: builder.mutation<PaymentCheckout, string>({ query: (id) => ({ url: `/candidate/courses/${id}/checkout`, method: "POST" }) }),
     updateLessonProgress: builder.mutation<LessonProgress, { courseId: string; lessonId: string; positionSeconds: number }>({
       query: ({ courseId, lessonId, positionSeconds }) => ({ url: `/candidate/courses/${courseId}/lessons/${lessonId}/progress`, method: "POST", body: { position_seconds: positionSeconds } }),
+      invalidatesTags: ["Student"],
+    }),
+    // Starting again returns the attempt already open, so a closed tab loses nothing.
+    startAssessmentAttempt: builder.mutation<AttemptQuestions, { courseId: string; assessmentId: string }>({
+      query: ({ courseId, assessmentId }) => ({ url: `/candidate/courses/${courseId}/assessments/${assessmentId}/attempts`, method: "POST" }),
+      invalidatesTags: ["Student"],
+    }),
+    submitAssessmentAttempt: builder.mutation<AttemptResult, { courseId: string; assessmentId: string; attemptId: string; answers: DraftAnswers }>({
+      query: ({ courseId, assessmentId, attemptId, answers }) => ({ url: `/candidate/courses/${courseId}/assessments/${assessmentId}/attempts/${attemptId}/submit`, method: "POST", body: { answers } }),
       invalidatesTags: ["Student"],
     }),
     getInterviewHistory: builder.query<InterviewHistory[], void>({ query: () => "/candidate/interview/history", providesTags: ["Student"] }),
@@ -108,4 +141,4 @@ export const learningApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useGetCourseDetailQuery, useCheckoutCourseMutation, useUpdateLessonProgressMutation, useGetInterviewHistoryQuery, useGetInterviewRecordingsQuery, useGetInterviewReportQuery, useGetApplicationMessagesQuery, useCheckoutInterviewMutation, useIssueInterviewDeviceProbeMutation, useCheckInterviewDeviceMutation, useStartInterviewMutation, useGetInterviewSessionQuery, useGetInterviewUploadMutation, useGetInterviewQuestionAudioQuery, useCompleteInterviewAnswerMutation, useNextInterviewQuestionMutation, useCompleteInterviewMutation } = learningApi;
+export const { useGetCourseDetailQuery, useCheckoutCourseMutation, useUpdateLessonProgressMutation, useStartAssessmentAttemptMutation, useSubmitAssessmentAttemptMutation, useGetInterviewHistoryQuery, useGetInterviewRecordingsQuery, useGetInterviewReportQuery, useGetApplicationMessagesQuery, useCheckoutInterviewMutation, useIssueInterviewDeviceProbeMutation, useCheckInterviewDeviceMutation, useStartInterviewMutation, useGetInterviewSessionQuery, useGetInterviewUploadMutation, useGetInterviewQuestionAudioQuery, useCompleteInterviewAnswerMutation, useNextInterviewQuestionMutation, useCompleteInterviewMutation } = learningApi;

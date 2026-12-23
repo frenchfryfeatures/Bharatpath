@@ -20,6 +20,20 @@ def prior():
     return module.erase_with_resume_checkpoints()
 
 
+def erase_with_job_exposures():
+    """`erase_candidate` as this revision leaves it, so a later one can build on
+    it instead of on `prior()` and lose the `job_exposures` delete."""
+    anchor = "DELETE FROM resume_versions WHERE user_id = p_user_id;"
+    sql = prior()
+    assert sql.count(anchor) == 1
+    return sql.replace(
+        anchor,
+        """DELETE FROM job_exposures WHERE candidate_id = p_user_id;
+          GET DIAGNOSTICS n = ROW_COUNT; m := m || jsonb_build_object('job_exposures', n);
+          DELETE FROM resume_versions WHERE user_id = p_user_id;""",
+    )
+
+
 def upgrade():
     op.execute("""CREATE TABLE IF NOT EXISTS job_exposures (
         id uuid PRIMARY KEY, candidate_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -46,17 +60,7 @@ def upgrade():
     op.execute("GRANT SELECT ON job_vectors TO bharatpath_app")
     op.execute("GRANT SELECT,DELETE ON job_exposures TO bharatpath_admin")
     op.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON job_vectors TO bharatpath_admin")
-    anchor = "DELETE FROM resume_versions WHERE user_id = p_user_id;"
-    sql = prior()
-    assert sql.count(anchor) == 1
-    op.execute(
-        sql.replace(
-            anchor,
-            """DELETE FROM job_exposures WHERE candidate_id = p_user_id;
-          GET DIAGNOSTICS n = ROW_COUNT; m := m || jsonb_build_object('job_exposures', n);
-          DELETE FROM resume_versions WHERE user_id = p_user_id;""",
-        )
-    )
+    op.execute(erase_with_job_exposures())
 
 
 def downgrade():

@@ -16,11 +16,14 @@ Three decisions live here, each one a table or a function a test can read:
 * **`NudgeRules`** -- the incomplete-profile reminder (R9). Capped, spaced,
   quiet at night and stoppable, because nudging the same person daily forever
   is the failure this feature exists to avoid.
+* **`CourseNudgeRules`** -- the weekly course reminders (2026-12-22), under the
+  same limits: who has gone quiet on a course, and which one reminder they get.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
 from typing import Final, Literal
@@ -88,7 +91,9 @@ SUPPORT_PERMISSION: Final = "support.reply"
 #: (2026-09-29), read at dispatch from the message the payload names.
 #: `reason` is a KYB reviewer's words to the organisation (2026-10-10), read
 #: at dispatch from the submission `payload.submission_id` names.
-Variable = Literal["employer", "college", "amount", "date", "message", "when", "link", "reason"]
+Variable = Literal[
+    "employer", "college", "amount", "date", "message", "when", "link", "reason", "course"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -502,7 +507,7 @@ def nudge_rules_from_config(value: object) -> NudgeRules:
     return rules
 
 
-def within_sending_hours(now: datetime, rules: NudgeRules) -> bool:
+def within_sending_hours(now: datetime, rules: NudgeRules | CourseNudgeRules) -> bool:
     hour = now.astimezone(IST).hour
     return rules.send_from_hour <= hour < rules.send_until_hour
 
@@ -517,6 +522,166 @@ def nudge_due(
     if last_sent_at is None:
         return True
     return now - last_sent_at >= timedelta(hours=rules.min_interval_hours)
+
+
+# ---------------------------------------------------------------------------
+# Course reminders (2026-12-22)
+# ---------------------------------------------------------------------------
+# Three people are worth a word about a course: one who bought it and has gone
+# quiet, one who started paying and did not finish, and one who looked and never
+# started. In the app only, which the push relay turns into a push.
+#
+# **An episode is one spell of going quiet**, known by the moment it began (its
+# anchor: the last activity, the unfinished checkout, the last look). Anything
+# the person does moves that moment, so the count starts again; doing nothing
+# keeps it, so after `max_per_episode` reminders there is silence.
+
+#: The periods, the cap and the words are ours, not the client's. A test
+#: asserts this flag; dropping it is a client decision.
+COURSE_NUDGES_PLACEHOLDER: Final = True
+
+CourseNudgeKind = Literal["COURSE_CONTINUE", "COURSE_FINISH_CHECKOUT", "COURSE_VIEWED"]
+
+#: One person, one course reminder a day: the first of these they are due.
+COURSE_NUDGE_PRIORITY: Final[tuple[CourseNudgeKind, ...]] = (
+    "COURSE_FINISH_CHECKOUT",
+    "COURSE_CONTINUE",
+    "COURSE_VIEWED",
+)
+
+#: The message each kind sends: in the app only, one a week at most.
+COURSE_NUDGE_TEMPLATES: Final[dict[CourseNudgeKind, str]] = {
+    "COURSE_FINISH_CHECKOUT": "IN_APP_COURSE_FINISH_CHECKOUT",
+    "COURSE_CONTINUE": "IN_APP_COURSE_CONTINUE",
+    "COURSE_VIEWED": "IN_APP_COURSE_VIEWED",
+}
+
+#: Hard limits a config row cannot cross, like the profile nudge's: it may make
+#: these rarer or stop them, never daily and never endless.
+_COURSE_NUDGE_FLOORS: Final[dict[str, int]] = {
+    "inactive_after_days": 3,
+    "checkout_after_days": 1,
+    "viewed_after_days": 1,
+    "interval_days": 3,
+    "max_per_episode": 1,
+}
+MAX_COURSE_NUDGES_CEILING: Final = 6
+
+
+class CourseNudgeRulesError(ValueError):
+    """A `notifications.course_nudges` config row that cannot be applied."""
+
+
+@dataclass(frozen=True, slots=True)
+class CourseNudgeRules:
+    enabled: bool = True
+    #: Bought, not finished, nothing done for this long. The console calls the
+    #: same person stalled, and reads this number to do it.
+    inactive_after_days: int = 7
+    #: After a checkout nobody finished.
+    checkout_after_days: int = 1
+    #: After the last look at a course they never started to buy.
+    viewed_after_days: int = 2
+    #: Between two reminders of one episode.
+    interval_days: int = 7
+    max_per_episode: int = 4
+    #: Sending hours in IST, [start, end), as for the profile nudge.
+    send_from_hour: int = 9
+    send_until_hour: int = 21
+
+
+DEFAULT_COURSE_NUDGE_RULES: Final = CourseNudgeRules()
+
+
+def course_nudge_rules_from_config(value: object) -> CourseNudgeRules:
+    """Parse a `config_values` document. Strict, for the reason
+    `nudge_rules_from_config` is: a default left live while the row looks
+    applied is the failure."""
+    if not isinstance(value, dict):
+        raise CourseNudgeRulesError("notifications.course_nudges must be a JSON object")
+    names = {f.name for f in fields(CourseNudgeRules)}
+    unknown = set(value) - names
+    if unknown:
+        raise CourseNudgeRulesError(f"unknown course nudge keys: {sorted(unknown)}")
+    parsed: dict[str, object] = {}
+    for name in names:
+        raw = value.get(name, getattr(DEFAULT_COURSE_NUDGE_RULES, name))
+        if name == "enabled":
+            if not isinstance(raw, bool):
+                raise CourseNudgeRulesError("enabled must be true or false")
+        elif not isinstance(raw, int) or isinstance(raw, bool):
+            raise CourseNudgeRulesError(f"{name} must be an integer")
+        parsed[name] = raw
+    rules = CourseNudgeRules(**parsed)  # type: ignore[arg-type]
+    for name, floor in _COURSE_NUDGE_FLOORS.items():
+        if getattr(rules, name) < floor:
+            raise CourseNudgeRulesError(f"{name} must be at least {floor}")
+    if rules.max_per_episode > MAX_COURSE_NUDGES_CEILING:
+        raise CourseNudgeRulesError(f"max_per_episode must be at most {MAX_COURSE_NUDGES_CEILING}")
+    if not 0 <= rules.send_from_hour < rules.send_until_hour <= 24:
+        raise CourseNudgeRulesError(
+            "sending hours must satisfy 0 <= send_from_hour < send_until_hour <= 24"
+        )
+    return rules
+
+
+@dataclass(frozen=True, slots=True)
+class DueCourse:
+    """One reason to remind one person about one course."""
+
+    user_id: uuid.UUID
+    course_code: str
+    kind: CourseNudgeKind
+    #: When this episode began.
+    anchor_at: datetime
+    #: The course as this person's own screens know it: what the reminder opens.
+    course_id: uuid.UUID
+    title: str
+
+
+def course_nudge_delay(kind: CourseNudgeKind, rules: CourseNudgeRules) -> timedelta:
+    """How long after its anchor an episode earns its first reminder."""
+    days: dict[CourseNudgeKind, int] = {
+        "COURSE_CONTINUE": rules.inactive_after_days,
+        "COURSE_FINISH_CHECKOUT": rules.checkout_after_days,
+        "COURSE_VIEWED": rules.viewed_after_days,
+    }
+    return timedelta(days=days[kind])
+
+
+def course_nudge_due(
+    *,
+    kind: CourseNudgeKind,
+    anchor_at: datetime,
+    now: datetime,
+    sent_in_episode: int,
+    last_sent_at: datetime | None,
+    rules: CourseNudgeRules,
+) -> bool:
+    """Whether this episode is owed its next reminder now.
+
+    `last_sent_at` is the last reminder of this kind for this course, **in any
+    episode**: tapping a reminder opens the course, which is a new look and so
+    a new episode, and must not earn the next one two days later."""
+    if not rules.enabled or sent_in_episode >= rules.max_per_episode:
+        return False
+    if now - anchor_at < course_nudge_delay(kind, rules):
+        return False
+    return last_sent_at is None or now - last_sent_at >= timedelta(days=rules.interval_days)
+
+
+def choose_course_nudge(due: Sequence[DueCourse]) -> DueCourse | None:
+    """The one reminder this person gets: the kind that matters most, then
+    whoever has waited longest, then the code, so two sweeps choose alike."""
+    return min(
+        due,
+        key=lambda d: (COURSE_NUDGE_PRIORITY.index(d.kind), d.anchor_at, d.course_code),
+        default=None,
+    )
+
+
+def same_ist_day(a: datetime, b: datetime) -> bool:
+    return a.astimezone(IST).date() == b.astimezone(IST).date()
 
 
 def message_plan(payload: dict[str, object]) -> Planned:
@@ -562,6 +727,8 @@ DestinationKind = Literal[
     "STREAK",
     #: The candidate's support conversations, or one of them (2026-11-26).
     "SUPPORT",
+    #: One course, for a course reminder (2026-12-22).
+    "COURSE",
     "INBOX",
 ]
 
@@ -605,12 +772,16 @@ def destination_for(
     aggregate_type: str | None,
     aggregate_id: str | None,
     payload: dict[str, object] | None,
+    target_id: object = None,
 ) -> Destination:
     """The screen a message opens. Falls back to the inbox, never guesses.
 
     The id comes from the source event: the application for an application
     event, the session for interview feedback, the job for a shortlist
     invitation. A message whose event is gone still gets its kind of screen.
+
+    A course reminder has no event: `target_id` is the course stored on the
+    message itself.
     """
     data = payload or {}
     if template_code in _APPLICATION_TEMPLATES:
@@ -637,6 +808,9 @@ def destination_for(
             _uuid_text(aggregate_id) if aggregate_type == "support_thread" else None
         )
         return Destination("SUPPORT", thread_id)
+    if template_code in COURSE_NUDGE_TEMPLATES.values():
+        course_id = _uuid_text(target_id)
+        return Destination("COURSE", course_id) if course_id else Destination("INBOX")
     if template_code == "IN_APP_PROFILE_UNDER_REVIEW":
         return Destination("SUPPORT")
     return Destination("INBOX")

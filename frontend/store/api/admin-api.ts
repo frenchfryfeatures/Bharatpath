@@ -211,6 +211,8 @@ export type AdminCourseLesson = {
   mime: string | null;
   size_bytes: number | null;
   active: boolean;
+  /** Its share when the course's marks are MANUAL; null counts as the average. */
+  weight: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -228,7 +230,143 @@ export type AdminCourse = {
   version: number;
   price_minor: number;
   published: boolean;
+  marks_mode: MarksMode;
   modules: AdminCourseModule[];
+  assessments: AdminAssessmentSummary[];
+};
+export type MarksMode = "AUTOMATIC" | "MANUAL";
+/** An assessment as the course list carries it: never its questions or answers. */
+export type AdminAssessmentSummary = {
+  id: string;
+  title: string;
+  anchor_kind: "LESSON" | "MODULE" | "COURSE";
+  lesson_id: string | null;
+  module_id: string | null;
+  required: boolean;
+  status: "DRAFT" | "PUBLISHED";
+  active: boolean;
+  version: number;
+  question_count: number;
+  pass_percent: number;
+  max_attempts: number;
+  weight: number | null;
+};
+type QuestionBase = { key: string; prompt: string; marks: number | null; reason: string | null };
+type QuestionOptions = Array<{ key: string; text: string }>;
+export type AssessmentQuestion = QuestionBase & (
+  | { type: "SINGLE"; options: QuestionOptions; correct: string }
+  | { type: "MULTI"; options: QuestionOptions; correct: string[] }
+  // Numbers travel as text: a float would turn 12.50 into 12.5.
+  | { type: "NUMBER"; value: string; tolerance: string; tolerance_kind: "ABSOLUTE" | "PERCENT"; unit: string | null }
+);
+export type AssessmentDefinition = { marks_mode: MarksMode; questions: AssessmentQuestion[] };
+export type ReviewPolicy = "NEVER" | "AFTER_PASS_OR_EXHAUSTED" | "AFTER_EVERY_ATTEMPT";
+/** One assessment whole, answers included (`courses.manage`). */
+export type AdminAssessmentView = AdminAssessmentSummary & {
+  course_code: string;
+  sort_order: number;
+  cooldown_hours: number;
+  review_policy: ReviewPolicy;
+  created_at: string;
+  updated_at: string;
+  definition: AssessmentDefinition;
+};
+export type AssessmentSettings = {
+  title: string;
+  required: boolean;
+  pass_percent: number;
+  max_attempts: number;
+  cooldown_hours: number;
+  review_policy: ReviewPolicy;
+};
+export type CreateAssessment = AssessmentSettings & {
+  anchor_kind: "LESSON" | "MODULE" | "COURSE";
+  lesson_id?: string | null;
+  module_id?: string | null;
+  definition: AssessmentDefinition;
+};
+export type UpdateAssessment = Partial<AssessmentSettings> & { active?: boolean; definition?: AssessmentDefinition };
+export type AssessmentPreview = {
+  percent: number;
+  passed: boolean;
+  review: Array<{ question_key: string; correct: boolean; correct_answer: string | string[]; reason: string | null }>;
+};
+export type CourseLearnerStatus = "NOT_STARTED" | "IN_PROGRESS" | "STALLED" | "INACTIVE" | "COMPLETED";
+export type CourseAnalytics = {
+  code: string;
+  title: string;
+  stalled_after_days: number;
+  inactive_after_days: number;
+  learners: { enrolled: number; not_started: number; in_progress: number; stalled: number; inactive: number; completed: number };
+  average_percent: number | null;
+  average_days_to_complete: number | null;
+  lessons: Array<{ lesson_id: string; title: string; module_title: string; started: number; completed: number }>;
+  assessments: Array<{
+    assessment_id: string;
+    title: string;
+    anchor_kind: "LESSON" | "MODULE" | "COURSE";
+    required: boolean;
+    status: "DRAFT" | "PUBLISHED";
+    pass_percent: number;
+    learners_attempted: number;
+    learners_passed: number;
+    attempts: number;
+    average_best_percent: number | null;
+    average_attempts_to_pass: number | null;
+    questions: Array<{ position: number; attempts: number; correct_rate: number | null }>;
+  }>;
+};
+export type CourseLearnerRow = {
+  user_id: string;
+  full_name: string | null;
+  email_masked: string | null;
+  phone_masked: string | null;
+  purchased_at: string;
+  status: CourseLearnerStatus;
+  percent: number;
+  lessons_completed: number;
+  lessons_total: number;
+  assessments_passed: number;
+  assessments_total: number;
+  assessments_failing: number;
+  attempts: number;
+  last_activity_at: string | null;
+  days_inactive: number;
+  completed_at: string | null;
+  last_nudge_at: string | null;
+};
+export type CourseFunnelStage = "VIEWED" | "CHECKOUT_STARTED" | "CHECKOUT_ABANDONED";
+export type CourseFunnel = {
+  code: string;
+  window: { start: string; end: string; previous_start: string; previous_end: string; generated_at: string };
+  viewed: number;
+  checkout_started: number;
+  checkout_abandoned: number;
+  bought: number;
+  note: string;
+};
+export type CourseFunnelPerson = {
+  user_id: string;
+  full_name: string | null;
+  email_masked: string | null;
+  phone_masked: string | null;
+  at: string;
+  bought: boolean;
+  last_nudge_at: string | null;
+};
+export type CourseLearnerSort = "purchased_at" | "last_activity_at" | "percent" | "full_name";
+export type CourseLearnerDetail = {
+  learner: CourseLearnerRow;
+  lessons: Array<{ lesson_id: string; title: string; module_title: string; duration_seconds: number; furthest_seconds: number; first_opened_at: string | null; completed_at: string | null }>;
+  assessments: Array<{
+    assessment_id: string;
+    title: string;
+    state: "LOCKED" | "AVAILABLE" | "COOLDOWN" | "PASSED" | "TAKEN_DOWN";
+    required: boolean;
+    attempts_left: number;
+    available_at: string | null;
+    attempts: Array<{ number: number; started_at: string; submitted_at: string | null; percent: number | null; passed: boolean | null }>;
+  }>;
 };
 export type CourseModuleInput = { title: string; sort_order?: number };
 export type CourseModuleUpdate = { title?: string; sort_order?: number; active?: boolean };
@@ -695,6 +833,67 @@ export const adminApi = baseApi.injectEndpoints({
       query: ({ code, published }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/published`, method: "PUT", body: { published } }),
       invalidatesTags: [{ type: "Admin", id: "COURSES" }],
     }),
+    setAdminCourseMarks: builder.mutation<AdminCourse, { code: string; mode: MarksMode; weights?: Record<string, number> }>({
+      query: ({ code, ...body }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/marks`, method: "PUT", body }),
+      invalidatesTags: [{ type: "Admin", id: "COURSES" }, { type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
+    getAdminCourseAssessment: builder.query<AdminAssessmentView, string>({
+      query: (id) => `/admin/course-assessments/${id}`,
+      providesTags: (_result, _error, id) => [{ type: "Admin", id: `COURSE_ASSESSMENT_${id}` }],
+    }),
+    createAdminCourseAssessment: builder.mutation<AdminAssessmentView, { code: string; body: CreateAssessment }>({
+      query: ({ code, body }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/assessments`, method: "POST", body }),
+      invalidatesTags: [{ type: "Admin", id: "COURSES" }],
+    }),
+    updateAdminCourseAssessment: builder.mutation<AdminAssessmentView, { id: string; body: UpdateAssessment }>({
+      query: ({ id, body }) => ({ url: `/admin/course-assessments/${id}`, method: "PATCH", body }),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: "Admin", id: "COURSES" },
+        { type: "Admin", id: "COURSE_ANALYTICS" },
+        { type: "Admin", id: `COURSE_ASSESSMENT_${id}` },
+      ],
+    }),
+    publishAdminCourseAssessment: builder.mutation<AdminAssessmentView, { id: string; published: boolean }>({
+      query: ({ id, published }) => ({ url: `/admin/course-assessments/${id}/published`, method: "PUT", body: { published } }),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: "Admin", id: "COURSES" },
+        { type: "Admin", id: "COURSE_ANALYTICS" },
+        { type: "Admin", id: `COURSE_ASSESSMENT_${id}` },
+      ],
+    }),
+    previewAdminAssessment: builder.mutation<AssessmentPreview, { id: string; answers: Record<string, string | string[]> }>({
+      query: ({ id, answers }) => ({ url: `/admin/course-assessments/${id}/preview`, method: "POST", body: { answers } }),
+    }),
+    resetAdminAssessmentAttempts: builder.mutation<void, { id: string; userId: string }>({
+      query: ({ id, userId }) => ({ url: `/admin/course-assessments/${id}/reset`, method: "POST", body: { user_id: userId } }),
+      invalidatesTags: [{ type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
+    getAdminCourseAnalytics: builder.query<CourseAnalytics, string>({
+      query: (code) => `/admin/courses/${encodeURIComponent(code)}/analytics`,
+      providesTags: [{ type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
+    listAdminCourseLearners: builder.query<
+      CursorPage<CourseLearnerRow>,
+      { code: string; status?: CourseLearnerStatus[]; q?: string; sort?: CourseLearnerSort; order?: "asc" | "desc"; cursor?: string; limit?: number }
+    >({
+      query: ({ code, ...params }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/learners`, params }),
+      providesTags: [{ type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
+    getAdminCourseLearner: builder.query<CourseLearnerDetail, { code: string; userId: string }>({
+      query: ({ code, userId }) => `/admin/courses/${encodeURIComponent(code)}/learners/${userId}`,
+      providesTags: [{ type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
+    getAdminCourseFunnel: builder.query<CourseFunnel, { code: string; start?: string; end?: string }>({
+      query: ({ code, ...params }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/funnel`, params }),
+      providesTags: [{ type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
+    listAdminCourseFunnelPeople: builder.query<
+      CursorPage<CourseFunnelPerson>,
+      { code: string; stage: CourseFunnelStage; start?: string; end?: string; q?: string; cursor?: string; limit?: number }
+    >({
+      query: ({ code, ...params }) => ({ url: `/admin/courses/${encodeURIComponent(code)}/funnel/people`, params }),
+      providesTags: [{ type: "Admin", id: "COURSE_ANALYTICS" }],
+    }),
     getAdminSearchFilters: builder.query<
       SearchFilterOptionsPage,
       SearchFilterListParams | void
@@ -936,6 +1135,18 @@ export const {
   useIssueAdminLessonUploadMutation,
   useConfirmAdminLessonUploadMutation,
   usePublishAdminCourseMutation,
+  useSetAdminCourseMarksMutation,
+  useGetAdminCourseAssessmentQuery,
+  useCreateAdminCourseAssessmentMutation,
+  useUpdateAdminCourseAssessmentMutation,
+  usePublishAdminCourseAssessmentMutation,
+  usePreviewAdminAssessmentMutation,
+  useResetAdminAssessmentAttemptsMutation,
+  useGetAdminCourseAnalyticsQuery,
+  useListAdminCourseLearnersQuery,
+  useGetAdminCourseLearnerQuery,
+  useGetAdminCourseFunnelQuery,
+  useListAdminCourseFunnelPeopleQuery,
   useGetAdminDiscountCodesQuery,
   useGetAdminDiscountCodeQuery,
   useCreateAdminDiscountCodeMutation,

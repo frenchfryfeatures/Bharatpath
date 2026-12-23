@@ -196,6 +196,8 @@ interface CourseResponse {
   locked: boolean;
   lessons_total: number;
   lessons_completed: number;
+  assessments_total: number;
+  assessments_passed: number;
   percent_complete: number;
 }
 
@@ -823,6 +825,8 @@ export const studentApi = baseApi.injectEndpoints({
           locked: course.locked,
           lessonsTotal: course.lessons_total,
           lessonsCompleted: course.lessons_completed,
+          assessmentsTotal: course.assessments_total,
+          assessmentsPassed: course.assessments_passed,
           percentComplete: course.percent_complete,
         })),
       providesTags: [{ type: "Student", id: "COURSES" }],

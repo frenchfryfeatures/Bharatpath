@@ -21,7 +21,7 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.deps import (
     CANDIDATE,
@@ -257,9 +257,15 @@ async def close_job(job_id: uuid.UUID, user: CurrentUser, session: DbSession) ->
 PayingCandidate = [Depends(require_role(CANDIDATE)), Depends(require_active_subscription)]
 
 
-@candidate_router.post("/ranking-events", dependencies=PayingCandidate, status_code=204)
-async def ranking_event(payload: RankingEvent, user: CurrentUser, session: DbSession) -> None:
+@candidate_router.post(
+    "/ranking-events",
+    dependencies=PayingCandidate,
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+async def ranking_event(payload: RankingEvent, user: CurrentUser, session: DbSession) -> Response:
     await engine.record(session, user, payload.event, payload.exposure_ids)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @candidate_router.get(

@@ -315,6 +315,7 @@ name = domain.py imports no I/O
 type = forbidden
 source_modules =
     app.modules.*.domain
+    app.modules.courses.assessment_domain
 forbidden_modules =
     sqlalchemy
     redis

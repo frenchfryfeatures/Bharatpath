@@ -80,6 +80,9 @@ const HEADINGS: Record<string, string> = {
   IN_APP_PROFILE_UNDER_REVIEW: "Profile under review",
   IN_APP_PROFILE_INCOMPLETE: "Complete your profile",
   IN_APP_DAILY_REMINDER: "Daily reminder",
+  IN_APP_COURSE_CONTINUE: "Continue your course",
+  IN_APP_COURSE_FINISH_CHECKOUT: "Finish checking out",
+  IN_APP_COURSE_VIEWED: "A course you looked at",
 };
 
 export function headingFor(templateCode: string): string {

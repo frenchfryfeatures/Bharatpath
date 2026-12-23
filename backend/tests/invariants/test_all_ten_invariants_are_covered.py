@@ -88,6 +88,8 @@ def test_no_invariant_file_is_unaccounted_for() -> None:
     # the set is closed and a new file forces a decision about which it is.
     known_unnumbered = {
         "test_admin_console.py",
+        # An assessment's answers reach a learner only in a review (2026-12-21).
+        "test_assessment_never_leaks_answers.py",
         "test_cross_tenant_routes.py",
         "test_discovery_suppression.py",
         "test_masked_candidate.py",

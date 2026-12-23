@@ -7,14 +7,21 @@ all behave differently there, and those are exactly what the tests exercise.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://bharatpath:bharatpath@localhost:5432/bharatpath"
@@ -112,8 +119,47 @@ def _seed_url() -> str:
     )
 
 
+_TEST_ENGINES: list[AsyncEngine] = []
+
+
 def sessions(url: str) -> async_sessionmaker[AsyncSession]:
-    return async_sessionmaker(create_async_engine(url), expire_on_commit=False)
+    """A session factory on its own engine. The engine is remembered so the
+    autouse `_dispose_process_clients` closes it when the test ends: left to
+    garbage collection its pooled asyncpg connections are terminated whenever
+    the collector gets to them, which can be inside a later test's event loop
+    (Windows' proactor loop then fails that test with WinError 995)."""
+    engine = create_async_engine(url)
+    _TEST_ENGINES.append(engine)
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@asynccontextmanager
+async def config_row(key: str, value: object) -> AsyncIterator[int]:
+    """A `config_values` row for the length of a test; yields its version.
+
+    Config rows are global, so it takes the next version (version 1 belongs to
+    `seed_config.py` wherever that has run) and deletes the row afterwards.
+    Effective since 2020, so a test may simulate any day it likes."""
+    factory = sessions(_seed_url())
+    async with factory() as session, session.begin():
+        version = await session.scalar(
+            text(
+                "INSERT INTO config_values (id, key, value, version, effective_from) "
+                "SELECT gen_random_uuid(), CAST(:k AS varchar), CAST(:v AS jsonb), "
+                "coalesce(max(version), 0) + 1, timestamptz '2020-01-01' "
+                "FROM config_values WHERE key = :k RETURNING version"
+            ),
+            {"k": key, "v": json.dumps(value)},
+        )
+    assert version is not None
+    try:
+        yield int(version)
+    finally:
+        async with factory() as session, session.begin():
+            await session.execute(
+                text("DELETE FROM config_values WHERE key = :k AND version = :n"),
+                {"k": key, "n": version},
+            )
 
 
 async def age_resume_confirmations(user_id: uuid.UUID | str, *, days: int = 400) -> None:
@@ -422,6 +468,8 @@ async def _dispose_process_clients() -> AsyncIterator[None]:
 
     await dispose_redis()
     await dispose_engines()
+    while _TEST_ENGINES:
+        await _TEST_ENGINES.pop().dispose()
 
 
 @pytest.fixture(autouse=True)

@@ -644,7 +644,8 @@ export function CoursesListScreen({ onBack }: Props) {
                       {course.percent_complete}% Done
                     </Text>
                     <Text style={styles.progressSub}>
-                      {course.lessons_completed} of {course.lessons_total} completed
+                      {course.lessons_completed} of {course.lessons_total} {course.lessons_total === 1 ? 'lesson' : 'lessons'}
+                      {course.assessments_total ? ` • ${course.assessments_passed} of ${course.assessments_total} ${course.assessments_total === 1 ? 'assessment' : 'assessments'}` : ''}
                     </Text>
                   </View>
                   <View style={styles.progressBarTrack}>
