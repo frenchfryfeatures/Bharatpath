@@ -9,7 +9,10 @@
  * subscription. A lapsed subscriber gets 402 ("subscription_required").
  */
 import { ApiError, apiRequest } from './client';
+import type { DraftAnswers } from '@/utils/assessmentAnswers';
 import {
+  AttemptQuestions,
+  AttemptResult,
   CourseCheckoutResult,
   CourseDetail,
   CourseSummary,
@@ -33,7 +36,72 @@ export async function listCourses(): Promise<CourseSummary[]> {
  * Media URLs are null if the course is locked.
  */
 export async function getCourseDetail(courseId: string): Promise<CourseDetail> {
-  return apiRequest<CourseDetail>(`/candidate/courses/${courseId}`);
+  const course = await apiRequest<CourseDetail>(`/candidate/courses/${courseId}`);
+  // The app can reach a phone before the server that knows assessments is out.
+  return {
+    ...course,
+    assessments_total: course.assessments_total ?? 0,
+    assessments_passed: course.assessments_passed ?? 0,
+    course_assessments: course.course_assessments ?? [],
+    modules: course.modules.map((module) => ({ ...module, assessments: module.assessments ?? [] })),
+  };
+}
+
+/** Open an attempt. While one is open this returns that one, so leaving and coming back loses nothing. */
+export async function startAssessmentAttempt(courseId: string, assessmentId: string): Promise<AttemptQuestions> {
+  return apiRequest<AttemptQuestions>(`/candidate/courses/${courseId}/assessments/${assessmentId}/attempts`, {
+    method: 'POST',
+  });
+}
+
+/** Send the answers, each exactly as it was given. The server marks them. */
+export async function submitAssessmentAttempt(
+  courseId: string,
+  assessmentId: string,
+  attemptId: string,
+  answers: DraftAnswers,
+): Promise<AttemptResult> {
+  return apiRequest<AttemptResult>(
+    `/candidate/courses/${courseId}/assessments/${assessmentId}/attempts/${attemptId}/submit`,
+    { method: 'POST', body: { answers } },
+  );
+}
+
+/** The stable `code` of a refusal, or null when there was no answer to read one from. */
+export function assessmentErrorCode(caught: unknown): string | null {
+  return caught instanceof ApiError ? caught.code ?? null : null;
+}
+
+const ASSESSMENT_MESSAGES: Record<string, string> = {
+  assessment_locked: 'Watch the lessons before this assessment first.',
+  assessment_cooldown: 'You have used your attempts for now. You can try again when the wait is over.',
+  assessment_already_passed: 'You have already passed this assessment.',
+  assessment_attempt_not_open: 'This attempt was already submitted. The result is shown with the course.',
+  assessment_not_found: 'This assessment no longer exists.',
+};
+
+/** Refusals that mean this attempt is over, so the questions close and the course is read again. */
+export function attemptIsOver(caught: unknown): boolean {
+  return (assessmentErrorCode(caught) ?? '') in ASSESSMENT_MESSAGES;
+}
+
+/** What went wrong with a start or a submit, and the question to fix when the server named one. */
+export function assessmentProblem(caught: unknown): { questionKey: string | null; message: string } {
+  const code = assessmentErrorCode(caught);
+  if (code === 'assessment_answer_invalid') {
+    const params = (caught as ApiError).problem.params ?? {};
+    return {
+      questionKey: typeof params.question_key === 'string' ? params.question_key : null,
+      message: params.reason === 'not_a_number'
+        ? 'Enter a number, for example 12.5'
+        : 'One of the answers could not be read. Check it and submit again.',
+    };
+  }
+  return {
+    questionKey: null,
+    message: ASSESSMENT_MESSAGES[code ?? '']
+      ?? coursesErrorMessage(caught, 'Could not reach the server. Your answers are still here, so please try again.'),
+  };
 }
 
 /**

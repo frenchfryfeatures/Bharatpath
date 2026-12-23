@@ -49,6 +49,7 @@ import {
   UserMinus,
   Scales,
   FileText,
+  GraduationCap,
   Lifebuoy,
 } from 'phosphor-react-native';
 import { Colors, Spacing, Radii } from '@/theme/tokens';
@@ -542,6 +543,13 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
     case 'IN_APP_DISPUTE_ANSWERED':
       return {
         node: <Scales size={18} color={Colors.indigo} weight="duotone" />,
+        bg: indigo,
+      };
+    case 'IN_APP_COURSE_CONTINUE':
+    case 'IN_APP_COURSE_FINISH_CHECKOUT':
+    case 'IN_APP_COURSE_VIEWED':
+      return {
+        node: <GraduationCap size={18} color={Colors.indigo} weight="duotone" />,
         bg: indigo,
       };
     case 'IN_APP_PROFILE_INCOMPLETE':

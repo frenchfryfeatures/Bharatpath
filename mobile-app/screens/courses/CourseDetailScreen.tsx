@@ -26,7 +26,9 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { AppAlert } from '@/components/feedback/AppAlert';
-import { CourseDetail, CourseLesson } from '@/types/course';
+import { AssessmentCard } from '@/components/courses/AssessmentCard';
+import { AssessmentModal } from '@/screens/courses/AssessmentModal';
+import { AssessmentSummary, CourseDetail, CourseLesson } from '@/types/course';
 import {
   checkoutCourse,
   coursesErrorMessage,
@@ -146,6 +148,13 @@ function playerHtmlFor(lesson: CourseLesson): { html: string; baseUrl: string } 
   return { html: buildYouTubePlayerHtml(id, start), baseUrl: 'https://www.youtube-nocookie.com' };
 }
 
+/** Pauses either player: a lesson does not talk over the questions of an assessment. */
+const PAUSE_PLAYER_JS = `
+  try { if (window.player && window.player.pauseVideo) window.player.pauseVideo(); } catch (e) {}
+  try { var video = document.getElementById('v'); if (video) video.pause(); } catch (e) {}
+  true;
+`;
+
 /** How often a playing lesson's position is saved to the server. */
 const PROGRESS_REPORT_MS = 15_000;
 
@@ -169,6 +178,10 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
   // The furthest point the player actually reported, per lesson (BP-07).
   const furthestRef = useRef(new Map<string, number>());
   const lastReportRef = useRef(new Map<string, number>());
+
+  // The assessment being taken, over the course and its paused video.
+  const [assessing, setAssessing] = useState<AssessmentSummary | null>(null);
+  const playerRef = useRef<WebView>(null);
 
   // Payment checkout state
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
@@ -282,7 +295,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
         return;
       }
       if (result.course_completed) {
-        AppAlert.alert('Course complete', 'You have finished every lesson in this course.');
+        AppAlert.alert('Course complete', 'You have finished everything in this course.');
       }
       const index = refreshed.findIndex((l) => l.id === lesson.id);
       const next = refreshed.slice(index + 1).find((l) => !l.completed) ?? null;
@@ -365,6 +378,15 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     setPlayerAttempt((n) => n + 1);
   };
 
+  const startAssessment = (assessment: AssessmentSummary) => {
+    playerRef.current?.injectJavaScript(PAUSE_PLAYER_JS);
+    setAssessing(assessment);
+  };
+  const renderAssessment = (assessment: AssessmentSummary) => (
+    <AssessmentCard key={assessment.id} assessment={assessment} onStart={startAssessment} onChanged={load} />
+  );
+  const assessmentsOwed = course ? course.assessments_total - course.assessments_passed : 0;
+
   const nextLesson = activeLesson ? getNextLesson(activeLesson.id) : null;
   const activePlayer = activeLesson && !course?.locked ? playerHtmlFor(activeLesson) : null;
 
@@ -430,6 +452,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
         ) : activeLesson && activePlayer ? (
           <View style={styles.videoWrapper}>
             <WebView
+              ref={playerRef}
               key={`${activeLesson.id}:${playerAttempt}`}
               source={activePlayer}
               style={styles.webview}
@@ -585,6 +608,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
                   </Text>
                   <Text style={styles.progressCount}>
                     {course.lessons_completed} of {course.lessons_total} watched
+                    {course.assessments_total ? ` • ${course.assessments_passed} of ${course.assessments_total} ${course.assessments_total === 1 ? 'assessment' : 'assessments'} passed` : ''}
                   </Text>
                 </View>
                 <View style={styles.progressBarTrack}>
@@ -595,6 +619,11 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
                     ]}
                   />
                 </View>
+                {!course.locked && !course.completed && assessmentsOwed > 0 && course.lessons_completed === course.lessons_total ? (
+                  <Text style={styles.owedText}>
+                    Every lesson is watched. Pass the {assessmentsOwed === 1 ? 'last required assessment' : `${assessmentsOwed} required assessments left`} to complete the course.
+                  </Text>
+                ) : null}
               </View>
             </View>
 
@@ -613,8 +642,8 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
                     const isCurrentPlaying = activeLesson?.id === lesson.id && !isLessonLocked;
 
                     return (
+                      <React.Fragment key={lesson.id}>
                       <Pressable
-                        key={lesson.id}
                         style={({ pressed }) => [
                           styles.lessonRow,
                           isCurrentPlaying && styles.lessonRowActive,
@@ -669,10 +698,22 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
                           </View>
                         </View>
                       </Pressable>
+                      {module.assessments.filter((a) => a.lesson_id === lesson.id).map(renderAssessment)}
+                      </React.Fragment>
                     );
                   })}
+                  {module.assessments
+                    .filter((a) => !module.lessons.some((lesson) => lesson.id === a.lesson_id))
+                    .map(renderAssessment)}
                 </View>
               ))}
+
+              {course.course_assessments.length ? (
+                <View style={styles.moduleCard}>
+                  <Text style={styles.moduleTitle}>Course assessment</Text>
+                  {course.course_assessments.map(renderAssessment)}
+                </View>
+              ) : null}
             </View>
           </>
         ) : null}
@@ -707,6 +748,13 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
           </Pressable>
         </View>
       )}
+
+      <AssessmentModal
+        courseId={courseId}
+        assessment={assessing}
+        onChanged={load}
+        onClose={() => setAssessing(null)}
+      />
 
       {/* Payment Sheet */}
       {checkout && course && (
@@ -1072,6 +1120,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
   progressLabel: {
     fontFamily: 'GeneralSans-Bold',
@@ -1079,9 +1128,18 @@ const styles = StyleSheet.create({
     color: Colors.navy,
   },
   progressCount: {
+    flexShrink: 1,
+    textAlign: 'right',
     fontFamily: 'GeneralSans-Medium',
     fontSize: 11,
     color: '#64748B',
+  },
+  owedText: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.text.primary,
+    marginTop: 10,
   },
   progressBarTrack: {
     height: 6,

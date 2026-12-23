@@ -2,6 +2,7 @@
  * BharatPath - Course Types
  * Types matching the backend /api/v1/candidate/courses contracts.
  */
+import type { AnswerValue, AssessmentState } from '@/utils/assessmentAnswers';
 
 export interface CourseSummary {
   id: string;
@@ -14,7 +15,9 @@ export interface CourseSummary {
   locked: boolean; // True until candidate buys the course
   lessons_total: number;
   lessons_completed: number;
-  percent_complete: number; // 0 - 100
+  assessments_total: number; // Required assessments published now
+  assessments_passed: number;
+  percent_complete: number; // 0 - 100, and 100 only when the course is complete
   contribution_points?: number;
 }
 
@@ -35,10 +38,58 @@ export interface CourseModule {
   id: string;
   title: string;
   lessons: CourseLesson[];
+  assessments: AssessmentSummary[]; // After one of its lessons, or at its end. Empty until bought
 }
 
 export interface CourseDetail extends CourseSummary {
   modules: CourseModule[];
+  course_assessments: AssessmentSummary[]; // After the last module
+}
+
+export interface AssessmentSummary {
+  id: string;
+  title: string;
+  anchor_kind: 'LESSON' | 'MODULE' | 'COURSE';
+  lesson_id: string | null; // The lesson it follows, when LESSON
+  required: boolean;
+  state: AssessmentState;
+  pass_percent: number;
+  attempts_left: number;
+  available_at: string | null; // When the next round opens, in COOLDOWN
+  best_percent: number | null;
+  question_count: number;
+}
+
+/** A question as it is asked. It never says which answer is right. */
+export interface AssessmentQuestion {
+  key: string;
+  type: 'SINGLE' | 'MULTI' | 'NUMBER';
+  prompt: string;
+  options: { key: string; text: string }[];
+  unit: string | null;
+  marks: number;
+}
+
+export interface AttemptQuestions {
+  attempt_id: string;
+  number: number;
+  questions: AssessmentQuestion[];
+}
+
+export interface QuestionReview {
+  question_key: string;
+  correct: boolean;
+  correct_answer: AnswerValue;
+  reason: string | null;
+}
+
+export interface AttemptResult {
+  percent: number;
+  passed: boolean;
+  attempts_left: number;
+  available_at: string | null;
+  course_completed: boolean;
+  review: QuestionReview[] | null; // Null when this assessment does not show its answers yet
 }
 
 export interface LessonProgressPayload {
