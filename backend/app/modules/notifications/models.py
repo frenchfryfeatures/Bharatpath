@@ -84,6 +84,10 @@ class Notification(Base, UUIDPrimaryKey):
     provider_ref: Mapped[str | None] = mapped_column(String(128))
     #: The outbox event that caused it; NULL for a nudge.
     source_event_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    #: What the message opens, when no event says so (0047): the course a course
+    #: reminder is about. Not a foreign key: it is a link, and a link to
+    #: something gone opens the inbox.
+    target_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
     dedupe_key: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

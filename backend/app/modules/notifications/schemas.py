@@ -49,6 +49,7 @@ class InboxDestination(_Base):
         "PROFILE",
         "STREAK",
         "SUPPORT",
+        "COURSE",
         "INBOX",
     ]
     id: uuid.UUID | None = None
@@ -74,7 +75,8 @@ class PreferencesResponse(_Base):
     sms_enabled: bool
     email_enabled: bool
     push_enabled: bool
-    #: Reminders to finish a profile. Turning these off stops them for good.
+    #: Reminders to finish a profile or a course. Turning these off stops them
+    #: for good.
     nudges_enabled: bool
 
 

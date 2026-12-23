@@ -680,6 +680,31 @@ IN_APP_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
         "in_app.daily_reminder",
         "You have not opened BharatPath today. Log in now to keep your streak going.",
     ),
+    # The weekly course reminders (2026-12-22): someone who stopped part way,
+    # someone who did not finish paying, someone who only looked. In the app
+    # only. **They name the course and nothing else** -- not what finishing is
+    # worth, not how far the person got.
+    MessageTemplate(
+        "IN_APP_COURSE_CONTINUE",
+        "IN_APP",
+        "in_app.course_continue",
+        "Pick up where you left off in {course}.",
+        ("course",),
+    ),
+    MessageTemplate(
+        "IN_APP_COURSE_FINISH_CHECKOUT",
+        "IN_APP",
+        "in_app.course_finish_checkout",
+        "You were about to start {course}. Finish checking out to begin.",
+        ("course",),
+    ),
+    MessageTemplate(
+        "IN_APP_COURSE_VIEWED",
+        "IN_APP",
+        "in_app.course_viewed",
+        "{course} is still waiting for you. Take another look.",
+        ("course",),
+    ),
     # 2026-09-29. Short: the message itself is on the application.
     MessageTemplate(
         "IN_APP_INTERVIEW_INVITATION",

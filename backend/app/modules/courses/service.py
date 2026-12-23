@@ -44,7 +44,7 @@ from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.errors import ValidationError as AppValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
-from app.modules.courses import repository
+from app.modules.courses import assessment_repository, repository
 from app.modules.courses.catalogue import COURSE_CODE, COURSE_TITLE
 from app.modules.courses.domain import (
     ACCEPTED_VIDEO_TYPES,
@@ -54,13 +54,15 @@ from app.modules.courses.domain import (
     MEDIA_YOUTUBE,
     MIN_VIDEO_BYTES,
     CourseProgress,
+    ProgressItem,
     clamp_contribution,
     clamp_position,
     course_code,
+    displayed_percent,
     evaluate_completion,
     lesson_media_key,
     lesson_watched,
-    percent_complete,
+    resolve_weights,
     sniff_video,
     youtube_embed_url,
     youtube_video_id,
@@ -73,6 +75,7 @@ from app.modules.courses.models import (
     CourseLessonProgress,
     CourseModule,
 )
+from app.modules.notifications.domain import CourseNudgeRules, DueCourse, course_nudge_delay
 from app.modules.subscriptions.catalogue import COURSE_PRODUCT
 from app.settings import Settings, get_settings
 
@@ -136,6 +139,15 @@ class CourseNotPublishableError(ConflictError):
     title = "Add a playable lesson before publishing"
 
 
+class AssessmentAnchorActiveError(ConflictError):
+    """A video or module that a published assessment follows cannot be switched
+    off: learners would be left with an assessment whose videos they cannot
+    reach. Take the assessment down first."""
+
+    code = "assessment_anchor_active"
+    title = "A published assessment follows this video or module"
+
+
 class CourseNotCompleteError(AppValidationError):
     """`params.reason` is the completion rule's code, e.g. `assessment_not_passed`."""
 
@@ -144,16 +156,60 @@ class CourseNotCompleteError(AppValidationError):
 
 
 @dataclass(frozen=True, slots=True)
+class Progress:
+    """Where a learner stands in a course. `percent` is what the lessons and
+    required assessments add up to (`domain.displayed_percent`: below 100 until
+    the completion rule says complete); `shown(completed)` is what a screen
+    prints."""
+
+    lessons_total: int
+    lessons_completed: int
+    assessments_total: int
+    assessments_passed: int
+    percent: int
+
+    @property
+    def counts(self) -> CourseProgress:
+        return CourseProgress(
+            lessons_total=self.lessons_total,
+            lessons_completed=self.lessons_completed,
+            assessments_total=self.assessments_total,
+            assessments_passed=self.assessments_passed,
+        )
+
+    def shown(self, completed: bool) -> int:
+        """100 whenever a completion is on record. A completion is a latch:
+        an assessment staff add afterwards must not turn someone's finished
+        course into 90%."""
+        return 100 if completed else self.percent
+
+
+@dataclass(frozen=True, slots=True)
 class CatalogueEntry:
     course: Course
     purchased: bool
     completed: bool
-    lessons_total: int
-    lessons_completed: int
+    progress: Progress
+
+    @property
+    def lessons_total(self) -> int:
+        return self.progress.lessons_total
+
+    @property
+    def lessons_completed(self) -> int:
+        return self.progress.lessons_completed
+
+    @property
+    def assessments_total(self) -> int:
+        return self.progress.assessments_total
+
+    @property
+    def assessments_passed(self) -> int:
+        return self.progress.assessments_passed
 
     @property
     def percent_complete(self) -> int:
-        return percent_complete(CourseProgress(self.lessons_total, self.lessons_completed))
+        return self.progress.shown(self.completed)
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,13 +233,13 @@ async def _published_lessons(session: AsyncSession, *, code: str) -> list[Course
     return await repository.lessons_for(session, module_ids=[m.id for m in modules])
 
 
-async def _watched(
+async def _watched_ids(
     session: AsyncSession, *, user_id: uuid.UUID, lessons: list[CourseLesson]
-) -> int:
+) -> set[uuid.UUID]:
     rows = await repository.progress_for(
         session, user_id=user_id, lesson_ids=[lesson.id for lesson in lessons]
     )
-    return sum(1 for r in rows if r.completed_at is not None)
+    return {r.lesson_id for r in rows if r.completed_at is not None}
 
 
 async def list_catalogue(session: AsyncSession, *, user_id: uuid.UUID) -> list[CatalogueEntry]:
@@ -202,16 +258,9 @@ async def list_catalogue(session: AsyncSession, *, user_id: uuid.UUID) -> list[C
         if course.code in seen:
             continue
         seen.add(course.code)
-        lessons = await _published_lessons(session, code=course.code)
-        watched = await _watched(session, user_id=user_id, lessons=lessons)
+        progress = await course_progress(session, user_id=user_id, code=course.code)
         entries.append(
-            CatalogueEntry(
-                course,
-                course.code in purchased,
-                course.code in completed,
-                len(lessons),
-                watched,
-            )
+            CatalogueEntry(course, course.code in purchased, course.code in completed, progress)
         )
     return entries
 
@@ -397,12 +446,27 @@ class CourseView:
     purchased: bool
     completed: bool
     modules: tuple[ModuleView, ...]
-    lessons_total: int
-    lessons_completed: int
+    progress: Progress
+
+    @property
+    def lessons_total(self) -> int:
+        return self.progress.lessons_total
+
+    @property
+    def lessons_completed(self) -> int:
+        return self.progress.lessons_completed
+
+    @property
+    def assessments_total(self) -> int:
+        return self.progress.assessments_total
+
+    @property
+    def assessments_passed(self) -> int:
+        return self.progress.assessments_passed
 
     @property
     def percent_complete(self) -> int:
-        return percent_complete(CourseProgress(self.lessons_total, self.lessons_completed))
+        return self.progress.shown(self.completed)
 
 
 async def _media_url(lesson: CourseLesson, *, settings: Settings) -> str | None:
@@ -429,6 +493,9 @@ async def course_detail(
     **Locked until bought**: module and lesson titles and lengths are shown so
     the candidate can see what they would get, and `media_url` is None on
     every lesson until the purchase is recorded.
+
+    Opening one not bought is remembered (`course_views`): it is what the
+    reminder about it, and the console's funnel, are built on.
     """
     settings = settings or get_settings()
     course = await repository.get_course(session, course_id=course_id)
@@ -437,6 +504,10 @@ async def course_detail(
     purchase = await repository.purchase_for_code(session, user_id=user_id, code=course.code)
     if not course.active and purchase is None:
         raise CourseNotFoundError()
+    if purchase is None:
+        await repository.touch_view(
+            session, user_id=user_id, course_code=course.code, now=datetime.now(UTC)
+        )
     completed = course.code in await repository.completed_course_codes(session, user_id=user_id)
     modules = await repository.modules_for(session, course_code=course.code)
     lessons = await repository.lessons_for(session, module_ids=[m.id for m in modules])
@@ -466,8 +537,7 @@ async def course_detail(
         purchased=purchase is not None,
         completed=completed,
         modules=tuple(views),
-        lessons_total=len(lessons),
-        lessons_completed=sum(1 for p in progress.values() if p.completed_at is not None),
+        progress=await course_progress(session, user_id=user_id, code=course.code),
     )
 
 
@@ -476,14 +546,23 @@ class ProgressResult:
     progress: CourseLessonProgress
     #: This report made the lesson count as watched.
     lesson_completed_now: bool
-    lessons_total: int
-    lessons_completed: int
-    #: The course completion this report recorded, if it was the last lesson.
+    course: Progress
+    #: The course completion this report recorded, if it was the last thing owed.
     course_completed_now: bool
+    #: A completion is on record, this report's or an earlier one's.
+    course_completed: bool
+
+    @property
+    def lessons_total(self) -> int:
+        return self.course.lessons_total
+
+    @property
+    def lessons_completed(self) -> int:
+        return self.course.lessons_completed
 
     @property
     def percent_complete(self) -> int:
-        return percent_complete(CourseProgress(self.lessons_total, self.lessons_completed))
+        return self.course.shown(self.course_completed)
 
 
 async def record_progress(
@@ -531,22 +610,107 @@ async def record_progress(
         row.completed_at = now
     await repository.save(session, row)
 
-    watched = await _watched(session, user_id=user_id, lessons=lessons)
     course_done = False
     if newly:
-        progress = CourseProgress(lessons_total=len(lessons), lessons_completed=watched)
-        if evaluate_completion(progress).complete:
-            result = await record_completion(
-                session,
-                user_id=user_id,
-                course_id=purchase.course_id,
-                progress=progress,
-                actor_id=None,
-                actor_role=SYSTEM_ACTOR,
-                request_id=request_id,
-            )
-            course_done = result.created
-    return ProgressResult(row, newly, len(lessons), watched, course_done)
+        course_done = await complete_if_done(
+            session, user_id=user_id, course_id=purchase.course_id, request_id=request_id
+        )
+    completed = course_done or course.code in await repository.completed_course_codes(
+        session, user_id=user_id
+    )
+    return ProgressResult(
+        row,
+        newly,
+        await course_progress(session, user_id=user_id, code=course.code),
+        course_done,
+        completed,
+    )
+
+
+async def course_progress(session: AsyncSession, *, user_id: uuid.UUID, code: str) -> Progress:
+    """**The only place a course percentage is computed.** Items are the
+    published lessons and the required, published assessments; each counts the
+    same in AUTOMATIC and by its weight in MANUAL (a weight nobody set is the
+    average of those that were). Weights shape the number only: whether the
+    course is complete is `evaluate_completion`'s, and until it says so the
+    number stays below 100."""
+    lessons = await _published_lessons(session, code=code)
+    watched = await _watched_ids(session, user_id=user_id, lessons=lessons)
+    assessments = [
+        a for a in await assessment_repository.live_assessments(session, code=code) if a.required
+    ]
+    passed = await assessment_repository.passed_assessment_ids(
+        session, user_id=user_id, assessment_ids=[a.id for a in assessments]
+    )
+    mode = await assessment_repository.marks_mode(session, code=code)
+    typed = [lesson.weight for lesson in lessons] + [a.weight for a in assessments]
+    weights = resolve_weights(typed) if mode == "MANUAL" else [1] * len(typed)
+    done = [lesson.id in watched for lesson in lessons] + [a.id in passed for a in assessments]
+    counts = CourseProgress(
+        lessons_total=len(lessons),
+        lessons_completed=len(watched),
+        assessments_total=len(assessments),
+        assessments_passed=len(passed),
+    )
+    items = [ProgressItem(weight, is_done) for weight, is_done in zip(weights, done, strict=True)]
+    return Progress(
+        lessons_total=counts.lessons_total,
+        lessons_completed=counts.lessons_completed,
+        assessments_total=counts.assessments_total,
+        assessments_passed=counts.assessments_passed,
+        percent=displayed_percent(items, counts),
+    )
+
+
+async def complete_if_done(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    course_id: uuid.UUID,
+    request_id: str | None = None,
+) -> bool:
+    """Record the completion, as the system, if the rule now says so. The one
+    function both triggers call -- a lesson becoming watched and an assessment
+    being passed -- so the two cannot disagree about when a course is done.
+
+    True only when **this call** recorded it. A course already completed stays
+    completed whatever has been added since: `record_completion` is idempotent.
+    Serialised per learner and course, so the last video and the last pass
+    arriving together cannot each judge the course unfinished."""
+    course = await repository.get_course(session, course_id=course_id)
+    if course is None:
+        raise CourseNotFoundError()
+    await repository.lock_completion(session, user_id=user_id, course_code=course.code)
+    progress = await course_progress(session, user_id=user_id, code=course.code)
+    if not evaluate_completion(progress.counts).complete:
+        return False
+    result = await record_completion(
+        session,
+        user_id=user_id,
+        course_id=course_id,
+        progress=progress.counts,
+        actor_id=None,
+        actor_role=SYSTEM_ACTOR,
+        request_id=request_id,
+    )
+    return result.created
+
+
+async def complete_waiting_learners(session: AsyncSession, *, code: str) -> int:
+    """Record the completion of everyone staff's last change has just made done.
+
+    Both triggers of `complete_if_done` are a learner's own act -- a lesson
+    watched, an assessment passed -- so when staff stop asking for something
+    (an assessment taken down, switched off or made optional), a learner who has
+    done everything else has nothing left to do that would fire one. They would
+    read 100 for good with no completion on record, and no points. Called from
+    those changes, in their transaction; the count is how many it recorded."""
+    waiting = await repository.buyers_done_by_the_rule(session, code=code)
+    recorded = 0
+    for user_id, course_id in waiting:
+        if await complete_if_done(session, user_id=user_id, course_id=course_id):
+            recorded += 1
+    return recorded
 
 
 @dataclass(frozen=True, slots=True)
@@ -558,13 +722,22 @@ class CourseStatus:
     title: str
     purchased: bool
     purchased_at: datetime | None
-    lessons_total: int
-    lessons_completed: int
+    progress: Progress
     completed_at: datetime | None
 
     @property
+    def lessons_total(self) -> int:
+        return self.progress.lessons_total
+
+    @property
+    def lessons_completed(self) -> int:
+        return self.progress.lessons_completed
+
+    @property
     def percent_complete(self) -> int:
-        return percent_complete(CourseProgress(self.lessons_total, self.lessons_completed))
+        """The learner's own number, whoever is asking (the console's drill-down
+        and the learner's list never disagree)."""
+        return self.progress.shown(self.completed_at is not None)
 
 
 async def status_for(session: AsyncSession, *, user_id: uuid.UUID) -> list[CourseStatus]:
@@ -582,7 +755,6 @@ async def status_for(session: AsyncSession, *, user_id: uuid.UUID) -> list[Cours
     out: list[CourseStatus] = []
     for code, course in sorted(courses.items()):
         purchase = await repository.purchase_for_code(session, user_id=user_id, code=code)
-        lessons = await _published_lessons(session, code=code)
         completion = completions.get(purchase.course_id) if purchase else None
         out.append(
             CourseStatus(
@@ -590,12 +762,52 @@ async def status_for(session: AsyncSession, *, user_id: uuid.UUID) -> list[Cours
                 title=course.title,
                 purchased=purchase is not None,
                 purchased_at=purchase.purchased_at if purchase else None,
-                lessons_total=len(lessons),
-                lessons_completed=await _watched(session, user_id=user_id, lessons=lessons),
+                progress=await course_progress(session, user_id=user_id, code=code),
                 completed_at=completion.completed_at if completion else None,
             )
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Who has gone quiet -- the weekly reminders (2026-12-22)
+# ---------------------------------------------------------------------------
+# This module owns the tables, so it answers who is waiting on what. Whether to
+# say so today is `notifications.service.course_nudge_page`.
+
+
+async def people_with_course_interest(
+    session: AsyncSession, *, after_id: uuid.UUID | None, limit: int
+) -> list[uuid.UUID]:
+    return await repository.people_with_course_interest(session, after_id=after_id, limit=limit)
+
+
+async def course_nudge_candidates(
+    session: AsyncSession, *, user_ids: list[uuid.UUID], now: datetime, rules: CourseNudgeRules
+) -> list[DueCourse]:
+    """Every reason to remind these people about a course, past its first wait.
+    Only people who still have access, and never a course they finished."""
+    if not user_ids:
+        return []
+    rows = await repository.waiting_courses(
+        session,
+        user_ids=user_ids,
+        now=now,
+        continue_before=now - course_nudge_delay("COURSE_CONTINUE", rules),
+        checkout_before=now - course_nudge_delay("COURSE_FINISH_CHECKOUT", rules),
+        viewed_before=now - course_nudge_delay("COURSE_VIEWED", rules),
+    )
+    return [
+        DueCourse(
+            user_id=row["user_id"],
+            course_code=row["code"],
+            kind=row["kind"],
+            anchor_at=row["anchor_at"],
+            course_id=row["course_id"],
+            title=row["title"],
+        )
+        for row in rows
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -638,6 +850,12 @@ async def _course_by_code(session: AsyncSession, code: str) -> Course:
     return course
 
 
+async def course_by_code(session: AsyncSession, *, code: str) -> Course:
+    """A course at its latest version, or `CourseNotFoundError`. For callers in
+    other modules that need the row (to name it in an audit entry)."""
+    return await _course_by_code(session, code)
+
+
 async def create_module(
     session: AsyncSession,
     *,
@@ -665,6 +883,12 @@ async def update_module(
     row = await repository.get_module(session, module_id=module_id, lock=True)
     if row is None:
         raise CourseModuleNotFoundError()
+    if (
+        active is False
+        and row.active
+        and await assessment_repository.holds_module(session, module_id=module_id)
+    ):
+        raise AssessmentAnchorActiveError()
     moved: list[str] = []
     for field, value in (("title", title), ("sort_order", sort_order), ("active", active)):
         if value is not None and getattr(row, field) != value:
@@ -775,6 +999,12 @@ async def update_lesson(
     row = await repository.get_lesson(session, lesson_id=lesson_id, lock=True)
     if row is None:
         raise CourseLessonNotFoundError()
+    if (
+        changes.get("active") is False
+        and row.active
+        and await assessment_repository.holds_lesson(session, lesson_id=lesson_id)
+    ):
+        raise AssessmentAnchorActiveError()
     moved: list[str] = []
     url = changes.pop("youtube_url", None)
     if url is not None:

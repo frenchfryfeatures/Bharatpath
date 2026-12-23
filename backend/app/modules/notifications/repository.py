@@ -16,11 +16,12 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue, OutboxEvent
+from app.modules.notifications.domain import DueCourse
 from app.modules.notifications.models import (
     Notification,
     NotificationPreference,
@@ -482,6 +483,53 @@ async def nudge_history(
         .group_by(ProfileNudge.user_id)
     )
     return {user_id: (int(sent), last) for user_id, sent, last in result.tuples()}
+
+
+async def course_nudge_history(
+    session: AsyncSession, *, user_ids: list[uuid.UUID]
+) -> dict[tuple[uuid.UUID, str, str, datetime], tuple[int, datetime]]:
+    """`(user, course code, kind, anchor) -> (reminders sent, last sent)`: one
+    entry per quiet spell that has had any."""
+    if not user_ids:
+        return {}
+    result = await session.execute(
+        text(
+            "SELECT user_id, course_code, kind, anchor_at, max(sequence), max(created_at) "
+            "FROM course_nudges WHERE user_id = ANY(CAST(:user_ids AS uuid[])) "
+            "GROUP BY user_id, course_code, kind, anchor_at"
+        ),
+        {"user_ids": user_ids},
+    )
+    return {
+        (user_id, code, kind, anchor_at): (int(sent), last)
+        for user_id, code, kind, anchor_at, sent, last in result.tuples()
+    }
+
+
+async def record_course_nudge(
+    session: AsyncSession, *, due: DueCourse, sequence: int, rules_version: int, now: datetime
+) -> uuid.UUID | None:
+    """Claim one reminder. None when another sweep claimed the same one first:
+    the person should receive one, so the loser writes no message."""
+    claimed: uuid.UUID | None = await session.scalar(
+        text(
+            "INSERT INTO course_nudges (id, user_id, course_code, kind, anchor_at, sequence, "
+            "rules_version, created_at) VALUES (:id, :user_id, :code, :kind, :anchor_at, "
+            ":sequence, :rules_version, :now) "
+            "ON CONFLICT ON CONSTRAINT uq_course_nudges_claim DO NOTHING RETURNING id"
+        ),
+        {
+            "id": uuid.uuid4(),
+            "user_id": due.user_id,
+            "code": due.course_code,
+            "kind": due.kind,
+            "anchor_at": due.anchor_at,
+            "sequence": sequence,
+            "rules_version": rules_version,
+            "now": now,
+        },
+    )
+    return claimed
 
 
 async def record_nudge(

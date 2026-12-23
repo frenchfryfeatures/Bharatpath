@@ -333,6 +333,27 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "course_lesson_progress": _erase(
         "user_id", "How far they got through each lesson, and when they watched it."
     ),
+    "course_assessment_attempts": _erase(
+        "user_id",
+        "Each try at an assessment, and how it went (2026-12-21). The app role holds "
+        "no DELETE; the erasure function removes them.",
+    ),
+    "course_assessment_answers": _erase(
+        "attempt_id",
+        "What they answered to each question of an attempt, reached through the "
+        "attempt it belongs to.",
+    ),
+    "course_assessment_resets": _erase(
+        "user_id", "That staff gave them a fresh round on an assessment."
+    ),
+    "course_views": _erase(
+        "user_id", "Which courses they looked at without buying, as two dates (2026-12-22)."
+    ),
+    "course_nudges": _erase(
+        "user_id",
+        "Course reminders we sent them. The app role holds no DELETE; the erasure "
+        "function removes them.",
+    ),
     "notification_preferences": _erase("user_id", "Their choices about being contacted."),
     "notification_suppressions": _erase("user_id", "Our decision to stop contacting them."),
     "profile_nudges": _erase("user_id", "Nudges we sent them."),
@@ -459,6 +480,14 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "course_lessons": _not_personal(
         "The course's videos, built by staff. The uploaded file is course material, not a person's."
     ),
+    "course_settings": _not_personal("How a course shares out progress, set by staff."),
+    "course_assessments": _not_personal(
+        "The course's assessments, built by staff. Names the member of staff who made one."
+    ),
+    "course_assessment_versions": _not_personal(
+        "The questions and the answer key, written by staff. Course material, not a "
+        "person's. Names the member of staff who saved one."
+    ),
     "interview_products": _not_personal("The catalogue."),
     "config_values": _not_personal("Configuration."),
     "outbox": _not_personal("Event payloads carry identifiers only, never names or contacts."),
@@ -515,6 +544,8 @@ EXPORT_SECTIONS: Final = (
     "interviews",
     "interview_questions",
     "courses",
+    "course_assessments",
+    "course_interest",
     "messages",
     "shortlists",
     "saved_jobs",

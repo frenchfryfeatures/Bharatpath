@@ -969,6 +969,9 @@ class StudentCourseRow:
     lessons_total: int
     lessons_completed: int
     completed_at: datetime | None
+    #: The course's own rule (videos watched and required assessments passed),
+    #: from `course_progress_for`; 100 for a course on record as completed.
+    progress_percent: int
 
 
 async def student_courses(
@@ -977,7 +980,7 @@ async def student_courses(
     result = await session.execute(
         text(
             "SELECT course_code, title, purchased_at, lessons_total, lessons_completed, "
-            "completed_at FROM college_student_courses(:c)"
+            "completed_at, progress_percent FROM college_student_courses(:c)"
         ),
         {"c": str(candidate_id)},
     )
@@ -989,6 +992,7 @@ async def student_courses(
             int(r.lessons_total),
             int(r.lessons_completed),
             r.completed_at,
+            int(r.progress_percent),
         )
         for r in result
     ]

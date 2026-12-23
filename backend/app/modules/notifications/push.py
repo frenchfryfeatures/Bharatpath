@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.modules.notifications import repository
-from app.modules.notifications.domain import destination_for
+from app.modules.notifications.domain import COURSE_NUDGE_TEMPLATES, destination_for
 
 logger = get_logger(__name__)
 PUSH_URL = "https://exp.host/--/api/v2/push/send"
@@ -23,6 +23,18 @@ RECEIPT_RETENTION = timedelta(hours=24)
 SendOutcome = Literal["EMPTY", "SENT", "FAILED", "RETRY"]
 
 
+#: What a locked phone shows. A course reminder says which kind it is and never
+#: which course: that is in the inbox.
+_BODIES: Final[dict[str, str]] = {
+    "IN_APP_DAILY_REMINDER": (
+        "You haven't opened BharatPath today. Log in to keep your streak going."
+    ),
+    "IN_APP_COURSE_CONTINUE": "Pick up where you left off.",
+    "IN_APP_COURSE_FINISH_CHECKOUT": "Your course is waiting for you.",
+    "IN_APP_COURSE_VIEWED": "A course you looked at is still waiting.",
+}
+
+
 def push_title(template_code: str) -> str:
     if "APPLICATION" in template_code or "SHORTLIST" in template_code:
         return "Application update"
@@ -30,6 +42,8 @@ def push_title(template_code: str) -> str:
         return "Interview update"
     if template_code == "IN_APP_DAILY_REMINDER":
         return "Keep your streak going"
+    if template_code in COURSE_NUDGE_TEMPLATES.values():
+        return "Your course"
     return "BharatPath update"
 
 
@@ -48,11 +62,7 @@ def push_payload(
     return {
         "to": token,
         "title": push_title(template_code),
-        "body": (
-            "You haven't opened BharatPath today. Log in to keep your streak going."
-            if template_code == "IN_APP_DAILY_REMINDER"
-            else "You have a new update. Open BharatPath to read it."
-        ),
+        "body": _BODIES.get(template_code, "You have a new update. Open BharatPath to read it."),
         "data": data,
         "channelId": "default",
         "sound": "default",
@@ -69,6 +79,7 @@ async def _destination(session: AsyncSession, notification: Any) -> dict[str, st
         aggregate_type=kind,
         aggregate_id=aggregate_id,
         payload=payload,
+        target_id=getattr(notification, "target_id", None),
     )
     return {"kind": target.kind, "id": target.id}
 

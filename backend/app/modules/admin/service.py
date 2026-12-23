@@ -73,10 +73,13 @@ from app.modules.admin.schemas import (
     AccountFormOption,
     AccountFormsResponse,
     AddOrganisationMemberRequest,
+    AdminAssessmentSummary,
+    AdminAssessmentView,
     AdminCourseView,
     AdminDashboard,
     AdminLessonView,
     AdminModuleView,
+    AdminQuestionReview,
     ApplicationAnalytics,
     ApplicationLink,
     AuditEventRow,
@@ -91,6 +94,7 @@ from app.modules.admin.schemas import (
     CollegeDrilldown,
     CollegeLinkSummary,
     CourseStatusRow,
+    CreateCourseAssessmentRequest,
     CreateCourseLessonRequest,
     CreateCourseModuleRequest,
     CreateCourseRequest,
@@ -152,6 +156,7 @@ from app.modules.admin.schemas import (
     TenantRow,
     TenantsPage,
     ThroughputDay,
+    UpdateCourseAssessmentRequest,
     UpdateCourseLessonRequest,
     UpdateCourseModuleRequest,
     UpdateSearchFilterOptionRequest,
@@ -165,6 +170,7 @@ from app.modules.candidate.career import CareerResponse
 from app.modules.candidate.schemas import LocationRequest, NameRequest
 from app.modules.college import service as college_service
 from app.modules.college.schemas import CreateCollegeRequest
+from app.modules.courses import assessment_service
 from app.modules.courses import service as courses_service
 from app.modules.discovery import service as discovery_service
 from app.modules.discovery.catalogue import FILTER_CATALOGUE_VERSION
@@ -2638,7 +2644,40 @@ async def candidate_applications(
 # the audit row. Not a cross-tenant read: nothing here names a person.
 
 
-def _admin_course(view: Any) -> AdminCourseView:
+def _admin_assessment_summary(record: Any) -> AdminAssessmentSummary:
+    """Never the definition: the count is all a list needs, and a role that may
+    only see courses must not be handed the answers."""
+    return AdminAssessmentSummary(
+        id=record.id,
+        title=record.title,
+        anchor_kind=record.anchor_kind,
+        lesson_id=record.lesson_id,
+        module_id=record.module_id,
+        required=record.required,
+        status=record.status,
+        active=record.active,
+        version=record.version,
+        question_count=len(record.definition.questions) if record.definition else 0,
+        pass_percent=record.pass_percent,
+        max_attempts=record.max_attempts,
+        weight=record.weight,
+    )
+
+
+def _admin_assessment(record: Any) -> AdminAssessmentView:
+    return AdminAssessmentView(
+        **_admin_assessment_summary(record).model_dump(),
+        course_code=record.course_code,
+        sort_order=record.sort_order,
+        cooldown_hours=record.cooldown_hours,
+        review_policy=record.review_policy,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        definition=record.definition,
+    )
+
+
+def _admin_course(view: Any, *, marks_mode: str, assessments: list[Any]) -> AdminCourseView:
     course = view.course
     return AdminCourseView(
         id=course.id,
@@ -2647,6 +2686,8 @@ def _admin_course(view: Any) -> AdminCourseView:
         version=course.version,
         price_minor=course.price_minor,
         published=course.active,
+        marks_mode=marks_mode,
+        assessments=[_admin_assessment_summary(a) for a in assessments],
         modules=[
             AdminModuleView(
                 id=module.id,
@@ -2669,6 +2710,7 @@ def _admin_lesson(lesson: Any) -> AdminLessonView:
         duration_seconds=lesson.duration_seconds,
         media_kind=lesson.media_kind,
         youtube_video_id=lesson.youtube_video_id,
+        weight=lesson.weight,
         media_ready=lesson.media_ready_at is not None,
         mime=lesson.mime,
         size_bytes=lesson.size_bytes,
@@ -2699,14 +2741,29 @@ async def _audit_course(
     )
 
 
+async def _course_with_assessments(session: AsyncSession, view: Any) -> AdminCourseView:
+    code = view.course.code
+    return _admin_course(
+        view,
+        marks_mode=await assessment_service.marks_mode_of(session, code=code),
+        # Read whole so a summary can count the questions; the schema drops them.
+        assessments=await assessment_service.admin_assessments(
+            session, code=code, with_definitions=True
+        ),
+    )
+
+
 async def list_courses(session: AsyncSession) -> list[AdminCourseView]:
-    return [_admin_course(v) for v in await courses_service.admin_courses(session)]
+    return [
+        await _course_with_assessments(session, v)
+        for v in await courses_service.admin_courses(session)
+    ]
 
 
 async def _course(session: AsyncSession, code: str) -> AdminCourseView:
     for view in await courses_service.admin_courses(session):
         if view.course.code == code:
-            return _admin_course(view)
+            return await _course_with_assessments(session, view)
     raise courses_service.CourseNotFoundError()
 
 
@@ -2926,6 +2983,199 @@ async def publish_course(
         metadata={"course_code": code, "published": published},
     )
     return await _course(session, code)
+
+
+# ---------------------------------------------------------------------------
+# Assessments (2026-12-21)
+# ---------------------------------------------------------------------------
+# `courses.assessment_service` holds every rule. The console decides who may and
+# writes the audit row: it names the course, the assessment and what changed,
+# **never a question or an answer**.
+async def _audit_assessment(
+    session: AsyncSession,
+    ctx: TenantContext,
+    *,
+    code: str,
+    assessment_id: uuid.UUID,
+    request_id: str | None,
+    **detail: Any,
+) -> None:
+    await _audit_course(
+        session,
+        ctx,
+        target_type="course_assessment",
+        target_id=assessment_id,
+        request_id=request_id,
+        metadata={"course_code": code, "assessment_id": str(assessment_id), **detail},
+    )
+
+
+async def set_course_marks(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    code: str,
+    mode: str,
+    weights: dict[uuid.UUID, int] | None,
+    request_id: str | None = None,
+) -> AdminCourseView:
+    await assessment_service.set_marks_setting(
+        session,
+        code=code,
+        mode=mode,  # type: ignore[arg-type]
+        weights=weights,
+    )
+    course = await courses_service.course_by_code(session, code=code)
+    await _audit_course(
+        session,
+        ctx,
+        target_type="course",
+        target_id=course.id,
+        request_id=request_id,
+        metadata={
+            "course_code": code,
+            "change": "marks",
+            "mode": mode,
+            "items": len(weights or {}),
+        },
+    )
+    return await _course(session, code)
+
+
+async def create_course_assessment(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    code: str,
+    payload: CreateCourseAssessmentRequest,
+    request_id: str | None = None,
+) -> AdminAssessmentView:
+    made = await assessment_service.create_assessment(
+        session,
+        code=code,
+        anchor_kind=payload.anchor_kind,
+        lesson_id=payload.lesson_id,
+        module_id=payload.module_id,
+        title=payload.title,
+        required=payload.required,
+        pass_percent=payload.pass_percent,
+        max_attempts=payload.max_attempts,
+        cooldown_hours=payload.cooldown_hours,
+        review_policy=payload.review_policy,
+        weight=payload.weight,
+        definition=payload.definition,
+        created_by=ctx.user_id,
+    )
+    await _audit_assessment(
+        session, ctx, code=code, assessment_id=made.id, request_id=request_id, change="created"
+    )
+    return _admin_assessment(made)
+
+
+async def get_course_assessment(
+    session: AsyncSession, *, assessment_id: uuid.UUID
+) -> AdminAssessmentView:
+    return _admin_assessment(
+        await assessment_service.get_assessment_record(session, assessment_id=assessment_id)
+    )
+
+
+async def update_course_assessment(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    assessment_id: uuid.UUID,
+    payload: UpdateCourseAssessmentRequest,
+    request_id: str | None = None,
+) -> AdminAssessmentView:
+    sent = payload.model_fields_set - {"definition"}
+    record, moved = await assessment_service.update_assessment(
+        session,
+        assessment_id=assessment_id,
+        changes={field: getattr(payload, field) for field in sent},
+        definition=payload.definition,
+        created_by=ctx.user_id,
+    )
+    if moved:
+        await _audit_assessment(
+            session,
+            ctx,
+            code=record.course_code,
+            assessment_id=assessment_id,
+            request_id=request_id,
+            change="fields",
+            fields=moved,
+        )
+    return await get_course_assessment(session, assessment_id=assessment_id)
+
+
+async def publish_course_assessment(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    assessment_id: uuid.UUID,
+    published: bool,
+    request_id: str | None = None,
+) -> AdminAssessmentView:
+    record = await assessment_service.set_assessment_published(
+        session, assessment_id=assessment_id, published=published
+    )
+    await _audit_assessment(
+        session,
+        ctx,
+        code=record.course_code,
+        assessment_id=assessment_id,
+        request_id=request_id,
+        change="published",
+        published=published,
+    )
+    return await get_course_assessment(session, assessment_id=assessment_id)
+
+
+async def reset_assessment_attempts(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    assessment_id: uuid.UUID,
+    user_id: uuid.UUID,
+    request_id: str | None = None,
+) -> None:
+    record = await assessment_service.get_assessment_record(session, assessment_id=assessment_id)
+    if await repository.candidate_account(session, user_id=user_id) is None:
+        raise CandidateNotFoundError()
+    await assessment_service.reset_attempts(
+        session, assessment_id=assessment_id, user_id=user_id, reset_by=ctx.user_id
+    )
+    await _audit_assessment(
+        session,
+        ctx,
+        code=record.course_code,
+        assessment_id=assessment_id,
+        request_id=request_id,
+        change="attempts_reset",
+        learner_id=str(user_id),
+    )
+
+
+async def preview_course_assessment(
+    session: AsyncSession, *, assessment_id: uuid.UUID, answers: dict[str, Any]
+) -> tuple[int, bool, list[AdminQuestionReview]]:
+    result = await assessment_service.preview_assessment(
+        session, assessment_id=assessment_id, answers=answers
+    )
+    return (
+        result.percent,
+        result.passed,
+        [
+            AdminQuestionReview(
+                question_key=r.question_key,
+                correct=r.correct,
+                correct_answer=r.correct_answer,
+                reason=r.reason,
+            )
+            for r in result.review
+        ],
+    )
 
 
 def _builder_template_name(key: str | None) -> str | None:

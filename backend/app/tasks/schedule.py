@@ -121,6 +121,14 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         "schedule": crontab(minute="45"),
         "options": {"expires": 3000.0},
     },
+    # The weekly course reminders (2026-12-22). Hourly for the same reason, and
+    # as quiet: the task enforces the sending window, one a person a day, the
+    # week between two and the cap of four (`notifications.course_nudges`).
+    "course-nudges": {
+        "task": "notifications.nudge_course_learners",
+        "schedule": crontab(minute="15"),
+        "options": {"expires": 3000.0},
+    },
     # Messages a crashed worker decided and never sent. The
     # rows it recovers are ones no redelivery will ever pick up -- a nudge's
     # sequence number is already claimed, so the nudge sweep will not

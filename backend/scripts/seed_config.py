@@ -63,6 +63,7 @@ def _tunables() -> tuple[Tunable, ...]:
     from app.modules.analytics import domain as analytics
     from app.modules.applications import domain as applications
     from app.modules.assistant import domain as assistant
+    from app.modules.courses import assessment_domain as courses_assessments
     from app.modules.discovery import domain as discovery
     from app.modules.engagement import domain as engagement
     from app.modules.integrity import domain as integrity
@@ -107,6 +108,13 @@ def _tunables() -> tuple[Tunable, ...]:
             document=lambda: _asdict(notifications.DEFAULT_NUDGE_RULES),
             verify=notifications.nudge_rules_from_config,
             note="Incomplete-profile nudges: spacing, cap and IST sending hours (R9). Ours.",
+        ),
+        Tunable(
+            key="notifications.course_nudges",
+            document=lambda: _asdict(notifications.DEFAULT_COURSE_NUDGE_RULES),
+            verify=notifications.course_nudge_rules_from_config,
+            note="Course reminders: weekly, at most four per quiet spell, 09:00-21:00 IST. "
+            "Ours, not the client's.",
         ),
         Tunable(
             key="subscriptions.renewal",
@@ -157,6 +165,18 @@ def _tunables() -> tuple[Tunable, ...]:
             verify=assistant.match_threshold_from_config,
             note="Saathi chat (2026-11-30): the job engine's relevance, 0-100, "
             "a job needs to be shown. Ours; raise it to show fewer, closer jobs.",
+        ),
+        Tunable(
+            key="courses.assessments",
+            # Off until the app builds that can take an assessment are in the
+            # stores: publishing one before then would make a course that
+            # cannot be completed on the version a learner still holds.
+            # Verified through the same strict reader the service uses.
+            document=lambda: {"enabled": False},
+            verify=courses_assessments.assessments_enabled_from_config,
+            note="Course assessments (2026-12-21). Ours; false = nothing can be "
+            "published. Flip to true (insert version 2) only after the mobile "
+            "build with assessments is in the stores.",
         ),
         Tunable(
             key="kyb.require_approval",

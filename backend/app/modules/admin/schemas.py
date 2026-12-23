@@ -39,6 +39,7 @@ from app.modules.admin.domain import (
     LeadStage,
 )
 from app.modules.candidate.career import CareerResponse, form_fields
+from app.modules.courses.assessment_domain import MAX_QUESTIONS, AssessmentDefinition
 from app.modules.courses.domain import MAX_COURSE_PRICE_MINOR, MIN_COURSE_PRICE_MINOR
 from app.modules.kyb.schemas import KybReviewFlag
 from app.modules.resume.structuring import StructuredResume, StructuredStatus
@@ -1052,6 +1053,9 @@ class AdminLessonView(_Base):
     duration_seconds: int
     media_kind: Literal["YOUTUBE", "UPLOAD"]
     youtube_video_id: str | None
+    weight: int | None = Field(
+        description="Its share when the course's marks are MANUAL; none until staff set one."
+    )
     media_ready: bool = Field(description="Playable: a YouTube id, or an upload that was checked.")
     mime: str | None
     size_bytes: int | None
@@ -1068,6 +1072,40 @@ class AdminModuleView(_Base):
     lessons: list[AdminLessonView]
 
 
+class AdminAssessmentSummary(_Base):
+    """An assessment as a list shows it. **Never a definition**: a role that may
+    only see courses must not read the answers."""
+
+    id: uuid.UUID
+    title: str
+    anchor_kind: Literal["LESSON", "MODULE", "COURSE"]
+    lesson_id: uuid.UUID | None
+    module_id: uuid.UUID | None
+    required: bool
+    status: Literal["DRAFT", "PUBLISHED"]
+    active: bool = Field(
+        description="Switched off, it is hidden from learners and from completion."
+    )
+    version: int = Field(description="Of the questions; an edit adds the next.")
+    question_count: int
+    pass_percent: int
+    max_attempts: int
+    weight: int | None = Field(description="Its share when the course's marks are MANUAL.")
+
+
+class AdminAssessmentView(AdminAssessmentSummary):
+    """One assessment, whole: the settings and the newest version's document,
+    **answers and reasons included** (`courses.manage`)."""
+
+    course_code: str
+    sort_order: int
+    cooldown_hours: int
+    review_policy: Literal["NEVER", "AFTER_PASS_OR_EXHAUSTED", "AFTER_EVERY_ATTEMPT"]
+    created_at: datetime
+    updated_at: datetime
+    definition: AssessmentDefinition
+
+
 class AdminCourseView(_Base):
     id: uuid.UUID
     code: str
@@ -1075,7 +1113,12 @@ class AdminCourseView(_Base):
     version: int
     price_minor: int
     published: bool = Field(description="On sale to candidates.")
+    marks_mode: Literal["AUTOMATIC", "MANUAL"] = Field(
+        description="AUTOMATIC: every video and required assessment counts the same toward "
+        "the percentage. MANUAL: by its `weight`, the average of those set where one is not."
+    )
     modules: list[AdminModuleView]
+    assessments: list[AdminAssessmentSummary]
 
 
 class CreateCourseRequest(_Base):
@@ -1138,6 +1181,82 @@ class LessonUploadResponse(_Base):
     expires_in_seconds: int
     max_bytes: int
     accepted_types: list[str]
+
+
+class SetCourseMarksRequest(_Base):
+    mode: Literal["AUTOMATIC", "MANUAL"]
+    weights: dict[uuid.UUID, int] | None = Field(
+        default=None,
+        description="Lesson and assessment ids of this course, 1 to 100 each. Only those named "
+        "change. AUTOMATIC keeps the weights typed earlier and ignores them.",
+    )
+
+
+class CreateCourseAssessmentRequest(_Base):
+    """The bounds repeat `courses.assessment_service`, which checks them again."""
+
+    anchor_kind: Literal["LESSON", "MODULE", "COURSE"]
+    lesson_id: uuid.UUID | None = Field(default=None, description="Required for LESSON.")
+    module_id: uuid.UUID | None = Field(default=None, description="Required for MODULE.")
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    required: bool = Field(default=True, description="Counts toward completing the course.")
+    pass_percent: int = Field(default=70, ge=1, le=100)
+    max_attempts: int = Field(default=3, ge=1, le=100, description="Per round.")
+    cooldown_hours: int = Field(
+        default=24, ge=0, le=8760, description="Between rounds. Never a permanent lock."
+    )
+    review_policy: Literal["NEVER", "AFTER_PASS_OR_EXHAUSTED", "AFTER_EVERY_ATTEMPT"] = (
+        "AFTER_PASS_OR_EXHAUSTED"
+    )
+    weight: int | None = Field(default=None, ge=1, le=100)
+    definition: AssessmentDefinition = Field(
+        description="A draft may be unfinished; publishing asks for questions and answers."
+    )
+
+
+class UpdateCourseAssessmentRequest(_Base):
+    """Only what may change. Where it sits and whether it is live are not edits:
+    sending `status`, `anchor_kind` or an anchor is a 422. A field left out stays.
+    `definition` adds the next version; attempts already open finish on theirs."""
+
+    title: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        | None
+    ) = None
+    required: bool | None = None
+    pass_percent: int | None = Field(default=None, ge=1, le=100)
+    max_attempts: int | None = Field(default=None, ge=1, le=100)
+    cooldown_hours: int | None = Field(default=None, ge=0, le=8760)
+    review_policy: Literal["NEVER", "AFTER_PASS_OR_EXHAUSTED", "AFTER_EVERY_ATTEMPT"] | None = None
+    weight: int | None = Field(default=None, ge=1, le=100)
+    active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=10_000)
+    definition: AssessmentDefinition | None = None
+
+
+class PublishCourseAssessmentRequest(_Base):
+    published: bool
+
+
+class ResetAssessmentAttemptsRequest(_Base):
+    user_id: uuid.UUID = Field(description="The learner whose round starts again.")
+
+
+class PreviewAssessmentRequest(_Base):
+    answers: dict[str, str | list[str]] = Field(max_length=MAX_QUESTIONS)
+
+
+class AdminQuestionReview(_Base):
+    question_key: str
+    correct: bool
+    correct_answer: str | list[str]
+    reason: str | None
+
+
+class PreviewAssessmentResponse(_Base):
+    percent: int
+    passed: bool
+    review: list[AdminQuestionReview]
 
 
 class PublishCourseRequest(_Base):

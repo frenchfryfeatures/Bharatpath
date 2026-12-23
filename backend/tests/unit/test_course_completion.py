@@ -37,7 +37,7 @@ def test_the_version_names_the_clients_rule_not_the_placeholder() -> None:
     """The provisional rule never recorded a completion; a row stamped with
     this version was judged by the client's rule."""
     assert "provisional" not in COMPLETION_RULE_VERSION
-    assert COMPLETION_RULE_VERSION.startswith("lessons-watched-")
+    assert COMPLETION_RULE_VERSION.startswith("lessons-and-assessments-")
 
 
 def test_a_reason_is_always_a_code_never_a_sentence() -> None:
