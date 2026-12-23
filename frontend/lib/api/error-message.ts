@@ -23,6 +23,9 @@ const GENERIC_MESSAGE =
 
 /** Known backend `code`s that benefit from specific copy. */
 const CODE_MESSAGES: Record<string, string> = {
+  ai_search_unavailable: "AI search is temporarily unavailable. Try again or use the filters in Candidates.",
+  ai_search_unsupported: "Try a skill, job title, location, experience range or preferred annual salary in INR.",
+  search_limit: "You have 30 saved searches. Unsave one before saving another.",
   last_super_admin: "This is the last Super Admin, so it cannot be removed or suspended.",
   staff_self_change: "You cannot change your own access. Another Super Admin has to.",
   staff_already_member: "That address is already staff. Open them in the list to change their roles.",

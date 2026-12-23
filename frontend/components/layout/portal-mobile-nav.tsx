@@ -56,7 +56,12 @@ export function PortalMobileNav({
   return (
     <div className="hidden shrink-0 overflow-x-auto border-b border-[#e7e9ee] bg-white md:block lg:hidden">
       <nav className="flex min-w-max gap-1 p-2">
-        {navigation.filter((item) => portal !== "admin" || (user && canAccessPortalPath(user, "admin", item.href))).map((item) => {
+        {navigation.filter((item) => {
+            if (portal === "admin" || (portal === "employer" && item.key === "ai-search")) {
+              return user && canAccessPortalPath(user, portal, item.href);
+            }
+            return true;
+          }).map((item) => {
           /*
            * ======================================
            * RESOLVE HREF

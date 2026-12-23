@@ -11,6 +11,7 @@ import type { Candidate } from "./types";
 interface CandidateCardProps {
   candidate: Candidate;
   onReveal?: () => void;
+  matchReason?: string;
 }
 
 /* =========================================================
@@ -36,6 +37,7 @@ function SkillPill({
 export function CandidateCard({
   candidate,
   onReveal,
+  matchReason,
 }: CandidateCardProps) {
   const bandLabels = {
     ENTRY: "Entry",
@@ -110,7 +112,8 @@ export function CandidateCard({
       className="
         flex
         items-start
-        gap-[16px]
+        gap-3 sm:gap-[16px]
+        max-sm:flex-wrap
         rounded-[12px]
         border
         border-[#e3e7eb]
@@ -322,9 +325,14 @@ export function CandidateCard({
             </span>
           )}
         </span>
+        {matchReason && (
+          <span className="break-words border-t border-[#eeecff] pt-2 text-xs leading-5 text-[#5248a5]">
+            <strong>Why they match</strong> · {matchReason}
+          </span>
+        )}
       </span>
 
-      {onReveal && <button type="button" onClick={onReveal} className="ml-auto shrink-0 rounded-lg bg-[#5b4fcf] px-3 py-2 text-xs font-semibold text-white">Open profile</button>}
+      {onReveal && <button type="button" onClick={onReveal} className="ml-auto shrink-0 max-sm:w-full rounded-lg bg-[#5b4fcf] px-3 py-2 text-xs font-semibold text-white">Open profile</button>}
     </article>
   );
 }

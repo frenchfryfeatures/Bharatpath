@@ -93,6 +93,11 @@ export const SUCCESS_MESSAGES: Record<string, SuccessMessage> = {
   discardRosterImport: "Roster import discarded.",
   sendRosterInvitations: "Invitations sent.",
 
+  /* Candidate results and the bookmark already reflect these actions. */
+  createCandidateSearch: null,
+  updateCandidateSearch: (args) =>
+    argField(args, "saved") === null ? "Search deleted." : null,
+
   /* Employer applications */
   moveEmployerApplication: (args) =>
     APPLICATION_STAGE_MESSAGES[String(argField(args, "stage"))] ??

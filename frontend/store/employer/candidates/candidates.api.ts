@@ -1,6 +1,11 @@
 import { baseApi } from "@/store/api/base-api";
 import type { Candidate, CandidateBadge, CandidateBand } from "@/features/employer/candidates/types";
 
+import type { SearchRecord, SearchSort } from "@/features/employer/candidates/search-filters";
+
+const searches = "/employer/discovery/ai-searches";
+const historyTag = { type: "Candidate" as const, id: "AI_SEARCH_HISTORY" };
+
 interface MaskedCandidateResponse {
   candidate_id: string;
   impression_receipt?: string | null;
@@ -116,6 +121,34 @@ function mapCandidate(candidate: MaskedCandidateResponse): Candidate {
 
 export const employerCandidatesApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    candidateSearchHistory: builder.query<SearchRecord[], void>({
+      query: () => ({ url: searches, cache: "no-store" }),
+      providesTags: [historyTag],
+      keepUnusedDataFor: 0,
+    }),
+    createCandidateSearch: builder.mutation<
+      SearchRecord, { message: string; previous_id?: string; sort?: SearchSort }
+    >({
+      query: (body) => ({ url: searches, method: "POST", body }),
+      invalidatesTags: (_, error) => error ? [] : [historyTag],
+    }),
+    updateCandidateSearch: builder.mutation<void, { id: string; saved: boolean | null }>({
+      query: ({ id, saved }) => saved === null
+        ? { url: `${searches}/${id}`, method: "DELETE" }
+        : { url: `${searches}/${id}`, method: "PATCH", body: { saved } },
+      invalidatesTags: (_, error) => error ? [] : [historyTag],
+    }),
+    candidateSearchResults: builder.query<
+      { items: Candidate[]; nextCursor: string | null },
+      { id: string; sort: SearchSort; cursor?: string; limit: number }
+    >({
+      query: ({ id, ...params }) => ({ url: `${searches}/${id}/candidates`, params, cache: "no-store" }),
+      transformResponse: (response: CandidatePageResponse) => ({
+        items: response.items.map(mapCandidate),
+        nextCursor: response.next_cursor,
+      }),
+      keepUnusedDataFor: 0,
+    }),
     shortlistEmployerCandidate: builder.mutation<{ id: string; candidate_id: string; status: string }, { candidate_id: string; job_id?: string }>({
       query: (body) => ({ url: "/employer/shortlist", method: "POST", body }),
       invalidatesTags: (_result, error, body) => error ? [] : [{ type: "Candidate", id: body.candidate_id }, { type: "Candidate", id: "INVITATIONS" }],
@@ -213,6 +246,10 @@ export const employerCandidatesApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useCandidateSearchHistoryQuery,
+  useCreateCandidateSearchMutation,
+  useUpdateCandidateSearchMutation,
+  useCandidateSearchResultsQuery,
   useShortlistEmployerCandidateMutation,
   useGetEmployerCandidateFiltersQuery,
   useGetEmployerCandidateSkillSuggestionsQuery,
