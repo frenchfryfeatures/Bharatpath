@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { AccountDestinationLoading } from "@/components/common/account-destination-loading";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { useGetCareerProfileQuery } from "@/features/student/profile/career-api";
-import { isStudentOnboardingComplete } from "@/features/student/onboarding/onboarding-status";
+import { blocksOnboarding, isStudentOnboardingComplete } from "@/features/student/onboarding/onboarding-status";
 import { useGetResumeVersionsQuery, useGetStudentProfileQuery } from "@/store/student";
 
 export function StudentOnboardingGate({ children }: { children: ReactNode }) {
@@ -42,7 +42,7 @@ export function StudentOnboardingGate({ children }: { children: ReactNode }) {
     }
   }, [user, isResolving, role, profile.data, career.data, versions.data, complete, checking, router]);
 
-  if (profile.isError || career.isError || versions.isError) {
+  if (blocksOnboarding(complete, [profile, career, versions])) {
     return (
       <div className="mx-auto max-w-md p-8 text-center text-sm text-[#3A4761]">
         <p>Could not check your onboarding progress.</p>

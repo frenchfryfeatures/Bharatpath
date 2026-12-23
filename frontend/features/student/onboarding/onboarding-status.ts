@@ -15,3 +15,18 @@ export function isStudentOnboardingComplete(
     versions.some((version) => version.current || version.confirmed),
   );
 }
+
+/** A background refresh can fail while a learner is answering a quiz.
+ * Keep the mounted page only when the saved data still proves completion
+ * and every failed check was a transport error. HTTP refusals still block.
+ */
+export function blocksOnboarding(
+  complete: boolean,
+  checks: ReadonlyArray<{ isError: boolean; error?: unknown }>,
+): boolean {
+  return checks.some(({ isError, error }) => {
+    if (!isError) return false;
+    if (!complete || !error || typeof error !== "object" || !("status" in error)) return true;
+    return error.status !== "FETCH_ERROR" && error.status !== "TIMEOUT_ERROR";
+  });
+}
