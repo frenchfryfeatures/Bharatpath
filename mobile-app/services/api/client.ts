@@ -253,14 +253,21 @@ export async function apiRequest<T>(
     }
   }
 
-  // Check if response is JSON
+  // Check if response is JSON (204/205 carry no body by spec even if a header is set)
   const contentType = response.headers.get('content-type') || '';
-  const isJson = contentType.includes('application/json') || contentType.includes('application/problem+json');
+  const isNoContent = response.status === 204 || response.status === 205;
+  const isJson =
+    !isNoContent &&
+    (contentType.includes('application/json') || contentType.includes('application/problem+json'));
   let data: any;
   try {
-    data = response.ok && options.responseType === 'arrayBuffer'
-      ? await response.arrayBuffer()
-      : isJson ? await response.json() : await response.text();
+    data = isNoContent
+      ? undefined
+      : response.ok && options.responseType === 'arrayBuffer'
+        ? await response.arrayBuffer()
+        : isJson
+          ? await response.json()
+          : await response.text();
   } catch (parseErr) {
     const durationMs = Date.now() - startedAt;
     logger.error(
