@@ -571,7 +571,16 @@ async def test_a_push_is_queued_for_an_opted_in_device() -> None:
     user_id, _ = await _idle_buyer()
     await _with_phone(user_id)
     await _nudge(user_id, NOON)
-    assert await _pushes(user_id) == [("PENDING", None)]
+    try:
+        assert await _pushes(user_id) == [("PENDING", None)]
+    finally:
+        # `push.send_one` takes the oldest delivery waiting, whoever's it is, and
+        # `push.queue` makes a deleted one again.
+        await _run(
+            "UPDATE push_deliveries SET state = 'FAILED' WHERE notification_id IN "
+            "(SELECT id FROM notifications WHERE user_id = :u)",
+            u=str(user_id),
+        )
 
 
 async def test_push_disabled_writes_the_in_app_row_and_queues_no_push() -> None:
