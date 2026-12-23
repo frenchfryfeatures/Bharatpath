@@ -36,7 +36,7 @@ from app.core.deps import (
     EMPLOYER_RECRUITER,
     EMPLOYER_VIEWER,
 )
-from app.core.entitlements import has_active_subscription
+from app.core.entitlements import has_active_college_seat, has_active_subscription
 from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
 from app.core.errors import ValidationError as AppValidationError
 from app.core.logging import get_logger
@@ -250,8 +250,11 @@ class SubscriptionStatus:
     subscription: Subscription | None
     plan: Plan | None
     mandate: UpiMandate | None
-    #: The same answer `require_active_subscription` gives, from the same query.
+    #: The same answer `require_active_subscription` gives, from the same queries.
     has_access: bool
+    #: The access is a college seat's, not a subscription of their own (C12).
+    #: There is no period and nothing to renew or cancel.
+    through_college: bool = False
 
 
 async def status_for(session: AsyncSession, *, subscriber: Subscriber) -> SubscriptionStatus:
@@ -260,10 +263,17 @@ async def status_for(session: AsyncSession, *, subscriber: Subscriber) -> Subscr
     )
     plan = await repository.get_plan(session, plan_id=row.plan_id) if row else None
     mandate = await repository.open_mandate(session, subscription_id=row.id) if row else None
-    has_access = await has_active_subscription(
+    paid = await has_active_subscription(
         session, subscriber_type=subscriber.type, subscriber_id=subscriber.id
     )
-    return SubscriptionStatus(row, plan, mandate, has_access)
+    # The other half of `require_active_subscription`. Left out, a student whose
+    # college pays is told to buy a plan by every screen that reads this.
+    seated = (
+        not paid
+        and subscriber.audience == CANDIDATE
+        and await has_active_college_seat(session, user_id=subscriber.id)
+    )
+    return SubscriptionStatus(row, plan, mandate, paid or seated, seated)
 
 
 # ---------------------------------------------------------------------------
@@ -534,19 +544,22 @@ async def record_debit_failure(
     failure_code: str,
     mandate_gone: bool,
     now: datetime,
-) -> None:
+) -> datetime | None:
     """A mandate debit failed. **If the mandate itself is gone -- revoked in the
     payer's UPI app, where we are never told -- this is how we find out**, and
     it becomes REVOKED_UNKNOWN rather than being retried until access lapses.
-    Any other failure leaves the next attempt to the renewal sweep."""
+    Any other failure leaves the next attempt to the renewal sweep.
+
+    Returns when access ends, for the message about the failure. None when the
+    mandate is gone: falling back to manual renewal tells them that date."""
     notice = await repository.lock_notice_by_payment(session, payment_id=payment_id)
     if notice is None:
-        return
+        return None
     notice.state = "FAILED"
     mandate = await repository.lock_mandate(session, mandate_id=notice.mandate_id)
     await session.flush()
     if mandate is None:  # pragma: no cover - the notice's foreign key holds it
-        return
+        return None
     if mandate_gone and mandate.state == "ACTIVE":
         await _lose_mandate(
             session,
@@ -556,9 +569,13 @@ async def record_debit_failure(
             now=now,
             failure_code=failure_code,
         )
-        return
+        return None
     mandate.last_failure_code = failure_code
     await session.flush()
+    if mandate_gone:
+        return None
+    row = await repository.get_subscription(session, subscription_id=notice.subscription_id)
+    return row.current_period_end if row else None
 
 
 # ---------------------------------------------------------------------------

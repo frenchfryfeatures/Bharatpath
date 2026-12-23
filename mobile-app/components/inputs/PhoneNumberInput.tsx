@@ -305,6 +305,7 @@ export function PhoneNumberInput({
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Country Code</Text>
               <Pressable
+                accessibilityRole="button" accessibilityLabel="Close"
                 onPress={() => {
                   setModalVisible(false);
                   setSearchQuery('');
@@ -329,7 +330,7 @@ export function PhoneNumberInput({
                 style={styles.searchInput}
               />
               {searchQuery ? (
-                <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery('')} hitSlop={8}>
                   <X size={16} color="#94A3B8" weight="bold" />
                 </Pressable>
               ) : null}

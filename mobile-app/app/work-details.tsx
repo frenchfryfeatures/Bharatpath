@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react';
 import {
   ScrollView,
   TextInput,
-  Text,
   Pressable,
   StyleSheet,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { apiRequest } from '@/services/api/client';
@@ -118,6 +118,7 @@ export default function WorkDetails() {
 }
 const s = StyleSheet.create({
   input: {
+    fontFamily: 'GeneralSans-Regular',
     backgroundColor: 'white',
     borderWidth: 1,
     borderColor: '#E7E0D4',

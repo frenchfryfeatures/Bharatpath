@@ -17,16 +17,23 @@ from contextlib import asynccontextmanager
 from typing import Any, Final
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core import ratelimit
 from app.core.auth import dispose_identity_provider
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.cache import dispose_redis
 from app.core.db import dispose_engines
 from app.core.deps import client_ip
-from app.core.errors import AppError, app_error_handler, unhandled_error_handler
+from app.core.errors import (
+    AppError,
+    app_error_handler,
+    request_validation_handler,
+    unhandled_error_handler,
+)
 from app.core.logging import configure_logging, get_logger
 from app.core.metadata import load_all_models
 from app.settings import Settings, get_settings
@@ -71,34 +78,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
-    # CORS. The three web consoles are served from different hosts than this
-    # API, so a browser treats every call as cross-origin and blocks it unless
-    # the server says otherwise. The mobile app is unaffected -- CORS is a
-    # browser mechanism and native clients ignore it.
-    #
-    # `allow_credentials=True` with `allow_origins=["*"]` is refused by every
-    # browser and is a real vulnerability besides, so origins are always an
-    # explicit list, set per environment.
+    # Middleware added later wraps what was added before it, so this is the
+    # innermost and CORS, at the end, the outermost.
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_allowed_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        # X-Access-Reason: why a member of staff is using a HIGH or CRITICAL
-        # console permission (`app.core.deps.require_permission`, 2026-11-19).
-        allow_headers=[
-            "Authorization",
-            "Content-Type",
-            "Idempotency-Key",
-            "X-Request-ID",
-            "X-Access-Reason",
-            "X-Interview-Device",
-        ],
-        # Without this the browser hides these from JavaScript, so clients
-        # cannot read the correlation id to quote in a bug report, or a
-        # download's file name (`First_Last_BharatPath.pdf`, 2026-11-30).
-        expose_headers=["X-Request-ID", "Content-Disposition"],
-        max_age=600,  # cache the preflight, so OPTIONS is not sent every call
+        BodyLimitMiddleware,
+        max_bytes=settings.request_max_bytes,
+        max_upload_bytes=settings.request_max_upload_bytes,
     )
 
     @app.middleware("http")
@@ -132,7 +117,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-ID"] = rid
         return response
 
+    # CORS. The three web consoles are served from different hosts than this
+    # API, so a browser treats every call as cross-origin and blocks it unless
+    # the server says otherwise. The mobile app is unaffected -- CORS is a
+    # browser mechanism and native clients ignore it.
+    #
+    # `allow_credentials=True` with `allow_origins=["*"]` is refused by every
+    # browser and is a real vulnerability besides, so origins are always an
+    # explicit list, set per environment.
+    #
+    # Outermost, so a refusal from the middleware above (413, 429) carries the
+    # CORS header too. Without it a browser reports a network failure instead.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        # X-Access-Reason: why a member of staff is using a HIGH or CRITICAL
+        # console permission (`app.core.deps.require_permission`, 2026-11-19).
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Request-ID",
+            "X-Access-Reason",
+            "X-Interview-Device",
+        ],
+        # Without this the browser hides these from JavaScript, so clients
+        # cannot read the correlation id to quote in a bug report, or a
+        # download's file name (`First_Last_BharatPath.pdf`, 2026-11-30).
+        expose_headers=["X-Request-ID", "Content-Disposition"],
+        max_age=600,  # cache the preflight, so OPTIONS is not sent every call
+    )
+
     app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(RequestValidationError, request_validation_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)

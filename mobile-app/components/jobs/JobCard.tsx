@@ -65,7 +65,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
   const statusIcons = {
     application: CheckCircle,
     unknown: statusLoading ? SpinnerGap : Info,
-    eligibility: canApply ? CheckCircle : job.eligibility === 'SCORE_PENDING' ? SpinnerGap : XCircle,
+    eligibility: canApply ? CheckCircle : job.eligibility === 'SCORE_PENDING' ? Info : XCircle,
   };
   const StatusIcon = statusIcons[status.kind];
   const statusColor = positive ? Colors.green.fg : status.kind === 'application' ? PURPLE : MUTED;
@@ -239,17 +239,23 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
   );
 }
 
-export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onPress: () => void }) {
-  const date = job.posted_at ? formatPostedAgo(job.posted_at) : job.posted_label;
-  const closing = formatClosing(job.valid_through);
+/** In the website's words (`external-job-summary.ts`). */
+export function externalSalaryLabel(job: ExternalJobSummary) {
   const pay = job.compensation;
   const money = (minor: number) => '₹' + (minor / 100).toLocaleString('en-IN');
   const min = pay?.minimum_minor;
   const max = pay?.maximum_minor;
-  const salary = min != null && max != null && min !== max
-    ? money(min) + '–' + money(max)
-    : min != null ? money(min) : max != null ? 'Up to ' + money(max) : 'Salary not disclosed';
+  if (min == null && max == null) return 'Salary not disclosed';
+  const salary = min != null && max != null
+    ? min === max ? money(min) : money(min) + '–' + money(max)
+    : min != null ? 'From ' + money(min) : 'Up to ' + money(max!);
+  const period = ({ annual: 'year', monthly: 'month', daily: 'day', hourly: 'hour' } as Record<string, string>)[pay?.period ?? ''];
+  return period ? salary + ' / ' + period : salary;
+}
 
+export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onPress: () => void }) {
+  const date = job.posted_at ? formatPostedAgo(job.posted_at) : job.posted_label;
+  const closing = formatClosing(job.valid_through);
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
@@ -269,7 +275,7 @@ export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onP
         <View style={styles.facts}>
           <View style={styles.fact}>
             <Wallet size={16} color={MUTED} weight="fill" />
-            <Text style={styles.factText}>{salary}{pay?.period ? ' · ' + pay.period : ''}</Text>
+            <Text style={styles.factText}>{externalSalaryLabel(job)}</Text>
           </View>
           {job.locations.length > 0 && <View style={styles.fact}>
             <MapPin size={16} color={MUTED} weight="fill" />

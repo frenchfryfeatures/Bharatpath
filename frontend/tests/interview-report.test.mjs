@@ -61,6 +61,7 @@ function markup() {
     "lucide-react": new Proxy({}, { get: (_, name) => () => React.createElement("i", { "data-icon": String(name) }) }),
     "@/features/student/components": { StudentErrorState: () => null },
     "@/components/common/loading": { Skeleton: () => null },
+    "@/lib/api/error-message": { givesWay: () => false },
     "@/features/student/shell": { StudentPage: ({ children }) => children },
     "./practice": { Practice: () => null },
     "@/store/student/learning.api": {

@@ -23,6 +23,7 @@ import {
 import type { JobsSort, JobsStatusFilter } from "@/store/employer/jobs";
 import type { EmployerJobsQuery } from "@/store/employer/jobs/jobs.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { givesWay } from "@/lib/api/error-message";
 import { useCursorPagination } from "@/lib/pagination/use-cursor-pagination";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import type { ApiJobStatus, EmployerJob } from "../types";
@@ -73,9 +74,7 @@ export function JobsPage() {
     );
     const {
         currentData,
-        isLoading,
         isFetching,
-        isError,
         error,
     } = useGetEmployerJobsQuery(
         {
@@ -106,7 +105,7 @@ export function JobsPage() {
         statusFilter !== "all" ||
         Boolean(location) ||
         applicants !== "all";
-    const isBusy = isLoading || isFetching;
+    const isBusy = isFetching && !currentData;
     const isEmpty =
         !isBusy && pagination.currentPage === 1 && employerJobs.length === 0;
 
@@ -161,7 +160,7 @@ export function JobsPage() {
                     onClear={handleClear}
                 />
 
-                {isError ? (
+                {givesWay({ currentData, error }) ? (
                     <div className="px-5 py-14">
                         <EmployerErrorState
                             variant="block"

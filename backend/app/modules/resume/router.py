@@ -19,6 +19,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Body, Depends, File, UploadFile, status
 from fastapi.responses import Response
 
+from app.core import ratelimit
 from app.core.deps import (
     CANDIDATE,
     CurrentUser,
@@ -60,8 +61,19 @@ router = APIRouter()
 CandidateOnly = Depends(require_role(CANDIDATE))
 
 
+async def _limit_reads(user: CurrentUser) -> None:
+    await ratelimit.enforce("resume.read", subject=str(user.user_id))
+
+
+#: On every route that has a CV read by a model, which is a paid call.
+ReadLimited = Depends(_limit_reads)
+
+
 @router.post(
-    "/intake", response_model=UploadIntakeResponse, dependencies=[CandidateOnly], status_code=201
+    "/intake",
+    response_model=UploadIntakeResponse,
+    dependencies=[CandidateOnly, ReadLimited],
+    status_code=201,
 )
 async def direct_intake(
     user: CurrentUser, session: DbSession, file: UploadFile = File(...)
@@ -115,7 +127,7 @@ async def create_upload(user: CurrentUser) -> UploadTicketResponse:
     "/uploads/{upload_id}/complete",
     response_model=UploadCompleteResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[CandidateOnly],
+    dependencies=[CandidateOnly, ReadLimited],
     summary="Validate a finished upload and queue parsing",
 )
 async def complete_upload(
@@ -212,7 +224,7 @@ async def list_files(user: CurrentUser, session: DbSession) -> list[ResumeFileSu
     "/text",
     response_model=ResumeVersionResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[CandidateOnly],
+    dependencies=[CandidateOnly, ReadLimited],
     summary="Submit a CV as pasted text",
 )
 async def paste_text(
@@ -375,7 +387,7 @@ def _sections_of(parsed: object) -> list[ResumeSection] | None:
     "/versions/{resume_version_id}/edit",
     response_model=ResumeVersionResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[CandidateOnly],
+    dependencies=[CandidateOnly, ReadLimited],
     summary="Correct a version, creating a new one",
 )
 async def edit_version(

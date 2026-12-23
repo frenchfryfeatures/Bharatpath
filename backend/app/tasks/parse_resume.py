@@ -96,7 +96,7 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
     from app.modules.resume import repository
     from app.modules.resume.events import MODULE
     from app.modules.resume.models import ResumeFile
-    from app.modules.resume.parser import get_resume_parser
+    from app.modules.resume.parser import get_resume_parser, readable
     from app.modules.resume.scanner import get_document_scanner, may_process
     from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
     from app.modules.resume.structuring import structure_resume
@@ -165,11 +165,13 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
             # else on its event loop, and both pypdf and Textract's poller are
             # blocking. Wrapping them in threads here would add machinery for
             # no concurrency that anyone benefits from.
-            extracted = parser.extract(
-                content=content,
-                mime=row.mime,
-                bucket=settings.s3_bucket_resumes,
-                key=row.s3_key,
+            extracted = readable(
+                parser.extract(
+                    content=content,
+                    mime=row.mime,
+                    bucket=settings.s3_bucket_resumes,
+                    key=row.s3_key,
+                )
             )
         except AppError as exc:
             # A file we cannot read is a final answer, not a transient fault.

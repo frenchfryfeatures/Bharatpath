@@ -1,13 +1,14 @@
 "use client";
 
 import { humanizeCode } from "@/lib/format/labels";
+import { formatMinor } from "@/lib/format/money";
 
 import { useState } from "react";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { CancelSubscriptionDialog } from "@/components/billing/cancel-subscription-dialog";
 
 import { useCancelEmployerSubscriptionMutation, useCheckoutEmployerSubscriptionMutation, useCreateEmployerMandateMutation, useGetEmployerPlansQuery, useGetEmployerSubscriptionQuery, usePreviewEmployerDiscountMutation } from "@/store/employer/billing";
-import { DiscountCodeField } from "@/components/billing/discount-code-field";
+import { CheckoutDialog } from "@/components/billing/checkout-dialog";
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { isCompleteWithoutPayment, isStubPaymentUrl } from "@/store/api/payment.api";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
@@ -63,26 +64,17 @@ export function SubscriptionTab() {
   const [createMandate, mandateState] = useCreateEmployerMandateMutation();
   const { confirm, dialog } = useConfirmDialog();
   const [simulatedCheckout, setSimulatedCheckout] = useState<CheckoutResponse | null>(null);
-  const [selectedPlanCode, setSelectedPlanCode] = useState<string | null>(null);
+  const [choice, setChoice] = useState<(typeof plans)[number] | null>(null);
 
   const createCheckout = async (planCode: string, discountCode?: string) => {
     const result = await checkout({ planCode, discountCode }).unwrap();
     if (isCompleteWithoutPayment(result)) {
-      setSimulatedCheckout(null);
-      setSelectedPlanCode(null);
       await refetchSubscription();
       showSuccessFeedback("Discount applied. Your subscription is active.");
     } else if (isStubPaymentUrl(result.redirect_url)) setSimulatedCheckout(result);
     else if (result.redirect_url) window.location.assign(result.redirect_url);
-  };
-
-  const buy = async (planCode: string) => {
-    setSelectedPlanCode(planCode);
-    try {
-      await createCheckout(planCode);
-    } catch {
-      // Surfaced through the billing error banner below.
-    }
+    else throw new Error("Checkout was created, but no payment page was returned.");
+    setChoice(null);
   };
   const [mandateNotice, setMandateNotice] = useState<string | null>(null);
   const mandate = async () => {
@@ -115,7 +107,7 @@ export function SubscriptionTab() {
         {mandateNotice ? <p role="status" className="mt-3 text-xs text-[#718096]">{mandateNotice}</p> : null}
         {!isOwner ? <p className="mt-3 text-xs text-[#718096]">Only the organisation owner can change the plan.</p> : null}
         <div className="mt-4 flex gap-2">
-          {isOwner && subscription?.has_access && subscription.renews_automatically && !subscription.cancel_at && <button disabled={cancelState.isLoading} onClick={() => setCancelOpen(true)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Cancel renewal</button>}
+          {isOwner && subscription?.has_access && subscription.renews_automatically && !subscription.cancel_at && <button disabled={cancelState.isLoading} onClick={() => setCancelOpen(true)} className="rounded-lg border border-[#dfe2e8] px-3 py-2 text-xs font-semibold">Cancel renewal</button>}
           {isOwner && subscription?.has_access && !subscription.cancel_at && !subscription.renews_automatically && <button disabled={mandateState.isLoading} onClick={() => confirm({
             title: "Enable UPI AutoPay?",
             description: "You will be taken to your UPI app to authorise recurring payments. You are notified before every debit.",
@@ -132,21 +124,17 @@ export function SubscriptionTab() {
         <div className="grid gap-3 md:grid-cols-3">
           {plans.map((plan) => { const current = Boolean(subscription?.has_access) && subscription?.plan_code === plan.code; return <section key={plan.code} className={`rounded-xl border bg-white p-5 ${current ? "border-[#5b4ed0] ring-2 ring-[#5b4ed0]/20" : "border-[#e0e4e9]"}`}>
           <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{humanizeCode(plan.period)}</h3>{current ? <span className="rounded-full bg-[#5b4ed0] px-2 py-0.5 text-[10px] font-bold uppercase text-white">Current plan</span> : null}</div>
-          <p className="mt-2 text-2xl font-bold">₹{(plan.price_minor / 100).toLocaleString("en-IN")}</p>
+          <p className="mt-2 text-2xl font-bold">{formatMinor(plan.price_minor)}</p>
           <p className="mt-1 text-xs text-[#718096]">{plan.months} month{plan.months === 1 ? "" : "s"}{plan.seat_allowance ? ` · ${plan.seat_allowance} seats` : ""}</p>
-          {isOwner ? <button disabled={checkoutState.isLoading} onClick={() => confirm({
-            title: `Choose the ${humanizeCode(plan.period)} plan?`,
-            description: `You will be taken to checkout to pay ₹${(plan.price_minor / 100).toLocaleString("en-IN")} for ${plan.months} month${plan.months === 1 ? "" : "s"} of employer access. You can apply a discount code at payment.`,
-            confirmLabel: "Go to checkout",
-            onConfirm: () => buy(plan.code),
-          })} className="mt-4 w-full rounded-lg bg-[#5b4ed0] px-3 py-2 text-xs font-bold text-white">{current ? "Extend plan" : "Choose plan"}</button> : null}
+          {isOwner ? <button disabled={checkoutState.isLoading} onClick={() => setChoice(plan)} className="mt-4 w-full rounded-lg bg-[#5b4ed0] px-3 py-2 text-xs font-bold text-white">{current ? "Extend plan" : "Choose plan"}</button> : null}
           </section>; })}
         </div>
       )}
-      {(checkoutState.isError || cancelState.isError || mandateState.isError) && <EmployerErrorState variant="inline" error={checkoutState.error || cancelState.error || mandateState.error} fallback="The billing request could not be completed." />}
+      {(cancelState.isError || mandateState.isError) && <EmployerErrorState variant="inline" error={cancelState.error || mandateState.error} fallback="The billing request could not be completed." />}
       <CancelSubscriptionDialog open={cancelOpen} planCode={subscription?.plan_code} periodEnd={subscription?.current_period_end} onCancel={() => cancel().unwrap()} onClose={() => setCancelOpen(false)} />
       {dialog}
-      {simulatedCheckout && selectedPlanCode ? <SimulatedPaymentDialog paymentId={simulatedCheckout.payment_id} amountMinor={simulatedCheckout.amount_minor} currency={simulatedCheckout.currency} title="Employer subscription" checkoutContent={<DiscountCodeField planCode={selectedPlanCode} preview={(args) => previewDiscount(args).unwrap()} onChange={(code) => createCheckout(selectedPlanCode, code ?? undefined)} />} onComplete={() => refetchSubscription()} onClose={() => { setSimulatedCheckout(null); setSelectedPlanCode(null); }} /> : null}
+      {choice ? <CheckoutDialog planCode={choice.code} planName={`${humanizeCode(choice.period)} plan · ${choice.months} month${choice.months === 1 ? "" : "s"} of employer access`} priceMinor={choice.price_minor} preview={(args) => previewDiscount(args).unwrap()} onCheckout={(code) => createCheckout(choice.code, code)} onClose={() => setChoice(null)} /> : null}
+      {simulatedCheckout ? <SimulatedPaymentDialog paymentId={simulatedCheckout.payment_id} amountMinor={simulatedCheckout.amount_minor} currency={simulatedCheckout.currency} title="Employer subscription" onComplete={() => refetchSubscription()} onClose={() => setSimulatedCheckout(null)} /> : null}
     </div>
   );
 }

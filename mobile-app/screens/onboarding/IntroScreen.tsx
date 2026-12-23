@@ -31,7 +31,7 @@ export function IntroScreen({ onGetStarted, onAlreadyHaveAccount }: IntroScreenP
               Build your career profile
             </Text>
             <Text style={styles.subtitle}>
-              Start with your resume/CV, review your details, and discover opportunities. Resume/CV scoring starts after membership payment.
+              Start with your resume/CV, review your details, and discover opportunities. Scoring starts once you have a plan or a college seat.
             </Text>
           </View>
         </View>

@@ -27,23 +27,21 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
-  CheckCircle,
-  CreditCard,
-  Sparkle,
   Tag,
   WarningCircle,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { formatPlanDate, planStatus, SEAT_NOTE } from '@/services/profile/planStatus';
 import {
   CheckoutResponse,
   DiscountPreviewResponse,
@@ -54,25 +52,16 @@ import {
   checkoutSubscription,
   formatMinor,
   getCandidateSubscription,
+  isCompleteWithoutPayment,
   listCandidatePlans,
   periodLabel,
   previewDiscount,
 } from '@/services/api/subscription';
+import { APPLY_CODE_FIRST, codeNotApplied } from '@/utils/discountCode';
 import { PaymentSheet } from './PaymentSheet';
 
 export interface SubscriptionManagementScreenProps {
   onBack?: () => void;
-}
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-  });
 }
 
 /** Whole days from now until the access ends, rounded up: 0 once it has ended. */
@@ -81,17 +70,6 @@ function daysLeft(iso: string | null | undefined): number | null {
   const end = new Date(iso).getTime();
   if (Number.isNaN(end)) return null;
   return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
-}
-
-function formatLongDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
 }
 
 export function SubscriptionManagementScreen({
@@ -116,6 +94,7 @@ export function SubscriptionManagementScreen({
   const [discountInput, setDiscountInput] = useState('');
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [preview, setPreview] = useState<DiscountPreviewResponse | null>(null);
+  const [previewPlan, setPreviewPlan] = useState<PlanResponse | null>(null);
   const [discountError, setDiscountError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
 
@@ -155,10 +134,12 @@ export function SubscriptionManagementScreen({
     setIsPreviewing(true);
     setDiscountError(null);
     try {
-      const targetPlanCode = selectedPlan?.code || plans[0]?.code;
-      const res = await previewDiscount(targetPlanCode, code);
+      const target = selectedPlan ?? plans[0];
+      const res = await previewDiscount(target.code, code);
       setPreview(res);
+      setPreviewPlan(target);
       setAppliedCode(code);
+      setError(null); // It was about the price before the code.
     } catch (err) {
       setPreview(null);
       setAppliedCode(null);
@@ -176,12 +157,22 @@ export function SubscriptionManagementScreen({
   };
 
   const handleBuy = async (plan: PlanResponse) => {
+    if (codeNotApplied(discountInput, appliedCode)) {
+      setDiscountError(APPLY_CODE_FIRST);
+      return;
+    }
     setSelectedPlan(plan);
     setCheckingOutCode(plan.code);
     setError(null);
     try {
       const res = await checkoutSubscription(plan.code, appliedCode || undefined);
-      setCheckout(res);
+      if (isCompleteWithoutPayment(res)) {
+        setSubscription(null); // It was read before this order.
+        await loadData();
+        handlePaid();
+      } else {
+        setCheckout(res);
+      }
     } catch (checkoutErr) {
       setError(billingErrorMessage(checkoutErr, 'Checkout could not be started.'));
       setSelectedPlan(null);
@@ -190,13 +181,14 @@ export function SubscriptionManagementScreen({
     }
   };
 
-  const handlePaid = (updated: SubscriptionResponse) => {
+  const handlePaid = (updated?: SubscriptionResponse) => {
     setCheckout(null);
     setSelectedPlan(null);
-    setSubscription(updated);
+    handleClearDiscount(); // A code works once.
+    if (updated) setSubscription(updated);
     AppAlert.alert(
       'Subscription Activated',
-      'Your membership is now active! You have full access to resume scoring, applications, courses, and interviews.',
+      'Your membership is now active. Membership opens your Bharatpath Score and the jobs you can apply for.',
       [{ text: 'Great!' }]
     );
   };
@@ -209,9 +201,9 @@ export function SubscriptionManagementScreen({
       setSubscription(updated);
       AppAlert.alert(
         'Renewal Cancelled',
-        `Your subscription will not renew automatically. Access continues until ${formatLongDate(
-          updated.cancel_at || updated.current_period_end
-        )}.`,
+        `Your subscription will not renew automatically. Access continues until ${
+          formatPlanDate(updated.cancel_at || updated.current_period_end) ?? 'the end of the period you paid for'
+        }.`,
         [{ text: 'OK' }]
       );
     } catch (err) {
@@ -222,11 +214,10 @@ export function SubscriptionManagementScreen({
   };
 
   const confirmCancel = () => {
-    const endDate = formatLongDate(subscription?.current_period_end);
-    const planName = subscription?.plan_code ? ` for ${subscription.plan_code}` : '';
+    const endDate = formatPlanDate(subscription?.current_period_end);
     AppAlert.alert(
       'Cancel subscription?',
-      `Cancel renewal${planName}? Your paid access continues ${
+      `Cancel renewal? Your paid access continues ${
         endDate ? `until ${endDate}` : 'until the end of the billing period'
       }. Your subscription will not renew automatically. This does not issue a refund.`,
       [
@@ -240,7 +231,7 @@ export function SubscriptionManagementScreen({
     );
   };
 
-  const hasAccess = !!subscription?.has_access;
+  const status = planStatus(subscription);
   const isCancelled = !!subscription?.cancel_at;
 
   return (
@@ -282,8 +273,8 @@ export function SubscriptionManagementScreen({
           {/* Subtitle */}
           <Text style={styles.mainSubtitle}>Manage your path and billing</Text>
 
-          {/* Error Banner */}
-          {error && (
+          {/* Error Banner. The card below says it when there is no plan to show. */}
+          {error && subscription && (
             <View style={styles.errorCard}>
               <WarningCircle size={20} color={Colors.red.fg} weight="fill" />
               <Text style={styles.errorText}>{error}</Text>
@@ -305,31 +296,36 @@ export function SubscriptionManagementScreen({
                 <ActivityIndicator size="small" color="#5F4DB2" />
                 <Text style={styles.loadingText}>Loading subscription…</Text>
               </View>
+            ) : !subscription ? (
+              <View style={styles.currentInfoRow}>
+                <Text style={styles.loadingText}>We could not load your plan.</Text>
+                <Pressable style={styles.retryButton} onPress={() => loadData()} accessibilityRole="button">
+                  <Text style={styles.retryButtonText}>Try again</Text>
+                </Pressable>
+              </View>
             ) : (
               <View style={styles.currentDetailsBlock}>
                 <View style={styles.currentInfoRow}>
                   <View style={styles.badgeState}>
                     <Text style={styles.badgeStateText}>
-                      {subscription?.state || 'NONE'}
+                      {status.label}
                     </Text>
                   </View>
 
                   <Text
                     style={[
                       styles.accessStatusText,
-                      hasAccess ? styles.accessActive : styles.accessInactive,
+                      status.open ? styles.accessActive : styles.accessInactive,
                     ]}
                   >
-                    {hasAccess ? 'Access active' : 'No active paid access'}
+                    {status.access}
                   </Text>
 
-                  {subscription?.current_period_end && (
-                    <Text style={styles.periodEndText}>
-                      Until {formatDate(subscription.current_period_end)}
-                    </Text>
+                  {status.period && (
+                    <Text style={styles.periodEndText}>{status.period}</Text>
                   )}
 
-                  {hasAccess && !isCancelled && (
+                  {status.ownPlan && subscription?.renews_automatically && !isCancelled && (
                     <Pressable
                       style={({ pressed }) => [
                         styles.cancelButton,
@@ -347,7 +343,7 @@ export function SubscriptionManagementScreen({
                   )}
                 </View>
 
-                {hasAccess && daysLeft(subscription?.current_period_end) !== null && (
+                {status.ownPlan && daysLeft(subscription?.current_period_end) !== null && (
                   <View style={styles.daysLeftPill}>
                     <Text style={styles.daysLeftText}>
                       {(() => {
@@ -360,12 +356,16 @@ export function SubscriptionManagementScreen({
                   </View>
                 )}
 
-                {isCancelled && (
+                {status.ownPlan && isCancelled && (
                   <Text style={styles.cancelledNotice}>
                     Renewal cancelled. Access continues until{' '}
-                    {formatDate(subscription?.cancel_at || subscription?.current_period_end)}.
+                    {formatPlanDate(subscription?.cancel_at || subscription?.current_period_end)}.
                   </Text>
                 )}
+
+                {subscription?.through_college ? (
+                  <Text style={styles.cancelledNotice}>{SEAT_NOTE}</Text>
+                ) : null}
               </View>
             )}
           </View>
@@ -404,10 +404,10 @@ export function SubscriptionManagementScreen({
             </Pressable>
           </View>
 
-          {preview && (
+          {preview && previewPlan && (
             <Text style={styles.discountSuccessText}>
-              {formatMinor(preview.discount_minor)} discount applied! You pay{' '}
-              {formatMinor(preview.amount_minor)}.
+              Code applied: the {previewPlan.months}-month plan is now{' '}
+              {formatMinor(preview.amount_minor)}. You see the new price of any plan before you pay.
             </Text>
           )}
 
@@ -418,6 +418,11 @@ export function SubscriptionManagementScreen({
           {/* Plans Section Header */}
           <View style={styles.plansHeaderRow}>
             <Text style={styles.sectionEyebrow}>CHOOSE A PATH</Text>
+            {status.ownPlan ? (
+              <Text style={styles.cancelledNotice}>
+                Buying a plan while one is active adds its length to your current end date.
+              </Text>
+            ) : null}
           </View>
 
           {/* Plans 2x2 Grid */}
@@ -439,6 +444,9 @@ export function SubscriptionManagementScreen({
             <View style={styles.plansGrid}>
               {plans.map((plan) => {
                 const isBuying = checkingOutCode === plan.code;
+                const isCurrent = status.ownPlan && subscription?.plan_code === plan.code;
+                const isFree = preview?.amount_minor === 0 && previewPlan?.code === plan.code;
+                const action = isCurrent ? 'Extend' : 'Continue';
                 const priceFormatted = formatMinor(plan.price_minor);
                 const periodTitle = (plan.period || '').toUpperCase();
                 const durationLabel = `${plan.months} month${
@@ -448,9 +456,14 @@ export function SubscriptionManagementScreen({
                 return (
                   <View
                     key={plan.code}
-                    style={[styles.planCard, { width: cardWidth }]}
+                    style={[styles.planCard, isCurrent && styles.planCardCurrent, { width: cardWidth }]}
                   >
                     <View style={styles.planCardTop}>
+                      {isCurrent ? (
+                        <View style={styles.currentBadge}>
+                          <Text style={styles.currentBadgeText}>Current plan</Text>
+                        </View>
+                      ) : null}
                       <Text style={styles.planPeriod}>{periodTitle}</Text>
                       <Text style={styles.planPrice}>{priceFormatted}</Text>
                       <Text style={styles.planDuration}>{durationLabel}</Text>
@@ -465,17 +478,17 @@ export function SubscriptionManagementScreen({
                       onPress={() => handleBuy(plan)}
                       disabled={isBuying}
                       accessibilityRole="button"
-                      accessibilityLabel={`Continue ${periodTitle} for ${priceFormatted}`}
+                      accessibilityLabel={isFree ? 'Start now, nothing to pay' : `${action} ${periodTitle} for ${priceFormatted}`}
                     >
                       {isBuying ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Text
                           style={styles.planCtaButtonText}
-                          numberOfLines={1}
+                          numberOfLines={isFree ? 2 : 1}
                           adjustsFontSizeToFit
                         >
-                          Continue · {priceFormatted}
+                          {isFree ? 'Start now, nothing to pay' : `${action} · ${priceFormatted}`}
                         </Text>
                       )}
                     </Pressable>
@@ -497,6 +510,8 @@ export function SubscriptionManagementScreen({
           onClose={() => {
             setCheckout(null);
             setSelectedPlan(null);
+            // The bank may have answered in the seconds before they closed it.
+            void loadData('quiet');
           }}
         />
       )}
@@ -743,6 +758,7 @@ const styles = StyleSheet.create({
   },
   plansHeaderRow: {
     marginTop: 4,
+    gap: 4,
   },
   sectionEyebrow: {
     fontFamily: 'SpaceMono-Bold',
@@ -770,8 +786,27 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 175,
   },
+  planCardCurrent: {
+    borderColor: '#5F4DB2',
+  },
   planCardTop: {
     gap: 2,
+  },
+  currentBadge: {
+    alignSelf: 'flex-start',
+    marginBottom: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: '#5F4DB2',
+  },
+  currentBadgeText: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.4,
+    color: '#FFFFFF',
+    textTransform: 'uppercase',
   },
   planPeriod: {
     fontFamily: 'GeneralSans-Semibold',

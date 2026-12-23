@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { getApiErrorMessage } from "@/lib/api/error-message";
+import { formatMinor } from "@/lib/format/money";
 import { useSimulatePaymentMutation } from "@/store/api/payment.api";
 
 type SimulatedPaymentDialogProps = {
@@ -18,13 +19,6 @@ type SimulatedPaymentDialogProps = {
   /** "bottom" rises from the foot of a phone-width screen; wider stays centred. */
   placement?: "center" | "bottom";
 };
-
-const money = (amountMinor: number, currency: string) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 0, maximumFractionDigits: 2,
-  }).format(amountMinor / 100);
 
 export function SimulatedPaymentDialog({
   paymentId,
@@ -83,14 +77,14 @@ export function SimulatedPaymentDialog({
               <Check className="payment-success-check" size={50} strokeWidth={3} />
             </div>
             <h2 id="simulated-payment-title" className="mt-7 text-2xl font-semibold text-[#0A1931]">Test payment recorded</h2>
-            <p className="mt-2 text-sm text-[#5F6B80]">No money was charged. This checkout is a development simulation.</p>
+            <p className="mt-2 text-sm text-[#5F6B80]">No money was charged. This was a test payment.</p>
           </div>
         ) : (
           <div>
             <div className="bg-[#5F4DB2] px-6 pb-7 pt-6 text-white">
               <div className="flex items-center gap-2 text-xs font-semibold text-white/80"><LockKeyhole size={14} /> Secure checkout</div>
               <h2 id="simulated-payment-title" className="mt-5 text-xl font-semibold">{title}</h2>
-              <p className="mt-2 text-3xl font-bold">{money(amountMinor, currency)}</p>
+              <p className="mt-2 text-3xl font-bold">{formatMinor(amountMinor, currency)}</p>
             </div>
             <div className="p-6">
               <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#64748b]">Payment method</p>
@@ -105,9 +99,9 @@ export function SimulatedPaymentDialog({
               {message ? <p className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">{message}</p> : null}
 
               <button type="button" onClick={() => void pay()} disabled={stage === "processing"} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#16845b] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#116d4b] disabled:cursor-wait disabled:opacity-80">
-                {stage === "processing" ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> Processing securely…</> : stage === "error" ? "Try payment again" : `Pay ${money(amountMinor, currency)}`}
+                {stage === "processing" ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> Processing securely…</> : stage === "error" ? "Try payment again" : `Pay ${formatMinor(amountMinor, currency)}`}
               </button>
-              <p className="mt-4 text-center text-[11px] leading-4 text-[#8490a3]">Development payment simulation · No money will be charged</p>
+              <p className="mt-4 text-center text-[11px] leading-4 text-[#8490a3]">This is a test payment. No money will be charged.</p>
             </div>
           </div>
         )}

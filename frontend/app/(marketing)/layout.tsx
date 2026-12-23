@@ -8,7 +8,8 @@ import { SITE_URL } from "@/lib/site";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "BharatPath · Jobs, hiring and campus placements across India",
+    // Not `default`: the root layout would add the name to it a second time.
+    absolute: "BharatPath · Jobs, hiring and campus placements across India",
     template: "%s · BharatPath",
   },
   description:

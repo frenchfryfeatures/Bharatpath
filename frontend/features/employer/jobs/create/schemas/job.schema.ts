@@ -1,7 +1,7 @@
 import type { CreateJobFormValues } from "../types";
 import type { ScreeningQuestion } from "@/features/jobs/job-details";
 import { passingAnswers } from "../job-form-values";
-import { THRESHOLD_MAX, THRESHOLD_MIN } from "../threshold";
+import { API_THRESHOLD_MAX, THRESHOLD_MAX, THRESHOLD_MIN } from "../threshold";
 
 /**
  * Keyed by field: a top-level name (`title`), a details path
@@ -277,8 +277,8 @@ export function validateJob(values: CreateJobFormValues): JobValidationErrors {
     "Name the hiring manager or recruiter.",
   );
 
-  if (values.minScore < THRESHOLD_MIN || values.minScore > THRESHOLD_MAX) {
-    errors.minScore = `Score threshold must be between ${THRESHOLD_MIN} and ${THRESHOLD_MAX}.`;
+  if (values.minScore < THRESHOLD_MIN || values.minScore > API_THRESHOLD_MAX) {
+    errors.minScore = `Choose a minimum score up to ${THRESHOLD_MAX}, or no minimum.`;
   }
 
   return errors;

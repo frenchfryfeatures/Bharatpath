@@ -31,7 +31,7 @@ const DOORS = [
     icon: UserRound,
     photo: PHOTO_PLACEMENTS.home.doors[0],
     title: "Looking for work",
-    body: "Build or upload a CV, apply in a tap, and see every stage of every application.",
+    body: "Build or upload a CV, apply for jobs, and see every stage of every application.",
     href: "/students/",
     cta: "For job seekers",
     cls: "bg-purple text-white hover:bg-purple-deep hover:shadow-[0_10px_24px_rgba(74,62,143,0.28)]",

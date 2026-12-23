@@ -55,8 +55,10 @@ export function PasteTextModal({
   initialText = '',
   title = 'Paste your CV / Resume',
   subtitle = 'No file needed · Minimum 50 chars',
-  submitLabel = 'Continue & Parse',
-  showSampleAction = true,
+  submitLabel = 'Continue',
+  // For testing only. In the store build it would put an invented person's
+  // work history into somebody's real profile.
+  showSampleAction = __DEV__,
   isSubmitting = false,
 }: PasteTextModalProps) {
   const [text, setText] = useState('');
@@ -161,7 +163,7 @@ export function PasteTextModal({
                 style={styles.textInput}
                 multiline
                 textAlignVertical="top"
-                placeholder="Paste your full resume or CV text here...&#10;&#10;Include your work experience, education, skills, and summary so the scoring engine can analyze your profile accurately."
+                placeholder="Paste your full resume or CV text here...&#10;&#10;Include your work experience, education, skills, and summary so we can read your profile properly."
                 placeholderTextColor="#8F9AA7"
                 value={text}
                 onChangeText={(val) => {
@@ -186,7 +188,7 @@ export function PasteTextModal({
               </Text>
 
               {isMinLengthMet ? (
-                <Text style={styles.readyIndicator}>✓ Ready to parse</Text>
+                <Text style={styles.readyIndicator}>✓ Ready to continue</Text>
               ) : (
                 <Text style={styles.moreNeededIndicator}>
                   {Math.max(0, 50 - trimmedLength)} more characters needed

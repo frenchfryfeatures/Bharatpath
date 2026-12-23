@@ -30,6 +30,7 @@ import {
 
 import {useRecordSearchImpressionsMutation} from "@/features/student/insights/api";
 import { CandidateCard } from "./candidate-card";
+import { countOf } from "@/lib/format/labels";
 import { CandidateDetailsDialog } from "./candidate-details-dialog";
 import { CandidateFilters } from "./candidate-filters";
 import { CandidateListSkeleton } from "./candidate-list-skeleton";
@@ -111,8 +112,8 @@ export function CandidatesPage() {
     pageSize,
   ]);
 
-  const { data, error, isLoading, isFetching } = useSearchEmployerCandidatesQuery(query);
-  const candidates = data?.items ?? EMPTY_CANDIDATES;
+  const { currentData, error, isFetching } = useSearchEmployerCandidatesQuery(query);
+  const candidates = currentData?.items ?? EMPTY_CANDIDATES;
   useEffect(()=>{
     const seen=seenReceipts.current;
     const root=impressionRoot.current;if(!root||typeof IntersectionObserver==='undefined')return;
@@ -131,8 +132,9 @@ export function CandidatesPage() {
     return()=>{observer.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);timers.forEach(clearTimeout);if(batch)clearTimeout(batch);const receipts=Array.from(pending);if(receipts.length)void recordImpressions({receipts}).unwrap().catch(()=>{receipts.forEach(item=>seen.delete(item));});};
   },[candidates,recordImpressions]);
 
-  const nextCursor = data?.nextCursor ?? null;
-  const isCandidateListLoading = isLoading || isFetching;
+  const nextCursor = currentData?.nextCursor ?? null;
+  // Not while the same list is asked for again, which every return to the tab does.
+  const isCandidateListLoading = isFetching && !currentData;
   const [revealCandidate, revealState] = useLazyRevealEmployerCandidateQuery();
   const [selectedCandidateId, setSelectedCandidateId] =
     useState<string | null>(null);
@@ -184,11 +186,9 @@ export function CandidatesPage() {
             aria-live="polite"
             className="text-[12px] text-[#647083]"
           >
-            {isLoading
+            {isCandidateListLoading
               ? "Loading candidates..."
-              : isFetching
-                ? "Updating candidates..."
-                : `Showing ${candidates.length} candidates`}
+              : `Showing ${countOf(candidates.length, "candidate")}`}
           </div>
 
           <span className="hidden text-[11px] text-[#697385] sm:block">
@@ -237,7 +237,7 @@ export function CandidatesPage() {
             {!isCandidateListLoading && error && (
               <EmployerErrorState
                 error={error}
-                fallback="Candidates could not be loaded. Check your employer subscription and API connection."
+                fallback="Candidates could not be loaded. Please try again."
               />
             )}
 
@@ -263,7 +263,7 @@ export function CandidatesPage() {
           itemCount={candidates.length}
           pageSize={pageSize}
           hasNextPage={Boolean(nextCursor)}
-          isLoading={isFetching}
+          isLoading={isCandidateListLoading}
           onPreviousPage={() => dispatch(goToPreviousCandidatePage())}
           onNextPage={() => {
             if (nextCursor) {

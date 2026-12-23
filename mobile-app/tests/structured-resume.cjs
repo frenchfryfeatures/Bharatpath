@@ -126,6 +126,28 @@ assert.equal(career.specialization, 'Computer Science');
 assert.deepEqual(career.key_skills, ['TypeScript']);
 assert.equal(career.course_type, 'FULL_TIME');
 
+// A college internship is not work experience: marking a fresher EXPERIENCED
+// demands a salary and shuts them out of "freshers only" jobs. The server's
+// rule is `professional.is_internship`; the two must agree.
+const internship = {
+  job_title: 'Accounts Intern', company: 'Joshi & Co', employment_type: 'Internship',
+  start_date: '2026-01', end_date: '2026-03',
+};
+const withJobs = (experience, current = {}) =>
+  structuredResumeCareerDetails({ ...structured, experience }, current);
+for (const stated of ['FRESHER', '']) {
+  const fresher = withJobs([internship], { work_status: stated });
+  assert.equal(fresher.work_status, 'FRESHER');
+  assert.equal(fresher.company_name || '', '');
+  assert.equal(fresher.experience_months || 0, 0);
+}
+assert.equal(withJobs([{ ...internship, job_title: 'Marketing' }]).work_status, 'FRESHER');
+assert.equal(withJobs([internship], { work_status: 'EXPERIENCED' }).company_name, 'Joshi & Co');
+assert.equal(withJobs([structured.experience[0], internship]).work_status, 'EXPERIENCED');
+for (const job_title of ['Internal Auditor', 'Management Trainee', 'International Sales Executive']) {
+  assert.equal(withJobs([{ ...structured.experience[0], job_title }]).work_status, 'EXPERIENCED');
+}
+
 // City sanitization regression checks
 const { sanitizeCity } = loaded.exports;
 assert.equal(sanitizeCity('Kanpur, India'), 'Kanpur');

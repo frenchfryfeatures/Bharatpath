@@ -16,7 +16,14 @@ from app.settings import get_settings
 
 from . import repository, semantic
 from .details import parse_stored
-from .domain import MatchTerms, apply_rank, feed_sort_key, meets_experience, skill_key
+from .domain import (
+    MatchTerms,
+    apply_rank,
+    experience_asked,
+    feed_sort_key,
+    meets_experience,
+    skill_key,
+)
 from .models import JobExposure
 from .ranking import VERSION, Listing, Ranked, band, occupation, order, rank
 from .schemas import RecommendedJobs
@@ -174,10 +181,9 @@ async def collect(
         if sort == "count":
             ranked.append(Ranked(item, 0, {}, [], [], []))
             continue
-        if (
-            item.external
-            and facts.experience_min_months
-            and not meets_experience(have_months=have, minimum_months=facts.experience_min_months)
+        if item.external and not meets_experience(
+            have_months=have,
+            minimum_months=experience_asked(facts.title, facts.experience_min_months),
         ):
             item.group = 2
         r = rank(
@@ -264,10 +270,10 @@ async def present(
     for i, r in enumerate(results, offset + 1):
         job = r.job
         card = job.row if job.external else by_id[job.id]
-        fields: dict[str, Any] = {
-            "match_band": band(r.features.get("badge_fit", 0)),
-            "fit_reasons": r.reasons,
-        }
+        match = band(r.features.get("badge_fit", 0))
+        if job.external and match == "Low" and not job.facts.skills:
+            match = None  # It names no skills to compare, so "Low match" would be a guess.
+        fields: dict[str, Any] = {"match_band": match, "fit_reasons": r.reasons}
         if not job.external:
             fields["missing_skills"] = r.missing
         if get_settings().job_ranking_events and get_settings().job_ranking_v2:

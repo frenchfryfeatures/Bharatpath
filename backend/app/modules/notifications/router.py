@@ -14,12 +14,15 @@ read that their access ended, and to stop the reminders.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
+from typing import Literal
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 
 from app.core.deps import CurrentUser, DbSession
 from app.modules.notifications import service
 from app.modules.notifications.schemas import (
+    ForegroundRequest,
     InboxItem,
     InboxPage,
     PreferencesResponse,
@@ -40,6 +43,14 @@ async def register_device(
     await service.register_push_device(
         session, ctx=user, token=payload.token, platform=payload.platform
     )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/devices/foreground", status_code=status.HTTP_204_NO_CONTENT)
+async def record_foreground(
+    payload: ForegroundRequest, user: CurrentUser, session: DbSession
+) -> Response:
+    await service.record_foreground(session, ctx=user, token=payload.token)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -78,8 +89,7 @@ async def get_preferences(user: CurrentUser, session: DbSession) -> PreferencesR
 async def update_preferences(
     payload: UpdatePreferencesRequest, user: CurrentUser, session: DbSession
 ) -> PreferencesResponse:
-    """A UPI pre-debit notice is still sent by SMS with SMS turned off: the
-    law requires it before every automatic debit. Nothing else is."""
+    """Ordinary preferences do not turn off the pre-debit email notice."""
     return await service.update_preferences(
         session, ctx=user, changes=payload.model_dump(exclude_unset=True)
     )
@@ -111,11 +121,33 @@ async def mark_read(notification_id: uuid.UUID, user: CurrentUser, session: DbSe
     ),
 )
 async def unsubscribe_from_nudges(
-    payload: UnsubscribeRequest, session: DbSession
+    request: Request, session: DbSession, token: str | None = None
 ) -> UnsubscribeResponse:
     # The same answer whether the token was good, expired, forged or for an
     # account that no longer exists. Distinguishing them would let an
     # unauthenticated caller probe for valid tokens and for who has an
     # account -- and the reader cannot act on the difference anyway.
-    await service.unsubscribe_by_token(session, token=payload.token)
+    if token is None:
+        try:
+            token = UnsubscribeRequest.model_validate(await request.json()).token
+        except ValueError:
+            return UnsubscribeResponse()
+    if len(token) <= 2048:
+        await service.unsubscribe_by_token(session, token=token)
     return UnsubscribeResponse()
+
+
+@router.post("/read-all", status_code=204)
+async def read_all(session: DbSession, user: CurrentUser, through: datetime) -> Response:
+    await service.read_all(session, ctx=user, through=through)
+    return Response(status_code=204)
+
+
+@router.post("/{notification_id}/engagement", response_model=InboxItem)
+async def engagement(
+    notification_id: uuid.UUID,
+    action: Literal["OPEN", "PUSH_OPEN", "DISMISS", "DISPLAY"],
+    user: CurrentUser,
+    session: DbSession,
+) -> InboxItem:
+    return await service.engagement(session, ctx=user, nid=notification_id, action=action)

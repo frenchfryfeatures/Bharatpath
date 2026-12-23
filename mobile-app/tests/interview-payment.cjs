@@ -12,6 +12,7 @@ const read = (relative) => fs.readFileSync(path.resolve(__dirname, '..', relativ
 const anything = () => new Proxy(function stub() {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => '' : anything()) });
 
 const offerAtCap = {
+  on_sale: true,
   requires_acknowledgement: true,
   will_increase_score: false,
   device_check_passed: true,
@@ -61,6 +62,7 @@ async function openScreen({ offer = offerAtCap, checkout, start } = {}) {
       interviewErrorMessage: (error, fallback) => error?.message || fallback,
       resetInterviewDeviceScope() {},
     },
+    '@/services/api/courses': { isSubscriptionRequiredError: () => false },
     '@/services/api/subscription': { formatMinor: (minor) => `₹${minor / 100}` },
     '@/services/api/client': { ApiError },
     '@/screens/subscription/PaymentSheet': { PaymentSheet: 'PaymentSheet' },

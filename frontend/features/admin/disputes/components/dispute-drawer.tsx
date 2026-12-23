@@ -236,13 +236,13 @@ export function DisputeDrawer() {
           </section>
 
           {/* ==========================================================
-              RESOLUTION NOTE
+              REPLY TO THE PERSON WHO RAISED IT
               ========================================================== */}
 
           {canResolve ? (
             <label className="flex flex-col gap-2">
               <span className="text-[13px] font-semibold leading-[17px] text-[#172033]">
-                Resolution note
+                Reply to the person who raised this
               </span>
 
               <textarea
@@ -252,8 +252,8 @@ export function DisputeDrawer() {
                   setResolutionNote(event.target.value);
                   setNoteError(undefined);
                 }}
-                placeholder="Shared with both parties and written to the audit trail"
-                aria-label="Resolution note"
+                placeholder="They read these words. Do not write a note for the team here."
+                aria-label="Reply to the person who raised this"
                 aria-invalid={noteError ? true : undefined}
                 aria-describedby={noteError ? "resolution-note-error" : undefined}
                 className={`w-full resize-y rounded-[10px] border px-4 py-3 text-[13px] font-medium leading-[18px] text-[#172033] outline-none placeholder:text-[#7b8494] ${noteError ? "border-[#d92d20] focus:border-[#d92d20]" : "border-[#e5e8ee] focus:border-[#315c9f] focus:ring-1 focus:ring-[#315c9f]"}`}

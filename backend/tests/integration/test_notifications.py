@@ -101,7 +101,29 @@ async def _rows(**where: Any) -> list[dict[str, Any]]:
 
 
 # --- fan-out and the inbox -------------------------------------------------------------------
-async def test_an_application_reaches_the_inbox_and_the_email_waits_on_a_provider(
+async def _proposal(a: dict[str, Any]) -> uuid.UUID:
+    from app.core.outbox import emit
+
+    async with sessions(_seed_url())() as session, session.begin():
+        payload = await session.scalar(
+            text(
+                "SELECT payload FROM outbox WHERE "
+                "event_type='applications.application_submitted' AND "
+                "aggregate_id=:id"
+            ),
+            {"id": str(a["id"])},
+        )
+        await emit(
+            session,
+            event_type="applications.hire_proposed",
+            aggregate_type="application",
+            aggregate_id=a["id"],
+            payload=payload,
+        )
+    return await _event_id("applications.hire_proposed", a["id"])
+
+
+async def test_application_is_inbox_only_for_candidate_and_team(
     client: Any, mint_token: Any
 ) -> None:
     a = await _applied(client, mint_token)
@@ -110,15 +132,10 @@ async def test_an_application_reaches_the_inbox_and_the_email_waits_on_a_provide
 
     assert await _dispatch(event_id) == [], "no email may leave without a provider"
     rows = await _rows(source_event_id=event_id)
-    by_channel = {row["channel"]: row for row in rows}
-    assert set(by_channel) == {"IN_APP", "EMAIL"}, "and no SMS row at all"
+    assert all(r["channel"] == "IN_APP" and r["push_after"] is None for r in rows)
+    by_channel = {r["channel"]: r for r in rows if str(r["user_id"]) == str(a["candidate"]["id"])}
     assert by_channel["IN_APP"]["state"] == "DELIVERED"
     assert a["employer"]["name"] in by_channel["IN_APP"]["body"]
-    assert (by_channel["EMAIL"]["state"], by_channel["EMAIL"]["skip_reason"]) == (
-        "SKIPPED",
-        "PROVIDER_UNCONFIGURED",
-    )
-
     await _dispatch(event_id)
     assert len(await _rows(source_event_id=event_id)) == 2, "a second delivery duplicated"
 
@@ -141,6 +158,7 @@ async def test_registered_phone_receives_one_push_for_a_new_inbox_event(
 ) -> None:
     a = await _applied(client, mint_token)
     headers = a["candidate"]["headers"]
+    monkeypatch.setattr("app.modules.notifications.policy.quiet", lambda *args: False)
     token = f"ExpoPushToken[{uuid.uuid4().hex}]"
     registered = await client.post(
         f"{INBOX}/devices", json={"token": token, "platform": "android"}, headers=headers
@@ -157,7 +175,7 @@ async def test_registered_phone_receives_one_push_for_a_new_inbox_event(
         )
     ).status_code == 422
 
-    event_id = await _event_id("applications.application_submitted", a["id"])
+    event_id = await _proposal(a)
     await _dispatch(event_id)
     async with sessions(APP_URL)() as session, session.begin():
         assert await push.queue(session) == 1
@@ -224,7 +242,7 @@ async def test_an_email_is_sent_once_whatever_the_relay_repeats(
 ) -> None:
     a = await _applied(client, mint_token)
     email = await _give_email(a["candidate"]["id"])
-    event_id = await _event_id("applications.application_submitted", a["id"])
+    event_id = await _proposal(a)
 
     first = await _dispatch(event_id)
     assert [m.channel for m in first] == ["EMAIL"]
@@ -235,7 +253,7 @@ async def test_an_email_is_sent_once_whatever_the_relay_repeats(
     assert await _send(first + retried) == ["SENT", "NOT_PENDING"]
     assert len(stub_email.sent) == 1
     assert stub_email.sent[0]["to"] == email
-    assert stub_email.sent[0]["subject"] == "Your application has been sent"
+    assert stub_email.sent[0]["subject"] == "Review a hiring update"
     [row] = [r for r in await _rows(source_event_id=event_id) if r["channel"] == "EMAIL"]
     assert (row["state"], row["provider"]) == ("SENT", "stub")
     assert email not in row["body"], "a contact detail was written into the message row"
@@ -255,6 +273,8 @@ async def test_preferences_turn_a_channel_off_and_set_the_language(
         "email_enabled": True,
         "push_enabled": True,
         "nudges_enabled": True,
+        "options": {},
+        "devices": 0,
     }
     changed = await client.patch(
         f"{INBOX}/preferences", json={"email_enabled": False, "locale": "hi"}, headers=headers
@@ -265,7 +285,7 @@ async def test_preferences_turn_a_channel_off_and_set_the_language(
     refused = await client.patch(f"{INBOX}/preferences", json={"locale": "fr"}, headers=headers)
     assert refused.status_code == 422
 
-    event_id = await _event_id("applications.application_submitted", a["id"])
+    event_id = await _proposal(a)
     assert await _dispatch(event_id) == []
     [row] = [r for r in await _rows(source_event_id=event_id) if r["channel"] == "EMAIL"]
     assert (row["skip_reason"], row["locale"]) == ("OPTED_OUT", "hi")
@@ -288,7 +308,7 @@ async def test_support_can_suppress_a_channel_and_it_is_audited(
     refused = await client.post(url, json=body, headers=a["employer"]["headers"])
     assert refused.status_code == 403
 
-    event_id = await _event_id("applications.application_submitted", a["id"])
+    event_id = await _proposal(a)
     assert await _dispatch(event_id) == []
     [row] = [r for r in await _rows(source_event_id=event_id) if r["channel"] == "EMAIL"]
     assert row["skip_reason"] == "SUPPRESSED"
@@ -371,15 +391,14 @@ async def test_a_nudge_waits_its_interval_and_stops_at_the_cap() -> None:
     rows = await _rows(user_id=user_id, category="NUDGE")
     assert {(r["channel"], r["state"], r["skip_reason"]) for r in rows} == {
         ("IN_APP", "DELIVERED", None),
-        ("EMAIL", "SKIPPED", "NO_CONTACT"),
     }
 
     assert (await _nudge(user_id, NOON_IST)).nudged == 0, "nudged twice in one sweep window"
     assert (await _nudge(user_id, NOON_IST + timedelta(hours=71))).nudged == 0
-    assert (await _nudge(user_id, NOON_IST + timedelta(hours=72))).nudged == 1
-    assert (await _nudge(user_id, NOON_IST + timedelta(hours=144))).nudged == 1
+    assert (await _nudge(user_id, NOON_IST + timedelta(hours=72))).nudged == 0
+    assert (await _nudge(user_id, NOON_IST + timedelta(hours=144))).nudged == 0
     assert (await _nudge(user_id, NOON_IST + timedelta(days=60))).nudged == 0
-    assert await _nudges(user_id) == 3
+    assert await _nudges(user_id) == 1
 
 
 async def test_nobody_is_nudged_who_started_a_profile_opted_out_or_just_arrived() -> None:
@@ -459,24 +478,26 @@ def unsubscribable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert unsubscribe.configured(settings)
 
 
-async def test_a_nudge_email_carries_one_click_unsubscribe_headers(
-    stub_email: StubEmailProvider, unsubscribable: None
+async def test_existing_unsubscribe_headers_accept_real_form_post(
+    client: Any, unsubscribable: None
 ) -> None:
-    """RFC 8058. This is what draws the Unsubscribe button in Gmail, and what
-    a mailbox provider looks for before deciding bulk mail is well behaved."""
-    from app.tasks.notify import send_all
+    from app.modules.notifications.unsubscribe import headers_for
 
     user_id = await _signed_up(days_ago=3)
-    await _give_email(user_id)
-    page = await _nudge(user_id, NOON_IST)
-    assert page.outgoing, "the fixture should have produced a nudge"
-
-    await send_all(page.outgoing)
-    email = next(m for m in stub_email.sent if m["headers"])
-    assert email["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
-    assert email["headers"]["List-Unsubscribe"].startswith(
-        "<https://api.test/api/v1/notifications/unsubscribe?token="
-    )
+    headers = headers_for(user_id)
+    url = headers["List-Unsubscribe"].strip("<>").replace("https://api.test", "")
+    assert headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert (await client.get(url)).status_code == 405
+    for _ in range(2):
+        assert (await client.post(url, data={"List-Unsubscribe": "One-Click"})).status_code == 200
+    async with sessions(APP_URL)() as session:
+        assert (
+            await session.scalar(
+                text("SELECT nudges_enabled FROM notification_preferences WHERE user_id=:u"),
+                {"u": user_id},
+            )
+            is False
+        )
 
 
 async def test_a_transactional_email_carries_no_unsubscribe(

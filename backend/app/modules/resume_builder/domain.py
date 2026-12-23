@@ -294,7 +294,7 @@ def engine_template(template_key: str) -> str:
 #: Bump it whenever the catalogue, a mapping, or the vendored renderer
 #: changes: it is stored on every pushed version, so the PDF an employer saw
 #: can be traced to what drew it. Choosing the designs is a client decision.
-TEMPLATES_VERSION: Final = "placeholder-2026-12-15"
+TEMPLATES_VERSION: Final = "placeholder-2026-12-22"
 
 #: Stored as the version's `extractor`, like every other source records its
 #: parser: a different builder produces a different document.

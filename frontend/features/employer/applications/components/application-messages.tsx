@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/common/loading";
 import { AppSelect } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
+import { givesWay } from "@/lib/api/error-message";
 import {
   useGetEmployerMessagesQuery,
   useSendEmployerMessageMutation,
@@ -76,13 +77,13 @@ export function ApplicationMessages({ applicationId }: { applicationId: string }
         <h3 className="text-[13px] font-semibold text-[#151b2b]">Messages to candidate</h3>
       </div>
       <p className="mt-1.5 text-[12px] leading-5 text-[#687384]">
-        The platform sends your message by email and in-app notification.
+        Candidates can read this in their application. They also get an alert if their phone allows it.
       </p>
 
       <div className="mt-4 max-h-48 space-y-2 overflow-y-auto" aria-label="Messages sent to this candidate">
         {messages.isLoading ? (
           <><Skeleton width="100%" height={64} /><Skeleton width="100%" height={64} /></>
-        ) : messages.error ? (
+        ) : givesWay(messages) ? (
           <p className="rounded-lg border border-[#e7e9ee] bg-[#f8f9fb] p-3 text-[12px] text-[#687384]">
             Message history could not be loaded.
           </p>

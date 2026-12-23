@@ -40,6 +40,8 @@ export interface PlanResponse {
 export interface SubscriptionResponse {
   state: SubscriptionState;
   has_access: boolean;
+  /** The access is a college seat's, not a plan of their own. */
+  through_college?: boolean;
   plan_code: string | null;
   period: string | null;
   current_period_start: string | null;
@@ -140,6 +142,11 @@ export function isStubCheckout(redirectUrl: string | null | undefined): boolean 
   return !!redirectUrl && redirectUrl.includes('stub-payments.invalid');
 }
 
+/** A code can take off the whole price: the server settles the order at once, with no bank page. */
+export function isCompleteWithoutPayment(checkout: CheckoutResponse): boolean {
+  return checkout.status === 'SUCCEEDED' && !checkout.redirect_url;
+}
+
 /** Paise to rupees, grouped the Indian way: 119900 → "₹1,19,900" → "₹1,199". */
 export function formatMinor(minor: number): string {
   const rupees = minor / 100;
@@ -188,7 +195,7 @@ export function subscriptionStateCopy(state: SubscriptionState): string {
 }
 
 const CODE_MESSAGES: Record<string, string> = {
-  payments_unavailable: 'Payments are not switched on for this backend yet.',
+  payments_unavailable: 'Payments are unavailable right now. Nothing was charged.',
   plan_not_found: 'That plan is no longer on sale. Pick another one.',
   discount_code_invalid: 'That code is not valid.',
   discount_code_expired: 'That code has expired.',
@@ -196,7 +203,7 @@ const CODE_MESSAGES: Record<string, string> = {
   discount_code_already_used: 'You have already used that code.',
   discount_exceeds_price: 'That code cannot be used on this plan.',
   subscription_not_active: 'There is no live membership to change.',
-  network_error: 'Cannot reach the BharatPath API. Check that the backend is running.',
+  network_error: 'Cannot reach BharatPath. Check your connection and try again.',
 };
 
 /** One message per known problem code; the API's own title otherwise. */
@@ -215,9 +222,5 @@ const FAILURE_MESSAGES: Record<string, string> = {
 };
 
 export function paymentFailureMessage(failureCode: string | null): string {
-  if (!failureCode) return 'The payment did not go through. Nothing was charged.';
-  return (
-    FAILURE_MESSAGES[failureCode] ||
-    `The payment did not go through (${failureCode}). Nothing was charged.`
-  );
+  return FAILURE_MESSAGES[failureCode ?? ''] || 'The payment did not go through. Nothing was charged.';
 }

@@ -1,12 +1,12 @@
 /**
  * BottomTabBar - Floating navigation matching BharatPath Design Specification.
- * Features 4 core product tabs: Home, Jobs, Invites (the Board tab), You.
+ * Features 4 core product tabs: Home, Jobs, Track (the Board tab), You.
  * Active tab has full rounded highlight container (#F1EAF7) with filled icon.
  */
 import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, View, Text, StyleSheet, Platform, ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { House, Briefcase, EnvelopeSimple, User, Sparkle } from 'phosphor-react-native';
+import { House, Briefcase, ListChecks, User, Sparkle } from 'phosphor-react-native';
 import { Colors, Layout, Shadows } from '@/theme/tokens';
 import type { IconWeight } from 'phosphor-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,8 +24,8 @@ interface TabConfig {
 const tabs: TabConfig[] = [
   { name: 'home', label: 'Home', icon: House, href: '/home' },
   { name: 'jobs', label: 'Jobs', icon: Briefcase, href: '/jobs' },
-  // The Board tab opens on Invites, with the applications board inside it (2026-12-15).
-  { name: 'board', label: 'Invites', icon: EnvelopeSimple, href: '/board' },
+  // The Track tab opens on Invites, with the applications board inside it.
+  { name: 'board', label: 'Track', icon: ListChecks, href: '/board' },
   { name: 'you', label: 'You', icon: User, href: '/you' },
 ];
 

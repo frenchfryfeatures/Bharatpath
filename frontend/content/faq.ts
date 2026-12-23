@@ -7,27 +7,27 @@ export interface Faq {
 export const STUDENT_FAQ: Faq[] = [
   {
     q: "Does it cost anything to sign up or build a CV?",
-    a: "No. Creating an account, uploading a CV, building one with our four professional templates and downloading it as a PDF are completely free. Scoring, applying to roles and using the job-search assistant are covered by a candidate plan - or by a college seat if your institution has linked you.",
+    a: "No. Creating an account, uploading a CV, building one with our thirteen professional templates and downloading it as a PDF are completely free. Scoring, applying to roles and using the job-search assistant are covered by a candidate plan - or by a college seat if your institution has linked you.",
   },
   {
     q: "What is the Readiness Profile and Band?",
-    a: "Your Readiness Profile reflects your confirmed CV experience, skills, education and preparation on a three-digit scale. You always check and confirm what we read from your CV before any score is generated. On search cards, employers see one of four readiness bands - Entry, Developing, Solid or Strong. When they open your full profile, they also see your Bharatpath Score.",
+    a: "Your Readiness Profile reflects the experience, skills and education on your confirmed CV, on a three-digit scale. You always check and confirm what we read from your CV before any score is generated. On search cards, employers see one of four readiness bands - Entry, Developing, Solid or Strong. When they open your full profile, they also see your Bharatpath Score.",
   },
   {
     q: "How often can I update and re-score my CV?",
-    a: "You can upload, edit or build new CV drafts whenever you like. Confirming a fresh CV version for scoring is available once every 15 days, and completing the career course or voice interview sessions updates your readiness profile automatically.",
+    a: "You can upload, edit or build new CV drafts whenever you like. A candidate plan or a college seat includes 10 score updates a month: confirming a CV version for scoring uses one. Courses and mock interviews are for practice and do not change your score.",
   },
   {
     q: "How do voice mock interviews work?",
-    a: "Each mock interview asks spoken questions tailored to your confirmed CV in your chosen language. You record your answers by voice, receive structured feedback on each answer (Strong, Developing, or Focus Area) without any penalty for accent or speaking speed, and completed sessions strengthen your readiness profile.",
+    a: "Each mock interview asks spoken questions, in English, written for your confirmed CV. You answer by voice, in English, Hindi or a mix of both, and receive structured feedback (Strong, Developing, or Focus Area) without any penalty for accent or speaking speed. A mock interview is practice: it does not change your score.",
   },
   {
     q: "Who can see my phone number, email and CV?",
-    a: "Never the public search results. Employers see your name, skills, city, experience and readiness band on a search card. Your phone, email and full CV are shown only when a verified employer opens your profile - and you can see which organisations opened your profile over the last 90 days.",
+    a: "Never the public search results. Employers see your name, skills, city, experience and readiness band on a search card. Your phone, email and full CV are shown only when an approved employer opens your profile - and you can see which organisations opened your profile over the last 90 days.",
   },
   {
     q: "Which languages does BharatPath support?",
-    a: "English, Hindi, Bengali, Kannada, Marathi and Punjabi throughout the entire experience, with Gujarati, Tamil and Telugu supported on core screens.",
+    a: "BharatPath is in English today. In a voice mock interview you can answer in English, Hindi or a mix of both. Hindi and other Indian languages are being prepared for the rest of the platform.",
   },
   {
     q: "Do I need a college to join, and how does college sharing work?",
@@ -35,7 +35,7 @@ export const STUDENT_FAQ: Faq[] = [
   },
   {
     q: "Can I download or delete my account data?",
-    a: "Yes. From your privacy settings you can request a complete export archive of your account data or request full account deletion with a 24-hour cooling-off window.",
+    a: "Yes. Under Your data, on the Privacy Policy page of your profile, you can request a complete export archive of your account data or request full account deletion with a 24-hour cooling-off window.",
   },
 ];
 

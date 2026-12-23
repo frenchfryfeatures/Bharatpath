@@ -53,7 +53,7 @@ export function clearBrowserAuthStorage(): void {
 
   const isAuthKey = (key: string) => {
     const normalized = key.toLowerCase();
-    return ["auth", "session", "token", "identity", "cognito", "amplify", "student", "bharatpath", "career-draft"]
+    return ["auth", "session", "token", "identity", "cognito", "amplify", "student", "bharatpath", "career-draft", "saathi"]
       .some((term) => normalized.includes(term));
   };
 

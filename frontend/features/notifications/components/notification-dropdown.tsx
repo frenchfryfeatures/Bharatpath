@@ -30,13 +30,8 @@ export function NotificationDropdown() {
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
-      ) {
-        const bell = (event.target as HTMLElement)?.closest(
-          'button[aria-label="Notifications"]',
-        );
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        const bell = (event.target as HTMLElement)?.closest('button[aria-label="Notifications"]');
         if (!bell) {
           dispatch(closeNotifications());
         }
@@ -63,14 +58,13 @@ export function NotificationDropdown() {
     isLoadingMore,
     loadMoreFailed,
     open,
+    observeNotice,
     markAllRead,
     isMarkingAllRead,
     dismiss,
   } = useNotificationInbox(PAGE_SIZE, { onNavigate: close });
 
-  const unreadCount = notifications.filter(
-    (notification) => !notification.read,
-  ).length;
+  const unreadCount = notifications.filter((notification) => !notification.read).length;
 
   const loadMoreFromObserver = useEffectEvent(loadMore);
 
@@ -188,10 +182,7 @@ export function NotificationDropdown() {
                     className="bp-skeleton"
                     style={{ width: `${78 - index * 9}%`, height: 10, borderRadius: 4 }}
                   />
-                  <span
-                    className="bp-skeleton"
-                    style={{ width: 48, height: 8, borderRadius: 4 }}
-                  />
+                  <span className="bp-skeleton" style={{ width: 48, height: 8, borderRadius: 4 }} />
                 </span>
               </div>
             ))}
@@ -248,6 +239,10 @@ export function NotificationDropdown() {
           return (
             <div
               key={notification.id}
+              ref={observeNotice}
+              data-campaign-notice={
+                notification.templateCode === "IN_APP_ADMIN_SERVICE" ? notification.id : undefined
+              }
               role="button"
               tabIndex={0}
               aria-label={`${notification.read ? "Read" : "Unread"} notification: ${notification.title}`}
@@ -258,10 +253,7 @@ export function NotificationDropdown() {
                 gap: 10,
                 padding: "10px 8px",
                 borderRadius: 8,
-                borderTop:
-                  index === 0
-                    ? "none"
-                    : "1px solid var(--border-hair)",
+                borderTop: index === 0 ? "none" : "1px solid var(--border-hair)",
                 cursor: "pointer",
                 animation: "bpFadeUp 180ms ease both",
                 animationDelay: `${Math.min(index, 6) * 24}ms`,
@@ -286,11 +278,7 @@ export function NotificationDropdown() {
                   flex: "0 0 auto",
                 }}
               >
-                <Icon
-                  size={14}
-                  strokeWidth={2.2}
-                  style={{ color: iconStyles.color }}
-                />
+                <Icon size={14} strokeWidth={2.2} style={{ color: iconStyles.color }} />
               </span>
 
               {/* CONTENT */}
@@ -358,11 +346,7 @@ export function NotificationDropdown() {
                   flex: "0 0 auto",
                 }}
               >
-                <X
-                  size={12}
-                  strokeWidth={2.2}
-                  style={{ color: "var(--ink-muted)" }}
-                />
+                <X size={12} strokeWidth={2.2} style={{ color: "var(--ink-muted)" }} />
               </button>
             </div>
           );
@@ -414,7 +398,7 @@ export function NotificationDropdown() {
           color: "var(--indigo)",
         }}
       >
-        See all notifications
+        All notifications
       </Link>
     </div>
   );

@@ -65,15 +65,21 @@ async def my_score(user: CurrentUser, session: DbSession) -> CandidateScoreRespo
     """200 with PENDING rather than 404 when nothing is computed yet.
 
     A candidate who has confirmed a resume is waiting for a job to finish, not
-    looking at a missing resource — and every scoring failure resolves to
-    PENDING too, because we never serve a partial or degraded number.
+    looking at a missing resource — and a failure being retried is PENDING
+    too, because we never serve a partial or degraded number.
+
+    **NOT_REQUESTED means nothing is coming**: no resume was ever confirmed, or
+    the request failed for good and its update was given back. Show where to ask
+    for the score (`POST /candidate/resume/versions/{id}/confirm`), never "being
+    prepared".
 
     **Pay-first (R13): seeing your own score needs an active subscription.** A
     lapsed subscriber gets 402; their score history is kept, not deleted.
     """
     row = await service.get_latest(session, user_id=user.user_id)
     if row is None:
-        return CandidateScoreResponse(status="PENDING")
+        waiting = await service.is_being_prepared(session, user_id=user.user_id)
+        return CandidateScoreResponse(status="PENDING" if waiting else "NOT_REQUESTED")
 
     # `display_value` is applied here and nowhere else. Invariant 2: what is
     # stored is what was computed, and the floor is a serialization concern.

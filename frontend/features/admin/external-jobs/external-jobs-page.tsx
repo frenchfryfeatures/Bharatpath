@@ -11,6 +11,7 @@ import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { ADMIN_STYLE, AdminTabs, formatAdminDateTime, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
+import { givesWay } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { baseApi } from "@/store/api/base-api";
 
@@ -281,7 +282,7 @@ export function AdminExternalJobsPage() {
             </Button>
           </div>
           {requestError ? <ErrorState error={requestError} fallback="The career-site request failed." /> : null}
-          {sources.isError ? <ErrorState error={sources.error} title="Career sites could not be loaded" variant="block"
+          {givesWay(sources) ? <ErrorState error={sources.error} title="Career sites could not be loaded" variant="block"
             onRetry={() => void sources.refetch()} /> : (
             <DataTable columns={sourceColumns} data={sources.data ?? []} keyExtractor={(source) => source.id}
               isLoading={sources.isLoading} itemLabel="career sites" emptyTitle="No career sites configured"
@@ -290,7 +291,7 @@ export function AdminExternalJobsPage() {
         </>
       )}
       {tab === "review" && (
-        reviews.isError ? <ErrorState error={reviews.error} title="Review queue could not be loaded" variant="block"
+        givesWay(reviews) ? <ErrorState error={reviews.error} title="Review queue could not be loaded" variant="block"
           onRetry={() => void reviews.refetch()} /> : (
           <DataTable columns={reviewColumns} data={reviews.data ?? []} keyExtractor={(job) => job.id}
             isLoading={reviews.isLoading} itemLabel="listings" emptyTitle="No listings awaiting review"
@@ -364,7 +365,7 @@ export function AdminExternalJobsPage() {
       {selectedSource && (
         <Modal open title="Run history" description={selectedSource.company}
           onClose={() => setSelectedSource(null)} panelClassName="max-w-[720px]">
-          {history.isError ? <ErrorState error={history.error} fallback="Run history could not be loaded."
+          {givesWay(history) ? <ErrorState error={history.error} fallback="Run history could not be loaded."
             onRetry={() => void history.refetch()} /> : (
             <DataTable columns={runColumns} data={history.currentData ?? []} keyExtractor={(run) => run.started_at}
               isLoading={history.isFetching && !history.currentData} hidePagination emptyTitle="No completed runs yet" />

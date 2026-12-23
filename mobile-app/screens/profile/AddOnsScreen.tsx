@@ -29,8 +29,8 @@ export const ADD_ONS: AddOnTile[] = [
   {
     key: 'courses',
     title: 'Skill courses',
-    description: 'Short certified courses you can finish at your own pace.',
-    reward: 'Adds to your Bharatpath Score',
+    description: 'Short video courses you can finish at your own pace.',
+    reward: 'Learn a new skill',
     route: '/courses',
     Icon: BookOpen,
     tint: '#E8EEF9',
@@ -40,7 +40,7 @@ export const ADD_ONS: AddOnTile[] = [
     key: 'mock-interview',
     title: 'Mock interview',
     description: 'Practise answering interview questions and get feedback.',
-    reward: 'Adds to your Bharatpath Score',
+    reward: 'Feedback on every answer',
     route: '/mock-interview',
     Icon: Microphone,
     tint: '#FDEBDD',
@@ -68,7 +68,7 @@ export function AddOnsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (
         </Pressable>
         <View style={styles.headerTextGroup}>
           <Text style={styles.headerTitle} accessibilityRole="header">Add-ons</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={2}>Ways to earn rewards on BharatPath</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={2}>Learn, practise and keep your streak going</Text>
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

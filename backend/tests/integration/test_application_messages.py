@@ -65,8 +65,8 @@ async def test_an_interview_invitation_reaches_the_candidate_by_email_and_in_the
     assert await _send(await _dispatch(event_id)) == ["SENT"]
     [mail] = stub_email.sent
     assert mail["to"] == email and mail["subject"] == "An interview invitation"
-    for part in (a["employer"]["name"], LINK, "Please bring your certificates.", "IST"):
-        assert part in mail["body"], part
+    assert "IST" in mail["body"]
+    assert LINK not in mail["body"] and "Please bring your certificates." not in mail["body"]
     [in_app] = [r for r in await _rows(source_event_id=event_id) if r["channel"] == "IN_APP"]
     assert in_app["template_code"] == "IN_APP_INTERVIEW_INVITATION"
 
@@ -111,7 +111,7 @@ async def test_an_assessment_with_a_deadline_says_so(
     event_id = await _event_id("applications.message_sent", sent.json()["id"])
     await _send(await _dispatch(event_id))
     [mail] = stub_email.sent
-    assert "online assessment by" in mail["body"] and LINK in mail["body"]
+    assert "assessment is due by" in mail["body"] and LINK not in mail["body"]
 
 
 @pytest.mark.parametrize(
@@ -174,3 +174,42 @@ async def test_a_closed_application_takes_no_messages_and_one_candidate_is_not_f
     refused = await _send_message(client, closed, kind="GENERAL", body="Sorry.")
     assert refused.status_code == 409
     assert refused.json()["code"] == "message_not_allowed_at_stage"
+
+
+@pytest.mark.parametrize("read", [True, False])
+async def test_general_message_fallback_rechecks_inbox_before_email(
+    client: Any, mint_token: Any, stub_email: StubEmailProvider, read: bool
+) -> None:
+    from sqlalchemy import text
+
+    from app.modules.notifications import service
+    from tests.conftest import sessions
+    from tests.integration.test_notifications import APP_URL, INBOX
+
+    a = await _applied(client, mint_token)
+    student = a["candidate"]
+    await _give_email(student["id"])
+    sent = await _send_message(client, a, kind="GENERAL", body="Private employer text.")
+    event = await _event_id("applications.message_sent", sent.json()["id"])
+    assert await _dispatch(event) == []
+    rows = await _rows(source_event_id=event)
+    email = next(r for r in rows if r["channel"] == "EMAIL")
+    assert email["state"] == "PENDING"
+    assert (
+        timedelta(minutes=14) < email["email_after"] - email["created_at"] < timedelta(minutes=16)
+    )
+    inbox = next(r for r in rows if r["channel"] == "IN_APP")
+    if read:
+        result = await client.post(
+            f"{INBOX}/{inbox['id']}/engagement?action=OPEN", headers=student["headers"]
+        )
+        assert result.status_code == 200
+    async with sessions(APP_URL)() as s, s.begin():
+        await s.execute(
+            text("UPDATE notifications SET email_after=now() WHERE id=:id"), {"id": email["id"]}
+        )
+        due = await service.orphaned_messages(s)
+        mail = next(item for item in due if item.notification_id == email["id"])
+    assert await _send([mail]) == (["SKIPPED"] if read else ["SENT"])
+    assert len(stub_email.sent) == int(not read)
+    assert "Private employer text" not in str(stub_email.sent)

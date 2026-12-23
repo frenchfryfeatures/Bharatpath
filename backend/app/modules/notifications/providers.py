@@ -191,7 +191,10 @@ class SesEmailProvider:
                 content["Simple"]["Headers"] = [
                     {"Name": name, "Value": value} for name, value in sorted(headers.items())
                 ]
+            config = get_settings().notifications_ses_configuration_set
+            options = {"ConfigurationSetName": config} if config else {}
             result = client.send_email(
+                **options,
                 FromEmailAddress=self._from,
                 Destination={"ToAddresses": [to]},
                 Content=content,

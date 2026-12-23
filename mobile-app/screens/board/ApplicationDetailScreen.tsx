@@ -28,9 +28,9 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { AppToast } from '@/components/feedback/AppToast';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Pressable,
@@ -39,8 +39,10 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
@@ -137,6 +139,7 @@ export function ApplicationDetailScreen({
 }: ApplicationDetailScreenProps) {
   const [app, setApp] = useState<ApplicationDetailResponse | null>(null);
   const [messages, setMessages] = useState<CandidateApplicationMessage[]>([]);
+  const [messagesFailed, setMessagesFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionInFlight, setActionInFlight] = useState(false);
@@ -144,6 +147,8 @@ export function ApplicationDetailScreen({
 
   const loadingRef = useRef(false);
   const focusedBeforeRef = useRef(false);
+  // Whose details are on the page, for a refresh that fails.
+  const shownRef = useRef<string | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
@@ -155,27 +160,31 @@ export function ApplicationDetailScreen({
         const [detail, msgs] = await Promise.all([
           getMyApplication(applicationId),
           getApplicationMessages(applicationId).catch((err) => {
-            // If reading messages fails, don't fail the whole detail view
+            // The application still opens, and says its messages are missing.
             console.warn('Failed to load application messages:', err);
-            return [] as CandidateApplicationMessage[];
+            return null;
           }),
         ]);
         setApp(detail);
-        setMessages(msgs || []);
-        setChangedNotice(false);
+        shownRef.current = applicationId;
+        if (msgs) setMessages(msgs);
+        setMessagesFailed(!msgs);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          setError('This application could not be found.');
-        } else if (err instanceof ApiError) {
-          setError(err.problem.title || LOAD_FAILED);
+        const gone = err instanceof ApiError && err.status === 404;
+        const reason = gone
+          ? 'This application could not be found.'
+          : (err instanceof ApiError && err.problem.title) || LOAD_FAILED;
+        if (shownRef.current === applicationId && !gone) {
+          AppToast.error(reason);
         } else {
-          setError(LOAD_FAILED);
+          setError(reason);
+          setApp(null);
+          setMessages([]);
         }
-        setApp(null);
-        setMessages([]);
       } finally {
         loadingRef.current = false;
         setLoading(false);
+        setChangedNotice(false);
       }
     },
     [applicationId],
@@ -354,6 +363,20 @@ export function ApplicationDetailScreen({
               onConfirm={onConfirm}
               onDispute={onDispute}
             />
+          ) : null}
+          {app && messagesFailed ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.jobDescriptionNote}>
+                Messages from the employer could not be loaded.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void load(true)}
+                hitSlop={8}
+              >
+                <Text style={styles.jobDescriptionRetry}>Try again</Text>
+              </Pressable>
+            </View>
           ) : null}
           {app ? (
             <AppliedJobDescription
@@ -549,18 +572,26 @@ function AppliedJobDescription({
   jobId: string;
   refreshKey?: number;
 }) {
+  const router = useRouter();
   const [job, setJob] = useState<BoardJobDetail | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'closed' | 'error'>(
-    'loading',
-  );
+  const [state, setState] = useState<
+    'loading' | 'ready' | 'closed' | 'membership' | 'error'
+  >('loading');
   const load = useCallback(async () => {
     setState((current) => (current === 'ready' ? current : 'loading'));
     try {
       setJob(await getJobDetail(jobId));
       setState('ready');
     } catch (err) {
-      setState(
-        err instanceof ApiError && err.status === 404 ? 'closed' : 'error',
+      const status = err instanceof ApiError ? err.status : 0;
+      setState((current) =>
+        status === 404
+          ? 'closed'
+          : status === 402
+            ? 'membership'
+            : current === 'ready'
+              ? current
+              : 'error',
       );
     }
   }, [jobId]);
@@ -583,6 +614,19 @@ function AppliedJobDescription({
         <Text style={styles.jobDescriptionNote}>
           This job is no longer published, so its description is not available.
         </Text>
+      ) : state === 'membership' ? (
+        <View style={{ gap: 8 }}>
+          <Text style={styles.jobDescriptionNote}>
+            You need an active membership to read the job description.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/subscription' as any)}
+            hitSlop={8}
+          >
+            <Text style={styles.jobDescriptionRetry}>See membership plans</Text>
+          </Pressable>
+        </View>
       ) : state === 'error' || !job ? (
         <View style={{ gap: 8 }}>
           <Text style={styles.jobDescriptionNote}>

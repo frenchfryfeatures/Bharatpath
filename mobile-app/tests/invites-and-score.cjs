@@ -173,9 +173,9 @@ test('the Active applications tile counts one page of ACTIVE applications, as th
   assert.ok(fs.readFileSync(path.join(root, 'screens/profile/ProfileScreen.tsx'), 'utf8').includes('Active applications'));
 });
 
-test('the Board tab is Invites, and application notices still open the applications view', () => {
+test('the Board tab is labeled Track, and application notices still open the applications view', () => {
   const tabs = fs.readFileSync(path.join(root, 'components/navigation/BottomTabBar.tsx'), 'utf8');
-  assert.match(tabs, /name: 'board', label: 'Invites'/);
+  assert.match(tabs, /name: 'board', label: 'Track'/);
   const destination = load('services/notifications/destination.ts');
   const applications = { pathname: '/board', params: { view: 'applications' } };
   assert.deepEqual(destination.routeForDestination({ kind: 'APPLICATIONS' }), applications);
@@ -225,7 +225,8 @@ test('the score pages say what the website’s say', () => {
   const read = (file) => fs.readFileSync(path.join(web, 'features/student/score', file), 'utf8').replace(/\s+/g, ' ');
   const breakdown = read('score-breakdown.tsx');
   const suggestions = read('suggestions.tsx');
-  const reveal = read('score-reveal.tsx');
+  // The words for a missing score are shared by every page, in their own file.
+  const reveal = read('score-reveal.tsx') + read('missing-score.ts');
   const { SCORE_DETAILS, SCORE_IMPROVE, SCORE_NOTE, SCORE_PAGE_TITLE, SCORE_PENDING_TITLE, SCORE_PENDING_MESSAGE } = scoreView;
   for (const text of [SCORE_DETAILS.title, SCORE_DETAILS.heading, SCORE_DETAILS.note, SCORE_DETAILS.button]) {
     assert.ok(breakdown.includes(text), `the web breakdown page does not say: ${text}`);
@@ -247,9 +248,9 @@ test('the score pages say what the website’s say', () => {
 test('the web privacy policy is the app’s', () => {
   const policy = load('features/student/privacy/policy-content.ts', { '@/lib/site': { CONTACT_EMAIL: 'hello@bharatpath.com' } }, web);
   const screen = fs.readFileSync(path.join(root, 'screens/profile/PrivacyPolicyScreen.tsx'), 'utf8');
-  const fromApp = [...screen.matchAll(/\{ title: '([^']+)', text: '([^']+)' \}/g)].map((m) => ({ title: m[1], text: m[2] }));
+  const fromApp = [...screen.matchAll(/\{ title: '([^']+)', text: (['`])(.+?)\2 \}/g)].map((m) => ({ title: m[1], text: m[3].replace('${CONTACT_EMAIL}', 'hello@bharatpath.com') }));
   assert.ok(fromApp.length >= 9, 'could not read the app’s policy sections');
-  assert.deepEqual(policy.PRIVACY_POLICY_SECTIONS, fromApp);
+  assert.deepEqual([...policy.PRIVACY_POLICY_SECTIONS, policy.OFFERS_CLAUSE], fromApp);
   const updated = screen.match(/Last updated:? ([0-9]+ [A-Za-z]+ [0-9]{4})/);
   assert.ok(updated, 'could not read the app’s policy date');
   assert.equal(policy.PRIVACY_POLICY_UPDATED, updated[1]);

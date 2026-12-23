@@ -20,6 +20,7 @@ from pydantic import SecretStr
 
 from app.core import openai_responses as oa
 from app.modules.assistant import openai_planner
+from app.modules.assistant import planner as planner_module
 from app.modules.assistant.domain import (
     DEFAULT_MIN_RELEVANCE,
     MAX_HISTORY_CHARS,
@@ -46,8 +47,9 @@ from app.modules.assistant.domain import (
     scrub,
     trim_history,
 )
-from app.modules.assistant.planner import AssistantUnavailableError, StubPlanner
+from app.modules.assistant.planner import AssistantUnavailableError, Planner
 from app.settings import Settings, get_settings
+from tests.fake_planner import KeywordPlanner
 
 
 def _fields(cls: type) -> set[str]:
@@ -288,17 +290,17 @@ def _context(message: str, *, jobs: int = 0) -> PlanContext:
     )
 
 
-async def test_the_stub_reads_keywords_into_plans_the_rules_accept() -> None:
-    stub = StubPlanner()
+async def test_the_tests_own_planner_writes_plans_the_rules_accept() -> None:
+    fake = KeywordPlanner()
     search = parse_plan(
-        await stub.plan(context=_context("find python jobs in pune")), jobs_in_view=0
+        await fake.plan(context=_context("find python jobs in pune")), jobs_in_view=0
     )
     assert search.action == "SEARCH"
     assert search.search is not None
     assert (search.search.skills, search.search.locations) == (("python",), ("pune",))
-    remote = parse_plan(await stub.plan(context=_context("remote tally jobs")), jobs_in_view=0)
+    remote = parse_plan(await fake.plan(context=_context("remote tally jobs")), jobs_in_view=0)
     assert remote.search is not None and remote.search.work_mode == "REMOTE"
-    apply = parse_plan(await stub.plan(context=_context("apply 2", jobs=2)), jobs_in_view=2)
+    apply = parse_plan(await fake.plan(context=_context("apply 2", jobs=2)), jobs_in_view=2)
     assert (apply.action, apply.job_number) == ("APPLY", 2)
     for message, action in [
         ("more", "MORE_RESULTS"),
@@ -307,7 +309,7 @@ async def test_the_stub_reads_keywords_into_plans_the_rules_accept() -> None:
         ("similar", "SIMILAR_TO_APPLIED"),
         ("hello", "REPLY"),
     ]:
-        plan = parse_plan(await stub.plan(context=_context(message)), jobs_in_view=0)
+        plan = parse_plan(await fake.plan(context=_context(message)), jobs_in_view=0)
         assert plan.action == action, message
 
 
@@ -400,33 +402,26 @@ async def test_an_outage_is_unavailable_and_nonsense_is_left_to_be_refused(
     assert await planner.plan(context=_context("hi")) == {}
 
 
-# --- settings -------------------------------------------------------------------
+# --- the model answers, or nobody does (the user, 2026-12-23) ---------------------
 def test_the_default_is_the_model_with_a_pinned_snapshot() -> None:
-    from typing import get_args
-
     field = Settings.model_fields["assistant_provider"]
     assert field.default == "openai"
-    assert set(get_args(field.annotation)) == {"openai", "stub"}
     assert Settings.model_fields["assistant_model_id"].default.startswith("gpt-")
 
 
-@pytest.mark.parametrize("environment", ["staging", "prod"])
-def test_the_stub_is_refused_where_candidates_are(environment: str) -> None:
-    from pydantic import ValidationError
+def test_with_no_model_the_chooser_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    def choosing(provider: str) -> Planner:
+        chosen = get_settings().model_copy(update={"assistant_provider": provider})
+        monkeypatch.setattr(planner_module, "get_settings", lambda: chosen)
+        planner_module.get_planner.cache_clear()
+        return planner_module.get_planner()
 
-    with pytest.raises(ValidationError, match="ASSISTANT_PROVIDER=stub"):
-        Settings(
-            environment=environment,  # type: ignore[arg-type]
-            assistant_provider="stub",
-            interview_question_provider="openai",
-            interview_evaluation_provider="none",
-            openai_api_key=SecretStr("sk-test"),
-            payments_provider="none",
-            database_url="postgresql+asyncpg://u:p@localhost/db",  # type: ignore[arg-type]
-            redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
-            auth_allow_local_tokens=False,
-            cognito_candidate_pool_id="ap-south-1_x",
-        )
+    try:
+        assert isinstance(choosing("openai"), openai_planner.OpenAIPlanner)
+        with pytest.raises(AssistantUnavailableError):
+            choosing("none")
+    finally:
+        planner_module.get_planner.cache_clear()
 
 
 # --- the match threshold (2026-11-30) ------------------------------------------------

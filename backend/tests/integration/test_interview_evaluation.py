@@ -25,12 +25,11 @@ from app.modules.interview.bank import QUESTIONS_PER_SESSION, SET_ONE
 from app.modules.interview.evaluation import (
     AnswerForEvaluation,
     EvaluationUnavailableError,
-    StubEvaluationProvider,
-    StubTranscriptionProvider,
     UnconfiguredEvaluationProvider,
     UnconfiguredTranscriptionProvider,
 )
 from tests.conftest import _seed_url, sessions
+from tests.fake_interview import FakeEvaluator, FakeTranscriber
 from tests.integration.test_interview import (
     APP_URL,
     BASE,
@@ -47,7 +46,7 @@ from tests.integration.test_resume_intake import FakeS3
 pytestmark = pytest.mark.integration
 
 #: Real Ogg audio as far as the upload check is concerned (over 1 KB), and
-#: silence as far as the stub speech model is concerned (under 2 KB).
+#: silence as far as the fake transcriber is concerned (under 2 KB).
 SILENT_OGG = b"OggS\x00\x02" + b"\x00" * 1500
 
 SCORE_LIKE = ("score", "point", "rating", "rank", "percent", "grade", "band")
@@ -80,13 +79,13 @@ async def _evaluate(
         await interview_service.transcribe_session(
             session,
             session_id=uuid.UUID(session_id),
-            provider=transcriber or StubTranscriptionProvider(),
+            provider=transcriber or FakeTranscriber(),
         )
     async with sessions(APP_URL)() as session, session.begin():
         return await interview_service.evaluate_session(
             session,
             session_id=uuid.UUID(session_id),
-            provider=evaluator or StubEvaluationProvider(),
+            provider=evaluator or FakeEvaluator(),
         )
 
 
@@ -175,7 +174,7 @@ async def test_with_no_provider_nothing_is_invented(
 
     async with sessions(APP_URL)() as session, session.begin():
         await interview_service.transcribe_session(
-            session, session_id=uuid.UUID(session_id), provider=StubTranscriptionProvider()
+            session, session_id=uuid.UUID(session_id), provider=FakeTranscriber()
         )
     with pytest.raises(EvaluationUnavailableError):
         await _evaluate(session_id, evaluator=UnconfiguredEvaluationProvider())
@@ -213,7 +212,7 @@ async def test_silence_is_recorded_as_no_speech_and_keeps_its_points(
     ), "points are for completing, not for performing"
 
 
-class _Malformed(StubEvaluationProvider):
+class _Malformed(FakeEvaluator):
     async def evaluate(self, *, answers: list[AnswerForEvaluation]) -> dict[str, Any]:
         raw = await super().evaluate(answers=answers)
         raw["questions"][0]["ratings"]["ACCENT"] = 1
@@ -238,6 +237,50 @@ async def test_a_malformed_evaluation_is_recorded_never_repaired(
         ).one()
     assert row.failure_reason == "evaluation_invalid" and row.ratings == "[]"
     assert "ACCENT" in row.raw_response, "what the evaluator said is kept for the dispute"
+
+
+class _WrongThenRight(FakeEvaluator):
+    """A model that slips now and then, which every model does."""
+
+    def __init__(self, *, slips: int) -> None:
+        self.slips = slips
+        self.calls = 0
+
+    async def evaluate(self, *, answers: list[AnswerForEvaluation]) -> dict[str, Any]:
+        self.calls += 1
+        raw = await super().evaluate(answers=answers)
+        if self.calls <= self.slips:
+            raw["questions"][0]["ratings"]["ACCENT"] = 1
+        return raw
+
+
+async def test_one_bad_reply_does_not_cost_a_paid_report(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
+    """FAILED is final, so a single malformed reply used to lose the report
+    for good. The evaluator is asked again; its answer is still never edited."""
+    me = await _paying(client, mint_token)
+    session_id = await _full_session(client, fake_s3, me)
+    evaluator = _WrongThenRight(slips=1)
+
+    assert await _evaluate(session_id, evaluator=evaluator) == "EVALUATED"
+
+    assert evaluator.calls == 2
+    report = await client.get(f"{BASE}/sessions/{session_id}/report", headers=me["headers"])
+    assert report.json()["status"] == "READY"
+
+
+async def test_an_evaluator_that_is_never_right_is_asked_three_times_and_no_more(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
+    """Each time costs money, so there is a limit."""
+    me = await _paying(client, mint_token)
+    session_id = await _full_session(client, fake_s3, me)
+    evaluator = _WrongThenRight(slips=99)
+
+    assert await _evaluate(session_id, evaluator=evaluator) == "FAILED"
+
+    assert evaluator.calls == 3
 
 
 async def test_the_report_is_the_candidates_own_and_only_once_complete(
@@ -298,7 +341,7 @@ def test_the_evaluator_is_given_nothing_about_the_person() -> None:
     assert SET_ONE.questions[0].looking_for
 
 
-class _LegacyEvaluator(StubEvaluationProvider):
+class _LegacyEvaluator(FakeEvaluator):
     async def evaluate(self, *, answers: list[AnswerForEvaluation]) -> dict[str, Any]:
         raw = await super().evaluate(answers=answers)
         del raw["coaching"]

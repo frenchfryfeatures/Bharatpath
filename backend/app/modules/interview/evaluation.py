@@ -1,17 +1,14 @@
 """Transcription and evaluation, each behind one interface.
 
 **Sarvam for speech (`sarvam.py`), OpenAI for evaluation
-(`openai_evaluator.py`)**, each selected by setting. Besides those, as for
-payments and CV extraction, there are two more implementations of each:
+(`openai_evaluator.py`)**, each selected by setting. The default of each is
+**Unconfigured**: it raises `EvaluationUnavailableError`, the session stays
+COMPLETED and the report says PENDING.
 
-* **Unconfigured** -- the default. Raises `EvaluationUnavailableError`; the
-  session stays COMPLETED and the report says PENDING. **There is no fallback
-  evaluator, deliberately**, for the same reason there is no fallback CV
-  extractor: feedback invented by a heuristic is feedback nobody gave, and a
-  candidate who paid for a rehearsal would act on it.
-* **Stub** -- local development and CI only; `Settings` refuses it in staging
-  and production. Deterministic from the audio bytes and transcript text, so a
-  test can predict a report, and plainly labelled as a stub in what it writes.
+**There is no fallback evaluator and no stub, deliberately** (the stub went on
+2026-12-23), for the same reason there is no fallback CV extractor: feedback
+invented by a heuristic is feedback nobody gave, and a candidate who paid for
+a rehearsal would act on it. The tests' own are in `tests/fake_interview.py`.
 
 What a real implementation must satisfy:
 
@@ -42,15 +39,13 @@ What a real implementation must satisfy:
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Final, Protocol
+from typing import Any, Protocol
 
 from fastapi import status
 
 from app.core.errors import AppError
-from app.modules.interview.bank import DIMENSIONS, RATING_MAX
 from app.settings import get_settings
 
 
@@ -114,81 +109,6 @@ class UnconfiguredEvaluationProvider:
         raise EvaluationUnavailableError()
 
 
-# ---------------------------------------------------------------------------
-# Stub -- local development and CI only
-# ---------------------------------------------------------------------------
-#: The stub's answer is this many bytes of audio or fewer: silence. Tests use
-#: it to reach the `no_speech` path through real stored audio.
-STUB_SILENCE_MAX_BYTES: Final = 2048
-
-
-class StubTranscriptionProvider:
-    """Turns bytes into a stable pseudo-transcript. An answer at or under
-    `STUB_SILENCE_MAX_BYTES` is heard as silence."""
-
-    name = "stub"
-    version = "stub-1"
-
-    async def transcribe(self, *, audio: bytes, mime: str) -> Transcript:
-        if len(audio) <= STUB_SILENCE_MAX_BYTES:
-            return Transcript(text="", language=None)
-        digest = hashlib.sha256(audio).hexdigest()[:12]
-        return Transcript(text=f"[stub transcript {digest}, {len(audio)} bytes]", language="en")
-
-
-class StubEvaluationProvider:
-    """Ratings derived from each transcript's hash, so they vary between
-    answers and never between runs."""
-
-    name = "stub"
-    model_id = "stub-evaluator"
-    prompt_version = "stub-2"
-
-    async def evaluate(self, *, answers: list[AnswerForEvaluation]) -> dict[str, Any]:
-        questions = []
-        for answer in answers:
-            digest = hashlib.sha256(answer.transcript.encode()).digest()
-            ratings = {d.code: digest[i] % (RATING_MAX + 1) for i, d in enumerate(DIMENSIONS)}
-            questions.append(
-                {
-                    "question_code": answer.question_code,
-                    "ratings": ratings,
-                    "comment": "Stub feedback: no evaluator is configured.",
-                }
-            )
-        note = "Stub feedback: no evaluator is configured."
-        return {
-            "questions": questions,
-            "coaching": {
-                "summary": note,
-                "dimensions": {
-                    d.code: {"question_codes": [answers[0].question_code], "observation": note}
-                    for d in DIMENSIONS
-                },
-                "strengths": [],
-                "priorities": [
-                    {"question_codes": [a.question_code for a in answers], "observation": note}
-                ],
-                "practice_plan": [note] * 3,
-                "answers": [
-                    {
-                        "question_code": a.question_code,
-                        "evidence": a.transcript[:80],
-                        "strength": None,
-                        "gap": None,
-                        "interviewer_perspective": note,
-                        "next_step": note,
-                        "improved_answer": note,
-                        "follow_up": note,
-                        "star": None,
-                        "role_skills": [],
-                    }
-                    for a in answers
-                ],
-            },
-        }
-
-
 @lru_cache(maxsize=1)
 def get_transcription_provider() -> TranscriptionProvider:
     settings = get_settings()
@@ -197,11 +117,6 @@ def get_transcription_provider() -> TranscriptionProvider:
         from app.modules.interview.sarvam import SarvamTranscriptionProvider
 
         return SarvamTranscriptionProvider()
-    if "stub" in (
-        settings.interview_transcription_provider,
-        settings.interview_evaluation_provider,
-    ):
-        return StubTranscriptionProvider()
     return UnconfiguredTranscriptionProvider()
 
 
@@ -212,6 +127,4 @@ def get_evaluation_provider() -> EvaluationProvider:
         from app.modules.interview.openai_evaluator import OpenAIEvaluationProvider
 
         return OpenAIEvaluationProvider(model_id=settings.interview_evaluation_model_id)
-    if settings.interview_evaluation_provider == "stub":
-        return StubEvaluationProvider()
     return UnconfiguredEvaluationProvider()

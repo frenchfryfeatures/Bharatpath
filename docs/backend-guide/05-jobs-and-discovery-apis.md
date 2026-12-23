@@ -477,10 +477,13 @@ shares (in the job's spelling), for a "Matches: Python, SQL" line:
 ```
 
 - **`has_basis: false`** means there is nothing to match on yet: no
-  applications, or a profile with no skill and no role. Draw a prompt
-  ("Apply to a job" / "Add your skills") instead of an empty list. An
-  empty `items` with `has_basis: true` means nothing on the board matches
-  right now.
+  applications, or a profile with no skill and no role. An empty `items`
+  with `has_basis: true` means nothing on the board matches right now.
+- **Draw similar jobs only when there are some** (2026-12-23), on Home and
+  on a job's page (`GET /candidate/jobs/{id}/similar`). The section, heading
+  included, is not on the page while it loads, when `items` is empty or when
+  the call fails. For *Fits your profile*, draw a prompt ("Add your skills",
+  or "Check back as new jobs are posted") instead of an empty list.
 - **Jobs already applied to never appear**, in either section.
 - **Jobs asking for more experience than the profile states never appear**
   either (2026-12-16): apply would answer `403 experience_requirement`. A

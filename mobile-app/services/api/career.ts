@@ -91,13 +91,38 @@ export interface ResumeImport {
   revision: string | null;
 }
 
+const FACT_TITLE = ["job_title", "qualification", "name", "heading", "label", "field_of_study", "role", "company",
+  "institution", "issuer", "proficiency", "employment_type", "location", "grade"];
+const FACT_DATES = ["start_date", "issue_date", "end_date", "expiry_date", "is_current"];
+const FACT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function factDate(value: unknown): string {
+  const [year, month] = String(value || "").split("-");
+  return month ? `${FACT_MONTHS[Number(month) - 1]} ${year}` : year;
+}
+
+/**
+ * A saved detail as a person would say it: "B.Com, Delhi University (2021 to
+ * 2024)". The stored names and their order never reach the screen. The same
+ * function is on the other client; `career-contract.test.mjs` runs both.
+ */
 export function describeFact(value: unknown): string {
-  if (Array.isArray(value)) return value.map(describeFact).join(" · ") || "None";
-  if (value && typeof value === "object") {
-    return Object.entries(value).filter(([,v])=> Array.isArray(v) ? v.length : Boolean(v))
-      .map(([k,v])=> k.replaceAll("_"," ")+" "+describeFact(v)).join(", ") || "None";
+  if (Array.isArray(value)) {
+    const items = value.map(describeFact).filter((item) => item !== "None");
+    if (value.some((item) => typeof item === "object")) return items.join(" · ") || "None";
+    return items.join(items.some((item) => item.length > 30) ? "; " : ", ") || "None";
   }
-  return String(value || "None");
+  if (!value || typeof value !== "object") return String(value || "None");
+  const fact = value as Record<string, unknown>;
+  const title = FACT_TITLE.map((key) => fact[key]).filter(Boolean).join(", ");
+  const from = factDate(fact.start_date || fact.issue_date);
+  const to = fact.is_current ? "now" : factDate(fact.end_date || fact.expiry_date);
+  const dates = from && to ? ` (${from} to ${to})` : from || to ? ` (${from || to})` : "";
+  const rest = Object.entries(fact)
+    .filter(([key, item]) => !FACT_TITLE.includes(key) && !FACT_DATES.includes(key) && item && describeFact(item) !== "None")
+    .map(([, item]) => (Array.isArray(item) && typeof item[0] === "string" ? item.join("; ") : describeFact(item)))
+    .join("; ");
+  return [title + dates, rest].filter(Boolean).join(": ").trim() || "None";
 }
 
 export interface CareerProfile {
@@ -361,14 +386,6 @@ export const saveCareerProfile = (
   expected_details_revision?: string,
 ) => {
   const cleanedDetails = cleanCareerDetailsForApi(details);
-  const skills = cleanedDetails.key_skills;
-  if (
-    complete &&
-    (!skills || (Array.isArray(skills) && skills.length === 0))
-  ) {
-    cleanedDetails.key_skills =
-      cleanedDetails.work_status === 'FRESHER' ? ['Fresher'] : ['General'];
-  }
   const validUuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const versionId =

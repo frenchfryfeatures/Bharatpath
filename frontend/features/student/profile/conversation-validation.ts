@@ -1,4 +1,5 @@
 import type { CareerDetails, CareerField } from "./career-api";
+import type { ConversationAnswer } from "./conversation-questions";
 import { isProfileSalary, parseSalaryLpa } from "../salary";
 
 export type ParsedAnswer = { value: CareerDetails[string]; error?: never } | { error: string; value?: never };
@@ -19,6 +20,21 @@ export function applyCareerAnswer(details: CareerDetails, key: string, value: Ca
   }
   if (key === 'currently_employed' && value === 'NO') next.notice_period = 'IMMEDIATE';
   return next;
+}
+
+/**
+ * The server starts every profile at 0 years and 0 months. From someone experienced that pair is a question not asked
+ * yet, not an answer; and once they have typed the years, the months are still to be asked.
+ */
+export function experienceNotAsked(
+  key: string,
+  details: CareerDetails,
+  history: Pick<ConversationAnswer, "key">[],
+): boolean {
+  const answered = (field: string) => history.some((item) => item.key === field);
+  if (details.work_status !== "EXPERIENCED" || Number(details[key]) || answered(key)) return false;
+  if (key === "experience_years") return !Number(details.experience_months);
+  return key === "experience_months" && (answered("experience_years") || !Number(details.experience_years));
 }
 
 export function parseMonthInput(raw: string): string | null {

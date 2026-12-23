@@ -129,3 +129,13 @@ test("staff access opens to whoever may see the staff list, and nobody else", ()
   assert.equal(canSeeAdminPath(staff(["admins.invite"]), "/admin/access"), false);
   assert.equal(canSeeAdminPath(taxonomyManager, "/admin/access"), false);
 });
+
+test("campaign history grants no implicit composing or contact access", () => {
+  const viewer = staff(["communications.view"]);
+  assert.equal(canSeeAdminPath(viewer, "/admin/communications"), true);
+  assert.equal(staffHome(viewer), "/admin/communications");
+  assert.equal(canSeeAdminPath(kybReviewer, "/admin/communications"), false);
+  for (const right of ["compose","send","approve","recipients"]) {
+    assert.equal(mayAct(viewer, "communications."+right), false);
+  }
+});

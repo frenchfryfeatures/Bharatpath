@@ -1,19 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  ScrollView,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowLeft, Sparkle, WarningCircle } from 'phosphor-react-native';
-import { getResumeImport,describeFact,type ResumeImport,savePrimaryResume } from '@/services/api/career';
-import { confirmResumeVersion } from '@/services/api/resume';
+import { ArrowLeft, CaretDown, CaretUp, Sparkle, WarningCircle } from 'phosphor-react-native';
+import { describeFact, getResumeImport, savePrimaryResume, type ResumeImport } from '@/services/api/career';
+import { confirmResumeVersion, getResumeScoringWindow, type ResumeScoringWindow } from '@/services/api/resume';
+import { PAID_STEP, paidStep } from '@/services/profile/resumeStatus';
 import { logger } from '@/utils/logger';
 
+/**
+ * The step after paying. Asking for the score is the main button, because it is
+ * what was paid for and nobody can apply without one; it used to be a small
+ * "Save and score" under "Save and continue" (2026-12-22). Saving alone stays a
+ * choice, and the note says what a score costs.
+ */
 export function PaidScoringScreen({
   versionId,
   onConfirmed,
@@ -25,72 +32,128 @@ export function PaidScoringScreen({
   onConfirmed: (confirmedAt: string) => void;
   onBack: () => void;
 }) {
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [review, setReview] = useState<ResumeImport | null>(null);
+  const [allowance, setAllowance] = useState<ResumeScoringWindow | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [showChanges, setShowChanges] = useState(false);
 
-  const [review,setReview]=useState<ResumeImport|null>(null);
-  const [attempt,retry]=useState(0);
-  React.useEffect(()=>{
-    let active=true;
+  useEffect(() => {
+    let active = true;
     setReview(null);
-    setError('');
-    void getResumeImport(versionId).then(value=>{if(active)setReview(value);}).catch(()=>{
-      if(active)setError('Couldn’t compare your profile. Tap Save to retry.');
-    });
-    return ()=>{active=false;};
-  },[versionId,attempt]);
+    setLoadFailed(false);
+    getResumeImport(versionId)
+      .then((value) => { if (active) setReview(value); })
+      .catch(() => { if (active) setLoadFailed(true); });
+    // Only words depend on this: the server decides when the score is asked for.
+    getResumeScoringWindow()
+      .then((value) => { if (active) setAllowance(value); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [versionId, attempt]);
+
+  const offer = paidStep(allowance);
+  const changes = Object.entries(review?.changes ?? {});
+
   const start = async (score: boolean) => {
-    if (!review) {retry(i=>i+1);return;}
+    if (!review) return;
     setBusy(true);
     setError('');
-    logger.step('PaidScoringScreen', `Confirming resume version for scoring: ${versionId}`);
+    logger.step('PaidScoringScreen', `Saving resume version ${versionId}`, { score });
     try {
-      await savePrimaryResume(versionId,review.revision);
+      await savePrimaryResume(versionId, review.revision);
       if (!score) return onContinue();
       const result = await confirmResumeVersion(versionId);
       logger.step('PaidScoringScreen', `Resume version confirmed: ${versionId}`, result);
       onConfirmed(result.confirmed_at);
     } catch (failure) {
-      setReview(null);
       logger.error('PaidScoringScreen', `Failed to confirm resume version ${versionId}`, failure);
       setError(
         failure instanceof Error
           ? failure.message
           : 'Scoring could not start. Confirm your membership is active and try again.',
       );
+      setAttempt((i) => i + 1);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.screen}>
       <StatusBar style="dark" animated />
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.icon}>
           <Sparkle size={30} color="#5F4DB2" weight="fill" />
         </View>
-        <Text style={styles.title}>Save your primary resume</Text>
-        <Text style={styles.subtitle}>
-          This document will be used for new applications. Saving also updates shared profile details.
-        </Text>
-        {review && !review.readable ? <Text>We couldn’t read this file. Only your resume will change.</Text> :
-          review && Object.keys(review.changes).length>0 && <ScrollView style={{maxHeight:220}}>{Object.entries(review.changes).map(([key,v])=>
-            <View key={key}><Text style={{fontWeight:'700'}}>{key.replace('_',' ')}</Text><Text>Before · {describeFact(v.before)}</Text><Text>After · {describeFact(v.after)}</Text></View>)}</ScrollView>}
-        {busy ? <ActivityIndicator size="large" color="#5F4DB2" /> : null}
-        {error ? (
-          <View style={styles.error}>
-            <WarningCircle size={18} color="#993A22" weight="fill" />
-            <Text style={styles.errorText}>{error}</Text>
+        <Text style={styles.title}>{PAID_STEP.title}</Text>
+        <Text style={styles.subtitle}>{PAID_STEP.message}</Text>
+        {review && !review.readable ? <Text style={styles.note}>{PAID_STEP.unreadable}</Text> : null}
+        {review?.readable && changes.length > 0 ? (
+          <View style={styles.changes}>
+            <Pressable
+              style={styles.changesToggle}
+              onPress={() => setShowChanges((open) => !open)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showChanges }}
+            >
+              <Text style={styles.changesTitle}>{PAID_STEP.changes}</Text>
+              {showChanges
+                ? <CaretUp size={16} color="#0A1931" weight="bold" />
+                : <CaretDown size={16} color="#0A1931" weight="bold" />}
+            </Pressable>
+            {showChanges ? changes.map(([key, value]) => {
+              const before = describeFact(value.before);
+              return (
+                <View key={key} style={styles.change}>
+                  <Text style={styles.changeName}>{key.replace(/_/g, ' ')}</Text>
+                  {before === 'None' ? null : <Text style={styles.changeText}>Before · {before}</Text>}
+                  <Text style={styles.changeText}>
+                    {before === 'None' ? '' : 'After · '}{describeFact(value.after)}
+                  </Text>
+                </View>
+              );
+            }) : null}
           </View>
         ) : null}
-        <Pressable style={styles.primary} disabled={busy} onPress={() => void start(false)}>
-          <Text style={styles.primaryText}>Save and continue</Text>
+        {error || loadFailed ? (
+          <View style={styles.error} accessibilityRole="alert">
+            <WarningCircle size={18} color="#993A22" weight="fill" />
+            <Text style={styles.errorText}>
+              {error || 'We could not load your resume. Check your connection and try again.'}
+            </Text>
+          </View>
+        ) : null}
+        <Text style={styles.note}>{offer.note}</Text>
+        <Pressable
+          style={[styles.primary, (busy || (!review && !loadFailed)) && styles.disabled]}
+          disabled={busy || (!review && !loadFailed)}
+          accessibilityRole="button"
+          onPress={() => (review ? void start(offer.canScore) : setAttempt((i) => i + 1))}
+        >
+          {busy || (!review && !loadFailed)
+            ? <ActivityIndicator color="#FFFFFF" />
+            : (
+              <Text style={styles.primaryText}>
+                {!review ? 'Try again' : offer.canScore ? PAID_STEP.score : PAID_STEP.save}
+              </Text>
+            )}
         </Pressable>
-        <Pressable style={styles.back} disabled={busy} onPress={() => void start(true)}>
-          <Text style={styles.backText}>Save and score · 1 update</Text>
-        </Pressable>
+        {offer.canScore && review ? (
+          <View>
+            <Pressable
+              style={styles.back}
+              disabled={busy}
+              accessibilityRole="button"
+              onPress={() => void start(false)}
+            >
+              <Text style={styles.backText}>{PAID_STEP.skip}</Text>
+            </Pressable>
+            <Text style={[styles.note, styles.centred]}>{PAID_STEP.skipNote}</Text>
+          </View>
+        ) : null}
         <Pressable
           style={styles.back}
           onPress={onBack}
@@ -100,7 +163,7 @@ export function PaidScoringScreen({
           <ArrowLeft size={18} color="#0A1931" weight="bold" />
           <Text style={styles.backText}>Back to review</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -108,11 +171,55 @@ export function PaidScoringScreen({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFCF7' },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
+    paddingVertical: 24,
     gap: 18,
   },
+  note: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#5F6B80',
+  },
+  centred: { textAlign: 'center' },
+  changes: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E7E0D4',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+  },
+  changesToggle: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  changesTitle: {
+    flex: 1,
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#0A1931',
+  },
+  change: { paddingBottom: 14, gap: 2 },
+  changeName: {
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#0A1931',
+    textTransform: 'capitalize',
+  },
+  changeText: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#3A4761',
+  },
+  disabled: { opacity: 0.6 },
   icon: {
     width: 64,
     height: 64,

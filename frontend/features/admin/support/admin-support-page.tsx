@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge, type StatusBadgeTone } from "@/components/ui/status-badge";
 import { AdminTabs, AdminToolbar, useAdminHeader } from "@/features/admin/shared/layout";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { useMayAct } from "@/features/admin/shared/use-staff";
 import { canSeeQueueTab } from "@/lib/auth/staff-access";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
@@ -236,7 +236,7 @@ export function AdminSupportPage() {
                   </div>
                 ))}
               </div>
-            ) : list.error ? (
+            ) : givesWay(list) ? (
               <div className="p-4">
                 <ErrorState error={list.error} fallback="Could not load conversations." onRetry={() => void list.refetch()} />
               </div>
@@ -371,7 +371,7 @@ function ThreadPanel({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
     );
   }
-  if (thread.error || !thread.data) {
+  if (!thread.data || givesWay(thread)) {
     return (
       <div className="p-5">
         <ErrorState error={thread.error} fallback="Could not open this conversation." />

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
-  Text,
   TextInput,
   ScrollView,
   FlatList,
@@ -12,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -127,7 +127,7 @@ function FilterSheet({
         <Pressable
           style={{ flex: 1 }}
           onPress={close}
-          accessibilityLabel="Dismiss filters"
+          accessibilityRole="button" accessibilityLabel="Dismiss filters"
         />
         <SafeAreaView edges={['bottom']} style={s.sheet}>
           <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -182,7 +182,7 @@ function FilterSheet({
                       {key === 'start' ? 'From' : 'Through'}
                     </Text>
                     <TextInput
-                      style={[s.search, { flex: 1 }]}
+                      style={[s.search, { flex: 1, fontFamily: 'GeneralSans-Regular' }]}
                       accessibilityLabel={key + ' date'}
                       value={f[key]}
                       placeholder="YYYY-MM-DD"
@@ -461,7 +461,7 @@ export function ApplicationBoardScreen({
             <View style={[s.row, s.search, { flex: 1 }]}>
               <MagnifyingGlass size={18} color="#52657B" />
               <TextInput
-                style={{ flex: 1, minHeight: 42, color: '#0A1931' }}
+                style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular' }}
                 maxLength={120}
                 accessibilityLabel="Search jobs or companies"
                 placeholder="Search jobs or companies"
@@ -472,7 +472,7 @@ export function ApplicationBoardScreen({
               {!!search && (
                 <Pressable
                   hitSlop={8}
-                  accessibilityLabel="Clear search"
+                  accessibilityRole="button" accessibilityLabel="Clear search"
                   onPress={() => type('')}
                 >
                   <X size={16} />

@@ -180,6 +180,27 @@ def meets_experience(
     return have_months >= minimum_months
 
 
+#: What a company listing whose title says senior is taken to ask for.
+SENIOR_TITLE_MONTHS: Final = 24
+#: Not "manager": relationship and store managers are often hired as freshers.
+_SENIOR_TITLE: Final = re.compile(
+    r"\b(senior|sr|principal|director|chief|vp|vice president|general manager|head of"
+    r"|staff(?! nurse)|lead(?! generation))\b",
+    re.IGNORECASE,
+)
+
+
+def experience_asked(title: str, minimum_months: int | None) -> int | None:
+    """The experience a company listing asks for: what it states, else what its title implies.
+
+    Three in four state nothing, and most of those are senior roles (2026-12-23). For the order
+    of the list only: never shown, and never a reason not to list a job.
+    """
+    if minimum_months is None and _SENIOR_TITLE.search(title):
+        return SENIOR_TITLE_MONTHS
+    return minimum_months
+
+
 #: Where each eligibility answer sorts in a candidate's job list: jobs they
 #: can apply to first, never-eligible last (2026-11-30).
 ELIGIBILITY_RANK: Final[dict[Eligibility, int]] = {

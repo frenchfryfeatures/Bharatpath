@@ -551,6 +551,57 @@ async def test_an_unreadable_document_polls_failed_with_a_reason(
     assert version is None, "a failed parse produced a version"
 
 
+async def test_pasted_and_edited_text_have_the_ceiling_a_file_has(candidate: uuid.UUID) -> None:
+    """The paste box took two million characters: the model is paid to read
+    them, and a book pasted in place of a CV was scored."""
+    from app.modules.resume import service
+    from app.modules.resume.parser import MAX_TEXT_CHARS, DocumentTooLongError
+    from app.modules.resume.schemas import ResumeEditRequest
+
+    allowed = "x" * MAX_TEXT_CHARS
+    async with sessions(_seed_url())() as session, session.begin():
+        with pytest.raises(DocumentTooLongError):
+            await service.create_pasted_version(session, user_id=candidate, text=allowed + "x")
+
+        version = await service.create_pasted_version(session, user_id=candidate, text=allowed)
+        with pytest.raises(DocumentTooLongError):
+            await service.edit_version(
+                session,
+                user_id=candidate,
+                resume_version_id=version.id,
+                payload=ResumeEditRequest(text=allowed + "x"),
+            )
+
+
+async def test_a_scan_with_no_text_polls_failed_not_done(
+    candidate: uuid.UUID, fake_s3: FakeS3, local_parser_only: None
+) -> None:
+    """With OCR off, a phone photo saved as a PDF reads as an empty string and
+    used to finish DONE: a resume with nothing in it, ready to be paid for."""
+    import io
+
+    import pypdf
+
+    from app.modules.resume import service
+    from app.tasks.parse_resume import _parse
+
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    photo = io.BytesIO()
+    writer.write(photo)
+
+    upload_id, _, _ = await service.issue_upload_ticket(user_id=candidate)
+    fake_s3.objects[upload_key(user_id=candidate, upload_id=upload_id)] = photo.getvalue()
+    file_id, _ = await _complete(candidate, upload_id)
+
+    await _parse(str(file_id))
+
+    row, version = await _status(candidate, file_id)
+    assert row.parse_status == "FAILED"
+    assert row.parse_error_code == "resume_unreadable_document"
+    assert version is None, "a blank document produced a version"
+
+
 async def test_a_document_too_long_for_a_cv_polls_failed_and_is_never_scored(
     candidate: uuid.UUID, fake_s3: FakeS3, local_parser_only: None
 ) -> None:

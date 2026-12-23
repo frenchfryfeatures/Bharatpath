@@ -100,7 +100,8 @@ resource "aws_cognito_user_pool" "candidates" {
   # sign-up in this market would cost more conversions than it buys security.
   mfa_configuration = "OFF"
 
-  deletion_protection = "INACTIVE"
+  # Every account lives here and nowhere else: a pool cannot be restored.
+  deletion_protection = "ACTIVE"
 }
 
 resource "aws_cognito_user_pool_client" "candidates" {
@@ -230,7 +231,8 @@ resource "aws_cognito_user_pool" "business" {
     }
   }
 
-  deletion_protection = "INACTIVE"
+  # Every account lives here and nowhere else: a pool cannot be restored.
+  deletion_protection = "ACTIVE"
 }
 
 resource "aws_cognito_user_pool_client" "business" {

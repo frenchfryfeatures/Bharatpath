@@ -5,6 +5,7 @@ import {ResumeContentFields} from "./resume-builder-step";
 import {fromManualResume} from "@/lib/resume/editor-document";
 import {validateReviewedResume} from "./resume-review-validation";
 import { StudentBackButton } from "@/features/student/components/student-back-button";
+import { usePinnedBar } from "@/components/assistant/pinned-bar";
 import {
   ArrowRight,
   ClipboardList,
@@ -223,8 +224,11 @@ export function PasteStep({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitText, { isLoading }] = useSubmitResumeTextMutation();
+  const pinnedBar = usePinnedBar();
   const characterCount = text.trim().length;
-  const sampleResume = "Priya Deshmukh\nPune, Maharashtra\n\nWork Experience\nQuality Lab Intern, Sahyadri Dairy, 2023–2024\nAssisted with sample testing, quality reports, and lab documentation.\n\nEducation\nB.Sc Microbiology, Fergusson College, 2022\n\nSkills\nMicrobial culturing, Lab reporting, MS Excel";
+  // For testing only: on the live site it would put an invented person's work
+  // history into somebody's real profile.
+  const sampleResume = process.env.NODE_ENV === "development" && "Priya Deshmukh\nPune, Maharashtra\n\nWork Experience\nQuality Lab Intern, Sahyadri Dairy, 2023–2024\nAssisted with sample testing, quality reports, and lab documentation.\n\nEducation\nB.Sc Microbiology, Fergusson College, 2022\n\nSkills\nMicrobial culturing, Lab reporting, MS Excel";
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -255,14 +259,14 @@ export function PasteStep({
 
       <form id="paste-resume-form" onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-5">
         {error ? <ErrorNote>{error}</ErrorNote> : null}
-        <button type="button" onClick={() => { setText(sampleResume); setError(null); }} className="flex w-fit items-center gap-2 rounded-full border border-[#D9CFF0] bg-[#F1EAF7] px-4 py-2.5 text-[14px] font-medium text-[#5F4DB2] transition hover:bg-[#E8DFF2]"><Sparkles size={17} aria-hidden="true" />Use sample CV</button>
+        {sampleResume ? <button type="button" onClick={() => { setText(sampleResume); setError(null); }} className="flex w-fit items-center gap-2 rounded-full border border-[#D9CFF0] bg-[#F1EAF7] px-4 py-2.5 text-[14px] font-medium text-[#5F4DB2] transition hover:bg-[#E8DFF2]"><Sparkles size={17} aria-hidden="true" />Use sample CV</button> : null}
         <textarea
           id="paste-text"
           aria-label="Paste your full resume or CV text"
           autoFocus
           value={text}
           onChange={(event) => { setText(event.target.value); setError(null); }}
-          placeholder="Paste your full resume or CV text here... Include your work experience, education, skills, and summary so the scoring engine can analyze your profile accurately."
+          placeholder="Paste your full resume or CV text here... Include your work experience, education, skills, and summary so we can read your profile properly."
           className={`${fieldClass} ${fieldBorder(Boolean(error))} min-h-[42vh] flex-1 resize-y rounded-[24px] border-2 px-5 py-5 text-[16px] font-normal leading-6 shadow-sm placeholder:text-[#8993A1] sm:min-h-[480px] sm:px-6 sm:py-6`}
         />
         <div className="flex items-center justify-between gap-3 px-1 text-[13px] font-semibold text-[#85650F] sm:text-[14px]">
@@ -279,10 +283,10 @@ export function PasteStep({
         </section>
       </form>
 
-      <footer className="sticky bottom-0 z-20 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 py-3 backdrop-blur">
+      <footer ref={pinnedBar} data-pinned-bar className="sticky bottom-0 z-20 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 py-3 backdrop-blur">
         <div className="flex gap-3">
           <StudentBackButton onClick={onBack} />
-          <PillButton type="submit" form="paste-resume-form" isLoading={isLoading} disabled={characterCount < MIN_PASTE_CHARS} className="flex-1 rounded-[16px] py-3.5">Continue &amp; Parse</PillButton>
+          <PillButton type="submit" form="paste-resume-form" isLoading={isLoading} disabled={characterCount < MIN_PASTE_CHARS} className="flex-1 rounded-[16px] py-3.5">Continue</PillButton>
         </div>
       </footer>
     </div>

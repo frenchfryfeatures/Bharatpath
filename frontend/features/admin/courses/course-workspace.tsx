@@ -9,6 +9,7 @@ import { BackLink } from "@/components/common/back-link";
 import { ErrorState } from "@/components/ui";
 import { AdminTabs, useAdminHeader, useTabParam } from "@/features/admin/shared/layout";
 import { useMayAct } from "@/features/admin/shared/use-staff";
+import { givesWay } from "@/lib/api/error-message";
 import { useGetAdminCoursesQuery } from "@/store/api/admin-api";
 
 import { CourseAnalyticsTab } from "./course-analytics";
@@ -31,7 +32,8 @@ function decoded(code: string) {
 
 export function CourseWorkspace() {
   const code = decoded(useParams<{ code: string }>().code);
-  const { data: courses, error, isLoading, refetch } = useGetAdminCoursesQuery();
+  const query = useGetAdminCoursesQuery();
+  const { data: courses, error, isLoading, refetch } = query;
   const course = courses?.find((item) => item.code === code);
   useAdminHeader("courses", "Build the content, set its assessments, and follow its learners", { title: course?.title });
   const [tab, setTab] = useTabParam(TABS, "content");
@@ -41,7 +43,8 @@ export function CourseWorkspace() {
 
   if (isLoading) return <WorkspaceSkeleton />;
   const back = <BackLink href="/admin/courses">Back to courses</BackLink>;
-  if (error) return <div className="space-y-4">{back}<ErrorState error={error} fallback="The course could not be loaded." onRetry={() => refetch()} /></div>;
+  // The editors open over this page: a refresh that fails must not close them.
+  if (givesWay(query)) return <div className="space-y-4">{back}<ErrorState error={error} fallback="The course could not be loaded." onRetry={() => refetch()} /></div>;
   if (!course) {
     return (
       <div className="space-y-4">

@@ -12,7 +12,7 @@ import { Platform } from 'react-native';
 import { uploadAsync, FileSystemUploadType } from 'expo-file-system/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
 import { describeDownload, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
-import { apiRequest, getBaseUrl } from './client';
+import { apiRequest, getBaseUrl, storageTransfer } from './client';
 import { ManualResumeData } from '@/screens/onboarding/ManualResumeModal';
 import { logger } from '@/utils/logger';
 
@@ -324,11 +324,8 @@ export class UploadTransferError extends Error {
 
   constructor(status: number, body: string) {
     const storageCode = /<Code>([^<]+)<\/Code>/.exec(body)?.[1] ?? null;
-    super(
-      storageCode
-        ? `Storage refused the upload (${status} ${storageCode}).`
-        : `Storage refused the upload (HTTP ${status}).`,
-    );
+    // The code is for the log; a candidate reads this sentence.
+    super('Your resume could not be sent. Please try again.');
     this.name = 'UploadTransferError';
     this.status = status;
     this.storageCode = storageCode;
@@ -408,11 +405,11 @@ export async function uploadFileToPresignedUrl(
   // On a device the picked file is a `file://` or `content://` URI, which
   // `fetch` cannot read; the native uploader streams it instead.
   if (Platform.OS !== 'web') {
-    const result = await uploadAsync(targetUrl, fileUri, {
+    const result = await storageTransfer(() => uploadAsync(targetUrl, fileUri, {
       httpMethod: 'PUT',
       uploadType: FileSystemUploadType.BINARY_CONTENT,
       headers: { 'Content-Type': contentType },
-    });
+    }));
     if (result.status < 200 || result.status >= 300) {
       logger.error(
         'ResumeUpload',
@@ -435,11 +432,12 @@ export async function uploadFileToPresignedUrl(
     throw new Error('Could not read the selected resume file.');
   }
 
-  const uploadResponse = await fetch(targetUrl, {
+  const file = await localFileResponse.blob();
+  const uploadResponse = await storageTransfer(() => fetch(targetUrl, {
     method: 'PUT',
     headers: { 'Content-Type': contentType },
-    body: await localFileResponse.blob(),
-  });
+    body: file,
+  }));
 
   if (!uploadResponse.ok) {
     const errText = await uploadResponse.text();
@@ -678,7 +676,10 @@ export async function downloadResumeVersion(id: string): Promise<SaveOutcome> {
   }
   if (url) {
     const temp = `${FileSystem.cacheDirectory}Resume-${id}`;
-    const fetched = await FileSystem.downloadAsync(url, temp);
+    const fetched = await storageTransfer(
+      () => FileSystem.downloadAsync(url, temp),
+      'Your resume could not be downloaded. Check your connection and try again.',
+    );
     if (fetched.status !== 200) throw new Error('Your resume could not be downloaded. Please try again.');
     // The server's sniffed type wins over whatever S3 stored the object as.
     const contentType = mime || fetched.headers['Content-Type'] || fetched.headers['content-type'] || fetched.mimeType || undefined;

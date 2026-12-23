@@ -127,7 +127,7 @@ export function LoginScreen({
           setErrorMsg('Invalid credentials. Please check your email and password.');
         } else if (err.code === 'network_error' || err.code === 'request_timeout') {
           setErrorMsg(
-            err.problem?.title || 'Cannot connect to backend. Please check your internet connection.',
+            err.problem?.title || 'Cannot reach BharatPath. Check your connection and try again.',
           );
         } else if (err.code === 'account_contact_in_use') {
           setErrorMsg('An identity conflict occurred for this email. Please check your credentials or register with your email.');

@@ -1,4 +1,12 @@
-import type { CareerField, CareerProfile } from '../api/career';
+import type { CareerDetails, CareerField, CareerProfile } from '../api/career';
+
+/**
+ * Everything step 1 asks for. Never add work status: step 2 asks for that, and
+ * waiting for it here kept everyone without one on step 1 for good.
+ */
+export function basicDetailsDone(fullName: string, details: CareerDetails): boolean {
+  return Boolean(fullName.trim() && details.phone && details.current_city);
+}
 
 /** Keep required contact corrections in conversational Step 2. */
 export function conversationStartStep(target: number, missing: string[]): number {

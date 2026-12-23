@@ -80,11 +80,7 @@ export function ApplicationFilter({
             className="text-[12px] font-medium text-[#777f90]"
             aria-live="polite"
           >
-            {`${count} ${stageLabel ? `${stageLabel} ` : ""}${noun}`}
-            {value === "all" ? " loaded" : " for this job loaded"}
-            {hasNextPage
-              ? "; more are available"
-              : "; all available applications are loaded"}
+            {`${count} ${stageLabel ? `${stageLabel} ` : ""}${noun}${value === "all" ? "" : " for this job"}${hasNextPage ? " so far" : ""}`}
           </span>
         ) : null}
       </div>

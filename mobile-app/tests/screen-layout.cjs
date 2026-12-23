@@ -68,6 +68,7 @@ test('an icon dropdown draws the icon alone and still opens its choices', () => 
     react: { __esModule: true, default: React, ...React },
     'react-native': native,
     '@/components/layout/AppModal': { AppModal: 'Modal' },
+    '@/components/AppText': { Text: 'Text' },
     'phosphor-react-native': { CaretDown: 'caret', Check: 'check', X: 'x' },
   };
   const code = ts.transpileModule(read('components/inputs/DropdownSelect.tsx'), {
@@ -112,4 +113,10 @@ test('the Add-ons tile says what is inside, in ordinary weight', () => {
   const screen = read('screens/profile/ProfileScreen.tsx');
   assert.ok(screen.includes('<Text style={styles.statHint}>Courses & interviews</Text>'));
   assert.ok(!screen.includes('>Rewards</Text>'));
+});
+
+test('a notification is one card, with no button hanging under it', () => {
+  const screen = read('screens/notifications/NotificationScreen.tsx');
+  assert.ok(screen.includes('<NotificationRow item={item} onPress={() => handleTap(item)} />'), 'tapping it still opens it');
+  assert.doesNotMatch(screen, /dismiss/i);
 });

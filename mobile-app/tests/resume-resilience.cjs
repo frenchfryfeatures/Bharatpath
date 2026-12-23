@@ -1,3 +1,4 @@
+/* global __dirname */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,7 +20,12 @@ const { resumeFileError, MAX_RESUME_BYTES } = load('services/profile/resumeFile.
 assert.equal(resumeFileError({ name: 'resume.pdf', size: 2048, uri: 'file:///resume.pdf' }), null);
 assert.match(resumeFileError({ name: 'old.doc', size: 2048, uri: 'file:///old.doc' }), /PDF or DOCX/);
 assert.match(resumeFileError({ name: 'empty.pdf', size: 0, uri: 'file:///empty.pdf' }), /empty/);
-assert.match(resumeFileError({ name: 'large.pdf', size: MAX_RESUME_BYTES + 1, uri: 'file:///large.pdf' }), /5 MB/);
+assert.match(resumeFileError({ name: 'large.pdf', size: MAX_RESUME_BYTES + 1, uri: 'file:///large.pdf' }), /10 MB/);
+// The app stopped a file at 5 MB that the server, the website and its own upload page take (2026-12-24).
+const root = path.resolve(__dirname, '../..');
+assert.match(fs.readFileSync(path.join(root, 'backend/app/settings.py'), 'utf8'), /resume_max_upload_bytes: int = 10 \* 1024 \* 1024/);
+assert.equal(MAX_RESUME_BYTES, 10 * 1024 * 1024);
+assert.match(fs.readFileSync(path.join(root, 'mobile-app/screens/onboarding/ResumeIntakeScreen.tsx'), 'utf8'), /UP TO 10 MB/);
 assert.match(resumeFileError({ name: 'resume.pdf', size: 2048 }), /unavailable/);
 
 const { normalizeResumeVersionDetails } = load('services/api/resume.ts', {

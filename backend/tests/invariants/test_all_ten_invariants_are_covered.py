@@ -61,6 +61,7 @@ COVERAGE: dict[str, tuple[str, str]] = {
         "invariants/test_streak_never_moves_the_score.py",
         "engagement",
     ),
+    "no stub ever answers a candidate": ("invariants/test_no_stand_ins.py", "stub"),
 }
 
 

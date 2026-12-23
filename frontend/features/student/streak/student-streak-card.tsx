@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Skeleton } from "@/components/common/loading";
 import { StudentErrorState } from "@/features/student/components/student-error-state";
 import type { StudentStreak } from "@/features/student/types";
+import { givesWay } from "@/lib/api/error-message";
 import {
   useGetStudentStreakCalendarQuery,
   useGetStudentStreakSessionQuery,
@@ -56,7 +57,7 @@ export function StudentStreakCard() {
     return <StudentStreakCardSkeleton />;
   }
 
-  if (streak.error || !streak.data) {
+  if (!streak.data || givesWay(streak)) {
     return (
       <div className={cardStyle}>
         <StreakTitle />

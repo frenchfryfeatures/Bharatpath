@@ -1,7 +1,7 @@
 import { CONTACT_EMAIL } from "@/lib/site";
 
 /**
- * The candidate privacy policy, the words the app shows in Profile → Privacy
+ * The candidate privacy policy, the words the app shows in You → Privacy
  * Policy (`mobile-app/screens/profile/PrivacyPolicyScreen.tsx`), carried to the
  * portal so a signed-in student reads the same policy in both (2026-12-15).
  *
@@ -9,7 +9,7 @@ import { CONTACT_EMAIL } from "@/lib/site";
  * of itself ("being finalised with legal counsel"); when counsel's policy
  * replaces either, replace both, and change this date with it.
  */
-export const PRIVACY_POLICY_UPDATED = "20 November 2026";
+export const PRIVACY_POLICY_UPDATED = "23 December 2026";
 
 export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
   {
@@ -49,3 +49,18 @@ export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
     text: `We may update this policy as the app and its services change. Questions about your information or this policy can be sent to ${CONTACT_EMAIL}.`,
   },
 ];
+
+/** Drawn with its switch, right before Your data (client, 2026-12-23). The switch does what this says. */
+export const OFFERS_CLAUSE = {
+  title: "Notifications and offers",
+  text: "BharatPath sends you messages that are part of the service: interviews, application updates, employer messages, payments, support and your account. These have no separate switch in BharatPath; you can block all BharatPath alerts in your phone settings. If you agree, we also send job suggestions, career tips, course and interview practice reminders, and offers to your phone, at most two a day, and now and then a reminder about your profile or streak. Agreeing is optional. When you are signed in, you can change your mind at any time with the switch on this page, just above Your data. Reminders about your profile or a course can also appear in your Notifications list. Turning the switch off stops those too.",
+};
+
+/**
+ * What the switch asks for, word for word what the app asks at sign-up
+ * (`mobile-app/utils/offers.ts`). The server keeps a yes to these words as
+ * consent version `jobs-v2`: a change to what they cover is a new version.
+ */
+export const OFFERS_LABEL = "Job suggestions, reminders and offers";
+export const OFFERS_CONSENT =
+  "Optional. At most two a day on your phone, career tips included, and now and then a reminder about your profile or streak.";

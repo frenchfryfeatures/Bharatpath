@@ -1,5 +1,16 @@
 # 14 — Notifications: the in-app inbox and per-channel preferences
 
+> **Updated contract through migration 0050**. See [delivery and campaign operations](../notifications-rollout.md) for current channel rules and campaign access. The original API notes below describe the earlier version.
+>
+> All routes use the `/api/v1` prefix. `GET` and `PATCH /notifications/preferences` include `options`: see [the one switch](#the-one-switch-2026-12-23). Late marketing after 21:00, which no screen offers, also requires a recent authenticated `POST /notifications/devices/foreground` with the active device token. This call never registers or transfers a device. `POST /notifications/read-all?through=<timestamp>` takes an offset-aware cutoff. `POST /notifications/{id}/engagement?action=DISPLAY|OPEN|PUSH_OPEN|DISMISS` returns an authenticated destination. Only validated push taps may open push-only notifications. Campaign display does not mark read.
+>
+> Staff use `GET|POST /admin/communications` for history and drafts, `GET /people` and `POST /preview` under the same prefix, and `POST /{id}/test|approve|publish|pause|resume|cancel`. `GET /{id}/recipients` accepts `view`, `offset` and `q`. All operations require their corresponding staff grant.
+>
+> Campaigns accept optional `translations` mapping locale codes to objects containing `title` and `body`. English is the required default. The preview returns a `fallback` count. Test requests accept `user_id` and optional `locale` (default `en`). History includes per-language counts. Recipients expose the frozen account `locale`, `copy_locale` and `conversions` keyed by action with an ISO timestamp. Filter by `CONVERTED` or `TAP_WITHOUT_ACTION` for post-tap results.
+>
+> `GET /admin/communications/outcomes?days=28` accepts 1–90 days and requires `communications.view`. It returns aggregate `routes`, mature `cohorts` and product `mail` delivery outcomes. Clients cannot submit conversions or email feedback over HTTP.
+
+
 Five endpoints, module `notifications`, prefix `/notifications`. Like
 [15-privacy-and-data-rights-apis.md](15-privacy-and-data-rights-apis.md),
 this whole module was missing from the API checklist until this pass —
@@ -93,11 +104,12 @@ already-read message read again just returns it unchanged.
 
 **Response** — `200 OK` (`PreferencesResponse`):
 ```json
-{ "locale": "hi", "sms_enabled": true, "email_enabled": true, "push_enabled": true, "nudges_enabled": true }
+{ "options": {}, "devices": 1, "locale": "en", "sms_enabled": true, "email_enabled": true, "push_enabled": true, "nudges_enabled": true }
 ```
-Everything defaults to **on** for an account that's never touched this
-endpoint — `locale` comes from the account's own profile setting, not this
-module.
+The channels default to **on** for an account that's never touched this
+endpoint. Offers do not: with no `marketing` in `options`, there is no yes.
+`devices` is how many phones are registered. `locale` comes from the account's
+own profile setting, not this module.
 
 ## 4. `PATCH /notifications/preferences` — change one or more
 
@@ -127,10 +139,52 @@ despite the name, per the "no SMS at all" decision covered in the root
 legally required before an automatic debit and isn't something a payer is
 allowed to opt out of just by disliking reminders.
 
+### The one switch (2026-12-23)
+
+A student has one switch, **Job suggestions, reminders and offers**, in the
+Privacy Policy directly above *Your data* (the You tab in the app, Profile on the
+website). The sign-up box in the app sends the same yes.
+
+| What happens | Body |
+|---|---|
+| The student says yes | `{"options": {"marketing": true, "consent_version": "jobs-v2", "timezone": "Asia/Kolkata"}}` |
+| The student takes it back | `{"options": {"marketing": false}}` |
+| An employer owner wants the daily email summary (nobody else is sent it) | `{"options": {"digest": true}}` |
+
+- The yes covers job suggestions, career tips, course and interview practice
+  reminders, staff offers, and the profile and streak reminders, on the phone: at
+  most two promotions a day. Without it none of those reach a phone. Interviews, hiring, messages, payments, support
+  and account messages need no yes, and have no option.
+- `marketing: true` needs a `consent_version` (`jobs-v2`; `jobs-v3` is accepted and
+  no screen sends it) and a candidate account, else `422
+  explicit_marketing_consent_required`. Every change is kept in the account's
+  consent history.
+- **The switch sets the two flags as well**, unless the same body names them. A yes
+  turns `nudges_enabled` and `push_enabled` on, so a switch that shows on delivers.
+  Taking it back turns `nudges_enabled` off, which also stops the course and profile
+  reminders in the list. `push_enabled` stays: interviews still ring.
+- `timezone` is the device's own name for its clock, and an unknown one is `422
+  invalid_timezone`. **Chrome and Edge in India say `Asia/Calcutta`.** The server
+  knows the older names from the `tzdata` package (`backend/pyproject.toml`), because
+  Debian 13, under the image, does not have them.
+- `options` takes `marketing`, `consent_version`, `digest`, `quiet_start`,
+  `quiet_end` and `timezone`, and **any other key is a `422`**: the switch per
+  topic, the switch per email and `pause_days` are gone.
+- `push_enabled` is not a setting anybody sees. The app sends `true` when a student
+  asks for notifications, even if the phone then refuses, so that allowing them later
+  in the phone's settings is enough. App builds from before this change sent `false`
+  for *Not now*. *Not now* is kept on the phone itself, and only on a phone that
+  already allows alerts.
+
 ### Course reminders (2026-12-22)
 
-In the app only (and as a push to an opted-in phone), once a week at most, by an hourly
-sweep between 9 am and 9 pm IST. `destination` is `COURSE` with the course's id.
+In the inbox, once a week at most, by an hourly sweep between 9 am and 9 pm IST.
+`destination` is `COURSE` with the course's id.
+
+**On a phone only for someone who gave the one yes** (`options.marketing`,
+2026-12-23). The push is silent, never names the course, and shares the daily room
+and spacing of the other promotions. One course is pushed at most once in seven days,
+counting the message library too.
 
 | `template_code` | Who gets it |
 |---|---|
@@ -142,7 +196,8 @@ At most **one a day per person** (in the order above, the unfinished payment fir
 seven days apart, and four in one quiet spell; opening a video or an assessment, or
 looking again, starts a new spell. They go only to people whose subscription or college
 seat is live, and stop on buying or completing. `nudges_enabled: false` stops them
-together with the profile reminders. The numbers are `config_values`
+together with the profile reminders, and turning the one switch off sets it. The
+numbers are `config_values`
 `notifications.course_nudges`; `{"enabled": false}` stops them all.
 
 ---

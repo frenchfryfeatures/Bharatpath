@@ -75,11 +75,13 @@ function words(node) {
 test("notifications honor every server destination and retain old business routes", () => {
   const { notificationHref } = harness("../store/api/notification-api.ts", {
     "@reduxjs/toolkit/query/react": { fetchBaseQuery() {}, createApi: () => ({}) },
+    "@/features/student/support/links": harness("../features/student/support/links.ts").exports,
   }).exports;
-  for (const [kind, path] of Object.entries({ APPLICATION: "board/id", APPLICATIONS: "board", JOB: "jobs/id", INTERVIEW_REPORT: "interview/id/feedback", SUBSCRIPTION: "subscription", PROFILE: "profile", STREAK: "streak" })) {
+  for (const [kind, path] of Object.entries({ APPLICATION: "board/id", APPLICATIONS: "board", JOB: "jobs/id", INTERVIEW_REPORT: "interview/id/feedback", SUBSCRIPTION: "subscription", PROFILE: "profile", STREAK: "streak", PRIVACY: "profile/privacy-policy#your-data" })) {
     assert.equal(notificationHref({ template_code: "IN_APP_SHORTLIST_INVITED", destination: { kind, id: "id" } }), `/student/${path}`);
   }
   assert.equal(notificationHref({ template_code: "X", destination: { kind: "APPLICATION" } }), "/student/board");
+  assert.equal(notificationHref({ template_code: "IN_APP_PROFILE_UNDER_REVIEW", destination: { kind: "SUPPORT" } }), "/student/support?new=PROFILE_REVIEW");
   assert.equal(notificationHref({ template_code: "IN_APP_SHORTLIST_INVITED", destination: { kind: "INBOX" } }), undefined);
   assert.equal(notificationHref({ template_code: "IN_APP_SHORTLIST_INVITED" }), "/student/invites");
   assert.equal(notificationHref({ template_code: "IN_APP_KYB_SUBMITTED", destination: { kind: "INBOX" } }), "/admin/queue?tab=kyb");
@@ -150,9 +152,11 @@ test("existing cursor callers still retry a failed next page without replacing t
 test("course opening precedes completion; only a server-confirmed completion advances", async () => {
   const requests = []; let refreshed = 0;
   const lesson = (id) => ({ id, title: id, position_seconds: 0, duration_seconds: 120, completed: false, media_url: "video", media_kind: "UPLOAD" });
-  const course = { data: { title: "Course", price_minor: 0, currency: "INR", locked: false, modules: [{ id: "module", title: "Module", lessons: [lesson("first"), lesson("second")] }] }, refetch() { refreshed++; } };
+  const course = { data: { title: "Course", price_minor: 0, currency: "INR", locked: false, assessments_total: 0, assessments_passed: 0, course_assessments: [], modules: [{ id: "module", title: "Module", assessments: [], lessons: [lesson("first"), lesson("second")] }] }, refetch() { refreshed++; } };
   const h = harness("../app/(portal)/student/courses/[courseId]/page.tsx", {
     "next/navigation": { useParams: () => ({ courseId: "course" }) },
+    "@/lib/format/labels": { countOf: (count, one) => `${count} ${one}` },
+    "@/lib/api/error-message": { givesWay: () => false },
     "@/store/student/learning.api": { useGetCourseDetailQuery: () => course, useCheckoutCourseMutation: () => [() => {}, {}], useUpdateLessonProgressMutation: () => [(args) => ({ unwrap() { const d = deferred(); requests.push({ args, ...d }); return d.promise; } })] },
   });
   const render = () => h.render(() => h.exports.default()); let view = render(); await tick();
@@ -160,7 +164,7 @@ test("course opening precedes completion; only a server-confirmed completion adv
   const complete = () => nodes(view).find((n) => n.type === "button" && words(n).includes("Complete")).props.onClick();
   complete(); complete(); await tick(); assert.equal(requests.length, 1);
   requests[0].resolve({ completed: false }); await tick(); assert.equal(requests.length, 2);
-  requests[1].resolve({ completed: false }); await tick(); view = render(); assert.match(words(view), /Keep watching/);
+  requests[1].resolve({ completed: false }); await tick(); view = render(); assert.match(words(view), /Keep watching.*10 seconds after opening it/);
   assert.equal(nodes(view).find((n) => n.props.lesson).props.lesson.id, "first");
   complete(); await tick(); requests[2].resolve({ completed: true }); await tick(); view = render(); await tick();
   assert.equal(nodes(view).find((n) => n.props.lesson).props.lesson.id, "second"); assert.equal(requests[3].args.lessonId, "second"); assert.ok(refreshed >= 2);
@@ -183,14 +187,14 @@ test("a late Cognito refresh cannot resurrect credentials after logout", async (
   assert.equal(await token, null); assert.equal(writes, 0);
 });
 
-test("the course score banner disappears as soon as any course is purchased", () => {
+test("the course banner disappears as soon as any course is purchased", () => {
   let data = [];
   const h = harness("../app/(portal)/student/courses/page.tsx", {
     "@/store/student": { useGetStudentCoursesQuery: () => ({ data }) },
   });
-  assert.match(words(h.render(() => h.exports.default())), /Earn up to \+30 points/);
+  assert.match(words(h.render(() => h.exports.default())), /Learn a new skill/);
   data = [{ id: "owned", title: "Owned", currency: "INR", priceMinor: 0, purchased: true }];
-  assert.doesNotMatch(words(h.render(() => h.exports.default())), /Earn up to \+30 points/);
+  assert.doesNotMatch(words(h.render(() => h.exports.default())), /Learn a new skill/);
 });
 
 test("signup drafts survive a route remount without persisting files or passwords and clear on logout", () => {

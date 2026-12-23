@@ -9,6 +9,7 @@
  * - GET  /candidate/support/threads/:id        (marks it read)
  * - POST /candidate/support/threads/:id/messages
  * - POST /candidate/support/threads/:id/close  (mark solved; writing reopens)
+ * - GET  /disputes                             (theirs, with our reply)
  *
  * Every conversation is a ticket (2026-11-27): a number to quote
  * (`BP-000042`) and a history of when it was opened, closed and reopened.
@@ -51,6 +52,27 @@ export interface SupportThread extends SupportThreadSummary {
   closed_at: string | null;
 }
 
+/** Something they told us was wrong. HIRE_DISPUTE: they said a hire did not happen. */
+export interface Dispute {
+  id: string;
+  kind: 'HIRE' | 'PAYMENT' | 'ACCOUNT' | 'OTHER';
+  source: 'RAISED' | 'HIRE_DISPUTE';
+  application_id: string | null;
+  description: string;
+  state: 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
+  /** Our reply and its day: both are there once it is RESOLVED or REJECTED. */
+  resolution: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export const DISPUTE_KIND_LABEL: Record<Dispute['kind'], string> = {
+  HIRE: 'About a hire',
+  PAYMENT: 'About a payment',
+  ACCOUNT: 'About your account',
+  OTHER: 'Something else',
+};
+
 export const SUPPORT_TOPIC_LABEL: Record<SupportTopic, string> = {
   PROFILE_REVIEW: 'My profile is under review',
   APPLICATION: 'Applying to a job',
@@ -77,6 +99,11 @@ export function isSupportTopic(value: unknown): value is SupportTopic {
 
 export async function listSupportThreads(): Promise<{ items: SupportThreadSummary[]; unread_count: number }> {
   return apiRequest('/candidate/support/threads');
+}
+
+/** Newest first. */
+export async function listDisputes(): Promise<Dispute[]> {
+  return apiRequest('/disputes');
 }
 
 export async function getSupportThread(id: string): Promise<SupportThread> {

@@ -210,7 +210,7 @@ export function JobFiltersSheet({
         style={styles.backdrop}
         behavior="padding"
       >
-        <Pressable style={styles.dismissOverlay} onPress={onClose} />
+        <Pressable accessible={false} style={styles.dismissOverlay} onPress={onClose} />
 
         <View style={styles.sheetContainer}>
           {/* Top Grab Handle */}

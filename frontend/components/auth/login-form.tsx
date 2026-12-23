@@ -48,6 +48,7 @@ import {
   verifyTotpSetupCognito,
 } from "@/lib/auth/cognito";
 import { backendBaseUrl } from "@/lib/auth/backend-auth";
+import { organisationSignUp } from "@/lib/auth/route-access";
 import { setStoredToken } from "@/lib/auth/token";
 import { baseApi } from "@/store/api/base-api";
 import { setUser } from "@/store/common/slices/auth.slice";
@@ -211,7 +212,16 @@ export function LoginForm() {
         pool,
       );
 
-      setDestinationPortal(portalTypeByName[result.portal] ?? portalByAccountType[accountType]);
+      if (result.needsOrganisation && accountType === "ADMIN") {
+        await authService.logout();
+        throw new ApiError("This account has no staff access. Ask a super admin to invite you.", 403);
+      }
+
+      // An unfinished account keeps the door it came through.
+      const portal = result.needsOrganisation
+        ? portalByAccountType[accountType]
+        : portalTypeByName[result.portal] ?? portalByAccountType[accountType];
+      setDestinationPortal(portal);
 
       // A different person may have used this browser; drop their cached
       // responses (a stale `has_access` would fire paywalled calls -> 402).
@@ -224,7 +234,7 @@ export function LoginForm() {
       );
       dispatch(
         setTenant({
-          portal: portalTypeByName[result.portal] ?? null,
+          portal,
           tenantId: result.user.tenantId ?? null,
           tenantSlug: null,
           tenantName: null,
@@ -233,7 +243,7 @@ export function LoginForm() {
 
       // The student route verifies saved progress before showing the dashboard
       // or sending an unfinished candidate to onboarding.
-      router.replace(result.path);
+      router.replace(result.needsOrganisation ? organisationSignUp(portal) : result.path);
     } catch (error) {
       setCompletingSignIn(false);
       throw error;
@@ -555,7 +565,8 @@ export function LoginForm() {
           </span>
         </p>
       ) : (
-      <div className="grid grid-cols-4 rounded-xl bg-[#f0f2f6] p-1 text-[11px] font-medium text-[#4b5563]">
+      // Two rows wherever the form is narrow: four across broke "Institution" in two.
+      <div className="grid grid-cols-2 rounded-xl bg-[#f0f2f6] p-1 text-[11px] font-medium text-[#4b5563] sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
         <button
           type="button"
           aria-pressed={accountType === "CANDIDATE"}

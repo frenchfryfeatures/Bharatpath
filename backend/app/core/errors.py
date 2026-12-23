@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 PROBLEM_JSON = "application/problem+json"
@@ -145,6 +146,25 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code, content=body, media_type=PROBLEM_JSON, headers=headers
     )
+
+
+#: More than any form has fields.
+MAX_VALIDATION_ISSUES = 50
+
+
+async def request_validation_handler(request: Request, exc: Exception) -> JSONResponse:
+    """FastAPI's own 422 shape: what is wrong, and never what was sent.
+
+    Its default repeats every refused value (`input`). That sends a password
+    or a CV back out and into whatever logs the answer, turns one small
+    request into a far larger reply, and crashed on bytes that are not text.
+    """
+    assert isinstance(exc, RequestValidationError)
+    issues = [
+        {"type": issue["type"], "loc": issue["loc"], "msg": issue["msg"]}
+        for issue in exc.errors()[:MAX_VALIDATION_ISSUES]
+    ]
+    return JSONResponse(status_code=422, content={"detail": issues})
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:

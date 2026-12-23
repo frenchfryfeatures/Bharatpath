@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
+import { givesWay } from "@/lib/api/error-message";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   askRemoveMember,
@@ -62,9 +63,10 @@ export function TeamTab() {
   const members = useAppSelector(selectTeamMembers);
   const {
     data: team,
-    isError,
+    error,
     isLoading,
   } = useGetEmployerTeamQuery();
+  const failed = givesWay({ currentData: team, error });
 
   // Do not expose a stale in-memory value before this tab's API request resolves.
   const displayedMembers = team ? members : EMPTY_TEAM;
@@ -188,7 +190,7 @@ export function TeamTab() {
       <TableContainer
         aria-busy={isLoading}
         footer={
-          !isLoading && !isError && totalCount > 0 && (
+          !isLoading && !failed && totalCount > 0 && (
             <TablePagination
               currentPage={safePage}
               totalCount={totalCount}
@@ -233,7 +235,7 @@ export function TeamTab() {
                   <TableCell />
                 </TableRow>
               ))
-            ) : isError ? (
+            ) : failed ? (
               <TableRow>
                 <TableCell colSpan={4} className="py-5">
                   <EmployerErrorState fallback="Unable to load team members. Please try again." />

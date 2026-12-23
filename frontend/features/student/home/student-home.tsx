@@ -10,50 +10,51 @@ import {
   useGetStudentScoreQuery,
   useGetStudentScoreScaleQuery,
 } from "@/store/student";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { Skeleton } from "@/components/common/loading";
-import { bandLabel, firstName } from "@/features/student/formatters";
+import { bandLabel, firstName, UI_SCORE_MAX } from "@/features/student/formatters";
 import { CommerceBadge, ScoreBandBar, ScoreScaleUnavailable } from "@/features/student/components";
 import { MatchingProfileJobs, SimilarToAppliedJobs } from "@/features/student/jobs/recommended-jobs";
+import { missingScore } from "@/features/student/score/missing-score";
 import { StudentPage } from "@/features/student/shell";
 import { StudentStreakCard } from "@/features/student/streak";
+import { countOf } from "@/lib/format/labels";
+import { formatMinor } from "@/lib/format/money";
 import { useAppSelector } from "@/store/hooks";
 import { useScoreChange } from "./use-score-change";
 
 export function StudentHome() {
   const router = useRouter();
   const profile = useGetStudentProfileQuery();
-  const score = useGetStudentScoreQuery();
+  const scoreQuery = useGetStudentScoreQuery();
+  // Refused, as when the membership has ended, the score from before is not shown.
+  const score = { ...scoreQuery, data: givesWay(scoreQuery) ? undefined : scoreQuery.data };
   const userId = useAppSelector((state) => state.auth.user?.id);
   const scoreChange = useScoreChange(userId, score.data);
   const scale = useGetStudentScoreScaleQuery();
+  const noScore =
+    score.data?.status === "READY" && score.data.value != null
+      ? null
+      : missingScore(score.error ? null : score.data?.status, score.error);
   const interview = useGetInterviewOfferQuery();
   const courses = useGetStudentCoursesQuery();
 
   const interviewPrice =
-    !interview.data?.onSale || interview.data.priceMinor == null
-      ? "₹349"
-      : new Intl.NumberFormat("en-IN", {
-          style: "currency",
-          currency: interview.data.currency || "INR",
-          maximumFractionDigits: 0,
-        }).format(interview.data.priceMinor / 100);
+    interview.data?.onSale && interview.data.priceMinor != null
+      ? formatMinor(interview.data.priceMinor, interview.data.currency)
+      : null;
 
   const interviewSubtitle = interview.data?.openSessionId
     ? "Continue your session"
     : (interview.data?.sessionsAvailable ?? 0) > 0
-      ? `${interview.data?.sessionsAvailable} sessions available`
+      ? `${countOf(interview.data?.sessionsAvailable ?? 0, "session")} available`
       : "1-on-1 AI practice";
 
   const firstCourse = courses.data?.[0];
   const coursesPrice =
     firstCourse?.priceMinor != null
-      ? new Intl.NumberFormat("en-IN", {
-          style: "currency",
-          currency: firstCourse.currency || "INR",
-          maximumFractionDigits: 0,
-        }).format(firstCourse.priceMinor / 100)
-      : "₹499";
+      ? formatMinor(firstCourse.priceMinor, firstCourse.currency)
+      : null;
 
   const inProgressCourses =
     courses.data?.filter((c) => c.purchased && !c.completed && (c.percentComplete > 0 || c.lessonsCompleted > 0)).length ?? 0;
@@ -70,7 +71,7 @@ export function StudentHome() {
           ? `${completedCourses} completed`
           : (courses.data?.length ?? 0) > 0
             ? `${courses.data?.length} available`
-            : "Improve your Bharatpath Score";
+            : "Learn a new skill";
 
   return (
     <StudentPage>
@@ -98,7 +99,7 @@ export function StudentHome() {
           ) : (
             <button
               type="button"
-              onClick={() => router.push("/student/score")}
+              onClick={() => router.push(noScore?.href ?? "/student/score")}
               className="relative flex h-full min-h-48 flex-col justify-between gap-4 overflow-hidden rounded-[24px] bg-[#5F4DB2] p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#5646A6] hover:shadow-[0_14px_30px_rgba(95,77,178,0.28)] active:translate-y-0 active:scale-[.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/40 focus-visible:ring-offset-2 sm:p-6"
             >
               <span className="flex items-center justify-between gap-3">
@@ -107,7 +108,7 @@ export function StudentHome() {
                 </span>
                 <span className="flex items-center gap-2">
                   {score.data?.status === "READY" && score.data.band ? (
-                    <span className="rounded-full bg-[#F4D685] px-3 py-1 text-[12px] font-bold text-[#0A1931]">
+                    <span className="whitespace-nowrap rounded-full bg-[#F4D685] px-3 py-1 text-[12px] font-bold text-[#0A1931]">
                       {bandLabel(score.data.band)}
                     </span>
                   ) : null}
@@ -121,7 +122,7 @@ export function StudentHome() {
                       {score.data.value}
                     </span>
                     <span className="text-[14px] font-semibold text-[#E0DBF4] sm:text-[18px]">
-                      / 1000
+                      / {UI_SCORE_MAX}
                     </span>
                     {scoreChange != null ? (
                       <span
@@ -158,8 +159,14 @@ export function StudentHome() {
                   ) : null}
                 </>
               ) : (
-                <span className="text-[18px] font-semibold text-white">
-                  Your Bharatpath Score is being prepared
+                <span className="flex flex-col gap-1.5">
+                  <span className="text-[18px] font-semibold text-white">{noScore?.title}</span>
+                  <span className="text-[14px] leading-5 text-[#E0DBF4]">{noScore?.message}</span>
+                  {noScore?.href ? (
+                    <span className="mt-1 text-[14px] font-semibold text-white underline underline-offset-4">
+                      {noScore.action}
+                    </span>
+                  ) : null}
                 </span>
               )}
             </button>
@@ -257,7 +264,8 @@ function AddOnButton({
 }: {
   title: string;
   subtitle: string;
-  badge: string;
+  /** The price the server gave, or null for no badge. */
+  badge: string | null;
   icon: React.ReactNode;
   onClick: () => void;
 }) {
@@ -271,7 +279,7 @@ function AddOnButton({
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/70 text-[#4A3E8F]">
           {icon}
         </span>
-        <CommerceBadge>{badge}</CommerceBadge>
+        {badge ? <CommerceBadge>{badge}</CommerceBadge> : null}
       </span>
       <span className="flex flex-col gap-0.5">
         <span className="text-[15px] font-bold leading-5 tracking-[-0.02em] text-[#0A1931]">

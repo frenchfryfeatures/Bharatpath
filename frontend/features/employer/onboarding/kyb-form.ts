@@ -178,6 +178,10 @@ function formatHint(field: KybField | undefined): string {
     return "Enter a valid date.";
   }
 
+  if (field?.type === "NUMBER") {
+    return "Enter 0 or more.";
+  }
+
   return "This value is not in the expected format.";
 }
 
@@ -201,9 +205,9 @@ export function validateField(
   }
 
   if (field.type === "NUMBER") {
-    return Number.isInteger(Number(value))
-      ? undefined
-      : issueMessage(field, "wrong_type");
+    const count = Number(value);
+    if (!Number.isInteger(count)) return issueMessage(field, "wrong_type");
+    return count < 0 ? issueMessage(field, "invalid_format") : undefined;
   }
 
   if (field.type === "SELECT" || field.type === "MULTISELECT") {

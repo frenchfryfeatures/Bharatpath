@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useGetInterviewSessionQuery, useGetInterviewQuestionAudioQuery, useGetInterviewUploadMutation, useCompleteInterviewAnswerMutation, useNextInterviewQuestionMutation, useCompleteInterviewMutation } from "@/store/student/learning.api";
 import { StudentPage } from "@/features/student/shell";
 import { Skeleton } from "@/components/common/loading";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { Brain, Clock, LoaderCircle, Mic, Sparkles, Square, Volume2 } from "lucide-react";
 import { MeterBar, PillButton, SectionEyebrow, StatusChip, StudentAudioPlayer, StudentCard, StudentErrorState } from "@/features/student/components";
 
@@ -267,9 +267,9 @@ export default function InterviewSessionPage() {
       try {
         response = await fetch(signed.url, { method: "PUT", headers: { "Content-Type": contentType }, body: clip.blob });
       } catch {
-        throw new Error("Your recording could not reach interview storage. Try sending it again.");
+        throw new Error("Your recording did not go through. Check your connection and send it again.");
       }
-      if (!response.ok) throw new Error("Interview storage could not accept your recording. Try sending it again.");
+      if (!response.ok) throw new Error("Your recording was not accepted. Try sending it again.");
       await completeAnswer({ id, index: current.index, durationMs: clip.durationMs }).unwrap();
       answerSaved = true;
       setClip(null);
@@ -295,7 +295,8 @@ export default function InterviewSessionPage() {
   async function finish() { setError(""); try { await complete(id).unwrap(); await session.refetch(); } catch { setError("Could not finish the interview. Please retry."); } }
   const total = session.data?.questions_total ?? 0;
   const storedCount = session.data?.questions.filter((q) => session.data?.answers.find((a) => a.question_index === q.index)?.upload_state === "STORED").length ?? 0;
-  const done = session.data?.state === "COMPLETED" || session.data?.state === "EVALUATED";
+  // FAILED is about the feedback: the answers were all given and saved.
+  const done = ["COMPLETED", "EVALUATED", "FAILED"].includes(session.data?.state ?? "");
   const allStored = session.data?.answers.every((a) => a.upload_state === "STORED");
   return <StudentPage>
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
@@ -304,7 +305,7 @@ export default function InterviewSessionPage() {
         <StudentCard className="!p-5"><Skeleton width="35%" height={14} radius={6} /><Skeleton className="mt-4" width="100%" height={6} radius={999} /></StudentCard>
         <StudentCard className="!p-5"><Skeleton width="75%" height={24} radius={8} /><Skeleton className="mt-3" width="52%" height={13} radius={6} /><Skeleton className="mt-7" width="100%" height={88} radius={15} /></StudentCard>
       </div>
-    ) : session.error ? (
+    ) : givesWay(session) ? (
       <StudentErrorState title="Interview unavailable" error={session.error} fallback="We could not load this interview." onRetry={() => void session.refetch()} />
     ) : session.data ? <>
       <StudentCard className="!p-5">
@@ -347,8 +348,8 @@ export default function InterviewSessionPage() {
         </div> : null}
       </StudentCard> : done ? <StudentCard className="!p-6 text-center">
         <h2 className="text-[20px] font-semibold text-[#0A1931]">Interview completed</h2>
-        <p className="mt-1 text-[13px] text-[#5F6B80]">Nice work. Your report appears in your interview history.</p>
-        <Link href="/student/interview" className="mt-4 inline-block text-[13px] font-semibold text-[#5F4DB2] hover:underline">View interview history</Link>
+        <p className="mt-1 text-[13px] text-[#5F6B80]">Nice work. Your answers are saved.</p>
+        <Link href={`/student/interview/${id}/feedback`} className="mt-4 inline-block text-[13px] font-semibold text-[#5F4DB2] hover:underline">View interview feedback</Link>
       </StudentCard> : allStored ? <StudentCard className="!p-6 text-center">
         <h2 className="text-[20px] font-semibold text-[#0A1931]">All answers saved</h2>
         <p className="mt-1 text-[13px] text-[#5F6B80]">Finish to complete the session.</p>

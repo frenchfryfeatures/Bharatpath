@@ -119,7 +119,7 @@ The number, and the scale it sits on. Nothing that explains it.
 
 | Method | Path | Auth | Response | Notes |
 |---|---|---|---|---|
-| GET | `/candidate/score/me` | CANDIDATE + active subscription | `{status: PENDING\|READY, value?, band?, computed_at?}` | 200 `PENDING` while unscored, not 404. Never a breakdown — the score is never explained, by dedicated test. Lapsed subscriber gets 402 |
+| GET | `/candidate/score/me` | CANDIDATE + active subscription | `{status: NOT_REQUESTED\|PENDING\|READY, value?, band?, computed_at?}` | 200 `PENDING` while a confirmed resume is being scored, `NOT_REQUESTED` when nobody has asked for a score (or the request failed for good); never 404. Never a breakdown — the score is never explained, by dedicated test. Lapsed subscriber gets 402 |
 | GET | `/candidate/score/scale` | CANDIDATE (not paywalled) | `{lowest, highest, bands: [{band, lowest, highest}]}` | The engine's own constants: 700, 990, and the four bands in order (inclusive, contiguous). Draw the scale from this — never hardcode it. **Do not show "N points to next band"** or a delta between scores: both explain the score (R11) |
 
 Scoring itself has no other HTTP surface: it fires on the
@@ -553,7 +553,7 @@ GET  /candidate/resume/versions/{id}         (review what was extracted)
 POST /candidate/resume/versions/{id}/edit    (optional — makes a NEW version, back to review)
 POST /candidate/resume/versions/{id}/confirm (the gate — nothing scores before this)
   → async: resume.version_confirmed → scoring
-GET  /candidate/score/me                     (needs active subscription; PENDING until ready)
+GET  /candidate/score/me                     (needs active subscription; NOT_REQUESTED until a resume is confirmed, then PENDING until ready)
 ```
 
 `POST /candidate/resume/text` and `POST /candidate/resume/manual` are

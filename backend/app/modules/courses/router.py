@@ -190,8 +190,8 @@ async def record_progress(
     session: DbSession,
 ) -> LessonProgressResponse:
     """Send every ~15 seconds while playing, and on pause and close. The
-    server decides when a lesson counts as watched -- far enough in, and long
-    enough since it was first opened -- and completes the course when the
+    server decides when a lesson counts as watched -- 10 seconds after it was
+    first opened, wherever the player is -- and completes the course when the
     last one is. 409 `course_not_purchased` for a course not bought."""
     result = await service.record_progress(
         session,

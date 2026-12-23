@@ -133,7 +133,7 @@ candidate's tap is the application.
 | 422 | `assistant_state_invalid` | The `state` was edited or truncated. Drop it and resend without `state` (start over). |
 | 422 | (FastAPI validation) | Message empty or over 1000 characters, or bad `history`. |
 | 429 | `rate_limited` | 120 messages per hour per candidate. `params.retry_after_seconds`. |
-| 503 | `assistant_unavailable` | The model could not answer. Nothing happened; offer "Try again" and resend the same request. |
+| 503 | `assistant_unavailable` | The model could not answer, or none is set up. The chat never makes up an answer instead. Nothing happened; offer "Try again" and resend the same request. |
 
 ## 6. What the assistant will and will not do
 
@@ -165,10 +165,13 @@ chat open the normal job screen on tap.
   format, `scrub`. `PlanContext` and `JobInView` field lists are held by
   `tests/unit/test_assistant_domain.py`.
 - `planner.py` / `openai_planner.py`: `ASSISTANT_PROVIDER` is `openai`
-  (default, `ASSISTANT_MODEL_ID` pinned) or `stub` (tests and keyless local
-  work, refused in staging and prod). The stub reads English keywords:
-  `find python jobs in pune`, `more`, `show 2`, `apply 1`,
-  `my applications`, `match my profile`, `similar`.
+  (default, `ASSISTANT_MODEL_ID` pinned) or `none` (tests, CI and work without
+  a key), which answers every message with the 503 above. **There is no stub**
+  (2026-12-23): `ASSISTANT_PROVIDER=stub` stops the API from starting, in every
+  environment.
+- `backend/tests/fake_planner.py` is what the tests put in the model's place.
+  It reads English keywords: `find python jobs in pune`, `more`, `show 2`,
+  `apply 1`, `my applications`, `match my profile`, `similar`.
 - `.importlinter` contract `assistant-never-imports-scoring`.
 - What a candidate types goes to OpenAI with `store: false`, processed in
   the US (plan §13 N2, as for CVs). It is never logged; only the action and

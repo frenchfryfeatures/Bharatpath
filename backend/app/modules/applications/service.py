@@ -579,6 +579,9 @@ async def apply(
             "candidate_id": str(candidate_id),
         },
     )
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, candidate_id, "apply", job=job.id)
     logger.info("application_submitted", application_id=str(new_id), job_id=str(job.id))
     created = await repository.get_for_candidate(
         session, application_id=new_id, candidate_id=candidate_id

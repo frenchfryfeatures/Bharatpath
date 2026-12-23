@@ -140,7 +140,7 @@ export const studentResumeBuilderApi = baseApi.injectEndpoints({
         const result = await baseQuery({
           url: `${BASE}/download`,
           method: "POST",
-          responseHandler: (response: Response) => response.blob(),
+          responseHandler: (response: Response) => (response.ok ? response.blob() : response.json()),
         });
         if (result.error) return { error: result.error };
         const disposition = result.meta?.response?.headers.get("content-disposition") ?? "";

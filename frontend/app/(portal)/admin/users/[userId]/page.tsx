@@ -10,6 +10,7 @@ import { type StructuredResume } from "@/components/resume/structured-resume";
 import { useAdminHeader } from "@/features/admin/shared/layout";
 import { ErrorState } from "@/components/ui";
 import { useStaff } from "@/features/admin/shared/use-staff";
+import { givesWay } from "@/lib/api/error-message";
 import { holds } from "@/lib/auth/staff-access";
 import { CandidatePageSkeleton } from "@/features/admin/users/components/candidate-page-skeleton";
 import { CandidateOnboardingDetails } from "@/features/admin/users/components/candidate-onboarding-details";
@@ -99,7 +100,7 @@ export default function AdminCandidatePage() {
   });
 
   if (summary.isLoading) return <CandidatePageSkeleton />;
-  if (summary.error || !summary.data) return <div className="pt-2"><ErrorState error={summary.error} fallback="Student details could not be loaded." /></div>;
+  if (!summary.data || givesWay(summary)) return <div className="pt-2"><ErrorState error={summary.error} fallback="Student details could not be loaded." /></div>;
 
   const student = summary.data;
   const initials = (student.full_name ?? "Student").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -126,7 +127,7 @@ export default function AdminCandidatePage() {
     <div className="flex flex-col gap-5 xl:flex-row xl:items-stretch">
       <div className="flex min-w-0 flex-col gap-5 xl:flex-1">
         {onboarding.isLoading ? <SectionSkeleton /> : <Section title="Onboarding details" detail={onboarding.data?.questionnaire.length ? `${onboarding.data.questionnaire.length} answers` : undefined} scrollable>
-          {!canSeeContact ? <Empty>Your role can&apos;t see contact details.</Empty> : onboarding.error ? <Empty>Onboarding details are unavailable for this account.</Empty> : onboarding.data && <>
+          {!canSeeContact ? <Empty>Your role can&apos;t see contact details.</Empty> : givesWay(onboarding) ? <Empty>Onboarding details are unavailable for this account.</Empty> : onboarding.data && <>
             <CandidateOnboardingDetails onboarding={onboarding.data} />
             <div className="mt-5 border-t border-[#edf0f3] pt-4"><h3 className="mb-3 text-[12px] font-semibold">Onboarding answers</h3>{onboarding.data.questionnaire.length ? <dl className="space-y-3">{onboarding.data.questionnaire.map((answer) => <div key={answer.code}><dt className="text-[11px] text-[#7b8494]">{answer.question}</dt><dd className="mt-0.5 text-[12px] font-medium text-[#172033]">{answer.answer}</dd></div>)}</dl> : <Empty>No questionnaire answers submitted.</Empty>}</div>
             {onboarding.data.college_links.length > 0 && <div className="mt-5 border-t border-[#edf0f3] pt-4"><h3 className="mb-3 text-[12px] font-semibold">College links</h3><div className="space-y-2">{onboarding.data.college_links.map((link) => <div key={link.tenant_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f9fb] px-3 py-2 text-[12px]"><span className="font-semibold">{link.college}</span><span className="text-[#7b8494]">{humanise(link.scope)} · {formatDate(link.granted_at)}</span></div>)}</div></div>}
@@ -134,7 +135,7 @@ export default function AdminCandidatePage() {
         </Section>}
 
         {scores.isLoading ? <SectionSkeleton /> : <Section title="Bharatpath Score timeline" detail={scores.data?.points.length ? `${scores.data.points.length} changes` : undefined} className="xl:flex-1">
-          {scores.error ? <Empty>Bharatpath Score timeline is unavailable.</Empty> : scores.data?.points.length ? <ol className="space-y-0">{scores.data.points.map((point, index) => <li key={`${point.computed_at}-${index}`} className="relative border-l-2 border-[#dce5f2] pb-5 pl-5 last:pb-0"><span className="absolute -left-[6px] top-1 h-2.5 w-2.5 rounded-full bg-[#315c9f]" /><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[13px] font-bold">{point.display_value} <span className="font-medium text-[#687182]">· {humanise(point.band)}</span></span><span className={muted}>{formatDateTime(point.computed_at)}</span></div><p className="mt-1 text-[11px] text-[#7b8494]">{humanise(point.cause)}{point.change === null ? "" : ` · ${point.change > 0 ? "+" : ""}${point.change} points`}</p></li>)}</ol> : <Empty>No Bharatpath Score history yet.</Empty>}
+          {givesWay(scores) ? <Empty>Bharatpath Score timeline is unavailable.</Empty> : scores.data?.points.length ? <ol className="space-y-0">{scores.data.points.map((point, index) => <li key={`${point.computed_at}-${index}`} className="relative border-l-2 border-[#dce5f2] pb-5 pl-5 last:pb-0"><span className="absolute -left-[6px] top-1 h-2.5 w-2.5 rounded-full bg-[#315c9f]" /><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[13px] font-bold">{point.display_value} <span className="font-medium text-[#687182]">· {humanise(point.band)}</span></span><span className={muted}>{formatDateTime(point.computed_at)}</span></div><p className="mt-1 text-[11px] text-[#7b8494]">{humanise(point.cause)}{point.change === null ? "" : ` · ${point.change > 0 ? "+" : ""}${point.change} points`}</p></li>)}</ol> : <Empty>No Bharatpath Score history yet.</Empty>}
         </Section>}
       </div>
 
@@ -143,7 +144,7 @@ export default function AdminCandidatePage() {
           <SectionSkeleton />
         ) : (
           <Section title="Resume" detail={latestResume ? "Latest version" : undefined} headerAction={latestResume?.file_url ? <UploadedResumeLink url={latestResume.file_url} /> : undefined} scrollable>
-            {!canSeeResume ? <Empty>Your role can&apos;t see resumes.</Empty> : resume.error ? (
+            {!canSeeResume ? <Empty>Your role can&apos;t see resumes.</Empty> : givesWay(resume) ? (
               <Empty>Resume details are unavailable.</Empty>
             ) : latestResume ? (
               <div className="space-y-5">
@@ -162,17 +163,17 @@ export default function AdminCandidatePage() {
         )}
 
         {interviews.isLoading ? <SectionSkeleton /> : <Section title="Practice interviews" detail={interviews.data?.length ? `${interviews.data.length} sessions` : undefined} className="xl:flex-1">
-          {interviews.error ? <Empty>Interviews are unavailable.</Empty> : <PracticeInterviews candidateId={id} sessions={interviews.data ?? []} />}
+          {givesWay(interviews) ? <Empty>Interviews are unavailable.</Empty> : <PracticeInterviews candidateId={id} sessions={interviews.data ?? []} />}
         </Section>}
       </div>
     </div>
 
     {courses.isLoading ? <SectionSkeleton /> : <Section title="Courses" detail={courses.data?.length ? `${courses.data.length} available` : undefined}>
-      {courses.error ? <Empty>Course status is unavailable.</Empty> : courses.data?.length ? <div className="grid gap-3 lg:grid-cols-2">{courses.data.map((course) => <div key={course.code} className="rounded-lg border border-[#e5e8ee] p-4"><div className="flex items-start justify-between gap-2"><div><h3 className="text-[13px] font-semibold">{course.title}</h3><p className="mt-1 text-[11px] text-[#7b8494]">{course.purchased ? `${course.lessons_completed} of ${course.lessons_total} lessons complete` : "Not purchased"}</p></div><span className="text-[12px] font-bold text-[#315c9f]">{course.purchased ? `${course.percent_complete}%` : "-"}</span></div><div className="mt-3 h-1.5 rounded-full bg-[#e9edf3]"><div className="h-full rounded-full bg-[#315c9f]" style={{ width: `${course.purchased ? Math.min(100, Math.max(0, course.percent_complete)) : 0}%` }} /></div></div>)}</div> : <Empty>No courses available.</Empty>}
+      {givesWay(courses) ? <Empty>Course status is unavailable.</Empty> : courses.data?.length ? <div className="grid gap-3 lg:grid-cols-2">{courses.data.map((course) => <div key={course.code} className="rounded-lg border border-[#e5e8ee] p-4"><div className="flex items-start justify-between gap-2"><div><h3 className="text-[13px] font-semibold">{course.title}</h3><p className="mt-1 text-[11px] text-[#7b8494]">{course.purchased ? `${course.lessons_completed} of ${course.lessons_total} lessons complete` : "Not purchased"}</p></div><span className="text-[12px] font-bold text-[#315c9f]">{course.purchased ? `${course.percent_complete}%` : "-"}</span></div><div className="mt-3 h-1.5 rounded-full bg-[#e9edf3]"><div className="h-full rounded-full bg-[#315c9f]" style={{ width: `${course.purchased ? Math.min(100, Math.max(0, course.percent_complete)) : 0}%` }} /></div></div>)}</div> : <Empty>No courses available.</Empty>}
     </Section>}
 
     {applications.isLoading ? <SectionSkeleton /> : <Section title="Job applications" detail={applications.data ? `${applications.data.analytics.total} total · ${applications.data.analytics.open} open` : undefined}>
-      {applications.error ? <Empty>Applications are unavailable.</Empty> : applications.data && <><div className="flex flex-wrap gap-2">{Object.entries(applications.data.analytics.by_stage).map(([stage, count]) => <span key={stage} className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[11px] font-semibold text-[#315c9f]">{humanise(stage)} · {count}</span>)}</div><div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#7b8494]">{Object.entries(applications.data.analytics.reached).map(([stage, count]) => <span key={stage}>Reached {humanise(stage)}: <b className="text-[#172033]">{count}</b></span>)}</div>{applications.data.items.length ? <div className="mt-4 overflow-x-auto rounded-lg border border-[#e5e8ee]"><table className="w-full min-w-[620px] text-left text-[12px]"><thead className="bg-[#f8f9fb] text-[11px] text-[#7b8494]"><tr><th className="px-4 py-3 font-semibold">Job</th><th className="px-4 py-3 font-semibold">Employer</th><th className="px-4 py-3 font-semibold">Stage</th><th className="px-4 py-3 font-semibold">Applied</th></tr></thead><tbody>{applications.data.items.map((item) => <tr key={item.id} className="border-t border-[#edf0f3]"><td className="px-4 py-3 font-semibold">{item.job_title}</td><td className="px-4 py-3 text-[#687182]">{item.employer_name ?? "-"}</td><td className="px-4 py-3"><span className="whitespace-nowrap rounded-full bg-[#f0f2f5] px-2 py-1 text-[10px] font-semibold">{humanise(item.stage)}</span></td><td className="px-4 py-3 text-[#687182]">{formatDate(item.applied_at)}</td></tr>)}</tbody></table></div> : <div className="mt-4"><Empty>No jobs applied to yet.</Empty></div>}</>}
+      {givesWay(applications) ? <Empty>Applications are unavailable.</Empty> : applications.data && <><div className="flex flex-wrap gap-2">{Object.entries(applications.data.analytics.by_stage).map(([stage, count]) => <span key={stage} className="rounded-full bg-[#eef3fb] px-2.5 py-1 text-[11px] font-semibold text-[#315c9f]">{humanise(stage)} · {count}</span>)}</div><div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#7b8494]">{Object.entries(applications.data.analytics.reached).map(([stage, count]) => <span key={stage}>Reached {humanise(stage)}: <b className="text-[#172033]">{count}</b></span>)}</div>{applications.data.items.length ? <div className="mt-4 overflow-x-auto rounded-lg border border-[#e5e8ee]"><table className="w-full min-w-[620px] text-left text-[12px]"><thead className="bg-[#f8f9fb] text-[11px] text-[#7b8494]"><tr><th className="px-4 py-3 font-semibold">Job</th><th className="px-4 py-3 font-semibold">Employer</th><th className="px-4 py-3 font-semibold">Stage</th><th className="px-4 py-3 font-semibold">Applied</th></tr></thead><tbody>{applications.data.items.map((item) => <tr key={item.id} className="border-t border-[#edf0f3]"><td className="px-4 py-3 font-semibold">{item.job_title}</td><td className="px-4 py-3 text-[#687182]">{item.employer_name ?? "-"}</td><td className="px-4 py-3"><span className="whitespace-nowrap rounded-full bg-[#f0f2f5] px-2 py-1 text-[10px] font-semibold">{humanise(item.stage)}</span></td><td className="px-4 py-3 text-[#687182]">{formatDate(item.applied_at)}</td></tr>)}</tbody></table></div> : <div className="mt-4"><Empty>No jobs applied to yet.</Empty></div>}</>}
     </Section>}
   </div>;
 }

@@ -29,6 +29,8 @@ export interface CollegeDashboardView {
   interviews: number | null;
   belowFloor: boolean;
   minCohortSize: number;
+  scoredStudents: number | null;
+  /** Empty while the distribution is withheld. */
   bands: DashboardBand[];
 
   /* Linking */

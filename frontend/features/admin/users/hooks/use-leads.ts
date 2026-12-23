@@ -32,9 +32,9 @@ export function useLeads(tab: LeadTab, enabled: boolean) {
   const summary = useGetAdminLeadsSummaryQuery(undefined, { skip: !enabled });
 
   // Search is applied by the backend across all pages.
-  const rows: LeadRow[] = query.data?.items ?? [];
+  const rows: LeadRow[] = query.currentData?.items ?? [];
 
-  const nextCursor = query.data?.next_cursor ?? null;
+  const nextCursor = query.currentData?.next_cursor ?? null;
   const counts: Record<LeadTab, number | null> = summary.data
     ? {
         signed_up: summary.data.signed_up + summary.data.profile_complete + summary.data.resume_downloaded,
@@ -58,7 +58,7 @@ export function useLeads(tab: LeadTab, enabled: boolean) {
     renderFilterControls: filters.renderControls,
     counts,
     pagination,
-    isLoading: query.isLoading || query.isFetching,
+    isLoading: query.isFetching && !query.currentData,
     error: query.error,
   };
 }

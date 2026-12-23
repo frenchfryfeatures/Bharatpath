@@ -16,9 +16,12 @@ export function isStudentOnboardingComplete(
   );
 }
 
+/** The connection dropped, or the server was busy or restarting: no answer about them. */
+const NOT_REACHED: readonly unknown[] = ["FETCH_ERROR", "TIMEOUT_ERROR", 408, 429, 502, 503, 504];
+
 /** A background refresh can fail while a learner is answering a quiz.
  * Keep the mounted page only when the saved data still proves completion
- * and every failed check was a transport error. HTTP refusals still block.
+ * and every failed check never reached an answer. HTTP refusals still block.
  */
 export function blocksOnboarding(
   complete: boolean,
@@ -27,6 +30,6 @@ export function blocksOnboarding(
   return checks.some(({ isError, error }) => {
     if (!isError) return false;
     if (!complete || !error || typeof error !== "object" || !("status" in error)) return true;
-    return error.status !== "FETCH_ERROR" && error.status !== "TIMEOUT_ERROR";
+    return !NOT_REACHED.includes(error.status);
   });
 }

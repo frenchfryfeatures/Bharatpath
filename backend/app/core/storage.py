@@ -269,12 +269,23 @@ def _purge_versions(client: Any, bucket: str, key: str) -> None:
         client.delete_object(Bucket=bucket, Key=key)  # nothing there: idempotent
         return
     for start in range(0, len(targets), 1000):
-        result = client.delete_objects(
-            Bucket=bucket, Delete={"Objects": targets[start : start + 1000], "Quiet": True}
-        )
+        try:
+            result = client.delete_objects(
+                Bucket=bucket, Delete={"Objects": targets[start : start + 1000], "Quiet": True}
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") not in ("AccessDenied", "NotImplemented"):
+                raise
+            logger.error("s3_version_purge_unavailable", bucket=bucket, key=key)
+            client.delete_object(Bucket=bucket, Key=key)
+            return
         errors = result.get("Errors") or []
         if errors:
             codes = sorted({str(e.get("Code")) for e in errors})
+            if set(codes) <= {"AccessDenied", "NotImplemented"}:
+                logger.error("s3_version_purge_unavailable", bucket=bucket, key=key)
+                client.delete_object(Bucket=bucket, Key=key)
+                return
             raise RuntimeError(f"could not delete every version of an object: {codes}")
 
 

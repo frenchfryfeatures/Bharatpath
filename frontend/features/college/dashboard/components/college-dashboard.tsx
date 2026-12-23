@@ -4,11 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BarChart3,
   Briefcase,
   Check,
   Copy,
   FileSpreadsheet,
-  Gauge,
   type LucideIcon,
   Ticket,
   Users,
@@ -22,11 +22,8 @@ import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useDashboard } from "../hooks/use-dashboard";
 import { CollegeErrorState } from "../../components/college-error-state";
 import { seatStat } from "../../seat-stat";
+import { figure, WithheldNote } from "../../withheld";
 import { ScoreDistribution } from "./score-distribution";
-
-function formatMetric(value: number | null): number {
-  return value ?? 0;
-}
 
 export function CollegeDashboard() {
   const router = useRouter();
@@ -34,6 +31,7 @@ export function CollegeDashboard() {
     data,
     seats,
     overviewError,
+    noOverview,
     isLoadingOverview,
     isLoadingSeats,
     isLoadingReferralCodes,
@@ -47,7 +45,7 @@ export function CollegeDashboard() {
 
   // A college with no plan, or any other failure, gets one clear panel in
   // place of the figures; the linking code below it is still shown.
-  if (overviewError) {
+  if (noOverview) {
     return (
       <div className="flex flex-col gap-4">
         <CollegeErrorState
@@ -89,21 +87,25 @@ export function CollegeDashboard() {
 
           <MetricCard
             title="Median Bharatpath Score"
-            value={formatMetric(data.medianScore)}
-            icon={Gauge}
+            value={figure(data.medianScore)}
+            icon={BarChart3}
             tone="blue"
             onClick={() => router.push("/college/analytics")}
           />
 
           <MetricCard
             title="Hired via platform"
-            value={formatMetric(data.platformHires)}
+            value={figure(data.platformHires)}
             icon={Briefcase}
             tone="orange"
             onClick={() => router.push("/college/analytics#hires")}
           />
         </div>
       )}
+
+      {!isLoadingOverview && data.belowFloor ? (
+        <WithheldNote minCohortSize={data.minCohortSize} linked={data.connectedStudents} />
+      ) : null}
 
       {/* Main dashboard */}
       <div className="grid items-start gap-4 lg:grid-cols-[1.5fr_1fr]">
@@ -121,6 +123,7 @@ export function CollegeDashboard() {
                 bands={data.bands}
                 medianScore={data.medianScore}
                 belowFloor={data.belowFloor}
+                scoredStudents={data.scoredStudents}
                 minCohortSize={data.minCohortSize}
               />
             </Link>
@@ -192,7 +195,7 @@ function CohortFunnel({
               {row.label}
             </span>
             <span className="text-[15px] font-semibold text-[#151b2b]">
-              {row.value ?? 0}
+              {figure(row.value)}
             </span>
           </div>
         ))}

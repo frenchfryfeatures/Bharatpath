@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { Text } from '@/components/AppText';
 import { Play, Pause, SpeakerHigh, ArrowClockwise } from 'phosphor-react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { getInterviewQuestionAudio } from '@/services/api/interview';
@@ -8,6 +9,8 @@ import { Radii } from '@/theme/tokens';
 interface QuestionAudioPlayerProps {
   sessionId: string;
   index: number;
+  /** Off once an answer was recorded: the question is not read out over the review. */
+  autoPlay?: boolean;
 }
 
 const clock = (seconds: number) => {
@@ -16,7 +19,7 @@ const clock = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerProps) {
+export function QuestionAudioPlayer({ sessionId, index, autoPlay = true }: QuestionAudioPlayerProps) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [blocked, setBlocked] = useState(false);
@@ -44,6 +47,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
         if (cancelled) return;
 
         player.replace({ uri: res.url });
+        if (!autoPlay) return;
 
         // Autoplay question audio
         try {
@@ -152,6 +156,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
           </View>
 
           <Pressable
+            accessible={false}
             style={styles.trackContainer}
             onPress={handleSeek}
             onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
@@ -163,7 +168,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
 
           <View style={styles.timerRow}>
             <Text style={styles.timeText}>
-              {durationSec > 0 ? `${clock(currentSec)} / ${clock(durationSec)}` : 'Playing…'}
+              {durationSec > 0 ? `${clock(currentSec)} / ${clock(durationSec)}` : status.playing ? 'Playing…' : '0:00'}
             </Text>
           </View>
         </View>

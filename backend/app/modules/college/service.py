@@ -582,7 +582,12 @@ async def allocate_seats(
         event_type=SEATS_ALLOCATED,
         aggregate_type="tenant",
         aggregate_id=tenant_id,
-        payload={"seats_allocated": seats, "seats_used": row.seats_used, "filled": filled},
+        payload={
+            "tenant_id": str(tenant_id),
+            "seats_allocated": seats,
+            "seats_used": row.seats_used,
+            "filled": filled,
+        },
     )
     return Allocation(allocated=row.seats_allocated, used=row.seats_used, filled=filled)
 
@@ -1204,7 +1209,7 @@ async def commit_import(
         event_type=ROSTER_IMPORT_COMMITTED,
         aggregate_type="roster_import",
         aggregate_id=record.id,
-        payload={"tenant_id": str(tenant_id), "committed": committed},
+        payload={"tenant_id": str(tenant_id), "committed": committed, "user_id": str(ctx.user_id)},
     )
     return await _view(session, record, now=now)
 

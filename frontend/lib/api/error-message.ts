@@ -21,6 +21,10 @@ export interface ProblemDetail {
 const GENERIC_MESSAGE =
   "Something went wrong. Please try again.";
 
+const OLD_WORD_FILE = "Old .doc files cannot be read. Save it as a PDF or .docx and try again.";
+const WRONG_FILE_TYPE = "We can only read PDF and .docx files.";
+const RESUME_NOT_DRAWN = "We could not prepare your resume just now. Your details are saved, so try again in a moment.";
+
 /** Known backend `code`s that benefit from specific copy. */
 const CODE_MESSAGES: Record<string, string> = {
   last_super_admin: "This is the last Super Admin, so it cannot be removed or suspended.",
@@ -66,7 +70,8 @@ const CODE_MESSAGES: Record<string, string> = {
     "Your profile is still being checked. Try again in a minute.",
   profile_under_review:
     "Your profile is being reviewed, so you can't apply to jobs right now. Contact support and we'll help.",
-  support_thread_not_found: "That conversation could not be found.",
+  support_thread_not_found: "That ticket could not be found.",
+  support_thread_already_closed: "This ticket is already closed.",
   rate_limited:
     "Too many requests. Please wait a moment and try again.",
   operation_in_progress:
@@ -127,6 +132,7 @@ const CODE_MESSAGES: Record<string, string> = {
     "An account already exists for this email address.",
   admin_account_invalid:
     "Some invitation details are not valid. Please check the form.",
+  payments_unavailable: "Payments are unavailable right now. Nothing was charged.",
   discount_code_invalid: "This discount code is invalid or is not available for this plan.",
   discount_code_expired: "This discount code has expired.",
   discount_code_exhausted: "This discount code has reached its usage limit.",
@@ -150,9 +156,54 @@ const CODE_MESSAGES: Record<string, string> = {
   discount_code_not_found: "That discount code could not be found.",
   referral_code_invalid: "This college referral code is invalid, expired, revoked, or has reached its usage limit.",
   consent_version_outdated: "The college consent terms changed. Review them and try again.",
+  // A resume we could not use, whichever route refused it.
+  resume_document_encrypted: "This file is password-protected. Save a copy without a password and upload that.",
+  resume_legacy_doc_unsupported: OLD_WORD_FILE,
+  upload_legacy_doc_unsupported: OLD_WORD_FILE,
+  resume_unsupported_document: WRONG_FILE_TYPE,
+  upload_unsupported_type: WRONG_FILE_TYPE,
+  upload_unrecognised_type: WRONG_FILE_TYPE,
+  resume_unreadable_document: "We could not read any text in this file. If it is a photo or scan, try pasting the text instead.",
+  resume_too_long: "This is too long for a resume. Use a shorter one, up to 10 pages.",
+  upload_too_large: "This file is too large. Upload one under 10 MB.",
+  // Below, word for word the app's (`mobile-app/services/api/errorMessages.ts`).
+  eligibility_below_threshold: "Your Bharatpath Score does not meet this employer’s requirement.",
+  experience_requirement: "This role asks for more experience than your profile shows.",
+  score_pending: "You need a Bharatpath Score to apply for this job.",
+  primary_resume_changed: "Your resume changed. Review it again before applying.",
+  resume_version_superseded: "You have a newer resume now. Refresh and try again.",
+  resume_builder_personal_detail: "Take out any date of birth, age, gender, marital status or family details. We do not print them on a resume.",
+  resume_builder_invalid_date: "Check your dates. Each one must be a real date, and the end must come after the start.",
+  resume_builder_invalid_phone: "Enter a valid 10-digit Indian mobile number.",
+  resume_builder_too_long: "This resume is too long. Shorten it and try again.",
+  resume_builder_incomplete: "Add your name and at least one job, qualification or skill.",
+  resume_builder_draft_missing: "Save your resume first, then try again.",
+  resume_render_failed: RESUME_NOT_DRAWN,
+  resume_renderer_unavailable: RESUME_NOT_DRAWN,
+  dsr_request_already_open: "You already have a request open. See it below.",
+  dsr_request_not_withdrawable: "This request can no longer be withdrawn.",
+  dsr_export_not_ready: "Your copy is not ready yet. We will tell you when it is.",
+  dsr_export_expired: "This copy is no longer available. Ask for a new one.",
+  interview_not_on_sale: "New interview sessions are not available right now.",
+  upload_empty: "This file is empty. Choose another file.",
+  resume_scan_pending: "We are still checking this file. Try again in a minute.",
+  resume_scan_blocked: "This file was held by our safety check. Try a different file.",
+  course_already_purchased: "You already own this course.",
+  course_not_purchased: "Please unlock this course to access the lessons.",
   internal_error:
     "Something went wrong on our end. Please try again.",
 };
+
+/** An employer's limit on opening new profiles. It lasts an hour or a day, so "wait a moment" is wrong. */
+const PROFILE_LIMIT_MESSAGES: Record<string, string> = {
+  HOURLY: "Your organisation has opened as many new profiles as it can in an hour. Try again in an hour.",
+  DAILY: "Your organisation has opened as many new profiles as it can in a day. Try again tomorrow.",
+};
+
+/** The sentence for a code, or undefined when it has none of its own. */
+export function messageForCode(code: string | null | undefined): string | undefined {
+  return code ? CODE_MESSAGES[code] : undefined;
+}
 
 /** Fallback copy keyed on HTTP status when no `code` matches. */
 const STATUS_MESSAGES: Record<number, string> = {
@@ -161,7 +212,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   403: "You do not have permission to do that.",
   404: "We could not find what you were looking for.",
   408: "The request timed out. Please try again.",
-  409: "That action conflicts with the current state. Please refresh.",
+  409: "This has changed since you opened it. Please refresh and try again.",
   413: "The file is too large to upload.",
   422: "Some of the details provided are not valid.",
   429: "Too many requests. Please wait a moment and try again.",
@@ -235,6 +286,20 @@ export function getApiErrorStatus(
 }
 
 /**
+ * Whether an error takes a page's place. It does when there is nothing to show
+ * for what was asked, or when the server answered and said no: signed out, not
+ * yours any more, gone. A refresh that did not get through is no reason to: it
+ * runs on every return to the tab, and replacing a form with an error throws
+ * away the typing.
+ */
+export function givesWay({ currentData, error }: { currentData?: unknown; error?: unknown }): boolean {
+  if (error === undefined) return false;
+  const status = getApiErrorStatus(error);
+  const refused = status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return refused || currentData === undefined;
+}
+
+/**
  * FastAPI's 422 body: `{"detail": [{"loc": [...], "msg": "..."}]}`. Returns the
  * server's reasons as readable sentences, or an empty list when there are none.
  */
@@ -297,6 +362,11 @@ export function getApiErrorMessage(
   const code = getApiErrorCode(error);
   if (code && CODE_MESSAGES[code]) {
     return CODE_MESSAGES[code];
+  }
+
+  if (code === "view_cap_reached") {
+    const window = getApiErrorParams(error)?.window;
+    return PROFILE_LIMIT_MESSAGES[String(window)] ?? PROFILE_LIMIT_MESSAGES.HOURLY;
   }
 
   if (isFetchBaseQueryError(error)) {

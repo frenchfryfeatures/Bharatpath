@@ -18,7 +18,10 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join, normalize, resolve, sep } from "node:path";
+import { getWebFontSource } from "@reactive-resume/fonts";
+import { fontMirrorPath } from "@reactive-resume/fonts/sources";
 import { createResumePdfFile } from "@reactive-resume/pdf/server";
+import catalogue from "../catalogue.json" with { type: "json" };
 import { type RenderInput, toResumeData } from "./adapter";
 
 const PORT = Number(process.env.PORT ?? 8300);
@@ -128,11 +131,20 @@ async function render(req: IncomingMessage, res: ServerResponse) {
 	res.end(bytes);
 }
 
+/** The folder Google keeps each font we offer in: "Open Sans" is `opensans`. */
+const OFFERED = new Set(catalogue.fonts.map((family) => family.toLowerCase().replaceAll(" ", "")));
+const NOTO_SANS = resolve(FONT_DIR, fontMirrorPath(getWebFontSource("Noto Sans") ?? ""));
+
 function serveFont(path: string, res: ServerResponse) {
 	const relative = normalize(decodeURIComponent(path.slice("/fonts/".length)));
-	const file = resolve(FONT_DIR, relative);
-	if (!file.startsWith(FONT_DIR + sep) || !existsSync(file) || !statSync(file).isFile())
-		return json(res, 404, { code: "font_not_mirrored" });
+	let file = resolve(FONT_DIR, relative);
+	if (!file.startsWith(FONT_DIR + sep)) return json(res, 404, { code: "font_not_mirrored" });
+	if (!existsSync(file) || !statSync(file).isFile()) {
+		// A font we offer has to be here. Any other is a fallback asked for because one character might need it
+		// (even ®), and going without a fallback fails the whole resume, so Noto Sans answers for it.
+		if (OFFERED.has(relative.split(sep).at(-3) ?? "")) return json(res, 404, { code: "font_not_mirrored" });
+		file = NOTO_SANS;
+	}
 	res.writeHead(200, { "content-type": "application/octet-stream", "content-length": statSync(file).size });
 	createReadStream(file).pipe(res);
 }

@@ -115,7 +115,7 @@ export function getRecommendedJobs(kind: RecommendationKind, limit = 12): Promis
  *
  * Throws `ApiError` for:
  *   - 403 `eligibility_below_threshold` - re-render detail as not eligible
- *   - 409 `score_pending`              - score still calculating
+ *   - 409 `score_pending`              - no score yet
  *   - 409 `application_unavailable`     - job no longer accepting applications
  *   - 404                              - job has closed
  *   - 402 `subscription_required`       - paywall
@@ -159,7 +159,7 @@ export function applyErrorMessage(error: unknown, fallback: string): string {
       case 'experience_requirement':
         return 'This role asks for more experience than your profile shows.';
       case 'score_pending':
-        return 'Your Bharatpath Score is still being calculated. Try again shortly.';
+        return 'You need a Bharatpath Score to apply for this job.';
       case 'application_unavailable':
         return 'Your profile is still being checked. Try again in a minute.';
       case 'profile_under_review':
@@ -231,10 +231,14 @@ export function getRelatedJobs(id:string,limit:number):ReturnType<typeof getReco
   return apiRequest(`/candidate/jobs/${id}/similar?limit=${Math.min(20,limit)}`);
 }
 
+let feedbackRevision = 0;
+export const getFeedbackRevision = () => feedbackRevision;
+
 export async function rankingEvent(event:'seen'|'open'|'dismiss'|'hide_company', exposure_ids:string[]=[]):Promise<boolean>{
   if(!exposure_ids.length) return false;
   try {
     await apiRequest('/candidate/jobs/ranking-events',{method:'POST',body:{event,exposure_ids}});
+    if (event === 'dismiss' || event === 'hide_company') feedbackRevision++;
     return true;
   } catch { return false; }
 }

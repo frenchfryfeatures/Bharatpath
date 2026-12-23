@@ -43,12 +43,13 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
 from app.core.audit import AuditAction, audit_event
 from app.core.deps import CANDIDATE
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.errors import ValidationError as AppValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
@@ -81,6 +82,7 @@ from app.modules.interview.domain import (
     MAX_ANSWER_BYTES,
     MAX_ANSWER_MS,
     MAX_DRAFT_ATTEMPTS,
+    MAX_EVALUATION_ATTEMPTS,
     MAX_RESUME_CHARS_FOR_QUESTIONS,
     OPEN_STATES,
     POINTS_PER_SESSION,
@@ -146,6 +148,14 @@ class DeviceCheckRequiredError(ConflictError):
 
     code = "interview_device_check_required"
     title = "Run the device check first"
+
+
+class DeviceCheckStorageUnavailableError(AppError):
+    """S3 could not verify the uploaded connection probe right now."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "interview_storage_unavailable"
+    title = "Could not verify the connection check right now. Please try again."
 
 
 class InterviewUnavailableError(NotFoundError):
@@ -267,17 +277,30 @@ async def probe_network_kbps(
     probe_id: uuid.UUID | None,
     elapsed_ms: int | None,
 ) -> int | None:
-    if device_scope is None or probe_id is None or elapsed_ms is None:
+    if device_scope is None or probe_id is None or elapsed_ms is None or elapsed_ms <= 0:
         return None
     bucket = get_settings().s3_bucket_interview_audio
     key = _probe_key(user_id, device_scope, probe_id)
-    meta = await storage.head_object(bucket=bucket, key=key)
+    try:
+        meta = await storage.head_object(bucket=bucket, key=key)
+    except Exception as exc:
+        logger.error("interview_device_probe_head_failed", error_type=type(exc).__name__)
+        raise DeviceCheckStorageUnavailableError() from exc
     if meta is None or meta["size_bytes"] != DEVICE_PROBE_BYTES:
         return None
     modified = meta["last_modified"]
-    if modified is None or modified < _now(None) - timedelta(seconds=DEVICE_PROBE_TTL_SECONDS):
+    if modified is None:
         return None
-    await storage.delete_object(bucket=bucket, key=key)
+    if modified.tzinfo is None:
+        modified = modified.replace(tzinfo=UTC)
+    if modified < _now(None) - timedelta(seconds=DEVICE_PROBE_TTL_SECONDS):
+        return None
+    try:
+        await storage.delete_object(bucket=bucket, key=key)
+    except Exception as exc:
+        # The probe is 16 KB of zero bytes and has a 1-day S3 lifecycle rule
+        # (`expire-device-probes`), so cleanup failure must never fail the check.
+        logger.warning("interview_device_probe_delete_failed", error_type=type(exc).__name__)
     return DEVICE_PROBE_BYTES * 8 // elapsed_ms
 
 
@@ -362,6 +385,16 @@ class Offer:
     open_session_id: uuid.UUID | None
 
 
+async def _product_on_sale(session: AsyncSession) -> InterviewProduct | None:
+    """The session on sale, or None. **Nothing is sold while nobody can write
+    the questions**: the candidate would pay for an interview that cannot start."""
+    try:
+        get_question_provider()
+    except QuestionUnavailableError:
+        return None
+    return await repository.active_product(session, code=INTERVIEW_SESSION_PRODUCT.code)
+
+
 async def offer(
     session: AsyncSession,
     *,
@@ -373,7 +406,7 @@ async def offer(
     must show "this session will not increase your score" when
     `will_increase_score` is false, before the payment screen."""
     now = _now(now)
-    product = await repository.active_product(session, code=INTERVIEW_SESSION_PRODUCT.code)
+    product = await _product_on_sale(session)
     held = await _sessions_held(session, user_id=user_id)
     open_row = await repository.open_session(session, user_id=user_id)
     return Offer(
@@ -411,7 +444,7 @@ async def checkout_terms(
     check = await _fresh_passed_check(session, user_id=user_id, device_scope=device_scope, now=now)
     if check is None:
         raise DeviceCheckRequiredError()
-    product = await repository.active_product(session, code=INTERVIEW_SESSION_PRODUCT.code)
+    product = await _product_on_sale(session)
     if product is None:
         raise InterviewUnavailableError()
     earns = purchase_earns_points(sessions_held=await _sessions_held(session, user_id=user_id))
@@ -523,7 +556,6 @@ async def start_session(
     purchase is spent -- and the app retries.
     """
     now = _now(now)
-    provider = question_provider or get_question_provider()
     await repository.lock_candidate(session, user_id=user_id)
     existing = await repository.open_session(session, user_id=user_id)
     if existing is not None:
@@ -535,6 +567,7 @@ async def start_session(
     purchase = await repository.oldest_unstarted_purchase(session, user_id=user_id)
     if purchase is None:
         raise InterviewPurchaseRequiredError()
+    provider = question_provider or get_question_provider()
 
     # Every session ever started counts, abandoned ones included, so a
     # candidate who abandons one is not handed the same questions again.
@@ -549,6 +582,9 @@ async def start_session(
         question_set_version=provider.prompt_version[:32],
     )
     await _write_question(session, row, index=0, provider=provider)
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, user_id, "interview")
     logger.info("interview_session_started", session_number=number)
     return StartedSession(await _view(session, row), created=True)
 
@@ -1094,6 +1130,9 @@ async def complete_session(
             "points_awarded": POINTS_PER_SESSION,
         },
     )
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, user_id, "completed_mock", target=row.id)
     logger.info("interview_session_completed", session_number=row.session_number)
     return CompletedSession(SessionView(row, view.question_set, view.answers), created=True)
 
@@ -1192,8 +1231,9 @@ async def evaluate_session(
       * **EVALUATED** -- the evaluator's ratings fit the rubric exactly.
       * **FAILED** `no_speech` -- nothing was said in any answer. The evaluator
         is not called; there is nothing to rate. **The +20 stays** (E19).
-      * **FAILED** `evaluation_invalid` -- the evaluator answered, and not in
-        the rubric's shape. Recorded, never repaired.
+      * **FAILED** `evaluation_invalid` -- the evaluator answered
+        `MAX_EVALUATION_ATTEMPTS` times, never in the rubric's shape. A bad
+        answer is asked for again whole, never repaired; the last is recorded.
 
     A provider that is missing or failing transiently raises
     `EvaluationUnavailableError` and records nothing, so the task retries.
@@ -1231,35 +1271,40 @@ async def evaluate_session(
     else:
         if provider.name == "none":
             raise EvaluationUnavailableError()
-        response = await provider.evaluate(
-            answers=[
-                AnswerForEvaluation(
-                    question_code=question.code,
-                    prompt=question.prompt,
-                    looking_for=question.looking_for,
-                    transcript=heard[index].strip(),
-                )
-                for index, question in spoken
-            ]
-        )
-        raw = response if isinstance(response, dict) else None
-        try:
-            evaluations = parse_evaluation(
-                response,
-                question_codes=tuple(question.code for _, question in spoken),
-                dimension_codes=DIMENSION_CODES,
+        answers = [
+            AnswerForEvaluation(
+                question_code=question.code,
+                prompt=question.prompt,
+                looking_for=question.looking_for,
+                transcript=heard[index].strip(),
             )
-            if raw is not None and ("coaching" in raw or provider.name == "openai"):
-                coaching = Coaching.model_validate(raw.get("coaching"))
-                coaching.verify({q.code: heard[i].strip() for i, q in spoken})
-        except ValueError as exc:
-            logger.warning("interview_evaluation_invalid", error=type(exc).__name__)
-            failure = FAILURE_EVALUATION_INVALID
-        else:
-            ratings = [
-                {"question_code": e.question_code, "ratings": e.ratings, "comment": e.comment}
-                for e in evaluations
-            ]
+            for index, question in spoken
+        ]
+        for attempt in range(1, MAX_EVALUATION_ATTEMPTS + 1):
+            response = await provider.evaluate(answers=answers)
+            raw = response if isinstance(response, dict) else None
+            coaching = None
+            try:
+                evaluations = parse_evaluation(
+                    response,
+                    question_codes=tuple(question.code for _, question in spoken),
+                    dimension_codes=DIMENSION_CODES,
+                )
+                if raw is not None and ("coaching" in raw or provider.name == "openai"):
+                    coaching = Coaching.model_validate(raw.get("coaching"))
+                    coaching.verify({q.code: heard[i].strip() for i, q in spoken})
+            except ValueError as exc:
+                logger.warning(
+                    "interview_evaluation_invalid", attempt=attempt, error=type(exc).__name__
+                )
+                failure = FAILURE_EVALUATION_INVALID
+            else:
+                failure = None
+                ratings = [
+                    {"question_code": e.question_code, "ratings": e.ratings, "comment": e.comment}
+                    for e in evaluations
+                ]
+                break
 
     outcome = "FAILED" if failure else "EVALUATED"
     await repository.insert_evaluation(

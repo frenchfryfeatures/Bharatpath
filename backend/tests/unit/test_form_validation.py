@@ -64,6 +64,12 @@ def test_a_complete_valid_submission_has_no_issues() -> None:
     assert _codes(VALID, complete=True, uploaded=frozenset({"doc"})) == set()
 
 
+def test_a_count_is_never_negative() -> None:
+    """College sign-up accepted "-5 students finish each year"."""
+    assert _codes({"staff": -5}) == {("staff", "invalid_format")}
+    assert _codes({"staff": 0}) == set()
+
+
 def test_a_draft_may_be_saved_half_finished() -> None:
     assert _codes({"name": "Acme"}) == set()
 

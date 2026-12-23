@@ -21,7 +21,7 @@ import {
   issueMessage,
   type KybFieldErrors,
 } from "@/features/employer/onboarding/kyb-form";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   useGetCollegeOnboardingQuery,
   useSaveCollegeOnboardingMutation,
@@ -193,7 +193,7 @@ export function CollegeDetailsWizard({
     );
   }
 
-  if (onboarding.isError || !data) {
+  if (!data || givesWay(onboarding)) {
     return (
       <SignupShell steps={leadingSteps} signedIn email={email} subtitle="College sign-up" onSignOut={onSignOut}>
         <CollegeErrorState
@@ -212,7 +212,7 @@ export function CollegeDetailsWizard({
       <SignupShell steps={steps} signedIn email={email} subtitle="College sign-up" onSignOut={onSignOut}>
         <StepCard
           title="Your institution is submitted"
-          description="Thank you. BharatPath will review your details. You can open your dashboard now; seats and student linking open once your plan is set up."
+          description="Thank you. You can open your dashboard now; seats and student linking open once your plan is set up."
         >
           <div className="flex flex-col items-start gap-5">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#eef6f3] px-3 py-1.5 text-xs font-semibold text-[#1f7a63]">

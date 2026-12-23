@@ -3,6 +3,15 @@ import { canSeeAdminPath, staffHome } from "@/lib/auth/staff-access";
 
 export type ProtectedPortal = "admin" | "employer" | "college" | "student";
 
+/** Signed up, but never named an organisation (`/auth/me` answered 403). */
+const NO_ORGANISATION = "NO_ACTIVE_MEMBERSHIP";
+
+/** Where such an account carries on. The account itself does not say whether
+ * it was meant for a college, so the door it came through decides. */
+export function organisationSignUp(portal: string): string {
+  return portal === "college" ? "/signup/college" : "/signup/employer";
+}
+
 export function canAccessPortalPath(user: AuthUser, portal: ProtectedPortal, pathname: string): boolean {
   const role = user.backendRole;
   if (pathname.split("/")[1] !== portal) return false;
@@ -10,7 +19,7 @@ export function canAccessPortalPath(user: AuthUser, portal: ProtectedPortal, pat
   if (portal === "admin") return user.role === "ADMIN" && canSeeAdminPath(user.staff, pathname);
   if (portal === "employer") {
     return user.role === "EMPLOYER" &&
-      (role === "NO_ACTIVE_MEMBERSHIP" || role === "EMPLOYER_OWNER" || role === "EMPLOYER_RECRUITER" || role === "EMPLOYER_VIEWER");
+      (role === "EMPLOYER_OWNER" || role === "EMPLOYER_RECRUITER" || role === "EMPLOYER_VIEWER");
   }
   if (portal === "college") {
     return user.role === "COLLEGE" && (role === "COLLEGE_ADMIN" || role === "COLLEGE_STAFF");
@@ -18,7 +27,8 @@ export function canAccessPortalPath(user: AuthUser, portal: ProtectedPortal, pat
   return user.role === "STUDENT" && (role === "CANDIDATE" || role === "NO_ACTIVE_MEMBERSHIP");
 }
 
-export function homeForUser(user: AuthUser): string {
+export function homeForUser(user: AuthUser, portal: ProtectedPortal): string {
+  if (user.role === "EMPLOYER" && user.backendRole === NO_ORGANISATION) return organisationSignUp(portal);
   switch (user.role) {
     case "ADMIN": return staffHome(user.staff);
     case "EMPLOYER": return "/employer";

@@ -29,7 +29,7 @@ import {
   showErrorFeedback,
   showSuccessFeedback,
 } from "@/lib/feedback/success-feedback";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { StudentPage } from "@/features/student/shell";
 import { formatSalaryInput } from "../salary-input";
 import { parseSalaryLpa, salaryInputFromRupees } from "../salary";
@@ -198,10 +198,10 @@ export function JobPreferencesForm({
     );
   }
   if (
-    preferences.isError ||
-    options.isError ||
     !preferences.data ||
-    !options.data
+    !options.data ||
+    givesWay(preferences) ||
+    givesWay(options)
   ) {
     return (
       <section

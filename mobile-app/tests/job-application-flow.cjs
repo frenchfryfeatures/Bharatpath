@@ -14,7 +14,9 @@ function load(file, imports = {}) {
   return exports;
 }
 const application = load('types/application.ts');
-const {jobApplicationStatus} = load('utils/jobApplicationStatus.ts', {'@/types/application': application});
+const {jobApplicationStatus} = load('utils/jobApplicationStatus.ts', {
+  '@/types/application': application, '@/screens/score/score-view': load('screens/score/score-view.ts'),
+});
 for (const stage of [...application.PIPELINE, ...application.TERMINAL_STAGES]) {
   for (const eligibility of ['ELIGIBLE', 'BELOW_THRESHOLD', 'SCORE_PENDING']) {
     const status = jobApplicationStatus(eligibility, stage, true, true);
@@ -26,7 +28,8 @@ for (const stage of [...application.PIPELINE, ...application.TERMINAL_STAGES]) {
 assert.equal(jobApplicationStatus('ELIGIBLE', null, true).kind, 'unknown');
 assert.equal(jobApplicationStatus('ELIGIBLE', null, false, true).kind, 'unknown');
 assert.equal(jobApplicationStatus('ELIGIBLE', null).label, 'You can apply');
-assert.equal(jobApplicationStatus('SCORE_PENDING', null).label, 'Bharatpath Score updating');
+// True whether the score is on its way or was never asked for (2026-12-22).
+assert.equal(jobApplicationStatus('SCORE_PENDING', null).label, 'Needs a Bharatpath Score');
 const {selectApplicationResume} = load('utils/applicationResume.ts');
 const old = {resume_version_id:'old', confirmed:true, confirmed_at:'2026-10-01', created_at:'2026-09-01'};
 const current = {resume_version_id:'current', confirmed:true, confirmed_at:'2026-11-19', created_at:'2026-08-01'};

@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { Flame } from "lucide-react";
 
+import { givesWay } from "@/lib/api/error-message";
 import { useGetStudentStreakSessionQuery } from "@/store/student";
 
 const widgetClassName =
   "flex h-9 min-w-[58px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-2.5 text-[13px] font-bold tabular-nums";
 
 export function StudentStreak() {
-  const { data, isError } = useGetStudentStreakSessionQuery();
+  const streak = useGetStudentStreakSessionQuery();
+  const { data } = streak;
 
-  if (isError) {
+  if (givesWay(streak)) {
     return (
       <Link
         href="/student/streak"

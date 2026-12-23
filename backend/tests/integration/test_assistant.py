@@ -1,6 +1,6 @@
 """Through HTTP: the candidate's job-search chat, `POST /candidate/assistant/messages`.
 
-The stub planner reads keywords ("find <skill> jobs in pune", "more",
+`tests/fake_planner.py` reads keywords ("find <skill> jobs in pune", "more",
 "show 2", "apply 1", "my applications"), so these tests drive the real
 service, the board's queries and the state the client carries, without a
 model. The plan rules themselves are in `tests/unit/test_assistant_domain.py`.
@@ -28,7 +28,9 @@ from app.modules.assistant.domain import (
     PlanContext,
     encode_state,
 )
+from app.modules.assistant.planner import get_planner
 from tests.conftest import _seed_url, sessions
+from tests.fake_planner import NOTHING_FOUND, KeywordPlanner
 from tests.integration.test_candidate_marketplace import (
     APPLICATIONS,
     _candidate,
@@ -41,6 +43,12 @@ from tests.integration.test_job_recommendations import _profile, _word
 pytestmark = pytest.mark.integration
 
 CHAT = "/api/v1/candidate/assistant/messages"
+
+
+@pytest.fixture(autouse=True)
+def _keyword_planner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The product has no stand-in to switch on, so these tests put theirs in."""
+    monkeypatch.setattr(assistant_service, "get_planner", KeywordPlanner)
 
 
 async def _say(
@@ -212,7 +220,7 @@ async def test_a_job_not_open_to_the_candidate_gets_no_confirm_button(
 async def test_jobs_not_open_to_the_candidate_are_never_listed(
     client: Any, mint_token: Any
 ) -> None:
-    """2026-11-30: every list, whatever the model asked for. The stub sets
+    """2026-11-30: every list, whatever the model asked for. The fake sets
     `only_jobs_open_to_me` false unless the message says "eligible"."""
     me = await _candidate(mint_token)
     assert me["score"] is not None and me["score"] < 990
@@ -259,7 +267,7 @@ async def test_with_nothing_open_the_chat_says_so_and_shows_no_cards(
     body = await _say(client, me, f"find {skill} jobs")
     assert body["jobs"] == [] and body["has_more"] is False
     # The planner's words for "nothing found", never the "here are jobs" line.
-    assert body["reply"] == "Stub assistant: nothing found."
+    assert body["reply"] == NOTHING_FOUND
 
 
 async def test_jobs_below_the_match_threshold_are_not_shown(client: Any, mint_token: Any) -> None:
@@ -301,11 +309,25 @@ async def test_a_job_that_left_the_board_leaves_the_view(client: Any, mint_token
 
 
 async def test_a_job_that_is_not_on_screen_is_never_guessed(client: Any, mint_token: Any) -> None:
-    """The stub asks for job 3 of none twice; the plan is refused both times."""
+    """The fake asks for job 3 of none twice; the plan is refused both times."""
     me = await _candidate(mint_token)
     response = await client.post(CHAT, json={"message": "apply 3"}, headers=me["headers"])
     assert response.status_code == 503
     assert response.json()["code"] == "assistant_unavailable"
+
+
+async def test_with_no_model_the_chat_says_so_and_never_answers_by_itself(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user, 2026-12-23: no stub in the chat, ever. The product's own
+    chooser here, with no model set up, as in CI or work without a key."""
+    monkeypatch.setattr(assistant_service, "get_planner", get_planner)
+    me = await _candidate(mint_token)
+    for message in ("hello", "find python jobs in pune", "my applications"):
+        response = await client.post(CHAT, json={"message": message}, headers=me["headers"])
+        assert response.status_code == 503, response.text
+        assert response.json()["code"] == "assistant_unavailable"
+        assert "reply" not in response.json()
 
 
 # --- what the model is shown ---------------------------------------------------------

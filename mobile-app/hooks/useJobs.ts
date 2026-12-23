@@ -59,6 +59,8 @@ export interface UseJobsResult {
   reset: () => void;
   /** Reload from page 1 with current search + filters. */
   reload: () => Promise<void>;
+  /** Ask again for whatever failed: the next page, or the list from its start. */
+  retry: () => Promise<void>;
   /** Reload page 1 without showing the loading state (focus refresh). */
   refreshSilently: () => Promise<void>;
 }
@@ -152,6 +154,7 @@ export function useJobs(): UseJobsResult {
   // old results answer it.
   const shownQueryRef = useRef<string | null>(cachedFirstPage ? queryKey('', DEFAULT_JOB_FILTERS, 'relevant') : null);
   const [membershipRequired, setMembershipRequired] = useState(false);
+  const nextPageFailed = useRef(false);
 
   const loadFirstPage = useCallback(
     async (searchText: string, currentFilters: JobFilters, currentSort: JobSort, silent = false) => {
@@ -167,6 +170,7 @@ export function useJobs(): UseJobsResult {
       if (!hasLoadedOnce.current) setLoading(true);
       else if (!silent) setSearching(true);
       setError(null);
+      nextPageFailed.current = false;
       const key = queryKey(searchText, currentFilters, currentSort);
       try {
         const page = await searchJobs(
@@ -238,8 +242,12 @@ export function useJobs(): UseJobsResult {
       setJobs((prev) => [...prev, ...page.items]);
       nextCursorRef.current = page.next_cursor;
       setHasReachedEnd(!page.next_cursor);
+      setError(null);
+      nextPageFailed.current = false;
     } catch (err) {
       if (generation !== generationRef.current) return; // stale
+      nextPageFailed.current = true;
+      setMembershipRequired(isMembershipError(err));
       setError(errorMessage(err, 'Could not load more jobs.'));
     } finally {
       // Only the page request of the current search clears its own spinner;
@@ -274,6 +282,8 @@ export function useJobs(): UseJobsResult {
     return loadFirstPage(search, filters, sort);
   }, [loadFirstPage, search, filters, sort]);
 
+  const retry = useCallback(() => (nextPageFailed.current ? loadMore() : reload()), [loadMore, reload]);
+
   const refreshSilently = useCallback(() => {
     return loadFirstPage(search, filters, sort, true);
   }, [loadFirstPage, search, filters, sort]);
@@ -296,6 +306,7 @@ export function useJobs(): UseJobsResult {
     hasActiveFilters: hasActiveFiltersImpl(filters),
     reset,
     reload,
+    retry,
     refreshSilently,
   };
 }

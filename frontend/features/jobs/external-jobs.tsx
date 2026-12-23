@@ -5,6 +5,8 @@ import { ArrowUpRight, BriefcaseBusiness, Building2, CalendarDays, Clock3, Hash,
 import { useState } from "react";
 import { z } from "zod";
 
+import { StudentExternalDetail } from "../student/jobs/student-external-detail";
+import { StudentJobDetailSkeleton } from "../student/loading";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { employerMonogram } from "@/features/student/formatters";
 import { JobBriefcaseArt, JobHeroBackdrop } from "@/features/student/jobs/job-hero-art";
@@ -27,6 +29,8 @@ const detailSchema = externalJobSummarySchema.extend({
   source_updated_at: z.string().nullish(),
   last_verified_at: z.string(),
 });
+
+export type ExternalListing = z.infer<typeof detailSchema>;
 
 const endpoint = "/api/public/external-jobs";
 const card = "min-w-0 rounded-[24px] border border-[#E7E0D4] bg-white p-5 sm:p-6";
@@ -55,6 +59,7 @@ function JobDetail({ id, back, surface }: { id: string; back: string; surface: "
     <BackLink href={back} tone="student">Back to jobs</BackLink>
   );
 
+  if (surface === "student_web" && query.isPending) return <StudentJobDetailSkeleton />;
   if (!job) {
     return (
       <div className={card}>
@@ -88,6 +93,43 @@ function JobDetail({ id, back, surface }: { id: string; back: string; surface: "
   ];
   const verified = labelDate(job.last_verified_at);
 
+  const trackApply = () => {
+    void fetch(endpoint + "/" + job.id + "/apply-click?surface=" + surface, { method: "POST", keepalive: true }).catch(() => {});
+  };
+  const sourceModal = (
+    <ConfirmModal
+      open={sourceOpen}
+      title="Leave BharatPath?"
+      description={`Open ${new URL(job.source_url).hostname} in a new tab?`}
+      cancelLabel="Stay here"
+      confirmLabel="Open site"
+      onClose={() => setSourceOpen(false)}
+      onConfirm={() => {
+        window.open(job.source_url, "_blank", "noopener,noreferrer");
+        setSourceOpen(false);
+      }}
+    />
+  );
+
+  if (surface === "student_web") {
+    return (
+      <>
+        <StudentExternalDetail
+          job={job}
+          back={back}
+          experience={experience}
+          posted={labelDate(job.posted_at) ?? job.posted_label}
+          deadline={labelDate(job.valid_through)}
+          updated={labelDate(job.source_updated_at)}
+          verified={verified}
+          onViewSource={() => setSourceOpen(true)}
+          onApply={trackApply}
+        />
+        {sourceModal}
+      </>
+    );
+  }
+
   return (
     <article className="space-y-4 text-[#0A1931]" aria-labelledby="external-job-title">
       <header className="relative isolate overflow-hidden rounded-[28px] border border-[#EFEBF7] bg-[#FFFCF7] p-5 sm:p-8">
@@ -111,9 +153,7 @@ function JobDetail({ id, back, surface }: { id: string; back: string; surface: "
           target="_blank"
           rel="noopener noreferrer nofollow"
           className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#5F4DB2] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#4A3E8F] sm:w-auto"
-          onClick={() => {
-            void fetch(endpoint + "/" + job.id + "/apply-click?surface=" + surface, { method: "POST", keepalive: true }).catch(() => {});
-          }}
+          onClick={trackApply}
         >
           Apply on company site <ArrowUpRight size={16} aria-hidden="true" />
         </a>
@@ -166,18 +206,7 @@ function JobDetail({ id, back, surface }: { id: string; back: string; surface: "
           {verified && <p className="text-xs text-[#5F6B80]">Last verified {verified}</p>}
         </div>
       </section>
-      <ConfirmModal
-        open={sourceOpen}
-        title="Leave BharatPath?"
-        description={`Open ${new URL(job.source_url).hostname} in a new tab?`}
-        cancelLabel="Stay here"
-        confirmLabel="Open site"
-        onClose={() => setSourceOpen(false)}
-        onConfirm={() => {
-          window.open(job.source_url, "_blank", "noopener,noreferrer");
-          setSourceOpen(false);
-        }}
-      />
+      {sourceModal}
     </article>
   );
 }

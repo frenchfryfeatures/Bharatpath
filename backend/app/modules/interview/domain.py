@@ -494,6 +494,10 @@ MAX_LOOKING_FOR_CHARS: Final = 600
 #: retries. Each retry is told what was refused and why.
 MAX_DRAFT_ATTEMPTS: Final = 3
 
+#: Whole answers asked of the evaluator before a report is FAILED. That is
+#: final and the session was paid for, so one slip must not decide it.
+MAX_EVALUATION_ATTEMPTS: Final = 3
+
 #: How much CV the model is shown. A long CV is mostly repetition, and the
 #: prompt is paid per token on every question of every session.
 MAX_RESUME_CHARS_FOR_QUESTIONS: Final = 12_000

@@ -31,6 +31,8 @@ import { KybReviewHistory } from "@/features/employer/onboarding/components/kyb-
 import { useGetEmployerKybFormQuery, useGetEmployerKybQuery } from "@/store/employer/kyb";
 import {
   clearPendingTab,
+  EDITABLE_COMPANY_FIELDS,
+  refreshCompanyProfile,
   replaceCompanyProfile,
   saveCompanyProfile,
   selectCompanyProfile,
@@ -85,15 +87,6 @@ const EMPLOYER_TYPE_MAP: Record<string, string> = {
 };
 
 const URL_REGEX = /^https:\/\/([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/\S*)?$/;
-
-/** The fields this tab saves. Statutory details are KYB's and never sent. */
-const EDITABLE_FIELDS: readonly EditableCompanyField[] = [
-  "tradeName",
-  "industry",
-  "employeeCountBand",
-  "website",
-  "about",
-];
 
 /** "acme.in" becomes "https://acme.in"; the server accepts https only. */
 function normaliseWebsite(value: string): string {
@@ -343,9 +336,12 @@ export function CompanyTab() {
       about: profile(organisation?.about, kybAnswers.about),
     };
 
-    // The dirty-state effect below recomputes from the new profile.
+    // This runs again on every return to the browser tab: the answers are
+    // asked for again and carry freshly signed document links, so they differ
+    // even when nothing has changed. The dirty-state effect below recomputes
+    // from the new profile.
+    dispatch(refreshCompanyProfile({ saved: initialCompany, was: baselineRef.current }));
     baselineRef.current = initialCompany;
-    dispatch(replaceCompanyProfile(initialCompany));
   }, [dispatch, organisation, kyb]);
 
   // Compute dirty state whenever company values change
@@ -353,7 +349,7 @@ export function CompanyTab() {
     if (!baselineRef.current) return;
     const b = baselineRef.current;
 
-    const changed = EDITABLE_FIELDS.some((field) => company[field] !== b[field]);
+    const changed = EDITABLE_COMPANY_FIELDS.some((field) => company[field] !== b[field]);
 
     setIsDirty(changed);
     dispatch(setHasUnsavedChanges(changed));
@@ -416,7 +412,7 @@ export function CompanyTab() {
 
     // Send only what changed, so a save never clears a field nobody touched.
     const changes: Partial<Pick<CompanyProfile, EditableCompanyField>> = {};
-    for (const field of EDITABLE_FIELDS) {
+    for (const field of EDITABLE_COMPANY_FIELDS) {
       if (next[field] !== baseline[field]) changes[field] = next[field];
     }
 

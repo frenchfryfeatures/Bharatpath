@@ -24,7 +24,7 @@ from fastapi import status
 
 from app.core.errors import AppError
 from app.core.logging import get_logger
-from app.modules.resume.domain import DOCX
+from app.modules.resume.domain import DOCX, MIN_CV_CHARS
 from app.modules.resume.hidden_text import (
     NOT_ANALYSED,
     HiddenTextReport,
@@ -257,6 +257,21 @@ class LocalResumeParser:
 #: characters than this is not a CV -- it is a scan whose text layer holds a
 #: stray header, which is exactly the case OCR exists to rescue.
 MIN_USEFUL_CHARS: Final = 120
+
+
+def readable(document: ExtractedDocument) -> ExtractedDocument:
+    """The document, once every parser has had its turn -- or a refusal.
+
+    An empty result is a *success* to pypdf and to Textract alike, so it is
+    judged here, where a document is accepted. Accepted anyway, a photo of a
+    CV becomes a resume with nothing in it that somebody then pays to score.
+
+    A line is counted once: a scanner app prints its name on every page.
+    """
+    lines = {line.strip() for line in document.text.splitlines()}
+    if sum(map(len, lines)) < MIN_CV_CHARS:
+        raise UnreadableDocumentError()
+    return document
 
 
 class FallbackResumeParser:

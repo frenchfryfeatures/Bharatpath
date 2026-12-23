@@ -34,7 +34,7 @@ const { poolOfToken } = loadSource("../lib/auth/refresh-session.ts", {
   "@/lib/auth/token-expiration": {},
 });
 
-function sessionService(token, responses, renewedToken = token) {
+function sessionService(token, responses, renewedToken = token, renewed = { status: "OK", token: renewedToken }) {
   return loadSource("../features/auth/services/auth.service.ts", {
     "@/lib/api/errors": { ApiError },
     "@/lib/auth/staff-access": loadSource("../lib/auth/staff-access.ts"),
@@ -44,7 +44,7 @@ function sessionService(token, responses, renewedToken = token) {
     "@/lib/auth/refresh-session": {
       getFreshToken: async () => token,
       poolOfToken,
-      refreshSession: async () => ({ status: "OK", token: renewedToken }),
+      refreshSession: async () => renewed,
     },
     "@/lib/auth/token": { setStoredToken() {} },
     "@/lib/auth/session": {},
@@ -82,6 +82,11 @@ test("renewed business tokens retain their pool", async () => {
     { status: 401, body: { code: "invalid_token" } }, noMembership(),
   ]).me();
   assert.equal(result.user.role, "EMPLOYER");
+});
+
+test("a sign-in that could not be renewed for want of a connection is not called signed out", async () => {
+  const expired = [{ status: 401, body: { code: "invalid_token" } }];
+  await assert.rejects(sessionService(candidateToken, expired, candidateToken, { status: "UNAVAILABLE" }).me(), (error) => error.status === 503);
 });
 
 for (const [role, path] of [

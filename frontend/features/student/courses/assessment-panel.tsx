@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CircleCheck, ClipboardCheck, Clock3, LockKeyhole } from "lucide-react";
 
-import { StatusChip, type ChipTone } from "@/features/student/components";
+import { StatusChip, StudentErrorState, type ChipTone } from "@/features/student/components";
 import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 import {
   type AssessmentSummary,
@@ -55,11 +55,11 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
   const [draft, setDraft] = useState<DraftAnswers>({});
   const [result, setResult] = useState<AttemptResult | null>(null);
   const [problem, setProblem] = useState<AnswerProblem | null>(null);
-  const [notice, setNotice] = useState("");
+  const [refusal, setRefusal] = useState<unknown>(null);
   const unfinished = attempt !== null && result === null;
 
   async function begin() {
-    setNotice("");
+    setRefusal(null);
     try {
       const opened = await guard.run(() => start({ courseId, assessmentId: assessment.id }).unwrap());
       if (!opened) return;
@@ -72,7 +72,7 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
       onOpen();
     } catch (error) {
       setOpen(false);
-      setNotice(getApiErrorMessage(error, "This assessment could not be opened. Please try again."));
+      setRefusal(error);
     }
   }
 
@@ -92,7 +92,7 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
       if (code && ATTEMPT_OVER.has(code)) {
         setOpen(false);
         setAttempt(null);
-        setNotice(getApiErrorMessage(error));
+        setRefusal(error);
         return;
       }
       const params = code === "assessment_answer_invalid" ? getApiErrorParams(error) : undefined;
@@ -101,6 +101,7 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
         message: params?.reason === "not_a_number"
           ? "Enter a number, for example 12.5"
           : getApiErrorMessage(error, "Your answers could not be sent. They are still here, so please try again."),
+        error,
       });
     }
   }
@@ -128,7 +129,7 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
                   {assessment.best_percent === null ? null : ` · Best so far ${assessment.best_percent}%`}
                 </>}
           </p>
-          {notice ? <p role="alert" className="mt-2 text-[12px] font-semibold leading-5 text-[#993A22]">{notice}</p> : null}
+          {refusal ? <StudentErrorState variant="inline" error={refusal} fallback="This assessment could not be opened. Please try again." className="mt-2" /> : null}
         </div>
         {state === "AVAILABLE" ? (
           <button

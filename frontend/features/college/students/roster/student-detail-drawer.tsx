@@ -14,6 +14,7 @@ import {
 import { ScoreBandBadge } from "@/components/ui/score-band-badge";
 import { Skeleton } from "@/components/common/loading";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
+import { givesWay } from "@/lib/api/error-message";
 
 import { useGetCollegeStudentDetailsQuery } from "@/store/college/students/students.api";
 
@@ -56,7 +57,7 @@ export function StudentDetailDrawer({
   const isOpen = candidateId !== null;
   useScrollLock(isOpen);
 
-  const { data, isLoading, isError, error } = useGetCollegeStudentQuery(
+  const { data, currentData, isLoading, isError, error } = useGetCollegeStudentQuery(
     candidateId ?? "",
     { skip: !isOpen },
   );
@@ -134,7 +135,7 @@ export function StudentDetailDrawer({
             </div>
           ) : isError && isSubscriptionRequired(error) ? (
             <CollegeErrorState error={error} />
-          ) : isError || !data ? (
+          ) : !data || givesWay({ currentData, error }) ? (
             <div className="flex flex-col items-center py-8 text-center">
               <div className="grid h-11 w-11 place-items-center rounded-full bg-[#fdf2f2] text-[#e02424] mb-3">
                 <AlertCircle size={20} strokeWidth={2.2} />
@@ -207,7 +208,7 @@ export function StudentDetailDrawer({
                 </p>
                 <section className="mb-5 space-y-2" aria-label="Student applications">
                   <h3 className="text-[13px] font-semibold text-[#151b2b]">Applications</h3>
-                  {details.isLoading ? <p className="text-[12px] text-[#777f90]">Loading applications?</p> : details.isError ? <p role="alert" className="text-[12px] text-[#777f90]">Applications could not be loaded.</p> : details.data?.applications.length === 0 ? <p className="text-[12px] text-[#777f90]">No applications yet.</p> : null}
+                  {details.isLoading ? <p className="text-[12px] text-[#777f90]">Loading applications?</p> : givesWay(details) ? <p role="alert" className="text-[12px] text-[#777f90]">Applications could not be loaded.</p> : details.data?.applications.length === 0 ? <p className="text-[12px] text-[#777f90]">No applications yet.</p> : null}
                   {details.data?.applications.map((application, index) => (
                     <div key={`${application.job_title}-${application.applied_at}-${index}`} className="flex items-center gap-3 rounded-xl border border-[#e7e9ee] px-4 py-3">
                       <Avatar name={application.employer_name} src={application.employer_logo_url} size="md" fit="contain" />

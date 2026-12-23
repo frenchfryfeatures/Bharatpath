@@ -163,14 +163,12 @@ export function JobPreferencesPanel({
 }) {
   const [loaded, setLoaded] = useState<JobPreferencesResponse | null>(null);
   const [options, setOptions] = useState<JobPreferenceOptions | null>(null);
-  const [loadError, setLoadError] = useState(false);
   // Keep a missing backend route retryable after the server is updated.
   const [unsupported, setUnsupported] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadError(false);
     setUnsupported(false);
     try {
       const [prefs, opts] = await Promise.all([
@@ -180,9 +178,9 @@ export function JobPreferencesPanel({
       setLoaded(prefs);
       setOptions(opts);
     } catch (error) {
+      // Anything else leaves what they have chosen on the screen.
       if (error instanceof ApiError && error.status === 404)
         setUnsupported(true);
-      else setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -221,7 +219,7 @@ export function JobPreferencesPanel({
       </View>
     );
   }
-  if (loadError || !loaded || !options) {
+  if (!loaded || !options) {
     return (
       <View style={[styles.card, styles.center]}>
         <Text style={styles.help}>

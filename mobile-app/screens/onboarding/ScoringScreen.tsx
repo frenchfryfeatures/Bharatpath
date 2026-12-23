@@ -3,13 +3,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useRouter } from 'expo-router';
 import { WarningCircle } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { useScreenRefresh } from '@/hooks/useScreenRefresh';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import {
   CandidateScoreResponse,
   getMyScore,
   scoringErrorMessage,
 } from '@/services/api/scoring';
+import { SCORE_FAILED } from '@/screens/score/score-view';
 import { logger } from '@/utils/logger';
 
 /**
@@ -48,7 +52,7 @@ const MAX_POLLS = 12;
 interface ScoringScreenProps {
   onReady: (score: CandidateScoreResponse) => void;
   /** Move on with no score. The next screens show a dash, not a number. */
-  onContinueWithoutScore?: () => void;
+  onContinueWithoutScore?: (failed: boolean) => void;
   /**
    * Minimum ISO timestamp for computed_at. Scores older than this were computed
    * for a previous resume version and must not be accepted.
@@ -71,8 +75,11 @@ export function ScoringScreen({
   const [statusIdx, setStatusIdx] = useState(0);
   const [pollCount, setPollCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [membershipNeeded, setMembershipNeeded] = useState(false);
   const [isPolling, setIsPolling] = useState(true);
   const settledRef = useRef(false);
+  const router = useRouter();
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -124,11 +131,21 @@ export function ScoringScreen({
         onReady(score);
         return true;
       }
+      if (score?.status === 'NOT_REQUESTED') {
+        // Nothing is being computed any more: the request failed for good.
+        logger.warn('ScoringScreen', 'Scoring failed for good; the update was given back');
+        settledRef.current = true;
+        setIsPolling(false);
+        setFailed(true);
+        setError(SCORE_FAILED);
+        return true;
+      }
       logger.info('ScoringScreen', `Score status is ${score?.status || 'NONE'}; still waiting...`);
       return false;
     } catch (err) {
       logger.warn('ScoringScreen', `Score poll attempt ${pollCount + 1} failed`, err);
-      if (pollCount >= MAX_POLLS - 1) {
+      // Asking again cannot bring a plan back.
+      if (isSubscriptionRequiredError(err) || pollCount >= MAX_POLLS - 1) {
         throw err;
       }
       return false;
@@ -143,6 +160,7 @@ export function ScoringScreen({
       } catch (err) {
         settledRef.current = true;
         setIsPolling(false);
+        setMembershipNeeded(isSubscriptionRequiredError(err));
         setError(scoringErrorMessage(err, 'Could not read your Bharatpath Score.'));
         return;
       }
@@ -162,15 +180,18 @@ export function ScoringScreen({
 
   const handleRetry = () => {
     settledRef.current = false;
+    setMembershipNeeded(false);
     setError(null);
     setPollCount(0);
     setIsPolling(true);
   };
+  // Back from the plans page, they may have a plan.
+  useScreenRefresh(() => { if (membershipNeeded) handleRetry(); }, { focusGapMs: 0 });
 
   const handleContinue = () => {
     settledRef.current = true;
     setIsPolling(false);
-    onContinueWithoutScore?.();
+    onContinueWithoutScore?.(failed);
   };
 
   return (
@@ -202,7 +223,9 @@ export function ScoringScreen({
               <Text style={styles.workingEyebrow}>{error ? 'NOT READY' : 'WORKING'}</Text>
               <View style={styles.statusTextWrapper}>
                 <Text style={styles.statusText} numberOfLines={3}>
-                  {error ? 'Bharatpath Score is being prepared' : STATUS_MESSAGES[statusIdx]}
+                  {failed ? 'Your resume was not scored'
+                    : membershipNeeded ? 'Your membership is not active'
+                    : error ? 'Your Bharatpath Score is not ready yet' : STATUS_MESSAGES[statusIdx]}
                 </Text>
               </View>
 
@@ -241,18 +264,22 @@ export function ScoringScreen({
             <>
               <Pressable
                 style={({ pressed }) => [styles.showScoreButton, pressed && styles.buttonPressed]}
-                onPress={handleRetry}
+                onPress={failed ? handleContinue : membershipNeeded ? () => router.push('/subscription') : handleRetry}
                 accessibilityRole="button"
               >
-                <Text style={styles.showScoreButtonText}>Check again</Text>
+                <Text style={styles.showScoreButtonText} textBreakStrategy="simple">
+                  {failed ? 'Continue' : membershipNeeded ? 'See membership plans' : 'Check again'}
+                </Text>
               </Pressable>
-              {onContinueWithoutScore && (
+              {onContinueWithoutScore && !failed && (
                 <Pressable
                   style={({ pressed }) => [styles.ghostButton, pressed && styles.buttonPressed]}
                   onPress={handleContinue}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.ghostButtonText}>Continue without Bharatpath Score</Text>
+                  <Text style={styles.ghostButtonText} textBreakStrategy="simple">
+                    Continue without Bharatpath Score
+                  </Text>
                 </Pressable>
               )}
             </>
@@ -260,7 +287,9 @@ export function ScoringScreen({
             <>
               <View style={styles.waitingButton}>
                 <ActivityIndicator size="small" color="#FFFFFF" />
-                <Text style={styles.showScoreButtonText}>Computing your Bharatpath Score</Text>
+                <Text style={styles.waitingButtonText} textBreakStrategy="simple">
+                  Computing your Bharatpath Score
+                </Text>
               </View>
               {onContinueWithoutScore && (
                 <Pressable
@@ -268,7 +297,9 @@ export function ScoringScreen({
                   onPress={handleContinue}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.ghostButtonText}>Continue without Bharatpath Score</Text>
+                  <Text style={styles.ghostButtonText} textBreakStrategy="simple">
+                    Continue without Bharatpath Score
+                  </Text>
                 </Pressable>
               )}
             </>
@@ -403,34 +434,43 @@ const styles = StyleSheet.create({
   },
   showScoreButton: {
     width: '100%',
+    minHeight: 50,
     backgroundColor: '#5F4DB2',
-    paddingVertical: 15,
+    paddingVertical: 14,
+    paddingHorizontal: Spacing.md,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   ghostButton: {
     width: '100%',
+    minHeight: 48,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DDD6C7',
     paddingVertical: 13,
+    paddingHorizontal: Spacing.md,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   ghostButtonText: {
+    width: '100%',
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 15,
     lineHeight: 20,
     color: '#0A1931',
+    textAlign: 'center',
+    includeFontPadding: false,
   },
   waitingButton: {
     width: '100%',
+    minHeight: 50,
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     backgroundColor: '#5F4DB2',
-    paddingVertical: 15,
+    paddingVertical: 14,
+    paddingHorizontal: Spacing.md,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -441,10 +481,22 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   showScoreButtonText: {
+    width: '100%',
     fontFamily: 'GeneralSans-Semibold',
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 20,
     color: '#FFFFFF',
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  waitingButtonText: {
+    flexShrink: 1,
+    fontFamily: 'GeneralSans-Semibold',
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    includeFontPadding: false,
   },
   privacyNoteRow: {
     flexDirection: 'row',

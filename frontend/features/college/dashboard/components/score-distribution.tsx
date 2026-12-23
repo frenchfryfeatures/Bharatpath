@@ -1,9 +1,11 @@
+import { figure } from "../../withheld";
 import { DashboardBand } from "../types";
 
 interface ScoreDistributionProps {
   bands: DashboardBand[];
   medianScore: number | null;
   belowFloor: boolean;
+  scoredStudents: number | null;
   minCohortSize: number;
 }
 
@@ -20,12 +22,11 @@ export function ScoreDistribution({
   bands,
   medianScore,
   belowFloor,
+  scoredStudents,
   minCohortSize,
 }: Readonly<ScoreDistributionProps>) {
-  const totalConsenting = bands.reduce(
-    (sum, band) => sum + (band.count ?? 0),
-    0,
-  );
+  const withheld = bands.length === 0;
+  const someHidden = bands.some((band) => band.count === null);
 
   const maxCount = Math.max(
     ...bands.map((band) => band.count ?? 0),
@@ -42,29 +43,32 @@ export function ScoreDistribution({
 
           <p className="mt-1 text-xs text-[#8a91a0]">
             {belowFloor
-              ? `Fewer than ${minCohortSize} consenting students`
-              : `${totalConsenting} consenting students`}
+              ? `Fewer than ${minCohortSize} students linked`
+              : withheld || scoredStudents === null
+                ? `Fewer than ${minCohortSize} students with a score`
+                : `${scoredStudents} students with a score`}
           </p>
         </div>
 
         <span className="text-xl font-semibold text-[#151b2b]">
-          {medianScore ?? 0}{" "}
+          {figure(medianScore)}{" "}
           <span className="text-xs font-normal text-[#8a91a0]">
             median
           </span>
         </span>
       </div>
 
-      {belowFloor ? (
+      {withheld ? (
         <p className="mt-8 rounded-lg bg-[#f5f6f8] p-4 text-xs text-[#697386]">
-          The cohort is below the privacy floor, so individual band
-          counts are withheld until more students consent to share.
+          {belowFloor
+            ? `Scores appear once ${minCohortSize} students are linked and ${minCohortSize} of them have a score.`
+            : `Scores appear once ${minCohortSize} students have a score.`}
         </p>
       ) : (
         <div className="mt-8 grid grid-cols-4 gap-4">
           {bands.map((band, index) => {
             const count = band.count ?? 0;
-            const barHeight = Math.max(
+            const barHeight = band.count === null ? 0 : Math.max(
               4,
               Math.round((count / maxCount) * MAX_BAR_HEIGHT),
             );
@@ -72,7 +76,7 @@ export function ScoreDistribution({
             return (
               <div key={band.label}>
                 <p className="text-lg font-semibold text-[#151b2b]">
-                  {band.count ?? 0}
+                  {figure(band.count)}
                 </p>
 
                 <div
@@ -98,6 +102,7 @@ export function ScoreDistribution({
 
       <p className="mt-6 text-xs text-[#8a91a0]">
         Only students who consented to share are counted.
+        {someHidden ? " A dash is a group too small to show." : ""}
       </p>
     </div>
   );

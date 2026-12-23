@@ -19,6 +19,7 @@ import {
 } from "@/store/college/roster-imports";
 import { CollegeErrorState } from "@/features/college/components/college-error-state";
 import { BackLink } from "@/components/common/back-link";
+import { givesWay } from "@/lib/api/error-message";
 
 export interface RosterPreviewProps {
   importId: string;
@@ -52,9 +53,7 @@ export function RosterPreview({ importId }: Readonly<RosterPreviewProps>) {
 
   const {
     currentData,
-    isLoading,
     isFetching,
-    isError,
     error,
     refetch,
   } = useGetRosterImportRowsQuery({
@@ -171,7 +170,7 @@ export function RosterPreview({ importId }: Readonly<RosterPreviewProps>) {
             ))}
           </div>
 
-          {importQuery.isError || isError ? (
+          {givesWay(importQuery) || givesWay({ currentData, error }) ? (
             <CollegeErrorState
               error={importQuery.error ?? error}
               title="Roster preview unavailable"
@@ -193,7 +192,7 @@ export function RosterPreview({ importId }: Readonly<RosterPreviewProps>) {
               keyExtractor={(row) => String(row.rowNumber)}
               itemLabel="rows"
               isLoading={
-                importQuery.isLoading || isLoading || isFetching
+                importQuery.isLoading || (isFetching && !currentData)
               }
               skeletonRows={10}
               emptyTitle="No rows"

@@ -232,7 +232,7 @@ export const authService = {
     token: string,
     email?: string,
     pool: "CANDIDATE" | "BUSINESS" = "CANDIDATE",
-  ): Promise<LoginResponse> {
+  ): Promise<LoginResponse & { needsOrganisation: boolean }> {
     return resolveSession(token, email ?? "", { pool });
   },
 
@@ -353,6 +353,8 @@ export const authService = {
           return resolveSession(renewed.token, "", { pool: poolOfToken(renewed.token) ?? "CANDIDATE" });
         }
         if (renewed.status === "EXPIRED") handleSessionExpired();
+        // Could not be renewed for want of an answer: the sign-in may still be good.
+        else throw new ApiError("The authentication service is unavailable. Please try again.", 503, "AUTH_ERROR");
       }
       throw error;
     }

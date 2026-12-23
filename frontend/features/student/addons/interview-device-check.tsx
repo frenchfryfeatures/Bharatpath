@@ -11,7 +11,7 @@ import { playInterviewTestTone, sampleInterviewAudio, verifyInterviewStorage } f
 const steps = [
   { title: "Microphone", prompt: "Speak for two seconds after selecting Test microphone.", action: "Test microphone" },
   { title: "Audio output", prompt: "Play a tone and confirm whether you heard it.", action: "Play test tone" },
-  { title: "Connection", prompt: "Upload a small test file to interview storage.", action: "Test upload" },
+  { title: "Connection", prompt: "Send a small test file to check your connection.", action: "Test upload" },
   { title: "Storage", prompt: "Write a temporary recording and measure available browser storage.", action: "Test storage" },
   { title: "Background noise", prompt: "Stay quiet for two seconds while we measure background noise.", action: "Measure noise" },
 ];
@@ -73,7 +73,7 @@ export function InterviewDeviceCheck({ scope, onPassed }: { scope: string; onPas
             body: new Uint8Array(probe.size_bytes),
             signal: AbortSignal.timeout(12_000),
           });
-          if (!response.ok) throw new Error("Interview storage did not accept the test upload.");
+          if (!response.ok) throw new Error("The test file was not accepted. Check your connection and retry.");
           const elapsed = Math.max(1, Math.ceil(performance.now() - started));
           const kbps = Math.floor(probe.size_bytes * 8 / elapsed);
           if (kbps < 16) throw new Error("The upload was too slow. Switch to a stronger connection and retry.");
@@ -91,7 +91,13 @@ export function InterviewDeviceCheck({ scope, onPassed }: { scope: string; onPas
         }
         case 4: {
           await sampleInterviewAudio(true);
-          const result = await save({ scope, readings: { ...readings.current, quiet_env_ok: true } }).unwrap();
+          let result;
+          try {
+            result = await save({ scope, readings: { ...readings.current, quiet_env_ok: true } }).unwrap();
+          } catch {
+            setError("Could not verify and save your device check right now. Check your connection and retry.");
+            return;
+          }
           if (!result.passed || !result.valid_until) {
             setStep(2);
             setError("The upload could not be verified. Run the connection check again.");
@@ -107,7 +113,7 @@ export function InterviewDeviceCheck({ scope, onPassed }: { scope: string; onPas
     } catch (caught) {
       const fallback = step === 0 ? "Allow microphone access and try recording again."
         : step === 1 ? "Audio playback failed. Check your output device and retry."
-        : step === 2 ? "Could not upload to interview storage. Check your connection and retry."
+        : step === 2 ? "The test file did not go through. Check your connection and retry."
         : step === 3 ? "Could not verify browser storage. Check storage settings and retry."
         : "The quiet-room check could not finish. Check microphone access and retry.";
       await fail(caught instanceof Error && caught.name === "Error" ? caught.message : fallback);

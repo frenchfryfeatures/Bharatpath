@@ -15,6 +15,7 @@ import {
 import { StudentErrorState } from "@/features/student/components";
 import { Skeleton } from "@/components/common/loading";
 import { StudentPage } from "@/features/student/shell";
+import { givesWay } from "@/lib/api/error-message";
 import { Practice } from "./practice";
 import { useGetInterviewReportQuery, type AnswerCoach, type InterviewReport } from "@/store/student/learning.api";
 
@@ -72,7 +73,7 @@ export default function InterviewFeedbackPage() {
 
         {report.isLoading ? (
           <FeedbackLoading />
-        ) : report.isError ? (
+        ) : givesWay(report) ? (
           <StudentErrorState
             error={report.error}
             title="Interview feedback could not be loaded"
@@ -271,7 +272,7 @@ function FeedbackFailed({ reason }: { reason: string | null }) {
     : "We could not prepare feedback for this interview.";
   return (
     <div className="rounded-2xl border border-[#E9D9A9] bg-[#FFF9E8] p-6 text-center">
-      <h1 className="text-xl font-semibold text-[#0A1931]">Feedback unavailable</h1>
+      <h1 className="text-xl font-semibold text-[#0A1931]">Feedback could not be prepared</h1>
       <p className="mt-2 text-[13px] leading-6 text-[#5F6B80]">{message}</p>
       <Link href="/student/interview" className="mt-5 inline-flex rounded-lg bg-[#604BB5] px-5 py-3 text-[12px] font-bold text-white">Back to interviews</Link>
     </div>

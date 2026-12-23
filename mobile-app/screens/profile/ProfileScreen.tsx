@@ -56,6 +56,7 @@ import {
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { LANGUAGE_CHOICE_ENABLED } from '@/services/storage/locale';
+import type { MissingScore } from '@/screens/score/score-view';
 
 export interface ProfileScreenProps {
   /** Candidate's full name from `candidate_profiles.full_name`. */
@@ -74,13 +75,13 @@ export interface ProfileScreenProps {
   bandName?: string;
   /** Real score value. Undefined while PENDING or on error - show a dash. */
   score?: number;
-  /** True while the score is still being computed (PENDING) or loading. */
-  scorePending?: boolean;
+  /** Why there is no score; null while that is still being read. */
+  missingScore?: MissingScore | null;
   /** Active applications as the card reads ("7", or "100+"). Undefined while loading. */
   activeApplications?: string;
-  /** Candidate's subscription state ('ACTIVE', 'NONE', etc.) */
+  /** What `planStatus` calls the plan ("Active", "College seat", "No plan"). */
   subscriptionState?: string;
-  /** True if the candidate has active paid subscription access */
+  /** True while paid features are open, by a plan or by a college seat. */
   hasSubscriptionAccess?: boolean;
   activeTab?: TabName;
   onTabPress?: (tab: TabName, href: string) => void;
@@ -118,7 +119,7 @@ export function ProfileScreen({
   locationLabel,
   bandName,
   score,
-  scorePending = true,
+  missingScore = null,
   activeApplications,
   subscriptionState,
   hasSubscriptionAccess,
@@ -149,6 +150,8 @@ export function ProfileScreen({
   const displayName = name?.trim() || 'Candidate';
   const displayInitials = initials?.trim() || '?';
   const scoreDisplay = score != null ? String(score) : '-';
+  const scoreCaption =
+    score != null ? 'Explore your readiness band' : missingScore?.title ?? 'Loading your Bharatpath Score';
   const activeDisplay = activeApplications ?? '-';
   return (
     <View style={styles.root}>
@@ -220,13 +223,13 @@ export function ProfileScreen({
               ]}
               onPress={onScorePress}
               accessibilityRole="button"
-              accessibilityLabel={`Bharatpath Score: ${scorePending && score == null ? 'being prepared' : scoreDisplay}. View your Bharatpath Score.`}
+              accessibilityLabel={score == null ? scoreCaption : `Bharatpath Score: ${score}. View your Bharatpath Score.`}
             >
               <View style={styles.statCardHeader}>
                 <Text style={styles.statLabelDark}>Bharatpath Score</Text>
                 <CaretRight size={18} color="#F1EAF7" weight="bold" />
               </View>
-              {scorePending && score == null ? (
+              {score == null && (!missingScore || missingScore.kind === 'pending') ? (
                 <ActivityIndicator
                   size="small"
                   color="#F1EAF7"
@@ -238,7 +241,7 @@ export function ProfileScreen({
                   {score != null && <Text style={styles.scoreMax}>/ 1000</Text>}
                 </View>
               )}
-              <Text style={styles.scoreCaption}>{score == null ? scorePending ? 'Your Bharatpath Score is being prepared' : 'Your Bharatpath Score is not available yet' : 'Explore your readiness band'}</Text>
+              <Text style={styles.scoreCaption}>{scoreCaption}</Text>
             </Pressable>
           </View>
           <View style={styles.statsRow}>

@@ -4,7 +4,7 @@ import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LifeBuoy, MessageSquarePlus, Send } from "lucide-react";
+import { CheckCircle2, LifeBuoy, MessageSquarePlus, Send } from "lucide-react";
 
 import {
   EmptyState,
@@ -17,17 +17,24 @@ import {
 import { formatDateTime } from "@/features/student/formatters";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { Skeleton } from "@/components/common/loading";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
+  useCloseSupportThreadMutation,
   useGetSupportThreadQuery,
   useGetSupportThreadsQuery,
   usePostSupportMessageMutation,
   useStartSupportThreadMutation,
+  type SupportHistoryItem,
+  type SupportMessage,
+  type SupportThread,
   type SupportThreadState,
   type SupportTopic,
 } from "@/store/student/support.api";
 import { BackLink } from "@/components/common/back-link";
+
+import { YourDisputes } from "./your-disputes";
 
 export const TOPIC_LABEL: Record<SupportTopic, string> = {
   PROFILE_REVIEW: "My profile is under review",
@@ -93,84 +100,90 @@ export function StudentSupportPage() {
             icon={<MessageSquarePlus size={16} />}
             onClick={() => go("new=OTHER")}
           >
-            New message
+            New ticket
           </PillButton>
         }
       />
       <p className="mb-4 max-w-2xl text-[13px] leading-5 text-[#5F6B80]">
-        Write to the BharatPath team. A person reads every message and replies here, and
-        we&apos;ll email you when we do.
+        Raise a ticket with the BharatPath team. A person reads every message and replies
+        here, and we&apos;ll email you when we do. Quote your ticket number if you contact us
+        another way.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
-        <section
-          aria-label="Your conversations"
-          className={showingDetail ? "hidden lg:block" : "block"}
-        >
-          <StudentCard padded={false} className="overflow-hidden">
-            {threads.isLoading ? (
-              <div className="space-y-3 p-4">
-                <Skeleton className="h-14 w-full" />
-                <Skeleton className="h-14 w-full" />
-              </div>
-            ) : threads.error ? (
-              <div className="p-4">
-                <StudentErrorState
-                  variant="inline"
-                  error={threads.error}
-                  fallback="Could not load your conversations."
-                  onRetry={() => void threads.refetch()}
-                />
-              </div>
-            ) : threads.data && threads.data.items.length > 0 ? (
-              <ul className="divide-y divide-[#EEE9F5]">
-                {threads.data.items.map((thread) => {
-                  const active = thread.id === selected;
-                  return (
-                    <li key={thread.id}>
-                      <button
-                        type="button"
-                        onClick={() => go(`thread=${thread.id}`)}
-                        aria-current={active ? "true" : undefined}
-                        className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition ${active ? "bg-[#F3F0FA]" : "hover:bg-[#FAF8FD]"}`}
-                      >
-                        <span className="flex items-center gap-2">
-                          {thread.unread ? (
+        <div className={`${showingDetail ? "hidden lg:flex" : "flex"} min-w-0 flex-col gap-4`}>
+          <YourDisputes />
+          <section aria-label="Your tickets">
+            <StudentCard padded={false} className="overflow-hidden">
+              {threads.isLoading ? (
+                <div className="space-y-3 p-4">
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
+                </div>
+              ) : givesWay(threads) ? (
+                <div className="p-4">
+                  <StudentErrorState
+                    variant="inline"
+                    error={threads.error}
+                    fallback="We could not load your tickets."
+                    onRetry={() => void threads.refetch()}
+                  />
+                </div>
+              ) : threads.data && threads.data.items.length > 0 ? (
+                <ul className="divide-y divide-[#EEE9F5]">
+                  {threads.data.items.map((thread) => {
+                    const active = thread.id === selected;
+                    return (
+                      <li key={thread.id}>
+                        <button
+                          type="button"
+                          onClick={() => go(`thread=${thread.id}`)}
+                          aria-current={active ? "true" : undefined}
+                          className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition ${active ? "bg-[#F3F0FA]" : "hover:bg-[#FAF8FD]"}`}
+                        >
+                          <span className="truncate text-[11px] text-[#5F6B80]">
+                            <span className="font-semibold text-[#5F4DB2]">{thread.reference}</span>
+                            {" · "}
+                            {TOPIC_LABEL[thread.topic]}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            {thread.unread ? (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full bg-[#5F4DB2]"
+                                aria-label="New reply"
+                              />
+                            ) : null}
                             <span
-                              className="h-2 w-2 shrink-0 rounded-full bg-[#5F4DB2]"
-                              aria-label="New reply"
-                            />
-                          ) : null}
-                          <span
-                            className={`flex-1 truncate text-[14px] ${thread.unread ? "font-bold" : "font-semibold"} text-[#0A1931]`}
-                          >
-                            {thread.subject}
+                              className={`flex-1 truncate text-[14px] ${thread.unread ? "font-bold" : "font-semibold"} text-[#0A1931]`}
+                            >
+                              {thread.subject}
+                            </span>
                           </span>
-                        </span>
-                        <span className="flex items-center justify-between gap-2">
-                          <StatusChip tone={STATE_TONE[thread.state]}>
-                            {STATE_LABEL[thread.state]}
-                          </StatusChip>
-                          <span className="text-[11px] text-[#5F6B80]">
-                            {formatDateTime(thread.last_message_at)}
+                          <span className="flex items-center justify-between gap-2">
+                            <StatusChip tone={STATE_TONE[thread.state]}>
+                              {STATE_LABEL[thread.state]}
+                            </StatusChip>
+                            <span className="text-[11px] text-[#5F6B80]">
+                              {formatDateTime(thread.last_message_at)}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="p-4">
-                <EmptyState
-                  icon={<LifeBuoy size={22} />}
-                  title="No messages yet"
-                  message="Questions about your profile, a job or a payment? Write to us."
-                />
-              </div>
-            )}
-          </StudentCard>
-        </section>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="p-4">
+                  <EmptyState
+                    icon={<LifeBuoy size={22} />}
+                    title="No tickets yet"
+                    message="Questions about your profile, a job or a payment? Write to us."
+                  />
+                </div>
+              )}
+            </StudentCard>
+          </section>
+        </div>
 
         <section className={showingDetail ? "block" : "hidden lg:block"}>
           {composing ? (
@@ -186,7 +199,7 @@ export function StudentSupportPage() {
           ) : (
             <StudentCard className="hidden min-h-[240px] items-center justify-center text-center lg:flex">
               <p className="text-[13px] text-[#5F6B80]">
-                Choose a conversation, or start a new one.
+                Choose a ticket, or raise a new one.
               </p>
             </StudentCard>
           )}
@@ -223,10 +236,10 @@ function NewConversation({
     if (!body.trim()) return setError("Write your message.");
     try {
       const thread = await start({ topic, subject: subject.trim(), body: body.trim() }).unwrap();
-      showSuccessFeedback("Message sent. We'll reply here.");
+      showSuccessFeedback(`Ticket ${thread.reference} raised. We'll reply here.`);
       onStarted(thread.id);
     } catch (failure) {
-      setError(getApiErrorMessage(failure, "Could not send your message. Please try again."));
+      setError(getApiErrorMessage(failure, "We could not send your message. Please try again."));
     }
   };
 
@@ -239,7 +252,7 @@ function NewConversation({
           void submit();
         }}
       >
-        <h2 className="text-[16px] font-bold text-[#0A1931]">New message to support</h2>
+        <h2 className="text-[16px] font-bold text-[#0A1931]">New ticket</h2>
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-[#0A1931]">What is it about?</span>
           <SelectDropdown
@@ -279,12 +292,33 @@ function NewConversation({
             Cancel
           </PillButton>
           <PillButton type="submit" icon={<Send size={15} />} disabled={state.isLoading}>
-            {state.isLoading ? "Sending…" : "Send"}
+            {state.isLoading ? "Sending…" : "Raise ticket"}
           </PillButton>
         </div>
       </form>
     </StudentCard>
   );
+}
+
+type TimelineEntry =
+  | { at: string; message: SupportMessage; event?: undefined }
+  | { at: string; event: SupportHistoryItem; message?: undefined };
+
+/** The messages, with when the ticket was opened, closed and reopened between them. */
+function timeline(thread: SupportThread): TimelineEntry[] {
+  // "Opened" is written in the same instant as the first message, and comes
+  // before it: the events go in first, and a sort leaves equals as they were.
+  return [
+    ...thread.history.map((event) => ({ at: event.at, event })),
+    ...thread.messages.map((message) => ({ at: message.created_at, message })),
+  ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+}
+
+function eventText(event: SupportHistoryItem, reference: string): string {
+  const you = event.by === "YOU";
+  if (event.kind === "CREATED") return `Ticket ${reference} opened`;
+  if (event.kind === "CLOSED") return you ? "You marked this ticket solved" : "Support closed this ticket";
+  return you ? "You reopened this ticket" : "Support reopened this ticket";
 }
 
 function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
@@ -295,10 +329,14 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
     refetchOnFocus: true,
   });
   const [post, posting] = usePostSupportMessageMutation();
+  const [close, closing] = useCloseSupportThreadMutation();
   const [reply, setReply] = useState("");
   const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [closeError, setCloseError] = useState("");
   const end = useRef<HTMLDivElement>(null);
-  const count = thread.data?.messages.length ?? 0;
+  const entries = useMemo(() => (thread.data ? timeline(thread.data) : []), [thread.data]);
+  const count = entries.length;
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
@@ -311,11 +349,20 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
       await post({ id, body: reply.trim() }).unwrap();
       setReply("");
     } catch (failure) {
-      setError(getApiErrorMessage(failure, "Could not send your message. Please try again."));
+      setError(getApiErrorMessage(failure, "We could not send your message. Please try again."));
     }
   };
 
-  const messages = useMemo(() => thread.data?.messages ?? [], [thread.data]);
+  const markSolved = async () => {
+    setCloseError("");
+    try {
+      await close(id).unwrap();
+      setAsking(false);
+      showSuccessFeedback("Ticket closed. Glad we could help.");
+    } catch (failure) {
+      setCloseError(getApiErrorMessage(failure, "We could not close this ticket. Please try again."));
+    }
+  };
 
   if (thread.isLoading) {
     return (
@@ -325,13 +372,13 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
       </StudentCard>
     );
   }
-  if (thread.error || !thread.data) {
+  if (!thread.data || givesWay(thread)) {
     return (
       <StudentCard>
         <StudentErrorState
           variant="inline"
           error={thread.error}
-          fallback="Could not open this conversation."
+          fallback="We could not open this ticket."
         />
       </StudentCard>
     );
@@ -342,17 +389,61 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
     <StudentCard padded={false} className="flex flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-[#EEE9F5] px-5 py-4">
         <BackLink onClick={onBack} tone="student" className="mr-1 lg:hidden">
-          All messages
+          All tickets
         </BackLink>
         <span className="flex min-w-0 flex-1 flex-col">
           <h2 className="truncate text-[16px] font-bold text-[#0A1931]">{data.subject}</h2>
-          <span className="text-[12px] text-[#5F6B80]">{TOPIC_LABEL[data.topic]}</span>
+          <span className="text-[12px] text-[#5F6B80]">
+            {/* One click selects it, to be quoted somewhere else. */}
+            <span className="select-all font-semibold text-[#5F4DB2]">Ticket {data.reference}</span>
+            {" · "}
+            {TOPIC_LABEL[data.topic]}
+          </span>
         </span>
         <StatusChip tone={STATE_TONE[data.state]}>{STATE_LABEL[data.state]}</StatusChip>
+        {data.state !== "CLOSED" ? (
+          <PillButton
+            variant="secondary"
+            icon={<CheckCircle2 size={15} />}
+            onClick={() => {
+              setCloseError("");
+              setAsking(true);
+            }}
+          >
+            My issue is solved
+          </PillButton>
+        ) : null}
       </header>
+      {asking && data.state !== "CLOSED" ? (
+        <ConfirmModal
+          open
+          variant="student"
+          title="Mark this ticket solved?"
+          description="It will move to Closed. If you write again, it reopens."
+          confirmLabel="Mark solved"
+          cancelLabel="Not yet"
+          icon={<CheckCircle2 size={20} />}
+          confirmLoading={closing.isLoading}
+          onClose={() => setAsking(false)}
+          onConfirm={() => void markSolved()}
+        >
+          {closeError ? (
+            <p role="alert" className="text-[13px] font-semibold text-[#B42318]">
+              {closeError}
+            </p>
+          ) : null}
+        </ConfirmModal>
+      ) : null}
 
       <ol className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-5 py-4" aria-live="polite">
-        {messages.map((message) => {
+        {entries.map(({ at, event, message }) => {
+          if (event) {
+            return (
+              <li key={`${event.kind}-${at}`} className="text-center text-[11px] text-[#5F6B80]">
+                {eventText(event, data.reference)} · {formatDateTime(at)}
+              </li>
+            );
+          }
           const mine = message.author === "USER";
           return (
             <li key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -386,7 +477,7 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
       >
         {data.state === "CLOSED" ? (
           <p className="text-[12px] text-[#5F6B80]">
-            This conversation is closed. Writing again reopens it.
+            This ticket is closed. Writing again reopens it.
           </p>
         ) : null}
         <label className="sr-only" htmlFor={`reply-${id}`}>

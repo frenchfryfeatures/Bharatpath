@@ -90,6 +90,10 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
   };
 
   const leadsPagination = leads.pagination;
+  const usesLeads = !isOrganisations && !isAllCandidates;
+  const failure = usesLeads ? leads.error : error;
+  // A list that was refused or failed is not an empty one.
+  const showList = !failure || (usesLeads ? leads.rows : filteredUsers).length > 0;
 
   return (
     <div className="min-w-0 space-y-0">
@@ -190,12 +194,11 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
       {/* ================================================================ */}
 
 
-      {(isOrganisations || isAllCandidates) && error ? <ErrorState error={error} fallback="Could not load users." className="mb-3" /> : null}
-      {!isOrganisations && !isAllCandidates && leads.error ? <ErrorState error={leads.error} fallback="Could not load candidates." className="mb-3" /> : null}
+      {failure ? <ErrorState error={failure} fallback={isOrganisations ? "Could not load organisations." : "Could not load candidates."} className="mb-3" /> : null}
 
-      {segment === "candidates" && isAllCandidates && <CandidatesTab users={filteredUsers} isLoading={isLoading} searching={searching} pagination={pagination} />}
+      {showList && segment === "candidates" && isAllCandidates && <CandidatesTab users={filteredUsers} isLoading={isLoading} searching={searching} pagination={pagination} />}
 
-      {segment === "candidates" && !isAllCandidates && (
+      {showList && segment === "candidates" && !isAllCandidates && (
         <LeadsTab
           tab={leadTab}
           leads={leads.rows}
@@ -205,7 +208,7 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
         />
       )}
 
-      {segment === "employers" && (
+      {showList && segment === "employers" && (
         <EmployersTab
           users={filteredUsers}
           isLoading={isLoading}
@@ -215,7 +218,7 @@ export function UsersPage({ section = "candidates" }: { section?: "candidates" |
         />
       )}
 
-      {segment === "institutions" && (
+      {showList && segment === "institutions" && (
         <InstitutionsTab
           users={filteredUsers}
           isLoading={isLoading}

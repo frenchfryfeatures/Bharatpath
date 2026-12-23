@@ -19,9 +19,22 @@ import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 type PendingChange = "ON" | "OFF" | null;
 
 function mfaError(error: unknown): string {
-  return error instanceof Error && error.message
-    ? error.message
-    : "Could not update authenticator settings. Please try again.";
+  const name = error && typeof error === "object" && "name" in error
+    ? String(error.name)
+    : "";
+  switch (name) {
+    case "UserUnAuthenticatedException":
+    case "NotAuthorizedException":
+      return "Your sign-in has ended. Sign in again to change this.";
+    case "CodeMismatchException":
+    case "EnableSoftwareTokenMFAException":
+      return "That code did not match. Check your authenticator app and try again.";
+    case "LimitExceededException":
+    case "TooManyRequestsException":
+      return "Too many attempts. Please wait a moment and try again.";
+    default:
+      return "Could not update authenticator settings. Please try again.";
+  }
 }
 
 function needsSetup(error: unknown): boolean {
@@ -88,7 +101,7 @@ export function MfaSettingsControl() {
         const stillEnabled = hasTotpEnabled(preference);
         setEnabled(stillEnabled);
         if (stillEnabled) {
-          setError("Cognito still has authenticator MFA enabled for this account. It may be required by the user pool.");
+          setError("The authenticator is still on for this account. Please contact support.");
           return;
         }
         setNotice("Authenticator MFA is off for this account.");
@@ -101,7 +114,7 @@ export function MfaSettingsControl() {
         await updateMFAPreference({ totp: "PREFERRED" });
         const enabledNow = hasTotpEnabled(await fetchMFAPreference());
         setEnabled(enabledNow);
-        if (!enabledNow) throw new Error("Cognito did not enable authenticator MFA. Please try again.");
+        if (!enabledNow) throw new Error("authenticator not enabled");
         setNotice("Authenticator MFA is on.");
         return;
       } catch (caught) {
@@ -140,7 +153,7 @@ export function MfaSettingsControl() {
       await updateMFAPreference({ totp: "PREFERRED" });
       const enabledNow = hasTotpEnabled(await fetchMFAPreference());
       setEnabled(enabledNow);
-      if (!enabledNow) throw new Error("Cognito did not enable authenticator MFA. Please try again.");
+      if (!enabledNow) throw new Error("authenticator not enabled");
       setNotice("Authenticator MFA is on.");
       closeSetup();
     } catch (caught) {

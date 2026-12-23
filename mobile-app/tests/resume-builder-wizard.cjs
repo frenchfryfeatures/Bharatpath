@@ -71,6 +71,11 @@ test('the builder validates optional Indian mobile numbers and limits input to t
  assert.deepEqual(errors(''),[]);
  assert.deepEqual(errors('+919876543210'),[]);
  assert.deepEqual(errors('9876543210'),[]);
+ assert.deepEqual(errors('8750463270'),[]);
+ assert.deepEqual(errors('+918750463270'),[]);
+ assert.deepEqual(errors('8050000000'),[]);
+ assert.deepEqual(errors('8020000000'),[]);
+ assert.deepEqual(errors('6122000000'),[]);
  assert.match(errors('+911234567890')[0],/10-digit Indian mobile number/);
  assert.match(errors('+91987654321')[0],/10-digit Indian mobile number/);
  assert.match(errors('+14155552671')[0],/10-digit Indian mobile number/);

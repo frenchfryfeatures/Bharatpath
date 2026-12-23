@@ -44,10 +44,16 @@ class _Base(ApiSchema):
 #: resume but whose scoring job has not finished is waiting, and the client
 #: shows a spinner rather than a 404 for a resource that is about to exist.
 #:
-#: It is also what every failure resolves to. `scoring-approach.md` section 11:
-#: we never produce a partial or degraded score, because a plausible wrong
-#: number is unfixable once the candidate has seen it.
-ScoreStatus = Literal["READY", "PENDING"]
+#: It is also what a failure looks like while it is retried.
+#: `scoring-approach.md` section 11: we never produce a partial or degraded
+#: score, because a plausible wrong number is unfixable once the candidate has
+#: seen it.
+#:
+#: NOT_REQUESTED (2026-12-22) is the other half: no score, and none coming. The
+#: candidate never confirmed a resume, or the request failed for good and its
+#: update was given back. Told "PENDING" they would wait for ever, and nobody
+#: can apply without a score, so a client shows where to ask for one.
+ScoreStatus = Literal["READY", "PENDING", "NOT_REQUESTED"]
 
 
 class CandidateScoreResponse(_Base):

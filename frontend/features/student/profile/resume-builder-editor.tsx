@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 
 import { ResumeBuilderStep } from "@/features/student/onboarding/components/resume-builder-step";
 import { useComparedResume } from "@/features/student/onboarding/components/resume-draft-changes";
-import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
+import { givesWay } from "@/lib/api/error-message";
+import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useGetBuilderDraftQuery, useGetResumeVersionQuery, useGetResumeVersionsQuery, type BuilderTemplateKey } from "@/store/student";
 
 export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, returnTo = "profile" }: { templateKey?: BuilderTemplateKey; section?: string; resumeVersionId?: string; returnTo?: "profile" | "resume-details" }) {
@@ -22,18 +22,15 @@ export function ResumeBuilderEditor({ templateKey, section, resumeVersionId, ret
   };
 
   const loading = (Boolean(resumeVersionId) && selectedVersion.isLoading) || draft.isLoading || (!draft.data && !draft.isError);
-  const loadFailed = !loading && (draft.isError || Boolean(resumeVersionId && (selectedVersion.isError || selectedVersion.data?.structuredStatus !== "READY")));
-
-  useEffect(() => {
-    if (loadFailed) showErrorFeedback("Your resume details could not be loaded.");
-  }, [loadFailed]);
+  // A refresh that fails while someone is writing leaves them to it.
+  const loadFailed = !loading && (givesWay(draft) || Boolean(resumeVersionId && (givesWay(selectedVersion) || selectedVersion.data?.structuredStatus !== "READY")));
 
   if (loading) {
     return <div className="grid min-h-full place-items-center text-sm text-[#5F4DB2]"><span className="inline-flex items-center gap-2"><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Loading your resume…</span></div>;
   }
 
   if (loadFailed) {
-    return <div className="mx-auto max-w-lg p-8 text-center"><button type="button" onClick={() => { void draft.refetch(); if (resumeVersionId) void selectedVersion.refetch(); }} className="mt-3 rounded-full bg-[#5F4DB2] px-4 py-2 text-sm font-semibold text-white">Try again</button><button type="button" onClick={() => router.replace("/student/profile#profile-reports")} className="ml-3 text-sm underline">Back to profile</button></div>;
+    return <div className="mx-auto max-w-lg p-8 text-center"><p className="text-sm text-[#5F6B80]">Your resume details could not be loaded. Check your connection and try again.</p><button type="button" onClick={() => { void draft.refetch(); if (resumeVersionId) void selectedVersion.refetch(); }} className="mt-3 rounded-full bg-[#5F4DB2] px-4 py-2 text-sm font-semibold text-white">Try again</button><button type="button" onClick={() => router.replace("/student/profile#profile-reports")} className="ml-3 text-sm underline">Back to profile</button></div>;
   }
 
   const selectedTemplate = templateKey ?? draft.data?.template_key ?? "classic";

@@ -49,6 +49,17 @@ async def test_an_ip_is_limited_before_it_authenticates(client: Any, global_limi
     assert (await client.get(HEALTH, headers={"X-Forwarded-For": _ip()})).status_code == 200
 
 
+async def test_a_browser_is_told_it_was_limited(client: Any, global_limits: Any) -> None:
+    """Without the CORS header it reports a network failure, and the person is
+    told to check their connection."""
+    headers = {"X-Forwarded-For": _ip(), "Origin": get_settings().cors_allowed_origins[0]}
+    for _ in range(3):
+        await client.get(HEALTH, headers=headers)
+    over = await client.get(HEALTH, headers=headers)
+    assert over.status_code == 429
+    assert over.headers["access-control-allow-origin"] == headers["Origin"]
+
+
 async def test_a_spoofed_leading_forwarded_entry_does_not_buy_a_fresh_budget(
     client: Any, global_limits: Any
 ) -> None:

@@ -7,6 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import {
   BriefcaseBusiness,
+  ChevronDown,
   Mail,
   MapPin,
   Pencil,
@@ -199,11 +200,17 @@ export function CareerOverview({
       {profile.data?.external_resume_unchanged && <p className="rounded-xl bg-amber-50 p-4 text-sm">
         Your profile is updated. Your uploaded file stays as it was. Keep it, <Link className="underline" href="/student/profile/resume">upload a replacement</Link> or <Link className="underline" href="/student/profile/resume/edit?from=resume-details">build a new PDF from your profile</Link>.
       </p>}
-      {profile.data?.professional && <section className="rounded-2xl border p-5 text-sm">
-        <h2 className="font-semibold">Professional details</h2>
+      {profile.data?.professional && <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-[13px] leading-5 text-[#3A4761]">
+        <h2 className="mb-2 text-[15px] font-semibold leading-5 text-[#0A1931]">Professional details</h2>
         {Object.entries(profile.data.professional).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
-          <details key={key} className="my-3 break-words"><summary className="cursor-pointer capitalize">{key.replaceAll("_"," ")}</summary>{describeFact(value)}</details>)}
-        <Link href="/student/profile/resume/edit?from=resume-details" className="text-[#5F4DB2] underline">Edit shared details in the resume builder</Link>
+          <details key={key} className="group break-words border-b border-[#F0EBDF] py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium text-[#0A1931] [&::-webkit-details-marker]:hidden">
+              <span className="first-letter:uppercase">{key.replaceAll("_"," ")}</span>
+              <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-[#5F6B80] transition-transform group-open:rotate-180" />
+            </summary>
+            <p className="mt-2">{describeFact(value)}</p>
+          </details>)}
+        <Link href="/student/profile/resume/edit?from=resume-details" className="mt-3 inline-block font-semibold text-[#5F4DB2] underline underline-offset-2">Edit shared details in the resume builder</Link>
       </section>}
       {profile.isError && (
         <p

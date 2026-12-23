@@ -1658,6 +1658,9 @@ async def save_job(
         if "row-level security" in str(exc.orig):
             raise JobNotFoundError() from exc
         raise
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, user_id, "save", job=job_id, at=saved_at)
     return SavedJobState(job_id=job_id, saved=True, saved_at=saved_at)
 
 

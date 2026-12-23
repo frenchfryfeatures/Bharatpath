@@ -175,6 +175,7 @@ class AuditAction(StrEnum):
 
     # Notifications. Stopping messages to a person is our decision
     # about them, so it is recorded like one.
+    COMMUNICATIONS = "communications"
     NOTIFICATIONS_SUPPRESSED = "notifications_suppressed"
 
     # Privacy

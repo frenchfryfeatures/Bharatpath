@@ -238,7 +238,7 @@ export function JobBoard() {
           </p>
           {loading && <p role="status" className="rounded-2xl border border-lilac-line bg-white p-8 text-muted">Loading jobs…</p>}
           {error && <div role="alert" className="rounded-2xl border border-lilac-line bg-white p-8"><p>{error}</p><button type="button" onClick={retry} className={`${buttonClass("primary")} mt-4`}>Try again</button></div>}
-          {!loading && !error && <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          {results.length > 0 && <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {results.map((j) => (
               <li key={j.id}>
                 <JobCard job={j} />

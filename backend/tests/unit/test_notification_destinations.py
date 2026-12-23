@@ -114,8 +114,8 @@ def test_the_reminder_is_an_in_app_template_with_no_variables() -> None:
 
 @pytest.mark.parametrize(
     ("utc_hour", "due"),
-    # 14:30 UTC is 20:00 IST; 17:30 UTC is 23:00 IST.
-    [(14, False), (15, True), (17, True), (18, False), (3, False)],
+    # 13:30 UTC is 19:00 IST and 15:30 UTC is 21:00 IST.
+    [(13, False), (14, True), (15, True), (16, False), (17, False), (18, False), (3, False)],
 )
 def test_the_reminder_is_sent_only_in_the_evening_ist(utc_hour: int, due: bool) -> None:
     now = datetime(2026, 11, 23, utc_hour, 0, tzinfo=UTC)

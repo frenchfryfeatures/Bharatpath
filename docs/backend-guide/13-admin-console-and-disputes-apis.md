@@ -1176,6 +1176,10 @@ employer/college role) every dispute anyone at their organisation raised.
 No cursor — this is a personal/organisational list, not expected to grow
 into the thousands the way the console's own queue might.
 
+**Students read this on Support**, on the website and in the app
+(2026-12-24). `resolution` is shown to them as *Our reply*, so staff write
+it for the person who raised the dispute, not as a note to each other.
+
 ---
 
 ## 10. Analytics — `/admin/analytics/*` (2026-12-01)

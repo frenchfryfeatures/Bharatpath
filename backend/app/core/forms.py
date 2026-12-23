@@ -205,7 +205,10 @@ def _check_value(
         return "must_be_accepted" if spec.required and value is not True else None
 
     if spec.type == "NUMBER":
-        return None if isinstance(value, int) and not isinstance(value, bool) else "wrong_type"
+        if not isinstance(value, int) or isinstance(value, bool):
+            return "wrong_type"
+        # Every number these forms ask for is a count of something.
+        return "invalid_format" if value < 0 else None
 
     if spec.type in ("SELECT", "MULTISELECT"):
         if spec.options_source is None:

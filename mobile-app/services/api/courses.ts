@@ -3,7 +3,8 @@
  * Integrates with Backend /api/v1/candidate/courses endpoints.
  *
  * The catalogue lists courses on sale and which the candidate owns and has
- * completed. A completed course contributes +30 to the score (capped).
+ * completed. A course does not change the Bharatpath Score: since 2026-12-04
+ * the score is read from the resume alone (backend scoring `ADDON_FORMULA`).
  *
  * Pay-first (R13): the catalogue, lesson playback, and checkout need an active
  * subscription. A lapsed subscriber gets 402 ("subscription_required").
@@ -107,7 +108,7 @@ export function assessmentProblem(caught: unknown): { questionKey: string | null
 /**
  * Report watching progress for a lesson.
  * Send every ~15 seconds while playing, and on pause/close.
- * The server decides when a lesson counts as watched (reaches 90% and half duration elapsed).
+ * The server decides when a lesson counts as watched (10 seconds after it was first opened).
  */
 export async function recordLessonProgress(
   courseId: string,
@@ -173,8 +174,8 @@ export function formatTimerSeconds(seconds: number): string {
 
 /** Format paise to INR currency string (e.g. 49900 -> "₹499"). */
 export function formatPriceINR(paise: number): string {
-  const rupees = Math.round(paise / 100);
-  return `₹${rupees.toLocaleString('en-IN')}`;
+  const digits = paise % 100 ? 2 : 0;
+  return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** Check if an error is 402 Subscription Required */
@@ -189,7 +190,7 @@ export function isSubscriptionRequiredError(error: unknown): boolean {
 export function coursesErrorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError) {
     if (caught.status === 402 || caught.code === 'subscription_required') {
-      return 'An active BharatPath subscription is required to access courses.';
+      return 'Your membership is not active.';
     }
     if (caught.code === 'course_not_purchased') {
       return 'Please unlock this course to access the lessons.';

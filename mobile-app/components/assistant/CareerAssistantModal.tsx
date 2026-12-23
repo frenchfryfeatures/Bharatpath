@@ -37,10 +37,12 @@ import {
   type AssistantReplyJob,
   type AssistantReplyApplication,
 } from '@/services/api/assistant';
-import { rankingEvent, applyToJob, applyErrorMessage } from '@/services/api/jobs';
+import { rankingEvent, applyToJob, applyErrorMessage, classifyApplyError, PROFILE_REVIEW_SUPPORT_ROUTE } from '@/services/api/jobs';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { HeartbeatThinking } from '@/components/feedback/HeartbeatThinking';
 import { TypewriterText } from '@/components/feedback/TypewriterText';
 import { hasActiveApplication } from '@/utils/applyBatch';
+import { SCORE_NEEDED_LABEL } from '@/screens/score/score-view';
 import {
   BatchJobStatusCard,
   BatchSummary,
@@ -66,7 +68,7 @@ const STARTERS = [
   },
   {
     title: 'Explore remote jobs',
-    description: 'Discover flexible roles on the board',
+    description: 'Open jobs you can do from home',
     prompt: 'Remote jobs',
     icon: MapPin,
   },
@@ -107,8 +109,8 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; message: string } | null>(null);
-  const [appliedJobs, setAppliedJobs] = useState<Record<string, 'loading' | 'done' | 'error'>>({});
+  const [error, setError] = useState<{ text: string; message: string; membership?: boolean } | null>(null);
+  const [appliedJobs, setAppliedJobs] = useState<Record<string, 'loading' | 'done' | 'error' | 'membership'>>({});
   const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
 
   const stateRef = useRef<string | undefined>(undefined);
@@ -132,7 +134,11 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
       return [...prev, { id: ++nextId.current, ...entry }];
     });
   }, []);
-  const batch = useSaathiBatch(upsertBatch);
+  const openSupport = useCallback(() => {
+    onClose();
+    router.push(PROFILE_REVIEW_SUPPORT_ROUTE as never);
+  }, [onClose, router]);
+  const batch = useSaathiBatch(upsertBatch, openSupport);
   const toggleSelected = (jobId: string) =>
     setSelected((prev) => {
       if (prev.includes(jobId)) return prev.filter((id) => id !== jobId);
@@ -215,8 +221,11 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
         { id: ++nextId.current, kind: 'assistant', response },
       ]);
     } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : 'Could not reach BharatPath Saathi.';
-      setError({ text, message: msg });
+      const membership = isSubscriptionRequiredError(caught);
+      const msg = membership
+        ? 'You need an active membership to ask Saathi.'
+        : caught instanceof Error ? caught.message : 'Could not reach BharatPath Saathi.';
+      setError({ text, message: msg, membership });
     } finally {
       setBusy(false);
     }
@@ -273,8 +282,15 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
     void handleSend('Jobs that suit my profile');
   };
 
-  const handleConfirmApply = async (jobId: string) => {
-    if (appliedJobs[jobId] === 'loading' || appliedJobs[jobId] === 'done') return;
+  /** Where a Confirm stands, whether it went straight in or by way of questions. */
+  const applyStatusOf = (jobId: string) => {
+    if (batch.applyingJobId === jobId) return 'loading';
+    const outcome = batch.settledOutcomes[jobId]?.kind;
+    return outcome === 'applied' || outcome === 'already_applied' ? 'done' : appliedJobs[jobId];
+  };
+
+  const handleConfirmApply = async ({ job_id: jobId, job_title: title, employer_name: employerName }: NonNullable<AssistantReply['apply']>) => {
+    if (batch.running || applyStatusOf(jobId) === 'loading' || applyStatusOf(jobId) === 'done') return;
 
     setAppliedJobs((prev) => ({ ...prev, [jobId]: 'loading' }));
     setApplyErrors((prev) => ({ ...prev, [jobId]: '' }));
@@ -287,11 +303,17 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
         {
           id: ++nextId.current,
           kind: 'note',
-          text: 'Applied ✓ — you can track it on your Application Board.',
+          text: 'Applied ✓ You can see it under Track, Applications.',
         },
       ]);
     } catch (err) {
-      setAppliedJobs((prev) => ({ ...prev, [jobId]: 'error' }));
+      setAppliedJobs((prev) => ({ ...prev, [jobId]: isSubscriptionRequiredError(err) ? 'membership' : 'error' }));
+      if (classifyApplyError(err).kind === 'questions_changed') {
+        // The job asks something only the candidate can answer. The steps of
+        // "Apply to selected jobs" ask it here, then send both together.
+        void batch.start([{ id: jobId, title, employerName }]);
+        return;
+      }
       const displayMsg = applyErrorMessage(err, 'Could not apply to this job.');
       setApplyErrors((prev) => ({ ...prev, [jobId]: displayMsg }));
     }
@@ -303,6 +325,11 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
       pathname: '/job-detail',
       params: { id: jobId },
     });
+  };
+
+  const openPlans = () => {
+    onClose();
+    router.push('/subscription');
   };
 
   const openApplication = (appId: string) => {
@@ -331,11 +358,11 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
           <Pressable
             onPress={resetChat}
             style={styles.headerActionBtn}
-            accessibilityLabel="New conversation"
+            accessibilityRole="button" accessibilityLabel="New conversation"
           >
             <ArrowCounterClockwise size={18} color="#5F4DB2" />
           </Pressable>
-          <Pressable onPress={onClose} style={styles.headerActionBtn} accessibilityLabel="Close BharatPath Saathi">
+          <Pressable onPress={onClose} style={styles.headerActionBtn} accessibilityRole="button" accessibilityLabel="Close BharatPath Saathi">
             <X size={20} color="#0A1931" />
           </Pressable>
         </View>
@@ -450,6 +477,7 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                     entry={entry}
                     running={batch.running}
                     onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)}
+                    onSeePlans={openPlans}
                     onViewJobsLeft={handleViewJobsLeft}
                     onSuggestion={(prompt) => void handleSend(prompt)}
                   />
@@ -530,19 +558,21 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                       {res.apply.in_app ? (
                         <View style={styles.applyActionWrap}>
                           <Pressable
+                            accessibilityRole="button"
                             disabled={
-                              appliedJobs[res.apply.job_id] === 'loading' ||
-                              appliedJobs[res.apply.job_id] === 'done'
+                              batch.running ||
+                              applyStatusOf(res.apply.job_id) === 'loading' ||
+                              applyStatusOf(res.apply.job_id) === 'done'
                             }
-                            onPress={() => handleConfirmApply(res.apply!.job_id)}
+                            onPress={() => handleConfirmApply(res.apply!)}
                             style={[
                               styles.confirmApplyBtn,
-                              appliedJobs[res.apply.job_id] === 'done' && styles.confirmApplyBtnDone,
+                              applyStatusOf(res.apply.job_id) === 'done' && styles.confirmApplyBtnDone,
                             ]}
                           >
-                            {appliedJobs[res.apply.job_id] === 'loading' ? (
+                            {applyStatusOf(res.apply.job_id) === 'loading' ? (
                               <ActivityIndicator size="small" color="#FFFFFF" />
-                            ) : appliedJobs[res.apply.job_id] === 'done' ? (
+                            ) : applyStatusOf(res.apply.job_id) === 'done' ? (
                               <View style={styles.appliedDoneRow}>
                                 <Check size={16} color="#FFFFFF" weight="bold" />
                                 <Text style={styles.confirmApplyText}>Applied</Text>
@@ -555,6 +585,11 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                             <Text style={styles.applyErrorText}>
                               {applyErrors[res.apply.job_id]}
                             </Text>
+                          )}
+                          {applyStatusOf(res.apply.job_id) === 'membership' && (
+                            <Pressable accessibilityRole="button" onPress={openPlans} style={styles.retryBtn} hitSlop={8}>
+                              <Text style={styles.retryBtnText}>See membership plans</Text>
+                            </Pressable>
                           )}
                         </View>
                       ) : (
@@ -623,10 +658,10 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
               <View style={styles.errorBanner}>
                 <Text style={styles.errorBannerText}>{error.message}</Text>
                 <Pressable
-                  onPress={() => void handleSend(error.text, true)}
+                  onPress={error.membership ? openPlans : () => void handleSend(error.text, true)}
                   style={styles.retryBtn}
                 >
-                  <Text style={styles.retryBtnText}>Try again</Text>
+                  <Text style={styles.retryBtnText}>{error.membership ? 'See membership plans' : 'Try again'}</Text>
                 </Pressable>
               </View>
             )}
@@ -657,7 +692,7 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                   disabled={!draft.trim() || busy}
                   onPress={() => void handleSend(draft)}
                   style={[styles.sendBtn, (!draft.trim() || busy) && styles.sendBtnDisabled]}
-                  accessibilityLabel="Send message"
+                  accessibilityRole="button" accessibilityLabel="Send message"
                 >
                   <ArrowUp size={18} color="#FFFFFF" weight="bold" />
                 </Pressable>
@@ -800,7 +835,7 @@ function AssistantJobCard({
                   : styles.eligibilityGrayText,
             ]}
           >
-            {isApplied ? 'Applied' : isEligible ? 'Eligible' : isPending ? 'Bharatpath Score pending' : 'Open'}
+            {isApplied ? 'Applied' : isEligible ? 'Eligible' : isPending ? SCORE_NEEDED_LABEL : 'Open'}
           </Text>
         </View>
       </View>

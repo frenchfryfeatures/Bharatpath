@@ -3,7 +3,7 @@
  * Seamlessly connects Candidate Auth (Cognito-aligned) with the Onboarding & Core App.
  */
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { Redirect, useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -26,10 +26,12 @@ import type {
   ResumeIntakePayload,
 } from '@/screens/onboarding/ResumeIntakeScreen';
 import { ParsingScreen } from '@/screens/onboarding/ParsingScreen';
+import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
 import { CareerDetailsScreen } from '@/screens/profile/CareerDetailsScreen';
 import { ResumeUploadRequiredScreen } from '@/screens/onboarding/ResumeUploadRequiredScreen';
 import { ResumeBuilderScreen } from '@/screens/onboarding/ResumeBuilderScreen';
 import { nextAfterProfile } from '@/services/profile/onboarding';
+import { isTemporaryFailure, opensHome } from '@/services/profile/signUpProgress';
 import {
   getCareerProfile,
   saveCareerProfile,
@@ -51,16 +53,11 @@ import {
 import { extractCandidateResumeInfo } from '@/services/profile/extractedResume';
 import {
   CandidateScoreResponse,
-  bandIndex,
   bandLabel,
-  nextBandLabel,
-  pointsToNextBand,
   getMyScore,
   UI_SCORE_MAX,
 } from '@/services/api/scoring';
-import { HomeScreen } from '@/screens/home/HomeScreen';
 import { useAuthContext } from '@/context/AuthContext';
-import { useScoreChange } from '@/hooks/useScoreChange';
 import { getCandidateSubscription } from '@/services/api/subscription';
 import { claimPendingResume, clearPendingResume, getPendingResume, keepPendingResume, updatePendingResume } from '@/services/storage/pendingResume';
 import { resumeFileError } from '@/services/profile/resumeFile';
@@ -96,8 +93,7 @@ type AppStep =
   | 'suggestions'
   | 'recalculated'
   | 'notifications'
-  | 'share'
-  | 'preview';
+  | 'share';
 
 export default function FoundationPreview() {
   const router = useRouter();
@@ -110,6 +106,7 @@ export default function FoundationPreview() {
     updateCandidateScore,
     refreshScore,
     rememberCandidate,
+    signOut,
     isLoading: authLoading,
   } = useAuthContext();
   const [step, setStep] = useState<AppStep>(
@@ -124,6 +121,8 @@ export default function FoundationPreview() {
   );
   const [fileMeta, setFileMeta] = useState<UploadedFileMeta | undefined>();
   const [parsingOrigin, setParsingOrigin] = useState<'signup' | 'resume-required'>('signup');
+  const [parsingAttempt, setParsingAttempt] = useState(0);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [reviewFromParsing, setReviewFromParsing] = useState(false);
   const [intakePayload, setIntakePayload] = useState<
     ResumeIntakePayload | undefined
@@ -149,13 +148,13 @@ export default function FoundationPreview() {
     string | null
   >(null);
   const [subscriptionGateReady, setSubscriptionGateReady] = useState(false);
+  const [gateAttempt, setGateAttempt] = useState(0);
   const [splashDone, setSplashDone] = useState(false);
   const splashRestoreStarted = useRef(false);
   const appliedStepParam = useRef<string | null>(null);
 
   // Synchronize score with AuthContext
   const candidateScore = authCandidateScore || localCandidateScore;
-  const scoreGain = useScoreChange(session?.userId, candidateScore);
 
   const prevStepRef = useRef<AppStep>(step);
   useEffect(() => {
@@ -173,7 +172,7 @@ export default function FoundationPreview() {
   // Refresh candidate score on screen focus so newly scored resumes are reflected
   useFocusEffect(
     useCallback(() => {
-      if (session && (step === 'preview' || step === 'score' || step === 'share')) {
+      if (session && (step === 'score' || step === 'share')) {
         refreshScore().catch(() => undefined);
       }
     }, [refreshScore, session, step]),
@@ -189,6 +188,14 @@ export default function FoundationPreview() {
           setStep('intro');
           return;
         }
+      }
+      if (params.step === 'review') {
+        // The home page sends someone here who has not finished signing up:
+        // take them to the step they stopped at, without the opening logo.
+        splashRestoreStarted.current = false;
+        setSplashDone(true);
+        setStep('splash');
+        return;
       }
       setStep(params.step === 'resume-builder' || params.step === 'resume-decision'
         ? 'resume-required' : params.step as AppStep);
@@ -231,11 +238,24 @@ export default function FoundationPreview() {
     })().catch((error) => {
       if (cancelled) return;
       console.warn('Membership gate failed:', error);
-      AppAlert.alert('Could not check your profile', 'Please check your connection and try again.');
-      setStep('review');
+      if ((error as { status?: number } | null)?.status === 401) { setStep('login'); return; }
+      // Nothing says that a detail is missing, so nobody is sent back to the forms.
+      AppAlert.alert(
+        'Could not check your profile',
+        'Check your connection and try again.',
+        [
+          { text: 'Try again', onPress: () => setGateAttempt((value) => value + 1) },
+          {
+            text: 'Log out',
+            style: 'secondary',
+            onPress: () => { void signOut().catch(() => undefined).finally(() => setStep('intro')); },
+          },
+        ],
+        { cancelable: false },
+      );
     });
     return () => { cancelled = true; };
-  }, [session, step]);
+  }, [session, step, gateAttempt, signOut]);
 
   useEffect(() => {
     if (step === 'paid-scoring' && !resumeVersionId) setStep('review');
@@ -284,6 +304,75 @@ export default function FoundationPreview() {
     setStep(collegeReferralCode ? 'referral' : 'subscribe');
   };
 
+  /** Each new file or pasted text is read from the start. */
+  const startParsing = (origin: typeof parsingOrigin, payload: ResumeIntakePayload) => {
+    setParsingOrigin(origin);
+    setFileMeta(payload.fileMeta);
+    setIntakePayload(payload);
+    setResumeVersionId(undefined);
+    setParsingAttempt((value) => value + 1);
+    setStep('parsing');
+  };
+
+  const chooseResume = async (origin: typeof parsingOrigin) => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      const fileError = resumeFileError(asset);
+      if (fileError) {
+        AppAlert.alert('Cannot use this file', fileError);
+        return;
+      }
+      const pending = await keepPendingResume({
+        fileName: asset.name,
+        fileUri: asset.uri,
+        fileSizeBytes: asset.size,
+        fileSize: asset.size ? `${Math.round(asset.size / 1024)} KB` : '',
+        mimeType: asset.mimeType,
+      });
+      await updatePendingResume({
+        email: session?.email.toLowerCase(),
+        origin,
+        // Reopening the app saves these details, which must not undo a finished profile.
+        ...(origin === 'signup' && {
+          fullName: userName,
+          details: onboardingDraft ?? undefined,
+          referralCode: collegeReferralCode,
+        }),
+      });
+      startParsing(origin, { source: 'upload', fileMeta: pending.file });
+    } catch (error) {
+      console.warn('Could not select resume:', error);
+      AppAlert.alert('File selection failed', 'Please choose your resume again.');
+    }
+  };
+
+  const readPastedText = (text: string) => {
+    setPasteOpen(false);
+    void clearPendingResume().catch(() => undefined);
+    startParsing('signup', {
+      source: 'paste',
+      fileMeta: { fileName: 'Pasted_Resume.txt', fileSize: `${text.length} chars` },
+      pastedText: text,
+    });
+  };
+
+  /** On to the profile form, with nothing kept that would bring the file back. */
+  const goOnWithoutCv = () => {
+    void clearPendingResume().catch(() => undefined);
+    setFileMeta(undefined);
+    setIntakePayload(undefined);
+    setOnboardingSection(1);
+    setStep('review');
+  };
+
   const restoreOnboarding = async (email?: string) => {
     logger.step('OnboardingFlow', 'restoreOnboarding starting');
     try {
@@ -300,9 +389,7 @@ export default function FoundationPreview() {
         setFileMeta(undefined);
         setIntakePayload(undefined);
       }
-      const shouldFetchScore = Boolean(
-        (profile.completed && profile.resume_file_id) || matchingPending?.versionId,
-      );
+      const shouldFetchScore = Boolean(profile.completed || matchingPending?.versionId);
       const score = shouldFetchScore
         ? await getMyScore().catch((err) => {
             logger.warn('OnboardingFlow', 'restoreOnboarding: getMyScore not ready (non-fatal)', err);
@@ -378,7 +465,9 @@ export default function FoundationPreview() {
         setStep('review');
         return;
       }
-      if (latest?.current && !latest.confirmed) {
+      // Signed up: home, whatever the score or the membership is (2026-12-22).
+      if (opensHome(profile, versions, score)) {
+        setResumeVersionId(currentVersionId);
         router.replace('/home');
         return;
       }
@@ -429,6 +518,30 @@ export default function FoundationPreview() {
       if (isOfflineOrTimeout && hasCachedReadyScore) {
         logger.warn('OnboardingFlow', 'restoreOnboarding timed out; routing scored user to /home using cached score', restoreErr);
         router.replace('/home');
+        return;
+      }
+      if (isTemporaryFailure(restoreErr)) {
+        // Nothing is known about this person, so nobody is sent to sign-up.
+        logger.warn('OnboardingFlow', 'restoreOnboarding could not reach the server', restoreErr);
+        AppAlert.alert(
+          'Could not load your account',
+          'Check your connection and try again.',
+          [
+            { text: 'Try again', onPress: () => { void restoreOnboarding(email); } },
+            {
+              text: 'Log out',
+              style: 'secondary',
+              onPress: () => { void signOut().catch(() => undefined).finally(() => setStep('intro')); },
+            },
+          ],
+          { cancelable: false },
+        );
+        return;
+      }
+      if ((restoreErr as { status?: number } | null)?.status === 401) {
+        logger.warn('OnboardingFlow', 'restoreOnboarding: the login has ended', restoreErr);
+        if (email) setUserEmail(email);
+        setStep('login');
         return;
       }
       logger.error('OnboardingFlow', 'restoreOnboarding failed; falling back to review step', restoreErr);
@@ -801,36 +914,47 @@ export default function FoundationPreview() {
 
   // 9. Onboarding: Resume Parsing
   if (step === 'parsing') {
+    const signingUp = parsingOrigin === 'signup';
     return (
-      <ParsingScreen
-        fileMeta={fileMeta}
-        payload={intakePayload}
-        initialDetails={fileMeta ? onboardingDraft ?? undefined : undefined}
-        existingVersionId={resumeVersionId}
-        onBack={() => {
-          setStep(parsingOrigin);
-        }}
-        onReviewFound={async (verId, details) => {
-          setResumeVersionId(verId);
-          setResumeVersionDetails(details);
-          if (parsingOrigin === 'resume-required') {
-            const current = await getCareerProfile();
-            const saved = await saveCareerProfile(
-              current.details, verId, true, fileMeta?.fileName,
-            );
-            if (!saved.resume_file_id) throw new Error('The uploaded resume was not linked to your profile. Try again.');
-            await continueAfterProfile(saved);
-            return;
-          }
-          const extracted = extractCandidateResumeInfo(details);
-          if (extracted.name && !userName) {
-            setUserName(extracted.name);
-          }
-          setOnboardingSection(1);
-          setReviewFromParsing(true);
-          setStep('review');
-        }}
-      />
+      <>
+        <ParsingScreen
+          key={parsingAttempt}
+          fileMeta={fileMeta}
+          payload={intakePayload}
+          initialDetails={fileMeta ? onboardingDraft ?? undefined : undefined}
+          existingVersionId={resumeVersionId}
+          onBack={session && signingUp ? goOnWithoutCv : () => setStep(parsingOrigin)}
+          onTryAnother={() => void chooseResume(parsingOrigin)}
+          // Where a resume file is still asked for, pasted text would not be enough.
+          onPasteInstead={signingUp ? () => setPasteOpen(true) : undefined}
+          onWithoutCv={signingUp ? goOnWithoutCv : undefined}
+          onReviewFound={async (verId, details) => {
+            setResumeVersionId(verId);
+            setResumeVersionDetails(details);
+            if (parsingOrigin === 'resume-required') {
+              const current = await getCareerProfile();
+              const saved = await saveCareerProfile(
+                current.details, verId, true, fileMeta?.fileName,
+              );
+              if (!saved.resume_file_id) throw new Error('The uploaded resume was not linked to your profile. Try again.');
+              await continueAfterProfile(saved);
+              return;
+            }
+            const extracted = extractCandidateResumeInfo(details);
+            if (extracted.name && !userName) {
+              setUserName(extracted.name);
+            }
+            setOnboardingSection(1);
+            setReviewFromParsing(true);
+            setStep('review');
+          }}
+        />
+        <PasteTextModal
+          visible={pasteOpen}
+          onClose={() => setPasteOpen(false)}
+          onSubmit={readPastedText}
+        />
+      </>
     );
   }
 
@@ -868,40 +992,7 @@ export default function FoundationPreview() {
           logger.step('OnboardingFlow', 'User selected Create / Build your resume from resume-required step');
           setStep('resume-builder');
         }}
-        onUpload={async () => {
-          try {
-            const result = await DocumentPicker.getDocumentAsync({
-              type: [
-                'application/pdf',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-              ],
-              copyToCacheDirectory: true,
-            });
-            if (result.canceled || !result.assets?.length) return;
-            const asset = result.assets[0];
-            const fileError = resumeFileError(asset);
-            if (fileError) {
-              AppAlert.alert('Cannot use this file', fileError);
-              return;
-            }
-            const pending = await keepPendingResume({
-              fileName: asset.name,
-              fileUri: asset.uri,
-              fileSizeBytes: asset.size,
-              fileSize: asset.size ? `${Math.round(asset.size / 1024)} KB` : '',
-              mimeType: asset.mimeType,
-            });
-            await updatePendingResume({ email: session?.email.toLowerCase(), origin: 'resume-required' });
-            setParsingOrigin('resume-required');
-            setFileMeta(pending.file);
-            setIntakePayload({ source: 'upload', fileMeta: pending.file });
-            setResumeVersionId(undefined);
-            setStep('parsing');
-          } catch (error) {
-            console.warn('Could not select resume:', error);
-            AppAlert.alert('File selection failed', 'Please choose your resume again.');
-          }
-        }}
+        onUpload={() => chooseResume('resume-required')}
       />
     );
   }
@@ -914,6 +1005,8 @@ export default function FoundationPreview() {
         onUploadCv={() => setStep('resume-required')}
         onDone={async (builtVersionId) => {
           logger.step('OnboardingFlow', `ResumeBuilder finished pushing built resume version: ${builtVersionId}`);
+          // It takes the place of any file chosen before.
+          void clearPendingResume().catch(() => undefined);
           setResumeVersionId(builtVersionId);
           try {
             const updatedProfile = await getCareerProfile();
@@ -950,7 +1043,7 @@ export default function FoundationPreview() {
           }
           setStep('score');
         }}
-        onContinueWithoutScore={() => setStep('score')}
+        onContinueWithoutScore={() => setStep('notifications')}
       />
     );
   }
@@ -959,10 +1052,9 @@ export default function FoundationPreview() {
   if (step === 'score') {
     return (
       <ScoreRevealScreen
-        mode="initial"
         score={candidateScore?.value ?? undefined}
         band={candidateScore?.band}
-        onSave={() => setStep('notifications')}
+        onContinue={() => setStep('notifications')}
         onShare={() => setStep('share')}
       />
     );
@@ -970,10 +1062,14 @@ export default function FoundationPreview() {
 
   // 16. Notification Permissions
   if (step === 'notifications') {
+    const afterNotifications = () => {
+      if (candidateScore?.value != null) setStep('share');
+      else router.replace('/home');
+    };
     return (
       <NotificationPermissionScreen
-        onAllow={() => setStep('share')}
-        onNotNow={() => setStep('share')}
+        onAllow={afterNotifications}
+        onNotNow={afterNotifications}
       />
     );
   }
@@ -1007,46 +1103,6 @@ export default function FoundationPreview() {
     );
   }
 
-  // 18. Authenticated Home Screen
-  return (
-    <HomeScreen
-      candidateName={
-        resumeInfo.name || candidateFullName || userName || undefined
-      }
-      score={candidateScore?.value ?? undefined}
-      maxScore={UI_SCORE_MAX}
-      bandName={bandLabel(candidateScore?.band) || undefined}
-      bandNumber={bandIndex(candidateScore?.band)}
-      bandTotal={4}
-      scoreGain={scoreGain}
-      fixesLeft={2}
-      fixesWorth={32}
-      pointsToNextBand={
-        pointsToNextBand(
-          candidateScore?.value ?? null,
-          candidateScore?.band ?? null,
-        ) ?? 0
-      }
-      nextBandName={nextBandLabel(candidateScore?.band ?? null) || 'Solid'}
-      activeTab="home"
-      onTabPress={(tab, href) => {
-        if (tab === 'home') {
-          router.replace('/home');
-        } else {
-          router.push(href as any);
-        }
-      }}
-      onExploreJobs={() => router.push('/jobs')}
-      onAllJobsPress={() => router.push('/jobs')}
-      onJobPress={(jobId) =>
-        router.push({ pathname: '/job-detail', params: { id: jobId } } as any)
-      }
-      onScorePress={() => setStep('share')}
-      onMockInterviewPress={() => router.push('/mock-interview' as any)}
-      onNotificationsPress={() => router.push('/notifications' as any)}
-      onProfilePress={() => router.push('/you' as any)}
-      onStreakPress={() => router.push('/streak' as any)}
-      onCoursesPress={() => router.push('/courses' as any)}
-    />
-  );
+  // Any other step has no page of its own: the home page is `app/home.tsx`.
+  return <Redirect href="/home" />;
 }

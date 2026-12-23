@@ -2,9 +2,8 @@
 (2026-09-29), and questions read aloud (2026-10-16), through HTTP and the
 database.
 
-The stub question writer stands in for the model, and the stub transcriber
-and speaker for Sarvam, patched where the service looks them up. S3 is
-`FakeS3`.
+`tests/fake_interview.py` stands in for the model and for Sarvam's ear and
+voice, patched where the service looks them up. S3 is `FakeS3`.
 """
 
 from __future__ import annotations
@@ -17,14 +16,14 @@ import pytest
 from app.modules.interview import service as interview_service
 from app.modules.interview.bank import QUESTIONS_PER_SESSION
 from app.modules.interview.domain import normalise_prompt, question_audio_key
-from app.modules.interview.evaluation import StubEvaluationProvider, StubTranscriptionProvider
 from app.modules.interview.questions import (
     QuestionContext,
     QuestionUnavailableError,
-    StubQuestionProvider,
+    get_question_provider,
 )
-from app.modules.interview.speech import Speech, StubSpeechProvider, UnconfiguredSpeechProvider
+from app.modules.interview.speech import Speech, UnconfiguredSpeechProvider
 from tests.conftest import _seed_url, sessions
+from tests.fake_interview import FakeEvaluator, FakeQuestionWriter, FakeSpeaker, FakeTranscriber
 from tests.integration.test_interview import (
     BASE,
     _answer,
@@ -37,12 +36,12 @@ from tests.integration.test_resume_intake import FakeS3
 
 pytestmark = pytest.mark.integration
 
-#: Heard by the stub transcriber as speech (it hears 2 KB or less as silence).
+#: Heard by the fake transcriber as speech (it hears 2 KB or less as silence).
 SPOKEN = b"OggS\x00\x02" + b"\x07" * 4096
 
 
-class RecordingProvider(StubQuestionProvider):
-    """The stub, keeping every context it was shown."""
+class RecordingProvider(FakeQuestionWriter):
+    """The fake, keeping every context it was shown."""
 
     def __init__(self) -> None:
         self.contexts: list[QuestionContext] = []
@@ -52,7 +51,7 @@ class RecordingProvider(StubQuestionProvider):
         return await super().draft(context=context)
 
 
-class RepeatingProvider(StubQuestionProvider):
+class RepeatingProvider(FakeQuestionWriter):
     """A model that ignores the instruction not to repeat itself -- until it
     is told its draft was refused."""
 
@@ -68,7 +67,7 @@ class RepeatingProvider(StubQuestionProvider):
         return drafted
 
 
-class UnreachableProvider(StubQuestionProvider):
+class UnreachableProvider(FakeQuestionWriter):
     async def draft(self, *, context: QuestionContext) -> dict[str, Any]:
         raise QuestionUnavailableError()
 
@@ -99,14 +98,12 @@ def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
 def writer(monkeypatch: pytest.MonkeyPatch) -> RecordingProvider:
     provider = RecordingProvider()
     monkeypatch.setattr(interview_service, "get_question_provider", lambda: provider)
-    monkeypatch.setattr(
-        interview_service, "get_transcription_provider", lambda: StubTranscriptionProvider()
-    )
+    monkeypatch.setattr(interview_service, "get_transcription_provider", lambda: FakeTranscriber())
     return provider
 
 
-class CountingSpeaker(StubSpeechProvider):
-    """The stub speaker, keeping what it was asked to say."""
+class CountingSpeaker(FakeSpeaker):
+    """The fake speaker, keeping what it was asked to say."""
 
     def __init__(self) -> None:
         self.said: list[tuple[str, str]] = []
@@ -209,11 +206,11 @@ async def test_a_written_session_completes_evaluates_and_reports_its_own_questio
 
     async with sessions(_seed_url())() as session, session.begin():
         await interview_service.transcribe_session(
-            session, session_id=session_id, provider=StubTranscriptionProvider()
+            session, session_id=session_id, provider=FakeTranscriber()
         )
     async with sessions(_seed_url())() as session, session.begin():
         outcome = await interview_service.evaluate_session(
-            session, session_id=session_id, provider=StubEvaluationProvider()
+            session, session_id=session_id, provider=FakeEvaluator()
         )
     assert outcome == "EVALUATED"
     report = (
@@ -293,6 +290,45 @@ async def test_a_question_that_cannot_be_written_spends_nothing(
     ), "only the session that was sat"
 
 
+async def test_with_no_model_nothing_is_sold_or_started_and_an_open_interview_is_kept(
+    client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user, 2026-12-23: no stub asks a candidate anything. The product's
+    own chooser here, with no model set up, as in CI or work without a key."""
+    me = await _paying(client, mint_token)
+    await _checked(client, me, fake_s3)
+    with monkeypatch.context() as no_model:
+        no_model.setattr(interview_service, "get_question_provider", get_question_provider)
+        assert (await client.get(f"{BASE}/offer", headers=me["headers"])).json()["on_sale"] is False
+        sold = await client.post(
+            f"{BASE}/checkout",
+            json={"acknowledge_no_score_increase": True},
+            headers=me["headers"],
+        )
+        assert sold.status_code == 404, sold.text
+        assert sold.json()["code"] == "interview_not_on_sale"
+    await _buy(client, me)
+    with monkeypatch.context() as no_model:
+        no_model.setattr(interview_service, "get_question_provider", get_question_provider)
+        refused = await client.post(f"{BASE}/sessions", headers=me["headers"])
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["code"] == "interview_question_unavailable"
+        offer = (await client.get(f"{BASE}/offer", headers=me["headers"])).json()
+        assert offer["open_session_id"] is None and offer["sessions_available"] == 1
+
+    started = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert started.status_code == 201, started.text
+    session_id = started.json()["id"]
+    monkeypatch.setattr(interview_service, "get_question_provider", get_question_provider)
+    resumed = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert resumed.status_code == 201, "coming back to an open interview needs no model"
+    assert resumed.json()["id"] == session_id
+    await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+    waiting = await _next(client, me, session_id)
+    assert waiting.status_code == 503
+    assert waiting.json()["code"] == "interview_question_unavailable"
+
+
 # ===========================================================================
 # History and playback
 # ===========================================================================
@@ -342,7 +378,7 @@ async def test_staff_hear_a_session_through_an_audited_read_of_its_own(
     assert len(heard.json()) == QUESTIONS_PER_SESSION
     # Each answer is heard when the next question is written; the last one
     # waits for the evaluation.
-    assert all(r["transcript"] for r in heard.json()[:-1]), "heard in-session by the stub"
+    assert all(r["transcript"] for r in heard.json()[:-1]), "heard in-session"
     assert await _audit_rows("admin_interview_recordings_opened", staff["user_id"], session_id) == 1
 
     stranger = await _paying(client, mint_token)
@@ -379,7 +415,7 @@ async def test_a_question_is_spoken_once_from_its_own_words_and_then_only_linked
     key = question_audio_key(user_id=me["id"], session_id=session["id"], question_index=0)
     assert body["url"].startswith("https://s3.example/") and key in body["url"]
     assert body["mime"] == "audio/wav" and body["expires_in_seconds"] > 0
-    assert fake_s3.objects[key][:4] == b"RIFF", "the stub's silence, as a real WAV"
+    assert fake_s3.objects[key][:4] == b"RIFF", "kept as a real WAV"
     assert speaker.said == [(first["prompt"], "en")], "the stored words, nothing else"
 
     again = await client.get(_audio(session_id, 0), headers=me["headers"])

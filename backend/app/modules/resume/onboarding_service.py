@@ -17,7 +17,7 @@ from app.modules.candidate.extraction import extract_career
 from app.modules.resume import repository
 from app.modules.resume.domain import clean_filename, sniff_mime, upload_key, validate_upload
 from app.modules.resume.models import ResumeVersion
-from app.modules.resume.parser import ExtractedDocument, LocalResumeParser
+from app.modules.resume.parser import ExtractedDocument, LocalResumeParser, readable
 from app.modules.resume.scanner import get_document_scanner, may_process
 from app.modules.resume.service import UploadRejectedError
 from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
@@ -47,7 +47,7 @@ async def read_document(content: bytes) -> tuple[str, ExtractedDocument]:
     assert mime is not None  # validate_upload has already rejected unknown content
     parser = LocalResumeParser()
     extracted = await asyncio.to_thread(parser.extract, content=content, mime=mime)
-    return mime, extracted
+    return mime, readable(extracted)
 
 
 async def preview(content: bytes, session: AsyncSession | None = None) -> dict[str, Any]:

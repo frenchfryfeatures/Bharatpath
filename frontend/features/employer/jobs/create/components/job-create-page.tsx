@@ -68,7 +68,8 @@ import { useJobCreateForm } from "../hooks/use-job-create-form";
 import {
   hasThreshold,
   previewThreshold,
-  THRESHOLD_MAX,
+  reachSentence,
+  sliderMax,
   THRESHOLD_MIN,
   THRESHOLD_STEP,
 } from "../threshold";
@@ -462,6 +463,25 @@ export function JobCreatePage({
             ))}
           </div>
         )}
+        {isPublished ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[#edf2fa] px-4 py-3 text-[13px] leading-5 text-[#28578f]">
+            This job is live. Pause it before changing its details.
+            <button
+              type="button"
+              onClick={askPause}
+              disabled={isSaving}
+              className="cursor-pointer font-semibold underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Pause job
+            </button>
+          </div>
+        ) : null}
+        {isClosed ? (
+          <div className="mb-4 rounded-[10px] bg-[#f4f5f7] px-4 py-3 text-[13px] leading-5 text-[#5d6673]">
+            This job is permanently closed. Duplicate it to create a new draft
+            with the same details.
+          </div>
+        ) : null}
         <fieldset disabled={disabled} className="min-w-0">
           {step === 1 && (
             <>
@@ -1624,6 +1644,7 @@ export function JobCreatePage({
                   {/* MINIMUM SCORE - unchanged from the original composer */}
                   <Field
                     label="Minimum Bharatpath Score threshold"
+                    hint="Candidates below it cannot apply. 900 is the highest score a resume can earn."
                     trailing={
                       <span className="text-[15px] font-bold text-[#151b2b]">
                         {hasThreshold(values.minScore)
@@ -1636,7 +1657,7 @@ export function JobCreatePage({
                     <input
                       type="range"
                       min={THRESHOLD_MIN}
-                      max={THRESHOLD_MAX}
+                      max={sliderMax(values.minScore)}
                       step={THRESHOLD_STEP}
                       value={values.minScore}
                       disabled={disabled}
@@ -1654,7 +1675,7 @@ export function JobCreatePage({
 
                     <div className="mt-1.5 flex justify-between text-[11px] text-[#7b8493]">
                       <span>No minimum</span>
-                      <span>{THRESHOLD_MAX}</span>
+                      <span>{sliderMax(values.minScore)}</span>
                     </div>
                   </Field>
 
@@ -1685,11 +1706,7 @@ export function JobCreatePage({
                         </span>
                       ) : (
                         <span className="text-[13px] font-medium leading-[17px] text-[#28578f]">
-                          {`${
-                            thresholdPreview?.fewer_than_ten
-                              ? "Fewer than 10 candidates"
-                              : `${thresholdPreview?.approximate_count ?? 0} candidates`
-                          } meet the score, minimum experience and primary or first required skill. This is an estimate.`}
+                          {thresholdPreview ? reachSentence(thresholdPreview, values.minScore) : null}
                         </span>
                       )}
                     </div>
@@ -1705,23 +1722,10 @@ export function JobCreatePage({
             {step === 4 ? "Review and publish" : "Step " + step + " of 4"}
           </SectionTitle>
 
-          {isPublished ? (
-            <div className="mb-4 rounded-[10px] bg-[#edf2fa] px-4 py-3.5 text-xs leading-[17px] text-[#28578f]">
-              This job is live. Pause it before changing its details.
-            </div>
-          ) : null}
-
           {isPaused ? (
             <div className="mb-4 rounded-[10px] bg-[#fff7e8] px-4 py-3.5 text-xs leading-[17px] text-[#8a5a00]">
               This job is paused and hidden from candidates. You can update its
               details, publish it again, or close it.
-            </div>
-          ) : null}
-
-          {isClosed ? (
-            <div className="mb-4 rounded-[10px] bg-[#f4f5f7] px-4 py-3.5 text-xs leading-[17px] text-[#5d6673]">
-              This job is permanently closed. Duplicate it to create a new draft
-              with the same details.
             </div>
           ) : null}
 
@@ -1748,7 +1752,7 @@ export function JobCreatePage({
             {step > 1 && (
               <button
                 type="button"
-                className="rounded-lg border px-5 py-3 text-sm font-semibold"
+                className="rounded-[8px] border border-[#e1e5ea] bg-white px-5 py-3 text-sm font-semibold text-[#151b2b] transition hover:bg-[#f7f8fa]"
                 onClick={() => go(step - 1)}
               >
                 Back

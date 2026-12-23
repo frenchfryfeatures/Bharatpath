@@ -351,15 +351,18 @@ _APPLICANT_COLUMNS = """
         a.id AS application_id, vc.user_id,
         COALESCE(frozen.resume_version_id, vc.resume_version_id) AS resume_version_id,
         CASE WHEN a.submission IS NULL THEN d.band ELSE frozen.band END AS band,
-        CASE WHEN a.submission IS NULL THEN d.experience_months
+        CASE WHEN a.submission IS NULL THEN facts.experience_months
              ELSE frozen.experience_months END AS experience_months,
-        CASE WHEN a.submission IS NULL THEN d.skills ELSE frozen.skills END AS skills,
+        CASE WHEN a.submission IS NULL THEN facts.skills ELSE frozen.skills END AS skills,
         CASE WHEN a.submission IS NULL THEN d.badges ELSE frozen.badges END AS badges,
         CASE WHEN a.submission IS NULL THEN p.full_name ELSE frozen.full_name END AS full_name,
         CASE WHEN a.submission IS NULL THEN p.city ELSE frozen.city END AS city,
         CASE WHEN a.submission IS NULL THEN p.state_code ELSE frozen.state_code END AS state_code
 """
-_APPLICANT_JOINS = """
+# An application filed from an invitation holds no submission, so it reads the
+# facts search and the shortlist showed that employer the moment before.
+_APPLICANT_JOINS = (
+    """
           FROM applications a
           LEFT JOIN LATERAL jsonb_to_record(a.submission) AS frozen(
               resume_version_id uuid, score_id uuid, full_name text, city text, state_code text,
@@ -375,6 +378,8 @@ _APPLICANT_JOINS = """
           LEFT JOIN candidate_profiles p
             ON p.user_id = vc.user_id
 """
+    + _LIVE_FACTS
+)
 
 
 async def applicant_cards(

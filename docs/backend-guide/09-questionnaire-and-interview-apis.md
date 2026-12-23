@@ -257,7 +257,10 @@ checkouts elsewhere ([08](08-billing-subscriptions-courses-apis.md)) — a
 **What's checked, in order, *before* a payment can even be opened:**
 1. Is there a device check that's both `passed` and still within its valid
    window? Else `409 interview_device_check_required`.
-2. Is a session product currently on sale? Else `409` (unavailable).
+2. Is a session product currently on sale? Else `404 interview_not_on_sale`.
+   Nothing is on sale while no model is set up to write the questions
+   (`INTERVIEW_QUESTION_PROVIDER=none`); the offer then says
+   `on_sale: false` (2026-12-23).
 3. Would this session earn points (fewer than 3 held so far)? If not, was
    `acknowledge_no_score_increase: true` sent? Else `409
    interview_no_score_increase_unacknowledged`.
@@ -334,7 +337,11 @@ This is the part most likely to surprise you, so it gets its own section.
 
 - **Who writes them:** an OpenAI model (`INTERVIEW_QUESTION_PROVIDER=openai`,
   a pinned `INTERVIEW_QUESTION_MODEL_ID`), code in `interview/questions.py`
-  and `interview/openai_questioner.py`. Tests use a deterministic stub.
+  and `interview/openai_questioner.py`. **There is no stub** (2026-12-23):
+  `INTERVIEW_QUESTION_PROVIDER=none` is for tests and work without a key, and
+  then no interview is sold or started. The same holds for the voice, the
+  transcription and the feedback. The tests' own are in
+  `tests/fake_interview.py`.
 - **What it is shown:** the candidate's confirmed CV **with phone, email,
   links and name stripped out** (`domain.redact_contacts`), their onboarding
   answers in words (never the free-text accessibility answer), the language to

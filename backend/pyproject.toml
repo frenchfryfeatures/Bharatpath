@@ -38,6 +38,9 @@ dependencies = [
     "opentelemetry-api>=1.28",
     "opentelemetry-sdk>=1.28",
     "opentelemetry-instrumentation-fastapi>=0.49b0",
+    # The names of the world's clocks. Chrome calls India's "Asia/Calcutta" and
+    # Debian 13, under our image, knows only "Asia/Kolkata" (2026-12-23).
+    "tzdata>=2024.2",
 ]
 
 [project.optional-dependencies]

@@ -327,6 +327,13 @@ async def finish_export(
         completed_at=now,
         export_s3_key=key,
     )
+    await emit(
+        session,
+        event_type="privacy.export_ready",
+        aggregate_type="data_request",
+        aggregate_id=dsr_id,
+        payload={"user_id": str(user_id)},
+    )
     await audit_event(
         session,
         action=AuditAction.DSR_COMPLETED,

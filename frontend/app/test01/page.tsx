@@ -91,7 +91,7 @@ const SERVICES = [
   },
   {
     title: "Interview Practice",
-    body: "AI-led mock interviews in your own language, with written feedback on what went well and what to work on next.",
+    body: "AI-led mock interviews, with written feedback on what went well and what to work on next.",
     icon: "cross",
   },
 ] as const;

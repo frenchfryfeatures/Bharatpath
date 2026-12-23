@@ -547,6 +547,12 @@ PUBLIC jobs are listed on the board (`repository._listed`).
 The candidate home screen's two sections, `/candidate/recommended-jobs/
 similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
 
+- **Similar jobs are drawn only when there are some** (the user, 2026-12-23),
+  heading included, on Home and on a job's page, in both clients: not while
+  they load, when there are none or when the call fails. The profile section
+  still says what is missing. The website's job page drops its side column
+  with them, but keeps it while they load, or the page would narrow when they
+  arrive.
 - **One rule, two sources of terms.** `jobs.domain.match` ranks; the
   `candidate` module serves the routes because only it reads the career
   profile, and `jobs` may not import `candidate` (`candidate.service ->
@@ -613,9 +619,15 @@ and reports applications.
   candidate's own binding, so it can show them only what they could search
   for. Persisting chats would be new personal data with no retention rule:
   a client decision, and a table for `privacy/domain.py` and `erase_candidate`.
-- `ASSISTANT_PROVIDER` `openai` (default) or `stub` (tests, CI, keyless
-  local; refused in staging/prod). Messages are never logged. Rate limit
-  `assistant.message`, 120/hour per user, fails closed.
+- **There is no stub, in any environment** (the user, 2026-12-23).
+  `ASSISTANT_PROVIDER` is `openai` (default) or `none` (tests, CI, work without
+  a key), and with `none` every message is 503 `assistant_unavailable`.
+  `Settings` refuses `stub` everywhere: the old rule covered staging and prod
+  only, and both live hosts run `ENVIRONMENT=dev`. The tests' own planner is
+  `tests/fake_planner.py`; a second planner in `app/`, whatever its name, fails
+  `tests/invariants/test_no_stand_ins.py`, which also covers the mock interview.
+- Messages are never logged. Rate limit `assistant.message`, 120/hour per
+  user, fails closed.
 - Searches leave out jobs already applied to and treat place, work mode,
   salary and stated experience as hard filters, ranking by `jobs.domain.match`.
 - **Every list is ELIGIBLE jobs only, rated at least `min_relevance`**
@@ -1183,6 +1195,11 @@ reminders_) and `13` (_Who looked and who bought_), plan
   course list.
 - **A push never names the course** (a locked phone shows it), and no reminder says
   anything about the score or what finishing is worth.
+- **On a phone it is a promotion** (2026-12-23, topic `courses`): only with the
+  promotions consent, silent, and sharing their daily room and spacing
+  (`notifications.policy.PROMOTIONS`). One course is pushed at most once in seven
+  days, the message library included. The inbox copy needs only `nudges_enabled`,
+  which the one switch sets both ways.
 - **`course_views` is one row per person and course code**, written by the course
   page only while they do not own it, at most hourly. Never a count of opens.
 - **Live as soon as `0047` and the Beat entry are deployed**, whatever
@@ -1193,6 +1210,54 @@ reminders_) and `13` (_Who looked and who bought_), plan
   STALLED and "being reminded" are the same people.
 - **The funnel counts people per step in the window, not a cohort**
   (`course_funnel_repository._STEPS_CTE`; the counts and the lists read the same CTE).
+
+## One switch for notifications — 2026-12-23
+
+`notifications/policy.py`, guide `14` (_The one switch_),
+`docs/notifications-rollout.md`. The settings card is gone from all four portals.
+
+- **`policy.permitted` is the only rule and `policy.ASKED_FIRST` the only list.** Job
+  suggestions, career tips, course and interview practice reminders, staff offers, and
+  the profile and streak reminders reach a phone only with the one yes. Everything
+  else always goes: do not add a switch for it.
+- **The switch is in the Privacy Policy, directly above Your data** (the app's You tab,
+  the website's Profile), and works in one tap. **Never move it deeper or make it
+  slower**: Apple 4.5.4 wants a way to stop inside the app, and from 13 May 2027 the
+  data protection law wants taking a yes back to be as easy as giving it.
+- **The yes is an empty box beside _Allow notifications_**, saved only with that button.
+  A push token, a sign-in or an older reminders flag is never a yes.
+- **The words are the consent** (`jobs-v2`: `mobile-app/utils/offers.ts` and the
+  website's `policy-content.ts`, held equal by a test). A message they do not cover
+  needs new words and a new version. `jobs-v3` is accepted and no screen sends it.
+- **The switch sets the older flags too.** On: `nudges_enabled` and `push_enabled`,
+  because an older app turned the whole account off on _Not now_. Off:
+  `nudges_enabled`, so the reminders in the Notifications list stop as well.
+  `push_enabled` stays, so interviews still ring.
+- **`tzdata` is a dependency because of this.** Chrome in India says `Asia/Calcutta`;
+  Debian 13, under the image, knows only `Asia/Kolkata`. Without it every yes from
+  Chrome is a 422 on the live server and works on Windows.
+- An employer's **owner** keeps `options.digest`, the daily applicant email. The other
+  old options are a 422.
+- **A test that registers a phone puts it away again** (`_phones_put_away`):
+  `push.queue` takes what waits for any phone in the shared database, so the next
+  file's count is wrong.
+
+## The student website and the app say the same — 2026-12-24
+
+- **The sentence for a server code lives twice**: `frontend/lib/api/error-message.ts` and
+  `mobile-app/services/api/errorMessages.ts`. A new code goes in both, in the same words.
+- **A website page gives way to an error only through `givesWay(query)`**: nothing to
+  show, or the server said no. `isError` alone blanks a page that already has its data
+  whenever a refresh fails.
+- **The score is out of 1000** (`UI_SCORE_MAX`, once on each side). The server's scale stops
+  at 990: never print its `highest`.
+- **A 402 leads to the plans, never to *Try again*** (`StudentErrorState`; the app's
+  `isSubscriptionRequiredError`). A lost connection is never called signed out.
+- **Closing a payment window asks the server what is owned** before offering it again.
+- **The words staff write when they close a dispute are read by the person who raised it**
+  (`GET /disputes`, Support on both).
+- What localhost shows can be another checkout: look at the path of the program on the
+  port before judging a change by eye.
 
 ## Questionnaire and mock interview — Day 16
 
@@ -1235,11 +1300,14 @@ reminders_) and `13` (_Who looked and who bought_), plan
   `interview_evaluations` row. **The report carries no number about the
   candidate** — ratings are stored, levels (STRONG / DEVELOPING / FOCUS_AREA)
   are shown. `test_questionnaire_never_scores.py` walks the interview schemas.
-- **No provider by default, and no fallback.** `INTERVIEW_EVALUATION_PROVIDER`
-  is `none` (session stays COMPLETED, report PENDING) or `stub` (refused in
-  staging/prod). Tests pass providers to `transcribe_session` /
-  `evaluate_session` explicitly rather than setting the env. The stub hears
-  audio of ≤2 KB as silence — that is how tests reach `no_speech`.
+- **No provider by default, no fallback and no stub.**
+  `INTERVIEW_EVALUATION_PROVIDER` is `none` (session stays COMPLETED, report
+  PENDING) or `openai`. **Questions, transcription, feedback and voice are the
+  real provider or `none`** (the user, 2026-12-23): `stub` stops the API from
+  starting in every environment. The tests' own are in
+  `tests/fake_interview.py`, passed to `transcribe_session` /
+  `evaluate_session` explicitly; its transcriber hears audio of ≤2 KB as
+  silence — that is how tests reach `no_speech`.
 - Evaluator output that does not fit the rubric exactly is FAILED
   `evaluation_invalid`, never repaired. The evaluator is given the question,
   `looking_for` and the transcript — nothing about the person.
@@ -1616,8 +1684,10 @@ Client requests for all four portals (answers-log Round 11); migration
 
 - **Every interview question is written by the model -- no fixed questions**
   (client: "only ai"). `INTERVIEW_QUESTION_PROVIDER` is `openai` (the
-  default) or `stub` (tests, CI, and keyless local work; refused in
-  staging/prod), so **the API refuses to boot without `OPENAI_API_KEY`**.
+  default, so **the API refuses to boot without `OPENAI_API_KEY`**) or `none`
+  (tests, CI, work without a key): then no interview is sold or started, and
+  one already open can still be reopened. Tests start interviews through the
+  autouse `fake_question_writer` fixture.
   `interview/questions.py`. The first at session start,
   each next one at `POST …/next-question` after the previous answer is stored
   and **transcribed in-session** (best effort -- a failed transcription just

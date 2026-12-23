@@ -6,6 +6,8 @@ export type SupportThreadState = "OPEN" | "ANSWERED" | "CLOSED";
 
 export type SupportThreadSummary = {
   id: string;
+  /** The ticket number to quote, `BP-000042`. */
+  reference: string;
   subject: string;
   topic: SupportTopic;
   state: SupportThreadState;
@@ -23,7 +25,33 @@ export type SupportMessage = {
   created_at: string;
 };
 
-export type SupportThread = SupportThreadSummary & { messages: SupportMessage[] };
+/** When it was opened, closed and opened again. */
+export type SupportHistoryItem = {
+  kind: "CREATED" | "CLOSED" | "REOPENED";
+  by: "YOU" | "SUPPORT";
+  at: string;
+};
+
+export type SupportThread = SupportThreadSummary & {
+  messages: SupportMessage[];
+  history: SupportHistoryItem[];
+  closed_at: string | null;
+};
+
+/* `MyDisputeResponse` on the backend. */
+export type MyDispute = {
+  id: string;
+  kind: "HIRE" | "PAYMENT" | "ACCOUNT" | "OTHER";
+  /** HIRE_DISPUTE: they disputed a hire, and the server wrote the description about them. */
+  source: "RAISED" | "HIRE_DISPUTE";
+  application_id: string | null;
+  description: string;
+  state: "OPEN" | "IN_REVIEW" | "RESOLVED" | "REJECTED";
+  /** Our reply. It and `resolved_at` are there once RESOLVED or REJECTED, never before. */
+  resolution: string | null;
+  created_at: string;
+  resolved_at: string | null;
+};
 
 export const supportApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -50,6 +78,12 @@ export const supportApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Support"],
     }),
+    /** They say it is solved. Writing again reopens it. */
+    closeSupportThread: builder.mutation<SupportThread, string>({
+      query: (id) => ({ url: `/candidate/support/threads/${id}/close`, method: "POST" }),
+      invalidatesTags: ["Support"],
+    }),
+    getMyDisputes: builder.query<MyDispute[], void>({ query: () => "/disputes" }),
   }),
 });
 
@@ -58,4 +92,6 @@ export const {
   useGetSupportThreadQuery,
   useStartSupportThreadMutation,
   usePostSupportMessageMutation,
+  useCloseSupportThreadMutation,
+  useGetMyDisputesQuery,
 } = supportApi;

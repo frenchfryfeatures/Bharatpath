@@ -9,7 +9,7 @@ import { AlertCircle, CheckCircle2, ListChecks, MessageCircle, Mail, Plus, User,
 import { StudentBackButton } from "@/features/student/components/student-back-button";
 import { ConversationPrompt } from "./conversation-prompt";
 import { conversationQuestion, type ConversationAnswer } from "./conversation-questions";
-import { applyCareerAnswer, parseConversationAnswer } from "./conversation-validation";
+import { applyCareerAnswer, experienceNotAsked, parseConversationAnswer } from "./conversation-validation";
 import { clearOnboardingDraft, readOnboardingDraft, writeOnboardingDraft, type OnboardingDraft } from "./onboarding-draft";
 import { EducationField, useEducationAutoNA } from "./education-field";
 import { isEducationKey, educationErrors } from "./education-state";
@@ -27,7 +27,7 @@ import {
   useUpdateStudentNameMutation,
 } from "@/store/student";
 import { useAppSelector } from "@/store/hooks";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   Field,
   fieldClass,
@@ -232,15 +232,15 @@ export function CareerForm({
     };
   }, [saved.data, resumeVersionId, editing, prefill, editedDraft]);
 
-  if (fields.isError || saved.isError)
+  if (givesWay(fields) || givesWay(saved))
     return (
       <div
         role="alert"
         className="rounded-2xl border border-red-200 bg-white p-6"
       >
         <p>
-          Profile details could not be loaded. The updated backend must be
-          available.
+          Your profile details could not be loaded. Check your connection and
+          try again.
         </p>
         <button
           type="button"
@@ -262,14 +262,15 @@ export function CareerForm({
         <FormSkeleton fields={5} />
       </div>
     );
+  const allFields = fields.data;
   const section = sections[step];
   const editingAll = editing && editSection === "all";
   const updateEmploymentFields = !editing || editingAll || editSection === "employment";
   const showIdentityFields = section.key === "basic" && (!editing || editingAll);
   const modalFieldClass = editing ? "!rounded-lg !border !px-3 !py-2.5 !text-[13px] !leading-5" : "";
-  const educationYearSpan = fields.data.find((field) => field.key === "passing_year")?.rules?.education_max_years ?? 7;
+  const educationYearSpan = allFields.find((field) => field.key === "passing_year")?.rules?.education_max_years ?? 7;
   const maxPassingYear = draft.starting_year ? Math.min(2100, Number(draft.starting_year) + educationYearSpan) : 2100;
-  const sectionFields = fields.data.filter(
+  const sectionFields = allFields.filter(
     (field) => !(field.key === "specialization" && hideEducationSpecialization) &&
       (editingAll ||
         (editing && editSection === "headline"
@@ -364,7 +365,7 @@ export function CareerForm({
     if (editing && !editingAll) return false;
     const first = missing.find((key) =>
       key === "full_name" ||
-      fields.data.some(
+      allFields.some(
         (field) =>
           field.key === key &&
           (visibleCareerField(field, details) || key === "key_skills"),
@@ -379,9 +380,9 @@ export function CareerForm({
     const sectionKey =
       first === "full_name"
         ? "basic"
-        : fields.data.find((field) => field.key === first)?.section;
+        : allFields.find((field) => field.key === first)?.section;
     const targetStep = sections.findIndex((item) => item.key === sectionKey);
-    const targetIndex = fields.data.filter((field) => field.section === sectionKey &&
+    const targetIndex = allFields.filter((field) => field.section === sectionKey &&
       (visibleCareerField(field, details) || (missing.includes("key_skills") && field.key === "key_skills")))
       .findIndex((field) => field.key === first);
     if (targetStep >= 0) {
@@ -403,13 +404,14 @@ export function CareerForm({
   const startConversationStep = (target: number, base: ConversationAnswer[], details: CareerDetails = draft): { step: number; questionIndex: number; readyToFinish: boolean } | null => {
     let history = base;
     for (let nextStep = target; nextStep < sections.length; nextStep++) {
-      const asked = fields.data.filter((field) => field.section === sections[nextStep].key &&
+      const asked = allFields.filter((field) => field.section === sections[nextStep].key &&
         (visibleCareerField(field, details) || (serverRequiresSkills && field.key === "key_skills")));
       const firstOpen = asked.findIndex((field) => {
         const value = details[field.key];
         const skipped = history.some((item) => item.key === field.key && item.answer === "Skipped for now");
         if (skipped && !fieldRequired(field, details)) return false;
         if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) return true;
+        if (experienceNotAsked(field.key, details, history)) return true;
         const answer = isProfileSalary(field.key) ? salaryInputFromRupees(value) : Array.isArray(value) ? value.join(", ") : String(value);
         return Boolean(parseConversationAnswer(field, answer, fieldRequired(field, details), details).error);
       });
@@ -518,7 +520,7 @@ export function CareerForm({
         const submittedDraft = { ...locationDraft };
         if (!conversational) {
           for (const [key, raw] of Object.entries(salaryText)) {
-            const salaryField = fields.data.find((field) => field.key === key);
+            const salaryField = allFields.find((field) => field.key === key);
             if (salaryField && !visibleCareerField(salaryField, submittedDraft)) continue;
             if (!raw.trim()) {
               submittedDraft[key] = null;
@@ -594,7 +596,7 @@ export function CareerForm({
           nextErrors[conversational ? "experience_months" : "experience_years"] =
             "Enter at least one month of experience, or choose fresher.";
         if (!editing && finishing) {
-          for (const field of fields.data) {
+          for (const field of allFields) {
             if (!visibleCareerField(field, employmentDetails) && !(serverRequiresSkills && field.key === "key_skills")) continue;
             const value = employmentDetails[field.key];
             const answer = isProfileSalary(field.key) ? salaryInputFromRupees(value) : Array.isArray(value) ? value.join(", ") : String(value ?? "");
@@ -610,7 +612,7 @@ export function CareerForm({
           !editing && finishing &&
           Object.keys(nextErrors).some((key) =>
             key === "full_name" ||
-            fields.data.some((field) => field.key === key && (field.section !== section.key || (conversational && key !== currentField?.key))),
+            allFields.some((field) => field.key === key && (field.section !== section.key || (conversational && key !== currentField?.key))),
           )
         ) {
           showMissingFields(Object.keys(nextErrors), employmentDetails);
@@ -686,7 +688,7 @@ export function CareerForm({
               ? {
                 ...saved.data?.details,
                 ...Object.fromEntries(
-                  fields.data
+                  allFields
                     .filter((field) =>
                       editSection === "headline"
                         ? field.key === "headline"
@@ -737,16 +739,18 @@ export function CareerForm({
           <StepHeader
             step={section.key === "basic" ? "account" : section.key}
             title={section.title}
-            subtitle="We filled what we could read from your resume. Review it and add anything missing."
+            subtitle={selectedVersionId || resumeVersionId || saved.data?.resume_version_id
+              ? "We filled what we could read from your resume. Review it and add anything missing."
+              : "Add your details. Uploading a resume fills in most of them for you."}
           />
         )}
       </div>}
       {conversational && <ConversationPrompt
         thinking={thinking || saveState.isLoading || finalSaving}
-        question={conversationQuestion(activeFields[0])}
+        question={conversationQuestion(activeFields[0], draft)}
         history={conversationHistory.filter((item) =>
           (item.step < step || (item.step === step && item.questionIndex < currentQuestionIndex)) &&
-          fields.data.some((field) => field.key === item.key && visibleCareerField(field, draft)))
+          allFields.some((field) => field.key === item.key && visibleCareerField(field, draft)))
           .sort((left, right) => left.step - right.step || left.questionIndex - right.questionIndex)
           .map((item) => isProfileSalary(item.key) && /^\d+$/.test(item.answer)
             ? { ...item, answer: formatSalaryLpaFromRupees(Number(item.answer)) }
@@ -756,7 +760,7 @@ export function CareerForm({
         attempts={attempts.filter((item) => item.key === currentField?.key)}
         onEdit={(answer) => {
           setStep(answer.step);
-          const visible = fields.data.filter((field) => field.section === sections[answer.step].key &&
+          const visible = allFields.filter((field) => field.section === sections[answer.step].key &&
             (visibleCareerField(field, draft) || (serverRequiresSkills && field.key === "key_skills")));
           setQuestionIndex(Math.max(0, visible.findIndex((field) => field.key === answer.key)));
           setConversationHistory((history) => history.filter((item) =>

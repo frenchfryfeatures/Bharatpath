@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, Pressable, type StyleProp, type TextStyle } from 'react-native';
+import { Pressable, type StyleProp, type TextStyle } from 'react-native';
+import { Text } from '@/components/AppText';
 
 export function TypewriterText({
   text,

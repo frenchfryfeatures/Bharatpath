@@ -36,14 +36,14 @@ export function WelcomeStep({ onStart }: { onStart: () => void }) {
 
       <div className="flex flex-col gap-3">
         <span className="w-fit rounded-full bg-[#F1EAF7] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#4A3E8F]">
-          Free for every candidate
+          Free to sign up
         </span>
         <h1 className="m-0 text-[34px] font-semibold leading-[38px] tracking-[-0.03em] text-[#0A1931] sm:text-[44px] sm:leading-[48px]">
           Find out how strong your resume is!
         </h1>
         <p className="m-0 max-w-[480px] text-[16px] leading-[24px] text-[#3A4761]">
-          Get a Bharatpath Score that shows how your resume stands out to recruiters and
-          where you can improve.
+          Build or upload your resume for free. With a candidate plan or a college seat, get a
+          Bharatpath Score that shows recruiters how strong it is.
         </p>
       </div>
 
@@ -63,7 +63,7 @@ export function WelcomeStep({ onStart }: { onStart: () => void }) {
         {[
           { icon: <FileUp className="h-4 w-4" />, text: "Upload, paste or fill a form" },
           { icon: <ClipboardCheck className="h-4 w-4" />, text: "You check everything first" },
-          { icon: <Sparkles className="h-4 w-4" />, text: "Fixes worth the most points" },
+          { icon: <Sparkles className="h-4 w-4" />, text: "Apply to jobs across India" },
         ].map((item) => (
           <li
             key={item.text}
@@ -247,8 +247,8 @@ const HOW_STEPS = [
     icon: ClipboardCheck,
   },
   {
-    title: "Get your Bharatpath Score and gaps",
-    body: "Five categories, each explained, with the fixes worth the most points.",
+    title: "Get your Bharatpath Score",
+    body: "See where your resume stands, and which jobs you can apply for.",
     icon: Sparkles,
   },
 ] as const;

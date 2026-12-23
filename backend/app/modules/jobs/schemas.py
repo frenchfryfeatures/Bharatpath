@@ -44,7 +44,7 @@ JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
 
 #: The `jobs` salary columns are 32-bit integers. Refused here rather than
 #: overflowing into a 500. In paise this is about Rs 2.1 crore.
-_MAX_MINOR = 2_147_483_647
+MAX_SALARY_MINOR = 2_147_483_647
 
 Skill = Annotated[str, Field(min_length=1, max_length=80)]
 
@@ -63,8 +63,8 @@ class CreateJobRequest(_Base):
     #: Experience required, in months. Never an age, and never a proxy for one
     #: (invariant 5): a requirement is about what someone has done.
     experience_min_months: Annotated[int | None, Field(default=None, ge=0, le=600)] = None
-    salary_min_minor: Annotated[int, Field(ge=0, le=_MAX_MINOR)]
-    salary_max_minor: Annotated[int, Field(ge=0, le=_MAX_MINOR)]
+    salary_min_minor: Annotated[int, Field(ge=0, le=MAX_SALARY_MINOR)]
+    salary_max_minor: Annotated[int, Field(ge=0, le=MAX_SALARY_MINOR)]
     #: The lowest score an applicant needs. 700 is the base every candidate
     #: has, so a threshold below it filters nothing.
     min_score: Annotated[int | None, Field(default=None, ge=700, le=990)] = None
@@ -104,8 +104,8 @@ class UpdateJobRequest(_Base):
     location: Annotated[str | None, Field(default=None, max_length=255)] = None
     work_mode: WorkMode | None = None
     experience_min_months: Annotated[int | None, Field(default=None, ge=0, le=600)] = None
-    salary_min_minor: Annotated[int | None, Field(default=None, ge=0, le=_MAX_MINOR)] = None
-    salary_max_minor: Annotated[int | None, Field(default=None, ge=0, le=_MAX_MINOR)] = None
+    salary_min_minor: Annotated[int | None, Field(default=None, ge=0, le=MAX_SALARY_MINOR)] = None
+    salary_max_minor: Annotated[int | None, Field(default=None, ge=0, le=MAX_SALARY_MINOR)] = None
     min_score: Annotated[int | None, Field(default=None, ge=700, le=990)] = None
     #: Replaces the whole document when sent. Sections are not merged: the
     #: composer always holds the full posting, and a merge would make removing

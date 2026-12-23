@@ -21,8 +21,7 @@ export function useStudents(
   return {
     ...roster,
     seats: seatsQuery.data ?? null,
-    isLoadingSeats:
-      seatsQuery.isLoading || seatsQuery.isFetching,
+    isLoadingSeats: seatsQuery.isLoading,
     ...referralCodes,
     ...rosterImports,
   };

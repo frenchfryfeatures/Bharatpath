@@ -135,7 +135,9 @@ MAX_CODE_USES: Final = 10_000
 #: Entry attempts. Wrong and right attempts both count: the limit is on
 #: guessing, and a guesser does not know which of theirs were right.
 LINK_ATTEMPTS_PER_USER_PER_HOUR: Final = 10
-LINK_ATTEMPTS_PER_IP_PER_HOUR: Final = 30
+#: An address is a whole campus typing one code in the same hour, so this is
+#: no guard against guessing; the person's own limit and the 60 bits are.
+LINK_ATTEMPTS_PER_IP_PER_HOUR: Final = 1_000
 
 #: Typed codes arrive with the confusions a person makes reading one aloud.
 _LOOKALIKES: Final = str.maketrans({"O": "0", "I": "1", "L": "1"})

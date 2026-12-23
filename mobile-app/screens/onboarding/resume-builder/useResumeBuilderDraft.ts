@@ -7,11 +7,17 @@ import { useAuthContext } from '@/context/AuthContext';
 import { getBaseUrl } from '@/services/api/client';
 import * as service from '@/services/api/resumeBuilder';
 import { DEFAULT_RESUME_STYLE, type ResumeAccentInfo, type ResumeBuilderContent, type ResumeFontInfo, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
+import { ResumeDraftQueue, type SaveState } from '@/services/storage/resumeDraftQueue';
+import type { BuilderDraft } from './model';
+
 export type ResumeBuilderApi = Pick<typeof service, 'getResumeDraft' | 'getResumeTemplates' | 'saveResumeDraft' | 'previewResumeDraft' | 'downloadAndShareResumePdf' | 'pushResumeDraft' | 'resetResumeDraft' | 'keepResumeDraft'> & {
   storageScope?: string;
 };
-import { ResumeDraftQueue, type SaveState } from '@/services/storage/resumeDraftQueue';
-import type { BuilderDraft } from './model';
+
+/** A server that answered says what is wrong; `notReached` is for one that did not. */
+export const builderProblem = (error: unknown, notReached: string) =>
+  (error as { status?: number } | undefined)?.status ? (error as Error).message : notReached;
+
 function replaceMaskedPhone(content: ResumeBuilderContent, fallback: ResumeBuilderContent): ResumeBuilderContent {
   if (!hasPhoneMask(content.contacts?.phone ?? '')) return content;
   const phone = fallback.contacts?.phone ?? '';
@@ -92,7 +98,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
         setConflicts(result.draft_conflicts ?? []);
         if (JSON.stringify(latest.current) === JSON.stringify(value))
           await backup(null).catch(() => { });
-      }, (state) => {
+      }, (state, error) => {
         if (!mounted.current)
           return;
         if (flash.current)
@@ -105,12 +111,12 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
           }, 1600);
         }
         if (state === 'error' && explicitSaves.current === 0)
-          AppToast.error('Your changes could not be saved. They are kept on this device. Check your connection and retry.');
+          AppToast.error(builderProblem(error, 'Your changes could not be saved. They are kept on this device. Check your connection and retry.'));
       });
     }
-    catch {
+    catch (error) {
       if (mounted.current && loadId === generation.current)
-        AppToast.error('Your resume could not be loaded. Check your connection and try again.');
+        AppToast.error(builderProblem(error, 'Your resume could not be loaded. Check your connection and try again.'));
     }
     finally {
       if (mounted.current && loadId === generation.current)

@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useGetCohortOverviewQuery } from "@/store/college/analytics/analytics.api";
 import { useGetActiveReferralCodeQuery } from "@/store/college/referral-codes";
 import { useGetCollegeSeatsQuery } from "@/store/college/settings/settings.api";
+import { givesWay } from "@/lib/api/error-message";
 
 import type {
   CohortOverview,
@@ -18,12 +19,7 @@ function bandsFrom(
   scoredStudents: number | null,
 ): DashboardBand[] {
   if (!distribution) {
-    return [
-      { label: "Entry", count: null },
-      { label: "Developing", count: null },
-      { label: "Solid", count: null },
-      { label: "Strong", count: null },
-    ];
+    return [];
   }
 
   const disclosedTotal = Object.values(distribution).reduce(
@@ -60,6 +56,7 @@ function toView(
     interviews: overview?.interviews ?? null,
     belowFloor: overview?.belowFloor ?? false,
     minCohortSize: overview?.minCohortSize ?? 0,
+    scoredStudents: overview?.scoredStudents ?? null,
     bands: bandsFrom(
       overview?.scoreDistribution ?? null,
       overview?.scoredStudents ?? null,
@@ -102,8 +99,9 @@ export function useDashboard() {
       referralCodeQuery.isLoading,
     seats: seatsQuery.data ?? null,
     overviewError: overviewQuery.error,
+    noOverview: givesWay(overviewQuery),
     isLoadingOverview: overviewQuery.isLoading,
-    isLoadingSeats: seatsQuery.isLoading || seatsQuery.isFetching,
+    isLoadingSeats: seatsQuery.isLoading,
     isLoadingReferralCodes: referralCodeQuery.isLoading,
     isError:
       overviewQuery.isError ||

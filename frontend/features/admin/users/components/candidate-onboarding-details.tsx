@@ -65,7 +65,7 @@ export function CandidateOnboardingDetails({ onboarding }: { onboarding: Candida
       </section>
 
       {!fields.length && (
-        <p className="rounded-lg border border-dashed border-[#e1e5eb] bg-[#fbfcfd] p-4 text-[12px] text-[#7b8494]">Career details are unavailable from this backend.</p>
+        <p className="rounded-lg border border-dashed border-[#e1e5eb] bg-[#fbfcfd] p-4 text-[12px] text-[#7b8494]">Career details are not available for this candidate.</p>
       )}
       {([
         ["employment", "Employment details"],

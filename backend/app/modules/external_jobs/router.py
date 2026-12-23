@@ -13,7 +13,7 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import Page
-from app.modules.jobs.schemas import JobSort, WorkMode
+from app.modules.jobs.schemas import MAX_SALARY_MINOR, JobSort, WorkMode
 
 from . import service
 from .adapters import FetchContext, IngestError, fetch_jobs
@@ -64,7 +64,7 @@ async def list_candidate_job_feed(
     location: Annotated[str | None, Query(max_length=300)] = None,
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
-    min_salary_minor: Annotated[int | None, Query(ge=0)] = None,
+    min_salary_minor: Annotated[int | None, Query(ge=0, le=MAX_SALARY_MINOR)] = None,
     verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: Annotated[
@@ -109,7 +109,7 @@ async def count_candidate_job_feed(
     location: Annotated[str | None, Query(max_length=300)] = None,
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
-    min_salary_minor: Annotated[int | None, Query(ge=0)] = None,
+    min_salary_minor: Annotated[int | None, Query(ge=0, le=MAX_SALARY_MINOR)] = None,
     verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: Annotated[

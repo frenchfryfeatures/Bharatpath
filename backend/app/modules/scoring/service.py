@@ -453,6 +453,11 @@ async def score_for_version(session: AsyncSession, *, resume_version_id: uuid.UU
     return await repository.score_for_resume_version(session, resume_version_id=resume_version_id)
 
 
+async def is_being_prepared(session: AsyncSession, *, user_id: uuid.UUID) -> bool:
+    """For a candidate with no score: whether one is on its way."""
+    return await resume_service.score_in_progress(session, user_id=user_id)
+
+
 async def get_latest(session: AsyncSession, *, user_id: uuid.UUID) -> Any:
     """The candidate's current score row, or None if nothing is computed yet.
 

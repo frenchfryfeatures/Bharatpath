@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { givesWay } from "@/lib/api/error-message";
 import {
   useGetWorkProfileQuery,
   useSaveWorkProfileMutation,
@@ -11,11 +12,12 @@ import { profileValueText } from "./profile-display";
 
 /** Like the other profile cards: the values as text, and a pencil that opens the editor. */
 export function WorkDetails() {
-  const { data, isError, refetch } = useGetWorkProfileQuery();
+  const work = useGetWorkProfileQuery();
+  const { data, refetch } = work;
   const [editing, setEditing] = useState(false);
-  if (isError)
+  if (givesWay(work))
     return (
-      <button onClick={() => refetch()}>
+      <button type="button" className="text-[13px] font-semibold text-[#5F4DB2] underline" onClick={() => refetch()}>
         Retry loading languages and leadership
       </button>
     );

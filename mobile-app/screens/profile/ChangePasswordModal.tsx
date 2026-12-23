@@ -196,6 +196,8 @@ export function ChangePasswordModal({
                     autoCorrect={false}
                   />
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={showCurrent ? 'Hide current password' : 'Show current password'}
                     style={styles.eyeBtn}
                     onPress={() => setShowCurrent((v) => !v)}
                   >
@@ -223,6 +225,8 @@ export function ChangePasswordModal({
                     autoCorrect={false}
                   />
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={showNew ? 'Hide new password' : 'Show new password'}
                     style={styles.eyeBtn}
                     onPress={() => setShowNew((v) => !v)}
                   >
@@ -275,6 +279,8 @@ export function ChangePasswordModal({
                     autoCorrect={false}
                   />
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
                     style={styles.eyeBtn}
                     onPress={() => setShowConfirm((v) => !v)}
                   >
@@ -478,8 +484,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: Colors.text.muted,
-    // Wrap inside the card on narrow phones instead of running past it.
-    flexShrink: 1,
+    // As wide as the card: wraps on a narrow phone, and Android cannot cut its last word.
+    flex: 1,
   },
   checkLabelMet: {
     color: Colors.green.fg,

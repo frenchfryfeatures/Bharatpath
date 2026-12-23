@@ -37,6 +37,7 @@ from app.modules.resume.domain import (
     validate_upload,
 )
 from app.modules.resume.events import MODULE
+from app.modules.resume.parser import MAX_PAGES, MAX_TEXT_CHARS, DocumentTooLongError
 from app.modules.resume.scanner import get_document_scanner
 from app.modules.resume.schemas import (
     ManualResumeRequest,
@@ -158,6 +159,14 @@ def allowance_month(start: datetime, end: datetime, now: datetime) -> tuple[date
     if months and add_months(start, months) > now:
         months -= 1
     return (add_months(start, months) if months else start, min(end, add_months(start, months + 1)))
+
+
+async def score_in_progress(session: AsyncSession, *, user_id: uuid.UUID) -> bool:
+    """Whether this candidate is waiting for a score they asked for. False when
+    they never confirmed a resume, and when the request failed for good and its
+    update was given back: nothing is coming until they ask again."""
+    version = await repository.latest_confirmed_version(session, user_id=user_id)
+    return version is not None and not await can_retry_score(session, version_id=version.id)
 
 
 async def can_retry_score(session: AsyncSession, *, version_id: uuid.UUID) -> bool:
@@ -326,12 +335,20 @@ async def complete_upload(
     return row.id, scan_status, row.parse_status
 
 
+def _refuse_overlong(text: str) -> None:
+    """Typed text has the ceiling an uploaded file has. It is refused before a
+    model is paid to read it, and never cut short and scored."""
+    if len(text) > MAX_TEXT_CHARS:
+        raise DocumentTooLongError(params={"max_pages": MAX_PAGES})
+
+
 async def create_pasted_version(session: AsyncSession, *, user_id: uuid.UUID, text: str) -> Any:
     """The paste-text path. No file, no scan, no OCR -- the text is the input.
 
     It arrives already normalised: `PasteTextRequest` does that on the way in,
     once, so what is scored is exactly what is stored (invariant 1).
     """
+    _refuse_overlong(text)
     row = await repository.create_version(
         session,
         user_id=user_id,
@@ -725,8 +742,9 @@ async def edit_version(
         # sent, and a section edit is stored as the text it assembles to.
         # The corrected text is structured afresh: a structured view carried
         # over from the version being replaced would show what was corrected.
-        edited = payload.edited_text()
-        replacement = {"raw_text": edited, STRUCTURED_KEY: await structure_resume(edited or "")}
+        edited = payload.edited_text() or ""
+        _refuse_overlong(edited)
+        replacement = {"raw_text": edited, STRUCTURED_KEY: await structure_resume(edited)}
 
     parsed = build_edited_parsed(previous_parsed=previous.parsed, replacement=replacement)
 
@@ -837,6 +855,9 @@ async def confirm_version(
         aggregate_id=row.id,
         payload={"user_id": str(user_id), "source": row.source},
     )
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, user_id, "resume", at=row.confirmed_at)
     logger.info("resume_version_confirmed", resume_version_id=str(row.id))
     return row, False
 

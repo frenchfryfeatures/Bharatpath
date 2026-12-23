@@ -70,7 +70,7 @@ test('only exact optional voice responses fall back without an error log', async
       logger: Object.fromEntries(['info', 'warn', 'error'].map((level) => [level, () => levels.push(level)])),
       sanitizeForLog: (value) => value,
     },
-    './errorMessages': { httpErrorMessage: String },
+    './errorMessages': load('services/api/errorMessages.ts'),
   }, {
     AbortController, FormData, setTimeout, clearTimeout, process,
     fetch: async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),

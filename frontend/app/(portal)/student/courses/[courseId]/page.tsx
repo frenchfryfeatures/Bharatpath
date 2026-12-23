@@ -10,6 +10,9 @@ import { AssessmentPanel } from "@/features/student/courses/assessment-panel";
 import { CourseDetailSkeleton } from "@/features/student/courses/course-skeletons";
 import { EmptyState, MeterBar, NoteStrip, PillButton, StatusChip, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
+import { givesWay } from "@/lib/api/error-message";
+import { countOf } from "@/lib/format/labels";
+import { formatMinor } from "@/lib/format/money";
 import { isStubPaymentUrl } from "@/store/api/payment.api";
 import { type AssessmentSummary, type CourseLesson, type PaymentCheckout, useCheckoutCourseMutation, useGetCourseDetailQuery, useUpdateLessonProgressMutation } from "@/store/student/learning.api";
 
@@ -28,7 +31,8 @@ export default function CoursePage() {
   const [saveProgress] = useUpdateLessonProgressMutation();
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [currentPosition, setCurrentPosition] = useState(0);
-  const [error, setError] = useState("");
+  // One of the sentences below, or why saving a lesson was refused.
+  const [error, setError] = useState<unknown>("");
   const [completing, setCompleting] = useState(false);
   const [pauseRequest, setPauseRequest] = useState(0);
   const completionPending = useRef(false);
@@ -51,11 +55,9 @@ export default function CoursePage() {
   }, [id, lessonId, locked]);
 
   if (course.isLoading) return <CourseDetailSkeleton />;
-  if (!course.data) return <StudentPage><StudentErrorState icon={<BookOpen size={22} />} title="Course unavailable" error={course.error} fallback="Could not load this course." /></StudentPage>;
+  if (!course.data || givesWay(course)) return <StudentPage><StudentErrorState icon={<BookOpen size={22} />} title="Course unavailable" error={course.error} fallback="Could not load this course." onRetry={() => void course.refetch()} /></StudentPage>;
 
   const data = course.data;
-  const price = new Intl.NumberFormat("en-IN", { style: "currency", currency: data.currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(data.price_minor / 100);
-
   const assessmentsOwed = data.assessments_total - data.assessments_passed;
   const assessmentPanel = (assessment: AssessmentSummary) => <AssessmentPanel key={assessment.id} courseId={id} assessment={assessment} onChanged={() => void course.refetch()} onOpen={() => setPauseRequest((count) => count + 1)} />;
 
@@ -66,7 +68,7 @@ export default function CoursePage() {
       if (isStubPaymentUrl(result.redirect_url)) setSimulatedCheckout(result);
       else if (result.redirect_url) window.location.assign(result.redirect_url);
       else setError("Payment is pending. Refresh this page after it completes.");
-    } catch { setError("Checkout is unavailable. Please try again."); }
+    } catch { /* `payment.error` says why, under the button. */ }
   }
 
   function chooseLesson(lesson: CourseLesson) {
@@ -86,17 +88,17 @@ export default function CoursePage() {
     progressQueue.current = pending.catch(() => undefined);
     try {
       const result = await pending;
+      if (visibleLesson.current === lesson.id) setError("");
       if (!quiet && visibleLesson.current === lesson.id) {
         if (!result.completed) {
-          setError("Keep watching this lesson before completing it. Your viewing time must also meet the course requirement.");
+          setError("Keep watching. You can complete a lesson 10 seconds after opening it. Try again in a moment.");
           return;
         }
-        setError("");
         const next = lessons[lessons.findIndex((item) => item.id === lesson.id) + 1];
         if (next) chooseLesson(next);
       }
-    } catch {
-      if (visibleLesson.current === lesson.id) setError("Your progress could not be saved. Please try again.");
+    } catch (caught) {
+      if (visibleLesson.current === lesson.id) setError(caught);
     } finally {
       if (!quiet) {
         completionPending.current = false;
@@ -109,11 +111,12 @@ export default function CoursePage() {
   return <StudentPage><div className="flex flex-col gap-5">
     <header className="flex items-center gap-3">
       <Link href="/student/courses" aria-label="Back to courses" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#E7E0D4] bg-white text-[#0A1931] transition hover:bg-[#FFFCF7]"><ArrowLeft size={20} /></Link>
-      <div className="min-w-0"><h1 className="truncate text-[22px] font-semibold tracking-[-0.03em] text-[#0A1931] sm:text-[28px]">{data.title}</h1><p className="mt-0.5 text-[13px] text-[#5F6B80]">{data.lessons_total} lessons · Readiness-building course</p></div>
+      <div className="min-w-0"><h1 className="truncate text-[22px] font-semibold tracking-[-0.03em] text-[#0A1931] sm:text-[28px]">{data.title}</h1><p className="mt-0.5 text-[13px] text-[#5F6B80]">{countOf(data.lessons_total, "lesson")} · Self-paced videos</p></div>
     </header>
 
-    {error ? <NoteStrip tone="amber">{error}</NoteStrip> : null}
-    {data.locked ? <section className="rounded-[22px] border border-[#E7E0D4] bg-white p-5 sm:p-7"><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#F1EAF7] text-[#5F4DB2]"><LockKeyhole size={22} /></span><div><h2 className="text-[20px] font-semibold text-[#0A1931]">Unlock this course</h2><p className="mt-1 text-[14px] leading-6 text-[#5F6B80]">Purchase once to watch every lesson and save your progress.</p></div></div><div className="mt-5"><PillButton onClick={() => void buy()} disabled={payment.isLoading}>{payment.isLoading ? "Preparing payment…" : `Unlock for ${price}`}</PillButton></div></section>
+    {typeof error !== "string" ? <StudentErrorState variant="inline" error={error} fallback="Your progress could not be saved. Please try again." />
+      : error ? <NoteStrip tone="amber">{error}</NoteStrip> : null}
+    {data.locked ? <section className="rounded-[22px] border border-[#E7E0D4] bg-white p-5 sm:p-7"><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#F1EAF7] text-[#5F4DB2]"><LockKeyhole size={22} /></span><div><h2 className="text-[20px] font-semibold text-[#0A1931]">Unlock this course</h2><p className="mt-1 text-[14px] leading-6 text-[#5F6B80]">Buy it once and watch every lesson while your BharatPath plan is active. A course does not change your Bharatpath Score.</p></div></div><div className="mt-5"><PillButton onClick={() => void buy()} disabled={payment.isLoading}>{payment.isLoading ? "Preparing payment…" : `Unlock for ${formatMinor(data.price_minor, data.currency)}`}</PillButton></div>{payment.error ? <StudentErrorState variant="inline" error={payment.error} fallback="Checkout is unavailable. Please try again." className="mt-4" /> : null}</section>
       : activeLesson ? <section className="overflow-hidden rounded-[22px] border border-[#DCD5C9] bg-[#0A1931] shadow-[0_14px_35px_rgba(10,25,49,0.12)]">
         <LessonPlayer key={activeLesson.id} lesson={activeLesson} pauseRequest={pauseRequest} onPosition={setCurrentPosition} onProgress={(position) => void reportProgress(activeLesson, position)} />
         <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div className="min-w-0"><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#44D6A2]"><span className="h-2 w-2 rounded-full bg-[#44D6A2]" /> Now playing</p><p className="mt-1 truncate text-[16px] font-semibold text-white">Lesson {activeIndex + 1}: {stripOrdinal(activeLesson.title)}</p></div><div className="flex shrink-0 gap-2">
@@ -124,7 +127,7 @@ export default function CoursePage() {
 
     <section className="rounded-[22px] border border-[#E7E0D4] bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3C7] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A4C17]"><Sparkles size={14} /> Readiness advantage</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3C7] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A4C17]"><Sparkles size={14} /> Skill course</span>
         {!data.locked ? (
           <StatusChip
             tone={data.completed ? "paid" : data.percent_complete > 0 || data.lessons_completed > 0 || lessons.some((lesson) => lesson.position_seconds > 0) ? "progress" : "neutral"}
@@ -135,7 +138,7 @@ export default function CoursePage() {
         ) : null}
       </div>
       <h2 className="mt-4 text-[23px] font-semibold tracking-[-0.03em] text-[#0A1931]">{data.title}</h2>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-[#5F6B80]"><span className="inline-flex items-center gap-2"><BookOpen size={16} /> {data.lessons_total} Lessons</span><span className="inline-flex items-center gap-2"><Clock3 size={16} /> Self-paced learning</span></div>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-[#5F6B80]"><span className="inline-flex items-center gap-2"><BookOpen size={16} /> {countOf(data.lessons_total, "lesson")}</span><span className="inline-flex items-center gap-2"><Clock3 size={16} /> Self-paced learning</span></div>
       {!data.locked ? <div className="mt-5"><div className="mb-2 flex justify-between gap-4 text-[12px]"><span className="font-bold text-[#0A1931]">{data.percent_complete}% completed</span><span className="text-right text-[#5F6B80]">{data.lessons_completed} of {data.lessons_total} watched{data.assessments_total ? ` · ${data.assessments_passed} of ${data.assessments_total} ${data.assessments_total === 1 ? "assessment" : "assessments"} passed` : ""}</span></div><MeterBar value={data.percent_complete} height={7} />{!data.completed && assessmentsOwed > 0 && data.lessons_completed === data.lessons_total ? <p className="mt-3 text-[13px] leading-5 text-[#3A4761]">Every lesson is watched. Pass the {assessmentsOwed === 1 ? "last required assessment" : `${assessmentsOwed} required assessments left`} to complete the course.</p> : null}</div> : null}
     </section>
 

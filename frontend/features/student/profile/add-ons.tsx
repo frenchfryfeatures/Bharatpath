@@ -4,10 +4,10 @@
  * Add-ons (2026-11-23): every way to earn a reward, as tiles -- the web twin
  * of the app's Add-ons screen. Add a tile by adding an entry to `ADD_ONS`.
  *
- * A skill course and a mock interview add to the Bharatpath Score;
- * daily-streak points are a separate balance that never reaches the score
- * (docs/streaks.md), so that tile must not say otherwise. No tile states a
- * number of points: the score is never explained (R11).
+ * None of them moves the Bharatpath Score, which is read from the resume
+ * alone since 2026-12-04, and daily-streak points are a separate balance
+ * (docs/streaks.md), so no tile may say otherwise. No tile states a number of
+ * points: the score is never explained (R11).
  */
 import Link from "next/link";
 import { BookOpen, ChevronRight, Flame, Mic2, type LucideIcon } from "lucide-react";
@@ -30,8 +30,8 @@ const ADD_ONS: AddOnTile[] = [
   {
     key: "courses",
     title: "Skill courses",
-    description: "Short certified courses you can finish at your own pace.",
-    reward: "Adds to your Bharatpath Score",
+    description: "Short video courses you can finish at your own pace.",
+    reward: "Learn a new skill",
     href: "/student/courses",
     icon: BookOpen,
     tint: "bg-[#E8EEF9]",
@@ -41,7 +41,7 @@ const ADD_ONS: AddOnTile[] = [
     key: "mock-interview",
     title: "Mock interview",
     description: "Practise answering interview questions and get feedback.",
-    reward: "Adds to your Bharatpath Score",
+    reward: "Feedback on every answer",
     href: "/student/interview",
     icon: Mic2,
     tint: "bg-[#FDEBDD]",
@@ -66,7 +66,7 @@ export function AddOnsPage() {
         <BackLink href="/student/profile" tone="student">Back to profile</BackLink>
         <div>
           <h1 className="text-[24px] font-semibold leading-[30px] tracking-[-0.3px] text-[#0A1931]">Add-ons</h1>
-          <p className="mt-2 text-[14px] leading-[21px] text-[#5F6B80]">Ways to earn rewards on BharatPath.</p>
+          <p className="mt-2 text-[14px] leading-[21px] text-[#5F6B80]">Learn, practise and keep your streak going.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {ADD_ONS.map(({ key, title, description, reward, href, icon: Icon, tint, iconColor }) => (

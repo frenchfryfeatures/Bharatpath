@@ -76,7 +76,14 @@ class Policy:
 #: rather than in `jobs` because a limit is only comparable with the others --
 #: and only testable as "the tightest" -- if they all live in one table.
 STATIC_POLICIES: Final[Mapping[str, Policy]] = {
-    "resume.preview": Policy("resume:preview", Scope.IP, 30, 3600),
+    # Reading a CV before there is an account, so by address -- and a college
+    # hall or a mobile network is one address for hundreds of people. A cost
+    # control: each is a model call of about 0.2 rupees.
+    "resume.preview": Policy("resume:preview", Scope.IP, 300, 3600),
+    # The same reading once there is an account: a paste, an upload or an edit
+    # (2026-12-22). They stay unlimited for a person, who needs a handful; this
+    # stops a script from running up the bill with one free account.
+    "resume.read": Policy("resume:read", Scope.USER, 60, 3600),
     # Shared across the organisation: the risk is the organisation learning a
     # score by bisection, not one person asking too often.
     "jobs.threshold_preview": Policy("jobs:threshold_preview", Scope.TENANT, 30, 3600),
