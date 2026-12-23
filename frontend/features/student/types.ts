@@ -265,6 +265,9 @@ export interface Course {
   locked: boolean;
   lessonsTotal: number;
   lessonsCompleted: number;
+  /** Required assessments, and how many of them are passed. */
+  assessmentsTotal: number;
+  assessmentsPassed: number;
   percentComplete: number;
 }
 

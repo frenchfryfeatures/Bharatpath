@@ -72,6 +72,7 @@ export function notificationHref(
       case "PROFILE": return "/student/profile";
       case "STREAK": return "/student/streak";
       case "SUPPORT": return id ? `/student/support?thread=${id}` : "/student/support";
+      case "COURSE": return id ? `/student/courses/${id}` : "/student/courses";
     }
   }
   if (destination?.kind === "INBOX" && !templateCode.startsWith("IN_APP_KYB_")) return undefined;

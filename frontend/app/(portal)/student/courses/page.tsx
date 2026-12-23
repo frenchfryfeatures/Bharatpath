@@ -52,7 +52,7 @@ export default function CoursesPage() {
               </StatusChip>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-[#5F6B80]"><span className="inline-flex items-center gap-1.5"><BookOpen size={15} /> {course.lessonsTotal} {course.lessonsTotal === 1 ? "lesson" : "lessons"}</span><span className="inline-flex items-center gap-1.5"><Clock3 size={15} /> Self-paced video</span></div>
-            {course.purchased ? <div className="pt-1"><div className="mb-2 flex items-center justify-between text-[12px] text-[#5F6B80]"><span className="font-semibold text-[#5F4DB2]">{course.percentComplete}% done</span><span>{course.lessonsCompleted} of {course.lessonsTotal} completed</span></div><MeterBar value={course.percentComplete} /></div> : null}
+            {course.purchased ? <div className="pt-1"><div className="mb-2 flex items-center justify-between text-[12px] text-[#5F6B80]"><span className="font-semibold text-[#5F4DB2]">{course.percentComplete}% done</span><span className="text-right">{course.lessonsCompleted} of {course.lessonsTotal} {course.lessonsTotal === 1 ? "lesson" : "lessons"}{course.assessmentsTotal ? ` · ${course.assessmentsPassed} of ${course.assessmentsTotal} ${course.assessmentsTotal === 1 ? "assessment" : "assessments"}` : ""}</span></div><MeterBar value={course.percentComplete} /></div> : null}
             <div className="mt-auto flex items-center justify-between border-t border-[#F0EBDF] pt-3.5 text-[13px] font-semibold text-[#5F4DB2]"><span>{course.completed ? "Review course" : inProgress ? "Continue learning" : course.purchased ? "Start learning" : "View syllabus"}</span><ChevronRight size={17} /></div>
           </Link>;
         })}</div>
