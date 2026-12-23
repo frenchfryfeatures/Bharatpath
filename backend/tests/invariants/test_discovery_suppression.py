@@ -34,6 +34,7 @@ def _norm(sql: str) -> str:
 #: them starts naming a candidate table -- so this list cannot become the way
 #: round the rule.
 READS_NO_CANDIDATE: dict[str, str] = {
+    "employer_searches": "reads recruiter-owned filters only, never result pages",
     "current_config": "reads config_values: the abuse limits, not a person",
     "lock_tenant_views": "takes an advisory lock; reads no table",
     "view_counts": "counts the organisation's own view log to enforce its caps",

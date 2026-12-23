@@ -229,6 +229,7 @@ class Settings(BaseSettings):
     job_chat_floor: int = Field(default=50, ge=0, le=100)
     openai_api_key: SecretStr | None = None
     openai_base_url: str = "https://api.openai.com/v1"
+    candidate_search_model_id: str = "gpt-6-luna"
     sarvam_api_key: SecretStr | None = None
     sarvam_base_url: str = "https://api.sarvam.ai"
     #: Stored on every transcript as the provider version, with the mode.

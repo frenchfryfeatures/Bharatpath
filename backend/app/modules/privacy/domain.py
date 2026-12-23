@@ -451,6 +451,9 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "staff who changed it, never a candidate."
     ),
     "tenant_suspensions": _not_personal("Our decision about an organisation, taken by staff."),
+    "employer_searches": _not_personal(
+        "Recruiter-owned filters. Contains no candidate records, result ids or raw prompts."
+    ),
     "employers": _not_personal("An organisation's profile."),
     "colleges": _not_personal("An organisation's profile."),
     "college_seats": _not_personal("A block of seats on a college's plan; no student on the row."),

@@ -9,6 +9,38 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-23 — AI Candidate Search in the Employer Portal
+
+Owners and recruiters can use `/employer/ai-search` to describe a search, refine it,
+save its filters or run it again. Each page uses discovery’s live subscription,
+KYB and integrity checks, masked cards, impression receipts and audited profile opening.
+Match order uses the public band, then whole years of experience and a stable ID.
+A request can specify a top limit up to 100. Page size is independent.
+
+The search page uses a responsive prompt with editable examples, search tips and
+separate history and saved-search dialogs. Results keep the refinement field and
+applied filters above the shared candidate list. The prompt and results share a
+wider layout. Back to search restores the original draft in memory and New search
+clears it. Sorting uses the employer portal's AppSelect. Browser tests with simulated
+responses covered navigation, sorting, refinement, saving, reopening and deletion
+at widths from 320 to 1905 pixels.
+
+Apply Alembic revision `0048_employer_searches` before serving this version.
+The backend uses the existing `OPENAI_API_KEY`, `OPENAI_BASE_URL` and
+`CANDIDATE_SEARCH_MODEL_ID` (default `gpt-6-luna`) for structured output.
+Only the request and previous filters
+go to the model. The service validates its output and binds values to fixed SQL.
+New requests are limited to 60 per organisation per hour. Reruns and pagination
+do not call OpenAI. The usual discovery page limits still apply. A missing key or
+provider failure leaves manual search and existing saved filters available.
+
+History holds up to 30 recent unsaved plans and 30 saved plans per recruiter and
+organisation. Row-level security enforces both identifiers. No prompts or result
+pages are stored. Expected pay uses a completed profile’s preferred annual INR
+amount. Company type is unavailable as a structured field, so the product company
+filter requires a literal mention in published work history. It cannot verify a
+company’s business model.
+
 ## 2026-12-22 — Course reminders, and who looked but did not buy
 
 `superpowers/plans/2026-12-21-course-nudges.md`, all tasks. Migration `0047`.

@@ -33,7 +33,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.listing import Key, Ordering, SortField
 from app.core.models import ConfigValue
-from app.modules.discovery.models import SearchFilterOption
+from app.modules.discovery.ai_search import SearchFilters, Sort
+from app.modules.discovery.models import EmployerSearch, SearchFilterOption
 
 #: The candidates an employer may see, as a CTE named `visible_candidates`
 #: with columns `(user_id, resume_version_id)`. Compose it with
@@ -194,6 +195,58 @@ _LIVE_FACTS = """
 """
 
 
+# Closed SQL constants. Both rank components stay at card precision, so a
+# decoded cursor discloses no private score or finer experience figure.
+_YEARS = "LEAST(60, facts.experience_months / 12)"
+_RANKS = {
+    "match": f"(d.band_rank::int * 100 + {_YEARS})",
+    "experience_desc": _YEARS,
+    "experience_asc": f"(-{_YEARS})",
+}
+
+
+def _career_predicates(filters: SearchFilters, params: dict[str, Any]) -> list[str]:
+    predicates = []
+    if filters.max_months is not None:
+        predicates.append("facts.experience_months <= :max_months")
+        params["max_months"] = filters.max_months
+    if filters.min_salary_inr or filters.max_salary_inr:
+        # Only stated annual INR preferences. Never project the amount or use current pay.
+        predicates.append("""
+            p.career->>'completed' = 'true'
+            AND p.career->'details'->>'preferred_salary_currency' = 'INR'
+            AND CASE WHEN p.career->'details'->>'preferred_salary' ~ '^[0-9]{1,10}$'
+                     THEN (p.career->'details'->>'preferred_salary')::bigint END
+                BETWEEN :salary_low AND :salary_high
+        """)
+        params.update(
+            salary_low=filters.min_salary_inr or 1,
+            salary_high=filters.max_salary_inr or 1_000_000_000,
+        )
+    if filters.job_title or filters.product_company:
+        # Only published experience. Never search drafts, CV text or contact fields.
+        terms = []
+        if filters.job_title:
+            terms.append("job->>'job_title' ILIKE :title")
+            params["title"] = _contains(filters.job_title)
+        if filters.product_company:
+            terms.append("""
+                concat_ws(' ', job->>'company', job->>'description', job->>'highlights')
+                ~* :product_pattern
+            """)
+            params["product_pattern"] = (
+                r"\mproduct([ -]+based)?[ -]+(compan(y|ies)|firm|organi[sz]ation|startup)\M"
+            )
+        predicates.append(
+            "EXISTS (SELECT 1 FROM jsonb_array_elements("  # noqa: S608
+            "CASE WHEN jsonb_typeof(p.career->'professional'->'experience') = 'array' "
+            "THEN p.career->'professional'->'experience' ELSE '[]'::jsonb END) AS job WHERE "
+            + " AND ".join(terms)
+            + ")"
+        )
+    return predicates
+
+
 async def search_candidates(
     session: AsyncSession,
     *,
@@ -206,6 +259,8 @@ async def search_candidates(
     query: str | None,
     after: tuple[int, uuid.UUID] | None,
     limit: int,
+    filters: SearchFilters | None = None,
+    sort: Sort | None = None,
 ) -> list[Any]:
     """A page of masked search rows: stronger bands first, then by id.
 
@@ -223,8 +278,9 @@ async def search_candidates(
         params["bands"] = bands
     for index, group in enumerate(skill_groups):
         predicates.append(
-            "ARRAY(SELECT lower(skill) FROM unnest(facts.skills) skill) "  # noqa: S608
-            f"&& CAST(:skills_{index} AS text[])"
+            "(CASE WHEN p.career ? 'search_skills' THEN "  # noqa: S608
+            "ARRAY(SELECT lower(skill) FROM unnest(facts.skills) skill) "
+            f"ELSE d.skill_keys END) && CAST(:skills_{index} AS text[])"
         )
         params[f"skills_{index}"] = list(group)
     if badges:
@@ -250,18 +306,23 @@ async def search_candidates(
             "plainto_tsquery('simple', :query)"
         )
         params["query"] = query
+    rank = _RANKS[sort] if sort else "d.band_rank"
+    if filters:
+        predicates.extend(_career_predicates(filters, params))
     if after is not None:
         predicates.append(
-            "(d.band_rank < :after_rank"
-            " OR (d.band_rank = :after_rank AND d.user_id > CAST(:after_id AS uuid)))"
+            f"({rank} < :after_rank"
+            f" OR ({rank} = :after_rank AND d.user_id > CAST(:after_id AS uuid)))"
         )
         params["after_rank"], params["after_id"] = after[0], str(after[1])
 
     sql = (
         "WITH "  # noqa: S608 - see the note on visible_candidate_ids
         + VISIBLE_CANDIDATES_CTE
-        + """
-        SELECT d.user_id, d.band, d.band_rank, facts.experience_months, facts.skills, d.badges,
+        + "SELECT d.user_id, d.band, "
+        + rank
+        + """ AS search_rank,
+               facts.experience_months, facts.skills, d.badges,
                p.full_name, p.city, p.state_code
           FROM visible_candidates vc
           JOIN candidate_search_documents d
@@ -275,7 +336,7 @@ async def search_candidates(
          WHERE """
         + (" AND ".join(predicates) if predicates else "true")
         + """
-         ORDER BY d.band_rank DESC, d.user_id
+         ORDER BY search_rank DESC, d.user_id
          LIMIT :limit
         """
     )
@@ -284,6 +345,34 @@ async def search_candidates(
 
 
 # ---------------------------------------------------------------------------
+# Search history
+async def employer_searches(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    lock: bool = False,
+    search_id: uuid.UUID | None = None,
+) -> list[EmployerSearch]:
+    await session.execute(
+        text("SELECT set_config('app.search_owner', :owner, true)"), {"owner": str(user_id)}
+    )
+    if lock:
+        # Serialize pruning/saving even when two tabs create the first search together.
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:owner, 0))"),
+            {"owner": f"search:{tenant_id}:{user_id}"},
+        )
+    stmt = select(EmployerSearch).where(
+        EmployerSearch.tenant_id == tenant_id, EmployerSearch.recruiter_id == user_id
+    )
+    if search_id is not None:
+        stmt = stmt.where(EmployerSearch.id == search_id)
+    return list(
+        await session.scalars(stmt.order_by(EmployerSearch.created_at.desc(), EmployerSearch.id))
+    )
+
+
 # The reveal
 # ---------------------------------------------------------------------------
 async def revealed_candidate(session: AsyncSession, *, candidate_id: uuid.UUID) -> Any:

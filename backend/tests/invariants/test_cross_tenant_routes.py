@@ -219,6 +219,32 @@ async def _reveal_other_member(client: Any, attacker: dict, victim: dict) -> Any
     )
 
 
+def _search_case(method: str, suffix: str = "") -> Case:
+    async def case(client: Any, attacker: dict, victim: dict) -> Any:
+        from tests.integration.test_ai_search import PATH, _filters, _model
+        from tests.integration.test_jobs import _set_kyb
+
+        for org in (attacker, victim):
+            await _set_kyb(org["tenant_id"], "APPROVED")
+        with pytest.MonkeyPatch.context() as patch:
+            _model(patch, _filters(skills=["Python"]))
+            created = await client.post(
+                PATH, headers=victim["headers"], json={"message": "Python developers"}
+            )
+        assert created.status_code == 201, created.text
+        response = await client.request(
+            method,
+            f"{PATH}/{created.json()['id']}{suffix}",
+            headers=attacker["headers"],
+            json={"saved": True} if method == "PATCH" else None,
+        )
+        history = await client.get(PATH, headers=victim["headers"])
+        assert history.json() == [created.json()]
+        return response
+
+    return case
+
+
 def _shortlist_case(method: str, suffix: str) -> Case:
     """2026-10-05. Tenant B saves a candidate it opened; tenant A names B's
     entry. Both are approved and paid, so the refusal is the lookup's."""
@@ -381,6 +407,11 @@ CROSS_TENANT_CASES: dict[tuple[str, str], Case] = {
         "POST", "/hire"
     ),
     ("GET", f"{API}/employer/discovery/candidates/{{candidate_id}}"): _reveal_other_member,
+    ("GET", f"{API}/employer/discovery/ai-searches/{{search_id}}/candidates"): _search_case(
+        "GET", "/candidates"
+    ),
+    ("PATCH", f"{API}/employer/discovery/ai-searches/{{search_id}}"): _search_case("PATCH"),
+    ("DELETE", f"{API}/employer/discovery/ai-searches/{{search_id}}"): _search_case("DELETE"),
     ("PATCH", f"{API}/college/team/{{user_id}}"): _college_member_case("PATCH"),
     ("DELETE", f"{API}/college/team/{{user_id}}"): _college_member_case("DELETE"),
     ("POST", f"{API}/college/referral-codes/{{code_id}}/revoke"): _revoke_other_colleges_code,

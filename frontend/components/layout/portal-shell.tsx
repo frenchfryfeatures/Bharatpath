@@ -50,9 +50,8 @@ export function PortalShell({
     `/${portal}/settings`,
   );
 
-  const isCandidatesPage = pathname.startsWith(
-    `/${portal}/candidates`,
-  );
+  const isCandidatesPage =
+    pathname.startsWith(`/${portal}/candidates`) || pathname === "/employer/ai-search";
 
   const isQueuePage = pathname.startsWith(
     `/${portal}/queue`,

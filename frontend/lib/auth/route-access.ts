@@ -9,6 +9,9 @@ export function canAccessPortalPath(user: AuthUser, portal: ProtectedPortal, pat
 
   if (portal === "admin") return user.role === "ADMIN" && canSeeAdminPath(user.staff, pathname);
   if (portal === "employer") {
+    if (pathname.split("/")[2] === "ai-search") {
+      return user.role === "EMPLOYER" && (role === "EMPLOYER_OWNER" || role === "EMPLOYER_RECRUITER");
+    }
     return user.role === "EMPLOYER" &&
       (role === "NO_ACTIVE_MEMBERSHIP" || role === "EMPLOYER_OWNER" || role === "EMPLOYER_RECRUITER" || role === "EMPLOYER_VIEWER");
   }

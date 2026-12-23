@@ -8,6 +8,7 @@ import {
   BriefcaseBusiness,
   Grid2X2,
   UserRoundSearch,
+  Sparkles,
   ClipboardList,
   ShieldCheck,
   LayoutDashboard,
@@ -36,6 +37,12 @@ export const employerNavigation = [
     label: "Candidates",
     href: "/employer/candidates",
     icon: UserRoundSearch,
+  },
+  {
+    key: "ai-search",
+    label: "AI Candidate Search",
+    href: "/employer/ai-search",
+    icon: Sparkles,
   },
   {
     key: "applications",
