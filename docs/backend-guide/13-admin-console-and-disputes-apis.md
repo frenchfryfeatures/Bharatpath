@@ -678,6 +678,142 @@ admin's alone. The walk-through (modules → YouTube or uploaded lessons →
 publish) is in [08](08-billing-subscriptions-courses-apis.md) §7. Every change
 writes a `course_content_changed` audit row.
 
+#### Assessments — `/admin/courses/{code}/assessments`, `/admin/course-assessments/*` (2026-12-21)
+
+A learner watches the videos and then takes assessments: one after a **video**,
+one after a **module**, one after the **whole course**. Passing every required
+one, as well as watching every video, is what completes the course
+([08](08-billing-subscriptions-courses-apis.md) §5c-§5f is the learner's side).
+`courses.manage` builds and edits; `courses.publish` makes one live;
+`courses.view` sees **summaries and never an answer**. Every write is a
+`course_content_changed` audit row naming the course and the assessment and what
+changed (`created`, `fields` with the field names, `published` true/false,
+`attempts_reset` with the learner's id, `marks`) -- **never a question or an answer**.
+
+- **`POST /admin/courses/{code}/assessments`** (201, `courses.manage`) --
+  `{ "anchor_kind": "LESSON"|"MODULE"|"COURSE", "lesson_id"?, "module_id"?, "title",
+  "required": true, "pass_percent": 70, "max_attempts": 3, "cooldown_hours": 24,
+  "review_policy": "AFTER_PASS_OR_EXHAUSTED", "weight"?, "definition": {...} }` ->
+  `AdminAssessmentView`. A **draft**, which may be unfinished. `LESSON` needs
+  `lesson_id`, `MODULE` needs `module_id`, `COURSE` neither (`422
+  assessment_anchor_invalid`); a video or module of another course is `404`.
+- **The definition** is one document: `{ "marks_mode": "AUTOMATIC"|"MANUAL",
+  "questions": [...] }`. Three question types, all objective:
+  `SINGLE` `{ key, type, prompt, options: [{key, text}], correct: "<option key>", reason? }`,
+  `MULTI` the same with `correct: ["<key>", ...]` (the learner must pick **exactly**
+  that set), and `NUMBER` `{ key, type, prompt, value: "12.5", tolerance: "0",
+  tolerance_kind: "ABSOLUTE"|"PERCENT", unit? }` (numbers travel as text). `reason`
+  is shown with the answer when the review policy allows it. In `MANUAL`, each
+  question carries `marks` (1-100); in `AUTOMATIC` every question is worth 1 and any
+  typed `marks` is kept but ignored. Control characters are dropped, not refused.
+- **`GET /admin/course-assessments/{id}`** (`courses.manage`) -> `AdminAssessmentView`
+  with the whole `definition`, answers and reasons included. `GET /admin/courses`
+  carries `AdminAssessmentSummary` entries (counts, never the definition) and the
+  course's `marks_mode`; each lesson there has a `weight`.
+- **`PATCH /admin/course-assessments/{id}`** (`courses.manage`) -- any of `title`,
+  `required`, `pass_percent`, `max_attempts`, `cooldown_hours`, `review_policy`,
+  `weight`, `active`, `sort_order`, `definition`; a field left out stays. **Where it
+  sits and whether it is live are not edits** (`status`, `anchor_kind`, an anchor:
+  `422`). A `definition` **adds the next version**: an attempt already open finishes
+  on its own version, a learner who has not passed takes the newest. A published
+  assessment must stay publishable (`409 assessment_not_publishable`).
+- **`PUT /admin/course-assessments/{id}/published`** `{ "published": true }`
+  (`courses.publish`). Publishing needs the platform switch `courses.assessments`
+  on (`409 assessments_disabled`; it ships off until the apps that take assessments
+  are out), a complete document, and a live video or module
+  (`409 assessment_not_publishable`, `params.issues`: `no_questions`, `text_missing`,
+  `question_needs_two_options`, `manual_marks_missing`, `anchor_inactive`, ...).
+  Taking one down is always allowed, and **anyone who had done everything else is
+  completed at that moment** (so is anyone when it is switched off or made
+  optional with `PATCH`): neither of a learner's own triggers would fire again.
+  **A video or module that a published assessment
+  follows cannot be switched off** (`409 assessment_anchor_active`): take the
+  assessment down first.
+- **`POST /admin/course-assessments/{id}/reset`** `{ "user_id" }` (204,
+  `courses.manage`): a fresh round for that learner only -- earlier failures stop
+  counting and a cooldown ends. A pass is not undone. `404` for an unknown learner.
+- **`POST /admin/course-assessments/{id}/preview`** `{ "answers": { "q1": "b" } }`
+  (`courses.manage`) -> `{ percent, passed, review }`. Graded in memory, a draft
+  included: **no attempt, no answer row, no audit entry**.
+- **`PUT /admin/courses/{code}/marks`** `{ "mode": "AUTOMATIC"|"MANUAL", "weights"?:
+  { "<lesson or assessment id>": 1-100 } }` (`courses.manage`) -> `AdminCourseView`.
+  AUTOMATIC counts every video and required assessment the same; MANUAL uses the
+  weights, the average of those set standing in for one that is not. **Weights shape
+  the percentage only, never whether the course is complete.** Switching back to
+  AUTOMATIC keeps what was typed. `422 course_marks_invalid` (`params.reason`:
+  `mode_unknown`, `weight_out_of_range`, `unknown_item`) saves nothing.
+
+#### One course's analytics — `/admin/courses/{code}/analytics`, `/learners` (2026-12-22)
+
+The **Analytics** tab inside a course. All three need `courses.view`, and each
+request is one `admin_bypass_session_opened` audit row (`view`: `course_analytics`,
+`course_learners` or `course_learner`) naming the course, never a search.
+
+A learner is a **person** and a course is its **code**: buying two versions is one
+row, dated from the first. Suspended and erased accounts are in neither the counts
+nor the list. Everyone is in exactly one status:
+
+| `status` | Means |
+|---|---|
+| `COMPLETED` | The completion is on record. It stays, whatever is added to the course later |
+| `NOT_STARTED` | Bought it and never opened it. Buying is not activity |
+| `IN_PROGRESS` | Active in the last 7 days |
+| `STALLED` | Nothing for 7 days or more: the reminders' own `inactive_after_days`, so the people called stalled are the ones being reminded |
+| `INACTIVE` | Nothing for 30 days or more |
+
+Activity is a new position in a video, or an assessment attempt started or
+submitted. `days_inactive` counts whole 24-hour periods since the last one, or since
+buying when there is none.
+
+- **`GET /admin/courses/{code}/analytics`** -> the counts by status,
+  `average_percent`, `average_days_to_complete`, `lessons` (how many opened and
+  finished each) and `assessments` (learners who attempted and passed, attempts,
+  the average best mark, and per question `position`, `attempts`, `correct_rate`).
+  Averages and rates are `null` while there is nothing to average, never `0`.
+  Question figures are for the **newest version** only.
+- **`GET /admin/courses/{code}/learners`** -- `status` (repeatable), `q`, `sort`
+  (`purchased_at` default, `last_activity_at`, `percent`, `full_name`), `order`,
+  `cursor`, `limit`. `last_activity_at` runs from the person away longest, and puts
+  those who never opened the course last either way.
+- **`GET /admin/courses/{code}/learners/{user_id}`** -> the same row, every lesson
+  with how far they got, and every assessment with its state (as the learner sees
+  it, or `TAKEN_DOWN`) and each attempt's percent and verdict. To give someone fresh
+  attempts, use `POST /admin/course-assessments/{id}/reset`.
+
+Every learner row carries `last_nudge_at`, the latest reminder about this course,
+or `null`.
+
+**Phone and email are masked for every role**, `candidate_contact.view` included:
+that permission asks for a reason and an authenticator, and these routes do not.
+Open the candidate's page for the whole contact. **No question, option or answer is
+here** either: `courses.view` does not read an assessment's content.
+
+404 `course_not_found` for an unknown code, 404 `learner_not_found` for someone who
+has not bought it.
+
+#### Who looked and who bought — `/admin/courses/{code}/funnel` (2026-12-22)
+
+`courses.view`, one audit row each (`view`: `course_funnel`, `course_funnel_people`),
+and the same masking, search and cursor rules as the learners list. `start` and `end`
+are Indian calendar days, the last 30 by default; 422 `analytics_window_invalid`.
+
+- **`GET /admin/courses/{code}/funnel`** -> `viewed`, `checkout_started`,
+  `checkout_abandoned`, `bought`, `window` and `note`. **Each number is the people who
+  reached that step in these dates, not one group followed through**, so `bought` can
+  be larger than `viewed`; show `note` beside them.
+- **`GET /admin/courses/{code}/funnel/people`** -- `stage` (required: `VIEWED`,
+  `CHECKOUT_STARTED`, `CHECKOUT_ABANDONED`), `start`, `end`, `q`, `sort` (`at` default,
+  `full_name`), `order`, `cursor`, `limit`. As many people as the number says, with
+  `at`, `bought` (they own it today) and `last_nudge_at`.
+
+| Step | Means |
+|---|---|
+| `VIEWED` | Opened the course for the first time without owning it. Recorded from the day migration `0047` is applied; there is nothing before it |
+| `CHECKOUT_STARTED` | A payment for the course was created |
+| `CHECKOUT_ABANDONED` | That payment failed, or is still unpaid after 30 minutes (`PAYMENTS_CHECKOUT_REUSE_MINUTES`), and they have not bought the course |
+
+A person is counted once in a step, whichever versions of the course they looked at.
+
 ### `GET /admin/employers/{tenant_id}` — `employer_drilldown` capability
 
 **Response** — `200 OK` (`EmployerDrilldown`): organisation identity, KYB

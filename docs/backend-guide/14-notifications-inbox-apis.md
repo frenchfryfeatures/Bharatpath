@@ -52,7 +52,8 @@ query params (cursor-based pagination, max 100 per page).
       "template_code": "PAYMENT_SUCCEEDED",
       "body": "Your payment of ₹999 was received. Your subscription is now active.",
       "created_at": "2026-09-23T09:00:00Z",
-      "read_at": null
+      "read_at": null,
+      "destination": { "kind": "SUBSCRIPTION", "id": null }
     }
   ],
   "next_cursor": null,
@@ -63,6 +64,7 @@ query params (cursor-based pagination, max 100 per page).
 |---|---|
 | `body` | The message **exactly as it was rendered and stored at send time**, in whatever language the reader's locale was *then* — never re-rendered on read. If their locale preference changes later, old messages don't retroactively change language; only new ones do. |
 | `template_code` | Which template produced this, so a client can pick an icon or a tap-destination. **Not** a translation key for the client to re-render text from — the `body` is already the final words. |
+| `destination` | What tapping it opens: `kind` is `APPLICATION`, `APPLICATIONS`, `JOB`, `INTERVIEW_REPORT`, `SUBSCRIPTION`, `PROFILE`, `STREAK`, `SUPPORT`, `COURSE` or `INBOX` (nowhere further), with an `id` when it names one thing. **Treat a kind you do not know as `INBOX`**: kinds are added. A push carries the same object. |
 | `unread` | A running count, independent of pagination — a badge can show this without walking every page. |
 
 **No field here can ever hold a score.** `notifications-never-import-scoring`
@@ -125,6 +127,24 @@ despite the name, per the "no SMS at all" decision covered in the root
 legally required before an automatic debit and isn't something a payer is
 allowed to opt out of just by disliking reminders.
 
+### Course reminders (2026-12-22)
+
+In the app only (and as a push to an opted-in phone), once a week at most, by an hourly
+sweep between 9 am and 9 pm IST. `destination` is `COURSE` with the course's id.
+
+| `template_code` | Who gets it |
+|---|---|
+| `IN_APP_COURSE_CONTINUE` | Bought the course, has something left in it, and did nothing in it for 7 days |
+| `IN_APP_COURSE_FINISH_CHECKOUT` | Began to pay a day ago and has not bought it |
+| `IN_APP_COURSE_VIEWED` | Looked at it two days ago and never began to pay |
+
+At most **one a day per person** (in the order above, the unfinished payment first),
+seven days apart, and four in one quiet spell; opening a video or an assessment, or
+looking again, starts a new spell. They go only to people whose subscription or college
+seat is live, and stop on buying or completing. `nudges_enabled: false` stops them
+together with the profile reminders. The numbers are `config_values`
+`notifications.course_nudges`; `{"enabled": false}` stops them all.
+
 ---
 
 ## 5. `POST /notifications/unsubscribe` — the one unauthenticated route here
@@ -160,7 +180,7 @@ and `Outlook` expect, named by the `List-Unsubscribe-Post` header on the
 originating email.
 
 **What it can and cannot do:** it can only turn **nudges off** — the
-incomplete-profile reminder sequence — for the one account the token names.
+incomplete-profile reminders and the course reminders — for the one account the token names.
 It cannot touch any other preference, cannot turn anything back **on**, and
 cannot read anything about the account. The worst a stolen link can do is
 stop reminders its holder was already going to receive anyway.

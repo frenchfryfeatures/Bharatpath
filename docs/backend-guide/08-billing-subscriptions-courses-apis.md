@@ -5,7 +5,7 @@ response.** A checkout call only ever returns "here's where to pay" — the
 actual subscription, course access, or interview session only becomes real
 later, when a signed callback from the payment gateway is processed. This
 doc covers `billing` (3 endpoints), `subscriptions` (6 endpoints × 3
-audiences = 18), and `courses` (2 endpoints) — 23 endpoints in total.
+audiences = 18), and `courses` (2 endpoints, plus the 4 assessment routes in §5c-§5f) — 27 endpoints in total.
 
 ---
 
@@ -385,8 +385,15 @@ itself a tool that's gated behind having already subscribed).
 ```json
 [{ "id": "...", "code": "COURSE_RESUME_FOUNDATION", "title": "Presenting Your Work",
    "price_minor": 49900, "currency": "INR", "purchased": false, "completed": false,
-   "locked": true, "lessons_total": 6, "lessons_completed": 0, "percent_complete": 0 }]
+   "locked": true, "lessons_total": 6, "lessons_completed": 0,
+   "assessments_total": 2, "assessments_passed": 0, "percent_complete": 0 }]
 ```
+`lessons_*` count videos only; `assessments_*` count the **required**
+assessments published now (§5c). `percent_complete` is over both, rounded
+down, and **is 100 exactly when the course is complete** -- and stays 100:
+a completion is a latch, so an assessment staff add afterwards never turns a
+finished course into 90%.
+
 `purchased`, `completed`, `locked` and the progress fields are **per this
 specific candidate** — the same list endpoint doubles as "what's on sale" and
 "what have I already bought, and how far am I". Ownership goes by course
@@ -414,9 +421,15 @@ modules and their lessons:
         "media_kind": "UPLOAD",
         "media_url": "https://…/course-media/…?X-Amz-Signature=…",
         "position_seconds": 0, "completed": false }
-    ] }
-  ] }
+    ], "assessments": [ /* AssessmentSummary, §5c */ ] }
+  ],
+  "course_assessments": [ /* those that follow the whole course */ ] }
 ```
+- **`assessments`** on a module are those that follow one of its videos (they
+  carry that `lesson_id`) or the module itself; **`course_assessments`** follow
+  the whole course, and also hold any whose module has no published video left,
+  so a required one is never missing from the screen. **Both are empty until
+  the course is bought** (the counts are not).
 - **While `locked` is true every `media_url` is `null`.** The titles and
   lengths show so the student can see what they would get (the locked tab);
   nothing is playable.
@@ -446,10 +459,108 @@ Send it every ~15 seconds while the video plays, and on pause and close.
 **The server decides "watched", not the app.** A lesson counts once the
 student has reached 90% of it **and** at least half its length has actually
 passed since they first opened it — dragging the slider to the end does not
-count. `completed` is a latch. When the last published lesson is watched the
-server records the course completion (+30 toward the score) **as the system**
+count. `completed` is a latch. `course_completed` is the **course**: it turns
+true when the last video is watched **and every required assessment is
+passed**, whichever comes last -- watching the last video with a quiz still
+owed leaves it false, and the pass that follows completes the course (§5e).
+The server records the completion (+30 toward the score) **as the system**
 (§6's "why there's no completion endpoint" still holds: nobody posts a
 completion). `409 course_not_purchased` for a course not bought.
+
+## 5c. `GET /candidate/courses/{course_id}/assessments/{assessment_id}` — one assessment
+
+**Auth required:** `CANDIDATE` + active subscription, and the course bought
+(`409 course_not_purchased`). A draft, a switched-off assessment or another
+course's is `404 assessment_not_found`.
+
+**Response** — `200 OK` (`AssessmentDetail` = `AssessmentSummary` + the open attempt):
+```json
+{ "id": "...", "title": "Module 1 quiz", "anchor_kind": "MODULE", "lesson_id": null,
+  "required": true, "state": "AVAILABLE", "pass_percent": 70, "attempts_left": 3,
+  "available_at": null, "best_percent": null, "question_count": 5,
+  "open_attempt": null }
+```
+- `state`: **`LOCKED`** until the videos it follows are watched (a LESSON
+  assessment needs that video; a MODULE one every published video of the module;
+  a COURSE one every published video); **`AVAILABLE`**; **`COOLDOWN`** when this
+  round's attempts are used (`available_at` says when the next round opens --
+  never a permanent lock); **`PASSED`**, final.
+- A pending assessment **never blocks a later video**: nothing here gates playback.
+- `open_attempt` is the attempt already begun, with its questions
+  (`AttemptQuestions`, §5d), so an app closed halfway picks up where it was.
+- **No response here carries an answer, a tolerance or a reason.** A question is
+  `{ "key", "type": "SINGLE"|"MULTI"|"NUMBER", "prompt", "options": [{"key","text"}],
+  "unit", "marks" }`. A held invariant test walks every model to keep it so.
+
+## 5d. `POST /candidate/courses/{course_id}/assessments/{assessment_id}/attempts` — start
+
+**Request:** no body. **Response** — `201 Created` (`AttemptQuestions`):
+```json
+{ "attempt_id": "...", "number": 1, "questions": [
+  { "key": "q1", "type": "SINGLE", "prompt": "Which is right?",
+    "options": [{ "key": "a", "text": "Left" }, { "key": "b", "text": "Right" }],
+    "unit": null, "marks": 1 },
+  { "key": "q2", "type": "NUMBER", "prompt": "How many?", "options": [],
+    "unit": "units", "marks": 1 } ] }
+```
+**Starting costs nothing -- an attempt counts only when submitted**, so a closed
+app loses nothing; starting again returns the open one. The attempt is pinned
+to the version of the questions and the pass line **as they stand now**: staff
+editing the assessment later changes the next attempt, never this one.
+
+| Code | When |
+|---|---|
+| `409 assessment_locked` | the videos it follows are not all watched |
+| `409 assessment_cooldown` | the round's attempts are used; `params.available_at` (ISO 8601) is when the next opens |
+| `409 assessment_already_passed` | nothing left to take |
+
+A round is **3 attempts** by default, then a **24-hour cooldown**; staff set both
+per assessment and may reset a learner's round.
+
+## 5e. `POST /candidate/courses/{course_id}/assessments/{assessment_id}/attempts/{attempt_id}/submit` — grade
+
+**Request body:**
+```json
+{ "answers": { "q1": "b", "q2": "12.5" } }
+```
+SINGLE: the option key. MULTI: a list of option keys (**exactly** the right set
+-- a superset or a subset is wrong). NUMBER: the number **as text**; `"1,000"` and
+`" 12.5 "` are numbers, `"१०००"`, `"1e3"`, `"NaN"`, `""` are not. A question left
+out is wrong.
+
+**Response** — `200 OK` (`AttemptResult`):
+```json
+{ "percent": 100, "passed": true, "attempts_left": 2, "available_at": null,
+  "course_completed": true,
+  "review": [ { "question_key": "q1", "correct": true, "correct_answer": "b",
+                "reason": "Because ..." } ] }
+```
+- **Graded once, by the server.** A pass is a latch. It is
+  `marks_awarded * 100 >= pass_percent * marks_total`, on the attempt's own
+  version of the questions and the pass line it opened with.
+- **`review` is null unless the assessment's review policy shows it now**:
+  `AFTER_PASS_OR_EXHAUSTED` (the default) after a pass or once the round's
+  attempts are used, so a failed attempt cannot become the key to the next;
+  `AFTER_EVERY_ATTEMPT`; or `NEVER`. This is the only response with an answer in it.
+- `course_completed` is true when **this pass** completed the course.
+
+| Code | When |
+|---|---|
+| `422 assessment_answer_invalid` | an answer that is not an answer, `params.reason`: `unknown_question`, `unknown_option`, `duplicate_option`, `wrong_shape`, `not_a_number`; `params.question_key`: the question to fix (absent for `unknown_question`). **Nothing is written** and the attempt stays open |
+| `409 assessment_attempt_not_open` | already submitted (a second tap or tab) |
+| `404 assessment_not_found` | no such attempt for this learner |
+
+A body of the wrong JSON type (a number where text is expected, a list of
+numbers) is the framework's own `422` with `detail`, as everywhere.
+
+## 5f. `GET /candidate/courses/{course_id}/assessments/{assessment_id}/attempts` — history
+
+**Response** — `200 OK`, array of `AttemptHistoryItem`, oldest first, **submitted
+attempts only**:
+```json
+[ { "number": 1, "submitted_at": "2026-12-21T10:00:00Z", "percent": 50, "passed": false } ]
+```
+No answers: they are shown once, by §5e.
 
 ## 6. `POST /candidate/courses/{course_id}/checkout` — buy one
 
