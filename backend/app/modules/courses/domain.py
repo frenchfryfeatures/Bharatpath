@@ -22,7 +22,6 @@ existing candidates (invariant 1).
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -196,14 +195,11 @@ def clamp_contribution(points: int) -> int:
 # ---------------------------------------------------------------------------
 # Watching a lesson
 # ---------------------------------------------------------------------------
-#: Watched means reaching this far into it. The last seconds of a lesson are
-#: usually a sign-off, and a player rarely reports the very end.
-WATCHED_FRACTION: Final = 0.9
-
-#: ...and at least this share of the lesson's length having passed since it
-#: was first opened. A lesson counts toward a score, so dragging the slider to
-#: the end is not watching it. Generous on purpose: people watch at 1.5x.
-MIN_ELAPSED_FRACTION: Final = 0.5
+#: A lesson counts once this long has passed since it was first opened,
+#: wherever the player is (decided 2026-12-23). It replaced "90% reached and
+#: half its length elapsed". A finished course still moves the score, so this
+#: number is all that stands between opening a course and its +30.
+MIN_WATCH_SECONDS: Final = 10
 
 
 #: A course made in the console costs at least a rupee: a free checkout needs a
@@ -232,17 +228,16 @@ def lesson_watched(
     first_opened_at: datetime,
     now: datetime,
 ) -> bool:
-    """Whether a lesson counts as watched: far enough in, for long enough.
+    """Whether a lesson counts as watched.
 
-    The client reports where the player is; it cannot report that time has
-    passed, so the elapsed half is measured from our own first record of the
-    lesson being opened.
+    Only `MIN_WATCH_SECONDS` since `first_opened_at`, measured from our own
+    record because the client cannot report that time has passed. How far the
+    player got is still stored and shown, and decides nothing.
     """
     if duration_seconds <= 0:
         return False
-    reached = furthest_seconds >= math.ceil(WATCHED_FRACTION * duration_seconds)
-    elapsed = now - first_opened_at >= timedelta(seconds=MIN_ELAPSED_FRACTION * duration_seconds)
-    return reached and elapsed
+    del furthest_seconds
+    return now - first_opened_at >= timedelta(seconds=MIN_WATCH_SECONDS)
 
 
 # ---------------------------------------------------------------------------

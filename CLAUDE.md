@@ -1641,8 +1641,10 @@ Client requests for all four portals (answers-log Round 11); migration
   YouTube id or an S3 upload checked by magic bytes), keyed on course
   **code**, not the version row. A course is on sale only when staff publish it
   with a playable lesson; `sync_catalogue` no longer decides `active`.
-  **Completion = every published lesson watched** (90% reached *and* half its
-  length elapsed since first opened), recorded by `record_progress` as SYSTEM.
+  **Completion = every published lesson watched**, and watched means **10
+  seconds since it was first opened** (`domain.MIN_WATCH_SECONDS`; the user's
+  decision, 2026-12-23, replacing 90% reached and half its length elapsed),
+  recorded by `record_progress` as SYSTEM.
   Unlisted YouTube is not paywalled; uploads are.
 - **Employer messages** (`application_messages`, not under RLS -- read only by
   application id after the application loaded under the caller's policy, like

@@ -218,8 +218,8 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     }
   }, [course, activeLesson, allLessons]);
 
-  // Opening a lesson starts the server's "watched" clock (half the lesson's
-  // length must pass after this first report). Without it the clock started
+  // Opening a lesson starts the server's "watched" clock (10 seconds must
+  // pass after this first report). Without it the clock started
   // at the first Complete press, which therefore could never count.
   const openedLessons = useRef(new Set<string>());
   useEffect(() => {

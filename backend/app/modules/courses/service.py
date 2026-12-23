@@ -578,8 +578,8 @@ async def record_progress(
     """Where the candidate is in a lesson. The app reports it every few
     seconds while playing and when it pauses or closes.
 
-    **The server decides "watched"** (`domain.lesson_watched`): far enough in,
-    and long enough since first opened. When that makes every published
+    **The server decides "watched"** (`domain.lesson_watched`): long enough
+    since first opened. When that makes every published
     lesson watched, the completion is recorded here, **as the system**, in the
     same transaction -- the score moves because of what the rule saw, never
     because a candidate said they were done.

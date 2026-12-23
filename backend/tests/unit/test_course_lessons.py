@@ -74,30 +74,21 @@ def test_the_embed_sets_no_cookie_until_played() -> None:
 OPENED = datetime(2026, 9, 29, 10, 0, tzinfo=UTC)
 
 
-def test_a_lesson_watched_to_ninety_percent_over_enough_time_counts() -> None:
+def test_a_lesson_opened_ten_seconds_ago_counts_wherever_the_player_is() -> None:
     assert lesson_watched(
         duration_seconds=600,
-        furthest_seconds=540,
+        furthest_seconds=0,
         first_opened_at=OPENED,
-        now=OPENED + timedelta(minutes=5),
+        now=OPENED + timedelta(seconds=10),
     )
 
 
-def test_dragging_the_slider_to_the_end_is_not_watching() -> None:
+def test_a_lesson_before_ten_seconds_does_not_count() -> None:
     assert not lesson_watched(
         duration_seconds=600,
         furthest_seconds=600,
         first_opened_at=OPENED,
-        now=OPENED + timedelta(seconds=30),
-    )
-
-
-def test_leaving_it_open_without_reaching_the_end_is_not_watching() -> None:
-    assert not lesson_watched(
-        duration_seconds=600,
-        furthest_seconds=539,
-        first_opened_at=OPENED,
-        now=OPENED + timedelta(hours=3),
+        now=OPENED + timedelta(seconds=9),
     )
 
 

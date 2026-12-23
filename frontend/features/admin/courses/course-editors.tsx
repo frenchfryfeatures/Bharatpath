@@ -258,7 +258,7 @@ export function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId:
               <input id="lesson-seconds" type="number" min={0} max={59} value={draft.seconds} onChange={(e) => setDraft({ ...draft, seconds: e.target.value })} className={inputClass(false, INPUT_HEIGHT)} placeholder="0" />
             </FormField>
           </div>
-          <p className="mt-1.5 text-[11px] text-[#7b8494]">Enter the exact length. Students must watch 90% of it to finish the lesson.</p>
+          <p className="mt-1.5 text-[11px] text-[#7b8494]">Enter the exact length. A student can finish the lesson 10 seconds after opening it.</p>
         </fieldset>
         {uploadProgress ? <p role="status" className="text-[11px] font-semibold text-[#315c9f]">{uploadProgress}</p> : null}
         <div className="flex items-center justify-between gap-3 border-t border-[#edf0f3] pt-4">

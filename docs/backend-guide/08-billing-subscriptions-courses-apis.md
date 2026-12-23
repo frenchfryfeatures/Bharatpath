@@ -456,10 +456,11 @@ Send it every ~15 seconds while the video plays, and on pause and close.
   "lessons_total": 6, "lessons_completed": 6, "percent_complete": 100,
   "course_completed": true }
 ```
-**The server decides "watched", not the app.** A lesson counts once the
-student has reached 90% of it **and** at least half its length has actually
-passed since they first opened it — dragging the slider to the end does not
-count. `completed` is a latch. `course_completed` is the **course**: it turns
+**The server decides "watched", not the app.** A lesson counts once
+**10 seconds** have passed since the student first opened it, wherever the
+player is (2026-12-23; it used to need 90% reached and half its length
+elapsed). A report before that answers `completed: false`. `completed` is a
+latch. `course_completed` is the **course**: it turns
 true when the last video is watched **and every required assessment is
 passed**, whichever comes last -- watching the last video with a quiz still
 owed leaves it false, and the pass that follows completes the course (§5e).
