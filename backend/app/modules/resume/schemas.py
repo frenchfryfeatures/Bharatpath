@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
-from app.modules.resume.domain import normalise_pasted_text
+from app.modules.resume.domain import MIN_CV_CHARS, normalise_pasted_text
 from app.modules.resume.sections import HEADER, SectionKind, assemble_sections, heading_kind
 from app.modules.resume.structuring import StructuredResume, StructuredStatus
 
@@ -157,7 +157,7 @@ class ResumeFileSummary(_Base):
 class PasteTextRequest(_Base):
     """A CV pasted as text. No file, no scan, no OCR."""
 
-    text: Annotated[str, Field(min_length=50)]
+    text: Annotated[str, Field(min_length=MIN_CV_CHARS)]
 
     @field_validator("text")
     @classmethod

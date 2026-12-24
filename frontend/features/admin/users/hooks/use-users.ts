@@ -79,11 +79,11 @@ export function useUsers(segment: UserSegment, enabled = true) {
   );
 
   const activeQuery = isCandidates ? candidatesQuery : tenantsQuery;
-  const nextCursor = activeQuery.data?.next_cursor ?? null;
+  const nextCursor = activeQuery.currentData?.next_cursor ?? null;
   const hasNextPage = Boolean(nextCursor);
 
   const users: UserRow[] = isCandidates
-    ? (candidatesQuery.data?.items ?? []).map((candidate) => ({
+    ? (candidatesQuery.currentData?.items ?? []).map((candidate) => ({
         id: candidate.id,
         name: candidate.full_name ?? "Unnamed candidate",
         initials: initialsOf(candidate.full_name),
@@ -97,7 +97,7 @@ export function useUsers(segment: UserSegment, enabled = true) {
         state: candidateState(candidate.status),
         joined: new Date(candidate.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
       }))
-    : (tenantsQuery.data?.items ?? []).map((tenant) => ({
+    : (tenantsQuery.currentData?.items ?? []).map((tenant) => ({
         id: tenant.id,
         name: tenant.name,
         imageUrl: tenant.logo_url,
@@ -142,7 +142,7 @@ export function useUsers(segment: UserSegment, enabled = true) {
 
     selectedId: state.segment === segment ? state.selectedId : null,
 
-    isLoading: activeQuery.isLoading || activeQuery.isFetching,
+    isLoading: activeQuery.isFetching && !activeQuery.currentData,
 
     error: activeQuery.error,
 

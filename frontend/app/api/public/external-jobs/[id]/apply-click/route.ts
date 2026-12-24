@@ -1,9 +1,10 @@
+import { publicJobsApi } from "@/lib/api/public-jobs-api";
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   if (!/^[a-f0-9-]{36}$/i.test(id)) return new Response(null, { status: 404 });
 
-  const base = (process.env.PUBLIC_JOBS_API_URL ?? process.env.NEXT_PUBLIC_API_URL ??
-    "https://bharatpath-uat.duckdns.org/api/v1").replace(/\/$/, "");
+  const base = publicJobsApi();
   const upstream = new URL(`${base}/public/external-jobs/${id}/apply-click`);
   const surface = new URL(request.url).searchParams.get("surface");
   if (surface === "student_web" || surface === "public_web") upstream.searchParams.set("surface", surface);

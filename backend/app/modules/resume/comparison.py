@@ -99,7 +99,8 @@ def writing(doc: dict[str, Any]) -> str:
         "languages",
     )
     text = json.dumps({k: doc[k] for k in allowed if doc.get(k)}, ensure_ascii=False)
-    text = re.sub(r"(?i)\S+@\S+|https?://\S+|(?:\+?\d[ .()-]*){8,}", "[redacted]", text)
+    # `{1,64}`, so a long text without an address costs no more than reading it.
+    text = re.sub(r"(?i)\S{1,64}@\S+|https?://\S+|(?:\+?\d[ .()-]*){8,}", "[redacted]", text)
     return text[:14000]
 
 

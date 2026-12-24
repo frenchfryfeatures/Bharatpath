@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, KeyRound, Lock, Mail } from "lucide-react";
 import QRCode from "qrcode";
 
+import { SignUpTerms } from "@/components/auth/sign-up-terms";
 import { Button, ErrorState } from "@/components/ui";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import {
@@ -199,6 +200,8 @@ export function AccountStep({
             </div>
             <FieldError id="signup-confirm-password-error" message={errors.confirmPassword} />
           </div>
+
+          <SignUpTerms />
 
           <Button
             type="submit"

@@ -24,6 +24,7 @@ from tests.integration.test_college_consent import (
     _revoke,
 )
 from tests.integration.test_payments import _scalar
+from tests.integration.test_resume_intake import FakeS3, fake_s3, opens_as  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
 
@@ -111,7 +112,9 @@ async def test_a_student_on_the_earlier_words_keeps_the_narrower_view_until_they
 
 
 async def test_the_cv_is_its_own_audited_read_and_revocation_ends_it_at_once(
-    client: Any, mint_token: Any
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,  # noqa: F811
 ) -> None:
     college, student = await _visible_student(client, mint_token)
     missing = await client.get(f"{STUDENTS}/{student['id']}/resume", headers=college["headers"])
@@ -139,6 +142,24 @@ async def test_the_cv_is_its_own_audited_read_and_revocation_ends_it_at_once(
         )
         == 1
     )
+
+    # With a file behind it, the link says the type we found in the file.
+    file_id = uuid.uuid4()
+    await _as_migrator(
+        "INSERT INTO resume_files (id, user_id, s3_key, mime, size_bytes, scan_status, "
+        "parse_status) VALUES (:f, :u, 'resumes/x', 'application/pdf', 9, 'CLEAN', 'DONE')",
+        f=file_id,
+        u=student["id"],
+    )
+    await _as_migrator(
+        "INSERT INTO resume_versions (id, user_id, source, resume_file_id, parsed, confirmed_at) "
+        "VALUES (gen_random_uuid(), :u, 'UPLOAD', :f, CAST(:p AS jsonb), now() + interval '1 s')",
+        u=student["id"],
+        f=file_id,
+        p=json.dumps({"raw_text": "Forklift operator, 2019-2026."}),
+    )
+    filed = await client.get(f"{STUDENTS}/{student['id']}/resume", headers=college["headers"])
+    assert opens_as(filed.json()["file_url"]) == "application/pdf"
 
     revoked = await _revoke(client, student, college["tenant_id"], "INDIVIDUAL")
     assert revoked.status_code == 200, revoked.text

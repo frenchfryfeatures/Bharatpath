@@ -13,6 +13,9 @@ from typing import Any
 
 import pytest
 
+from app.core import ratelimit
+from app.core.cache import get_redis
+from app.core.errors import RateLimitedError
 from app.settings import get_settings
 from tests.integration.test_candidate_marketplace import _candidate
 
@@ -44,9 +47,44 @@ async def test_an_ip_is_limited_before_it_authenticates(client: Any, global_limi
     over = await client.get(HEALTH, headers=ip)
     assert over.status_code == 429
     assert over.json()["code"] == "rate_limited"
-    assert over.headers["Retry-After"] == "60"
+    # What is left of the minute, in the header and in the body alike.
+    wait = over.json()["params"]["retry_after_seconds"]
+    assert 1 <= wait <= 60 and over.headers["Retry-After"] == str(wait)
     # A different address is a different budget.
     assert (await client.get(HEALTH, headers={"X-Forwarded-For": _ip()})).status_code == 200
+
+
+async def test_the_wait_is_what_is_left_of_the_window() -> None:
+    """Somebody stopped a second before the hour is up waits a second, not
+    another hour (2026-12-24)."""
+    subject = uuid.uuid4().hex
+    key = f"ratelimit:test:wait:{subject}"
+
+    async def wait() -> int:
+        with pytest.raises(RateLimitedError) as refused:
+            await ratelimit.hit(bucket="test:wait", subject=subject, limit=0, window_seconds=3600)
+        return int(refused.value.params["retry_after_seconds"])
+
+    assert 3590 <= await wait() <= 3600
+    await get_redis().pexpire(key, 42_000)
+    assert 40 <= await wait() <= 42
+    await get_redis().pexpire(key, 400)
+    assert await wait() == 1, "never told to come back at once"
+    # A counter that lost its end gets one, and is not kept for good.
+    await get_redis().persist(key)
+    assert 3590 <= await wait() <= 3600
+    assert await get_redis().ttl(key) > 0
+
+
+async def test_a_browser_is_told_it_was_limited(client: Any, global_limits: Any) -> None:
+    """Without the CORS header it reports a network failure, and the person is
+    told to check their connection."""
+    headers = {"X-Forwarded-For": _ip(), "Origin": get_settings().cors_allowed_origins[0]}
+    for _ in range(3):
+        await client.get(HEALTH, headers=headers)
+    over = await client.get(HEALTH, headers=headers)
+    assert over.status_code == 429
+    assert over.headers["access-control-allow-origin"] == headers["Origin"]
 
 
 async def test_a_spoofed_leading_forwarded_entry_does_not_buy_a_fresh_budget(
@@ -94,8 +132,6 @@ async def test_an_organisation_shares_one_budget_across_its_staff(
 async def test_the_global_tier_fails_open_and_a_specific_limit_fails_closed(
     client: Any, mint_token: Any, global_limits: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.core import ratelimit
-
     me = await _candidate(mint_token, scored=False)
 
     def redis_down() -> Any:

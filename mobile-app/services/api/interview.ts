@@ -5,8 +5,9 @@ import {
   FileSystemUploadType,
   uploadAsync,
 } from 'expo-file-system/legacy';
-import { apiRequest, ApiError, getBaseUrl } from './client';
+import { apiRequest, ApiError, getBaseUrl, storageTransfer } from './client';
 import type { CheckoutResponse } from './subscription';
+import { logger } from '@/utils/logger';
 
 export type InterviewSessionState =
   | 'CREATED'
@@ -219,10 +220,21 @@ function reachableStorageUrl(url: string): string {
   return url;
 }
 
+type UploadProbe = { id: string; url: string; size_bytes: number };
+
 export async function testInterviewUpload() {
-  const probe = await apiRequest<{ id: string; url: string; size_bytes: number }>(
+  const probe = await apiRequest<UploadProbe>(
     '/candidate/interview/device-checks/upload', { method: 'POST', headers: deviceHeaders() }
   );
+  const elapsed = await storageTransfer(
+    () => timeProbeUpload(probe),
+    'The test upload did not go through. Check your connection and try again.',
+  );
+  return { probe_id: probe.id, upload_elapsed_ms: elapsed, kbps: Math.floor(probe.size_bytes * 8 / elapsed) };
+}
+
+/** Milliseconds to send the probe. Throws if it was refused, or took too long. */
+async function timeProbeUpload(probe: UploadProbe): Promise<number> {
   const url = reachableStorageUrl(probe.url);
   const timeoutMs = 12_000;
   let elapsed: number;
@@ -272,25 +284,18 @@ export async function testInterviewUpload() {
       await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
     }
   }
-  return { probe_id: probe.id, upload_elapsed_ms: elapsed, kbps: Math.floor(probe.size_bytes * 8 / elapsed) };
+  return elapsed;
 }
 
 /**
  * Object storage answers a refusal with XML carrying a machine-readable
  * `<Code>`, which is the difference between "retry" and "the bucket is gone".
+ * That is for the log; the candidate is told what to do.
  */
 function storageRefusal(status: number, body: string): Error {
   const code = /<Code>([^<]+)<\/Code>/.exec(body)?.[1] ?? null;
-  if (code === 'NoSuchBucket') {
-    return new Error(
-      'Audio storage is not set up on this backend (NoSuchBucket). Recreate the buckets and try again.'
-    );
-  }
-  return new Error(
-    code
-      ? `Audio upload was refused (HTTP ${status} ${code}).`
-      : `Audio upload was refused (HTTP ${status}).`
-  );
+  logger.error('InterviewUpload', 'Object storage refused an answer', undefined, { status, code });
+  return new Error('Your answer could not be sent. Please try again.');
 }
 
 export async function putInterviewAudio(
@@ -300,23 +305,23 @@ export async function putInterviewAudio(
 ): Promise<void> {
   const url = reachableStorageUrl(ticket.url);
   if (Platform.OS !== 'web') {
-    const result = await uploadAsync(url, fileUri, {
+    const result = await storageTransfer(() => uploadAsync(url, fileUri, {
       httpMethod: 'PUT',
       uploadType: FileSystemUploadType.BINARY_CONTENT,
       headers: { 'Content-Type': mimeType },
-    });
+    }));
     if (result.status < 200 || result.status >= 300) {
       throw storageRefusal(result.status, result.body ?? '');
     }
     return;
   }
 
-  const local = await fetch(fileUri);
-  const response = await fetch(url, {
+  const answer = await (await fetch(fileUri)).blob();
+  const response = await storageTransfer(() => fetch(url, {
     method: 'PUT',
     headers: { 'Content-Type': mimeType },
-    body: await local.blob(),
-  });
+    body: answer,
+  }));
   if (!response.ok) {
     throw storageRefusal(response.status, await response.text());
   }
@@ -373,25 +378,9 @@ export const completeInterviewSession = (sessionId: string) =>
 export const getInterviewReport = (sessionId: string) =>
   apiRequest<InterviewReport>(`/candidate/interview/sessions/${sessionId}/report`);
 
-const ERROR_MESSAGES: Record<string, string> = {
-  interview_device_check_required: 'Run and pass the device check before paying.',
-  interview_purchase_required: 'A confirmed interview purchase is required.',
-  interview_no_score_increase_unacknowledged:
-    'Confirm that this practice session will not increase your Bharatpath Score.',
-  interview_answer_not_uploaded: 'The audio did not reach storage. Try sending it again.',
-  answer_too_small: 'That recording is too short to be an answer. Record it again.',
-  answer_too_large: 'That recording is too long to send. Record a shorter answer.',
-  answer_not_audio: 'The recording did not arrive as audio. Record it again.',
-  answer_duration_out_of_range: 'An answer must be between 1 second and 2 minutes long.',
-  interview_answer_already_stored: 'This answer is already safely stored.',
-  interview_answers_missing: 'Every answer must finish uploading before the session can end.',
-  interview_session_not_completed: 'The report is available after all six answers are stored.',
-  network_error: 'Cannot reach BharatPath. Check your connection and try again.',
-};
-
 export function interviewErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    return ERROR_MESSAGES[error.code] || error.problem.title || fallback;
+    return error.problem.title || fallback;
   }
   return error instanceof Error && error.message ? error.message : fallback;
 }

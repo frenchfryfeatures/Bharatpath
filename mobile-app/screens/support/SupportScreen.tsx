@@ -7,7 +7,8 @@
  *
  * Three views on one screen:
  * - **Tickets**: the history of every ticket, Active or Closed, each with its
- *   number (`BP-000042`) to quote, status, topic and a new-reply dot.
+ *   number (`BP-000042`) to quote, status, topic and a new-reply dot. Any
+ *   disputes are above them, each with our reply.
  * - **New ticket**: topic, subject, message.
  * - **Conversation**: a chat with support, the ticket's history (opened,
  *   closed, reopened) in line with the messages. It refreshes itself while
@@ -50,15 +51,18 @@ import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { ApiError } from '@/services/api/client';
 import {
+  DISPUTE_KIND_LABEL,
   SUPPORT_MAX_BODY,
   SUPPORT_MAX_SUBJECT,
   SUPPORT_TOPIC_LABEL,
   SUPPORT_TOPIC_SUBJECT,
   closeSupportThread,
   getSupportThread,
+  listDisputes,
   listSupportThreads,
   postSupportMessage,
   startSupportThread,
+  type Dispute,
   type SupportHistoryItem,
   type SupportMessage,
   type SupportThread,
@@ -100,6 +104,10 @@ function when(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+function day(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**
@@ -219,10 +227,13 @@ const FILTERS: [Filter, string][] = [
 function TicketList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => void }) {
   const [items, setItems] = useState<SupportThreadSummary[] | null>(null);
   const [error, setError] = useState('');
+  // Null until they are read. After that a failed refresh leaves them on screen.
+  const [disputes, setDisputes] = useState<Dispute[] | null>(null);
+  const [disputesFailed, setDisputesFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('ACTIVE');
 
-  const load = useCallback(async () => {
+  const loadTickets = useCallback(async () => {
     try {
       const data = await listSupportThreads();
       setItems(data.items);
@@ -231,6 +242,14 @@ function TicketList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
       setError(errorText(failure, 'We could not load your tickets.'));
     }
   }, []);
+  const loadDisputes = useCallback(async () => {
+    try {
+      setDisputes(await listDisputes());
+    } catch {
+      setDisputesFailed(true);
+    }
+  }, []);
+  const load = useCallback(() => Promise.all([loadTickets(), loadDisputes()]), [loadTickets, loadDisputes]);
 
   useEffect(() => {
     void load();
@@ -276,6 +295,18 @@ function TicketList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
         <Plus size={16} color="#FFFFFF" weight="bold" />
         <Text style={styles.primaryBtnText}>New ticket</Text>
       </Pressable>
+
+      {disputes?.length ? <Text style={styles.threadTitle}>Your disputes</Text> : null}
+      {!disputes && disputesFailed ? (
+        <Pressable onPress={() => void load()} style={styles.errorBox} accessibilityRole="button">
+          <Text style={styles.errorText}>
+            We could not load your disputes. <Text style={styles.bold}>Try again</Text>
+          </Text>
+        </Pressable>
+      ) : null}
+      {disputes?.map((dispute) => (
+        <DisputeCard key={dispute.id} dispute={dispute} />
+      ))}
 
       {items && items.length > 0 ? (
         <View style={styles.filters} accessibilityRole="tablist">
@@ -335,6 +366,28 @@ function TicketList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
         </Pressable>
       ))}
     </ScrollView>
+  );
+}
+
+function DisputeCard({ dispute }: { dispute: Dispute }) {
+  return (
+    <View style={[styles.threadRow, styles.dispute]}>
+      <Text style={styles.label}>{DISPUTE_KIND_LABEL[dispute.kind]}</Text>
+      <Text style={styles.meta}>{day(dispute.created_at)}</Text>
+      <Text style={styles.bubbleText}>
+        {/* The server's own text for one of these is written for our staff. */}
+        {dispute.source === 'HIRE_DISPUTE' ? 'You told us this hire did not happen.' : dispute.description}
+      </Text>
+      {dispute.resolved_at ? (
+        <View style={[styles.bubble, styles.theirs]}>
+          <Text style={styles.bubbleAuthor}>Our reply</Text>
+          <Text style={styles.bubbleText} selectable>{dispute.resolution}</Text>
+          <Text style={styles.bubbleTime}>{day(dispute.resolved_at)}</Text>
+        </View>
+      ) : (
+        <Text style={styles.meta}>We are looking into it. We will tell you when we have an answer.</Text>
+      )}
+    </View>
   );
 }
 
@@ -754,6 +807,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EEE9F5',
   },
+  dispute: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   reference: { fontFamily: 'GeneralSans-Semibold', fontSize: 12, color: Colors.purple, letterSpacing: 0.3 },
   refPill: {

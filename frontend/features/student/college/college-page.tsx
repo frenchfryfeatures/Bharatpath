@@ -19,7 +19,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { StudentErrorState } from "@/features/student/components";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   useAcceptCollegeInvitationMutation,
   useDeclineCollegeInvitationMutation,
@@ -389,7 +389,7 @@ export function CollegePage() {
 
             {links.isLoading ? (
               <Skeleton width="100%" height={190} radius={24} />
-            ) : links.isError ? (
+            ) : givesWay(links) ? (
               <StudentErrorState message="Your colleges could not be loaded." onRetry={() => void links.refetch()} />
             ) : colleges.length === 0 ? (
               <div className="relative overflow-hidden rounded-[28px] border border-dashed border-[#D9D2C3] bg-[#FFFCF7] px-6 py-12 text-center">
@@ -505,7 +505,7 @@ export function CollegePage() {
               </h2>
               {invitations.isLoading ? (
                 <Skeleton className="mt-4" width="100%" height={70} radius={16} />
-              ) : invitations.isError ? (
+              ) : givesWay(invitations) ? (
                 <StudentErrorState message="Invitations could not be loaded." onRetry={() => void invitations.refetch()} />
               ) : inviteCount === 0 ? (
                 <p className="mt-3 rounded-2xl bg-[#FBF8F1] px-4 py-5 text-center text-[13px] text-[#68758A]">

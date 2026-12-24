@@ -190,7 +190,7 @@ cannot read stays blank (`""`, `null` or `0`).
 | Status | `code` | When |
 |---|---|---|
 | 422 | `upload_empty` / `upload_too_large` / `upload_unrecognised_type` / `upload_legacy_doc_unsupported` / `upload_unsupported_type`, with `params.detail` | Not a usable PDF or `.docx`. Legacy `.doc` has its own code so the app can say "save as PDF or .docx" |
-| 429 | `rate_limited` | 30 per hour **per IP** (`resume.preview`) — it calls a model, and there is no account to limit by |
+| 429 | `rate_limited` | 300 per hour **per IP** (`resume.preview`) — it calls a model, and there is no account to limit by. One address can be a whole campus |
 | 503 | `resume_prefill_unavailable` | The model could not read it. Let the person type their details instead |
 
 ## 2. Whoami (works for every role, once logged in)

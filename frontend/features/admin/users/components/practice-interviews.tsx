@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ChevronDown, Headphones, Mic2, RotateCw } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
+import { givesWay } from "@/lib/api/error-message";
 import {
   useGetAdminCandidateRecordingsQuery,
   type InterviewRow,
@@ -32,7 +33,7 @@ function Recordings({ candidateId, session }: { candidateId: string; session: In
       {recordings.data && <button type="button" onClick={() => void recordings.refetch()} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#315c9f] hover:underline"><RotateCw size={12} /> Refresh audio links</button>}
     </div>
     {recordings.isLoading ? <div className="space-y-3"><Skeleton height={82} width="100%" /><Skeleton height={82} width="100%" /></div>
-      : recordings.error ? <p className="rounded-lg border border-[#e5e8ee] bg-white p-3 text-[12px] text-[#687182]">Recordings could not be opened. Your staff role may not have recording access.</p>
+      : givesWay(recordings) ? <p className="rounded-lg border border-[#e5e8ee] bg-white p-3 text-[12px] text-[#687182]">Recordings could not be opened. Your staff role may not have recording access.</p>
       : recordings.data?.length ? <ol className="space-y-3">{recordings.data.map((answer) => <li key={answer.question_index} className="rounded-lg border border-[#e5e8ee] bg-white p-3">
           <div className="flex items-start gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#eef3fb] text-[10px] font-bold text-[#315c9f]">{answer.question_index + 1}</span><div className="min-w-0 flex-1"><p className="text-[12px] font-semibold leading-5 text-[#172033]">{answer.prompt}</p><div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[#7b8494]">{answer.duration_ms !== null && <span>Duration {formatDuration(answer.duration_ms)}</span>}{answer.uploaded_at && <span>Recorded {dateTime(answer.uploaded_at)}</span>}</div></div></div>
           <div className="mt-3 flex items-center gap-2"><Headphones size={15} className="shrink-0 text-[#315c9f]" /><audio key={answer.url} controls preload="none" src={answer.url} className="h-9 min-w-0 flex-1" aria-label={`Answer ${answer.question_index + 1} recording`} /></div>

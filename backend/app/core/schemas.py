@@ -53,14 +53,35 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, field_validator
 
 #: C0 controls and DEL, minus the three whitespace characters that carry
-#: meaning. Built as a translation table because `str.translate` is a single
-#: pass in C and this runs on every string of every request.
-CONTROL_CHARACTERS = dict.fromkeys([*range(0, 9), 11, 12, *range(14, 32), 127])
+#: meaning, and the two halves an emoji is sent in: a whole one arrives as one
+#: character, so a half is what is left of a text cut in the middle, and
+#: Postgres cannot store it (2026-12-24). Built as a translation table because
+#: `str.translate` is a single pass in C and this runs on every string of
+#: every request.
+CONTROL_CHARACTERS = dict.fromkeys(
+    [*range(0, 9), 11, 12, *range(14, 32), 127, *range(0xD800, 0xE000)]
+)
+
+#: Deeper than any form goes. `json.loads` accepts thousands of levels, and
+#: following them would end the request in a 500 of its own.
+_DEEPEST = 20
 
 
 def strip_control_characters(value: str) -> str:
     """Remove what Postgres cannot store and a reader cannot see."""
     return value.translate(CONTROL_CHARACTERS)
+
+
+def cleaned(value: Any, depth: int = 0) -> Any:
+    """Every string in a JSON value, names included, without those characters."""
+    if isinstance(value, str):
+        return strip_control_characters(value)
+    if depth < _DEEPEST:
+        if isinstance(value, list):
+            return [cleaned(v, depth + 1) for v in value]
+        if isinstance(value, dict):
+            return {cleaned(k): cleaned(v, depth + 1) for k, v in value.items()}
+    return value
 
 
 class ApiSchema(BaseModel):
@@ -79,18 +100,8 @@ class ApiSchema(BaseModel):
         removed. A CV that is fifty characters only because eleven of them are
         NUL is not fifty characters.
 
-        Containers are walked one level, which covers the shapes a request
-        body actually takes -- a list of skills, a dict of form answers.
-        Nested models are not walked here because they are themselves
-        `ApiSchema` and clean their own fields.
+        Lists and dicts are walked all the way down, keys included. They used
+        to be walked one level, so a name in a free-form answer, or text
+        inside a nested plain model, still reached the database.
         """
-        if isinstance(value, str):
-            return strip_control_characters(value)
-        if isinstance(value, list):
-            return [strip_control_characters(v) if isinstance(v, str) else v for v in value]
-        if isinstance(value, dict):
-            return {
-                k: strip_control_characters(v) if isinstance(v, str) else v
-                for k, v in value.items()
-            }
-        return value
+        return cleaned(value)

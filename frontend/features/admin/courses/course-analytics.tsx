@@ -13,6 +13,7 @@ import { type ColumnDef, DataTable, Table, TableBody, TableCell, TableContainer,
 import { BarList, StatRow } from "@/features/admin/analytics/charts";
 import { Chip, type Tone } from "@/features/admin/analytics/ui";
 import { formatAdminDate } from "@/features/admin/shared/layout";
+import { givesWay } from "@/lib/api/error-message";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { tablePagination, useCursorPagination } from "@/lib/pagination/use-cursor-pagination";
 import {
@@ -61,11 +62,12 @@ export function Progress({ percent, label }: { percent: number; label: string })
 }
 
 export function CourseAnalyticsTab({ course }: { course: AdminCourse }) {
-  const { data, error, isLoading, refetch } = useGetAdminCourseAnalyticsQuery(course.code, { refetchOnMountOrArgChange: true });
+  const query = useGetAdminCourseAnalyticsQuery(course.code, { refetchOnMountOrArgChange: true });
+  const { currentData: data, error, isLoading, refetch } = query;
   if (isLoading) {
     return <div className="space-y-4"><Skeleton className="h-24 w-full" /><Skeleton className="h-56 w-full" /><Skeleton className="h-72 w-full" /></div>;
   }
-  if (error || !data) return <ErrorState error={error} fallback="This course's analytics could not be loaded." onRetry={() => refetch()} />;
+  if (givesWay(query) || !data) return <ErrorState error={error} fallback="This course's analytics could not be loaded." onRetry={() => refetch()} />;
   return (
     <div className="min-w-0 space-y-4">
       <Totals data={data} />

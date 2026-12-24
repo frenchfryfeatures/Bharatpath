@@ -315,6 +315,16 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     ),
     "interview_evaluations": _erase("session_id", "Feedback written about them."),
     "interview_checkout_notices": _erase("user_id", "What they were told before paying."),
+    "notification_automations": _retain(
+        "Staff template configuration and approval state. Student deliveries are stored separately."
+    ),
+    "notification_automation_versions": _retain(
+        "Staff publication history for automated copy. Contains no student recipient links."
+    ),
+    "notification_campaigns": _retain(
+        "Staff-authored campaign revisions and approval history. Recipient links and delivery "
+        "evidence are erased with notifications. No recipient lists are stored here."
+    ),
     "notifications": _erase("user_id", "Messages addressed to them, with what was rendered."),
     "push_deliveries": _erase("notification_id", "Attempts to alert their registered phones."),
     "push_devices": _erase("user_id", "Their phone push tokens and installation records."),

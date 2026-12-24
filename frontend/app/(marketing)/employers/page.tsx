@@ -65,7 +65,7 @@ const ONBOARDING_STEPS = [
   {
     step: "Step 4",
     title: "Message, interview and confirm hire",
-    body: "Move candidates from Viewed to Shortlisted, Interview and Offered. Message them directly on the board and record mutually confirmed hires.",
+    body: "Move candidates from Viewed to Shortlisted, Interview and Decision. Message them directly on the board and record mutually confirmed hires.",
   },
 ];
 
@@ -143,7 +143,7 @@ export default function EmployersPage() {
         <SplitRow
           step="02"
           eyebrow="Masked Discovery & Direct Shortlist"
-          title="Find verified candidates and invite them"
+          title="Find the right candidates and invite them"
           body="Search by skill, city and readiness band, then open a profile for full contact and CV."
           points={["Skill search", "Full profile", "Shortlist invites"]}
           fragment={<ShortlistInviteFragment />}

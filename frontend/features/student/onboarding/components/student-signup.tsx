@@ -7,7 +7,7 @@ import { AccountDestinationLoading } from "@/components/common/account-destinati
 import { PORTAL_TYPES } from "@/config/portal";
 import { authService } from "@/features/auth/services/auth.service";
 import type { LoginResponse } from "@/features/auth/types";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { clearStoredToken, setStoredToken } from "@/lib/auth/token";
 import { baseApi } from "@/store/api/base-api";
 import { notificationApi } from "@/store/api/notification-api";
@@ -108,6 +108,7 @@ export function StudentSignup() {
   const dispatch = useAppDispatch();
 
   const [stage, setStage] = useState<Stage>({ name: "booting" });
+  const [attempt, setAttempt] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE);
 
@@ -182,13 +183,20 @@ export function StudentSignup() {
 
     const savedCareer = await loadCareer(undefined, false).unwrap();
     if (isStudentOnboardingComplete(current, savedCareer, versions)) return null;
-    if (!known.fullName?.trim() || !latest) return { name: "account-details" };
+    if (!known.fullName?.trim()) return { name: "account-details" };
+    // Every detail is saved and only the resume is missing: ask for that, and
+    // never send the student through the four forms again.
+    if (!latest)
+      return savedCareer.completed
+        ? { name: "resume-required", profile: savedCareer }
+        : { name: "account-details" };
     if (
       savedCareer.completed &&
       savedCareer.resume_version_id === latest.resumeVersionId
     ) {
-      // Payment comes after the resume: one with no file is asked for first.
-      if (!savedCareer.resume_file_id && !savedCareer.resume_filename)
+      // Payment comes after the resume: one with no file is asked for first. The
+      // name alone proves nothing: it is kept even when the upload then failed.
+      if (!savedCareer.resume_file_id)
         return { name: "resume-required", profile: savedCareer };
       return { name: "subscription" };
     }
@@ -214,16 +222,17 @@ export function StudentSignup() {
           else router.replace("/student");
         }
       })
-      .catch(() => {
-        if (!cancelled) setStage({ name: "account" });
+      .catch((error) => {
+        // With no answer the sign-in may still be good: never ask for a second account.
+        if (!cancelled) setStage(givesWay({ currentData: null, error }) ? { name: "account" } : { name: "resume-error" });
       });
 
     return () => {
       cancelled = true;
     };
-    // Runs once on mount.
+    // Runs on mount, and again on "Try again".
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   const resetCaches = () => {
     dispatch(baseApi.util.resetApiState());
@@ -255,7 +264,7 @@ export function StudentSignup() {
    */
   const afterProfileSaved = (result: CareerProfile) => {
     void career.refetch();
-    if (!result.resume_file_id && !result.resume_filename) {
+    if (!result.resume_file_id) {
       go({ name: "resume-required", profile: result });
       return;
     }
@@ -391,12 +400,7 @@ export function StudentSignup() {
             className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 font-semibold text-white"
             onClick={() => {
               go({ name: "booting" });
-              void resume()
-                .then((next) => {
-                  if (next) go(next);
-                  else router.replace("/student");
-                })
-                .catch(() => go({ name: "resume-error" }));
+              setAttempt((count) => count + 1);
             }}
           >
             Try again

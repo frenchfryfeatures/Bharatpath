@@ -44,11 +44,32 @@ loaded._compile(code, filename);
 
 (async () => {
   const device = loaded.exports;
+  device.setPushOwner('alice');
   assert.equal((await device.getDeviceNotificationStatus()).status, 'denied');
   assert.equal((await device.enablePushNotifications()).status, 'granted');
   assert.ok(calls.some(([kind, id]) => kind === 'channel' && id === 'default'));
   assert.ok(calls.some(([kind, id]) => kind === 'token' && id === 'project-1'));
   assert.ok(calls.some(([kind, token, platform]) => kind === 'register' && token === 'ExpoPushToken[abcdefghijklmnop]' && platform === 'android'));
+  assert.ok(calls.some(([kind, id]) => kind === 'channel' && id === 'optional'));
+  assert.ok(calls.some(([kind, on]) => kind === 'preference' && on === true), 'Allow turns the account back on: an older "Not now" had turned it off');
+  const api = dependencies['@/services/api/notifications'];
+  let consent = 'jobs-v2';
+  api.getNotificationPreferences = async () => ({
+    push_enabled: true, options: {marketing: true, consent_version: consent, quiet_start: 24},
+  });
+  api.markPushForeground = async (token) => calls.push(['foreground',token]);
+  await device.reportEveningActivity('alice', () => true);
+  consent = 'jobs-v3';
+  await device.reportEveningActivity('bob', () => true);
+  await device.reportEveningActivity('alice', () => false);
+  assert.equal(calls.filter(([kind]) => kind==='foreground').length, 0);
+  await device.reportEveningActivity('alice', () => true);
+  assert.equal(calls.filter(([kind]) => kind==='foreground').length, 1);
+  await device.setPhoneDisabled(true);
+  assert.equal(await device.syncPushDevice(), false);
+  assert.equal(await device.thisPhoneDisabled(), true);
+  await device.setPhoneDisabled(false);
+  assert.equal(await device.syncPushDevice(), true);
   permission = { granted: false, canAskAgain: false };
   assert.equal(await device.syncPushDevice(), false);
   assert.ok(calls.some(([kind]) => kind === 'unregister'));
@@ -58,6 +79,19 @@ loaded._compile(code, filename);
   assert.equal((await device.enablePushNotifications()).status, 'granted');
   assert.ok(calls.some(([kind, token, platform]) => kind === 'register' && token === 'ExpoPushToken[abcdefghijklmnop]' && platform === 'ios'));
   assert.equal(calls.some(([kind]) => kind === 'channel'), false);
+  // A yes in the app while the phone says no. Allowing alerts later in the
+  // phone's settings has to be enough, so nothing of ours may still say no.
+  await device.setPhoneDisabled(true);
+  const askPhone = Notifications.requestPermissionsAsync;
+  Notifications.requestPermissionsAsync = async () => ({ granted: false, canAskAgain: false });
+  permission = { granted: false, canAskAgain: false };
+  calls.length = 0;
+  assert.deepEqual(await device.enablePushNotifications(), { status: 'denied', canAskAgain: false });
+  assert.equal(await device.thisPhoneDisabled(), false, 'the phone is no longer marked off');
+  assert.deepEqual(calls, [['preference', true]], 'the account is back on, and nothing is registered');
+  permission = { granted: true, canAskAgain: true };
+  assert.equal(await device.syncPushDevice(), true, 'allowed in the phone settings');
+  Notifications.requestPermissionsAsync = askPhone;
   // BP-10: student A signs out offline, student B signs in on the same phone.
   permission = { granted: true, canAskAgain: true };
   device.setPushOwner('student-a');

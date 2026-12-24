@@ -332,20 +332,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.text.muted,
   },
-  courseBoostBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radii.pill,
-  },
-  courseBoostBadgeText: {
-    fontFamily: 'SpaceMono-Bold',
-    fontSize: 11,
-    color: '#92400E',
-  },
   description: {
     fontFamily: 'GeneralSans-Regular',
     fontSize: 14,

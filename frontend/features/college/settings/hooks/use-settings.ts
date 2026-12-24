@@ -108,12 +108,16 @@ export function useSettings(scope: SettingsDataScope) {
       ? draftInstitutionTypeOverride
       : (organisation?.institutionType ?? null);
 
+  /* Only what changed is sent, so the server judges nothing it already has. */
   const saveProfile = useCallback(async () => {
+    const name = draftName.trim();
     await updateOrganisation({
-      name: draftName,
-      institutionType: draftInstitutionType,
+      ...(name !== organisation?.name?.trim() && { name }),
+      ...(draftInstitutionType !== organisation?.institutionType && {
+        institutionType: draftInstitutionType,
+      }),
     }).unwrap();
-  }, [updateOrganisation, draftName, draftInstitutionType]);
+  }, [updateOrganisation, organisation, draftName, draftInstitutionType]);
 
   /* Team */
   const teamQuery = useGetCollegeTeamQuery(undefined, {

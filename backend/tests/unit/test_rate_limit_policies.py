@@ -10,21 +10,21 @@ because they were set tight on purpose.
 from __future__ import annotations
 
 from app.core.ratelimit import Scope, policies
+from app.modules.college.domain import LINK_ATTEMPTS_PER_IP_PER_HOUR
 from app.settings import Settings
 
 
 def test_otp_and_the_threshold_preview_are_the_tightest_limits() -> None:
     table = policies(Settings())
-    # Model calls whose cost is the risk, not a leak, intentionally share the
-    # strict tier: the anonymous resume preview, and a signed-in candidate
-    # comparing two saved resumes (10 an hour; a handful is all anyone needs).
-    # Adding a name here cannot loosen the bar: it is the loosest limit in the
-    # set (30 an hour today), and these two sit at or under it.
+    # A model call whose cost is the risk, not a leak, intentionally shares the
+    # strict tier: a signed-in candidate comparing two saved resumes (10 an
+    # hour; a handful is all anyone needs). Adding a name here cannot loosen
+    # the bar: it is the loosest limit in the set (30 an hour today), and this
+    # one sits under it.
     guarded = {
         "otp.phone",
         "otp.ip",
         "jobs.threshold_preview",
-        "resume.preview",
         "resume.compare_ai",
     }
     loosest_guarded = max(table[name].per_hour for name in guarded)
@@ -37,6 +37,45 @@ def test_otp_and_the_threshold_preview_are_the_tightest_limits() -> None:
         f"{tighter} are as tight as OTP or the threshold preview. If that is deliberate, "
         "say so here; if not, loosen them."
     )
+
+
+def test_a_college_hall_on_one_connection_can_sign_up_together() -> None:
+    """Hundreds of students, or of one mobile network's customers, share an
+    address. Each reads one CV and types one referral code in the same hour."""
+    hall = 300
+    assert policies(Settings())["resume.preview"].per_hour >= hall
+    assert hall <= LINK_ATTEMPTS_PER_IP_PER_HOUR
+
+
+def test_reading_a_cv_has_a_ceiling_nobody_honest_will_meet() -> None:
+    """Pastes, uploads and edits are unlimited by design; each is also a paid
+    model call, so a script must run into something."""
+    policy = policies(Settings())["resume.read"]
+    assert policy.scope is Scope.USER
+    assert 40 <= policy.per_hour <= 100
+
+
+def test_what_writes_draws_uploads_or_invites_has_a_ceiling() -> None:
+    """Routes that had none until 2026-12-24. The numbers are set where a person
+    doing the real thing never meets them."""
+    table = policies(Settings())
+    limits = {
+        name: (table[name].scope, table[name].limit, table[name].window_seconds)
+        for name in (
+            "team.invite",
+            "uploads.link",
+            "resume.write",
+            "resume.render",
+            "interview.question",
+        )
+    }
+    assert limits == {
+        "team.invite": (Scope.TENANT, 40, 3600),
+        "uploads.link": (Scope.USER, 120, 3600),
+        "resume.write": (Scope.USER, 120, 3600),
+        "resume.render": (Scope.USER, 60, 60),
+        "interview.question": (Scope.USER, 60, 3600),
+    }
 
 
 def test_all_three_scopes_the_plan_names_are_limited() -> None:

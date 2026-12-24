@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Modal } from "@/components/ui/modal";
 import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { givesWay } from "@/lib/api/error-message";
 import { FormField, INPUT_HEIGHT, a11y, hasErrors, inputClass, type FieldErrors } from "@/features/admin/shared/form";
 
 import { listingsApi, type ListingDetail, type ListingWrite } from "./listings-api";
@@ -47,7 +48,7 @@ export function ListingForm({ sourceId, listingId, onClose, onSaved }: Props) {
         ? "Saving takes this listing out of the nightly read: the source can still close it, but it can no longer overwrite your words."
         : "A listing you write stays until you delete it. It must be a job in India with the company's own link."}
       onClose={onClose}>
-      {detail.isError ? (
+      {givesWay(detail) ? (
         <ErrorState error={detail.error} fallback="The listing could not be loaded." onRetry={() => void detail.refetch()} />
       ) : waiting ? (
         <p className="py-6 text-[13px] text-[#687182]">Loading listing…</p>

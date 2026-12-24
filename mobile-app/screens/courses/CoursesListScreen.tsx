@@ -26,7 +26,6 @@ import {
   MagnifyingGlass,
   PlayCircle,
   SlidersHorizontal,
-  Sparkle,
   ArrowRight,
   GraduationCap,
   X,
@@ -402,15 +401,6 @@ export function CoursesListScreen({ onBack }: Props) {
                   <GraduationCap size={28} color={Colors.goldWarm} weight="duotone" />
                 </View>
               </View>
-              {/* The score offer applies to a single course and is hidden after the first purchase. */}
-              {hasCatalogue && !courses.some((course) => course.purchased) && (
-                <View style={styles.scoreOffer}>
-                  <Sparkle size={14} color={Colors.goldWarm} weight="fill" />
-                  <Text style={styles.scoreOfferText}>
-                    Earn up to 30 Bharatpath Score points
-                  </Text>
-                </View>
-              )}
             </LinearGradient>
 
             {hasCatalogue && (
@@ -524,20 +514,19 @@ export function CoursesListScreen({ onBack }: Props) {
               <Crown size={28} color="#B9891A" weight="fill" />
             </View>
             <Text style={styles.subscriptionTitle}>
-              Membership Access Required
+              Your membership is not active
             </Text>
             <Text style={styles.subscriptionBody}>
-              Skill courses and certified add-ons are available exclusively to
-              active BharatPath members.
+              Skill courses are available to active BharatPath members.
             </Text>
             <Pressable
               style={({ pressed }) => [
                 styles.subscribeBtn,
                 pressed && styles.btnPressed,
               ]}
-              onPress={() => router.push('/you')}
+              onPress={() => router.push('/subscription')}
             >
-              <Text style={styles.subscribeBtnText}>View Membership Plans</Text>
+              <Text style={styles.subscribeBtnText}>See membership plans</Text>
               <ArrowRight size={14} color="#FFFFFF" weight="bold" />
             </Pressable>
           </View>
@@ -559,8 +548,7 @@ export function CoursesListScreen({ onBack }: Props) {
             <GraduationCap size={36} color={Colors.text.muted} weight="duotone" />
             <Text style={styles.emptyTitle}>New Courses Coming Soon</Text>
             <Text style={styles.emptyBody}>
-              Our career experts are preparing certified skill modules. Check back
-              soon!
+              New skill courses are being prepared. Check back soon.
             </Text>
           </View>
         )}
@@ -689,7 +677,7 @@ export function CoursesListScreen({ onBack }: Props) {
         onRequestClose={() => setFilterSheetOpen(false)}
       >
         <View style={styles.sheetOverlay}>
-          <Pressable style={styles.sheetScrim} onPress={() => setFilterSheetOpen(false)} />
+          <Pressable accessible={false} style={styles.sheetScrim} onPress={() => setFilterSheetOpen(false)} />
           <View style={styles.sheetCard}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Filter courses</Text>
@@ -875,21 +863,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  scoreOffer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.opt6,
-    paddingTop: Spacing.opt10,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  scoreOfferText: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 12,
-    lineHeight: 16,
-    color: Colors.goldWarm,
   },
   progressSummary: {
     gap: Spacing.sm,

@@ -89,7 +89,7 @@ export function ApplicationSentScreen({
               <View style={styles.infoRow}>
                 <ArrowUUpLeft size={18} color="#0A1931" weight="duotone" />
                 <Text style={styles.infoLabel}>Manage application</Text>
-                <Text style={styles.infoValue}>Application board</Text>
+                <Text style={styles.infoValue}>Track, Applications</Text>
               </View>
             </View>
           </View>

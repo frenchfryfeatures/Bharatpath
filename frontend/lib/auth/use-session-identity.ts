@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { authService } from "@/features/auth/services/auth.service";
 import type { AuthUser } from "@/features/auth/types";
+import { givesWay } from "@/lib/api/error-message";
 import { setUser } from "@/store/common/slices/auth.slice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
@@ -54,7 +55,10 @@ export function identityDisplayLabel(
   return roleLabel(user?.backendRole) ?? fallback;
 }
 
-let pending: Promise<boolean> | null = null;
+/** Why nobody could be read: the server said no, or it never answered. */
+type Failure = "SIGNED_OUT" | "UNREACHABLE";
+
+let pending: Promise<Failure | null> | null = null;
 
 /**
  * Signup stores a provisional user (no membership yet, or no role at all).
@@ -72,20 +76,24 @@ function isProvisional(user: AuthUser | null): boolean {
  * than from anything the browser remembered. A provisional user left by
  * signup is re-read once per mount for the same reason. `isResolving` is
  * false once there is an answer either way, so callers never wait on a
- * session that cannot be read.
+ * session that cannot be read. `isUnreachable` is not a sign-out: the server
+ * never answered, so offer `retry` rather than the login page.
  */
 export function useSessionIdentity(): {
   user: AuthUser | null;
   isResolving: boolean;
+  isUnreachable: boolean;
+  retry: () => void;
 } {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [refreshed, setRefreshed] = useState(false);
   const provisional = isProvisional(user);
 
   useEffect(() => {
-    if (user && (!provisional || refreshed)) {
+    // One answer is enough: after a failure, only `retry` asks again.
+    if (user ? !provisional || refreshed : failure) {
       return;
     }
 
@@ -94,23 +102,31 @@ export function useSessionIdentity(): {
       .me()
       .then((result) => {
         dispatch(setUser({ ...result.user, backendRole: result.backendRole }));
-        return true;
+        return null;
       })
-      .catch(() => false)
+      .catch((error): Failure => (givesWay({ currentData: null, error }) ? "SIGNED_OUT" : "UNREACHABLE"))
       .finally(() => {
         pending = null;
       });
 
-    void pending.then((resolved) => {
+    void pending.then((failed) => {
       if (!active) return;
       if (user) setRefreshed(true);
-      else if (!resolved) setFailed(true);
+      setFailure(failed);
     });
 
     return () => {
       active = false;
     };
-  }, [dispatch, user, provisional, refreshed]);
+  }, [dispatch, user, provisional, refreshed, failure]);
 
-  return { user, isResolving: (!user && !failed) || (provisional && !refreshed) };
+  return {
+    user,
+    isResolving: (!user && !failure) || (provisional && !refreshed),
+    isUnreachable: failure === "UNREACHABLE" && (!user || (provisional && refreshed)),
+    retry: () => {
+      setRefreshed(false);
+      setFailure(null);
+    },
+  };
 }

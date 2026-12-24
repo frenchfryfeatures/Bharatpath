@@ -13,6 +13,7 @@ import {
   PillButton,
 } from "@/features/student/components/primitives";
 import { employerMonogram, formatDate } from "@/features/student/formatters";
+import { givesWay } from "@/lib/api/error-message";
 
 import {
   useStudentInviteInboxQuery,
@@ -60,6 +61,7 @@ export function InvitesPage() {
     refetchOnMountOrArgChange: true,
   });
   const [answer, actionState] = useAnswerStudentInvitationMutation();
+  const failed = givesWay(inbox);
   const items = inbox.data ?? [];
   const companies = Array.from(
     new Set(
@@ -117,7 +119,7 @@ export function InvitesPage() {
 
   return (
     <StudentPage className="!pt-0">
-      <div className="mx-auto max-w-[1440px] space-y-3 pb-28">
+      <div className="mx-auto max-w-[1440px] space-y-3">
         <div className="sticky top-0 z-10 bg-[#FFFCF7] pb-3 pt-2">
           <nav
             className="bp-scrollbar flex gap-5 overflow-x-auto border-b border-[#E9E1D5] sm:gap-7"
@@ -229,8 +231,9 @@ export function InvitesPage() {
             ) : null}
           </div>
         ) : null}
-        {inbox.isError && (
+        {inbox.error && (
           <StudentErrorState
+            variant={failed ? "block" : "inline"}
             error={inbox.error}
             title="Unable to load invites"
             onRetry={inbox.refetch}
@@ -239,7 +242,7 @@ export function InvitesPage() {
         {inbox.isLoading ? (
           <InvitationGridSkeleton count={4} label="Loading invitations" />
         ) : (
-          !inbox.isError && (
+          !failed && (
             <>
               {items.length > 0 && (
                 <div className="flex items-center justify-between text-sm font-medium">

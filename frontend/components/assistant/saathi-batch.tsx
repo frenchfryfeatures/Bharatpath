@@ -38,12 +38,14 @@ import {
 } from "@/features/jobs/screening";
 import { workModeLabel } from "@/features/student/formatters";
 import type { JobListing } from "@/features/student/types";
+import { getApiErrorStatus } from "@/lib/api/error-message";
 import { showErrorFeedback } from "@/lib/feedback/success-feedback";
 import {
   PROFILE_REVIEW_MESSAGE,
   PROFILE_REVIEW_SUPPORT_HREF,
 } from "@/features/student/support/links";
 import { classifyApplyError, ScreeningQuestionInput } from "@/features/student/jobs/screening-controls";
+import { useAppSelector } from "@/store/hooks";
 import { useApplyToStudentJobMutation, useLazyGetStudentJobQuery } from "@/store/student";
 
 export interface BatchJobCardInfo extends BatchJob {
@@ -61,33 +63,46 @@ export type BatchEntry =
       status: { phase: "applying" } | { phase: "done"; outcome: Outcome };
     }
   | { kind: "batch-ask"; token: number; request: AnswerRequest; position: string }
-  | { kind: "batch-summary"; jobs: BatchJob[]; outcomes: Record<string, Outcome> }
+  | { kind: "batch-summary"; jobs: BatchJob[]; outcomes: Record<string, Outcome>; membershipEnded: boolean }
   | { kind: "batch-recover"; jobs: BatchJob[]; outcomes: Record<string, Outcome> };
 
-/** Job ids and outcomes only -- never an answer -- so an interrupted batch
- * can be recovered from the server after a reload. */
-const STORAGE_KEY = "bp.saathi.applyBatch.v1";
+/**
+ * Job ids, titles and outcomes only -- never an answer -- so an interrupted
+ * batch can be recovered from the server after a reload. It carries its owner
+ * and is read back only by that account, because a campus computer is shared:
+ * the next student used to be shown these jobs, marked as their own
+ * applications (2026-12-23). The app keeps the same rule (BP-02).
+ */
+const STORAGE_KEY = "bp.saathi.applyBatch.v2";
+/** v1 carried no owner, so it is never read, only deleted. */
+const LEGACY_STORAGE_KEY = "bp.saathi.applyBatch.v1";
 
 interface SavedBatch {
   jobs: BatchJob[];
   outcomes: Record<string, Outcome>;
 }
 
-function save(batch: SavedBatch | null) {
+function save(batch: SavedBatch | null, owner?: string) {
   try {
-    if (batch) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(batch));
-    else window.localStorage.removeItem(STORAGE_KEY);
+    if (!batch) window.localStorage.removeItem(STORAGE_KEY);
+    else if (owner) window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...batch, owner }));
   } catch {
     // Private mode or a full quota: the batch still runs, it just cannot
     // be recovered after a reload.
   }
 }
 
-function load(): SavedBatch | null {
+function load(owner: string | undefined): SavedBatch | null {
   try {
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SavedBatch) : null;
-    return parsed && Array.isArray(parsed.jobs) && parsed.jobs.length ? parsed : null;
+    if (!raw || !owner) return null;
+    const { jobs, outcomes, ...saved } = JSON.parse(raw) as SavedBatch & { owner?: string };
+    if (saved.owner !== owner) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return Array.isArray(jobs) && jobs.length ? { jobs, outcomes: outcomes ?? {} } : null;
   } catch {
     return null;
   }
@@ -100,6 +115,7 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
   const [activeToken, setActiveToken] = useState<number | null>(null);
   const [getJob] = useLazyGetStudentJobQuery();
   const [applyToJob] = useApplyToStudentJobMutation();
+  const owner = useAppSelector((state) => state.auth.user?.id);
   const pending = useRef<{ token: number; resolve: (response: AnswerResponse) => void } | null>(null);
   const cancelled = useRef(false);
   const tokens = useRef(0);
@@ -107,6 +123,8 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
   const position = useRef("");
   /** The "under review" toast, once per batch however many jobs it holds. */
   const toldUnderReview = useRef(false);
+  /** A job was refused because the membership has ended, so a retry cannot help. */
+  const membershipEnded = useRef(false);
 
   const loadJob = useCallback(
     async (jobId: string): Promise<BatchJobState> => {
@@ -130,7 +148,10 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
         submission ? { jobId, screening: submission as ScreeningSubmission } : jobId,
       ).unwrap();
     },
-    classify: classifyApplyError,
+    classify: (error) => {
+      if (getApiErrorStatus(error) === 402) membershipEnded.current = true;
+      return classifyApplyError(error);
+    },
     toSubmission: (screening, answers) => toSubmission(screening, answers),
     carryOver: (before, after, answers) => carryOverAnswers(before, after, answers),
     collectAnswers: (request) =>
@@ -155,10 +176,11 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
       if (running || jobs.length === 0) return;
       cancelled.current = false;
       toldUnderReview.current = false;
+      membershipEnded.current = false;
       setRunning(true);
       const runId = ++runs.current;
       const metaById = new Map<string, BatchJobCardInfo>(jobs.map((j) => [j.id, j]));
-      save({ jobs, outcomes: settled });
+      save({ jobs, outcomes: settled }, owner);
       const outcomes = await runBatch(jobs, deps, {
         settled,
         isCancelled: () => cancelled.current,
@@ -192,19 +214,19 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
             total,
             status: { phase: "done", outcome },
           });
-          const saved = load();
-          save({ jobs, outcomes: { ...(saved?.outcomes ?? {}), [job.id]: outcome } });
+          const saved = load(owner);
+          save({ jobs, outcomes: { ...(saved?.outcomes ?? {}), [job.id]: outcome } }, owner);
         },
       });
       setApplyingJobId(null);
       setRunning(false);
       if (cancelled.current) return;
-      save(summarize(jobs, outcomes).failed.length ? { jobs, outcomes } : null);
-      upsert({ kind: "batch-summary", jobs, outcomes });
+      save(summarize(jobs, outcomes).failed.length ? { jobs, outcomes } : null, owner);
+      upsert({ kind: "batch-summary", jobs, outcomes, membershipEnded: membershipEnded.current });
     },
     // `deps` closes over stable hooks and refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [running, upsert, loadJob],
+    [running, upsert, loadJob, owner],
   );
 
   /** Stop after the current job; a question waiting is answered "skip". */
@@ -224,19 +246,19 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
   }, [answer]);
 
   // An interrupted batch: ask the server what went through before offering
-  // to resume. Runs once, when the chat first mounts.
+  // to resume. Runs once, when the chat first knows who is signed in.
   const recovered = useRef(false);
   useEffect(() => {
-    if (recovered.current) return;
+    if (recovered.current || !owner) return;
     recovered.current = true;
-    const saved = load();
+    const saved = load(owner);
     if (!saved) return;
     void recoverBatch(saved.jobs, saved.outcomes, loadJob).then((outcomes) => {
       setSettledOutcomes((prev) => ({ ...outcomes, ...prev }));
-      save({ jobs: saved.jobs, outcomes });
+      save({ jobs: saved.jobs, outcomes }, owner);
       upsert({ kind: "batch-recover", jobs: saved.jobs, outcomes });
     });
-  }, [upsert, loadJob]);
+  }, [owner, upsert, loadJob]);
 
   const discard = useCallback(() => save(null), []);
 
@@ -571,6 +593,7 @@ export function BatchSummary({
   onDismiss,
   onViewJobsLeft,
   onSuggestion,
+  onClose,
 }: {
   entry: Extract<BatchEntry, { kind: "batch-summary" | "batch-recover" }>;
   running: boolean;
@@ -579,6 +602,7 @@ export function BatchSummary({
   onDismiss?: () => void;
   onViewJobsLeft?: () => void;
   onSuggestion?: (prompt: string) => void;
+  onClose?: () => void;
 }) {
   const [used, setUsed] = useState(false);
   const { skipped, failed, notApplied } = summarize(entry.jobs, entry.outcomes);
@@ -603,17 +627,23 @@ export function BatchSummary({
           {recovering ? <SummaryList title="Not started" jobs={unfinished} /> : null}
           {resumable && !used ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={running}
-                onClick={() => {
-                  setUsed(true);
-                  onRetry(entry.jobs, entry.outcomes);
-                }}
-                className={primary}
-              >
-                <RotateCcw size={13} /> {recovering ? "Resume" : failed.length === 1 ? "Retry the failed job" : "Retry failed jobs"}
-              </button>
+              {entry.kind === "batch-summary" && entry.membershipEnded ? (
+                <Link href="/student/subscription" onClick={onClose} className={primary}>
+                  See membership plans
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={running}
+                  onClick={() => {
+                    setUsed(true);
+                    onRetry(entry.jobs, entry.outcomes);
+                  }}
+                  className={primary}
+                >
+                  <RotateCcw size={13} /> {recovering ? "Resume" : failed.length === 1 ? "Retry the failed job" : "Retry failed jobs"}
+                </button>
+              )}
               {onDismiss ? (
                 <button type="button" onClick={() => { setUsed(true); onDismiss(); }} className={chip}>
                   Dismiss

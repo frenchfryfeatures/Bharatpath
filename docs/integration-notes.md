@@ -102,8 +102,8 @@ the fastest way for us to find the request you mean.
 per user, per tenant, per minute) that a person clicking will not reach, and
 tight specific ones on OTP and the employer threshold preview.
 
-**Back off by `Retry-After`.** The window counts refused requests too, so a
-retry loop extends its own lockout. An organisation's staff share one tenant
+**Back off by `Retry-After`**, which is what is left of the window: wait that
+long and ask once. Say how long in the message. An organisation's staff share one tenant
 budget — a background poller in one recruiter's tab spends everybody's.
 
 ## 6. Things that are asked for and will not be added

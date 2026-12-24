@@ -9,7 +9,7 @@ import { ArrowRight, ShieldCheck } from "lucide-react";
 
 import { FormSkeleton } from "@/components/common/loading";
 import { Button, ErrorState } from "@/components/ui";
-import { getApiErrorMessage, getApiErrorStatus } from "@/lib/api/error-message";
+import { getApiErrorMessage, getApiErrorStatus, givesWay } from "@/lib/api/error-message";
 import {
   useGetEmployerKybFormQuery,
   useGetEmployerKybQuery,
@@ -82,7 +82,7 @@ export function KybWizard({
     );
   }
 
-  if (error || !formQuery.data || !submissionQuery.data) {
+  if (!formQuery.data || !submissionQuery.data || givesWay(formQuery) || givesWay(submissionQuery)) {
     const forbidden = getApiErrorStatus(error) === 403;
 
     return (

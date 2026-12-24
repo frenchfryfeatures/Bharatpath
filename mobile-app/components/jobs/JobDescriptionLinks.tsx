@@ -1,5 +1,6 @@
 import React from 'react';
-import { Linking, Text, type StyleProp, type TextStyle } from 'react-native';
+import { Linking, type StyleProp, type TextStyle } from 'react-native';
+import { Text } from '@/components/AppText';
 
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { describeLines } from '@/utils/descriptionLines';

@@ -45,7 +45,7 @@ export function DiscountCodesPage() {
   }
   const page = cursors.length;
   const canWrite = useMayAct("discounts.manage");
-  const { data, isLoading, isFetching, error } = useGetAdminDiscountCodesQuery({
+  const { currentData: data, isFetching, error } = useGetAdminDiscountCodesQuery({
     ...filters.params,
     limit: pageSize,
     cursor: cursors[page - 1],
@@ -172,7 +172,7 @@ export function DiscountCodesPage() {
               ? "Create a code to offer a discount at checkout."
               : "Codes appear here once somebody who manages discounts creates one."
         }
-        isLoading={isLoading || isFetching}
+        isLoading={isFetching && !data}
       />
 
       {createOpen ? <CreateCodeDrawer onClose={() => setCreateOpen(false)} /> : null}

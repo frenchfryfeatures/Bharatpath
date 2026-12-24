@@ -56,6 +56,7 @@ export function UserDrawer({
   const [suspendTenant, suspendState] = useSuspendAdminTenantMutation();
   const [reinstateTenant, reinstateState] = useReinstateAdminTenantMutation();
   const [allocateSeats, seatState] = useAllocateAdminCollegeSeatsMutation();
+  const canCompose = useMayAct("communications.compose");
   const canSuspend = useMayAct("organisations.suspend");
 
   if (!selectedId) return null;
@@ -129,6 +130,7 @@ export function UserDrawer({
           </div>
           <button type="button" onClick={closeUser} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-lg text-[#7b8494] hover:bg-[#f5f6f8]"><X className="h-4 w-4" /></button>
         </header>
+        {isCandidate && canCompose && <a className="block px-5 py-3 text-sm font-semibold text-indigo-700" href={`/admin/communications?user=${selectedId}`}>Send update</a>}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {isLoading ? (

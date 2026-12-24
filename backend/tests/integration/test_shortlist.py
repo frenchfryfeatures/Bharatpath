@@ -155,6 +155,44 @@ async def test_accepting_files_an_application_already_shortlisted(
     assert in_pipeline.json()["params"]["application_id"] == application_id
 
 
+async def test_an_employer_reads_the_same_facts_before_and_after_the_invitation(
+    client: Any, mint_token: Any
+) -> None:
+    """Launch test, 2026-12-23: the candidate had put their experience and
+    skills right in their profile. Search and the shortlist said so; the
+    application filed from the invitation went back to the CV's numbers."""
+    employer, candidate = await _opened(client, mint_token)
+    skill = _token()
+    async with sessions(_seed_url())() as session:
+        await session.execute(
+            text(
+                "INSERT INTO candidate_profiles (user_id, career) VALUES (:u, jsonb_build_object("
+                "  'professional', '{}'::jsonb,"
+                "  'search_skills', jsonb_build_array(CAST(:skill AS text)),"
+                "  'details', jsonb_build_object('experience_years', 2, 'experience_months', 0)"
+                "))"
+            ),
+            {"skill": skill, "u": candidate["id"]},
+        )
+        await session.commit()
+
+    def facts(card: dict[str, Any]) -> tuple[int, list[str]]:
+        return card["experience_years"], card["skills"]
+
+    entry = (await _shortlist(client, employer, candidate, await _job(client, employer))).json()
+    (listed,) = (await client.get(SHORTLIST, headers=employer["headers"])).json()["items"]
+    assert facts(listed["candidate"]) == (2, [skill])
+
+    accepted = await client.post(
+        f"{INVITATIONS}/{entry['id']}/accept", headers=candidate["headers"]
+    )
+    application_id = accepted.json()["application_id"]
+    (row,) = (await client.get(PIPELINE, headers=employer["headers"])).json()["items"]
+    assert facts(row["candidate"]) == (2, [skill])
+    opened = await client.get(f"{PIPELINE}/{application_id}", headers=employer["headers"])
+    assert facts(opened.json()["candidate"]) == (2, [skill])
+
+
 async def test_a_candidate_already_hired_for_the_job_is_not_invited(
     client: Any, mint_token: Any
 ) -> None:

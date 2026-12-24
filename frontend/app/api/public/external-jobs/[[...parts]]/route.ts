@@ -1,13 +1,16 @@
+import { publicJobsApi } from "@/lib/api/public-jobs-api";
+
 export async function GET(request: Request, context: { params: Promise<{ parts?: string[] }> }) {
   const { parts = [] } = await context.params;
   if (parts.length > 1 || (parts[0] && !/^[a-f0-9-]{36}$/i.test(parts[0]))) {
     return Response.json({ message: "Listing unavailable." }, { status: 404 });
   }
 
-  const base = (process.env.PUBLIC_JOBS_API_URL ?? process.env.NEXT_PUBLIC_API_URL ??
-    "https://bharatpath-uat.duckdns.org/api/v1").replace(/\/$/, "");
+  const base = publicJobsApi();
   const incoming = new URL(request.url);
   const upstream = new URL(`${base}/public/external-jobs${parts[0] ? `/${parts[0]}` : ""}`);
+  // The largest page the API gives: the board reads every page.
+  if (!parts[0]) upstream.searchParams.set("limit", "50");
   for (const name of ["cursor", "q", "location"]) {
     const value = incoming.searchParams.get(name);
     if (value) upstream.searchParams.set(name, value);

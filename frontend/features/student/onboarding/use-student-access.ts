@@ -1,18 +1,11 @@
 import { useGetCandidateSubscriptionQuery } from "@/store/student/billing.api";
-import { useGetStudentCollegeLinksQuery } from "@/store/student/student.api";
 
 /**
- * A student has access through a paid membership or a seat held through a
- * linked college; the API already treats both as access.
+ * A student has access through a paid membership or through a college seat.
+ * The server decides which, and whether the seat still opens anything: a seat
+ * is held even after the college's own plan has ended.
  */
 export function useStudentHasAccess(skip = false) {
   const subscription = useGetCandidateSubscriptionQuery(undefined, { skip });
-  const links = useGetStudentCollegeLinksQuery(undefined, { skip });
-  const seated = Boolean(links.data?.some((link) => link.seatHeld && !link.revokedAt));
-  return {
-    subscription,
-    links,
-    seated,
-    hasAccess: Boolean(subscription.data?.has_access) || seated,
-  };
+  return { subscription, hasAccess: Boolean(subscription.data?.has_access) };
 }

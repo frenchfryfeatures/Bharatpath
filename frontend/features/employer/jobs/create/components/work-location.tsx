@@ -358,7 +358,7 @@ export function WorkLocation({
       {mode === "HYBRID" && (
         <Field label="Office days per week" required>
           <input
-            className="w-full rounded-lg border p-3"
+            className="w-full rounded-lg border border-[#dfe2e8] p-3"
             type="number"
             min={1}
             max={7}

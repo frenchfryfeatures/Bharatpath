@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Download } from "lucide-react";
 
 import { usePageHeader } from "@/components/layout/header-context";
+import { downloadCsv } from "@/lib/csv";
 import { useScrollToHash } from "@/lib/hooks/use-scroll-to-hash";
 import {
   BarChart,
@@ -18,26 +19,12 @@ import {
   isSubscriptionRequired,
 } from "../../components/college-error-state";
 import { seatStat } from "../../seat-stat";
+import { figure, WithheldNote } from "../../withheld";
+import { countOf } from "@/lib/format/labels";
 import { useAnalytics } from "../hooks/use-analytics";
 import { CollegeAnalyticsView, FunnelCount } from "../types";
 import { AnalyticsSkeleton } from "./analytics-skeleton";
 import { PlacementsByLocationTable } from "./outcomes-table";
-
-function downloadCsv(filename: string, rows: string[][]) {
-  const csv = rows
-    .map((row) =>
-      row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
-    )
-    .join("\n");
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 export function AnalyticsDashboard() {
   const { data, seats, reportError, isLoading, isError } = useAnalytics();
@@ -52,13 +39,13 @@ export function AnalyticsDashboard() {
         size="md"
         icon={<Download size={15} strokeWidth={2.2} />}
         onClick={() => exportPlacements(data)}
-        disabled={isLoading || isSubscriptionRequired(reportError)}
+        disabled={isLoading || data.placementsByLocation.length === 0}
         className="shadow-sm"
       >
         Export report
       </Button>
     ),
-    [data, isLoading, reportError],
+    [data, isLoading],
   );
 
   usePageHeader(
@@ -114,11 +101,15 @@ export function AnalyticsDashboard() {
         ))}
       </div>
 
+      {data.cohortBelowFloor ? (
+        <WithheldNote minCohortSize={data.minCohortSize} />
+      ) : null}
+
       <Panel
         title="Where applications stand"
         meta={
           data.totalApplications != null
-            ? `${data.totalApplications} applications`
+            ? countOf(data.totalApplications, "application")
             : undefined
         }
         footer="Counted over students who have consented to share, as they stand now."
@@ -158,7 +149,7 @@ export function AnalyticsDashboard() {
               items={data.placementsByMonth.map((entry) => ({
                 label: entry.month,
                 value: entry.hires ?? 0,
-                display: entry.hires === null ? "0" : undefined,
+                display: entry.hires === null ? String(figure(null)) : undefined,
               }))}
             />
           )}
@@ -183,15 +174,18 @@ export function AnalyticsDashboard() {
         </Panel>
       </div>
 
-      <PlacementsByLocationTable placements={data.placementsByLocation} />
+      {/* An empty table says "No placements yet", which nobody knows here. */}
+      {data.placementsBelowFloor ? null : (
+        <PlacementsByLocationTable placements={data.placementsByLocation} />
+      )}
     </div>
   );
 }
 
 /**
  * Bars are drawn relative to the largest count in their own column; the
- * number itself is what is displayed. A withheld cell (`null`) is rendered
- * as zero with a zero-width bar.
+ * number itself is what is displayed. A withheld cell (`null`) is a dash
+ * with no bar: it is unknown, not zero.
  */
 function funnelProgress(rows: FunnelCount[]) {
   const max = Math.max(1, ...rows.map((row) => row.value ?? 0));
@@ -199,7 +193,7 @@ function funnelProgress(rows: FunnelCount[]) {
     id: row.id,
     label: row.label,
     value: row.value == null ? 0 : Math.round((row.value / max) * 100),
-    display: String(row.value ?? 0),
+    display: String(figure(row.value)),
     tone: "info" as const,
   }));
 }
@@ -223,11 +217,9 @@ function BelowFloorNote() {
 }
 
 function exportPlacements(data: CollegeAnalyticsView) {
-  downloadCsv("bharatpath-placements.csv", [
+  downloadCsv(
+    "bharatpath-placements.csv",
     ["Location", "Hired via platform"],
-    ...data.placementsByLocation.map((entry) => [
-      entry.location,
-      String(entry.hires),
-    ]),
-  ]);
+    data.placementsByLocation.map((entry) => [entry.location, entry.hires]),
+  );
 }

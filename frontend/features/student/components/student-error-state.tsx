@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, LockKeyhole } from "lucide-react";
 
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, getApiErrorStatus } from "@/lib/api/error-message";
 
 export interface StudentErrorStateProps {
   /** The raw error from RTK Query / a thrown request. Ignored if `message` is set. */
@@ -25,6 +26,53 @@ export interface StudentErrorStateProps {
 }
 
 /**
+ * Not a failure: the plan has ended, or was never bought, and trying again
+ * cannot help. The way on is the plans page. The app says the same words.
+ */
+function MembershipNeeded({
+  variant,
+  className,
+}: Readonly<Required<Pick<StudentErrorStateProps, "variant" | "className">>>) {
+  const plans = (look: string) => (
+    <Link href="/student/subscription" className={look}>
+      See membership plans
+    </Link>
+  );
+
+  if (variant === "inline") {
+    return (
+      <div
+        role="status"
+        className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[16px] border border-[#DDD6F1] bg-[#F1EAF7] px-4 py-3 text-[14px] leading-5 text-[#3A4761] ${className}`}
+      >
+        <span>Your membership is not active.</span>
+        {plans("font-semibold text-[#5F4DB2] underline underline-offset-2 hover:text-[#4A3E8F]")}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      className={`flex flex-col items-center gap-3 rounded-[20px] border border-[#DDD6F1] bg-[#F1EAF7] px-6 py-10 text-center ${className}`}
+    >
+      <span className="grid h-12 w-12 place-items-center rounded-full bg-white text-[#5F4DB2]">
+        <LockKeyhole size={22} aria-hidden="true" />
+      </span>
+      <span className="text-[16px] font-bold tracking-[-0.02em] text-[#0A1931]">
+        Your membership is not active
+      </span>
+      <span className="max-w-[320px] text-[13px] leading-[19px] text-[#3A4761]">
+        You need an active membership to use this.
+      </span>
+      {plans(
+        "mt-1 rounded-full bg-[#5F4DB2] px-5 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#4A3E8F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30",
+      )}
+    </div>
+  );
+}
+
+/**
  * The one error surface for the candidate portal. It uses the candidate
  * palette (cream, navy, violet, the brick red `#993A22`), pill buttons and
  * soft 16–20px radii rather than the employer/admin banner, so a failure
@@ -42,6 +90,10 @@ export function StudentErrorState({
   action,
   className = "",
 }: Readonly<StudentErrorStateProps>) {
+  if (getApiErrorStatus(error) === 402) {
+    return <MembershipNeeded variant={variant} className={className} />;
+  }
+
   const text = message ?? getApiErrorMessage(error, fallback);
 
   if (variant === "inline") {

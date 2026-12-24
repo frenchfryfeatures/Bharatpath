@@ -3,7 +3,6 @@ import {
   intakeCareerResume,
   mergeResumeDetails,
   prefillCareerProfile,
-  previewSignupResume,
   saveCareerProfile,
   type CareerDetails,
 } from '@/services/api/career';
@@ -29,7 +28,7 @@ import {
   ArrowClockwise,
   ArrowLeft,
 } from 'phosphor-react-native';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Radii } from '@/theme/tokens';
 import { UploadedFileMeta, ResumeIntakePayload } from './ResumeIntakeScreen';
 import {
   submitPastedText,
@@ -59,6 +58,7 @@ interface ParsingScreenProps {
   /** Ways out when reading fails, as on the website. */
   onTryAnother?: () => void;
   onPasteInstead?: () => void;
+  onWithoutCv?: () => void;
   /** Leaves for the resume already on the profile. */
   onCancel?: () => void;
 }
@@ -87,6 +87,7 @@ export function ParsingScreen({
   onBack,
   onTryAnother,
   onPasteInstead,
+  onWithoutCv,
   onCancel,
 }: ParsingScreenProps) {
   const fileName = fileMeta?.fileName || 'Candidate_Resume.pdf';
@@ -110,7 +111,7 @@ export function ParsingScreen({
     ? 'Extracting your work history, skills, and education from your text.'
     : isManual
       ? 'Formatting your experience and skills according to BharatPath standards.'
-      : 'Your resume is saved to your profile. Review the extracted details next. Scoring starts after payment.';
+      : 'This takes about ten seconds, and you check it next. Scoring starts once you have a plan or a college seat.';
 
   // State
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
@@ -318,12 +319,12 @@ export function ParsingScreen({
       logger.error('ParsingScreen', 'executeParsing failed with error', err);
       if (err instanceof ApiError) {
         setErrorMsg(
-          err.problem?.title || err.message || 'Failed to parse resume.',
+          err.problem?.title || err.message || 'We could not read this file. Try another file.',
         );
       } else {
         setErrorMsg(
           err?.message ||
-            'Network error while parsing resume. Please try again.',
+            'We could not reach BharatPath. Check your connection and try again.',
         );
       }
     } finally {
@@ -406,7 +407,7 @@ export function ParsingScreen({
             <View style={styles.errorCard}>
               <WarningCircle size={18} color="#8F3B3B" weight="fill" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.errorTitle}>Parsing failed</Text>
+                <Text style={styles.errorTitle}>We could not read your resume</Text>
                 <Text style={styles.errorText}>{errorMsg}</Text>
               </View>
               <Pressable
@@ -561,9 +562,14 @@ export function ParsingScreen({
               ) : (
                 <View style={styles.buttonLoadingRow}>
                   <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={styles.reviewButtonText}>Parsing resume...</Text>
+                  <Text style={styles.reviewButtonText}>Reading…</Text>
                 </View>
               )}
+            </Pressable>
+          )}
+          {errorMsg && !isCompleted && onWithoutCv && (
+            <Pressable accessibilityRole="button" style={styles.cancelLink} onPress={onWithoutCv}>
+              <Text style={styles.cancelLinkText}>Go on without a CV</Text>
             </Pressable>
           )}
           {onCancel && (

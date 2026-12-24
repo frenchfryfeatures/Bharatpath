@@ -27,6 +27,7 @@ import { usePageHeader } from "@/components/layout/header-context";
 import { CursorPagination, Modal } from "@/components/ui";
 import { AppSelect } from "@/components/ui/app-select";
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
+import { givesWay } from "@/lib/api/error-message";
 import {
   useCandidateSearchHistoryQuery,
   useCandidateSearchResultsQuery,
@@ -134,6 +135,8 @@ export function AiSearchPage() {
     { skip: !active, refetchOnMountOrArgChange: true },
   );
   const page = results.currentData;
+  // Not while the same list is asked for again, which every return to the tab does.
+  const finding = results.isFetching && !page;
   const records = history.currentData ?? [];
   const visible = records.filter((row) => library !== "saved" || row.saved);
   const saved = records.find((row) => row.id === active?.id)?.saved ?? active?.saved;
@@ -260,7 +263,7 @@ export function AiSearchPage() {
             </div>
           )}
 
-          {history.error && !library && (
+          {givesWay(history) && !library && (
             <EmployerErrorState
               error={history.error}
               fallback="Search history could not be loaded."
@@ -407,7 +410,7 @@ export function AiSearchPage() {
         {active && (
           <section
             aria-label="Matching candidates"
-            aria-busy={results.isFetching}
+            aria-busy={finding}
             className="mt-6 space-y-3"
           >
             {active.filters.product_company && (
@@ -418,7 +421,7 @@ export function AiSearchPage() {
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span role="status" className="text-base font-semibold">
-                {results.isFetching ? "Finding candidates…" : "Matching candidates"}
+                {finding ? "Finding candidates…" : "Matching candidates"}
               </span>
               <div className="flex w-full items-center gap-2.5 sm:w-auto">
                 <span className="hidden text-[13px] font-medium text-[#536684] sm:inline">Sort by</span>
@@ -442,7 +445,7 @@ export function AiSearchPage() {
               key={active.id}
               candidates={page?.items ?? []}
               pageSize={pageSize}
-              loading={results.isFetching}
+              loading={finding}
               error={results.error}
               emptyMessage="No matches. Try removing a requirement or broadening the location."
               explain={(candidate) => searchLabels(active.filters, candidate).join(" · ")}
@@ -452,7 +455,7 @@ export function AiSearchPage() {
               itemCount={page?.items.length ?? 0}
               pageSize={pageSize}
               hasNextPage={Boolean(page?.nextCursor)}
-              isLoading={results.isFetching}
+              isLoading={finding}
               onPreviousPage={() => goToPage(cursors.slice(0, -1))}
               onNextPage={() => {
                 if (page?.nextCursor) goToPage([...cursors, page.nextCursor]);
@@ -525,7 +528,7 @@ export function AiSearchPage() {
         onClose={() => setLibrary(null)}
       >
         {updateError}
-        {history.error ? (
+        {givesWay(history) ? (
           <EmployerErrorState
             error={history.error}
             fallback="Search history could not be loaded."

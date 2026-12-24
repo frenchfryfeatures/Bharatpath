@@ -8,6 +8,5 @@ import { NotificationScreen } from '@/screens/notifications/NotificationScreen';
 
 export default function NotificationsRoute() {
   const router = useRouter();
-
   return <NotificationScreen onBack={() => router.back()} />;
 }

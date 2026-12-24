@@ -12,19 +12,12 @@ import type {
 } from "@/store/college/types";
 
 import { useSettings } from "../hooks/use-settings";
-import { DiscountCodeField } from "@/components/billing/discount-code-field";
+import { CheckoutDialog } from "@/components/billing/checkout-dialog";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
+import { formatMinor } from "@/lib/format/money";
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { isCompleteWithoutPayment, isStubPaymentUrl } from "@/store/api/payment.api";
 import { usePreviewCollegeDiscountMutation } from "@/store/college/billing/billing.api";
-
-function formatCurrency(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency || "INR",
-    minimumFractionDigits: 0, maximumFractionDigits: 2,
-  }).format(amountMinor / 100);
-}
 
 function formatDate(iso: string | null): string {
   if (!iso) {
@@ -51,7 +44,7 @@ export function Billing() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [previewDiscount] = usePreviewCollegeDiscountMutation();
   const [simulatedCheckout, setSimulatedCheckout] = useState<CheckoutResult | null>(null);
-  const [selectedPlanCode, setSelectedPlanCode] = useState<string | null>(null);
+  const [choice, setChoice] = useState<CollegePlan | null>(null);
   const {
     seats,
     subscription,
@@ -69,20 +62,16 @@ export function Billing() {
   const createCheckout = async (planCode: string, discountCode?: string) => {
     const result = await checkout(planCode, discountCode);
     if (isCompleteWithoutPayment(result)) {
-      setSimulatedCheckout(null);
-      setSelectedPlanCode(null);
       await refetchBilling();
       showSuccessFeedback("Discount applied. Your subscription is active.");
     } else if (isStubPaymentUrl(result.redirectUrl)) {
       setSimulatedCheckout(result);
     } else if (result.redirectUrl) {
       window.location.assign(result.redirectUrl);
+    } else {
+      throw new Error("Checkout was created, but no payment page was returned.");
     }
-  };
-
-  const handleCheckout = async (planCode: string) => {
-    setSelectedPlanCode(planCode);
-    await createCheckout(planCode);
+    setChoice(null);
   };
 
   return (
@@ -121,14 +110,16 @@ export function Billing() {
           <PlanRow
             key={plan.code}
             plan={plan}
-            isCurrent={subscription?.planCode === plan.code}
+            // The code of a plan that has ended is still reported.
+            isCurrent={Boolean(subscription?.hasAccess) && subscription?.planCode === plan.code}
             isCheckingOut={isCheckingOut}
-            onSubscribe={() => handleCheckout(plan.code)}
+            onSubscribe={() => setChoice(plan)}
             divided={index > 0}
           />
         ))}
       </section>
-      {simulatedCheckout && selectedPlanCode ? <SimulatedPaymentDialog paymentId={simulatedCheckout.paymentId} amountMinor={simulatedCheckout.amountMinor} currency={simulatedCheckout.currency} title="College subscription" checkoutContent={<DiscountCodeField planCode={selectedPlanCode} preview={(args) => previewDiscount(args).unwrap()} onChange={(code) => createCheckout(selectedPlanCode, code ?? undefined)} />} onComplete={refetchBilling} onClose={() => { setSimulatedCheckout(null); setSelectedPlanCode(null); }} /> : null}
+      {choice ? <CheckoutDialog planCode={choice.code} planName={`${humanizeCode(choice.code)}${choice.seatAllowance === null ? "" : ` · ${choice.seatAllowance} seats`}`} priceMinor={choice.priceMinor} preview={(args) => previewDiscount(args).unwrap()} onCheckout={(code) => createCheckout(choice.code, code)} onClose={() => setChoice(null)} /> : null}
+      {simulatedCheckout ? <SimulatedPaymentDialog paymentId={simulatedCheckout.paymentId} amountMinor={simulatedCheckout.amountMinor} currency={simulatedCheckout.currency} title="College subscription" onComplete={refetchBilling} onClose={() => setSimulatedCheckout(null)} /> : null}
     </div>
   );
 }
@@ -196,8 +187,8 @@ function SeatBlock({ seats }: Readonly<{ seats: CollegeSeats | null }>) {
       </span>
 
       <p className="text-[12px] font-normal leading-[17px] text-[#131A26]">
-        {seats?.available ?? 0} seats available. Seat pricing is confirmed on
-        your invoice; contact your BharatPath partner manager to change the
+        {`${seats?.available ?? 0} ${seats?.available === 1 ? "seat" : "seats"} available. `}
+        Seat pricing is confirmed on your invoice; contact your BharatPath partner manager to change the
         block mid-term.
       </p>
     </section>
@@ -262,7 +253,7 @@ function SubscriptionBlock({
       </dl>
 
       {subscription?.cancelAt && <p role="status" className="text-[13px] text-[#64748b]">Renewal cancelled. Access continues until {formatDate(subscription.cancelAt)}.</p>}
-      {isActive && !subscription?.cancelAt && (
+      {isActive && subscription?.renewsAutomatically && !subscription.cancelAt && (
         <button
           type="button"
           disabled={isCancelling || isLoading}
@@ -315,16 +306,16 @@ function PlanRow({
       </div>
 
       <span className="whitespace-nowrap text-[13px] font-semibold text-[#131A26]">
-        {formatCurrency(plan.priceMinor, plan.currency)}
+        {formatMinor(plan.priceMinor, plan.currency)}
       </span>
 
       <button
         type="button"
-        disabled={isCurrent || isCheckingOut}
+        disabled={isCheckingOut}
         onClick={onSubscribe}
         className="shrink-0 rounded-[8px] border-0 bg-[#5a4bd6] px-4 py-[8px] text-[12px] font-semibold leading-[16px] text-white transition hover:bg-[#4f41c8] disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {isCurrent ? "Current" : "Choose"}
+        {isCurrent ? "Extend plan" : "Choose"}
       </button>
     </div>
   );

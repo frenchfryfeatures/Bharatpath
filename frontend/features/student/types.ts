@@ -1,7 +1,8 @@
 import type { CandidateScreening } from "@/features/jobs/screening";
 import type { CandidateJobDetails } from "@/features/jobs/job-details";
 
-export type ScoreStatus = "READY" | "PENDING";
+/** `NOT_REQUESTED`: no score is on its way, because none was asked for or the request failed for good. */
+export type ScoreStatus = "READY" | "PENDING" | "NOT_REQUESTED";
 
 export interface StudentScore {
   status: ScoreStatus;

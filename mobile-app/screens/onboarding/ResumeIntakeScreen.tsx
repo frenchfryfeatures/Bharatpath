@@ -155,7 +155,7 @@ export function ResumeIntakeScreen({ onSelectOption, onBack, userName }: ResumeI
               </View>
 
               <View style={styles.uploadCardFooter}>
-                <Text style={styles.uploadCardMeta}>PDF · DOCX · UP TO 5 MB</Text>
+                <Text style={styles.uploadCardMeta}>PDF · DOCX · UP TO 10 MB</Text>
                 <ArrowRight size={16} color="#FFFCF7" weight="bold" />
               </View>
             </Pressable>

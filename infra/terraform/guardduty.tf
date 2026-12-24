@@ -9,7 +9,15 @@
 # `audit_archive` hold what we wrote.
 
 locals {
-  malware_scanned_buckets = var.resume_malware_scan ? toset(["resumes", "kyb_documents", "interview_audio"]) : toset([])
+  # Where each bucket keeps its files. An upload lands under `uploads/` and is
+  # then copied here (`storage.take_upload`), and a copy is scanned like any new
+  # object: without the prefix every file is scanned, and billed, twice.
+  malware_scanned_prefixes = {
+    resumes         = "resumes/"
+    kyb_documents   = "kyb/"
+    interview_audio = "interview-audio/"
+  }
+  malware_scanned_buckets = var.resume_malware_scan ? toset(keys(local.malware_scanned_prefixes)) : toset([])
 }
 
 data "aws_iam_policy_document" "guardduty_malware_trust" {
@@ -105,7 +113,8 @@ resource "aws_guardduty_malware_protection_plan" "uploads" {
 
   protected_resource {
     s3_bucket {
-      bucket_name = aws_s3_bucket.this[each.key].id
+      bucket_name     = aws_s3_bucket.this[each.key].id
+      object_prefixes = [local.malware_scanned_prefixes[each.key]]
     }
   }
 

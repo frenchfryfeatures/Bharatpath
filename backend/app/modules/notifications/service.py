@@ -32,6 +32,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from fastapi import status
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
@@ -47,7 +48,15 @@ from app.modules.courses import service as courses_service
 from app.modules.engagement import service as engagement_service
 from app.modules.identity import service as identity_service
 from app.modules.kyb import service as kyb_service
-from app.modules.notifications import repository, unsubscribe
+from app.modules.notifications import (
+    copy,
+    feedback,
+    library,
+    marketing,
+    policy,
+    repository,
+    unsubscribe,
+)
 from app.modules.notifications.domain import (
     COURSE_NUDGE_TEMPLATES,
     DAILY_REMINDER_TEMPLATE,
@@ -122,6 +131,32 @@ async def register_push_device(
     )
 
 
+async def record_foreground(session: AsyncSession, *, ctx: TenantContext, token: str) -> None:
+    if ctx.pool != "CANDIDATE":
+        return
+    prefs = (await repository.preferences_for(session, user_ids=[ctx.user_id])).get(ctx.user_id)
+    now = datetime.now(UTC)
+    if not prefs or not prefs.push_enabled or not policy.expanded(prefs.options):
+        return
+    opts = prefs.options
+    if not (
+        policy.permitted(opts, "marketing")
+        and policy.local_time(now, opts).hour >= 20
+        and int(opts.get("quiet_start", 21)) > 21
+        and not policy.quiet(now, opts)
+    ):
+        return
+    # Use server time. Only the current owner can mark their own active device.
+    await session.execute(
+        text("""
+        UPDATE push_devices SET foreground_at=:now
+        WHERE user_id=:uid AND active AND token=:token
+        AND (foreground_at IS NULL OR foreground_at<:cutoff)
+    """),
+        {"now": now, "uid": ctx.user_id, "token": token, "cutoff": now - timedelta(minutes=2)},
+    )
+
+
 async def unregister_push_device(session: AsyncSession, *, ctx: TenantContext, token: str) -> None:
     await repository.unregister_push_device(session, user_id=ctx.user_id, token=token)
 
@@ -171,6 +206,7 @@ class _Addressee:
     recipient: Recipient
     preferences: Preferences
     suppressed: frozenset[str]
+    options: dict[str, Any] | None = None
 
 
 def _now(now: datetime | None) -> datetime:
@@ -235,6 +271,7 @@ async def _account_addressees(session: AsyncSession, user_ids: list[uuid.UUID]) 
                 )
                 if stored
                 else Preferences(),
+                options=stored.options if stored else {},
                 suppressed=suppressions.get(user_id, frozenset()),
             )
         )
@@ -273,8 +310,49 @@ async def _addressees(
         )
     elif audience == "KYB_REVIEWERS":
         ids = list(await access_service.staff_holding(session, permission=KYB_REVIEWER_PERMISSION))
+    elif audience == "INTEGRITY_AGENTS":
+        ids = list(await access_service.staff_holding(session, permission="integrity.resolve"))
+    elif audience == "DISPUTE_AGENTS":
+        ids = list(await access_service.staff_holding(session, permission="disputes.resolve"))
     elif audience == "SUPPORT_AGENTS":
         ids = list(await access_service.staff_holding(session, permission=SUPPORT_PERMISSION))
+        assigned = await session.scalar(
+            text("SELECT assigned_to FROM support_threads WHERE id=:id"),
+            {"id": _uuid(payload.get("thread_id"))},
+        )
+        if assigned in ids:
+            ids = [assigned]
+    elif audience == "ROSTER_ACCOUNT":
+        # Never create an account or expose a match to the inviting college.
+        # Reuse the student portal's own pending-invitation check, including expiry.
+        from app.core.db import clear_transaction_tenant, set_transaction_user
+
+        contacts = await _roster_addressee(session, payload, aggregate_id)
+        # Candidate policies require an unbound tenant after the college lookup.
+        await clear_transaction_tenant(session)
+        if not contacts:
+            return []
+        address = contacts[0].recipient
+        matches = list(
+            await session.scalars(
+                text("""
+            SELECT id FROM users WHERE status='ACTIVE' AND pool='CANDIDATE'
+            AND (phone=:phone OR lower(email)=lower(:email)) LIMIT 2
+        """),
+                {"phone": address.phone, "email": address.email},
+            )
+        )
+        if len(matches) != 1:
+            return []
+        await set_transaction_user(session, matches[0])
+        if not await session.scalar(
+            text("""
+            SELECT EXISTS(SELECT 1 FROM invitations_for_candidate() WHERE entry_id=:entry)
+        """),
+            {"entry": _uuid(aggregate_id)},
+        ):
+            return []
+        ids = [matches[0]]
     elif audience == "SUBSCRIBER":
         subscriber = _uuid(payload.get("subscriber_id"))
         if payload.get("subscriber_type") == "USER":
@@ -342,7 +420,9 @@ async def _variables(
                     )
                     or ""
                 )
-    if {"message", "when", "link"} & set(plan.variables):
+    if payload.get("interview_at"):
+        values["when"] = datetime.fromisoformat(str(payload["interview_at"]))
+    elif {"message", "when", "link"} & set(plan.variables):
         values.update(await _message_variables(session, payload))
     return values
 
@@ -393,6 +473,7 @@ async def _write(
     source_event_id: uuid.UUID | None,
     mandatory: bool,
     now: datetime,
+    payload: dict[str, Any] | None = None,
     target_id: uuid.UUID | None = None,
 ) -> Outgoing | None:
     channel = template.channel
@@ -408,8 +489,131 @@ async def _write(
         provider_configured=_provider_configured(channel),
         mandatory=mandatory,
     )
+    data = payload or {}
+    code = template.code.removeprefix("EMAIL_").removeprefix("IN_APP_")
+    opts = addressee.options or {}
+    uid = addressee.user_id
+    subject = template.subject
+    if channel == "EMAIL":
+        if code in copy.SAFE_KEYS:
+            safe = copy.words(addressee.locale, "notice." + copy.SAFE_KEYS[code])
+            body = render(safe, _for_channel(values, channel), channel=channel)
+        if addressee.locale != "en":
+            subject = copy.heading(code, addressee.locale)
+    reachable = bool(
+        uid
+        and code in policy.FALLBACK_HOURS
+        and addressee.preferences.push_enabled
+        and not addressee.suppressed.intersection({"PUSH", "ALL"})
+        and await repository.users_with_active_push_device(session, user_ids=[uid])
+    )
+    fields = policy.timing(code, now, data, opts, reachable)
+    if channel == "EMAIL":
+        fields["push_after"] = None
+    else:
+        fields["email_after"] = None
+    if code in (
+        "ASSESSMENT_INVITATION",
+        "ASSESSMENT_INVITATION_DEADLINE",
+        "INTERVIEW_BOOKED",
+        "INTERVIEW_INVITATION",
+    ) and values.get("when"):
+        fields["expires_at"] = min(fields["expires_at"], values["when"])
+    alarm_key: str | None = None
+    if (
+        code in ("INTERVIEW_BOOKED", "INTERVIEW_INVITATION")
+        and data.get("application_id")
+        and values.get("when")
+    ):
+        # An invitation and the booking for the same time are one message, and
+        # one alarm. A booking that moved is always its own message.
+        booking = f"booking:{uid}:{data['application_id']}:{values['when'].timestamp()}:{channel}"
+        alarm_key = booking + ":alarm"
+        dedupe_key = f"{booking}:{source_event_id}" if data.get("moved") else booking
+    if (
+        code in ("MANUAL_RENEWAL", "PAYMENT_FAILED", "ACCESS_ENDED")
+        and channel == "EMAIL"
+        and uid
+        and data.get("subscription_id")
+    ):
+        cycle = str(data["subscription_id"])
+        fields["policy"]["cycle"] = cycle
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"), {"k": str(uid) + cycle}
+        )
+        if await session.scalar(
+            text("""SELECT EXISTS(SELECT 1 FROM notifications WHERE user_id=:uid AND channel='EMAIL'
+            AND policy->>'cycle'=:cycle AND state IN ('SENT','PENDING') AND created_at>:since
+                AND dedupe_key<>:key)"""),
+            {"uid": uid, "cycle": cycle, "since": now - timedelta(days=1), "key": dedupe_key},
+        ):
+            return None
+    if code == "DAILY_REMINDER":
+        channel = "PUSH"
+        local = now.astimezone(IST)
+        past = (
+            await session.execute(
+                text("""
+            SELECT n.policy,max(d.attempted_at) AS accepted FROM notifications n
+            JOIN push_deliveries d ON d.notification_id=n.id AND d.ticket_id IS NOT NULL
+            WHERE n.user_id=:uid AND n.policy->>'topic'='streak'
+              AND d.attempted_at BETWEEN :since AND :now
+            GROUP BY n.id ORDER BY accepted DESC
+        """),
+                {"uid": uid, "since": now - timedelta(days=30), "now": now},
+            )
+        ).all()
+        reminder = library.eligible(data["reminders"], local, 3, past, dedupe_key).get("streak")
+        if not reminder:
+            return None
+        subject, body = reminder.render(
+            addressee.locale, marketing.Suggestion("streak", "STREAK", 0)
+        )
+        fields["policy"].update(reminder.metadata(), slot=3)
+        fields["expires_at"] = now + timedelta(minutes=reminder.config["ttl"])
+    if code == "PROFILE_INCOMPLETE" and not addressee.preferences.nudges_enabled:
+        fields["push_after"] = None
+    group = None
+    if (
+        channel == "IN_APP"
+        and uid
+        and code
+        in (
+            "INTEGRITY_REVIEW",
+            "SUPPORT_MESSAGE",
+            "SUPPORT_REPLIED",
+            "EMPLOYER_MESSAGE",
+            "KYB_SUBMITTED",
+            "KYB_RESUBMITTED",
+            "APPLICATION_SENT",
+            "EXPIRED",
+            "STAGE_INTERVIEW",
+            "STAGE_DECISION",
+            "TEAM_APPLICANTS",
+            "TEAM_ANSWERED",
+            "PAYMENT_FAILED",
+        )
+    ):
+        scope = (
+            data.get("thread_id")
+            or data.get("application_id")
+            or data.get("tenant_id")
+            or data.get("purpose")
+        )
+        if code in ("APPLICATION_SENT", "EXPIRED", "INTEGRITY_REVIEW"):
+            scope = "daily"
+        if code.startswith("TEAM_"):
+            scope = data.get("job_id")
+        label = "KYB" if code.startswith("KYB") else code
+        group = f"{label}:{scope}:{now.astimezone(IST).date()}"
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),
+            {"k": str(uid) + group},
+        )
     notification_id = await repository.insert_notification(
         session,
+        **fields,
+        group_key=group,
         user_id=addressee.user_id,
         roster_entry_id=addressee.roster_entry_id,
         template_code=template.code,
@@ -417,7 +621,7 @@ async def _write(
         category=category,
         locale=addressee.locale,
         templates_version=TEMPLATES_VERSION,
-        subject=template.subject,
+        subject=subject,
         body=body,
         state=state,
         skip_reason=reason,
@@ -426,6 +630,40 @@ async def _write(
         dedupe_key=dedupe_key,
         sent_at=now if state == "DELIVERED" else None,
     )
+    if notification_id and group and state == "DELIVERED":
+        await session.execute(
+            text("""UPDATE notifications SET dismissed_at=now(),push_after=NULL
+          WHERE user_id=:uid AND group_key=:g AND id<>:id AND dismissed_at IS NULL"""),
+            {"uid": uid, "g": group, "id": notification_id},
+        )
+    # Not only when this row was written: the invitation may already have said
+    # the time, and the alarm is still owed.
+    if (
+        alarm_key
+        and uid
+        and channel == "IN_APP"
+        and code == "INTERVIEW_BOOKED"
+        and values["when"] > now + timedelta(hours=1)
+    ):
+        await repository.insert_notification(
+            session,
+            user_id=uid,
+            template_code="PUSH_INTERVIEW_ALARM",
+            channel="PUSH",
+            category="TRANSACTIONAL",
+            locale=addressee.locale,
+            templates_version=TEMPLATES_VERSION,
+            body="Your interview starts in one hour.",
+            state="DELIVERED",
+            sent_at=now,
+            source_event_id=source_event_id,
+            dedupe_key=alarm_key,
+            push_after=values["when"] - timedelta(hours=1),
+            expires_at=values["when"] - timedelta(minutes=45),
+            policy={"topic": "alarm", "urgent": True},
+        )
+    if fields["email_after"] is not None:
+        return None
     if notification_id is None:
         # Written by an earlier delivery of the same event. Still PENDING if
         # that attempt died before sending, and then it is ours to send.
@@ -441,7 +679,7 @@ async def _write(
         notification_id=notification_id,
         channel=channel,
         to=to,
-        subject=template.subject,
+        subject=subject,
         body=body,
         dlt_template_id=template.dlt_template_id,
         user_id=addressee.user_id,
@@ -483,6 +721,7 @@ async def dispatch_event(
                     values=values,
                     dedupe_key=_event_dedupe_key(event, plan, payload, addressee.key, code),
                     source_event_id=event.id,
+                    payload=payload,
                     mandatory=plan.mandatory,
                     now=now,
                 )
@@ -515,23 +754,113 @@ async def send(session: AsyncSession, *, message: Outgoing, now: datetime | None
     row = await repository.claim_pending(session, notification_id=message.notification_id)
     if row is None:
         return "NOT_PENDING"
+    from app.modules.notifications.delivery import stale
+
+    moment = _now(now)
+    if row.email_after and row.email_after > moment:
+        return "NOT_PENDING"
+    if row.channel not in ("EMAIL", "SMS"):
+        return "NOT_PENDING"
+    if row.template_code in (
+        "EMAIL_APPLICATION_SENT",
+        "EMAIL_APPLICATION_UPDATE",
+        "EMAIL_PROFILE_INCOMPLETE",
+    ):
+        await repository.mark(
+            session,
+            notification_id=row.id,
+            state="SKIPPED",
+            skip_reason="OPTED_OUT",
+            failure_code="policy_cutover",
+        )
+        return "SKIPPED"
+    if row.user_id:
+        current = await _account_addressees(session, [row.user_id])
+        if not current or not current[0].recipient.account_active:
+            await repository.mark(
+                session, notification_id=row.id, state="SKIPPED", skip_reason="ACCOUNT_INACTIVE"
+            )
+            return "SKIPPED"
+        recipient = current[0]
+        if row.channel in recipient.suppressed or "ALL" in recipient.suppressed:
+            await repository.mark(
+                session, notification_id=row.id, state="SKIPPED", skip_reason="SUPPRESSED"
+            )
+            return "SKIPPED"
+        if row.template_code != "EMAIL_MANDATE_PRE_DEBIT" and (
+            not recipient.preferences.email_enabled
+            or (row.category == "NUDGE" and not recipient.preferences.nudges_enabled)
+            or (
+                row.template_code == "EMAIL_TEAM_DIGEST"
+                and not (recipient.options or {}).get("digest")
+            )
+            or await stale(session, row, moment)
+        ):
+            await repository.mark(
+                session,
+                notification_id=row.id,
+                state="SKIPPED",
+                skip_reason="OPTED_OUT",
+                failure_code="stale_or_opted_out",
+            )
+            return "SKIPPED"
+        address = recipient.recipient.email if row.channel == "EMAIL" else recipient.recipient.phone
+    else:
+        _, agg, data = await repository.source_event_of(session, event_id=row.source_event_id)
+        roster = await _roster_addressee(session, data or {}, agg or "")
+        address = roster[0].recipient.email if roster else None
+    if not address:
+        await repository.mark(
+            session, notification_id=row.id, state="SKIPPED", skip_reason="NO_CONTACT"
+        )
+        return "SKIPPED"
+    key = feedback.address_key(address) if message.channel == "EMAIL" else None
+    if await feedback.blocked(session, key):
+        await repository.mark(
+            session,
+            notification_id=row.id,
+            state="SKIPPED",
+            skip_reason="SUPPRESSED",
+            failure_code="address_suppressed",
+        )
+        if row.template_code == "EMAIL_MANDATE_PRE_DEBIT":
+            logger.warning("pre_debit_email_suppressed", notification_id=str(row.id))
+        return "SKIPPED"
     try:
         if message.channel == "SMS":
             if message.dlt_template_id is None:  # pragma: no cover - refused at decision
                 raise DeliveryError("dlt_unregistered")
             provider_name = get_sms_provider().name
             ref = await get_sms_provider().send(
-                to=message.to, body=message.body, dlt_template_id=message.dlt_template_id
+                to=address, body=message.body, dlt_template_id=message.dlt_template_id
             )
         else:
             provider_name = get_email_provider().name
             ref = await get_email_provider().send(
-                to=message.to,
+                to=address,
                 subject=message.subject or "",
                 body=message.body,
                 headers=_unsubscribe_headers(message),
             )
     except DeliveryError as exc:
+        if (
+            exc.code
+            in (
+                "ses_Throttling",
+                "ses_TooManyRequestsException",
+                "ses_ServiceUnavailableException",
+                "ses_ThrottlingException",
+            )
+            and row.failure_code != "retry_2"
+        ):
+            second = row.failure_code == "retry_1"
+            await repository.mark(
+                session,
+                notification_id=row.id,
+                email_after=moment + timedelta(minutes=10 if second else 5),
+                failure_code="retry_2" if second else "retry_1",
+            )
+            return "RETRY"
         await repository.mark(
             session, notification_id=row.id, state="FAILED", failure_code=exc.code[:64]
         )
@@ -543,6 +872,8 @@ async def send(session: AsyncSession, *, message: Outgoing, now: datetime | None
         state="SENT",
         provider=provider_name,
         provider_ref=ref[:128],
+        email_key=key,
+        failure_code=None,
         sent_at=_now(now),
     )
     return "SENT"
@@ -629,7 +960,11 @@ async def nudge_page(
     outgoing: list[Outgoing] = []
     nudged = 0
     for addressee in await _account_addressees(session, due):
-        if not addressee.preferences.nudges_enabled or not addressee.recipient.account_active:
+        if (
+            addressee.user_id in history
+            or not addressee.preferences.nudges_enabled
+            or not addressee.recipient.account_active
+        ):
             continue
         assert addressee.user_id is not None
         nudge_id = await repository.record_nudge(
@@ -776,8 +1111,8 @@ async def daily_reminder_page(
     A candidate is reminded when they have an opted-in device, have not
     opened the app on today's IST day, have reminders on, and have not been
     reminded today -- the dedupe key is the person and the day, so a second
-    run, or a second beat, writes nothing. The in-app row is what the push
-    queue turns into a push; nothing is emailed.
+    run, or a second beat, writes nothing. The worker persists a push-only
+    intent, with no inbox or email copy.
     """
     now = _now(now)
     if not daily_reminder_due(now):
@@ -795,7 +1130,16 @@ async def daily_reminder_page(
     day = now.astimezone(IST).date().isoformat()
     outgoing: list[Outgoing] = []
     reminded = 0
+    reminders = await library.current(session, streak=True) if due else []
     for addressee in await _account_addressees(session, due):
+        from app.modules.notifications.delivery import streak_due
+
+        if (
+            not policy.permitted(addressee.options or {}, "streak")
+            or not addressee.user_id
+            or not await streak_due(session, addressee.user_id, now)
+        ):
+            continue
         prefs = addressee.preferences
         if not (prefs.push_enabled and prefs.nudges_enabled) or not (
             addressee.recipient.account_active
@@ -808,6 +1152,7 @@ async def daily_reminder_page(
             template=template,
             category="NUDGE",
             values={},
+            payload={"reminders": reminders},
             dedupe_key=f"daily_reminder:{addressee.user_id}:{day}",
             source_event_id=None,
             mandatory=False,
@@ -848,7 +1193,10 @@ async def inbox(
             for row, kind, agg, payload in rows
         ],
         next_cursor=encode_cursor(
-            {"t": rows[-1][0].created_at.isoformat(), "i": str(rows[-1][0].id)}
+            {
+                "t": (rows[-1][0].sent_at or rows[-1][0].created_at).isoformat(),
+                "i": str(rows[-1][0].id),
+            }
         )
         if len(rows) == size
         else None,
@@ -888,7 +1236,12 @@ def _inbox_item(
         target_id=row.target_id,
     )
     item = InboxItem.model_validate(row)
-    item.destination = InboxDestination(kind=target.kind, id=target.id)
+    if row.locale != "en" and not row.campaign_id:
+        item.heading = copy.heading(row.template_code.removeprefix("IN_APP_"), row.locale)
+    item.created_at = row.sent_at or row.created_at
+    item.destination = InboxDestination(
+        kind=row.policy.get("destination", target.kind), id=target.id
+    )
     return item
 
 
@@ -906,6 +1259,14 @@ async def preferences(session: AsyncSession, *, ctx: TenantContext) -> Preferenc
         else Preferences()
     )
     return PreferencesResponse(
+        options=dict(stored.options if stored else {}),
+        devices=int(
+            await session.scalar(
+                text("SELECT count(*) FROM push_devices WHERE user_id=:uid AND active"),
+                {"uid": ctx.user_id},
+            )
+            or 0
+        ),
         locale=contacts[ctx.user_id].locale,
         sms_enabled=current.sms_enabled,
         email_enabled=current.email_enabled,
@@ -920,20 +1281,57 @@ async def update_preferences(
     locale = changes.pop("locale", None)
     if locale is not None:
         await identity_service.set_locale(session, user_id=ctx.user_id, locale=locale)
-    flags = {k: bool(v) for k, v in changes.items() if v is not None}
-    if flags:
-        current = await preferences(session, ctx=ctx)
-        await repository.upsert_preferences(
-            session,
-            user_id=ctx.user_id,
-            values={
-                "sms_enabled": current.sms_enabled,
-                "email_enabled": current.email_enabled,
-                "push_enabled": current.push_enabled,
-                "nudges_enabled": current.nudges_enabled,
-                **flags,
-            },
+    opts = {k: v for k, v in (changes.pop("options", None) or {}).items() if v is not None}
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"), {"key": str(ctx.user_id)}
+    )
+    current = (await repository.preferences_for(session, user_ids=[ctx.user_id])).get(ctx.user_id)
+    previous = dict(current.options if current else {})
+    history = list(current.consent_history if current else [])
+    if "timezone" in opts:
+        from zoneinfo import ZoneInfo
+
+        try:
+            ZoneInfo(opts["timezone"])
+        except (ValueError, KeyError) as exc:
+            raise ValidationError(code="invalid_timezone") from exc
+    if "marketing" in opts:
+        if opts["marketing"] and (
+            opts.get("consent_version") not in policy.CONSENTS or ctx.pool != "CANDIDATE"
+        ):
+            raise ValidationError(code="explicit_marketing_consent_required")
+        version = (
+            opts.get("consent_version") if opts["marketing"] else previous.get("consent_version")
         )
+        if not opts["marketing"]:
+            opts.pop("consent_version", None)
+        if opts["marketing"] != previous.get("marketing", False) or (
+            opts["marketing"] and version != previous.get("consent_version")
+        ):
+            history.append(
+                {
+                    "at": datetime.now(UTC).isoformat(),
+                    "allowed": opts["marketing"],
+                    "version": version,
+                    "source": "preferences",
+                    "locale": (await preferences(session, ctx=ctx)).locale,
+                }
+            )
+    else:
+        opts.pop("consent_version", None)
+    flags = {k: v for k, v in changes.items() if v is not None}
+    if "marketing" in opts:
+        # The switch says reminders too, so it stops the ones in the
+        # Notifications list as well, and a yes brings them back.
+        flags.setdefault("nudges_enabled", opts["marketing"])
+        if opts["marketing"]:
+            # An older app turned alerts off for the whole account on "Not now".
+            # Left there, this would be a switch that shows on and does nothing.
+            flags.setdefault("push_enabled", True)
+    if opts:
+        flags.update(options={**previous, **opts}, consent_history=history)
+    if flags:
+        await repository.upsert_preferences(session, user_id=ctx.user_id, values=flags)
     return await preferences(session, ctx=ctx)
 
 
@@ -1011,13 +1409,18 @@ async def orphaned_messages(
     outgoing: list[Outgoing] = []
     for row in rows:
         contact = contacts.get(row.user_id) if row.user_id is not None else None
-        if contact is None or contact.status != "ACTIVE":
+        if row.roster_entry_id:
+            _, agg, data = await repository.source_event_of(session, event_id=row.source_event_id)
+            roster = await _roster_addressee(session, data or {}, agg or "")
+            address = roster[0].recipient.email if roster else None
+        elif contact is None or contact.status != "ACTIVE":
             # Erased, suspended, or simply gone between the decision and now.
             await repository.mark(
                 session, notification_id=row.id, state="SKIPPED", skip_reason="ACCOUNT_INACTIVE"
             )
             continue
-        address = contact.phone if row.channel == "SMS" else contact.email
+        else:
+            address = contact.phone if row.channel == "SMS" else contact.email
         if not address:
             await repository.mark(
                 session, notification_id=row.id, state="SKIPPED", skip_reason="NO_CONTACT"
@@ -1063,17 +1466,125 @@ async def unsubscribe_by_token(session: AsyncSession, *, token: str) -> bool:
     found = await identity_service.contacts(session, user_ids=[user_id])
     if user_id not in found:
         return False
-    current = await repository.preferences_for(session, user_ids=[user_id])
-    stored = current.get(user_id)
-    await repository.upsert_preferences(
-        session,
-        user_id=user_id,
-        values={
-            "sms_enabled": stored.sms_enabled if stored else True,
-            "email_enabled": stored.email_enabled if stored else True,
-            "push_enabled": stored.push_enabled if stored else True,
-            "nudges_enabled": False,
-        },
-    )
+    await repository.upsert_preferences(session, user_id=user_id, values={"nudges_enabled": False})
     logger.info("nudges_unsubscribed", user_id=str(user_id), via="email_link")
     return True
+
+
+async def read_all(session: AsyncSession, *, ctx: TenantContext, through: datetime) -> None:
+    if through.tzinfo is None:
+        raise ValidationError(code="timezone_required")
+    await session.execute(
+        text("""UPDATE notifications SET read_at=now() WHERE user_id=:uid AND channel='IN_APP'
+        AND state='DELIVERED' AND read_at IS NULL AND
+            coalesce(sent_at,created_at)<=least(:cutoff,now())"""),
+        {"uid": ctx.user_id, "cutoff": through},
+    )
+
+
+async def engagement(
+    session: AsyncSession, *, ctx: TenantContext, nid: uuid.UUID, action: str
+) -> InboxItem:
+    from sqlalchemy import select
+
+    from app.modules.notifications.models import Notification
+
+    row = await session.scalar(
+        select(Notification)
+        .where(
+            Notification.id == nid,
+            Notification.user_id == ctx.user_id,
+            Notification.state == "DELIVERED",
+            Notification.channel.in_(("PUSH", "IN_APP")),
+        )
+        .with_for_update()
+    )
+    if row is None or (row.channel == "PUSH" and action != "PUSH_OPEN"):
+        raise NotificationNotFoundError()
+    now = datetime.now(UTC)
+    if action == "PUSH_OPEN":
+        if row.expires_at and row.expires_at <= now:
+            raise NotificationNotFoundError()
+        if not await session.scalar(
+            text(
+                "SELECT EXISTS(SELECT 1 FROM push_deliveries WHERE "
+                "notification_id=:id AND state='SENT')"
+            ),
+            {"id": nid},
+        ):
+            raise NotificationNotFoundError()
+        row.push_opened_at = row.push_opened_at or now
+    if action == "DISPLAY":
+        if row.campaign_id is None or row.dismissed_at:
+            raise NotificationNotFoundError()
+        row.displayed_at = row.displayed_at or now
+    elif row.channel == "IN_APP":
+        row.read_at = row.read_at or now
+    if action == "DISMISS":
+        row.dismissed_at = row.dismissed_at or now
+    elif action != "DISPLAY":
+        row.opened_at = row.opened_at or now
+    kind, agg, data = await repository.source_event_of(session, event_id=row.source_event_id)
+    item = _inbox_item(row, aggregate_type=kind, aggregate_id=agg, payload=data)
+    if target_id := row.policy.get("job") or row.policy.get("target_id"):
+        item.destination.id = uuid.UUID(target_id)
+    return item
+
+
+async def work_summaries(session: AsyncSession, now: datetime) -> list[Outgoing]:
+    """One requested daily employer summary. Staff thresholds are deployment settings."""
+    from app.settings import get_settings
+
+    local = now.astimezone(IST)
+    outgoing = []
+
+    async def notify(uid: uuid.UUID, code: str, key: str) -> None:
+        template = template_by_code(code)
+        assert template is not None
+        for person in await _account_addressees(session, [uid]):
+            message = await _write(
+                session,
+                addressee=person,
+                template=template,
+                category="TRANSACTIONAL",
+                values={},
+                dedupe_key=f"summary:{uid}:{code}:{key}",
+                source_event_id=None,
+                mandatory=False,
+                now=now,
+            )
+            if message:
+                outgoing.append(message)
+
+    if local.hour == 10:
+        owners = await session.scalars(
+            text("""SELECT DISTINCT n.user_id FROM notifications n
+            JOIN notification_preferences p ON n.user_id=p.user_id
+            JOIN outbox o ON o.id=n.source_event_id
+            JOIN memberships m ON m.user_id=n.user_id AND
+                m.tenant_id=(o.payload->>'tenant_id')::uuid
+            WHERE m.status='ACTIVE' AND m.role='EMPLOYER_OWNER' AND
+                n.template_code='IN_APP_TEAM_APPLICANTS'
+            AND n.read_at IS NULL AND n.dismissed_at IS NULL AND n.created_at>:since
+            AND p.options->>'digest'='true' AND p.email_enabled"""),
+            {"since": now - timedelta(days=1)},
+        )
+        for owner in owners:
+            await notify(owner, "EMAIL_TEAM_DIGEST", local.date().isoformat())
+    threshold = get_settings().notifications_escalation_hours
+    if threshold > 0:
+        overdue = (
+            await session.execute(
+                text("""SELECT id,last_message_at FROM support_threads
+           WHERE state='OPEN' AND last_author='USER' AND last_message_at<:cutoff ORDER BY
+                    last_message_at LIMIT 100"""),
+                {"cutoff": now - timedelta(hours=threshold)},
+            )
+        ).all()
+        if overdue:
+            leads = await access_service.staff_holding(session, permission="communications.approve")
+            agents = await access_service.staff_holding(session, permission=SUPPORT_PERMISSION)
+            for uid in set(leads).intersection(agents):
+                for code in ("IN_APP_SUPPORT_ESCALATION", "EMAIL_SUPPORT_ESCALATION"):
+                    await notify(uid, code, local.date().isoformat())
+    return outgoing

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const path = require('node:path');
+const { nameProblem } = require('./support/screen.cjs').load('utils/fullName.ts');
 
 // Exercise the screen's actual validation handler without requiring a native device.
 const source = fs.readFileSync(path.join(__dirname, '../screens/auth/SignUpScreen.tsx'), 'utf8');
@@ -23,7 +24,7 @@ function validate(overrides = {}) {
   const calls = [];
   const ref = (key) => ({ current: { focus: () => calls.push(`focus:${key}`) } });
   const context = {
-    exports: {}, readingResume: false,
+    exports: {}, readingResume: false, nameProblem,
     fullName: 'Test Candidate', email: 'test@example.com', phone: '+919876543210',
     currentCity: 'Pune', workStatus: 'FRESHER', password: 'Testing123', confirmPassword: 'Testing123',
     fullNameRef: ref('fullName'), emailRef: ref('email'), phoneRef: ref('phone'),

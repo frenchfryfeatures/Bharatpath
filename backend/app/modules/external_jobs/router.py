@@ -2,18 +2,19 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.core.deps import (
     CANDIDATE,
     CurrentUser,
     DbSession,
+    client_ip,
     require_active_subscription,
     require_permission,
     require_role,
 )
 from app.core.pagination import Page
-from app.modules.jobs.schemas import JobSort, WorkMode
+from app.modules.jobs.schemas import MAX_SALARY_MINOR, JobSort, WorkMode
 
 from . import service
 from .adapters import FetchContext, IngestError, fetch_jobs
@@ -64,7 +65,7 @@ async def list_candidate_job_feed(
     location: Annotated[str | None, Query(max_length=300)] = None,
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
-    min_salary_minor: Annotated[int | None, Query(ge=0)] = None,
+    min_salary_minor: Annotated[int | None, Query(ge=0, le=MAX_SALARY_MINOR)] = None,
     verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: Annotated[
@@ -109,7 +110,7 @@ async def count_candidate_job_feed(
     location: Annotated[str | None, Query(max_length=300)] = None,
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
-    min_salary_minor: Annotated[int | None, Query(ge=0)] = None,
+    min_salary_minor: Annotated[int | None, Query(ge=0, le=MAX_SALARY_MINOR)] = None,
     verified_only: bool = False,
     eligible_only: bool = False,
     exclude_applied: Annotated[
@@ -157,9 +158,9 @@ async def get_job(job_id: UUID, session: DbSession) -> JobDetail:
 
 @public_router.post("/{job_id}/apply-click", status_code=204)
 async def apply_click(
-    job_id: UUID, session: DbSession, surface: ClickSurface = "unspecified"
+    job_id: UUID, request: Request, session: DbSession, surface: ClickSurface = "unspecified"
 ) -> Response:
-    if not await service.record_apply_click(session, job_id, surface):
+    if not await service.record_apply_click(session, job_id, surface, address=client_ip(request)):
         raise HTTPException(404, "Company listing is unavailable")
     return Response(status_code=204)
 

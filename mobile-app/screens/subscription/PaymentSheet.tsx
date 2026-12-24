@@ -30,6 +30,7 @@ import {
 } from 'phosphor-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Radii } from '@/theme/tokens';
+import { paidFor } from '@/services/profile/planStatus';
 import { logger } from '@/utils/logger';
 import {
   CheckoutResponse,
@@ -62,6 +63,12 @@ const COPY = {
     paid: 'Your practice session is ready.',
     pending: 'Your session opens only after the bank confirms.',
     back: 'Close',
+  },
+  course: {
+    subtitle: 'Skill course',
+    paid: 'Your course is open.',
+    pending: 'Your course opens only after the bank confirms.',
+    back: 'Back to course',
   },
 } as const;
 
@@ -97,17 +104,17 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
 
   const grantAccess = useCallback(async () => {
     let subscription = await getCandidateSubscription();
-    for (let attempt = 0; !subscription.has_access && attempt < 5; attempt++) {
+    for (let attempt = 0; !paidFor(kind, subscription) && attempt < 5; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       subscription = await getCandidateSubscription();
     }
-    if (!subscription.has_access) throw new Error('Payment was confirmed but membership access could not be refreshed. Please try again.');
+    if (!paidFor(kind, subscription)) throw new Error('Payment was confirmed but membership access could not be refreshed. Please try again.');
     settledRef.current = true;
     setStatus('paid');
     setMessage(null);
     // A beat on the confirmation, so the payer sees what happened.
     setTimeout(() => onPaid(subscription), 700);
-  }, [onPaid]);
+  }, [kind, onPaid]);
 
   const checkOnce = useCallback(async (): Promise<boolean> => {
     if (settledRef.current) return true;
@@ -145,7 +152,7 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
     try {
       await Linking.openURL(checkout.redirect_url);
     } catch {
-      setMessage('Could not open the payment page. Copy the link from your browser instead.');
+      setMessage('The payment page could not be opened. Please try again.');
     }
   };
 
@@ -183,7 +190,7 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
     } catch (error) {
       logger.error('PaymentSheet', `Stub payment simulation failed for ${checkout.payment_id}`, error);
       setStatus('waiting');
-      setMessage(billingErrorMessage(error, 'The stub gateway could not settle this payment.'));
+      setMessage(billingErrorMessage(error, 'The payment could not be completed. Please try again.'));
     }
   };
 
@@ -240,8 +247,7 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
                   <View style={styles.devNote}>
                     <Wrench size={18} color="#7A5C0E" weight="bold" />
                     <Text style={styles.devNoteText}>
-                      This backend is running the stub gateway, so there is no bank to send you
-                      to. Settling here signs the same callback a real gateway would send.
+                      This is a test payment. No money will be charged.
                     </Text>
                   </View>
 
@@ -252,12 +258,12 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
                     onPress={() => handleStubOutcome('SUCCEEDED')}
                     disabled={status === 'settling'}
                     accessibilityRole="button"
-                    accessibilityLabel={`Settle ${amount} as paid`}
+                    accessibilityLabel={`Pay ${amount}`}
                   >
                     {status === 'settling' ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.payButtonText}>Settle {amount} as paid</Text>
+                      <Text style={styles.payButtonText}>Pay {amount}</Text>
                     )}
                   </Pressable>
 

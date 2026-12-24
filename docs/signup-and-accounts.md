@@ -128,7 +128,7 @@ Authenticator, Authy). It is **off by default**, and each user turns it on or
 off in their own settings. Candidates have no MFA.
 
 - **The API is not involved.** There is no endpoint for MFA and the API never
-  checks it; the app talks to Cognito directly with Amplify, using the
+  checks it; the website talks to Cognito directly with Amplify, using the
   signed-in user's session.
 - **Sign-in** (`frontend/lib/auth/cognito.ts`) already handles it. A user with
   MFA on gets `CONFIRM_SIGN_IN_WITH_TOTP_CODE` (ask for the 6-digit code); a

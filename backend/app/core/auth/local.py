@@ -16,9 +16,9 @@ issuer differs.
 
 **How it is kept out of production**, three ways, deliberately overlapping:
 
-  1. `Settings._local_auth_is_never_production` refuses to construct settings
-     with `auth_allow_local_tokens` set in staging or prod. The process does
-     not boot.
+  1. `Settings._local_auth_is_for_a_laptop` refuses to construct settings with
+     `auth_allow_local_tokens` set anywhere but `local`. The process does not
+     boot.
   2. The signing key is generated in memory at start-up and never persisted.
      Every restart invalidates every token, and no key exists to leak.
   3. `POST /auth/dev/token`, the only way to obtain one, is registered on the
@@ -61,7 +61,7 @@ class LocalIdentityProvider:
     """Issues and verifies RS256 tokens against an in-process keypair."""
 
     def __init__(self, settings: Settings) -> None:
-        if settings.environment in ("staging", "prod"):  # pragma: no cover - defence in depth
+        if settings.environment != "local":  # pragma: no cover - defence in depth
             raise RuntimeError(
                 "LocalIdentityProvider must never be constructed in a deployed environment."
             )

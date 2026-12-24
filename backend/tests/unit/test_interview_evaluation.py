@@ -1,4 +1,4 @@
-"""Interview evaluation -- the evaluator's output, the report, the stubs.
+"""Interview evaluation -- the evaluator's output, the report, the tests' own fakes.
 
 The report is feedback, never a number: `parse_evaluation` refuses anything
 that does not fit the rubric exactly, and `assemble_report` turns ratings into
@@ -26,14 +26,12 @@ from app.modules.interview.domain import (
     parse_evaluation,
 )
 from app.modules.interview.evaluation import (
-    STUB_SILENCE_MAX_BYTES,
     AnswerForEvaluation,
     EvaluationUnavailableError,
-    StubEvaluationProvider,
-    StubTranscriptionProvider,
     UnconfiguredEvaluationProvider,
     UnconfiguredTranscriptionProvider,
 )
+from tests.fake_interview import SILENCE_MAX_BYTES, FakeEvaluator, FakeTranscriber
 
 CODES = tuple(q.code for q in SET_ONE.questions[:2])
 
@@ -168,7 +166,7 @@ def test_the_report_carries_no_number_about_the_candidate() -> None:
 async def test_the_report_names_questions_by_number_not_by_internal_code() -> None:
     first, second = CODES
     answers = [AnswerForEvaluation(c, "Question", "Criteria", c + " example") for c in CODES]
-    raw = (await StubEvaluationProvider().evaluate(answers=answers))["coaching"]
+    raw = (await FakeEvaluator().evaluate(answers=answers))["coaching"]
     raw["summary"] = f"{first} was your clearest answer."
     raw["dimensions"]["CLARITY"]["observation"] = f"Shorten {first}-{second}."
     raw["practice_plan"][0] = f"Redo {second} in a minute."
@@ -210,47 +208,29 @@ async def test_with_nothing_configured_nothing_is_heard_or_rated() -> None:
         await UnconfiguredEvaluationProvider().evaluate(answers=[])
 
 
-async def test_the_stub_hears_silence_below_its_threshold_and_is_deterministic() -> None:
-    stub = StubTranscriptionProvider()
-    assert (await stub.transcribe(audio=b"\0" * STUB_SILENCE_MAX_BYTES, mime="")).text == ""
-    first = await stub.transcribe(audio=b"a" * 5000, mime="audio/ogg")
-    again = await stub.transcribe(audio=b"a" * 5000, mime="audio/ogg")
+async def test_the_fake_hears_silence_below_its_threshold_and_is_deterministic() -> None:
+    fake = FakeTranscriber()
+    assert (await fake.transcribe(audio=b"\0" * SILENCE_MAX_BYTES, mime="")).text == ""
+    first = await fake.transcribe(audio=b"a" * 5000, mime="audio/ogg")
+    again = await fake.transcribe(audio=b"a" * 5000, mime="audio/ogg")
     assert first == again and is_spoken(first.text)
 
 
-async def test_the_stub_evaluator_answers_in_the_shape_the_parser_reads() -> None:
+async def test_the_fake_evaluator_answers_in_the_shape_the_parser_reads() -> None:
     answers = [
         AnswerForEvaluation(q.code, q.prompt, q.looking_for, f"transcript {i}")
         for i, q in enumerate(SET_ONE.questions)
     ]
-    raw = await StubEvaluationProvider().evaluate(answers=answers)
+    raw = await FakeEvaluator().evaluate(answers=answers)
     codes = tuple(q.code for q in SET_ONE.questions)
     parsed = parse_evaluation(raw, question_codes=codes, dimension_codes=DIMENSION_CODES)
     assert len(parsed) == len(codes)
-    assert raw == await StubEvaluationProvider().evaluate(answers=answers)
-
-
-@pytest.mark.parametrize("environment", ["staging", "prod"])
-def test_the_stub_evaluator_is_refused_outside_development(environment: str) -> None:
-    from pydantic import ValidationError
-
-    from app.settings import Settings
-
-    with pytest.raises(ValidationError, match="INTERVIEW_EVALUATION_PROVIDER"):
-        Settings(
-            environment=environment,  # type: ignore[arg-type]
-            interview_evaluation_provider="stub",
-            payments_provider="none",
-            database_url="postgresql+asyncpg://u:p@localhost/db",  # type: ignore[arg-type]
-            redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
-            auth_allow_local_tokens=False,
-            cognito_candidate_pool_id="ap-south-1_x",
-        )
+    assert raw == await FakeEvaluator().evaluate(answers=answers)
 
 
 async def test_coaching_is_grounded_in_spoken_answers() -> None:
     answers = [AnswerForEvaluation(c, "Question", "Criteria", c + " example") for c in CODES]
-    raw = (await StubEvaluationProvider().evaluate(answers=answers))["coaching"]
+    raw = (await FakeEvaluator().evaluate(answers=answers))["coaching"]
     transcripts = {a.question_code: a.transcript for a in answers}
     raw["answers"][0]["evidence"] = "invented"
     raw["answers"][0]["star"] = {

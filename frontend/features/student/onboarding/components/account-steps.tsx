@@ -22,6 +22,7 @@ import {
   type ResumeDraft,
 } from "@/features/student/profile/career-api";
 
+import { SignUpTerms } from "@/components/auth/sign-up-terms";
 import { AppSelect } from "@/components/ui/app-select";
 import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import { StudentBackButton } from "@/features/student/components/student-back-button";
@@ -339,7 +340,7 @@ export function AccountStep({
         <Field
           id="signup-resume"
           label="Upload your resume"
-          hint="PDF or DOCX. Your resume is read now; scoring starts only after payment."
+          hint="PDF or DOCX. Your resume is read now. Scoring starts once you have a plan or a college seat."
         >
           <div className="flex items-center gap-2">
             <input
@@ -392,7 +393,7 @@ export function AccountStep({
         id="signup-full-name"
         loading={reading}
         label="Full name"
-        hint="Only letters and spaces. Stored in profile upon signup."
+        hint="Letters in any language, spaces, and . ' - are fine."
         error={errors.fullName}
       >
         <div className="relative">
@@ -707,6 +708,7 @@ export function AccountStep({
       </Field>
 
       <div className="flex flex-col gap-3">
+        {!existingAccount && <SignUpTerms className="text-center" />}
         <div className="flex gap-2">
           <PillButton
             type="submit"

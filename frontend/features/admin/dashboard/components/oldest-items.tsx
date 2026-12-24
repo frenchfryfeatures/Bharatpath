@@ -130,6 +130,12 @@ export function OldestItems({
 
           {/* Rows */}
 
+          {items.length === 0 ? (
+            <p className="border-t border-[#eef0f3] px-5 py-10 text-center text-[13px] text-[#777f90]">
+              Nothing is waiting.
+            </p>
+          ) : null}
+
           {items.map((item) => (
             <Link
               key={`${item.type}-${item.id}`}

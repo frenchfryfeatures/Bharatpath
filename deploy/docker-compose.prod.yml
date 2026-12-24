@@ -150,10 +150,14 @@ services:
     <<: *app-image
     command:
       ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers",
-       "--forwarded-allow-ips", "*"]
+       "--forwarded-allow-ips", "*", "--no-server-header"]
     depends_on:
       <<: *app-depends
       migrate: { condition: service_completed_successfully }
+    # A crafted file may end its own reader (`resume/apart.py`), at worst this
+    # program, which then starts again, and never the whole host (2026-12-24).
+    # Ordinary work takes about 250 MB, and 150 for each of up to three readers.
+    mem_limit: 900m
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
       interval: 30s
@@ -168,6 +172,8 @@ services:
     # serve; left on, it reports a working process as unhealthy.
     healthcheck: { disable: true }
     command: ["celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2", "-Q", "celery"]
+    # As for the api: the file being read is given up, the worker carries on.
+    mem_limit: 900m
     depends_on:
       <<: *app-depends
       migrate: { condition: service_completed_successfully }
@@ -181,6 +187,7 @@ services:
     healthcheck: { disable: true }
     command: ["celery", "-A", "app.worker", "worker", "--loglevel=info",
               "--concurrency=1", "-Q", "ingest", "--hostname=ingest@%h"]
+    mem_limit: 700m
     depends_on:
       <<: *app-depends
       migrate: { condition: service_completed_successfully }

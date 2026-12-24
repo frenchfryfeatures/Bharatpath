@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from app.modules.resume.domain import DOCX, LEGACY_DOC
 from app.modules.resume.parser import (
     MIN_USEFUL_CHARS,
     DocumentTooLongError,
@@ -100,6 +101,18 @@ def test_an_unreadable_document_falls_back() -> None:
     assert (
         _chain(local, ocr).extract(content=b"x", mime="application/pdf", **S3).parser == "textract"
     )
+
+
+@pytest.mark.parametrize("mime", [DOCX, LEGACY_DOC])
+def test_a_word_file_we_cannot_read_is_never_ocrd(mime: str) -> None:
+    """Textract reads no Word file, so asking it only hid the reason we had
+    behind one that means our OCR is down (2026-12-24)."""
+    local = FakeParser("local", raises=UnreadableDocumentError())
+    ocr = FakeParser("textract", text=REAL_CV)
+    with pytest.raises(UnreadableDocumentError) as refused:
+        _chain(local, ocr).extract(content=b"x", mime=mime, **S3)
+    assert refused.value.code == "resume_unreadable_document"
+    assert ocr.calls == []
 
 
 def test_with_ocr_disabled_the_local_failure_is_what_surfaces() -> None:

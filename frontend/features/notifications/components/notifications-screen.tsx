@@ -12,6 +12,7 @@ import {
   type DayGroup,
 } from "../presentation";
 import type { Notification } from "../types/notification.types";
+import { DailySummary } from "./daily-summary";
 import { useNotificationInbox } from "../use-notification-inbox";
 
 /*
@@ -64,10 +65,17 @@ function Row({
 }) {
   const Icon = NOTIFICATION_ICONS[notification.type];
   const icon = getIconStyles(notification.type);
+  const { observeNotice } = inbox;
   const actionable = !notification.read || Boolean(notification.href);
 
   return (
-    <li className={`flex items-stretch ${notification.read ? "" : tone.unread}`}>
+    <li
+      ref={observeNotice}
+      data-campaign-notice={
+        notification.templateCode === "IN_APP_ADMIN_SERVICE" ? notification.id : undefined
+      }
+      className={`flex items-stretch ${notification.read ? "" : tone.unread}`}
+    >
       <button
         type="button"
         onClick={() => void inbox.open(notification)}
@@ -82,7 +90,7 @@ function Row({
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-start gap-2">
             <span className={`text-[14px] font-semibold leading-5 ${tone.ink}`}>
-              {headingFor(notification.templateCode)}
+              {notification.heading ?? headingFor(notification.templateCode)}
             </span>
             {!notification.read && (
               <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${tone.dot}`}>
@@ -173,9 +181,10 @@ export function NotificationsScreen() {
   const tone = TONES[inbox.portal === "student" ? "student" : "portal"];
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
-  const shown = filter === "unread"
-    ? inbox.notifications.filter((notification) => !notification.read)
-    : inbox.notifications;
+  const shown =
+    filter === "unread"
+      ? inbox.notifications.filter((notification) => !notification.read)
+      : inbox.notifications;
   const groups = (["Today", "Yesterday", "Earlier"] satisfies DayGroup[])
     .map((label) => ({
       label,
@@ -187,6 +196,7 @@ export function NotificationsScreen() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-6">
+      {inbox.portal === "employer" && <DailySummary />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="group"
@@ -234,19 +244,19 @@ export function NotificationsScreen() {
         <Message
           tone={tone}
           title={filter === "unread" ? "No unread notifications" : "No notifications"}
-          detail={
-            inbox.nextCursor
-              ? "There are older ones further back."
-              : "You're all caught up."
-          }
+          detail={inbox.nextCursor ? "There are older ones further back." : "You're all caught up."}
         />
       ) : (
         groups.map((group) => (
           <section key={group.label} aria-label={group.label}>
-            <h2 className={`mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.1em] ${tone.muted}`}>
+            <h2
+              className={`mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.1em] ${tone.muted}`}
+            >
               {group.label}
             </h2>
-            <ul className={`divide-y overflow-hidden rounded-2xl border bg-white ${tone.border} ${tone.divide}`}>
+            <ul
+              className={`divide-y overflow-hidden rounded-2xl border bg-white ${tone.border} ${tone.divide}`}
+            >
               {group.items.map((notification) => (
                 <Row key={notification.id} notification={notification} tone={tone} inbox={inbox} />
               ))}
@@ -258,7 +268,9 @@ export function NotificationsScreen() {
       {!inbox.isLoading && inbox.nextCursor && (
         <div className="flex flex-col items-center gap-2">
           {inbox.loadMoreFailed && (
-            <p role="alert" className={`text-[12px] ${tone.muted}`}>Couldn&apos;t load more.</p>
+            <p role="alert" className={`text-[12px] ${tone.muted}`}>
+              Couldn&apos;t load more.
+            </p>
           )}
           <button
             type="button"

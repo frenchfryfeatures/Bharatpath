@@ -20,9 +20,11 @@ from sqlalchemy import text
 
 from app.core import openai_responses as oa
 from app.modules.resume import structuring
+from app.modules.resume.domain import DOCX
 from app.modules.resume.structuring import STORED_KEY
 from app.settings import get_settings
 from tests.conftest import _seed_url, sessions
+from tests.integration.test_resume_intake import FakeS3, fake_s3, opens_as  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
 
@@ -241,7 +243,9 @@ def test_shared_fields_never_carry_provenance_or_the_stored_document() -> None:
     assert shared_fields(None) == {}
 
 
-async def test_the_admin_resume_view_carries_the_structured_cv() -> None:
+async def test_the_admin_resume_view_carries_the_structured_cv(
+    fake_s3: FakeS3,  # noqa: F811
+) -> None:
     from app.modules.admin.service import resume_version_view
 
     parsed = {
@@ -258,6 +262,11 @@ async def test_the_admin_resume_view_carries_the_structured_cv() -> None:
         "mime": None,
     }
     view = await resume_version_view(row, bucket="unused", ttl=60)
+    assert view.file_url is None
+    word = await resume_version_view(
+        {**row, "s3_key": "resumes/u/1", "mime": DOCX}, bucket="b", ttl=60
+    )
+    assert opens_as(word.file_url or "") == DOCX, "staff are told the type we found"
 
     assert view.structured_status == "READY"
     assert view.structured_resume.full_name == "Priya Sharma"

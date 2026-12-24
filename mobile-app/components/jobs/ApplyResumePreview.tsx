@@ -65,7 +65,7 @@ export function ApplyResumePreview({ visible, jobTitle, companyName, external, s
       const latest = await currentResume();
       if (latest?.resume_version_id !== document.id) {
         await load();
-        const msg = 'Your resume changed. Review the updated version before continuing.';
+        const msg = 'Your resume changed. Review it again before applying.';
         setError(msg);
         AppToast.info(msg);
         return;

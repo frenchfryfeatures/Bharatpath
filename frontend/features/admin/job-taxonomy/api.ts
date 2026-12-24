@@ -18,6 +18,6 @@ export const taxonomyAdminApi = baseApi.injectEndpoints({endpoints: (builder) =>
     query: ({path, method = "POST", body}) => ({url: `/admin/taxonomy/${path}`, method, body}), invalidatesTags: [{type: "Admin", id: "TAXONOMY"}],
   }),
   exportTaxonomy: builder.mutation<Blob, {level: Level; format: "csv" | "xlsx"}>({
-    query: ({level, format}) => ({url: `/admin/taxonomy/${level}/export?format=${format}`, responseHandler: (response: Response) => response.blob()}),
+    query: ({level, format}) => ({url: `/admin/taxonomy/${level}/export?format=${format}`, responseHandler: (response: Response) => (response.ok ? response.blob() : response.json())}),
   }),
 })});

@@ -119,7 +119,7 @@ The number, and the scale it sits on. Nothing that explains it.
 
 | Method | Path | Auth | Response | Notes |
 |---|---|---|---|---|
-| GET | `/candidate/score/me` | CANDIDATE + active subscription | `{status: PENDING\|READY, value?, band?, computed_at?}` | 200 `PENDING` while unscored, not 404. Never a breakdown — the score is never explained, by dedicated test. Lapsed subscriber gets 402 |
+| GET | `/candidate/score/me` | CANDIDATE + active subscription | `{status: NOT_REQUESTED\|PENDING\|READY, value?, band?, computed_at?}` | 200 `PENDING` while a confirmed resume is being scored, `NOT_REQUESTED` when nobody has asked for a score (or the request failed for good); never 404. Never a breakdown — the score is never explained, by dedicated test. Lapsed subscriber gets 402 |
 | GET | `/candidate/score/scale` | CANDIDATE (not paywalled) | `{lowest, highest, bands: [{band, lowest, highest}]}` | The engine's own constants: 700, 990, and the four bands in order (inclusive, contiguous). Draw the scale from this — never hardcode it. **Do not show "N points to next band"** or a delta between scores: both explain the score (R11) |
 
 Scoring itself has no other HTTP surface: it fires on the
@@ -280,6 +280,10 @@ Masked search. The reveal route is mounted here too but lives in the
 | Method | Path | Auth | Body/Params | Response | Notes |
 |---|---|---|---|---|
 | GET | `/employer/discovery/candidates` | OWNER/RECRUITER + active subscription | `band[], skill[] (all must match), badge[], min_experience_years, state, city, q, cursor, limit` | `Page[MaskedCandidate]` | `full_name` (since 2026-10-06; the name the candidate gave, else null, never from the CV). No phone/email/score on the card, ever — only band. Built entirely on `VISIBLE_CANDIDATES_CTE`, so a suppressed candidate never appears even though their search document still exists |
+| POST | `/employer/discovery/ai-searches` | OWNER/RECRUITER + active subscription | `{message, previous_id?, sort?}` | 201 `SearchRecord` | A search in the employer's own words (2026-12-23). A model turns it into filters; it sees the words and the previous filters, never a candidate. Only the filters are kept, for the person who asked. 422 `ai_search_unsupported`, 503 `ai_search_unavailable` |
+| GET | `/employer/discovery/ai-searches` | same | — | `[SearchRecord]` | Own searches only: up to 30 recent and 30 saved |
+| PATCH / DELETE | `/employer/discovery/ai-searches/{search_id}` | same | `{saved}` / — | 204 | 409 `search_limit` at 30 saved. Somebody else's is 404 |
+| GET | `/employer/discovery/ai-searches/{search_id}/candidates` | OWNER/RECRUITER + active subscription | `sort, cursor, limit` | `Page[MaskedCandidate]` | Runs the kept filters now, with the same cards, rules and page limit as the search above. No model call |
 
 ## billing — `/billing`
 
@@ -519,14 +523,38 @@ Two tiers, both answering **429** with a `Retry-After` header in seconds:
 - **Global** — per IP, per user and per tenant, per minute. Generous: a guard
   against a runaway client, not something a person clicking can reach. An
   organisation's staff share one tenant budget.
-- **Specific** — tightest on OTP (per phone and per IP, hourly; the route is
-  off while phone OTP is deferred) and the employer threshold preview (per
-  organisation, hourly); the privacy routes and discount codes (40/hour per
-  person) have their own, looser ones.
+- **Specific** — on what costs money, reaches a person or could be used to
+  guess something. Tightest on OTP (the route is off while phone OTP is
+  deferred) and the employer threshold preview.
 
-A client should back off by `Retry-After` rather than retrying immediately;
-retrying inside the window extends its own lockout, because the window counts
-refused requests too.
+| What | Ceiling | Counted per |
+|---|---|---|
+| Everything | 3,000 a minute | network address (a college hall is one) |
+| Everything | 300 a minute | person |
+| Everything | 1,500 a minute | organisation |
+| Reading a resume before there is an account | 300 an hour | network address |
+| Uploading, pasting or editing a resume, filling the profile from one | 60 an hour, together | person |
+| Typing a resume into the form | 120 an hour | person |
+| Drawing a saved resume (preview, PDF, picture) | 60 a minute | person |
+| Comparing two saved resumes / asking which reads stronger | 60 / 10 an hour | person |
+| Resume builder: preview / download or push | 60 a minute / 60 an hour | person |
+| A link to upload any file | 120 an hour | person |
+| A message to the job chat | 120 an hour | person |
+| Starting or reopening a mock interview, asking for its next question | 60 an hour, together | person |
+| A message to Support, a discount code | 40 an hour, each | person |
+| The privacy routes | 60 an hour | person |
+| Adding somebody to a team | 40 an hour | organisation |
+| Sending a college's invitations, counted from the invitations themselves (`college_invitations_daily_limit`) | 5,000 in 24 hours | organisation |
+| A message to an applicant / an invitation from search | 300 / 60 an hour | organisation |
+| A candidate search in the employer's own words | 60 an hour | organisation |
+| The threshold preview | 30 an hour | organisation |
+| The college dashboard | 120 an hour | organisation |
+
+The numbers live in `app/core/ratelimit.py`; candidate search and the reveal
+have theirs in the config row `discovery.limits`.
+
+`Retry-After` (and `params.retry_after_seconds`) is what is left of the window,
+so wait that long and ask once. Asking sooner is refused again.
 
 ## Stub modules — registered, no routes yet
 
@@ -553,7 +581,7 @@ GET  /candidate/resume/versions/{id}         (review what was extracted)
 POST /candidate/resume/versions/{id}/edit    (optional — makes a NEW version, back to review)
 POST /candidate/resume/versions/{id}/confirm (the gate — nothing scores before this)
   → async: resume.version_confirmed → scoring
-GET  /candidate/score/me                     (needs active subscription; PENDING until ready)
+GET  /candidate/score/me                     (needs active subscription; NOT_REQUESTED until a resume is confirmed, then PENDING until ready)
 ```
 
 `POST /candidate/resume/text` and `POST /candidate/resume/manual` are

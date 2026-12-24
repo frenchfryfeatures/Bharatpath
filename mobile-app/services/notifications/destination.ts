@@ -8,6 +8,13 @@
  * keeps them working by their template code alone.
  */
 export type DestinationKind =
+  | 'JOBS'
+  | 'COLLEGE_INVITATIONS'
+  | 'INVITES'
+  | 'COURSES'
+  | 'INTERVIEWS'
+  | 'DISPUTES'
+  | 'PRIVACY'
   | 'APPLICATION'
   | 'APPLICATIONS'
   | 'JOB'
@@ -32,7 +39,23 @@ const APPLICATIONS_ROUTE: AppRoute = { pathname: '/board', params: { view: 'appl
 const PROFILE_REVIEW_ROUTE: AppRoute = { pathname: '/support', params: { new: 'PROFILE_REVIEW' } };
 
 const KINDS: ReadonlySet<string> = new Set<DestinationKind>([
-  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'SUPPORT', 'COURSE', 'INBOX',
+  'JOBS',
+  'COLLEGE_INVITATIONS',
+  'INVITES',
+  'COURSES',
+  'COURSE',
+  'INTERVIEWS',
+  'DISPUTES',
+  'PRIVACY',
+  'APPLICATION',
+  'APPLICATIONS',
+  'JOB',
+  'INTERVIEW_REPORT',
+  'SUBSCRIPTION',
+  'PROFILE',
+  'STREAK',
+  'SUPPORT',
+  'INBOX',
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,6 +72,22 @@ export function parseDestination(value: unknown): NotificationDestination | null
 export function routeForDestination(destination: NotificationDestination): AppRoute {
   const id = destination.id ?? undefined;
   switch (destination.kind) {
+    case 'JOBS':
+      return '/jobs';
+    case 'COLLEGE_INVITATIONS':
+      return '/college';
+    case 'INVITES':
+      return '/board';
+    case 'COURSES':
+      return id ? { pathname: '/course-detail', params: { courseId: id } } : '/courses';
+    case 'INTERVIEWS':
+      return id
+        ? { pathname: '/interview-session', params: { sessionId: id } }
+        : '/interview-sessions';
+    case 'DISPUTES':
+      return '/support';
+    case 'PRIVACY':
+      return { pathname: '/privacy-policy', params: { section: 'your-data' } };
     case 'APPLICATION':
       return id ? { pathname: '/application-detail', params: { id } } : APPLICATIONS_ROUTE;
     case 'APPLICATIONS':
@@ -56,7 +95,9 @@ export function routeForDestination(destination: NotificationDestination): AppRo
     case 'JOB':
       return id ? { pathname: '/job-detail', params: { id } } : '/jobs';
     case 'INTERVIEW_REPORT':
-      return id ? { pathname: '/interview-report', params: { sessionId: id } } : '/interview-sessions';
+      return id
+        ? { pathname: '/interview-report', params: { sessionId: id } }
+        : '/interview-sessions';
     case 'SUBSCRIPTION':
       return '/subscription';
     case 'PROFILE':

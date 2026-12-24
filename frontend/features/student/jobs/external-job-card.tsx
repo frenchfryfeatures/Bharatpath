@@ -1,3 +1,4 @@
+import { jobDetailHref } from "@/features/student/jobs/job-detail-href";
 import { matchReasonText } from "./match-reasons";
 import Link from "next/link";
 import { ChevronRight, ExternalLink } from "lucide-react";
@@ -9,7 +10,7 @@ import { ClosingNote, interactiveCardClass, MonogramTile, StatusChip } from "@/f
 export function ExternalJobCard({ job }: { job: ExternalJobSummary }) {
   return (
     <Link
-      href={`/student/jobs/external/${job.id}`}
+      href={jobDetailHref(job)}
       className={`flex min-w-0 grow flex-col gap-3.5 rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-left ${interactiveCardClass}`}
     >
       <div className="flex items-center gap-3">

@@ -6,10 +6,11 @@ import {
   openInitialPushResponse,
   subscribeToPushEvents,
   setPushOwner,
+  reportEveningActivity,
   syncPushDevice,
   type PushOpen,
 } from '@/services/notifications/device';
-import { markNotificationRead } from '@/services/api/notifications';
+import { notificationAction, forgetUnreadCount } from '@/services/api/notifications';
 import { parseDestination, routeForDestination } from '@/services/notifications/destination';
 
 /**
@@ -29,13 +30,35 @@ export function PushNotificationBridge() {
   useEffect(() => {
     setPushOwner(userId ?? null);
     if (!userId) return;
-    const open = ({ notificationId, destination }: PushOpen) => {
-      if (notificationId) markNotificationRead(notificationId).catch(() => undefined);
-      const parsed = parseDestination(destination);
-      router.push((parsed ? routeForDestination(parsed) : '/notifications') as any);
+    let active = true;
+    const open = ({ notificationId }: PushOpen) => {
+      if (!notificationId || !active) return;
+      notificationAction(notificationId, 'PUSH_OPEN')
+        .then((item) => {
+          if (!active) return;
+          forgetUnreadCount();
+          const parsed = parseDestination(item.destination);
+          router.push((parsed ? routeForDestination(parsed) : '/notifications') as any);
+        })
+        .catch(() => {
+          if (active) router.push('/notifications');
+        });
     };
-    const sync = () => syncPushDevice().catch((error) =>
-      console.warn('[Notifications] device registration failed', error));
+    const report = () => {
+      if (new Date().getHours() >= 20 && active && AppState.currentState === 'active') {
+        void reportEveningActivity(
+          userId,
+          () => active && AppState.currentState === 'active',
+        ).catch(() => undefined);
+      }
+    };
+    const timer = setInterval(report, 5 * 60_000);
+    const sync = () =>
+      syncPushDevice()
+        .then((ready) => {
+          if (ready) report();
+        })
+        .catch((error) => console.warn('[Notifications] device registration failed', error));
     sync();
     // The launch tap belongs to this process start, not to each sign-in.
     if (!initialChecked.current) {
@@ -47,6 +70,8 @@ export function PushNotificationBridge() {
     });
     const unsubscribe = subscribeToPushEvents(open);
     return () => {
+      active = false;
+      clearInterval(timer);
       appState.remove();
       unsubscribe();
     };

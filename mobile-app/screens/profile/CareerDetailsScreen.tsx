@@ -2,6 +2,7 @@ import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { useLogout } from '@/hooks/useLogout';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
+import { nameProblem } from '@/utils/fullName';
 import { formatSalaryInput } from '@/utils/salaryInput';
 import { ResumePickerLabel } from '@/components/inputs/ResumePickerLabel';
 import { EducationField, useEducationAutoNA } from "@/components/inputs/EducationField";
@@ -33,6 +34,7 @@ import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
 import { MonthYearPicker, YearDropdownPicker } from '@/components/inputs/MonthYearPicker';
 import { clearPendingResume } from '@/services/storage/pendingResume';
+import { clearChatProgress, getChatProgress, saveChatProgress } from '@/services/storage/chatProgress';
 import {
   conversationQuestion,
   type ConversationAnswer,
@@ -40,6 +42,7 @@ import {
 import {
   applyCareerAnswer,
   formatSalaryDisplay,
+  isFieldUnanswered as chatFieldUnanswered,
   parseConversationAnswer,
 } from '@/screens/onboarding/conversationValidation';
 import { router } from 'expo-router';
@@ -55,6 +58,7 @@ import {
   structuredResumeCareerDetails,
 } from '@/services/profile/structuredResume';
 import {
+  basicDetailsDone,
   conversationFieldsForSection,
   conversationStartStep,
 } from '@/services/profile/onboarding';
@@ -83,6 +87,9 @@ const groups = [
   { key: 'education', title: 'Education details' },
   { key: 'preferences', title: 'Headline and preferences' },
 ];
+const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
+const isSalary = (key: string) => key === 'annual_salary' || key === 'preferred_salary';
+
 export function CareerDetailsScreen({
   versionId,
   resumeFilename,
@@ -119,7 +126,11 @@ export function CareerDetailsScreen({
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [lists, setLists] = useState<Record<string, string>>({});
+  // A salary is read as the chat reads it (2026-12-24), and the amount is shown
+  // once its box is left: half of an amount is a different amount.
+  const [typingSalary, setTypingSalary] = useState('');
   const [selectedFilename, setSelectedFilename] = useState(resumeFilename);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const fieldOffsets = useRef<Record<string, number>>({});
   const fieldViews = useRef<Record<string, View | null>>({});
@@ -153,14 +164,15 @@ export function CareerDetailsScreen({
     });
     return () => { active = false; };
   }, [modeAccount]);
+  const chatResumed = useRef(false);
   const chooseMode = (mode: OnboardingMode) => {
+    chatResumed.current = true; // They are here already; there is nothing to pick up from last time.
     setOnboardingMode(mode);
     void saveOnboardingMode(modeAccount, mode);
   };
   useEffect(() => {
     if (!onboarding || !modeRestored || !profile) return;
-    const details = profile.details;
-    if (!fullName.trim() || !details.phone || !details.current_city || !details.work_status) {
+    if (!basicDetailsDone(fullName, profile.details)) {
       setStep(0);
     } else if (profile.completed && onboardingMode === null) {
       setOnboardingMode('manual');
@@ -382,38 +394,7 @@ export function CareerDetailsScreen({
     field: CareerField,
     details: CareerDetails,
     history: ConversationAnswer[],
-  ): boolean => {
-    const value = details[field.key];
-    const skipped = history.some(
-      (item) => item.key === field.key && item.answer === 'Skipped for now',
-    );
-    if (skipped && !fieldRequired(field, details)) return false;
-    if (
-      value === null ||
-      value === undefined ||
-      value === '' ||
-      (Array.isArray(value) && !value.length)
-    ) {
-      return true;
-    }
-    const answer =
-      field.key === 'annual_salary' || field.key === 'preferred_salary'
-        ? typeof value === 'number'
-          ? formatSalaryDisplay(value, draft[field.key === 'annual_salary' ? 'annual_salary_currency' : 'preferred_salary_currency'])
-          : String(value)
-        : Array.isArray(value)
-          ? value.join(', ')
-          : String(value);
-
-    return Boolean(
-      parseConversationAnswer(
-        field,
-        answer,
-        fieldRequired(field, details),
-        details,
-      ).error,
-    );
-  };
+  ): boolean => chatFieldUnanswered(field, details, history, fieldRequired(field, details));
 
   /** Open the first unanswered question, carrying prefills through completed sections. */
   const startConversationStep = (
@@ -517,6 +498,24 @@ export function CareerDetailsScreen({
     return null;
   };
 
+  // Reopened in the middle of the chat: carry on at the first question still open, with the answers given before.
+  useEffect(() => {
+    if (chatResumed.current || !onboarding || onboardingMode !== 'conversation' || step === 0 || !fields.length || !profile) return;
+    chatResumed.current = true;
+    void getChatProgress(modeAccount, profile.details_revision).then((saved) => {
+      if (saved) setDraft(saved.details);
+      startConversationStep(saved?.step ?? step, saved?.history ?? conversationHistory, saved?.details ?? draft);
+    });
+  });
+  useEffect(() => {
+    if (!onboarding || !profile) return;
+    if (profile.completed) void clearChatProgress();
+    else if (onboardingMode === 'conversation' && step > 0 && conversationHistory.length && profile.details_revision)
+      void saveChatProgress({
+        account: modeAccount, revision: profile.details_revision, step, details: draft, history: conversationHistory,
+      });
+  }, [onboarding, profile, onboardingMode, step, conversationHistory, modeAccount, draft]);
+
   const handleSendConversationAnswer = async (
     answerVal?: string,
     skip = false,
@@ -564,11 +563,12 @@ export function CareerDetailsScreen({
       draft,
     );
     if (parsed.error || parsed.value === undefined) {
-      setConversationError(parsed.error || 'Invalid answer');
+      const problem = parsed.error || 'Please enter a different answer.';
+      setConversationError(problem);
       setInvalidTarget({ key: 'conversation-answer' });
       setAttempts((prev) => [
         ...prev,
-        { answer: rawAnswer, message: `Sorry, ${parsed.error || 'Invalid answer'}` },
+        { answer: rawAnswer, message: `Sorry, ${problem.charAt(0).toLowerCase()}${problem.slice(1)}` },
       ]);
       setConversationInput('');
       return;
@@ -837,6 +837,7 @@ export function CareerDetailsScreen({
   useEffect(() => {
     let alive = true;
     setBusy(true);
+    setError('');
     logger.step('CareerDetailsScreen', 'Loading career fields & profile', { versionId, onboarding });
     Promise.all([getCareerFields(), getCareerProfile()])
       .then(async ([specs, saved]) => {
@@ -873,10 +874,7 @@ export function CareerDetailsScreen({
       })
       .catch((loadErr) => {
         logger.error('CareerDetailsScreen', 'Failed to load career fields or profile', loadErr);
-        if (alive)
-          setError(
-            'Profile details could not be loaded. Please try again when the updated backend is available.',
-          );
+        if (alive) setError(NOT_LOADED);
       })
       .finally(() => {
         if (alive) setBusy(false);
@@ -884,7 +882,7 @@ export function CareerDetailsScreen({
     return () => {
       alive = false;
     };
-  }, [versionId, onboarding]);
+  }, [versionId, onboarding, loadAttempt]);
 
   const update = (key: string, value: CareerDetails[string]) => {
     setDraft((current) => {
@@ -914,16 +912,30 @@ export function CareerDetailsScreen({
   };
 
   const save = async (finishNow: boolean = false) => {
+    if (!profile) return;
     const nextErrors: Record<string, string> = {...taxonomyErrors(draft), ...educationErrors(draft)};
     const stepFields = manualFieldsForStep(step, draft);
+    const details = { ...draft };
     for (const field of stepFields) {
+      const typed = isSalary(field.key) ? lists[field.key] : undefined;
+      const salary = typed === undefined ? undefined : parseConversationAnswer(field, typed, false, draft);
+      if (salary) details[field.key] = salary.value ?? null;
+      const value = details[field.key];
       if (
         fieldRequired(field, draft) &&
-        ((field.key === 'annual_salary' ? draft[field.key] == null || draft[field.key] === '' : !draft[field.key]) ||
-          (Array.isArray(draft[field.key]) &&
-            !(draft[field.key] as string[]).length))
+        ((field.key === 'annual_salary' ? value == null || value === '' : !value) ||
+          (Array.isArray(value) && !value.length))
       )
         nextErrors[field.key] = 'This field is required.';
+      // Words are checked for length only: an old answer the server still
+      // takes must not stop an edit beside it.
+      const long = Array.isArray(value)
+        ? value.length > 100 || value.some((item) => item.length > 80)
+        : field.type === 'text' && String(value ?? '').length > 300;
+      const problem = long
+        ? parseConversationAnswer(field, Array.isArray(value) ? value.join(', ') : String(value), false, draft).error
+        : salary?.error;
+      if (problem) nextErrors[field.key] = problem;
     }
     let phoneVal =
       typeof draft.phone === 'string'
@@ -939,8 +951,8 @@ export function CareerDetailsScreen({
       !/^\+[1-9]\d{7,14}$/.test(phoneVal)
     )
       nextErrors.phone = 'Use international format, for example +919876543210.';
-    if (groups[step].key === 'basic' && !fullName.trim())
-      nextErrors.full_name = 'Enter your full name.';
+    const wrongName = groups[step].key === 'basic' ? nameProblem(fullName) : null;
+    if (wrongName) nextErrors.full_name = wrongName;
     if (
       groups[step].key === 'employment' &&
       draft.work_status === 'EXPERIENCED' &&
@@ -978,7 +990,7 @@ export function CareerDetailsScreen({
     const isLastStep = step === groups.length - 1;
     if (isLastStep) {
       const missing = missingRequiredCareerFields(
-        careerDetailsForSave({ ...draft, ...(phoneVal ? { phone: phoneVal } : {}) }),
+        careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) }),
       );
       if (!fullName.trim()) missing.push('full_name');
       if (focusMissingFields(missing)) {
@@ -991,6 +1003,8 @@ export function CareerDetailsScreen({
       activeVersionId,
       selectedFilename,
     });
+    // The next section saves these again.
+    setDraft((current) => ({ ...current, annual_salary: details.annual_salary, preferred_salary: details.preferred_salary }));
     setBusy(true);
     setError('');
     try {
@@ -1005,11 +1019,11 @@ export function CareerDetailsScreen({
       const isLastStep = step === groups.length - 1;
       const shouldFinish = finishNow || isLastStep;
       const saved = await saveCareerProfile(
-        careerDetailsForSave(draft),
+        careerDetailsForSave(details),
         activeVersionId,
         isLastStep,
         selectedFilename,
-        onboarding ? undefined : profile?.details_revision,
+        onboarding ? undefined : profile.details_revision,
       );
       setProfile(saved);
       setActiveVersionId(saved.resume_version_id);
@@ -1021,6 +1035,7 @@ export function CareerDetailsScreen({
         await onDone(saved);
       } else {
         setStep(step + 1);
+        if (onboarding && onboardingMode === 'conversation') startConversationStep(step + 1, conversationHistory, draft);
         scrollRef.current?.scrollTo({ y: 0, animated: true });
       }
     } catch (failure) {
@@ -1037,33 +1052,45 @@ export function CareerDetailsScreen({
   };
 
 
-  if ((fields.length === 0 && busy) || (onboarding && !modeRestored)) {
+  const loading = (fields.length === 0 && busy) || (onboarding && !modeRestored);
+  // Never an empty form: saving it would replace the details that did not load.
+  if (loading || !profile || !fields.length) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
         <View style={styles.header}>
-          <Pressable
+          {(loading || !onboarding) && <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Back"
-            disabled={true}
+            disabled={loading}
             onPress={goBack}
-            style={[styles.headerBackBtn, styles.backDisabled]}
+            style={[styles.headerBackBtn, loading && styles.backDisabled]}
           >
-            <ArrowLeft size={18} color="#9AA1AE" weight="bold" />
-          </Pressable>
-          <Text style={[styles.title, { flex: 1 }, onboarding && styles.onboardingTitle, onboarding && step === 0 && styles.completeProfileTitle]} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header">
+            <ArrowLeft size={18} color={loading ? '#9AA1AE' : '#0A1931'} weight="bold" />
+          </Pressable>}
+          <Text style={[styles.title, { flex: 1 }, onboarding && styles.onboardingTitle, onboarding && step === 0 && styles.completeProfileTitle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
             {onboarding ? (step === 0 ? 'Complete your profile' : 'Profile') : 'Profile details'}
           </Text>
-          <View style={styles.headerRightPlaceholder} />
+          {onboarding && !loading
+            ? <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => void logout()} style={styles.headerSignOutBtn}><LogOut size={20} color="#0A1931" strokeWidth={1.8} /></Pressable>
+            : <View style={styles.headerRightPlaceholder} />}
         </View>
         <View style={styles.centerLoading}>
-          <ActivityIndicator size="large" color="#5F4DB2" />
-          <Text style={styles.centerLoadingText}>Loading profile details…</Text>
+          {loading ? <>
+            <ActivityIndicator size="large" color="#5F4DB2" />
+            <Text style={styles.centerLoadingText}>Loading profile details…</Text>
+          </> : <>
+            <Text accessibilityRole="alert" style={[styles.error, { textAlign: 'center' }]}>{NOT_LOADED}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setLoadAttempt((value) => value + 1)} style={styles.primary}>
+              <Text style={styles.primaryText}>Try again</Text>
+            </Pressable>
+          </>}
         </View>
       </SafeAreaView>
     );
   }
 
   if (shouldOfferOnboardingMode({ onboarding, editing, step, restored: modeRestored, mode: onboardingMode,
-    basicComplete: Boolean(fullName.trim() && draft.phone && draft.current_city && draft.work_status),
+    basicComplete: basicDetailsDone(fullName, draft),
     completed: Boolean(profile?.completed) })) {
     return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
@@ -1098,6 +1125,8 @@ export function CareerDetailsScreen({
       </View>
     </SafeAreaView>;
   }
+  // The name is saved with the sign-up form, before anybody has read the file.
+  const resumeName = selectedFilename || (activeVersionId ? profile.resume_filename : undefined);
   const isConversation = editing && onboarding && step > 0 && onboardingMode === 'conversation';
   const conversationScreen = <View style={styles.chatScreen}>
     {!!error && <Text accessibilityRole="alert" style={[styles.error, {margin: 16}]}>{error}</Text>}
@@ -1255,6 +1284,7 @@ export function CareerDetailsScreen({
                         }}
                         placeholder="Select preferred Indian cities"
                         modalTitle="Preferred work locations"
+                        maxSelections={5}
                         invalid={!!conversationError}
                         disabled={busy || thinking}
                       />
@@ -1320,6 +1350,7 @@ export function CareerDetailsScreen({
       <View style={[styles.header, isConversation && styles.chatHeader]}>
         {!(onboarding && step === 0) && (
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Back"
             disabled={busy}
             onPress={goBack}
@@ -1328,7 +1359,7 @@ export function CareerDetailsScreen({
             <ArrowLeft size={18} color={busy ? '#9AA1AE' : '#0A1931'} weight="bold" />
           </Pressable>
         )}
-        <Text style={[styles.title, { flex: 1 }, onboarding && styles.onboardingTitle, onboarding && step === 0 && styles.completeProfileTitle]} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header" accessibilityLabel={onboarding ? (step === 0 ? "Complete your profile" : "Profile") : "Profile details"}>
+        <Text style={[styles.title, { flex: 1 }, onboarding && styles.onboardingTitle, onboarding && step === 0 && styles.completeProfileTitle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header" accessibilityLabel={onboarding ? (step === 0 ? "Complete your profile" : "Profile") : "Profile details"}>
           {onboarding ? (step === 0 ? 'Complete your profile' : 'Profile') : 'Profile details'}
         </Text>
         {onboarding && step > 0 ? (
@@ -1511,9 +1542,9 @@ export function CareerDetailsScreen({
                             }
                             style={[styles.back, { flex: 1, borderRadius: 14 }]}
                           >
-                            <ResumePickerLabel filename={selectedFilename || profile?.resume_filename} />
+                            <ResumePickerLabel filename={resumeName} />
                           </Pressable>
-                          {(selectedFilename || profile?.resume_filename) ? (
+                          {resumeName ? (
                             <Pressable
                               disabled={busy}
                               accessibilityRole="button"
@@ -1542,7 +1573,7 @@ export function CareerDetailsScreen({
                           ) : null}
                         </View>
                         <Text style={styles.help}>
-                          We fill your details from your resume/CV. Review them below. Scoring starts after payment.
+                          We fill your details from your resume/CV. Review them below. Scoring starts once you have a plan or a college seat.
                         </Text>
                       </View>
                     )}
@@ -1590,6 +1621,11 @@ export function CareerDetailsScreen({
                       </View>)}
                     </View>;
                     const value = draft[field.key];
+                    const currency = draft[`${field.key}_currency`];
+                    const salary = isSalary(field.key) && typingSalary !== field.key
+                      ? parseConversationAnswer(field, lists[field.key] ?? String(value ?? ''), false, draft)
+                      : undefined;
+                    const problem = errors[field.key] || salary?.error;
                     return (
                       <View
                         key={field.key}
@@ -1663,7 +1699,7 @@ export function CareerDetailsScreen({
                         ) : field.key === 'starting_year' ? (
                           <YearDropdownPicker
                             value={value as number | null}
-                            pastYears={100}
+                            minYear={1950}
                             invalid={!!errors[field.key]}
                             disabled={busy}
                             onOpen={() => scrollToField(field.key)}
@@ -1675,7 +1711,7 @@ export function CareerDetailsScreen({
                             minYear={
                               draft.starting_year
                                 ? Number(draft.starting_year)
-                                : new Date().getFullYear() - 100
+                                : 1950
                             }
                             maxYear={
                               draft.starting_year
@@ -1711,6 +1747,7 @@ export function CareerDetailsScreen({
                             }}
                             placeholder="Select preferred Indian cities"
                             modalTitle="Preferred work locations"
+                            maxSelections={5}
                             invalid={!!errors[field.key]}
                             disabled={busy}
                           />
@@ -1719,34 +1756,37 @@ export function CareerDetailsScreen({
                             ref={(input) => { inputRefs.current[field.key] = input; }}
                             accessibilityLabel={careerLabel(field.key, field.label)}
                             onFocus={() => scrollToField(field.key)}
+                            onBlur={() => setTypingSalary('')}
                             value={
-                              field.key === 'annual_salary' || field.key === 'preferred_salary'
-                                ? formatSalaryInput(value, draft[field.key === 'annual_salary' ? 'annual_salary_currency' : 'preferred_salary_currency'])
+                              isSalary(field.key)
+                                ? formatSalaryInput(lists[field.key] ?? value, currency)
                                 : field.type === 'list'
                                 ? lists[field.key] ??
                                   (Array.isArray(value) ? value.join(', ') : '')
                                 : String(value ?? '')
                             }
                             placeholder={
-                              field.type === 'list'
+                              isSalary(field.key)
+                                ? currency === 'USD' ? 'For example, 75,000' : 'For example, 12 LPA or 12,00,000'
+                                : field.type === 'list'
                                 ? 'Separate with commas'
                                 : careerLabel(field.key, field.label)
                             }
                             placeholderTextColor="#9AA1AE"
                             keyboardType={
-                              field.type === 'number'
+                              field.type === 'number' && !isSalary(field.key)
                                 ? 'numeric'
                                 : 'default'
                             }
                             style={[
                               styles.input,
-                              !!errors[field.key] && styles.invalid,
+                              !!problem && styles.invalid,
                             ]}
                             onChangeText={(raw) => {
-                              if (field.key === 'annual_salary' || field.key === 'preferred_salary') {
-                                const amount = raw.replace(/,/g, '');
-                                if (!amount) update(field.key, null);
-                                else if (/^\d+$/.test(amount) && Number.isSafeInteger(Number(amount))) update(field.key, Number(amount));
+                              if (isSalary(field.key)) {
+                                setLists((current) => ({ ...current, [field.key]: raw }));
+                                setTypingSalary(field.key);
+                                update(field.key, parseConversationAnswer(field, raw, false, draft).value ?? null);
                               } else if (field.type === 'list') {
                                 setLists((current) => ({
                                   ...current,
@@ -1773,8 +1813,9 @@ export function CareerDetailsScreen({
                             }}
                           />
                         )}
-                        {field.key !== 'phone' && !!errors[field.key] && (
-                          <Text style={styles.error}>{errors[field.key]}</Text>
+                        {salary?.value != null && <Text style={styles.help}>{formatSalaryDisplay(Number(salary.value), currency)}</Text>}
+                        {field.key !== 'phone' && !!problem && (
+                          <Text style={styles.error}>{problem}</Text>
                         )}
                       </View>
                     );

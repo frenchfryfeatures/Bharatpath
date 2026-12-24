@@ -21,7 +21,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import ApplicationStage
@@ -44,9 +44,14 @@ JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
 
 #: The `jobs` salary columns are 32-bit integers. Refused here rather than
 #: overflowing into a 500. In paise this is about Rs 2.1 crore.
-_MAX_MINOR = 2_147_483_647
+MAX_SALARY_MINOR = 2_147_483_647
 
 Skill = Annotated[str, Field(min_length=1, max_length=80)]
+#: Trimmed before it is measured, so spaces are neither (2026-12-24).
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=255)]
+Description = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=20, max_length=20_000)
+]
 
 
 class _Base(ApiSchema):
@@ -55,16 +60,16 @@ class _Base(ApiSchema):
 
 
 class CreateJobRequest(_Base):
-    title: Annotated[str, Field(min_length=3, max_length=255)]
-    description: Annotated[str, Field(min_length=20, max_length=20_000)]
+    title: Title
+    description: Description
     skills: Annotated[list[Skill], Field(default_factory=list, max_length=50)]
     location: Annotated[str | None, Field(default=None, max_length=255)] = None
     work_mode: WorkMode | None = None
     #: Experience required, in months. Never an age, and never a proxy for one
     #: (invariant 5): a requirement is about what someone has done.
     experience_min_months: Annotated[int | None, Field(default=None, ge=0, le=600)] = None
-    salary_min_minor: Annotated[int, Field(ge=0, le=_MAX_MINOR)]
-    salary_max_minor: Annotated[int, Field(ge=0, le=_MAX_MINOR)]
+    salary_min_minor: Annotated[int, Field(ge=0, le=MAX_SALARY_MINOR)]
+    salary_max_minor: Annotated[int, Field(ge=0, le=MAX_SALARY_MINOR)]
     #: The lowest score an applicant needs. 700 is the base every candidate
     #: has, so a threshold below it filters nothing.
     min_score: Annotated[int | None, Field(default=None, ge=700, le=990)] = None
@@ -98,14 +103,14 @@ class UpdateJobRequest(_Base):
     salary range is re-checked against the stored values, because an edit may
     send only one end of it."""
 
-    title: Annotated[str | None, Field(default=None, min_length=3, max_length=255)] = None
-    description: Annotated[str | None, Field(default=None, min_length=20, max_length=20_000)] = None
+    title: Title | None = None
+    description: Description | None = None
     skills: Annotated[list[Skill] | None, Field(default=None, max_length=50)] = None
     location: Annotated[str | None, Field(default=None, max_length=255)] = None
     work_mode: WorkMode | None = None
     experience_min_months: Annotated[int | None, Field(default=None, ge=0, le=600)] = None
-    salary_min_minor: Annotated[int | None, Field(default=None, ge=0, le=_MAX_MINOR)] = None
-    salary_max_minor: Annotated[int | None, Field(default=None, ge=0, le=_MAX_MINOR)] = None
+    salary_min_minor: Annotated[int | None, Field(default=None, ge=0, le=MAX_SALARY_MINOR)] = None
+    salary_max_minor: Annotated[int | None, Field(default=None, ge=0, le=MAX_SALARY_MINOR)] = None
     min_score: Annotated[int | None, Field(default=None, ge=700, le=990)] = None
     #: Replaces the whole document when sent. Sections are not merged: the
     #: composer always holds the full posting, and a merge would make removing

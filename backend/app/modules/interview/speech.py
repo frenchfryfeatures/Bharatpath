@@ -5,14 +5,13 @@ server, once, and the app plays it from a presigned link. The text is still
 sent and still shown -- audio is how the question is *put*, never the only
 way to read it, so a candidate who cannot hear it loses nothing.
 
-Three implementations:
+Two implementations, and no stub (2026-12-23; the tests' own is in
+`tests/fake_interview.py`):
 
 * **Unconfigured** -- the default. The audio route answers 503
   `interview_question_audio_unavailable` and the app shows the text alone.
 * **Sarvam** (`sarvam.SarvamSpeechProvider`, `bulbul`) -- the real one. It
   reads every one of our nine locales and processes in India.
-* **Stub** -- half a second of silence as WAV, for tests and local work
-  without a key; `Settings` refuses it in staging and production.
 
 What a real implementation must satisfy:
 
@@ -25,11 +24,9 @@ What a real implementation must satisfy:
 
 from __future__ import annotations
 
-import io
-import wave
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Final, Protocol
+from typing import Protocol
 
 from fastapi import status
 
@@ -67,28 +64,6 @@ class UnconfiguredSpeechProvider:
         raise QuestionAudioUnavailableError()
 
 
-#: The stub's silence: 16 kHz mono 16-bit, half a second.
-_STUB_RATE: Final = 16_000
-_STUB_SECONDS: Final = 0.5
-
-
-class StubSpeechProvider:
-    """Silence, as a real WAV file, so a player in local work plays something
-    rather than failing on bytes that are not audio. The same for any text."""
-
-    name = "stub"
-    version = "stub-1"
-
-    async def speak(self, *, text: str, language: str) -> Speech:
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as out:
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(_STUB_RATE)
-            out.writeframes(b"\x00\x00" * int(_STUB_RATE * _STUB_SECONDS))
-        return Speech(audio=buffer.getvalue(), mime="audio/wav")
-
-
 @lru_cache(maxsize=1)
 def get_speech_provider() -> SpeechProvider:
     settings = get_settings()
@@ -97,6 +72,4 @@ def get_speech_provider() -> SpeechProvider:
         from app.modules.interview.sarvam import SarvamSpeechProvider
 
         return SarvamSpeechProvider()
-    if settings.interview_question_speech_provider == "stub":
-        return StubSpeechProvider()
     return UnconfiguredSpeechProvider()

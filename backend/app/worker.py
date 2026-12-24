@@ -43,6 +43,8 @@ def create_celery() -> Celery:
         result_serializer="json",
         timezone="UTC",
         enable_utc=True,
+        # A task whose worker dies is put back, every time. `resume.parse`, which
+        # opens files people send us, counts its starts and gives up after three.
         task_acks_late=True,
         task_reject_on_worker_lost=True,
         worker_prefetch_multiplier=1,

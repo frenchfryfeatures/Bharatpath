@@ -1,5 +1,6 @@
 "use client";
 
+import { jobDetailHref } from "@/features/student/jobs/job-detail-href";
 import { RankedCard } from "@/features/student/jobs/ranked-card";
 import Link from "next/link";
 
@@ -16,6 +17,7 @@ import {
   useGetStudentApplicationsQuery,
   useGetStudentJobQuery,
   useGetRelatedJobsQuery,
+  useGetStudentScoreQuery,
   useSetStudentJobSavedMutation,
 } from "@/store/student";
 import {
@@ -23,6 +25,7 @@ import {
   JobDescriptionView,
 } from "@/features/jobs";
 import { formatSalary } from "@/features/student/formatters";
+import { getApiErrorCode, getApiErrorStatus, givesWay } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import {
   interactiveCardClass,
@@ -31,8 +34,9 @@ import {
   StudentErrorState,
 } from "@/features/student/components";
 import { StudentJobDetailSkeleton } from "@/features/student/loading";
+import { scoreForJob } from "@/features/student/score/missing-score";
 import { StudentPage } from "@/features/student/shell";
-import type { JobListing } from "@/features/student/types";
+import type { JobListing, RecommendedJobs } from "@/features/student/types";
 import { Modal } from "@/components/ui/modal";
 import {
   carryOverAnswers,
@@ -46,13 +50,21 @@ import {
   PROFILE_REVIEW_SUPPORT_HREF,
 } from "@/features/student/support/links";
 import { classifyApplyError, ScreeningForm } from "./screening-controls";
-import { JobFooterWave } from "./job-hero-art";
+import { JobFooter, ctaClass, primaryCta } from "./job-footer";
+import { JobFeedback } from "./job-feedback";
 import { JobFacts, JobHero } from "./job-hero";
 
 export function JobDetail() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const job = useGetStudentJobQuery(params.id);
+  // Why there is no score, asked only when that is what is in the way.
+  const score = useGetStudentScoreQuery(undefined, {
+    skip: job.data?.eligibility !== "SCORE_PENDING",
+    refetchOnMountOrArgChange: true,
+  });
+  const noScore = scoreForJob(score.data?.status);
+  const similar = useGetRelatedJobsQuery(params.id, { skip: !job.data });
   const applications = useGetStudentApplicationsQuery({ limit: 100 });
   const versions = useGetResumeVersionsQuery(undefined, {refetchOnMountOrArgChange: true});
   const primary = versions.data?.find(version => version.current);
@@ -81,13 +93,15 @@ export function JobDetail() {
     return <StudentJobDetailSkeleton />;
   }
 
-  if (!job.data || job.error) {
+  if (!job.data || givesWay(job)) {
+    const closed = getApiErrorStatus(job.error) === 404;
     return (
       <StudentPage>
         <StudentErrorState
-          title="Job unavailable"
+          title={closed ? "Job unavailable" : "Could not load this job"}
           error={job.error}
-          fallback="This job may have been closed."
+          message={closed ? "This job may have been closed." : undefined}
+          onRetry={closed ? undefined : () => void job.refetch()}
         />
         <PillButton
           className="mt-4 w-full"
@@ -110,6 +124,11 @@ export function JobDetail() {
     details.application.external_url;
 
   const questions = listing.screening?.questions ?? [];
+  const similarJobs = (similar.data?.items ?? []).filter((item) => item.id !== listing.id).slice(0, 5);
+  const applyProblem = applyState.error ? classifyApplyError(applyState.error).kind : null;
+  // The form shows its own problems with the answers.
+  const applyProblemShown =
+    applyProblem !== null && !formOpen && !["questions_changed", "answers_invalid"].includes(applyProblem);
 
   const submitApplication = async () => {
     if (!formOpen) {
@@ -161,6 +180,9 @@ export function JobDetail() {
           label: "Contact support",
           href: PROFILE_REVIEW_SUPPORT_HREF,
         });
+      } else if (getApiErrorCode(error) === "primary_resume_changed") {
+        // The window has to show the resume that will now be sent.
+        void versions.refetch();
       }
       // Anything else: the mutation state renders the backend-mapped error.
     }
@@ -191,9 +213,6 @@ export function JobDetail() {
     }
   };
 
-  const ctaClass =
-    "inline-flex min-h-[60px] w-full items-center justify-center gap-3 rounded-full px-6 py-4 text-[18px] font-semibold leading-6 transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60";
-  const primaryCta = `${ctaClass} bg-[#5F4DB2] text-white hover:bg-[#4A3E8F]`;
   const applyButton = applied ? (
     <button
       type="button"
@@ -220,9 +239,15 @@ export function JobDetail() {
       Keep looking
     </button>
   ) : listing.eligibility === "SCORE_PENDING" ? (
-    <button type="button" disabled className={`${ctaClass} border border-[#E7E0D4] bg-white text-[15px] text-[#5F6B80]`}>
-      Bharatpath Score being prepared
-    </button>
+    noScore.action ? (
+      <button type="button" className={primaryCta} onClick={() => router.push("/student/profile/resume")}>
+        {noScore.action}
+      </button>
+    ) : (
+      <button type="button" disabled className={`${ctaClass} border border-[#E7E0D4] bg-white text-[15px] text-[#5F6B80]`}>
+        {noScore.title}
+      </button>
+    )
   ) : external ? (
     <a
       href={details.application.external_url}
@@ -277,7 +302,8 @@ export function JobDetail() {
             } catch { tab?.close(); }
           }}>Open resume</button>
           {documentState.isError && <p role="alert">Could not open this document. Please try again.</p>}
-        </div> : <p>{versions.isFetching ? "Loading resume…" : "Save your primary resume before applying."}</p>}
+        </div> : givesWay(versions) ? <StudentErrorState variant="inline" error={versions.error} onRetry={() => void versions.refetch()} className="mb-4" />
+          : <p>{versions.isFetching ? "Loading resume…" : "Save your primary resume before applying."}</p>}
         <Link className="mb-4 block text-sm underline" href="/student/profile/resume">Review resume details</Link>
         {primary && !external && <label className="mb-4 grid gap-1 text-sm font-medium">Interview adjustments (optional)
           <span className="text-xs font-normal text-slate-600">Shared with this employer for this application only. Describe what would help, without medical details.</span>
@@ -298,7 +324,7 @@ export function JobDetail() {
         ) : primary ? <PillButton disabled={applyState.isLoading} onClick={() => void submitApplication()}>
           Confirm and apply
         </PillButton> : null}
-        {formOpen && applyState.error && classifyApplyError(applyState.error).kind === "failed" ? (
+        {formOpen && (applyProblem === "failed" || applyProblem === "not_eligible") ? (
           <StudentErrorState
             variant="inline"
             error={applyState.error}
@@ -329,6 +355,7 @@ export function JobDetail() {
             <JobHero
               listing={listing}
               details={details}
+              noScore={noScore}
               applied={applied}
               applicationStage={applicationStage}
               saved={saved}
@@ -341,16 +368,18 @@ export function JobDetail() {
             <JobFacts listing={listing} details={details} />
           </>
         }
-        aside={
+        // No column without anything in it. It is kept while similar jobs load,
+        // so the page does not narrow when they arrive.
+        aside={applyProblemShown || similar.isLoading || similarJobs.length > 0 ? (
           <>
-            {applyState.error && !formOpen && !["questions_changed", "answers_invalid"].includes(classifyApplyError(applyState.error).kind) ? (
+            {applyProblemShown ? (
               <StudentErrorState
                 variant="inline"
                 error={applyState.error}
                 fallback="Could not submit your application."
               />
             ) : null}
-            {applyState.error && classifyApplyError(applyState.error).kind === "under_review" ? (
+            {applyProblem === "under_review" ? (
               <Link
                 href={PROFILE_REVIEW_SUPPORT_HREF}
                 className="inline-flex w-full items-center justify-center rounded-full bg-[#5F4DB2] px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#4E3EA0]"
@@ -358,75 +387,50 @@ export function JobDetail() {
                 Contact support
               </Link>
             ) : null}
-            <SimilarJobs
-              jobId={listing.id}
-
-            />
+            {similarJobs.length > 0 ? <SimilarJobs jobs={similarJobs} /> : null}
           </>
-        }
+        ) : undefined}
       />
 
-      {/* The apply button stays put, on a soft wave. */}
-      <div className="sticky bottom-0 z-10 -mx-4 mt-8 bg-[#F1EDFB] px-4 pb-4 pt-2">
-        <JobFooterWave />
-        <div className="mx-auto flex max-w-[560px] flex-col gap-2">
-          {applyButton}
-          {applied || listing.eligibility !== "ELIGIBLE" || external ? (
+      <JobFeedback />
+      <JobFooter>
+        {applyButton}
+        {applied || listing.eligibility !== "ELIGIBLE" || external ? (
           <p className="text-center text-[13px] leading-[18px] text-[#5F6B80]">
             {applied
               ? "See it on your Application Board"
               : listing.eligibility === "BELOW_THRESHOLD"
                 ? "There are other jobs that fit your profile"
                 : listing.eligibility === "SCORE_PENDING"
-                  ? "We'll let you know when it's ready"
+                  ? noScore.message
                   : external
                     ? "Opens the employer's application in a new tab"
                     : null}
           </p>
-          ) : null}
-        </div>
-      </div>
+        ) : null}
+      </JobFooter>
     </StudentPage>
   );
 }
 
 /** Other published jobs asking for this job's main skill. */
-function SimilarJobs({
-  jobId,
-}: {
-  jobId: string;
-}) {
+function SimilarJobs({ jobs }: { jobs: RecommendedJobs["items"] }) {
   const router = useRouter();
-  const similar = useGetRelatedJobsQuery(jobId);
-  const jobs = (similar.data?.items ?? [])
-    .filter((item) => item.id !== jobId)
-    .slice(0, 5);
   return (
     <StudentCard className="!p-5">
       <h2 className="mb-3 text-[16px] font-semibold text-[#0A1931]">
         Jobs you might be interested in
       </h2>
-      {similar.isLoading ? (
-        <p className="text-[13px] text-[#5F6B80]">Finding similar jobs…</p>
-      ) : similar.isError ? (
-        <div className="text-[13px] text-[#5F6B80]">
-          <p>We couldn’t load recommended jobs.</p>
-          <button type="button" className="mt-2 text-[#5F4DB2]" onClick={() => void similar.refetch()}>Try again</button>
-        </div>
-      ) : jobs.length === 0 ? (
-        <p className="text-[13px] text-[#5F6B80]">No recommendations right now. Browse all jobs for more opportunities.</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-[#EEE9F3]">
-          {jobs.map((item) => (
-            <li key={item.id}><RankedCard job={item}>
-              <SimilarJobRow
-                job={item}
-                onOpen={() => router.push(`/student/jobs/${item.id}`)}
-              /></RankedCard>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="flex flex-col divide-y divide-[#EEE9F3]">
+        {jobs.map((item) => (
+          <li key={item.id}><RankedCard job={item}>
+            <SimilarJobRow
+              job={item}
+              onOpen={() => router.push(jobDetailHref(item))}
+            /></RankedCard>
+          </li>
+        ))}
+      </ul>
       <PillButton className="mt-4" onClick={() => router.push('/student/jobs')}>See all jobs</PillButton>
     </StudentCard>
   );

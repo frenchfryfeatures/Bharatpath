@@ -6,10 +6,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal
 
 import httpx
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
-from app.modules.notifications import repository
+from app.modules.notifications import copy as localized
+from app.modules.notifications import delivery as gates
+from app.modules.notifications import policy, repository
 from app.modules.notifications.domain import COURSE_NUDGE_TEMPLATES, destination_for
 
 logger = get_logger(__name__)
@@ -20,7 +23,7 @@ RECEIPT_RETENTION = timedelta(hours=24)
 
 #: `RETRY` means Expo could not be reached: the row stays PENDING (until its
 #: third attempt) and the caller should stop sending for this run.
-SendOutcome = Literal["EMPTY", "SENT", "FAILED", "RETRY"]
+SendOutcome = Literal["EMPTY", "SENT", "FAILED", "RETRY", "DEFERRED", "SKIPPED"]
 
 
 #: What a locked phone shows. A course reminder says which kind it is and never
@@ -71,6 +74,9 @@ def push_payload(
 
 
 async def _destination(session: AsyncSession, notification: Any) -> dict[str, str | None]:
+    info = getattr(notification, "policy", {}) or {}
+    if info.get("destination"):
+        return {"kind": info["destination"], "id": info.get("job") or info.get("target_id")}
     kind, aggregate_id, payload = await repository.source_event_of(
         session, event_id=getattr(notification, "source_event_id", None)
     )
@@ -99,22 +105,58 @@ async def send_one(session: AsyncSession) -> SendOutcome:
         return "EMPTY"
     delivery, notification, device = rows[0]
     if notification.read_at is not None:
-        delivery.state = "FAILED"
+        delivery.state = "SKIPPED"
         delivery.failure_code = "already_read"
-        return "FAILED"
+        return "SKIPPED"
+    if getattr(notification, "user_id", None):
+        reason = await gates.check_push(session, notification, device, now)
+        if reason == "defer":
+            notification.push_after = now + timedelta(minutes=5)
+            return "DEFERRED"
+        if reason:
+            delivery.state = "SKIPPED"
+            delivery.failure_code = reason
+            return "SKIPPED"
+    delivery.failure_code = None
     delivery.attempts += 1
     delivery.attempted_at = now
     try:
+        content = push_payload(
+            token=device.token,
+            notification_id=str(notification.id),
+            template_code=notification.template_code,
+            destination=await _destination(session, notification),
+        )
+        info = getattr(notification, "policy", {}) or {}
+        if info.get("destination"):
+            content.update(title=notification.subject, body=notification.body)
+        elif info:
+            copy = {
+                "PUSH_INTERVIEW_ALARM": "Your interview starts in about an hour.",
+                "IN_APP_STAGE_SHORTLISTED": "Your application was shortlisted.",
+                "IN_APP_HIRE_PROPOSED": "A hiring update needs your confirmation.",
+                "IN_APP_INTERVIEW_BOOKED": "Your interview schedule changed. Check the time.",
+                "IN_APP_EMPLOYER_MESSAGE": "An employer sent you a message.",
+                "IN_APP_ASSESSMENT_INVITATION": "An assessment is waiting in your application.",
+                "IN_APP_SHORTLIST_INVITED": "An invitation is ready for your response.",
+                "IN_APP_SUPPORT_REPLIED": "There is a reply to your support request.",
+                "IN_APP_PROFILE_INCOMPLETE": "Finish your profile to get started.",
+                "IN_APP_INTERVIEW_FEEDBACK_READY": "Your practice feedback is ready.",
+            }
+            content["body"] = copy.get(notification.template_code, content["body"])
+            locale = getattr(notification, "locale", "en")
+            if locale != "en":
+                code = notification.template_code.removeprefix("IN_APP_").removeprefix("PUSH_")
+                content["title"], content["body"] = localized.phone(code, locale)
+        if info and not info.get("urgent"):
+            content.update(priority="normal")
+            if info.get("topic") in policy.ASKED_FIRST:
+                content.pop("sound", None)
+                content["channelId"] = "optional"
+        if expiry := getattr(notification, "expires_at", None):
+            content["expiration"] = int(expiry.timestamp())
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                PUSH_URL,
-                json=push_payload(
-                    token=device.token,
-                    notification_id=str(notification.id),
-                    template_code=notification.template_code,
-                    destination=await _destination(session, notification),
-                ),
-            )
+            response = await client.post(PUSH_URL, json=content)
             response.raise_for_status()
             payload = response.json()
             ticket = payload.get("data") if isinstance(payload, dict) else None
@@ -134,6 +176,14 @@ async def send_one(session: AsyncSession) -> SendOutcome:
             return "FAILED"
         delivery.state = "SENT"
         delivery.ticket_id = ticket["id"][:128]
+        if info.get("test"):
+            await session.execute(
+                text(
+                    "UPDATE notification_campaigns SET tested_at=now() WHERE "
+                    "id=CAST(:cid AS uuid) AND status='DRAFT'"
+                ),
+                {"cid": info["test"]},
+            )
         return "SENT"
     except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
         delivery.failure_code = "provider_unreachable"
@@ -167,7 +217,7 @@ async def check_receipts(session: AsyncSession) -> int:
         return 0
     for delivery, device in rows:
         receipt = receipts.get(delivery.ticket_id)
-        if not isinstance(receipt, dict):
+        if not isinstance(receipt, dict) or receipt.get("status") not in ("ok", "error"):
             continue
         delivery.receipt_checked_at = datetime.now(UTC)
         checked += 1

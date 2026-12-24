@@ -15,6 +15,8 @@ import {
 } from "@/features/student/components";
 import { formatDate, formatDateTime } from "@/features/student/formatters";
 import { Skeleton } from "@/components/common/loading";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { useScrollToHash } from "@/lib/hooks/use-scroll-to-hash";
 import {
   useGetPrivacyRequestsQuery,
   useRequestPrivacyExportMutation,
@@ -56,14 +58,18 @@ export function DataRights() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [deletionOpen, setDeletionOpen] = useState(false);
+  useScrollToHash(!requests.isLoading);
 
   async function run(key: string, action: () => Promise<unknown>) {
     setError("");
     setBusy(key);
     try {
       await action();
-    } catch {
-      setError("Request could not be completed. Please try again.");
+    } catch (failure) {
+      setError(getApiErrorMessage(failure, "Request could not be completed. Please try again."));
+      // The dialog covers the list that shows the open request.
+      if (getApiErrorCode(failure) === "dsr_request_already_open") setDeletionOpen(false);
+      void requests.refetch();
     } finally {
       setBusy(null);
     }
@@ -120,11 +126,11 @@ export function DataRights() {
             <Skeleton width="100%" height={14} radius={6} />
             <Skeleton width="70%" height={14} radius={6} />
           </div>
-        ) : requests.isError ? (
+        ) : givesWay(requests) ? (
           <StudentErrorState
             variant="inline"
             error={requests.error}
-            fallback="Your requests could not be loaded."
+            fallback="We could not load your requests."
             onRetry={() => void requests.refetch()}
             className="mt-3"
           />
@@ -143,7 +149,10 @@ export function DataRights() {
                     <StatusChip
                       tone={STATE_TONE[request.state] ?? "neutral"}
                     >
-                      {STATE_LABEL[request.state] ?? humanizeCode(request.state)}
+                      {/* A deletion ends this way only when they take it back. */}
+                      {request.type === "DELETE" && request.state === "REJECTED"
+                        ? "Withdrawn"
+                        : STATE_LABEL[request.state] ?? humanizeCode(request.state)}
                     </StatusChip>
                   </span>
                   <span className="shrink-0 text-[11px] text-[#5F6B80]">
@@ -151,7 +160,7 @@ export function DataRights() {
                   </span>
                 </div>
 
-                {request.erasable_at ? (
+                {request.erasable_at && ["RECEIVED", "PROCESSING"].includes(request.state) ? (
                   <p className="text-[11px] leading-4 text-[#5F6B80]">
                     Earliest erasure: {formatDateTime(request.erasable_at)}
                   </p>

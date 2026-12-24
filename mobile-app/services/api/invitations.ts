@@ -61,12 +61,7 @@ export async function listInvitations(): Promise<Invitation[]> {
 
 /** A refusal in the candidate's words; anything unexpected gets `fallback`. */
 export function inviteErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    if (error.status === 404) return 'This invitation is no longer available.';
-    if (error.status === 409) return 'This invitation has already been answered or withdrawn.';
-    if (error.status === 429) return 'Too many attempts. Please try again in a moment.';
-  }
-  return fallback;
+  return (error instanceof ApiError && error.problem.title) || fallback;
 }
 
 /** Accept or decline one invitation; returns the invitation as answered. */

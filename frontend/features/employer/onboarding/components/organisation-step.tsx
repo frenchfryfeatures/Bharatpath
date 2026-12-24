@@ -6,6 +6,7 @@ import { ArrowRight, Building2 } from "lucide-react";
 import { Button, ErrorState } from "@/components/ui";
 import { AppSelect } from "@/components/ui/app-select";
 import { getApiErrorMessage } from "@/lib/api/error-message";
+import { NAME_PROBLEM, holdsAnAddress } from "@/lib/https-link";
 import {
   useCreateEmployerOrganisationMutation,
   useGetEmployerReferenceQuery,
@@ -39,6 +40,8 @@ function validate(values: OrganisationValues): OrganisationErrors {
     errors.legalName = "Enter your organisation's registered name.";
   } else if (name.length > 255) {
     errors.legalName = "Use 255 characters or fewer.";
+  } else if (holdsAnAddress(name)) {
+    errors.legalName = NAME_PROBLEM;
   }
 
   if (!values.businessType) {

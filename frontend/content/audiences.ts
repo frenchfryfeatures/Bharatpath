@@ -22,9 +22,9 @@ export const AUDIENCE_COPY: Record<Audience, AudienceCopy> = {
     signInTitle: "Sign in to find your next role",
     signInLead: "Pick up where you left off: your applications, your resume and the roles open to you.",
     signUpTitle: "Create your candidate account",
-    signUpLead: "Sign up with your email. Upload a CV or build one with us, strengthen your readiness profile, and apply to roles across India.",
+    signUpLead: "Sign up with your email. Upload a CV or build one with us, check what we read, and apply to roles across India.",
     points: [
-      "Upload a CV or build one from four clean templates",
+      "Upload a CV or build one from thirteen templates",
       "Confirm what we read before your readiness profile is scored",
       "Practise spoken interviews and search roles with your assistant",
       "See which organisations opened your profile in the last 90 days",
@@ -42,7 +42,7 @@ export const AUDIENCE_COPY: Record<Audience, AudienceCopy> = {
     points: [
       "Post roles with custom screening questions in minutes",
       "Search candidates by skill, city, experience and readiness band",
-      "Open verified profiles or send direct Shortlist Invitations",
+      "Open full profiles or send direct Shortlist Invitations",
       "Move applicants to mutually confirmed hires with your team",
     ],
     landing: "/employers/",

@@ -146,7 +146,7 @@ mobile-app/
 │   ├── interview-session.tsx         # Active audio recording session route
 │   ├── interview-sessions.tsx        # Completed interview sessions list route
 │   ├── interview-report.tsx          # Interview scoring report route
-│   ├── notifications.tsx             # Notification settings & communication toggles route
+│   ├── notifications.tsx             # Notification inbox route
 │   └── +not-found.tsx                # Fallback route for invalid URLs
 │
 ├── screens/                          # Feature-specific screen components

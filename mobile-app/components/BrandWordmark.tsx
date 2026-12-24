@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { type StyleProp, type TextStyle } from 'react-native';
+import { Text } from '@/components/AppText';
 
 export const BrandColors = { navy: '#05255C', orange: '#FF8A26' } as const;
 

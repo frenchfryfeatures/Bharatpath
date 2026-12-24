@@ -34,7 +34,7 @@ from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
-from app.core.db import set_transaction_tenant, set_transaction_user
+from app.core.db import connection_given_back, set_transaction_tenant, set_transaction_user
 from app.core.errors import (
     AppError,
     ConflictError,
@@ -48,7 +48,7 @@ from app.core.listing import SortOrder, ordering
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.pagination import Page, clamp_limit, decode_cursor, encode_cursor
-from app.core.ratelimit import hit
+from app.core.ratelimit import enforce, hit
 from app.core.reference import INDIAN_STATES
 from app.core.tenant import TenantContext
 from app.modules.candidate.domain import STATE_CODES
@@ -405,11 +405,14 @@ async def create_search(
     session: AsyncSession, ctx: TenantContext, request: ai_search.SearchRequest
 ) -> ai_search.SearchRecord:
     tenant_id = await _verified_employer(session, ctx)
-    await hit(bucket="discovery:ai", subject=str(tenant_id), limit=60, window_seconds=3600)
+    await enforce("discovery.ai_search", subject=str(tenant_id))
     previous = None
     if request.previous_id:
         previous = await _search_filters(session, tenant_id, ctx.user_id, request.previous_id)
-    filters = await ai_search.plan_search(request, previous)
+    async with connection_given_back(session):
+        filters = await ai_search.plan_search(request, previous)
+    # The approval may have been taken back while the model was thinking.
+    tenant_id = await _verified_employer(session, ctx)
 
     rows = await repository.employer_searches(session, tenant_id, ctx.user_id, lock=True)
     recent = [row for row in rows if not row.saved]
@@ -444,6 +447,7 @@ async def change_search(
         row.saved = saved
 
 
+# ---------------------------------------------------------------------------
 # The reveal
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)

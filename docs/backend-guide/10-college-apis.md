@@ -248,6 +248,11 @@ discard something that's already gone live.
 ```json
 { "sent": 480, "invitations": { "pending": 0, "sent": 480, "accepted": 0, "declined": 0, "expired": 0 } }
 ```
+A college sends 5,000 invitations in any 24 hours. A file with more than are
+left is refused whole with `429 college_invitations_daily_limit`: nothing is
+sent, `params.left` says how many still may go, and `retry_after_seconds` when
+this file will fit.
+
 Marks each pending invitation `SENT` and queues actual delivery. **Worth
 being upfront about: SMS and email delivery for this are not live yet**
 (the DLT-registered template and email sending infrastructure aren't wired

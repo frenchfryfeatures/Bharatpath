@@ -1,12 +1,10 @@
 "use client";
 
+import { formatMinor } from "@/lib/format/money";
 import {
   useGetEmployerPlansQuery,
   useGetEmployerSubscriptionQuery,
 } from "@/store/employer/billing/billing.api";
-
-const rupees = (minor: number) =>
-  `₹${(minor / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 const day = (iso: string | null) =>
   iso
@@ -37,7 +35,7 @@ export function InvoicesTab() {
           <div className="grid gap-1 px-[18px] py-4">
             <strong className="text-xs">
               {plan ? `${plan.months}-month plan` : "Current plan"}
-              {plan ? ` · ${rupees(plan.price_minor)}` : ""}
+              {plan ? ` · ${formatMinor(plan.price_minor)}` : ""}
             </strong>
             <small className="text-[10px] text-[#718096]">
               {day(data.current_period_start)} to {day(data.current_period_end)} · {data.state.toLowerCase()}

@@ -57,6 +57,37 @@ export function formatIst(value: string): string {
   return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}, ${hour % 12 || 12}:${minute} ${hour < 12 ? 'am' : 'pm'} IST`;
 }
 
+/** The words of the step after paying. The website's are in `missing-score.ts`. */
+export const PAID_STEP = {
+  title: 'Get your Bharatpath Score',
+  message: 'We save this as your main resume and score it. You need a Bharatpath Score to apply for jobs.',
+  score: 'Get my Bharatpath Score',
+  save: 'Save my resume',
+  skip: 'Save without a score',
+  skipNote: 'You can ask for your score later, in Resume details.',
+  changes: 'What this adds to your profile',
+  unreadable: 'We could not read this file, so your profile details stay as they are.',
+};
+
+/** Whether a score can be asked for now, and what asking costs. */
+export function paidStep(
+  window: Pick<ResumeScoringWindow, 'remaining' | 'can_confirm_now' | 'next_scoring_at'> | null | undefined,
+): { canScore: boolean; note: string } {
+  if (window?.can_confirm_now === false) {
+    const day = window.next_scoring_at ? formatIst(window.next_scoring_at).split(',')[0] : '';
+    return {
+      canScore: false,
+      note: `You have no score updates left. Save your resume now, and ask for your score ${day ? `from ${day}` : 'later'}.`,
+    };
+  }
+  const left = window?.remaining;
+  if (left == null) return { canScore: true, note: 'This uses 1 score update.' };
+  return {
+    canScore: true,
+    note: left === 1 ? 'This uses your last score update.' : `This uses 1 of your ${left} score updates.`,
+  };
+}
+
 /** The same, for dates where the zone does not matter to the reader. */
 export function formatWhen(value: string): string {
   return formatIst(value).replace(/ IST$/, '');

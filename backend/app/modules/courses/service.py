@@ -477,6 +477,7 @@ async def _media_url(lesson: CourseLesson, *, settings: Settings) -> str | None:
             bucket=settings.s3_bucket_course_media,
             key=lesson.s3_key,
             expires_in=LESSON_URL_TTL_SECONDS,
+            content_type=lesson.mime,
         )
     return None
 
@@ -615,6 +616,9 @@ async def record_progress(
         course_done = await complete_if_done(
             session, user_id=user_id, course_id=purchase.course_id, request_id=request_id
         )
+        from app.modules.notifications.outcomes import record as record_marketing_action
+
+        await record_marketing_action(session, user_id, "lesson", target=purchase.course_id)
     completed = course_done or course.code in await repository.completed_course_codes(
         session, user_id=user_id
     )

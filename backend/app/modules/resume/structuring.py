@@ -190,11 +190,6 @@ INSTRUCTIONS: Final = (
     "`other_sections` under its own heading."
 )
 
-_PERSONAL_DETAIL: Final = re.compile(
-    r"\b(date\s+of\s+birth|d\.?\s?o\.?\s?b\.?|born|age|gender|sex|marital|married|"
-    r"unmarried|religion|caste|nationality|father|mother|husband|wife|spouse)\b",
-    re.IGNORECASE,
-)
 _SCHEME: Final = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _URL_FIELDS: Final = (
     "linkedin",
@@ -352,11 +347,8 @@ def _with_full_urls(doc: StructuredResume) -> StructuredResume:
 
 def _without_personal_details(doc: StructuredResume) -> StructuredResume:
     """A second lock behind the prompt: free-text catch-alls are where a
-    "Personal Details" block lands, so lines naming one are dropped there."""
-    sections = []
-    for section in doc.other_sections:
-        items = [item for item in section.items if not _PERSONAL_DETAIL.search(item)]
-        if items:
-            sections.append(section.model_copy(update={"items": items}))
-    interests = [i for i in doc.interests if not _PERSONAL_DETAIL.search(i)]
-    return doc.model_copy(update={"other_sections": sections, "interests": interests})
+    "Personal Details" block lands, so lines stating one are dropped there, by
+    the rule the builder and the review screen save by."""
+    from app.modules.resume_builder.domain import without_personal_details
+
+    return StructuredResume.model_validate(without_personal_details(doc.model_dump()))

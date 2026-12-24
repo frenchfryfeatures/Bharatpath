@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test lib/auth/staff-access.test.mjs lib/auth/step-up.test.mjs lib/auth/access-admin.test.mjs features/admin/courses/lesson-length.test.mjs features/admin/courses/course-price.test.mjs features/admin/courses/order.test.mjs features/admin/courses/course-card.test.mjs features/admin/courses/course-learners.test.mjs features/admin/courses/assessment-form.test.mjs features/student/courses/assessment-answers.test.mjs features/student/courses/submit-guard.test.mjs features/student/onboarding/onboarding-status.test.mjs lib/auth/email.test.mjs features/employer/candidates/filter-panel-width.test.mjs features/employer/candidates/search-filters.test.mjs"
+    "test": "node --experimental-strip-types --test \"tests/*.test.mjs\" \"lib/**/*.test.mjs\" \"features/**/*.test.mjs\""
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
@@ -20,7 +20,7 @@
     "leaflet": "^1.9.4",
     "libphonenumber-js": "^1.13.15",
     "lucide-react": "^1.43.0",
-    "next": "16.3.4",
+    "next": "16.5.3",
     "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -36,7 +36,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

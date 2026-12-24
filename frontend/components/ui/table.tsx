@@ -35,7 +35,7 @@ export const TableContainer = forwardRef<HTMLDivElement, TableContainerProps>(
       >
         {header}
         <div
-          className="overflow-x-auto bp-scrollbar"
+          className="relative overflow-x-auto bp-scrollbar"
           style={{ containerType: "inline-size" }}
         >
           {children}

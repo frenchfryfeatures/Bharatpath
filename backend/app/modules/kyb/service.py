@@ -255,12 +255,14 @@ async def _latest_documents(session: AsyncSession, submission_id: uuid.UUID) -> 
     return latest
 
 
-async def _document_url(key: str) -> str:
+async def _document_url(document: Any) -> str:
     settings = get_settings()
     return await storage.presign_get(
         bucket=settings.s3_bucket_kyb_documents,
-        key=key,
+        key=document.s3_key,
         expires_in=settings.presigned_url_ttl_seconds,
+        content_type=document.mime,
+        filename=document.doc_type,
     )
 
 
@@ -292,7 +294,7 @@ async def _response(session: AsyncSession, submission: Any | None) -> KybSubmiss
                 doc_type=d.doc_type,
                 mime=d.mime,
                 uploaded_at=d.uploaded_at,
-                url=await _document_url(d.s3_key),
+                url=await _document_url(d),
             )
             for d in latest.values()
         ],
@@ -455,7 +457,7 @@ async def issue_document_ticket(
     )
     url = await storage.presign_put(
         bucket=settings.s3_bucket_kyb_documents,
-        key=key,
+        key=storage.incoming_key(key),
         expires_in=settings.presigned_url_ttl_seconds,
     )
     return DocumentTicketResponse(
@@ -474,9 +476,10 @@ async def complete_document(
     """Check what was actually stored, then attach it.
 
     The key is rebuilt from the caller's organisation and open submission, the
-    size read from S3, and the type sniffed from the bytes -- the same rules as
-    CV intake, for the same reasons. A rejected object is deleted: a file we
-    refused is storage we pay for and personal data we have no reason to hold.
+    size read from S3, and the type sniffed from the bytes, once they are out
+    of the upload link's reach -- the same rules as CV intake, for the same
+    reasons. A rejected object is deleted: a file we refused is storage we pay
+    for and personal data we have no reason to hold.
     """
     if doc_type not in DOCUMENT_TYPES:
         raise KybUnknownDocumentTypeError(params={"doc_type": doc_type})
@@ -493,14 +496,14 @@ async def complete_document(
         tenant_id=tenant_id, submission_id=submission.id, doc_type=doc_type, upload_id=upload_id
     )
 
+    await repository.lock_upload(session, upload_id=upload_id)
     if await repository.document_by_key(session, s3_key=key) is not None:
         return await _response(session, submission)  # completing twice is a retry
 
-    meta = await storage.head_object(bucket=bucket, key=key)
-    if meta is None:
+    size = await storage.take_upload(bucket=bucket, key=key, max_bytes=MAX_DOCUMENT_BYTES)
+    if size is None:
         raise KybUploadNotFoundError()
 
-    size = int(meta["size_bytes"])
     mime = sniff_document(await storage.read_head_bytes(bucket=bucket, key=key, count=16))
     reason = (
         "empty"

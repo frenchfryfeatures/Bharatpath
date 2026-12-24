@@ -10,7 +10,7 @@
  */
 import { apiRequest, ApiError } from './client';
 
-export type ScoreStatus = 'READY' | 'PENDING';
+export type ScoreStatus = 'READY' | 'PENDING' | 'NOT_REQUESTED';
 
 export type ScoreBand = 'ENTRY' | 'DEVELOPING' | 'SOLID' | 'STRONG';
 
@@ -65,19 +65,6 @@ export function bandLabel(band: string | null | undefined): string {
 export function bandIndex(band: string | null | undefined): number {
   const idx = SCORE_BANDS.findIndex((row) => row.code === band);
   return idx >= 0 ? idx + 1 : 1;
-}
-
-export function pointsToNextBand(value: number | null, band: string | null): number | null {
-  if (value == null || !band) return null;
-  const idx = SCORE_BANDS.findIndex((row) => row.code === band);
-  if (idx < 0 || idx === SCORE_BANDS.length - 1) return null;
-  return SCORE_BANDS[idx + 1].low - value;
-}
-
-export function nextBandLabel(band: string | null): string | null {
-  const idx = SCORE_BANDS.findIndex((row) => row.code === band);
-  if (idx < 0 || idx === SCORE_BANDS.length - 1) return null;
-  return SCORE_BANDS[idx + 1].label;
 }
 
 export function scoringErrorMessage(error: unknown, fallback: string): string {

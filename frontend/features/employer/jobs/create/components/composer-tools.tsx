@@ -4,6 +4,8 @@ import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { useGetEmployerJobsQuery } from "@/store/employer/jobs";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { JobDescriptionView } from "@/features/jobs";
+import { formatJobDate } from "@/features/jobs/job-details";
+import { countOf } from "@/lib/format/labels";
 import { jobViewFromForm } from "../../job-view-data";
 import type { CreateJobFormValues } from "../types";
 import { validateJob, errorStep } from "../schemas/job.schema";
@@ -203,7 +205,7 @@ export function Review({
                     [
                       values.title,
                       values.location,
-                      d.basics.openings + " openings",
+                      d.basics.openings && countOf(d.basics.openings, "opening"),
                     ]
                       .filter(Boolean)
                       .join(" · "),
@@ -214,7 +216,7 @@ export function Review({
                         ? "External application"
                         : "Apply on BharatPath",
                       d.application.deadline
-                        ? "Closes " + d.application.deadline
+                        ? "Closes " + formatJobDate(d.application.deadline)
                         : "No deadline",
                     ]
                       .filter(Boolean)

@@ -64,3 +64,26 @@ def test_invalid_dates_do_not_reach_persistence():
     data["experience"][0]["start_date"] = "2024-99"
     with pytest.raises(ValidationError):
         document_payload(StructuredResume.model_validate(data))
+
+
+@pytest.mark.parametrize(
+    ("change", "code", "params"),
+    [
+        (
+            {"interests": ["Chess", "Age: 24"]},
+            "resume_builder_personal_detail",
+            {"fields": ["interests[1]"]},
+        ),
+        (
+            {"experience": [{"start_date": "2024-99"}]},
+            "resume_builder_invalid_date",
+            {"fields": ["experience[0].start_date"]},
+        ),
+        ({"achievements": ["y" * 4_900] * 9}, "resume_builder_too_long", {"max_chars": 40_000}),
+    ],
+)
+def test_a_refusal_says_what_is_wrong_and_where(change, code, params):
+    """The builder's own answers: both apps have a sentence for each code."""
+    with pytest.raises(ValidationError) as refused:
+        document_payload(StructuredResume.model_validate(_doc(**change)))
+    assert (refused.value.code, refused.value.params) == (code, params)

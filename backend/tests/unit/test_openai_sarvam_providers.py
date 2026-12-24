@@ -189,6 +189,8 @@ async def test_extraction_sends_the_prompt_the_cv_as_data_and_stores_nothing(
     "bad",
     [
         _answer("not json"),
+        # Every field has a default, so this used to score a career as 700.
+        _answer({}),
         _answer({**FACTS, "total_score": 900}),
         _answer({**FACTS, "role_progression": 9}),
         _answer(FACTS, status="incomplete"),
@@ -201,6 +203,14 @@ async def test_an_unusable_answer_is_retried_once_then_invalid(
     with pytest.raises(ExtractionInvalidError):
         await OpenAIResumeExtractor(model_id=MODEL).extract(text="cv")
     assert len(seen) == MAX_ATTEMPTS
+
+
+def test_an_answer_never_carries_what_the_database_cannot_store() -> None:
+    """A model writes a NUL for a letter now and then, and a resume can ask it
+    to. Saved as it came, the answer failed instead of reaching the person
+    (2026-12-24)."""
+    body = _answer({f"na{chr(0)}me": [f"a{chr(0)}", {"b": f"c{chr(0xD83D)}"}]}).json()
+    assert oa.output_json(body) == {"name": ["a", {"b": "c"}]}
 
 
 async def test_a_retry_that_succeeds_is_used(keyed: None, transport: Any) -> None:
@@ -478,23 +488,3 @@ def test_a_provider_without_its_key_or_model_refuses_to_boot(
     base = get_settings().model_dump()
     with pytest.raises(ValidationError, match=message):
         Settings(**{**base, **overrides})
-
-
-@pytest.mark.parametrize("environment", ["staging", "prod"])
-def test_the_silent_speaker_is_refused_where_candidates_are(environment: str) -> None:
-    with pytest.raises(ValidationError, match="INTERVIEW_QUESTION_SPEECH_PROVIDER=stub"):
-        Settings(
-            environment=environment,  # type: ignore[arg-type]
-            interview_question_speech_provider="stub",
-            # Pinned, or the test environment's own stubs are refused first.
-            interview_question_provider="openai",
-            interview_transcription_provider="none",
-            assistant_provider="openai",
-            interview_evaluation_provider="none",
-            openai_api_key="k",  # type: ignore[arg-type]
-            payments_provider="none",
-            database_url="postgresql+asyncpg://u:p@localhost/db",  # type: ignore[arg-type]
-            redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
-            auth_allow_local_tokens=False,
-            cognito_candidate_pool_id="ap-south-1_x",
-        )

@@ -25,6 +25,7 @@ import {
   getInterviewReport,
   interviewErrorMessage,
 } from '@/services/api/interview';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { formatQuestionPrompt } from './InterviewSessionScreen';
 
 interface Props {
@@ -38,6 +39,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [membershipNeeded, setMembershipNeeded] = useState(false);
   const [pending, setPending] = useState(false);
   const silentPollCountRef = React.useRef(0);
 
@@ -59,6 +61,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
       setReport(null);
       setPending(true);
     } catch (caught) {
+      setMembershipNeeded(isSubscriptionRequiredError(caught));
       setError(interviewErrorMessage(caught, 'Could not load the interview report.'));
     } finally {
       setLoading(false);
@@ -108,7 +111,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       <View style={styles.header}>
-        <Pressable style={styles.back} onPress={home}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={home}>
           <ArrowLeft size={18} color="#0A1931" weight="bold" />
         </Pressable>
         <Text style={styles.headerTitle}>Interview feedback</Text>
@@ -121,7 +124,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
         {loading && !report ? (
           <State icon={<ActivityIndicator size="large" color="#5F4DB2" />} title="Loading your report" body="Reading your interview feedback…" />
         ) : error && !report ? (
-          <State icon={<WarningCircle size={42} color="#993A22" weight="fill" />} title="Report unavailable" body={error} action={load} actionLabel="Try again" />
+          <State icon={<WarningCircle size={42} color="#993A22" weight="fill" />} title="Report unavailable" body={error} action={membershipNeeded ? () => router.push('/subscription') : load} actionLabel={membershipNeeded ? 'See membership plans' : 'Try again'} />
         ) : pending && !report ? (
           <State
             icon={<ActivityIndicator size="large" color="#5F4DB2" />}

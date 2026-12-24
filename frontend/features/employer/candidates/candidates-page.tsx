@@ -25,6 +25,7 @@ import {
   useSearchEmployerCandidatesQuery,
 } from "@/store/employer/candidates";
 
+import { countOf } from "@/lib/format/labels";
 import { CandidateList } from "./candidate-list";
 import { CandidateFilters } from "./candidate-filters";
 import type { Candidate } from "./types";
@@ -102,10 +103,12 @@ export function CandidatesPage() {
     pageSize,
   ]);
 
-  const { data, error, isLoading, isFetching } = useSearchEmployerCandidatesQuery(query);
-  const candidates = data?.items ?? EMPTY_CANDIDATES;
-  const nextCursor = data?.nextCursor ?? null;
-  const isCandidateListLoading = isLoading || isFetching;
+  const { currentData, error, isFetching } = useSearchEmployerCandidatesQuery(query);
+  const candidates = currentData?.items ?? EMPTY_CANDIDATES;
+  const nextCursor = currentData?.nextCursor ?? null;
+  // Not while the same list is asked for again, which every return to the tab does.
+  const isCandidateListLoading = isFetching && !currentData;
+
   /* =====================================================
      PAGE
      ===================================================== */
@@ -130,11 +133,9 @@ export function CandidatesPage() {
             aria-live="polite"
             className="text-[12px] text-[#647083]"
           >
-            {isLoading
+            {isCandidateListLoading
               ? "Loading candidates..."
-              : isFetching
-                ? "Updating candidates..."
-                : `Showing ${candidates.length} candidates`}
+              : `Showing ${countOf(candidates.length, "candidate")}`}
           </div>
 
           <span className="hidden text-[11px] text-[#697385] sm:block">
@@ -185,7 +186,7 @@ export function CandidatesPage() {
           itemCount={candidates.length}
           pageSize={pageSize}
           hasNextPage={Boolean(nextCursor)}
-          isLoading={isFetching}
+          isLoading={isCandidateListLoading}
           onPreviousPage={() => dispatch(goToPreviousCandidatePage())}
           onNextPage={() => {
             if (nextCursor) {

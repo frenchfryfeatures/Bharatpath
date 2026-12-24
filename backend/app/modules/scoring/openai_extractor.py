@@ -85,7 +85,12 @@ class OpenAIResumeExtractor:
         for attempt in range(1, MAX_ATTEMPTS + 1):
             body = await self._call(text)
             try:
-                features = ExtractedResume.model_validate(oa.output_json(body))
+                answer = oa.output_json(body)
+                if not answer:
+                    # Every field has a default, so `{}` would validate, and
+                    # any career would score as one with nothing in it.
+                    raise oa.OpenAIOutputInvalidError("empty_answer")
+                features = ExtractedResume.model_validate(answer)
             except oa.OpenAIOutputInvalidError as exc:
                 last = ExtractionInvalidError(params={"reason": exc.reason})
             except ValidationError:

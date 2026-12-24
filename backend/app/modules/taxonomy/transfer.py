@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
@@ -42,7 +43,8 @@ async def import_rows(
     session: AsyncSession, level: Any, content: Any, filename: Any, ctx: TenantContext
 ) -> Any:
     try:
-        sheets = read_sheets(content, filename)
+        # Not on the event loop, where every other request would wait for it.
+        sheets = await asyncio.to_thread(read_sheets, content, filename)
         rows = next(iter(sheets.values()))
         if not rows or rows[0] != HEADERS:
             raise ValueError("Use the columns from a taxonomy export, in the same order.")

@@ -36,6 +36,9 @@ DOCX: Final = "application/vnd.openxmlformats-officedocument.wordprocessingml.do
 #: Still recognised, so it can be refused by name rather than as "unknown".
 LEGACY_DOC: Final = "application/msword"
 
+#: The least text that can be a CV, typed into the paste box or in a file.
+MIN_CV_CHARS: Final = 50
+
 #: A DOCX always carries this, and a plain ZIP does not. Checking for it is
 #: what stops any renamed `.zip` walking in through the DOCX door.
 _DOCX_MARKER: Final = b"word/"
@@ -179,7 +182,9 @@ def download_filename(full_name: object, *, mime: str | None = None) -> str:
     """`Priya_Sharma_BharatPath.pdf`: the first and last words of the name,
     each capitalised; a middle name is left out."""
     folded = unicodedata.normalize("NFKD", full_name if isinstance(full_name, str) else "")
-    words = re.findall(r"[A-Za-z0-9]+", folded.encode("ascii", "ignore").decode())
+    # A typed apostrophe is dropped like a curly one: D'Souza is one word.
+    ascii_name = folded.encode("ascii", "ignore").decode().replace("'", "")
+    words = re.findall(r"[A-Za-z0-9]+", ascii_name)
     parts = [w[:1].upper() + w[1:] for w in (words[:1] + words[-1:] if len(words) > 1 else words)]
     extension = _EXTENSION_FOR_MIME.get(mime or "", "pdf")
     return "_".join([*(parts or ["Resume"]), DOWNLOAD_SUFFIX]) + "." + extension

@@ -14,8 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Eye, ChatCircleText, Target } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
-import { updatePushPreference } from '@/services/api/notifications';
+import { OffersCheckbox, keepOffers } from '@/components/notifications/OffersCheckbox';
 import {
+  setPhoneDisabled,
   enablePushNotifications,
   getDeviceNotificationStatus,
   isExpoGo,
@@ -33,6 +34,12 @@ export function NotificationPermissionScreen({
   const [isRequesting, setIsRequesting] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [offers, setOffers] = useState(false);
+
+  const finish = async () => {
+    if (offers) await keepOffers();
+    onAllow?.();
+  };
 
   const handleAllow = async () => {
     setIsRequesting(true);
@@ -43,14 +50,15 @@ export function NotificationPermissionScreen({
       const result = await enablePushNotifications();
 
       if (result.status === 'unsupported') {
-        // Not a failure the candidate can act on, so the preference is still
+        // Not a failure the candidate can act on, so the choice is still
         // saved and onboarding continues.
-        onAllow?.();
+        await finish();
         return;
       }
 
       if (result.status === 'denied') {
-        await updatePushPreference(false).catch(() => undefined);
+        // Not kept as "off on this phone": the phone already says no, and
+        // allowing alerts later in its own settings has to work.
         setShowSettings(!result.canAskAgain);
         setPermissionError(
           result.canAskAgain
@@ -60,7 +68,7 @@ export function NotificationPermissionScreen({
         return;
       }
 
-      onAllow?.();
+      await finish();
     } catch (error) {
       console.warn('[Notification permission]', error);
       // If the device has already granted notification permission at OS level,
@@ -68,7 +76,7 @@ export function NotificationPermissionScreen({
       try {
         const current = await getDeviceNotificationStatus();
         if (current.status === 'granted') {
-          onAllow?.();
+          await finish();
           return;
         }
       } catch {}
@@ -83,7 +91,10 @@ export function NotificationPermissionScreen({
   const handleNotNow = async () => {
     setIsRequesting(true);
     try {
-      await updatePushPreference(false);
+      // Only a phone that would show alerts is marked off. One that already
+      // says no needs nothing from us, and can be allowed later in its settings.
+      const phone = await getDeviceNotificationStatus();
+      if (phone.status === 'granted') await setPhoneDisabled(true);
     } catch (error) {
       // Do not trap onboarding because a preference update could not be saved.
       console.warn('[Notification preference]', error);
@@ -106,7 +117,7 @@ export function NotificationPermissionScreen({
           <View style={styles.headingSection}>
             <Text style={styles.title}>Can we message you?</Text>
             <Text style={styles.subtitle}>
-              Only these three things. Nothing else, ever.
+              So you never miss the news that matters in your job search.
             </Text>
           </View>
 
@@ -116,7 +127,7 @@ export function NotificationPermissionScreen({
             <View style={styles.card}>
               <Eye size={20} color="#5F4DB2" weight="duotone" />
               <Text style={styles.cardText}>
-                An employer opened your profile
+                Interview invitations and time changes
               </Text>
             </View>
 
@@ -124,7 +135,7 @@ export function NotificationPermissionScreen({
             <View style={styles.card}>
               <ChatCircleText size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.cardText}>
-                Your application moved forward
+                Shortlists and employer messages
               </Text>
             </View>
 
@@ -132,7 +143,7 @@ export function NotificationPermissionScreen({
             <View style={styles.card}>
               <Target size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.cardText}>
-                A job you nearly qualify for opened
+                Support replies and important account updates
               </Text>
             </View>
           </View>
@@ -157,6 +168,8 @@ export function NotificationPermissionScreen({
                 </Text>
               </View>
             )}
+
+            <OffersCheckbox checked={offers} disabled={isRequesting} onChange={setOffers} />
 
             <Pressable
               style={({ pressed }) => [

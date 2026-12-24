@@ -1,6 +1,7 @@
 "use client";
 
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
+import { givesWay } from "@/lib/api/error-message";
 import { useGetEmployerJobQuery } from "@/store/employer/jobs";
 
 import { JobFormSkeleton } from "../../components/job-form-skeleton";
@@ -16,8 +17,8 @@ export function JobDuplicatePage({
 }: JobDuplicatePageProps) {
   const {
     data: sourceJob,
+    currentData,
     isLoading,
-    isError,
     error,
   } = useGetEmployerJobQuery(sourceJobId);
 
@@ -25,7 +26,7 @@ export function JobDuplicatePage({
     return <JobFormSkeleton />;
   }
 
-  if (isError || !sourceJob) {
+  if (!sourceJob || givesWay({ currentData, error })) {
     return (
       <main className="grid min-h-full place-items-center bg-[#f7f8fa] p-6">
         <EmployerErrorState

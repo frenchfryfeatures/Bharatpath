@@ -32,6 +32,11 @@ classified in `privacy.domain.ERASURE_PLAN`, and the erasure SQL deletes
 exactly what the plan says it does and never touches the financial and audit
 carve-out. A table added without a decision fails the build.
 
+**2026-12-23 added `test_no_stand_ins.py`**: the chat's replies and the mock
+interview's questions, transcripts, feedback and voice come from the real
+provider or from nobody. A `stub` setting stops the API from starting in every
+environment, and a second class that can answer, under any name, fails here.
+
 **Ten invariants, not nine.** 4' replaced the rescinded rule 4 and 7' was added
 in v6 when blanket employer access destroyed the one-row-per-unlock audit trail.
 

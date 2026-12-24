@@ -46,6 +46,7 @@ async def register_push_device(
                 "active": True,
                 "created_at": func.now(),
                 "updated_at": func.now(),
+                "foreground_at": None,
             },
             where=or_(PushDevice.user_id != user_id, PushDevice.active.is_(False)),
         )
@@ -56,7 +57,7 @@ async def unregister_push_device(session: AsyncSession, *, user_id: uuid.UUID, t
     await session.execute(
         update(PushDevice)
         .where(PushDevice.user_id == user_id, PushDevice.token == token)
-        .values(active=False, updated_at=func.now())
+        .values(active=False, updated_at=func.now(), foreground_at=None)
     )
 
 
@@ -79,6 +80,38 @@ async def deactivate_push_device(session: AsyncSession, *, device_id: uuid.UUID)
 
 async def queue_push_deliveries(session: AsyncSession, *, since: datetime, limit: int = 500) -> int:
     """Queue only messages created while this device was registered and opted in."""
+    # A device may be unregistered or move to a different owner after queueing.
+    # Resolve these attempts even though the sender will no longer pick them up.
+    await session.execute(
+        text("""
+        UPDATE push_deliveries d SET state='SKIPPED', failure_code=CASE
+          WHEN n.failure_code IS NOT NULL THEN n.failure_code
+          WHEN n.expires_at<=now() THEN 'expired'
+          WHEN n.dismissed_at IS NOT NULL THEN 'dismissed'
+          WHEN n.read_at IS NOT NULL THEN 'already_read'
+          ELSE 'device_changed' END
+        FROM notifications n, push_devices p
+        WHERE d.notification_id=n.id AND d.device_id=p.id AND d.state='PENDING'
+          AND (n.expires_at<=now() OR n.read_at IS NOT NULL OR n.dismissed_at IS NOT NULL
+            OR n.push_after IS NULL OR n.failure_code IS NOT NULL
+            OR NOT p.active OR p.user_id<>n.user_id OR p.created_at>n.created_at)
+    """)
+    )
+    await session.execute(
+        text("""
+        UPDATE notifications n SET push_after=NULL, failure_code=CASE
+          WHEN n.expires_at<=now() THEN 'expired'
+          WHEN n.dismissed_at IS NOT NULL THEN 'dismissed'
+          WHEN n.read_at IS NOT NULL THEN 'already_read'
+          ELSE 'no_device' END
+        WHERE n.campaign_id IS NOT NULL AND n.push_after IS NOT NULL
+          AND n.failure_code IS NULL
+          AND NOT EXISTS(SELECT 1 FROM push_deliveries d WHERE d.notification_id=n.id)
+          AND (n.expires_at<=now() OR n.read_at IS NOT NULL OR n.dismissed_at IS NOT NULL
+            OR NOT EXISTS(SELECT 1 FROM push_devices p WHERE p.user_id=n.user_id
+                         AND p.active AND p.created_at<=n.created_at))
+    """)
+    )
     missing = ~exists(
         select(PushDelivery.notification_id).where(
             PushDelivery.notification_id == Notification.id,
@@ -100,15 +133,22 @@ async def queue_push_deliveries(session: AsyncSession, *, since: datetime, limit
                 NotificationPreference, NotificationPreference.user_id == Notification.user_id
             )
             .where(
-                Notification.channel == "IN_APP",
+                Notification.dismissed_at.is_(None),
+                Notification.channel.in_(("IN_APP", "PUSH")),
                 Notification.state == "DELIVERED",
-                Notification.created_at >= since,
+                Notification.push_after <= func.now(),
+                Notification.failure_code.is_(None),
+                Notification.expires_at > func.now(),
                 Notification.read_at.is_(None),
                 PushDevice.active.is_(True),
                 PushDevice.created_at <= Notification.created_at,
                 missing,
             )
-            .order_by(Notification.created_at)
+            .order_by(
+                Notification.campaign_id.is_not(None),
+                Notification.category.desc(),
+                Notification.created_at,
+            )
             .limit(limit)
         )
     ).all()
@@ -119,7 +159,7 @@ async def queue_push_deliveries(session: AsyncSession, *, since: datetime, limit
             .values(
                 notification_id=notification_id,
                 device_id=device_id,
-                state="PENDING" if enabled else "FAILED",
+                state="PENDING" if enabled else "SKIPPED",
                 failure_code=None if enabled else "suppressed" if is_suppressed else "opted_out",
             )
             .on_conflict_do_nothing()
@@ -138,12 +178,18 @@ async def pending_push_deliveries(
             .where(
                 PushDelivery.state == "PENDING",
                 PushDelivery.attempts < 3,
+                Notification.push_after <= func.now(),
+                Notification.failure_code.is_(None),
                 or_(PushDelivery.attempted_at.is_(None), PushDelivery.attempted_at < before),
                 PushDevice.active.is_(True),
                 PushDevice.user_id == Notification.user_id,
                 PushDevice.created_at <= Notification.created_at,
             )
-            .order_by(Notification.created_at)
+            .order_by(
+                Notification.campaign_id.is_not(None),
+                Notification.category.desc(),
+                Notification.created_at,
+            )
             .limit(limit)
             .with_for_update(skip_locked=True, of=PushDelivery)
         )
@@ -252,8 +298,11 @@ async def orphaned_pending(
         select(Notification)
         .where(
             Notification.state == "PENDING",
-            Notification.created_at < cutoff,
-            Notification.user_id.is_not(None),
+            Notification.channel.in_(("EMAIL", "SMS")),
+            or_(
+                (Notification.email_after.is_(None) & (Notification.created_at < cutoff)),
+                Notification.email_after <= func.now(),
+            ),
         )
         .order_by(Notification.created_at)
         .limit(limit)
@@ -273,7 +322,7 @@ async def pending_by_key(session: AsyncSession, *, dedupe_key: str) -> uuid.UUID
 async def pending_ids(session: AsyncSession, *, limit: int) -> list[uuid.UUID]:
     result = await session.execute(
         select(Notification.id)
-        .where(Notification.state == "PENDING")
+        .where(Notification.state == "PENDING", Notification.channel.in_(("EMAIL", "SMS")))
         .order_by(Notification.created_at)
         .limit(limit)
     )
@@ -317,16 +366,22 @@ async def inbox(
         .outerjoin(OutboxEvent, OutboxEvent.id == Notification.source_event_id)
         .where(
             Notification.user_id == user_id,
+            Notification.dismissed_at.is_(None),
             Notification.channel == "IN_APP",
             Notification.state == "DELIVERED",
         )
     )
     if after is not None:
         stmt = stmt.where(
-            (Notification.created_at < after[0])
-            | ((Notification.created_at == after[0]) & (Notification.id < after[1]))
+            (func.coalesce(Notification.sent_at, Notification.created_at) < after[0])
+            | (
+                (func.coalesce(Notification.sent_at, Notification.created_at) == after[0])
+                & (Notification.id < after[1])
+            )
         )
-    stmt = stmt.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit)
+    stmt = stmt.order_by(
+        func.coalesce(Notification.sent_at, Notification.created_at).desc(), Notification.id.desc()
+    ).limit(limit)
     return [(row[0], row[1], row[2], row[3]) for row in (await session.execute(stmt)).all()]
 
 
@@ -353,6 +408,7 @@ async def unread_count(session: AsyncSession, *, user_id: uuid.UUID) -> int:
             .select_from(Notification)
             .where(
                 Notification.user_id == user_id,
+                Notification.dismissed_at.is_(None),
                 Notification.channel == "IN_APP",
                 Notification.state == "DELIVERED",
                 Notification.read_at.is_(None),
@@ -372,7 +428,9 @@ async def mark_read(
         .where(
             Notification.id == notification_id,
             Notification.user_id == user_id,
+            Notification.dismissed_at.is_(None),
             Notification.channel == "IN_APP",
+            Notification.state == "DELIVERED",
             Notification.read_at.is_(None),
         )
         .values(read_at=now)
@@ -382,6 +440,7 @@ async def mark_read(
         .where(
             Notification.id == notification_id,
             Notification.user_id == user_id,
+            Notification.dismissed_at.is_(None),
             Notification.channel == "IN_APP",
             Notification.state == "DELIVERED",
         )
@@ -405,7 +464,7 @@ async def preferences_for(
 
 
 async def upsert_preferences(
-    session: AsyncSession, *, user_id: uuid.UUID, values: dict[str, bool]
+    session: AsyncSession, *, user_id: uuid.UUID, values: dict[str, Any]
 ) -> NotificationPreference:
     await session.execute(
         pg_insert(NotificationPreference)

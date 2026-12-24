@@ -24,6 +24,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { router } from 'expo-router';
 import {
   ArrowLeft,
   User,
@@ -38,10 +39,12 @@ import {
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { signUpWithEmail } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
+import { codeErrorMessage } from '@/services/api/errorMessages';
 import { useAuthContext } from '@/context/AuthContext';
 import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { clearPendingResume, keepPendingResume } from '@/services/storage/pendingResume';
 import { resumeFileError } from '@/services/profile/resumeFile';
+import { cleanName, nameProblem } from '@/utils/fullName';
 import { logger } from '@/utils/logger';
 
 export interface SignUpFormData {
@@ -83,15 +86,8 @@ export interface SignUpDraft {
   referralCode: string;
 }
 
-/**
- * A name as the API stores it: whitespace collapsed, and a typographic
- * apostrophe (the one a phone keyboard types in "D’Souza") made plain.
- * Letters in any script are a name (BP-19): the old check allowed A-Z only,
- * so "शालिनी दास" or "Ésha D’Souza" could not sign up at all.
- */
-export function cleanName(value: string): string {
-  return value.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
-}
+/** Said when nothing is known to be wrong with the file, so reading it again can work. */
+const READ_AGAIN = 'We could not read your resume. Fill in your details yourself, or try reading it again.';
 
 type SignUpField =
   | 'fullName'
@@ -186,7 +182,9 @@ export function SignUpScreen({
     },
   });
   const scrollRef = useRef<ScrollView>(null);
-  const fieldOffsets = useRef<Record<string, number>>({});
+  const fieldOffsets = useRef<Record<string, { y: number; height: number }>>({});
+  // How much of the form shows: all of it, less the keyboard while that is open.
+  const viewHeight = useRef(Infinity);
   const formYRef = useRef<number>(0);
   const activeFieldKey = useRef<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -216,16 +214,22 @@ export function SignUpScreen({
   }, []);
 
   const onFieldLayout = (key: string, event: LayoutChangeEvent) => {
-    fieldOffsets.current[key] = event.nativeEvent.layout.y;
+    const { y, height } = event.nativeEvent.layout;
+    const grew = height > (fieldOffsets.current[key]?.height ?? height);
+    fieldOffsets.current[key] = { y, height };
+    // The password's rules open under it while it is being typed.
+    if (grew && activeFieldKey.current === key) scrollToField(key, key !== 'referralCode');
   };
 
   const scrollToField = (key: string, isInsideForm = true) => {
     activeFieldKey.current = key;
     const performScroll = () => {
-      const localY = fieldOffsets.current[key];
-      if (localY !== undefined && scrollRef.current) {
-        const totalY = isInsideForm ? formYRef.current + localY : localY;
-        scrollRef.current.scrollTo({ y: Math.max(0, totalY - 70), animated: true });
+      const field = fieldOffsets.current[key];
+      if (field && scrollRef.current) {
+        const top = isInsideForm ? formYRef.current + field.y : field.y;
+        // Near the top, or higher when what is under the field would not fit.
+        const end = top + field.height + 12 - viewHeight.current;
+        scrollRef.current.scrollTo({ y: Math.max(0, top - 70, Math.min(top, end)), animated: true });
       }
     };
     performScroll();
@@ -235,7 +239,7 @@ export function SignUpScreen({
   };
 
   // Validation rules according to backend invariants:
-  // - full_name: 1-100 chars, letters, spaces, . ' - only, no digits or @
+  // - full_name: the server's own rule (utils/fullName.ts)
   // - candidate pool: 8 characters, uppercase, lowercase and a number
   const validate = (): boolean => {
     setErrorMsg(null);
@@ -256,21 +260,8 @@ export function SignUpScreen({
       return false;
     };
 
-    // Letters in any script and their combining marks, spaces and . ' -,
-    // the alphabet the API accepts (BP-19). A typographic apostrophe is
-    // read as a plain one.
-    const trimmedName = fullName.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
-    if (!trimmedName) return fail('fullName', 'Please enter your full name.', fullNameRef);
-    if (trimmedName.length > 100) {
-      return fail('fullName', 'Full name cannot exceed 100 characters.', fullNameRef);
-    }
-    if (!/\p{L}/u.test(trimmedName) || !/^[\p{L}\p{M} .'-]+$/u.test(trimmedName)) {
-      return fail(
-        'fullName',
-        'Full name can only contain letters, spaces, dots, hyphens, and apostrophes (no digits or @).',
-        fullNameRef,
-      );
-    }
+    const wrongName = nameProblem(fullName);
+    if (wrongName) return fail('fullName', wrongName, fullNameRef);
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail) return fail('email', 'Please enter your email address.', emailRef);
@@ -317,6 +308,7 @@ export function SignUpScreen({
   };
 
   const requirements = passwordRequirements(password);
+  const canReadAgain = resumeReadError === READ_AGAIN;
 
   const readResume = async (file: any) => {
     const token = ++readToken.current;
@@ -351,9 +343,51 @@ export function SignUpScreen({
     } catch (err) {
       if (token !== readToken.current) return;
       logger.warn('SignUpScreen', 'Resume preview failed', err);
-      setResumeReadError('We could not read your resume. Fill in your details yourself, or try reading it again.');
+      setResumeReadError(codeErrorMessage(err instanceof ApiError && err.code) ?? READ_AGAIN);
     } finally {
       if (token === readToken.current) setReadingResume(false);
+    }
+  };
+
+  const chooseResume = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      logger.step('SignUpScreen', `Document picked: ${asset.name}`, {
+        size: asset.size,
+        mimeType: asset.mimeType,
+        uri: asset.uri,
+      });
+      const fileError = resumeFileError(asset);
+      if (fileError) {
+        logger.warn('SignUpScreen', `Picked resume rejected by validation: ${fileError}`, asset);
+        setErrorMsg(fileError);
+        return;
+      }
+      const pending = await keepPendingResume({
+        fileName: asset.name,
+        fileUri: asset.uri,
+        fileSizeBytes: asset.size,
+        fileSize: asset.size
+          ? `${Math.round(asset.size / 1024)} KB`
+          : '',
+        mimeType: asset.mimeType,
+      });
+      setResumeName(asset.name);
+      onResumeSelected?.(pending.file);
+      setErrorMsg(null);
+      pendingFileRef.current = pending.file;
+      await readResume(pending.file);
+    } catch (pickerErr) {
+      console.warn('Document picker error:', pickerErr);
+      setErrorMsg('Could not save this resume on your device. Please choose it again.');
     }
   };
 
@@ -437,18 +471,17 @@ export function SignUpScreen({
       }
       if (err instanceof ApiError) {
         logger.warn('SignUpScreen', 'Sign-up failed', { code: err.code, status: err.status });
-        if (
-          err.code === 'account_contact_in_use' ||
-          err.code === 'UsernameExistsException' ||
-          err.status === 409
-        ) {
+        if (err.code === 'account_contact_in_use' && err.status === 403) {
+          // Ours, not Cognito's: the address belongs to the other kind of account.
+          setErrorMsg('This email is already used for an employer or college account. Use a different email for your candidate account.');
+        } else if (err.code === 'account_contact_in_use' || err.code === 'UsernameExistsException') {
           setErrorMsg(
             'An account with this email already exists. Please sign in instead.',
           );
         } else if (err.code === 'network_error' || err.code === 'request_timeout') {
           setErrorMsg(
             err.problem?.title ||
-              'Cannot reach backend server. Please verify your internet connection.',
+              'Cannot reach BharatPath. Check your connection and try again.',
           );
         } else {
           setErrorMsg(
@@ -505,6 +538,7 @@ export function SignUpScreen({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            onLayout={(e) => { viewHeight.current = e.nativeEvent.layout.height; }}
           >
             {/* Header / Intro */}
             <View style={styles.headerSection}>
@@ -523,47 +557,7 @@ export function SignUpScreen({
                   <Pressable
                     style={[styles.resumeCard, { flex: 1 }]}
                     disabled={readingResume || isLoading}
-                    onPress={async () => {
-                      try {
-                        const result = await DocumentPicker.getDocumentAsync({
-                          type: [
-                            'application/pdf',
-                            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                          ],
-                          copyToCacheDirectory: true,
-                        });
-                        if (result.canceled) return;
-                        const asset = result.assets[0];
-                        logger.step('SignUpScreen', `Document picked: ${asset.name}`, {
-                          size: asset.size,
-                          mimeType: asset.mimeType,
-                          uri: asset.uri,
-                        });
-                        const fileError = resumeFileError(asset);
-                        if (fileError) {
-                          logger.warn('SignUpScreen', `Picked resume rejected by validation: ${fileError}`, asset);
-                          setErrorMsg(fileError);
-                          return;
-                        }
-                        const pending = await keepPendingResume({
-                          fileName: asset.name,
-                          fileUri: asset.uri,
-                          fileSizeBytes: asset.size,
-                          fileSize: asset.size
-                            ? `${Math.round(asset.size / 1024)} KB`
-                            : '',
-                          mimeType: asset.mimeType,
-                        });
-                        setResumeName(asset.name);
-                        onResumeSelected?.(pending.file);
-                        setErrorMsg(null);
-                        pendingFileRef.current = pending.file;
-                        await readResume(pending.file);
-                      } catch (pickerErr) {
-                        console.warn('Document picker error:', pickerErr);
-                        setErrorMsg('Could not save this resume on your device. Please choose it again.');
-                      }
-                    }}
+                    onPress={() => void chooseResume()}
                   >
                     <ResumePickerLabel filename={resumeName} />
                   </Pressable>
@@ -594,18 +588,22 @@ export function SignUpScreen({
                 <Text style={styles.inputHint}>
                   {readingResume
                     ? 'Reading your resume/CV and filling your details… The fields unlock when it is done.'
-                    : 'Your resume/CV fills your details now. Scoring starts after payment.'}
+                    : 'Your resume/CV fills your details now. Scoring starts once you have a plan or a college seat.'}
                 </Text>
                 {resumeReadError ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 }}>
                     <Text style={[styles.inputHint, { color: Colors.red.fg, flexShrink: 1 }]}>{resumeReadError}</Text>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Read resume again"
-                      onPress={() => { if (pendingFileRef.current) void readResume(pendingFileRef.current); }}
+                      accessibilityLabel={canReadAgain ? 'Read resume again' : 'Choose another file'}
+                      disabled={isLoading}
+                      onPress={() => {
+                        if (!canReadAgain) void chooseResume();
+                        else if (pendingFileRef.current) void readResume(pendingFileRef.current);
+                      }}
                       hitSlop={8}
                     >
-                      <Text style={[styles.inputHint, { color: Colors.brandAccent, fontFamily: 'GeneralSans-Semibold' }]}>Try again</Text>
+                      <Text style={[styles.inputHint, { color: Colors.brandAccent, fontFamily: 'GeneralSans-Semibold' }]}>{canReadAgain ? 'Try again' : 'Choose another file'}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -689,7 +687,6 @@ export function SignUpScreen({
                     }}
                     autoCapitalize="words"
                     autoCorrect={false}
-                    maxLength={100}
                     editable={!isLoading && !readingResume}
                     blurOnSubmit={false}
                     returnKeyType="next"
@@ -699,7 +696,7 @@ export function SignUpScreen({
                   />
                 </View>
                 <Text style={styles.inputHint}>
-                  Letters in any language, spaces, and . ' - are fine.
+                  Letters in any language, spaces, and . &apos; - are fine.
                 </Text>
                 {invalidField === 'fullName' && errorMsg ? (
                   <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -949,7 +946,7 @@ export function SignUpScreen({
                       const color = met ? '#1F6B45' : '#A33A2B';
                       return <View key={label} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                         <Icon size={17} color={color} weight="bold" />
-                        <Text accessibilityLabel={`${label}: ${met ? 'met' : 'not met'}`} style={[styles.inputHint, { color, fontFamily: 'GeneralSans-Medium', flexShrink: 1 }]}>{label}</Text>
+                        <Text accessibilityLabel={`${label}: ${met ? 'met' : 'not met'}`} style={[styles.inputHint, { color, fontFamily: 'GeneralSans-Medium', flex: 1 }]}>{label}</Text>
                       </View>;
                     })}
                   </View>
@@ -1115,9 +1112,12 @@ export function SignUpScreen({
             {/* Legal / DPDP Notice */}
             <View style={styles.legalSection}>
               <Text style={styles.legalText}>
-                By creating an account, you agree to BharatPath&apos;s Terms of
-                Service and Privacy Policy. Your data is protected in accordance
-                with the Digital Personal Data Protection (DPDP) Act.
+                By creating an account, you agree to BharatPath&apos;s{' '}
+                <Text accessibilityRole="link" onPress={() => router.push('/terms' as any)} style={styles.legalLink}>Terms of use</Text>
+                {' '}and{' '}
+                <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>
+                . Your data is protected in accordance with the Digital Personal
+                Data Protection (DPDP) Act.
               </Text>
             </View>
           </ScrollView>
@@ -1359,6 +1359,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.base,
     borderTopWidth: 1,
     borderTopColor: Colors.surface.hairline,
+  },
+  legalLink: {
+    color: Colors.brandAccent,
+    textDecorationLine: 'underline',
   },
   legalText: {
     fontFamily: 'GeneralSans-Regular',

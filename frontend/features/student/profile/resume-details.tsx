@@ -13,7 +13,7 @@ import { ReviewStep } from "@/features/student/onboarding/components/review-step
 import { OUTLINE_BUTTON } from "@/features/student/onboarding/components/ui";
 import { parseFailureMessage } from "@/features/student/onboarding/constants";
 import { StudentPage } from "@/features/student/shell";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useComparedResume } from "@/features/student/onboarding/components/resume-draft-changes";
 import { draftChanges } from "@/lib/resume/draft-changes";
@@ -142,7 +142,7 @@ export function ResumeDetails() {
           <main className="bp-scrollbar min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:px-1">
             {versions.isLoading ? (
               <FormSkeleton fields={6} actions />
-            ) : versions.isError ? (
+            ) : givesWay(versions) ? (
               <StudentErrorState
                 error={versions.error}
                 title="Resume details could not be loaded"
@@ -211,7 +211,7 @@ export function ResumeDetails() {
                     </div>
                   )}
                 </section>
-                {reviewing && <section className="rounded-2xl border bg-white p-5 text-sm">
+                {reviewing && <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-5 text-sm">
                   <h2 className="font-semibold">Changes to your profile</h2>
                   {!proposed ? review.isError ? <button onClick={()=>review.refetch()}>Couldn’t compare. Try again</button> : <p>Comparing details…</p>
                     : !proposed.readable ? <p>We couldn’t read this file. Saving will only replace your resume.</p>

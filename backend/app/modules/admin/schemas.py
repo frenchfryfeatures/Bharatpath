@@ -672,6 +672,10 @@ class InvitationResentResponse(_Base):
 # ---------------------------------------------------------------------------
 # Discount codes (2026-09-18)
 # ---------------------------------------------------------------------------
+#: The largest number the two columns below hold (2026-12-24).
+_MAX_DISCOUNT_NUMBER = 2_147_483_647
+
+
 class CreateDiscountCodeRequest(_Base):
     """Exactly one of `percent_off` (1-100) and `amount_off_minor` (paise).
     Leave `code` out to have one generated. 100%, or an amount equal to the
@@ -680,10 +684,12 @@ class CreateDiscountCodeRequest(_Base):
     code: str | None = Field(default=None, min_length=4, max_length=32)
     audience: Literal["CANDIDATE", "EMPLOYER", "COLLEGE"]
     percent_off: int | None = Field(default=None, ge=1, le=100)
-    amount_off_minor: int | None = Field(default=None, gt=0)
+    amount_off_minor: int | None = Field(default=None, gt=0, le=_MAX_DISCOUNT_NUMBER)
     valid_from: datetime | None = Field(default=None, description="Defaults to now.")
     valid_until: datetime | None = None
-    usage_limit: int | None = Field(default=None, gt=0, description="Null: no limit.")
+    usage_limit: int | None = Field(
+        default=None, gt=0, le=_MAX_DISCOUNT_NUMBER, description="Null: no limit."
+    )
     label: str | None = Field(default=None, max_length=120)
 
 

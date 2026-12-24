@@ -15,9 +15,11 @@ from app.modules.candidate.career import CareerDetails, match_terms
 from app.modules.jobs.domain import (
     DEFAULT_MATCH_WEIGHTS,
     MAX_TERMS,
+    SENIOR_TITLE_MONTHS,
     JobFacts,
     MatchTerms,
     MatchWeightsError,
+    experience_asked,
     match,
     match_weights_document,
     match_weights_from_config,
@@ -315,3 +317,44 @@ def test_the_match_never_reads_a_threshold() -> None:
     import inspect
 
     assert "min_score" not in inspect.signature(match).parameters
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Senior Data Engineer Analyst",
+        "Sr. Full Stack Developer with Java",
+        "Staff Backend Engineer",
+        "Principal Engineer - DevOps",
+        "Lead, MLOps and LLMOps",
+        "R&D Team lead",
+        "Head of Sales",
+        "Director, Finance",
+        "VP Engineering",
+        "General Manager, India",
+    ],
+)
+def test_a_title_that_says_senior_asks_for_experience(title: str) -> None:
+    assert experience_asked(title, None) == SENIOR_TITLE_MONTHS
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Associate Software Engineer",
+        "Staff Nurse",
+        "Lead Generation Executive",
+        "Head Office Assistant",
+        "Relationship Manager",
+        "Leadership Development Programme",
+        "Srilanka Sales Executive",
+    ],
+)
+def test_everyday_titles_ask_for_nothing(title: str) -> None:
+    assert experience_asked(title, None) is None
+
+
+def test_what_a_listing_states_wins_over_its_title() -> None:
+    assert experience_asked("Senior Analyst", 12) == 12
+    assert experience_asked("Analyst", 60) == 60
+    assert experience_asked("Senior Trainee", 0) == 0

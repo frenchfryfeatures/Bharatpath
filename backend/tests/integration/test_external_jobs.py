@@ -1,9 +1,11 @@
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 
+from app.core.cache import get_redis
 from app.core.db import tenant_session
 from app.modules.external_jobs import service
 from app.modules.external_jobs.adapters import IngestError
@@ -74,8 +76,11 @@ async def test_job_lifecycle_and_failed_sync_leaves_last_snapshot(
     assert detail["apply_url"] == url and "https://example.com/team" in detail["description"]
     assert (await client.get("/api/v1/admin/external-jobs/sources")).status_code == 401
 
-    for _ in range(2):
-        assert (await client.post(path + "/apply-click")).status_code == 204
+    # Once per address, listing and day (2026-12-24). A second tap from the same
+    # phone adds nothing, and is answered like the first.
+    here, elsewhere = ({"X-Forwarded-For": f"203.0.113.{n}"} for n in (7, 8))
+    for sender in (here, here, elsewhere):
+        assert (await client.post(path + "/apply-click", headers=sender)).status_code == 204
     async with tenant_session(None) as session:
         [count] = await session.scalars(
             select(ExternalJobClick.clicks).where(ExternalJobClick.job_id == UUID(item["id"]))
@@ -108,6 +113,64 @@ async def test_job_lifecycle_and_failed_sync_leaves_last_snapshot(
         latest, failed, *_ = await service.run_history(session, source_id)
     assert latest.closed == 2
     assert failed.error == "Incomplete snapshot"
+
+
+async def test_a_click_is_counted_once_a_day_and_even_when_redis_is_away(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    company = f"Clicks {uuid4()}"
+    async with tenant_session(None) as session:
+        config = SourceInput(company=company, provider="greenhouse", board="clicks")
+        source = ExternalSource(key=company, config=config.model_dump(mode="json"), enabled=True)
+        session.add(source)
+        await session.flush()
+        source_id = source.id
+    url = "https://example.com/apply"
+
+    async def sample(_: SourceInput, *, ctx: object = None) -> list[ImportedJob]:
+        return [
+            ImportedJob(
+                external_id="1",
+                title="Engineer",
+                locations=["Pune"],
+                source_url=url,
+                apply_url=url,
+                description="Build things.",
+            )
+        ]
+
+    monkeypatch.setattr(service, "fetch_jobs", sample)
+    await service.sync_source(source_id)
+    [item] = (await client.get(PATH, params={"q": company})).json()["items"]
+    today = service.click_day()
+
+    async def click() -> list[int]:
+        """One more tap from one phone, then the count of each day so far."""
+        sent = await client.post(
+            f"{PATH}/{item['id']}/apply-click", headers={"X-Forwarded-For": "203.0.113.9"}
+        )
+        assert sent.status_code == 204
+        async with tenant_session(None) as session:
+            counts = await session.scalars(
+                select(ExternalJobClick.clicks)
+                .where(ExternalJobClick.job_id == UUID(item["id"]))
+                .order_by(ExternalJobClick.day)
+            )
+            return list(counts)
+
+    assert await click() == [1]
+    assert await click() == [1]
+    monkeypatch.setattr(service, "click_day", lambda: today + timedelta(days=1))
+    assert await click() == [1, 1]
+    assert await click() == [1, 1]
+    kept = [key async for key in get_redis().scan_iter("external-click:*")]
+    assert kept and not any("203.0.113" in key or item["id"] in key for key in kept)
+
+    def away() -> Any:
+        raise ConnectionError("redis is unreachable")
+
+    monkeypatch.setattr(service, "get_redis", away)
+    assert await click() == [1, 2], "counted as before rather than lost"
 
 
 async def test_admin_import_moderation_pause_and_description_controls(

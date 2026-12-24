@@ -30,9 +30,16 @@ from app.tasks import retry_policy
 
 
 class _VersionedBucket:
-    def __init__(self, entries: list[dict[str, str]], *, deny_listing: bool = False) -> None:
+    def __init__(
+        self,
+        entries: list[dict[str, str]],
+        *,
+        deny_listing: bool = False,
+        deny_version_delete: bool = False,
+    ) -> None:
         self.entries = entries
         self.deny_listing = deny_listing
+        self.deny_version_delete = deny_version_delete
         self.deleted_batches: list[list[dict[str, str]]] = []
         self.plain_deletes: list[str] = []
 
@@ -52,6 +59,13 @@ class _VersionedBucket:
 
     def delete_objects(self, *, Bucket: str, Delete: dict[str, Any]) -> dict[str, Any]:
         self.deleted_batches.append(Delete["Objects"])
+        if self.deny_version_delete:
+            return {
+                "Errors": [
+                    {"Key": o["Key"], "VersionId": o["VersionId"], "Code": "AccessDenied"}
+                    for o in Delete["Objects"]
+                ]
+            }
         return {}
 
     def delete_object(self, *, Bucket: str, Key: str) -> None:
@@ -81,6 +95,15 @@ def test_a_role_without_version_permissions_still_deletes_the_current_object() -
     bucket = _VersionedBucket([], deny_listing=True)
     _purge_versions(bucket, "b", "k")
     assert bucket.plain_deletes == ["k"]
+
+
+def test_a_role_without_delete_version_permission_falls_back_to_plain_delete() -> None:
+    bucket = _VersionedBucket(
+        [{"Key": "device-probes/u/s/p", "VersionId": "v1"}],
+        deny_version_delete=True,
+    )
+    _purge_versions(bucket, "b", "device-probes/u/s/p")
+    assert bucket.plain_deletes == ["device-probes/u/s/p"]
 
 
 def test_deleting_an_absent_object_is_not_an_error() -> None:
@@ -205,3 +228,65 @@ def test_switching_scanning_on_chooses_a_real_scanner() -> None:
     off = SimpleNamespace(resume_scan_enabled=False)
     assert isinstance(get_document_scanner(on), GuardDutyTagScanner)  # type: ignore[arg-type]
     assert isinstance(get_document_scanner(off), NullDocumentScanner)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# Device-check upload probe resilience
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_device_probe_delete_failure_does_not_fail_device_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import uuid
+    from datetime import UTC, datetime
+
+    from app.core import storage
+    from app.modules.interview import domain as interview_domain
+    from app.modules.interview import service as interview_service
+
+    async def fake_head(*, bucket: str, key: str) -> dict[str, Any]:
+        return {
+            "size_bytes": interview_domain.DEVICE_PROBE_BYTES,
+            "last_modified": datetime.now(UTC),
+        }
+
+    async def failing_delete(*, bucket: str, key: str) -> None:
+        raise RuntimeError("could not delete every version of an object: ['AccessDenied']")
+
+    monkeypatch.setattr(storage, "head_object", fake_head)
+    monkeypatch.setattr(storage, "delete_object", failing_delete)
+
+    kbps = await interview_service.probe_network_kbps(
+        user_id=uuid.uuid4(),
+        device_scope=uuid.uuid4(),
+        probe_id=uuid.uuid4(),
+        elapsed_ms=200,
+    )
+    assert kbps == interview_domain.DEVICE_PROBE_BYTES * 8 // 200
+
+
+@pytest.mark.asyncio
+async def test_device_probe_head_failure_raises_503_not_500(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import uuid
+
+    from app.core import storage
+    from app.modules.interview import service as interview_service
+
+    async def failing_head(*, bucket: str, key: str) -> dict[str, Any]:
+        raise ClientError({"Error": {"Code": "403"}}, "HeadObject")
+
+    monkeypatch.setattr(storage, "head_object", failing_head)
+
+    with pytest.raises(interview_service.DeviceCheckStorageUnavailableError) as exc:
+        await interview_service.probe_network_kbps(
+            user_id=uuid.uuid4(),
+            device_scope=uuid.uuid4(),
+            probe_id=uuid.uuid4(),
+            elapsed_ms=200,
+        )
+    assert exc.value.status_code == 503
+    assert exc.value.code == "interview_storage_unavailable"

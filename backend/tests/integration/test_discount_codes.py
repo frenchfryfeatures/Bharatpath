@@ -336,6 +336,17 @@ async def test_the_console_refuses_bad_terms_and_a_chosen_code_that_exists(
         CODES, json={"audience": "CANDIDATE", "percent_off": 101}, headers=admin["headers"]
     )
     assert over.status_code == 422
+    # One more than the columns hold is refused, not a server error (2026-12-24).
+    for terms in (
+        {"amount_off_minor": 2_147_483_648},
+        {"percent_off": 10, "usage_limit": 2_147_483_648},
+    ):
+        too_big = await client.post(
+            CODES, json={"audience": "CANDIDATE", **terms}, headers=admin["headers"]
+        )
+        assert too_big.status_code == 422, too_big.text
+    most = await _make(client, admin, usage_limit=2_147_483_647)
+    assert most["usage_limit"] == 2_147_483_647
 
     code = await _make(client, admin)
     taken = await client.post(

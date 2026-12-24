@@ -101,6 +101,10 @@ CIN, an LLP with an LLPIN, a partnership with neither, or a sole proprietor
 with just a personal PAN. Demanding a CIN would exclude most small
 employers in the country.
 
+The `cin` field takes either number (2026-12-24): a company's 21-character CIN
+or an LLP's LLPIN, such as `AAB-1234`. Before that an LLP's own number was
+refused.
+
 ---
 
 ## 2. `GET /employer/kyb` — the organisation's current submission

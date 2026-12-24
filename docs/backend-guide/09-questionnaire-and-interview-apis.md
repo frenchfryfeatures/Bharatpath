@@ -257,7 +257,10 @@ checkouts elsewhere ([08](08-billing-subscriptions-courses-apis.md)) — a
 **What's checked, in order, *before* a payment can even be opened:**
 1. Is there a device check that's both `passed` and still within its valid
    window? Else `409 interview_device_check_required`.
-2. Is a session product currently on sale? Else `409` (unavailable).
+2. Is a session product currently on sale? Else `404 interview_not_on_sale`.
+   Nothing is on sale while no model is set up to write the questions
+   (`INTERVIEW_QUESTION_PROVIDER=none`); the offer then says
+   `on_sale: false` (2026-12-23).
 3. Would this session earn points (fewer than 3 held so far)? If not, was
    `acknowledge_no_score_increase: true` sent? Else `409
    interview_no_score_increase_unacknowledged`.
@@ -314,6 +317,8 @@ the model is writing question 1 while you wait.
 unusable drafts in a row), this answers **`503 interview_question_unavailable`
 and nothing happens**: no session is created and the purchase is not spent.
 Show "try again" and call it again.
+**Two starts at the same moment** (a double tap) get the same session: the
+second waits for the first, at most 25 seconds, then `503` as above.
 **If a session is already open (`CREATED`/`IN_PROGRESS`), this returns that
 same session rather than starting a new one.** That's the recovery path for
 an interrupted attempt — a crashed app, a lost connection — not a bug: the
@@ -334,7 +339,11 @@ This is the part most likely to surprise you, so it gets its own section.
 
 - **Who writes them:** an OpenAI model (`INTERVIEW_QUESTION_PROVIDER=openai`,
   a pinned `INTERVIEW_QUESTION_MODEL_ID`), code in `interview/questions.py`
-  and `interview/openai_questioner.py`. Tests use a deterministic stub.
+  and `interview/openai_questioner.py`. **There is no stub** (2026-12-23):
+  `INTERVIEW_QUESTION_PROVIDER=none` is for tests and work without a key, and
+  then no interview is sold or started. The same holds for the voice, the
+  transcription and the feedback. The tests' own are in
+  `tests/fake_interview.py`.
 - **What it is shown:** the candidate's confirmed CV **with phone, email,
   links and name stripped out** (`domain.redact_contacts`), their onboarding
   answers in words (never the free-text accessibility answer), the language to
@@ -429,7 +438,9 @@ transcribes that answer (Sarvam, in-session), shows the model everything in
   Show an "interviewer is thinking" state.
 - **Safe to retry.** Called again before the new question's answer is
   stored, it returns the same session unchanged — a dropped response never
-  produces a second question.
+  produces a second question. Two calls at the same moment get the same
+  question, as in §8.
+- `429 rate_limited` after 60 calls in an hour, starts included.
 - `409 interview_previous_answer_not_stored` only if an *earlier* answer is
   missing. `503 interview_question_unavailable` if the model could not write
   one: nothing was written, call again.
@@ -450,7 +461,7 @@ link to play:
   0, after §10a for the rest) and play `url` in an `<audio>` element.
 - **The first call for a question speaks it** (about one to two seconds);
   after that it is only a link, so replaying costs nothing. Ask again for a
-  fresh link rather than storing one.
+  fresh link rather than storing one. Calls at the same moment share one.
 - **The text is still the question.** `prompt` is always in `questions`;
   show it whatever happens here. `503 interview_question_audio_unavailable`
   means no voice is configured (`INTERVIEW_QUESTION_SPEECH_PROVIDER=none`,

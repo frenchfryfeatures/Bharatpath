@@ -14,7 +14,13 @@ import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { isRunningInExpoGo } from 'expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { registerPushDevice, unregisterPushDevice, updatePushPreference } from '@/services/api/notifications';
+import {
+  getNotificationPreferences,
+  markPushForeground,
+  registerPushDevice,
+  unregisterPushDevice,
+  updatePushPreference,
+} from '@/services/api/notifications';
 
 type NotificationsModule = typeof import('expo-notifications');
 
@@ -39,8 +45,7 @@ const PUSH_REREGISTER_MS = 24 * 60 * 60 * 1000;
 
 /** True in the Expo Go sandbox, false in a development or production build. */
 export const isExpoGo =
-  isRunningInExpoGo() ||
-  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+  isRunningInExpoGo() || Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 /**
  * Remote (server-sent) push needs a development build. Local notifications
@@ -73,10 +78,10 @@ export function configureNotificationPresentation(): void {
 
   try {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
+      handleNotification: async (notice) => ({
         shouldShowBanner: true,
         shouldShowList: true,
-        shouldPlaySound: true,
+        shouldPlaySound: !!notice.request.content.sound,
         shouldSetBadge: false,
       }),
     });
@@ -98,14 +103,55 @@ export type NotificationPermissionResult =
 
 export async function getDeviceNotificationStatus(): Promise<NotificationPermissionResult> {
   const Notifications = loadNotifications();
-  if (!Notifications) return { status: 'unsupported', reason: Platform.OS === 'web' ? 'web' : 'runtime' };
+  if (!Notifications)
+    return { status: 'unsupported', reason: Platform.OS === 'web' ? 'web' : 'runtime' };
   const permission = await Notifications.getPermissionsAsync();
   return permission.granted
     ? { status: 'granted', remotePushAvailable: supportsRemotePush }
     : { status: 'denied', canAskAgain: permission.canAskAgain };
 }
 
+function disabledKey() {
+  return '@bharatpath:alerts-off:' + pushOwner;
+}
+export async function thisPhoneDisabled() {
+  return (await AsyncStorage.getItem(disabledKey())) === '1';
+}
+export async function setPhoneDisabled(disabled: boolean) {
+  const key = disabledKey();
+  if (!disabled) {
+    await AsyncStorage.removeItem(key);
+    return;
+  }
+  const token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+  if (token) await unregisterPushDevice(token);
+  await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  await AsyncStorage.setItem(key, '1');
+}
+// Do not infer activity from background timers or a cached token belonging to another account.
+export async function reportEveningActivity(owner: string, isActive: () => boolean) {
+  if (!isActive() || owner !== pushOwner || (await thisPhoneDisabled())) return;
+  const [registeredFor, token] = await Promise.all([
+    AsyncStorage.getItem(PUSH_OWNER_KEY),
+    AsyncStorage.getItem(PUSH_TOKEN_KEY),
+  ]);
+  if (registeredFor !== owner || !token || !isActive() || owner !== pushOwner) return;
+  const prefs = await getNotificationPreferences();
+  const opts = prefs.options ?? {};
+  if (
+    !prefs.push_enabled ||
+    opts.marketing !== true ||
+    opts.consent_version !== 'jobs-v3' ||
+    Number(opts.quiet_start ?? 21) <= 21 ||
+    !isActive() ||
+    owner !== pushOwner
+  )
+    return;
+  await markPushForeground(token);
+}
+
 export async function syncPushDevice(): Promise<boolean> {
+  if (await thisPhoneDisabled()) return false;
   const Notifications = loadNotifications();
   if (!Notifications || !supportsRemotePush) return false;
   const permission = await Notifications.getPermissionsAsync();
@@ -136,7 +182,8 @@ export async function syncPushDevice(): Promise<boolean> {
       registeredFor !== null &&
       registeredFor === pushOwner &&
       Date.now() - registeredAt < PUSH_REREGISTER_MS
-    ) return true;
+    )
+      return true;
     // Registering a token another account held moves it to this one on the
     // server (`register_push_device` upserts on the token).
     await registerPushDevice(token, Platform.OS as 'android' | 'ios');
@@ -167,6 +214,12 @@ export async function unregisterCurrentPushDevice(): Promise<void> {
 }
 
 async function ensureAndroidChannel(Notifications: NotificationsModule): Promise<void> {
+  await Notifications.setNotificationChannelAsync('optional', {
+    name: 'Job suggestions and reminders',
+    importance: Notifications.AndroidImportance.LOW,
+    sound: null,
+    enableVibrate: false,
+  });
   await Notifications.setNotificationChannelAsync('default', {
     name: 'BharatPath updates',
     importance: Notifications.AndroidImportance.HIGH,
@@ -215,12 +268,19 @@ export async function requestDeviceNotificationPermission(): Promise<Notificatio
 
 export async function enablePushNotifications(): Promise<NotificationPermissionResult> {
   const result = await requestDeviceNotificationPermission();
-  if (result.status !== 'granted') return result;
+  if (result.status === 'unsupported') return result;
   try {
+    // Also when the phone says no: allowing alerts later in its settings has
+    // to be enough, so nothing of ours may still say no (2026-12-23).
+    await setPhoneDisabled(false);
+    // An older app turned alerts off for the whole account on "Not now", and
+    // nothing in the app could turn them back on (2026-12-23).
     await updatePushPreference(true);
   } catch (error) {
-    console.warn('[Notifications] Failed to update push preference on server:', error);
+    console.warn('[Notifications] Failed to reconnect this phone:', error);
+    return result.status === 'granted' ? { ...result, registered: false } : result;
   }
+  if (result.status === 'denied') return result;
   let registered = false;
   try {
     registered = await syncPushDevice();
@@ -284,7 +344,9 @@ export function subscribeToPushEvents(onOpen: (open: PushOpen) => void): () => v
     if (!isOpenTap(Notifications, tap)) return;
     const identifier = tap.notification.request.identifier;
     claimResponse(identifier)
-      .then((fresh) => { if (fresh) onOpen(toPushOpen(tap)); })
+      .then((fresh) => {
+        if (fresh) onOpen(toPushOpen(tap));
+      })
       .catch(() => undefined);
   });
   const token = Notifications.addPushTokenListener(() => {

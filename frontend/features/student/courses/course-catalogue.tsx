@@ -15,15 +15,9 @@ import {
   StudentErrorState,
 } from "@/features/student/components";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
+import { givesWay } from "@/lib/api/error-message";
+import { formatMinor } from "@/lib/format/money";
 import { CourseGridSkeleton } from "./course-skeletons";
-
-function money(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency || "INR",
-    minimumFractionDigits: 0, maximumFractionDigits: 2,
-  }).format(amountMinor / 100);
-}
 
 export function CourseCatalogue() {
   const courses = useGetStudentCoursesQuery();
@@ -44,7 +38,7 @@ export function CourseCatalogue() {
 
         {courses.isLoading ? (
           <CourseGridSkeleton />
-        ) : courses.error ? (
+        ) : givesWay(courses) ? (
           <StudentErrorState
             title="Courses unavailable"
             error={courses.error}
@@ -63,7 +57,7 @@ export function CourseCatalogue() {
                     <h2 className="text-[18px] font-semibold text-[#0A1931]">{course.title}</h2>
                     <p className="mt-1 text-[12px] text-[#5F6B80]">{course.code}</p>
                   </div>
-                  <CommerceBadge>{money(course.priceMinor, course.currency)}</CommerceBadge>
+                  <CommerceBadge>{formatMinor(course.priceMinor, course.currency)}</CommerceBadge>
                 </div>
 
                 <div>

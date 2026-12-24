@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Circle, FileText, Loader2, TriangleAlert } from "lucide-react";
 
+import { givesWay } from "@/lib/api/error-message";
 import {
   useGetResumeFileStatusQuery,
   useGetResumeVersionQuery,
@@ -158,7 +159,7 @@ export function ParsingStep({
         </ErrorNote>
       )}
 
-      {status.isError && !failed && (
+      {givesWay(status) && !failed && (
         <ErrorNote>We lost track of your upload. Try uploading it again.</ErrorNote>
       )}
 
@@ -203,7 +204,7 @@ export function ParsingStep({
               !readable &&
               !failed &&
               !error &&
-              !status.isError &&
+              !givesWay(status) &&
               index === 0;
 
             return (
@@ -264,7 +265,7 @@ export function ParsingStep({
               </PillButton>
             )}
           </div>
-        ) : failed || status.isError ? (
+        ) : failed || givesWay(status) ? (
           <div className="flex gap-2">
             <PillButton variant="secondary" onClick={onPaste} className="flex-1">
               Paste text instead

@@ -45,7 +45,10 @@ export function AuthPageShell({
         />
 
         <div className="relative flex items-center justify-between gap-3">
-          <BrandIcon className="h-11 w-11" />
+          {/* The mark is navy: on this panel it needs a light tile behind it. */}
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white">
+            <BrandIcon className="h-8 w-8" />
+          </span>
           <div>
             <p className="text-lg font-semibold tracking-tight">
               <BrandWordmark light />

@@ -20,6 +20,7 @@ from app.core.deps import (
     CurrentUser,
     DbSession,
     get_request_id,
+    rate_limit,
     require_active_access_window,
     require_active_subscription,
     require_role,
@@ -132,7 +133,8 @@ async def save_primary_resume(
 @router.post(
     "/profile/prefill/{resume_version_id}",
     response_model=CareerResponse,
-    dependencies=[CandidateOnly],
+    # A model reads the CV here too, so it counts with every other reading.
+    dependencies=[CandidateOnly, Depends(rate_limit("resume.read"))],
 )
 async def prefill_career_details(
     resume_version_id: uuid.UUID, user: CurrentUser, session: DbSession

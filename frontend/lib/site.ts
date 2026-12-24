@@ -9,7 +9,11 @@
 
 const trim = (url: string) => url.replace(/\/+$/, "");
 
-export const SITE_URL = trim(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000");
+/** Vercel sets this on the server by itself; it is the live site's address. */
+const DEPLOYED = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+export const SITE_URL = trim(
+  process.env.NEXT_PUBLIC_SITE_URL || (DEPLOYED ? `https://${DEPLOYED}` : "http://localhost:3000"),
+);
 export const PORTAL_URL = trim(process.env.NEXT_PUBLIC_PORTAL_URL || "");
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@bharatpath.com";
 

@@ -6,8 +6,11 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { minPasswordLength, passwordError } from "@/features/auth/hooks/use-signup-flow";
 import { formatPasswordError, type CognitoPoolType } from "@/lib/auth/cognito";
-import { changeMyPassword, currentPasswordPool } from "@/lib/auth/password";
-import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
+import {
+  changeMyPassword,
+  currentPasswordPool,
+  signOutAfterPasswordChange,
+} from "@/lib/auth/password";
 
 /** Each portal keeps its own look: the same form, that portal's tokens. */
 export type PasswordTheme = "student" | "employer" | "console";
@@ -166,14 +169,13 @@ export function ChangePasswordModal({
     setBusy(true);
     try {
       await changeMyPassword(current, next, pool);
-      showSuccessFeedback("Password changed.");
-      setBusy(false);
-      reset();
-      onClose();
     } catch (failure) {
       setError(formatPasswordError(failure));
       setBusy(false);
+      return;
     }
+    // Still busy: the page is about to leave for the sign-in page.
+    await signOutAfterPasswordChange();
   };
 
   return (
@@ -182,7 +184,7 @@ export function ChangePasswordModal({
       onClose={close}
       closeDisabled={busy}
       title="Change password"
-      description="Enter your current password, then choose a new one."
+      description="Enter your current password, then choose a new one. You will be signed out on this device. Your other devices will be signed out within an hour."
       variant={themeName === "student" ? "student" : "default"}
       panelClassName="max-w-[440px]"
     >

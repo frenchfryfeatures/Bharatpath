@@ -15,7 +15,7 @@
  */
 import { Platform } from 'react-native';
 import { uploadAsync, FileSystemUploadType } from 'expo-file-system/legacy';
-import { apiRequest, ApiError, getBaseUrl } from './client';
+import { apiRequest, ApiError, getBaseUrl, storageTransfer } from './client';
 
 export interface ProfilePhotoResponse {
   url: string | null;
@@ -96,7 +96,8 @@ export class PhotoUploadError extends Error {
   body: string;
 
   constructor(status: number, body: string) {
-    super(`Photo storage upload failed with status ${status}: ${body}`);
+    // The status and body are for the log; a candidate reads this sentence.
+    super('Your photo could not be sent. Please try again.');
     this.name = 'PhotoUploadError';
     this.status = status;
     this.body = body;
@@ -116,11 +117,11 @@ export async function uploadPhotoBinary(
   const contentType = mimeType || 'image/jpeg';
 
   if (Platform.OS !== 'web') {
-    const result = await uploadAsync(targetUrl, fileUri, {
+    const result = await storageTransfer(() => uploadAsync(targetUrl, fileUri, {
       httpMethod: 'PUT',
       uploadType: FileSystemUploadType.BINARY_CONTENT,
       headers: { 'Content-Type': contentType },
-    });
+    }));
     if (result.status < 200 || result.status >= 300) {
       throw new PhotoUploadError(
         result.status,
@@ -137,11 +138,11 @@ export async function uploadPhotoBinary(
   }
   const blob = await localFile.blob();
 
-  const response = await fetch(targetUrl, {
+  const response = await storageTransfer(() => fetch(targetUrl, {
     method: 'PUT',
     headers: { 'Content-Type': contentType },
     body: blob,
-  });
+  }));
 
   if (!response.ok) {
     const text = await response.text();

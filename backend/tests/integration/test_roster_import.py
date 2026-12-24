@@ -9,12 +9,15 @@ account. Accepting is invite-and-accept consent, ROSTER scope only.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.core.tenant import TenantContext
+from app.modules.college import domain, service
 from app.modules.college.domain import CONSENT_VERSION
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_college import APP_URL, COLLEGE, STUDENT, _allocate, _college
@@ -49,6 +52,27 @@ async def _upload(client: Any, college: dict[str, Any], csv: str, name: str = "r
     return await client.post(
         IMPORTS, json={"file_name": name, "csv": csv}, headers=college["headers"]
     )
+
+
+async def _send_as(college: dict[str, Any], import_id: str, *, now: datetime | None = None) -> int:
+    """The sending itself, for a clock or a failure the route cannot be given."""
+    async with sessions(APP_URL)() as session, session.begin():
+        member = await _scalar(
+            "SELECT user_id FROM memberships WHERE tenant_id = :t", t=college["tenant_id"]
+        )
+        ctx = TenantContext(member, uuid.UUID(college["tenant_id"]), "COLLEGE_ADMIN", "BUSINESS")
+        sent, _ = await service.send_invitations(
+            session, ctx=ctx, import_id=uuid.UUID(import_id), now=now
+        )
+    return sent
+
+
+async def _committed(client: Any, college: dict[str, Any], students: int) -> str:
+    phones = "\n".join(_phone() for _ in range(students))
+    import_id = (await _upload(client, college, f"phone\n{phones}\n")).json()["id"]
+    done = await client.post(f"{IMPORTS}/{import_id}/commit", headers=college["headers"])
+    assert done.status_code == 200, done.text
+    return str(import_id)
 
 
 async def _committed_and_sent(client: Any, college: dict[str, Any], csv: str) -> str:
@@ -273,6 +297,59 @@ async def test_sending_queues_one_event_per_invitation_with_no_contact_in_it(
         )
     assert len(payloads) == 2
     assert not any(phone in payload for payload in payloads for phone in phones)
+
+
+async def test_a_day_of_invitations_is_counted_by_student_and_not_by_file(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(domain, "MAX_INVITATIONS_A_DAY", 3)
+    college, other = [await _college(client, mint_token) for _ in range(2)]
+
+    async def send(who: dict[str, Any], import_id: str) -> Any:
+        return await client.post(f"{IMPORTS}/{import_id}/invitations/send", headers=who["headers"])
+
+    async def committed(who: dict[str, Any], students: int) -> str:
+        return await _committed(client, who, students)
+
+    assert (await send(college, await committed(college, 2))).json()["sent"] == 2
+    larger = await committed(college, 2)
+    refused = await send(college, larger)
+    assert (refused.status_code, refused.json()["code"]) == (429, "college_invitations_daily_limit")
+    assert refused.json()["params"]["left"] == 1
+    wait = refused.json()["params"]["retry_after_seconds"]
+    assert 86_000 <= wait <= 86_400 and refused.headers["Retry-After"] == str(wait)
+
+    # Nobody in the refused file was invited or queued, and it can be sent later.
+    view = (await client.get(f"{IMPORTS}/{larger}", headers=college["headers"])).json()
+    assert view["invitations"]["pending"] == 2 and view["invitations"]["sent"] == 0
+    queued = "SELECT count(*) FROM outbox WHERE payload->>'import_id' = :i"
+    assert await _scalar(queued, i=larger) == 0
+    # What is left of the day still goes out, and another college has its own.
+    assert (await send(college, await committed(college, 1))).json()["sent"] == 1
+    assert (await send(other, await committed(other, 3))).json()["sent"] == 3
+
+    # And the refused file goes the next day.
+    tomorrow = datetime.now(UTC) + timedelta(days=1, minutes=1)
+    assert await _send_as(college, larger, now=tomorrow) == 2
+
+
+async def test_a_sending_that_failed_uses_none_of_the_day(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The day is counted from the invitations themselves, so one that was
+    undone was never counted."""
+    monkeypatch.setattr(domain, "MAX_INVITATIONS_A_DAY", 2)
+    college = await _college(client, mint_token)
+    import_id = await _committed(client, college, 2)
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise ConnectionError("the database went away")
+
+    with monkeypatch.context() as patched, pytest.raises(ConnectionError):
+        patched.setattr(service, "emit", broken)
+        await _send_as(college, import_id)
+    again = await client.post(f"{IMPORTS}/{import_id}/invitations/send", headers=college["headers"])
+    assert again.status_code == 200 and again.json()["sent"] == 2
 
 
 async def test_a_committed_roster_row_is_held_by_the_database(client: Any, mint_token: Any) -> None:

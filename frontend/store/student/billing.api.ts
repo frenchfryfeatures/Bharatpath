@@ -1,7 +1,7 @@
 import { baseApi } from "@/store/api/base-api";
 
 export type CandidatePlan = { code: string; audience: "CANDIDATE"; period: string; months: number; price_minor: number; seat_allowance: null };
-export type CandidateSubscription = { state: string; has_access: boolean; plan_code: string | null; period: string | null; current_period_start: string | null; current_period_end: string | null; cancel_at: string | null; renews_automatically: boolean; mandate_state: string | null };
+export type CandidateSubscription = { state: string; has_access: boolean; through_college?: boolean; plan_code: string | null; period: string | null; current_period_start: string | null; current_period_end: string | null; cancel_at: string | null; renews_automatically: boolean; mandate_state: string | null };
 export type CandidateCheckout = { payment_id: string; status: string; amount_minor: number; list_amount_minor: number | null; currency: string; redirect_url: string | null };
 
 export const candidateBillingApi = baseApi.injectEndpoints({ endpoints: (builder) => ({

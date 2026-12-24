@@ -22,13 +22,10 @@ import {
 import {
   DownloadSimple,
   Trash,
-  CheckCircle,
-  Clock,
   WarningCircle,
   X,
-  FileText,
 } from 'phosphor-react-native';
-import { Colors, Spacing, Radii } from '@/theme/tokens';
+import { Colors, Radii } from '@/theme/tokens';
 import {
   fetchPrivacyRequests,
   requestPrivacyExport,
@@ -54,6 +51,17 @@ function formatDate(isoString: string | null | undefined): string {
   return `${day} ${month} ${year}`;
 }
 
+/** On the reader's own clock, as on the website: the wait is only a day. */
+function formatDateTime(isoString: string): string {
+  return new Date(isoString).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 const TYPE_LABELS: Record<PrivacyRequest['type'], string> = {
   EXPORT: 'Data export',
   DELETE: 'Account deletion',
@@ -68,10 +76,13 @@ const STATE_CONFIG: Record<
   COMPLETED: { label: 'COMPLETED', bg: '#E6F1EA', fg: '#1F6B45' },
   REJECTED: { label: 'DECLINED', bg: '#FEE2E2', fg: '#991B1B' },
 };
+/** A deletion ends this way only when they take it back. */
+const WITHDRAWN = { label: 'WITHDRAWN', bg: '#F0EBDF', fg: '#5F6B80' };
 
 export function DataRightsSection() {
-  const [requests, setRequests] = useState<PrivacyRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Null until the server has answered: not knowing is never shown as having none.
+  const [requests, setRequests] = useState<PrivacyRequest[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
@@ -79,14 +90,13 @@ export function DataRightsSection() {
   const [error, setError] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
+    setLoadFailed(false);
+    // An empty list is not kept: something may have been asked for since.
+    setRequests((known) => (known?.length ? known : null));
     try {
-      setError(null);
-      const items = await fetchPrivacyRequests();
-      setRequests(items);
-    } catch (err: any) {
-      console.warn('[DataRightsSection] load error:', err);
-    } finally {
-      setLoading(false);
+      setRequests(await fetchPrivacyRequests());
+    } catch {
+      setLoadFailed(true);
     }
   }, []);
 
@@ -94,12 +104,17 @@ export function DataRightsSection() {
     loadRequests();
   }, [loadRequests]);
 
+  const showNew = (added: PrivacyRequest) => {
+    setRequests((known) => known && [added, ...known.filter((r) => r.id !== added.id)]);
+    // Alone in a list that never loaded, it would hide the others.
+    if (!requests) void loadRequests();
+  };
+
   const handleRequestExport = async () => {
     setError(null);
     setExporting(true);
     try {
-      const newReq = await requestPrivacyExport();
-      setRequests((prev) => [newReq, ...prev.filter((r) => r.id !== newReq.id)]);
+      showNew(await requestPrivacyExport());
       AppAlert.alert(
         'Export Requested',
         'Your data export request has been submitted. You can check status under Your Requests.',
@@ -107,6 +122,7 @@ export function DataRightsSection() {
       );
     } catch (err: any) {
       setError(err?.message || 'Could not request data export. Please try again.');
+      void loadRequests(); // One may be open that is not on screen.
     } finally {
       setExporting(false);
     }
@@ -116,8 +132,7 @@ export function DataRightsSection() {
     setError(null);
     setDeleting(true);
     try {
-      const newReq = await requestPrivacyDeletion();
-      setRequests((prev) => [newReq, ...prev.filter((r) => r.id !== newReq.id)]);
+      showNew(await requestPrivacyDeletion());
       setDeleteModalVisible(false);
       AppAlert.alert(
         'Deletion Requested',
@@ -126,19 +141,24 @@ export function DataRightsSection() {
       );
     } catch (err: any) {
       setError(err?.message || 'Could not request account deletion. Please try again.');
+      // The window covers the list that shows the open one.
+      if (err?.code === 'dsr_request_already_open') setDeleteModalVisible(false);
+      void loadRequests();
     } finally {
       setDeleting(false);
     }
   };
 
   const handleWithdraw = async (id: string) => {
+    setError(null);
     setBusyRequestId(id);
     try {
-      await withdrawPrivacyRequest(id);
-      await loadRequests();
+      const withdrawn = await withdrawPrivacyRequest(id);
+      setRequests((known) => known && known.map((r) => (r.id === id ? withdrawn : r)));
       AppAlert.alert('Request Withdrawn', 'Your request has been withdrawn successfully.', [{ text: 'OK' }]);
     } catch (err: any) {
       AppAlert.alert('Error', err?.message || 'Could not withdraw request.', [{ text: 'OK' }]);
+      void loadRequests();
     } finally {
       setBusyRequestId(null);
     }
@@ -160,6 +180,13 @@ export function DataRightsSection() {
     }
   };
 
+  const errorBox = error ? (
+    <View style={styles.errorBox}>
+      <WarningCircle size={16} color={Colors.red.fg} weight="fill" />
+      <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+    </View>
+  ) : null;
+
   return (
     <View style={styles.card}>
       {/* Header Row */}
@@ -175,13 +202,8 @@ export function DataRightsSection() {
         </View>
       </View>
 
-      {/* Error display */}
-      {error ? (
-        <View style={styles.errorBox}>
-          <WarningCircle size={16} color={Colors.red.fg} weight="fill" />
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : null}
+      {/* Error display: in the window while it is open */}
+      {deleteModalVisible ? null : errorBox}
 
       {/* Action Buttons Row */}
       <View style={styles.buttonsRow}>
@@ -243,14 +265,26 @@ export function DataRightsSection() {
       <View style={styles.requestsSection}>
         <Text style={styles.requestsEyebrow}>YOUR REQUESTS</Text>
 
-        {loading ? (
+        {!requests && loadFailed ? (
+          <View>
+            <Text style={styles.emptyRequestsText}>We could not load your requests.</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void loadRequests()}
+              style={styles.retryButton}
+            >
+              <Text style={styles.actionLinkText}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : !requests ? (
           <View style={styles.loadingBox}>
             <ActivityIndicator size="small" color={Colors.brandAccent} />
           </View>
         ) : requests.length > 0 ? (
           <View style={styles.requestsList}>
             {requests.map((item, idx) => {
-              const stateInfo = STATE_CONFIG[item.state] || {
+              const withdrawn = item.type === 'DELETE' && item.state === 'REJECTED';
+              const stateInfo = withdrawn ? WITHDRAWN : STATE_CONFIG[item.state] || {
                 label: item.state,
                 bg: '#F5F1FA',
                 fg: '#5F4DB2',
@@ -289,9 +323,9 @@ export function DataRightsSection() {
                     <Text style={styles.itemDate}>Requested {dateStr}</Text>
                   </View>
 
-                  {item.erasable_at ? (
+                  {item.erasable_at && !withdrawn && item.state !== 'COMPLETED' ? (
                     <Text style={styles.erasableText}>
-                      Earliest erasure: {formatDate(item.erasable_at)}
+                      Earliest erasure: {formatDateTime(item.erasable_at)}
                     </Text>
                   ) : null}
 
@@ -353,6 +387,7 @@ export function DataRightsSection() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Request account deletion?</Text>
               <Pressable
+                accessibilityRole="button" accessibilityLabel="Close"
                 onPress={() => setDeleteModalVisible(false)}
                 disabled={deleting}
                 style={styles.modalCloseBtn}
@@ -372,6 +407,8 @@ export function DataRightsSection() {
                 Review your request carefully before continuing.
               </Text>
             </View>
+
+            {errorBox}
 
             <View style={styles.modalActionsRow}>
               <Pressable
@@ -598,6 +635,11 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: '#5F6B80',
     marginTop: 2,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    minHeight: 48,
+    justifyContent: 'center',
   },
   modalOverlay: {
     flex: 1,

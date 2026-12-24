@@ -97,6 +97,42 @@ const ICONS: Record<string, string> = {
 	Instagram: "instagram-logo",
 };
 
+/**
+ * What people paste that the stored fonts cannot draw, as the nearest thing they can. Anything left over that no
+ * font has is printed as "?" by the renderer, which the live preview shows.
+ */
+const PLAIN: [RegExp, string][] = [
+	// Bullets and ticks, with the private codes Word stores its own as.
+	[/[●○■□◆◇▪▫◦∙►▶▸➤➢❖✓✔✅☑\uF0A7\uF0B7\uF0D8\uF0FC]\uFE0F?/gu, "•"],
+	[/[→⇒➔➜]\uFE0F?/gu, "->"],
+	[/←/gu, "<-"],
+	[/\s*↑\s*/gu, " up "],
+	[/\s*↓\s*/gu, " down "],
+	[/[★⭐]\uFE0F?/gu, "*"],
+	// Emoji, whole sequences. ©, ® and ™ count as emoji too, and every font has them.
+	[/(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}][\u200D\uFE0F]* ?/gu, ""],
+	[/[☆\uFE0F\u20E3]/gu, ""],
+];
+const PLAIN_FOR_FONT: Record<string, [RegExp, string][]> = {
+	"Libre Baskerville": [
+		[/≥/gu, ">="],
+		[/≤/gu, "<="],
+		[/≈/gu, "~"],
+	],
+};
+
+/** `value` with every printed string made drawable. A link is followed, not printed, so it is left alone. */
+function drawable<T>(value: T, swaps: [RegExp, string][]): T {
+	if (typeof value === "string")
+		return swaps.reduce<string>((text, [from, to]) => text.replace(from, to), value).trim() as T;
+	if (Array.isArray(value)) return value.map((item) => drawable(item, swaps)) as T;
+	if (value && typeof value === "object")
+		return Object.fromEntries(
+			Object.entries(value).map(([key, item]) => [key, key === "url" ? item : drawable(item, swaps)]),
+		) as T;
+	return value;
+}
+
 export function escapeHtml(value: string): string {
 	return value
 		.replace(/&/g, "&amp;")
@@ -139,7 +175,8 @@ const nextId = () => `bp-${(counter++).toString(36)}`;
 
 export function toResumeData(input: RenderInput): ResumeData {
 	counter = 0;
-	const { view, style } = input;
+	const { style } = input;
+	const view = drawable(input.view, [...PLAIN, ...(PLAIN_FOR_FONT[style.font] ?? [])]);
 	const data = structuredClone(defaultResumeData);
 	const heading = (key: string, fallback: string) => view.headings[key] ?? fallback;
 

@@ -131,18 +131,9 @@ export function CandidateList({ candidates, loading, error, pageSize, emptyMessa
 
   return (
     <div ref={impressionRoot} className="flex min-h-full flex-col gap-3">
-      {loading ? (
-        <CandidateListSkeleton count={Math.min(pageSize, 10)} />
-      ) : error ? (
-        <EmployerErrorState
-          error={error}
-          fallback="Candidates could not be loaded. Check your employer subscription and API connection."
-        />
-      ) : candidates.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#dfe3e9] bg-white p-10 text-center text-xs text-[#737d8c]">
-          {emptyMessage}
-        </div>
-      ) : (
+      {loading && <CandidateListSkeleton count={Math.min(pageSize, 10)} />}
+      {/* The cards stay when only a refresh failed. */}
+      {!loading &&
         candidates.map((candidate) => (
           <div
             key={candidate.candidateId}
@@ -157,7 +148,17 @@ export function CandidateList({ candidates, loading, error, pageSize, emptyMessa
               matchReason={explain?.(candidate)}
             />
           </div>
-        ))
+        ))}
+      {!loading && Boolean(error) && (
+        <EmployerErrorState
+          error={error}
+          fallback="Candidates could not be loaded. Please try again."
+        />
+      )}
+      {!loading && !error && candidates.length === 0 && (
+        <div className="rounded-xl border border-dashed border-[#dfe3e9] bg-white p-10 text-center text-xs text-[#737d8c]">
+          {emptyMessage}
+        </div>
       )}
       <CandidateDetailsDialog
         open={selectedCandidateId !== null}

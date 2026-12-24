@@ -9,14 +9,13 @@ the same things is money wasted.
 **Every question is written by the model; there are no fixed questions**
 (client, 2026-09-29: "only ai and not fixed questions"). A question the model
 cannot write is a 503 the app retries, never a stock question in its place.
-Two implementations:
 
-* **OpenAI** (`openai_questioner.py`) -- the default.
-* **Stub** -- tests and local work without a key; `Settings` refuses it in
-  staging and production. Deterministic from its inputs, so a test can
-  predict it.
+OpenAI (`openai_questioner.py`) is the only implementation. With
+`INTERVIEW_QUESTION_PROVIDER=none` -- tests, CI and work without a key -- no
+interview starts and no purchase is spent. **There is no stub** (the user,
+2026-12-23); the tests' own writer is in `tests/fake_interview.py`.
 
-What a real implementation must satisfy:
+What an implementation must satisfy:
 
   * It is given the CV **with contact details removed** (`domain.redact_contacts`),
     the onboarding answers except the accessibility one, the language to ask
@@ -35,7 +34,6 @@ What a real implementation must satisfy:
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Protocol
@@ -43,13 +41,13 @@ from typing import Any, Protocol
 from fastapi import status
 
 from app.core.errors import AppError
-from app.modules.interview.domain import KIND_FOLLOW_UP, KIND_NEW_TOPIC, KIND_OPENING
 from app.settings import get_settings
 
 
 class QuestionUnavailableError(AppError):
-    """The model could not be reached, or wrote nothing usable in
-    `MAX_DRAFT_ATTEMPTS` tries. Nothing was written; retry the request."""
+    """The model could not be reached, wrote nothing usable in
+    `MAX_DRAFT_ATTEMPTS` tries, or is not set up. Nothing was written; retry
+    the request."""
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "interview_question_unavailable"
@@ -94,48 +92,13 @@ class QuestionProvider(Protocol):
     async def draft(self, *, context: QuestionContext) -> dict[str, Any]: ...
 
 
-class StubQuestionProvider:
-    """A question derived from a hash of what it was shown, so it differs
-    between sessions and positions and never between runs. Follows up when the
-    previous answer was transcribed."""
-
-    name = "stub"
-    model_id = "stub-questioner"
-    prompt_version = "stub-1"
-
-    async def draft(self, *, context: QuestionContext) -> dict[str, Any]:
-        seed = "|".join(
-            (
-                str(context.session_number),
-                str(context.index),
-                context.resume_text or "",
-                *context.earlier_questions,
-                *(q.prompt for q in context.this_session),
-            )
-        )
-        digest = hashlib.sha256(seed.encode()).hexdigest()[:10]
-        if context.index == 0:
-            kind = KIND_OPENING
-        elif context.this_session and context.this_session[-1].transcript:
-            kind = KIND_FOLLOW_UP
-        else:
-            kind = KIND_NEW_TOPIC
-        return {
-            "kind": kind,
-            "prompt": f"Stub question {context.index + 1} ({digest}): describe some of your work.",
-            "looking_for": "Stub guidance: one specific example, your own part, and what happened.",
-        }
-
-
 @lru_cache(maxsize=1)
 def get_question_provider() -> QuestionProvider:
+    """The model, or `QuestionUnavailableError`. Never a stand-in."""
     settings = get_settings()
     if settings.interview_question_provider == "openai":
         # Imported here: `openai_questioner` imports this module.
         from app.modules.interview.openai_questioner import OpenAIQuestionProvider
 
         return OpenAIQuestionProvider(model_id=settings.interview_question_model_id)
-    if settings.interview_question_provider == "stub":
-        return StubQuestionProvider()
-    # Unreachable while `Settings` allows only the two above.
     raise QuestionUnavailableError()

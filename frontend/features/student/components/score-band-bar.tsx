@@ -1,4 +1,4 @@
-import { bandIndex, bandLabel } from "@/features/student/formatters";
+import { bandIndex, bandLabel, UI_SCORE_MAX } from "@/features/student/formatters";
 import type { ScoreScale } from "@/features/student/types";
 
 /*
@@ -6,9 +6,10 @@ import type { ScoreScale } from "@/features/student/types";
  * SCORE BAND BAR
  *
  * One segment per band from `GET /candidate/score/scale`: the count, the
- * order, the names and the ranges are all the backend's. Segments up to and
- * including the candidate's band are gold. Deliberately a flat strip, never a
- * red-to-green gauge (design-system §1).
+ * order, the names and the ranges are all the backend's, except that the last
+ * band ends at 1000 (`UI_SCORE_MAX`). Segments up to and including the
+ * candidate's band are gold. Deliberately a flat strip, never a red-to-green
+ * gauge (design-system §1).
  *
  * It shows where a candidate stands and nothing more: no distance to the next
  * band, no points gained. Both are an explanation of the score, which the
@@ -89,7 +90,7 @@ export function ScoreBandBar({
                   onNavy ? "text-[#C9C1EA]" : "text-[#5F6B80]",
                 ].join(" ")}
               >
-                {range.lowest}–{range.highest}
+                {range.lowest}–{range.highest === scale.highest ? UI_SCORE_MAX : range.highest}
               </span>
             </span>
           ))}

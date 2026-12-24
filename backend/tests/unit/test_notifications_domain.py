@@ -39,6 +39,7 @@ PAYLOADS: dict[str, dict[str, object]] = {
     "kyb.reviewed": {"decision": "APPROVED"},
     "college.consent_revoked": {"scopes": ["ROSTER", "INDIVIDUAL"]},
     "interview.session_evaluated": {"outcome": "EVALUATED"},
+    "integrity.version_evaluated": {"suppresses": True},
 }
 ACTIVE = Recipient(account_active=True, phone="+919800000001", email="a@example.test")
 

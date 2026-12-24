@@ -23,6 +23,8 @@ import type {
   MonthPlacement,
 } from "../types";
 
+import { figure } from "../../withheld";
+
 /*
  * The order the backend counts them (`analytics.domain.APPLICATION_STAGES` /
  * `APPLICATION_MILESTONES`), held here rather than read off the response, so
@@ -71,22 +73,22 @@ function metricsFrom(
     {
       id: "median-score",
       label: "Median cohort Bharatpath Score",
-      value: overview?.medianScore ?? 0,
+      value: figure(overview?.medianScore),
     },
     {
       id: "applications",
       label: "Applications sent",
-      value: overview?.applications ?? 0,
+      value: figure(overview?.applications),
     },
     {
       id: "interviews",
       label: "Interviews scheduled",
-      value: overview?.interviews ?? 0,
+      value: figure(overview?.interviews),
     },
     {
       id: "hired",
       label: "Hired via platform",
-      value: overview?.platformHires ?? 0,
+      value: figure(overview?.platformHires),
     },
   ];
 }

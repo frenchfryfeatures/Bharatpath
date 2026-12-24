@@ -60,7 +60,7 @@ import {
   type SalaryType,
   type Visibility,
 } from "@/features/jobs";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 
@@ -68,7 +68,8 @@ import { useJobCreateForm } from "../hooks/use-job-create-form";
 import {
   hasThreshold,
   previewThreshold,
-  THRESHOLD_MAX,
+  reachSentence,
+  sliderMax,
   THRESHOLD_MIN,
   THRESHOLD_STEP,
 } from "../threshold";
@@ -110,6 +111,17 @@ const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
 const MAX_SKILL_YEARS_ROWS = 50;
+
+/** Why the job was refused. Only the server compares the whole posting, so for
+ * details that disagree its own reason is the one that says what to change. */
+function jobRefusal(error: unknown, fallback: string): string {
+  const reason = getApiErrorParams(error)?.reason;
+  if (getApiErrorCode(error) !== "job_details_invalid" || typeof reason !== "string" || !reason) {
+    return getApiErrorMessage(error, fallback);
+  }
+  // Some of its reasons are written as a phrase, not a sentence.
+  return `${reason[0].toUpperCase()}${reason.slice(1)}${/[.!?]$/.test(reason) ? "" : "."}`;
+}
 
 export interface JobCreatePageProps {
   initialValues?: CreateJobFormValues;
@@ -250,21 +262,46 @@ export function JobCreatePage({
     window.setTimeout(() => setToast(null), 6000);
   };
 
+  /** Open the step the first of these is on, mark them all, and say so. */
+  const showProblems = (
+    found: typeof problems,
+    message: string,
+    first = '[role="alert"], [aria-invalid="true"]',
+  ) => {
+    go(errorStep(Object.keys(found)[0]));
+    setErrors(found);
+    showToast(message);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(first)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
   /** Validate, and if anything is wrong, say so and show the first one. */
   const checkForm = () => {
     if (validate()) return true;
-    go(errorStep(Object.keys(problems)[0]));
-    setErrors(problems);
-    showToast("Some required details are missing. Check the fields in red.");
-    window.requestAnimationFrame(() => {
-      document
-        .querySelector('[role="alert"], [aria-invalid="true"]')
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
+    showProblems(
+      problems,
+      "Some required details are missing. Check the fields in red.",
+    );
     return false;
   };
 
   const saveJob = async () => {
+    // A draft may be unfinished, but the server takes none with a question it
+    // refuses, and that question may be one of several.
+    const questions = Object.entries(problems).filter(([key]) =>
+      key.startsWith("screening."),
+    );
+    if (questions.length) {
+      showProblems(
+        Object.fromEntries(questions),
+        "The job was not saved. Change or remove the question in red, then save again.",
+        '[aria-invalid="true"]',
+      );
+      return;
+    }
     const partial = Object.keys(problems).length > 0;
     if (partial && isPaused) {
       checkForm();
@@ -288,7 +325,7 @@ export function JobCreatePage({
       router.push("/employer/jobs");
     } catch (error) {
       showToast(
-        getApiErrorMessage(
+        jobRefusal(
           error,
           "Check your entries. Unfinished changes remain in this browser.",
         ),
@@ -317,7 +354,7 @@ export function JobCreatePage({
       showSuccessFeedback("Job published.");
       router.replace("/employer/jobs");
     } catch (error) {
-      showToast(getApiErrorMessage(error, "Could not publish the job"));
+      showToast(jobRefusal(error, "Could not publish the job"));
     }
   };
 
@@ -462,6 +499,25 @@ export function JobCreatePage({
             ))}
           </div>
         )}
+        {isPublished ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[#edf2fa] px-4 py-3 text-[13px] leading-5 text-[#28578f]">
+            This job is live. Pause it before changing its details.
+            <button
+              type="button"
+              onClick={askPause}
+              disabled={isSaving}
+              className="cursor-pointer font-semibold underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Pause job
+            </button>
+          </div>
+        ) : null}
+        {isClosed ? (
+          <div className="mb-4 rounded-[10px] bg-[#f4f5f7] px-4 py-3 text-[13px] leading-5 text-[#5d6673]">
+            This job is permanently closed. Duplicate it to create a new draft
+            with the same details.
+          </div>
+        ) : null}
         <fieldset disabled={disabled} className="min-w-0">
           {step === 1 && (
             <>
@@ -984,11 +1040,15 @@ export function JobCreatePage({
                     label="Preferred qualifications"
                     wide
                     hint="One per line."
+                    error={errors["content.preferred_qualifications"]}
                   >
                     <LinesInput
                       rows={3}
                       value={details.content.preferred_qualifications}
                       disabled={disabled}
+                      invalid={Boolean(
+                        errors["content.preferred_qualifications"],
+                      )}
                       ariaLabel="Preferred qualifications"
                       onChange={(items) =>
                         setDetail("content", "preferred_qualifications", items)
@@ -1092,6 +1152,7 @@ export function JobCreatePage({
                   <Field
                     label="Years of experience per skill"
                     hint="Optional. Only for required skills."
+                    error={errors["skills.experience"]}
                   >
                     <div className="flex flex-col gap-2">
                       {skillYears.map((row, index) => (
@@ -1624,6 +1685,7 @@ export function JobCreatePage({
                   {/* MINIMUM SCORE - unchanged from the original composer */}
                   <Field
                     label="Minimum Bharatpath Score threshold"
+                    hint="Candidates below it cannot apply. 900 is the highest score a resume can earn."
                     trailing={
                       <span className="text-[15px] font-bold text-[#151b2b]">
                         {hasThreshold(values.minScore)
@@ -1636,7 +1698,7 @@ export function JobCreatePage({
                     <input
                       type="range"
                       min={THRESHOLD_MIN}
-                      max={THRESHOLD_MAX}
+                      max={sliderMax(values.minScore)}
                       step={THRESHOLD_STEP}
                       value={values.minScore}
                       disabled={disabled}
@@ -1654,7 +1716,7 @@ export function JobCreatePage({
 
                     <div className="mt-1.5 flex justify-between text-[11px] text-[#7b8493]">
                       <span>No minimum</span>
-                      <span>{THRESHOLD_MAX}</span>
+                      <span>{sliderMax(values.minScore)}</span>
                     </div>
                   </Field>
 
@@ -1685,11 +1747,7 @@ export function JobCreatePage({
                         </span>
                       ) : (
                         <span className="text-[13px] font-medium leading-[17px] text-[#28578f]">
-                          {`${
-                            thresholdPreview?.fewer_than_ten
-                              ? "Fewer than 10 candidates"
-                              : `${thresholdPreview?.approximate_count ?? 0} candidates`
-                          } meet the score, minimum experience and primary or first required skill. This is an estimate.`}
+                          {thresholdPreview ? reachSentence(thresholdPreview, values.minScore) : null}
                         </span>
                       )}
                     </div>
@@ -1705,23 +1763,10 @@ export function JobCreatePage({
             {step === 4 ? "Review and publish" : "Step " + step + " of 4"}
           </SectionTitle>
 
-          {isPublished ? (
-            <div className="mb-4 rounded-[10px] bg-[#edf2fa] px-4 py-3.5 text-xs leading-[17px] text-[#28578f]">
-              This job is live. Pause it before changing its details.
-            </div>
-          ) : null}
-
           {isPaused ? (
             <div className="mb-4 rounded-[10px] bg-[#fff7e8] px-4 py-3.5 text-xs leading-[17px] text-[#8a5a00]">
               This job is paused and hidden from candidates. You can update its
               details, publish it again, or close it.
-            </div>
-          ) : null}
-
-          {isClosed ? (
-            <div className="mb-4 rounded-[10px] bg-[#f4f5f7] px-4 py-3.5 text-xs leading-[17px] text-[#5d6673]">
-              This job is permanently closed. Duplicate it to create a new draft
-              with the same details.
             </div>
           ) : null}
 
@@ -1748,7 +1793,7 @@ export function JobCreatePage({
             {step > 1 && (
               <button
                 type="button"
-                className="rounded-lg border px-5 py-3 text-sm font-semibold"
+                className="rounded-[8px] border border-[#e1e5ea] bg-white px-5 py-3 text-sm font-semibold text-[#151b2b] transition hover:bg-[#f7f8fa]"
                 onClick={() => go(step - 1)}
               >
                 Back

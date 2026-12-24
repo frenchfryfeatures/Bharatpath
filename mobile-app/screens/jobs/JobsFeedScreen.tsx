@@ -19,7 +19,6 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Animated,
   View,
-  Text,
   StyleSheet,
   FlatList,
   Pressable,
@@ -27,6 +26,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -40,8 +40,8 @@ import {
 import { Colors, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { JobFiltersSheet } from '@/screens/jobs/JobFiltersSheet';
-import { Alert, type ViewToken } from 'react-native';
-import { rankingEvent } from '@/services/api/jobs';
+import { type ViewToken } from 'react-native';
+import { getFeedbackRevision, rankingEvent } from '@/services/api/jobs';
 import { matchReasonText } from '@/utils/matchReasons';
 import { useJobs } from '@/hooks/useJobs';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
@@ -57,14 +57,13 @@ export { JobCard } from '@/components/jobs/JobCard';
 // Text strings extracted as constants so the JSX contains no literal
 // apostrophes (react/no-unescaped-entities).
 const TXT_ALL_CAUGHT_UP = "You're all caught up";
-const TXT_NO_JOBS_SUB = "We'll tell you when one opens.";
 
 export interface JobsFeedScreenProps {
   activeTab?: TabName;
-  onExternalJobPress?: (jobId: string) => void;
+  onExternalJobPress?: (jobId: string, exposure?: string) => void;
   onTabPress?: (tab: TabName, href: string) => void;
   /** Called with the job id when a card is tapped. */
-  onJobPress?: (jobId: string) => void;
+  onJobPress?: (jobId: string, exposure?: string) => void;
   /** Candidate's declared city, for the header. Optional. */
   candidateCity?: string | null;
 }
@@ -93,6 +92,7 @@ export function JobsFeedScreen({
     hasActiveFilters,
     reset,
     reload,
+    retry,
     refreshSilently,
     membershipRequired,
   } = useJobs();
@@ -104,10 +104,12 @@ export function JobsFeedScreen({
   const focusedBefore = useRef(false);
   // Coming back to the tab refreshes quietly, at most every 30 seconds:
   // switching tabs back and forth must not re-ask the server each time.
+  const feedbackRevision = useRef(getFeedbackRevision());
   const matchingRevision = useRef(getMatchingRevision());
   const lastFocusRefreshAt = useRef(Date.now());
   useFocusEffect(useCallback(() => {
-    const changed = matchingRevision.current !== getMatchingRevision();
+    const changed = matchingRevision.current !== getMatchingRevision() || feedbackRevision.current !== getFeedbackRevision();
+    feedbackRevision.current = getFeedbackRevision();
     matchingRevision.current = getMatchingRevision();
     if (changed || (focusedBefore.current && Date.now() - lastFocusRefreshAt.current >= 30_000)) {
       lastFocusRefreshAt.current = Date.now();
@@ -130,8 +132,8 @@ export function JobsFeedScreen({
   }, [searching, listOpacity]);
 
   const handleJobPress = useCallback(
-    (jobId: string) => {
-      onJobPress?.(jobId);
+    (jobId: string, exposure?: string) => {
+      onJobPress?.(jobId, exposure);
     },
     [onJobPress],
   );
@@ -158,10 +160,6 @@ export function JobsFeedScreen({
     if(ids.length) void rankingEvent('seen',ids);
   }).current;
   const visibility=useRef({itemVisiblePercentThreshold:50,minimumViewTime:700}).current;
-  async function feedback(action:'dismiss'|'hide_company',id?:string){
-    if(await rankingEvent(action,id?[id]:[])) await reload();
-    else Alert.alert('Could not update preferences','Try again.');
-  }
   const visibleJobs = React.useMemo(
     () =>
       jobs.filter((item) => {
@@ -180,6 +178,10 @@ export function JobsFeedScreen({
       void loadMore();
     }
   }, [visibleJobs.length, jobs.length, hasReachedEnd, loadingMore, error, loadMore]);
+
+  // The phone says "end reached" again each time the footer changes height, so
+  // after a failure it is the student who asks: by Retry, or by scrolling on.
+  const scrolledOn = useRef(false);
 
   const renderFooter = () => {
     if (loadingMore) {
@@ -200,17 +202,18 @@ export function JobsFeedScreen({
   };
 
   // BP-05: a failed refresh keeps the jobs already shown and says so here.
+  // Drawn above the list: someone who has read to its end cannot see its head.
   const renderRefreshBanner = () => {
     if (!error || visibleJobs.length === 0) return null;
     return (
       <View style={styles.refreshBanner} accessibilityRole="alert">
         <Text style={styles.refreshBannerText}>{error}</Text>
         <Pressable
-          onPress={membershipRequired ? () => router.push('/subscription' as any) : reload}
+          onPress={membershipRequired ? () => router.push('/subscription' as any) : retry}
           accessibilityRole="button"
           hitSlop={8}
         >
-          <Text style={styles.refreshBannerAction}>{membershipRequired ? 'View membership' : 'Retry'}</Text>
+          <Text style={styles.refreshBannerAction}>{membershipRequired ? 'See membership plans' : 'Retry'}</Text>
         </Pressable>
       </View>
     );
@@ -240,34 +243,27 @@ export function JobsFeedScreen({
             onPress={membershipRequired ? () => router.push('/subscription' as any) : reload}
             accessibilityRole="button"
           >
-            <Text style={styles.retryBtnText}>{membershipRequired ? 'View membership' : 'Try again'}</Text>
+            <Text style={styles.retryBtnText}>{membershipRequired ? 'See membership plans' : 'Try again'}</Text>
           </Pressable>
         </View>
       );
     }
-    if (hasActiveFilters || search.trim()) {
-      return (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>No jobs match these filters</Text>
-          <Pressable
-            style={({ pressed }) => [
-              styles.retryBtn,
-              pressed && styles.btnPressed,
-            ]}
-            onPress={handleResetFilters}
-          >
-            <Text style={styles.retryBtnText}>Reset filters</Text>
-          </Pressable>
-        </View>
-      );
-    }
+    const searched = Boolean(search.trim());
     return (
       <View style={styles.emptyState}>
         <View style={styles.emptyIcon}>
           <Briefcase size={24} color={Colors.brandAccent} weight="duotone" />
         </View>
-        <Text style={styles.emptyTitle}>No jobs in your area yet.</Text>
-        <Text style={styles.emptySubtitle}>{TXT_NO_JOBS_SUB}</Text>
+        <Text style={styles.emptyTitle}>
+          {searched ? 'No results found' : hasActiveFilters ? 'No jobs match these filters' : 'No jobs match right now'}
+        </Text>
+        <Text style={styles.emptySubtitle}>
+          {searched
+            ? 'Try a different search or clear your search.'
+            : hasActiveFilters
+              ? 'Try clearing a filter.'
+              : 'Change your filters, or check back soon.'}
+        </Text>
         <Pressable
           style={({ pressed }) => [styles.emptyActionBtn, pressed && styles.btnPressed]}
           onPress={() => setIsFilterSheetOpen(true)}
@@ -277,6 +273,18 @@ export function JobsFeedScreen({
           <SlidersHorizontal size={16} color={Colors.brandAccent} weight="bold" />
           <Text style={styles.emptyActionText}>Change filters</Text>
         </Pressable>
+        {(searched || hasActiveFilters) && (
+          <Pressable
+            style={({ pressed }) => [
+              styles.retryBtn,
+              pressed && styles.btnPressed,
+            ]}
+            onPress={handleResetFilters}
+            accessibilityRole="button"
+          >
+            <Text style={styles.retryBtnText}>Reset filters</Text>
+          </Pressable>
+        )}
       </View>
     );
   };
@@ -344,6 +352,7 @@ export function JobsFeedScreen({
               placeholder="Role, company or skill"
               placeholderTextColor="#566073"
               value={search}
+              maxLength={100}
               onChangeText={setSearch}
               returnKeyType="search"
               autoCorrect={false}
@@ -362,6 +371,8 @@ export function JobsFeedScreen({
           </View>
         </View>
 
+        {renderRefreshBanner()}
+
         {/* Job list with infinite scroll */}
         <Animated.View style={{ flex: 1, opacity: listOpacity }}>
         <FlatList
@@ -370,30 +381,26 @@ export function JobsFeedScreen({
           data={visibleJobs}
           keyExtractor={(item) => ('provider' in item ? 'external:' : 'native:') + item.id}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => (<View>{'provider' in item ?
-            <ExternalJobCard job={item} onPress={() => {if(item.exposure_id) void rankingEvent('open',[item.exposure_id]);onExternalJobPress?.(item.id)}} /> :
-            <JobCard job={item} matchReason={matchReasonText(item.fit_reasons)} onPress={() => {if(item.exposure_id) void rankingEvent('open',[item.exposure_id]);handleJobPress(item.id)}}
+          renderItem={({ item }) => ('provider' in item ?
+            <ExternalJobCard job={item} onPress={() => {if(item.exposure_id) void rankingEvent('open',[item.exposure_id]);onExternalJobPress?.(item.id, item.exposure_id)}} /> :
+            <JobCard job={item} matchReason={matchReasonText(item.fit_reasons)} onPress={() => {if(item.exposure_id) void rankingEvent('open',[item.exposure_id]);handleJobPress(item.id, item.exposure_id)}}
               applicationStage={applications.byJob[item.id]?.stage ?? item.application_stage}
               statusLoading={applications.loading && !applications.byJob[item.id] && item.application_stage === undefined}
               statusError={applications.error && !applications.byJob[item.id] && item.application_stage === undefined} />
-          }
-          {item.exposure_id && <View style={{paddingHorizontal:10}}>
-            {item.missing_skills?.length ? <Text style={{color:'#536079',fontSize:12}}>Skills to build: {item.missing_skills.join(', ')}</Text>:null}
-            <View style={{flexDirection:'row',gap:20}}>
-              <Pressable onPress={()=>feedback('dismiss',item.exposure_id)}><Text style={{color:'#514993',paddingVertical:12}}>Not interested</Text></Pressable>
-              <Pressable onPress={()=>feedback('hide_company',item.exposure_id)}><Text style={{color:'#514993',paddingVertical:12}}>Hide employer</Text></Pressable>
-            </View>
-          </View>}
-          </View>)}
+          )}
           contentContainerStyle={[
             styles.listContent,
             visibleJobs.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={styles.cardGap} />}
-          ListHeaderComponent={renderRefreshBanner()}
           ListFooterComponent={renderFooter}
           ListEmptyComponent={renderEmpty}
-          onEndReached={() => loadMore()}
+          onScrollBeginDrag={() => { scrolledOn.current = true; }}
+          onEndReached={() => {
+            if (error && !scrolledOn.current) return;
+            scrolledOn.current = false;
+            void loadMore();
+          }}
           onEndReachedThreshold={0.4}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -444,6 +451,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
+    marginHorizontal: 20,
     marginBottom: 12,
     borderRadius: 12,
     backgroundColor: '#FFF4E5',

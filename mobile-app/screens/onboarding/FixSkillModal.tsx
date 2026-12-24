@@ -53,7 +53,7 @@ export function FixSkillModal({
         behavior="padding"
         style={styles.backdrop}
       >
-        <Pressable style={styles.overlayPressable} onPress={onClose} />
+        <Pressable accessible={false} style={styles.overlayPressable} onPress={onClose} />
 
         <View style={styles.sheetContainer}>
           {/* Top Handle Pill */}
@@ -68,6 +68,7 @@ export function FixSkillModal({
               </Text>
             </View>
             <Pressable
+              accessibilityRole="button" accessibilityLabel="Close"
               style={({ pressed }) => [
                 styles.closeButton,
                 pressed && styles.closePressed,

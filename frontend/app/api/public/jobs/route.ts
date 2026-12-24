@@ -1,6 +1,8 @@
+import { publicJobsApi } from "@/lib/api/public-jobs-api";
+
 /** Same-origin, credential-free read of the configured public listings API. */
 export async function GET(request: Request) {
-  const base = (process.env.PUBLIC_JOBS_API_URL ?? "https://bharatpath-uat.duckdns.org/api/v1").replace(/\/$/, "");
+  const base = publicJobsApi();
   const incoming = new URL(request.url);
   const url = new URL(`${base}/public/jobs`);
   url.searchParams.set("limit", "100");

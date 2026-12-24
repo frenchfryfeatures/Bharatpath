@@ -80,7 +80,7 @@ export function BuilderField({ field, value, onChange, error }: {
       }
       else
         onChange(text);
-    }} multiline={field.kind === 'long' || field.kind === 'lines'} maxLength={list ? undefined : field.kind === 'long' ? 5000 : field.kind === 'url' ? 500 : 300} keyboardType={field.kind === 'email' ? 'email-address' : field.kind === 'phone' ? 'phone-pad' : 'default'} autoCapitalize={field.kind === 'email' || field.kind === 'url' ? 'none' : 'sentences'} placeholder={field.kind === 'lines' ? 'One item per line' : field.kind === 'list' ? 'Separate with commas' : field.label} placeholderTextColor="#9AA1AE" />
+    }} multiline={field.kind === 'long' || field.kind === 'lines'} maxLength={list || field.several ? undefined : field.kind === 'long' ? 5000 : field.kind === 'url' ? 500 : 300} keyboardType={field.kind === 'email' ? 'email-address' : field.kind === 'phone' ? 'phone-pad' : 'default'} autoCapitalize={field.kind === 'email' || field.kind === 'url' ? 'none' : 'sentences'} placeholder={field.kind === 'lines' ? 'One item per line' : field.kind === 'list' ? 'Separate with commas' : field.label} placeholderTextColor="#9AA1AE" />
     {field.suggestSkills && focused && <SkillSuggestions typed={parts[parts.length - 1]} exclude={parts.slice(0, -1)} onPick={pickSkill} />}
   </View>;
 }

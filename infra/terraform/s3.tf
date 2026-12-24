@@ -169,6 +169,23 @@ resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
       noncurrent_days = 1
     }
   }
+
+  rule {
+    id     = "expire-unfinished-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
 }
 
 # Profile photos and logos (BP-30). A photo is never scored, so invariant 1
@@ -179,6 +196,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
 # score replayable.
 resource "aws_s3_bucket_lifecycle_configuration" "profile_images" {
   bucket = aws_s3_bucket.this["profile_images"].id
+
+  rule {
+    id     = "expire-unfinished-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+  }
 
   rule {
     id     = "expire-replaced-images"
@@ -192,6 +222,35 @@ resource "aws_s3_bucket_lifecycle_configuration" "profile_images" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
+    }
+  }
+}
+
+# A file somebody began to send and never finished (2026-12-24). An upload
+# lands under `uploads/` and the API moves it to its own key when the sender
+# says it is complete (`storage.take_upload`), so what is still here a day later
+# belongs to nobody: no row names it, and no erasure would find it. The other
+# two buckets that take uploads have the same rule above; a bucket holds one
+# lifecycle configuration, so it cannot be repeated for them here.
+resource "aws_s3_bucket_lifecycle_configuration" "unfinished_uploads" {
+  for_each = toset(["resumes", "kyb_documents", "course_media"])
+
+  bucket = aws_s3_bucket.this[each.key].id
+
+  rule {
+    id     = "expire-unfinished-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
     }
   }
 }

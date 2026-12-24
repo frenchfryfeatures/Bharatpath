@@ -4,26 +4,32 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from datetime import datetime
 from typing import Any
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import connection_given_back
 from app.core.errors import AppError, ConflictError, ValidationError
+from app.core.pagination import IST
 from app.core.tenant import TenantContext
 from app.modules.candidate import professional, repository
 from app.modules.candidate.career import (
     CareerDetails,
     CareerResponse,
     CareerSaveRequest,
+    education_years_fit,
     employment_dates_ordered,
+    future_dates,
     match_terms,
     missing_required,
+    trimmed,
+    without_refused_dates,
 )
 from app.modules.candidate.domain import normalise_city
 from app.modules.candidate.extraction import extract_career
 from app.modules.candidate.models import CandidateProfile
-from app.modules.candidate.onboarding_policy import EDUCATION_MAX_YEARS
 from app.modules.candidate.preferences import (
     JOB_TYPE_OPTIONS,
     WORK_MODE_OPTIONS,
@@ -148,13 +154,11 @@ async def save_details(
         raise ConflictError(
             code="profile_changed", title="The profile changed. Reopen it before saving."
         )
+    # Both, so that the spaces an older save kept are not a change either.
+    payload.details, old.details = trimmed(payload.details), trimmed(old.details)
     from app.modules.taxonomy.service import validate_profile
 
-    if (
-        payload.details.starting_year
-        and payload.details.passing_year
-        and payload.details.passing_year > payload.details.starting_year + EDUCATION_MAX_YEARS
-    ):
+    if not education_years_fit(payload.details):
         raise ValidationError(
             code="education_years_invalid",
             title="Graduation must be within seven years of the starting year.",
@@ -165,6 +169,12 @@ async def save_details(
             code="employment_dates_invalid",
             title="The ending month must be after the starting month.",
             params={"fields": ["employment_end"]},
+        )
+    if ahead := future_dates(payload.details, datetime.now(IST).date()):
+        raise ValidationError(
+            code="profile_date_in_future",
+            title="A work or study date is too far ahead.",
+            params={"fields": ahead},
         )
     await validate_profile(session, payload.details, old.details, ctx.user_id)
     from app.modules.education_taxonomy.domain import missing_custom_fields
@@ -488,6 +498,13 @@ EDUCATION_CHAIN: tuple[str, ...] = (
     "education_others",
 )
 
+#: Two dates of one period. The person's start beside the CV's end would be a
+#: job or a course that ended before it began.
+DATE_PAIRS: tuple[tuple[str, str], ...] = (
+    ("employment_start", "employment_end"),
+    ("starting_year", "passing_year"),
+)
+
 
 async def prefill(
     session: AsyncSession, *, ctx: TenantContext, resume_version_id: uuid.UUID
@@ -506,7 +523,13 @@ async def prefill(
     text = parsed.get("raw_text") or str(
         {key: value for key, value in parsed.items() if key not in ("hidden_text", "extractor")}
     )
-    facts = await extract_career(text, parsed)
+    async with connection_given_back(session):
+        facts = await extract_career(text, parsed)
+    # Read again: they may have typed an answer, or finished, while the CV was
+    # being read, and what they enter wins.
+    old = await get_details(session, ctx=ctx)
+    if old.completed or old.resume_version_id == resume_version_id:
+        return old
     details = CareerDetails.model_validate(
         {
             key: value
@@ -537,16 +560,18 @@ async def prefill(
     # own qualification beside the CV's course would be a course under the
     # wrong parent, which `validate_profile` refuses.
     previous = old.details.model_dump()
-    if any(previous.get(key) for key in EDUCATION_CHAIN):
-        extracted.update({key: previous.get(key) for key in EDUCATION_CHAIN})
+    for together in (EDUCATION_CHAIN, *DATE_PAIRS):
+        if any(previous.get(key) for key in together):
+            extracted.update({key: previous.get(key) for key in together})
     if extracted["work_status"] == "FRESHER":
         extracted.update(experience_years=0, experience_months=0)
+    details = without_refused_dates(
+        CareerDetails.model_validate(extracted), datetime.now(IST).date()
+    )
     result = await save_details(
         session,
         ctx=ctx,
-        payload=CareerSaveRequest(
-            details=CareerDetails.model_validate(extracted), resume_version_id=resume_version_id
-        ),
+        payload=CareerSaveRequest(details=details, resume_version_id=resume_version_id),
     )
     return result
 

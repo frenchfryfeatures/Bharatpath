@@ -216,6 +216,36 @@ async def test_the_window_is_not_paywalled(client: Any, mint_token: Any) -> None
     assert response.status_code == 200, response.text
 
 
+async def test_a_score_nobody_is_preparing_does_not_say_it_is_on_its_way(
+    client: Any, mint_token: Any
+) -> None:
+    """PENDING means a score is coming. Someone who saved a resume and never
+    asked for a score, or whose request failed and was given back, would wait
+    for ever on "being prepared" -- and nobody can apply without a score."""
+    from app.tasks.score_resume import _release
+
+    me = await _candidate(mint_token, scored=False, subscribed=True)
+
+    async def status() -> str:
+        seen = await client.get("/api/v1/candidate/score/me", headers=me["headers"])
+        assert seen.status_code == 200, seen.text
+        assert seen.json()["value"] is None
+        return str(seen.json()["status"])
+
+    assert await status() == "NOT_REQUESTED"
+    version = await _paste(me["id"])
+    assert await status() == "NOT_REQUESTED", "a resume that was only saved"
+
+    confirm = f"{API}/versions/{version.id}/confirm"
+    assert (await client.post(confirm, headers=me["headers"])).status_code == 200
+    assert await status() == "PENDING"
+
+    await _release(str(me["id"]), str(version.id))
+    assert await status() == "NOT_REQUESTED", "it failed for good; nothing is coming"
+    assert (await client.post(confirm, headers=me["headers"])).status_code == 200
+    assert await status() == "PENDING"
+
+
 async def test_released_credit_is_retryable_and_cannot_be_double_spent(
     client: Any, mint_token: Any
 ) -> None:

@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     environment: Environment = "local"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
+    #: Whether anybody may open `/docs` and `openapi.json`, the map of every
+    #: route. Unset: on a laptop only (`publishes_api_docs`).
+    api_docs_enabled: bool | None = None
     project_name: str = "BharatPath"
 
     # -- database ----------------------------------------------------------
@@ -262,29 +265,29 @@ class Settings(BaseSettings):
     # -- interview evaluation -------------------------------------------------
     # `openai` evaluates (with Sarvam transcribing, below). The default gives no
     # feedback: a completed session stays COMPLETED and its report reads PENDING. There
-    # is no heuristic fallback -- see `interview/evaluation.py`. `stub` hears
-    # a hash and rates it; `_stub_evaluation_is_never_production` refuses it
-    # outside local and dev, because it would show candidates made-up feedback.
-    interview_evaluation_provider: Literal["none", "stub", "openai"] = "none"
+    # is no heuristic fallback -- see `interview/evaluation.py`. **Nothing in the
+    # interview has a stub, in any environment** (the user, 2026-12-23): both live
+    # hosts run `ENVIRONMENT=dev`, so refusing one in staging and prod protected
+    # neither, and it would have shown candidates made-up questions and feedback.
+    interview_evaluation_provider: Literal["none", "openai"] = "none"
     # Pinned snapshot for `openai`; refused empty.
     interview_evaluation_model_id: str = ""
-    # Speech-to-text. `stub` here, or `stub` evaluation, selects the stub.
-    interview_transcription_provider: Literal["none", "stub", "sarvam"] = "none"
+    # Speech-to-text.
+    interview_transcription_provider: Literal["none", "sarvam"] = "none"
     # -- interview questions (2026-09-29) -------------------------------------
     # **Every question is written by the model** (client, 2026-09-29: "only
     # ai and not fixed questions"): the first from the candidate's CV and
     # onboarding answers, each next one after hearing the previous answer, and
     # never one they were asked before (`interview/questions.py`). There is no
     # fixed-question fallback: a question the model cannot write is a 503 the
-    # app retries. `stub` is for tests and local work without a key, and is
-    # refused in staging and production.
-    interview_question_provider: Literal["openai", "stub"] = "openai"
+    # app retries. With `none` (tests, CI and work without a key) no interview
+    # starts and no purchase is spent.
+    interview_question_provider: Literal["openai", "none"] = "openai"
     # Pinned snapshot, never the bare alias; the one the evaluator uses.
     interview_question_model_id: str = "gpt-5.4-mini-2026-03-17"
     # Questions read aloud (2026-10-16, `interview/speech.py`). `none` keeps
     # them text only: the audio route answers 503 and the app shows the text.
-    # `stub` is half a second of silence, refused in staging and production.
-    interview_question_speech_provider: Literal["none", "stub", "sarvam"] = "none"
+    interview_question_speech_provider: Literal["none", "sarvam"] = "none"
 
     # -- the resume builder's renderer (2026-12-03) ----------------------------
     # The internal `resume-renderer` service (Reactive Resume's layouts, run
@@ -295,10 +298,11 @@ class Settings(BaseSettings):
 
     # -- the candidate's job-search chat (2026-10-13) --------------------------
     # The model reads each message into a plan; code runs it through the
-    # board's own rules (`assistant/domain.py`). `stub` reads a few English
-    # keywords, for tests and local work without a key, and is refused in
-    # staging and production. No `none`: the API already needs a key.
-    assistant_provider: Literal["openai", "stub"] = "openai"
+    # board's own rules (`assistant/domain.py`). `none`, for tests, CI and work
+    # without a key, answers every message with a 503. **There is no stub, in
+    # any environment** (the user, 2026-12-23): a candidate gets the model's
+    # answer or is told there is none.
+    assistant_provider: Literal["openai", "none"] = "openai"
     # Pinned snapshot, never the bare alias.
     assistant_model_id: str = "gpt-5.4-mini-2026-03-17"
 
@@ -309,6 +313,35 @@ class Settings(BaseSettings):
     # **A provider does not make an SMS deliverable**: a template with no DLT
     # registration is never handed to one (blockers D1).
     notifications_sms_provider: Literal["none", "stub", "twilio"] = "none"
+    notifications_escalation_hours: int = 0
+    notifications_campaigns_enabled: bool = True
+    notifications_marketing_enabled: bool = True
+    notifications_test_user_ids: str = ""
+    notifications_audience_limit: int = 10000
+    notifications_holdout_percent: int = Field(default=0, ge=0, le=30)
+    notifications_ses_configuration_set: str = ""
+    notifications_feedback_queue_url: str = ""
+    notifications_feedback_topic_arn: str = ""
+    notifications_feedback_secret: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def _feedback_configuration(self) -> Settings:
+        values = (
+            self.notifications_feedback_queue_url,
+            self.notifications_feedback_topic_arn,
+            self.notifications_ses_configuration_set,
+        )
+        if any(values):
+            secret = self.notifications_feedback_secret
+            if not all(values) or not secret or len(secret.get_secret_value()) < 32:
+                raise ValueError(
+                    "SES feedback requires queue, topic, configuration set "
+                    "and a separate secret of at least 32 characters"
+                )
+            if self.notifications_email_provider != "ses":
+                raise ValueError("Feedback requires the SES email provider")
+        return self
+
     notifications_email_provider: Literal["none", "stub", "ses"] = "none"
     twilio_account_sid: str | None = None
     twilio_auth_token: SecretStr | None = None
@@ -384,8 +417,8 @@ class Settings(BaseSettings):
     # modes; only the issuer differs. That is what lets Days 3-8 be built and
     # tested end to end before the pools exist, without carrying stub risk.
     #
-    # `_local_auth_is_never_production` below refuses to let this be true in
-    # prod, whatever the environment says.
+    # `_local_auth_is_for_a_laptop` below refuses to start with this on
+    # anywhere but `local`.
     auth_allow_local_tokens: bool = False
 
     # Minted by `POST /api/v1/auth/dev/token`, which exists only while the
@@ -409,14 +442,24 @@ class Settings(BaseSettings):
     otp_start_per_phone_per_hour: int = 5
     otp_start_per_ip_per_hour: int = 20
 
+    # The most of one request the API reads (`app/core/body_limit.py`), well
+    # above any honest form. Uploads are the few multipart routes: the largest
+    # CV plus its envelope. Bigger files go straight to S3.
+    request_max_bytes: int = 2 * 1024 * 1024
+    request_max_upload_bytes: int = 12 * 1024 * 1024
+
     # The global tier (`app/core/ratelimit.py`). Generous on purpose:
     # a guard against a runaway client or a scraper, set well above what a
     # person clicking can reach. Per tenant is higher than per user because an
-    # organisation's staff share it. Off in tests, whose one "IP" makes more
+    # organisation's staff share it, and per address higher still: a college
+    # hall, or one mobile network's customers, are one address to us.
+    #
+    # On unless switched off (2026-12-24), so a host is covered without
+    # anybody remembering a setting. Off in tests, whose one "IP" makes more
     # requests a minute than any person could -- `tests/integration/
     # test_rate_limits.py` switches it on to prove it.
-    rate_limit_global_enabled: bool = False
-    rate_limit_per_ip_per_minute: int = 600
+    rate_limit_global_enabled: bool = True
+    rate_limit_per_ip_per_minute: int = 3000
     rate_limit_per_user_per_minute: int = 300
     rate_limit_per_tenant_per_minute: int = 1500
 
@@ -451,17 +494,20 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _local_auth_is_never_production(self) -> Settings:
-        """The local token issuer must be impossible to reach in production.
+    def _local_auth_is_for_a_laptop(self) -> Settings:
+        """The local token issuer must be impossible to reach on a server.
 
         A misplaced environment variable is all it would take, and the failure
         is silent: the service would keep serving, and would accept tokens
         anyone could mint. So this is a boot-time refusal rather than a
         runtime check -- the process does not start at all.
+
+        Anything but `local` counts as a server (2026-12-24): `dev` used to be
+        let through, and a server may be called that.
         """
-        if self.auth_allow_local_tokens and self.environment in ("staging", "prod"):
+        if self.auth_allow_local_tokens and self.environment != "local":
             raise ValueError(
-                "AUTH_ALLOW_LOCAL_TOKENS must not be set in staging or production: "
+                "AUTH_ALLOW_LOCAL_TOKENS must not be set unless ENVIRONMENT=local: "
                 "it enables a token issuer whose signing key this process generates "
                 "itself, so anyone who can reach the API could mint any identity."
             )
@@ -470,8 +516,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _staff_mfa_is_never_optional_when_deployed(self) -> Settings:
         """Switching the staff authenticator check off is for local work only."""
-        if not self.staff_mfa_required and self.environment in ("staging", "prod"):
-            raise ValueError("STAFF_MFA_REQUIRED must not be false in staging or production.")
+        if not self.staff_mfa_required and self.environment != "local":
+            raise ValueError("STAFF_MFA_REQUIRED must not be false unless ENVIRONMENT=local.")
         if self.staff_recent_auth_seconds < 60:
             raise ValueError("STAFF_RECENT_AUTH_SECONDS below 60 would refuse every sign-in.")
         return self
@@ -506,20 +552,6 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _stub_evaluation_is_never_production(self) -> Settings:
-        """The stub evaluator invents feedback. A candidate who paid for a
-        rehearsal would act on it."""
-        if self.interview_evaluation_provider == "stub" and self.environment in (
-            "staging",
-            "prod",
-        ):
-            raise ValueError(
-                "INTERVIEW_EVALUATION_PROVIDER=stub must not be set in staging or "
-                "production: it shows candidates feedback nobody gave."
-            )
-        return self
-
-    @model_validator(mode="after")
     def _model_providers_have_what_they_need(self) -> Settings:
         """A provider chosen without its key fails every call at runtime, and
         the score or report sits PENDING with nothing saying why. Refuse at boot."""
@@ -544,37 +576,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "INTERVIEW_QUESTION_PROVIDER=openai needs INTERVIEW_QUESTION_MODEL_ID."
             )
-        if self.interview_question_provider == "stub" and self.environment in ("staging", "prod"):
-            raise ValueError(
-                "INTERVIEW_QUESTION_PROVIDER=stub must not be set in staging or production: "
-                "it asks candidates placeholder questions."
-            )
         if self.assistant_provider == "openai" and not self.assistant_model_id.strip():
             raise ValueError("ASSISTANT_PROVIDER=openai needs ASSISTANT_MODEL_ID.")
-        if self.assistant_provider == "stub" and self.environment in ("staging", "prod"):
-            raise ValueError(
-                "ASSISTANT_PROVIDER=stub must not be set in staging or production: "
-                "it answers candidates with placeholder text."
-            )
         if self.interview_transcription_provider == "sarvam" and self.sarvam_api_key is None:
             raise ValueError("INTERVIEW_TRANSCRIPTION_PROVIDER=sarvam needs SARVAM_API_KEY.")
-        if self.interview_transcription_provider == "stub" and self.environment in (
-            "staging",
-            "prod",
-        ):
-            raise ValueError(
-                "INTERVIEW_TRANSCRIPTION_PROVIDER=stub must not be set in staging or production."
-            )
         if self.interview_question_speech_provider == "sarvam" and self.sarvam_api_key is None:
             raise ValueError("INTERVIEW_QUESTION_SPEECH_PROVIDER=sarvam needs SARVAM_API_KEY.")
-        if self.interview_question_speech_provider == "stub" and self.environment in (
-            "staging",
-            "prod",
-        ):
-            raise ValueError(
-                "INTERVIEW_QUESTION_SPEECH_PROVIDER=stub must not be set in staging or "
-                "production: it reads every question as silence."
-            )
         return self
 
     @model_validator(mode="after")
@@ -637,6 +644,12 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "prod"
+
+    @property
+    def publishes_api_docs(self) -> bool:
+        if self.api_docs_enabled is None:
+            return self.environment == "local"
+        return self.api_docs_enabled
 
 
 @lru_cache(maxsize=1)

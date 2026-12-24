@@ -28,7 +28,8 @@
       },
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Allow BharatPath to record your mock interview answers.",
-        "NSCameraUsageDescription": "Allow BharatPath to use camera during device checks."
+        "NSCameraUsageDescription": "Allow BharatPath to use the camera to take your profile photo.",
+        "NSPhotoLibraryUsageDescription": "Allow BharatPath to open a photo you choose as your profile photo."
       }
     },
     "android": {
@@ -48,6 +49,9 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -72,7 +76,12 @@
         }
       ],
       "expo-asset",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-navigation-bar",
         {

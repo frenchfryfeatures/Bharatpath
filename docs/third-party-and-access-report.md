@@ -1,6 +1,6 @@
 # BharatPath third-party dependencies and access management
 
-Reviewed: 18 November 2026. Scope: the current local repository, including uncommitted changes, web/admin portal, mobile app, backend and infrastructure definitions. This is a source-code inventory, not confirmation that each service is deployed or enabled in AWS. Versions in the appendix are manifest requirements, not necessarily the installed versions.
+Reviewed: 18 November 2026 (Next.js versions updated 23 December 2026). Scope: the current local repository, including uncommitted changes, web/admin portal, mobile app, backend and infrastructure definitions. This is a source-code inventory, not confirmation that each service is deployed or enabled in AWS. Versions in the appendix are manifest requirements, not necessarily the installed versions.
 
 ## External services and data flows
 
@@ -38,7 +38,7 @@ Evidence: `backend/app/settings.py`, `backend/app/core/auth/cognito.py`, `backen
 
 | Layer | Libraries and purpose |
 | --- | --- |
-| Web and admin portal | Next.js 16.3.4, React/React DOM 19.2.8; TypeScript; Tailwind CSS 4. Admin is part of the same frontend, not a separate application dependency manifest. |
+| Web and admin portal | Next.js 16.5.3, React/React DOM 19.2.8; TypeScript; Tailwind CSS 4. Admin is part of the same frontend, not a separate application dependency manifest. |
 | Web state and forms | Redux Toolkit, React Redux, React Hook Form, Zod and Hook Form resolvers; React Query is also declared. |
 | Web authentication and UI | AWS Amplify, Lucide React icons, QRCode for MFA setup, libphonenumber-js for phone handling. |
 | Mobile foundation | Expo SDK 54, React Native 0.81.5, React 19.1.0, Expo Router and React Navigation. React Native Web/React DOM support the web target. |
@@ -103,7 +103,7 @@ No application behavior, environment variables, database schema or AWS resources
 | `aws-amplify` | `^6.16.0` |
 | `libphonenumber-js` | `^1.13.15` |
 | `lucide-react` | `^1.43.0` |
-| `next` | `16.3.4` |
+| `next` | `16.5.3` |
 | `qrcode` | `^1.5.4` |
 | `react` | `19.2.8` |
 | `react-dom` | `19.2.8` |
@@ -121,7 +121,7 @@ No application behavior, environment variables, database schema or AWS resources
 | `@types/react` | `^19` |
 | `@types/react-dom` | `^19` |
 | `eslint` | `^9` |
-| `eslint-config-next` | `16.3.4` |
+| `eslint-config-next` | `16.5.3` |
 | `tailwindcss` | `^4` |
 | `typescript` | `^5` |
 

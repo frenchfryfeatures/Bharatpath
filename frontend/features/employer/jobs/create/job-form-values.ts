@@ -5,7 +5,7 @@ import {
   type JobDetails,
 } from "@/features/jobs/job-details";
 
-import { thresholdForApi, thresholdFromApi } from "./threshold";
+import { THRESHOLD_MIN, thresholdForApi, thresholdFromApi } from "./threshold";
 import type { CreateJobFormValues } from "./types";
 
 const MONTHS_PER_YEAR = 12;
@@ -27,7 +27,8 @@ export function initialJobFormValues(): CreateJobFormValues {
     experienceMax: "",
     salaryMin: "",
     salaryMax: "",
-    minScore: 750,
+    // No minimum: whoever is below one cannot apply, so the employer sets it.
+    minScore: THRESHOLD_MIN,
     details,
   };
 }

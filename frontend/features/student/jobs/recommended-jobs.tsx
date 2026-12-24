@@ -9,6 +9,7 @@ import type { RecommendedJobs } from "@/features/student/types";
 import { EmptyState, JobCard, StudentErrorState } from "@/features/student/components";
 import { StudentJobGridSkeleton } from "@/features/student/loading";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
+import { getApiErrorStatus } from "@/lib/api/error-message";
 import {
   useGetJobsMatchingProfileQuery,
   useGetJobsSimilarToAppliedQuery,
@@ -94,6 +95,9 @@ function RecommendationSection({
     rail.scrollBy({ left: direction * step });
   }
 
+  // Similar jobs are an extra. A Home without any does not mention them.
+  if (kind === "similar-to-applied" && !fullPage && !count) return null;
+
   const content = (
     <section className="flex flex-col gap-3" aria-label={section.title}>
       {fullPage ? (
@@ -138,6 +142,11 @@ function RecommendationSection({
 
       {result.isLoading ? (
         <StudentJobGridSkeleton count={fullPage ? 6 : 3} label={`Loading ${section.title}`} />
+      ) : !fullPage && !result.data && getApiErrorStatus(result.error) === 402 ? (
+        // On Home the score card above already sells the membership.
+        <p className="rounded-[20px] border border-[#E7E0D4] bg-white px-5 py-6 text-center text-[14px] leading-5 text-[#5F6B80]">
+          You’ll see jobs here when your membership is active.
+        </p>
       ) : result.error && !result.data ? (
         <StudentErrorState error={result.error} title="Jobs unavailable" fallback="Could not load recommended jobs." onRetry={result.refetch} />
       ) : !result.data?.hasBasis ? (

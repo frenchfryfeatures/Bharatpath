@@ -223,6 +223,34 @@ async def public_rows(
     return (await session.execute(statement)).tuples().all()
 
 
+async def matching_ids(
+    session: AsyncSession, *, location: str, work_mode: str | None, min_salary_minor: int | None
+) -> set[UUID]:
+    """The listings these filters let through, shown or not."""
+    statement = (
+        select(ExternalJob.id)
+        .join(ExternalSource, ExternalJob.source_id == ExternalSource.id)
+        .where(*_filters("", location, work_mode, "", min_salary_minor))
+    )
+    return set(await session.scalars(statement))
+
+
+async def listings_version(session: AsyncSession) -> tuple[Any, ...]:
+    """Different whenever `public_rows` could answer differently, and cheap to ask.
+
+    `xmin` is the transaction that last wrote a row, so any insert, edit or delete changes
+    the count or the sum, whichever column it was and whoever made it. The minute covers
+    what changes by itself: a listing closing, or passing three months."""
+    row = await session.execute(
+        text(
+            "SELECT date_trunc('minute', now()), "
+            "(SELECT (count(*), sum(xmin::text::bigint))::text FROM external_jobs), "
+            "(SELECT (count(*), sum(xmin::text::bigint))::text FROM external_job_sources)"
+        )
+    )
+    return tuple(row.one())
+
+
 def _after(columns: list[tuple[Any, bool]], values: list[Any]) -> ColumnElement[bool]:
     """Rows strictly after `values` in an order given as (column, descending) pairs. Written
     out, because a row comparison cannot mix ascending and descending columns."""

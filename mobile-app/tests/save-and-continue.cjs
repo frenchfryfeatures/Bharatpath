@@ -31,29 +31,25 @@ assert.strictEqual(cleanSalary(undefined), null, 'undefined salary must remain n
 assert.strictEqual(cleanSalary(500000), 500000, 'Valid salary integer must be preserved');
 assert.strictEqual(cleanSalary('1200000'), 1200000, 'String salary integer must be parsed');
 
-// 3. Key skills fallback test when complete=true
-function ensureKeySkills(skills, complete, workStatus) {
-  if (complete && (!skills || (Array.isArray(skills) && skills.length === 0))) {
-    return workStatus === 'FRESHER' ? ['Fresher'] : ['General'];
-  }
-  return skills || [];
-}
-
-assert.deepStrictEqual(
-  ensureKeySkills([], true, 'FRESHER'),
-  ['Fresher'],
-  'Empty skills on complete=true for fresher should fallback to [Fresher]',
-);
-assert.deepStrictEqual(
-  ensureKeySkills([], true, 'EXPERIENCED'),
-  ['General'],
-  'Empty skills on complete=true for experienced should fallback to [General]',
-);
-assert.deepStrictEqual(
-  ensureKeySkills([], false, 'FRESHER'),
-  [],
-  'Empty skills on complete=false should stay empty for draft',
-);
+// 3. No skill is made up. "Fresher" or "General" used to be saved as a skill
+// for anyone who gave none, and employers search and see skills. The server
+// takes an empty list; one that does not says so, and the screen then asks.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const sent = [];
+const career = { exports: {}, require: () => ({
+  apiRequest: async (_path, options) => { sent.push(options.body.details.key_skills); return {}; },
+}) };
+vm.runInNewContext(ts.transpileModule(
+  fs.readFileSync(path.join(__dirname, '../services/api/career.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+).outputText, career);
+for (const work_status of ['FRESHER', 'EXPERIENCED'])
+  void career.exports.saveCareerProfile({ work_status, key_skills: [] }, null, true);
+void career.exports.saveCareerProfile({ work_status: 'FRESHER', key_skills: ['SQL'] }, null, true);
+assert.strictEqual(JSON.stringify(sent), JSON.stringify([[], [], ['SQL']]));
 
 // 4. Intermediate step completion check
 function computeIsLastStep(step, totalGroups) {

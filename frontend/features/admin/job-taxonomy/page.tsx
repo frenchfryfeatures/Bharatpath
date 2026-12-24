@@ -9,7 +9,7 @@ import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { ADMIN_STYLE, AdminCard, AdminTabs, AdminToolbar, formatAdminDate } from "@/features/admin/shared/layout";
 import { useMayAct } from "@/features/admin/shared/use-staff";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { taxonomyAdminApi as api, type Level, type Option, type Submission } from "./api";
 
 const tabs = [{key: "industry", label: "Industries"}, {key: "department", label: "Departments"}, {key: "category", label: "Role categories"}, {key: "role", label: "Job roles"}] as const;
@@ -105,7 +105,7 @@ export function JobTaxonomyPanel({view = "options"}: {readonly view?: "options" 
   const chooseTab = (next: Level) => {setTab(next); setParent(""); setSearch(""); setPage(0); setError(""); setNotice("");};
 
   const optionColumns: ColumnDef<Option>[] = [
-    {id: "name", header: "Name", cell: (row) => <span className="flex items-center gap-2">{canReorder && <GripVertical aria-hidden size={15} className="cursor-grab text-[#8992a1]" />}<span className="font-semibold text-[#172033]">{row.name}</span>{row.is_user_added && <span className="text-xs text-[#8992a1]">· suggested by a candidate</span>}</span>},
+    {id: "name", header: "Name", cellClassName: "min-w-48", cell: (row) => <span className="flex items-center gap-2">{canReorder && <GripVertical aria-hidden size={15} className="cursor-grab text-[#8992a1]" />}<span className="font-semibold text-[#172033]">{row.name}</span>{row.is_user_added && <span className="text-xs text-[#8992a1]">· suggested by a candidate</span>}</span>},
     {id: "parent", header: parentHeading[tab] ?? "Under", cell: (row) => row.parent_name || row.type || "—"},
     {id: "usage", header: "Used by", cell: (row) => row.usage_count.toLocaleString("en-IN")},
     {id: "shown", header: "Shown", cell: (row) => <StatusBadge label={row.is_visible ? "Shown" : "Hidden"} tone={row.is_visible ? "success" : "muted"} />},
@@ -168,11 +168,11 @@ export function JobTaxonomyPanel({view = "options"}: {readonly view?: "options" 
     </AdminToolbar>
     {tab !== "others" && <p className="text-xs text-[#687182]">{canReorder ? "Drag rows or use the arrows to change the order candidates see." : tab === "category" || tab === "role" ? "To change the order, clear the search and choose one parent." : "Clear the search to change the order."} Hidden or archived choices stay on profiles that already use them.</p>}
     {tab === "others" ? (
-      submissions.isError ? <ErrorState error={submissions.error} fallback="The suggestions could not be loaded." onRetry={() => void submissions.refetch()} /> :
+      givesWay(submissions) ? <ErrorState error={submissions.error} fallback="The suggestions could not be loaded." onRetry={() => void submissions.refetch()} /> :
       <DataTable<Submission> columns={suggestionColumns} data={submissions.currentData?.items ?? []} keyExtractor={(row) => row.id} isLoading={submissions.isFetching && !submissions.currentData}
         searching={!!q} emptyTitle="No suggestions here" emptySubtitle="Nothing candidates typed matches this view." itemLabel="suggestions" {...paging} />
     ) : (
-      options.isError ? <ErrorState error={options.error} fallback="The list could not be loaded." onRetry={() => void options.refetch()} /> :
+      givesWay(options) ? <ErrorState error={options.error} fallback="The list could not be loaded." onRetry={() => void options.refetch()} /> :
       <DataTable<Option> columns={optionColumns} data={rows} keyExtractor={(row) => row.id} isLoading={options.isFetching && !options.currentData}
         searching={!!q} emptyTitle="Nothing in this list yet" emptySubtitle="Add the first choice, or import a file." itemLabel="choices" {...paging}
         rowProps={(row) => canReorder && !busy ? {draggable: true, onDragStart: () => setDragId(row.id), onDragOver: (event) => event.preventDefault(), onDrop: (event) => {event.preventDefault(); if (dragId) void move(dragId, row.id); setDragId(null);}} : {}} />
@@ -181,7 +181,7 @@ export function JobTaxonomyPanel({view = "options"}: {readonly view?: "options" 
       <div className="max-w-sm"><AppSelect searchable ariaLabel="Industry" value={industry} onChange={(id) => {setIndustry(id); setPriorityDraft(null);}}
         options={[{value: "", label: "Choose an industry"}, ...(industries.currentData?.items ?? []).map((row) => ({value: row.id, label: row.name}))]} /></div>
       {priorities.isError && <ErrorState error={priorities.error} fallback="The order could not be loaded." onRetry={() => void priorities.refetch()} />}
-      {industry && !priorities.isFetching && <><ol className="grid gap-2 sm:grid-cols-2">{priorityRows.map((row, index) => <li key={row.id} draggable={!busy}
+      {industry && priorities.currentData && <><ol className="grid gap-2 sm:grid-cols-2">{priorityRows.map((row, index) => <li key={row.id} draggable={!busy}
         onDragStart={() => setDragId(row.id)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
           e.preventDefault(); const ids = priorityRows.map((d) => d.id); const from = dragId ? ids.indexOf(dragId) : -1;
           if (from >= 0) {ids.splice(index, 0, ids.splice(from, 1)[0]); setPriorityDraft({industry, ids, revision: priorityDraft?.industry === industry ? priorityDraft.revision : priorities.currentData!.revision});} setDragId(null);

@@ -1,0 +1,441 @@
+{
+  "about": "What a screening question may and may not ask. The server's tests and the website's both read this list, so the two rules stay equal.",
+  "refused_words": [
+    "What is your age?",
+    "How old are you?",
+    "Please share your year of birth.",
+    "Share your D.O.B.",
+    "What is your gender?",
+    "Is this role suitable for female candidates?",
+    "Aapki umar kya hai?",
+    "आपकी उम्र क्या है?",
+    "आपका लिंग क्या है?"
+  ],
+  "refused": [
+    "Are you under 30?",
+    "Are you below 35",
+    "Are you over 40 ?",
+    "Are you above 18 and willing to travel?",
+    "Are you between 18 and 28?",
+    "Are you between 18-28 years?",
+    "Are you between 18 to 28 yrs?",
+    "Are you currently under 30?",
+    "Are you younger than 25?",
+    "Are you older than 40 years?",
+    "Are you at least 18?",
+    "Are you not more than 35 years?",
+    "Are you less than thirty?",
+    "Are you above twenty-one?",
+    "Are you 18 or older?",
+    "Are you 21 years or above?",
+    "Are you 18+?",
+    "Are you 25-35?",
+    "Are you a graduate below 30?",
+    "Are you below 30 as on 1 January 2027?",
+    "Tell us if you are under 30.",
+    "Candidates must be below 35. Do you qualify?",
+    "We need someone under 30. Is that you?",
+    "Do you fall between 18 and 28?",
+    "Are you maximum 30?",
+    "Are you a young person?",
+    "Kya aap 30 se kam hain?",
+    "Kya aap 18 se 28 ke beech hain?",
+    "You should be between 21 and 30. Are you?",
+    "Have you completed 18 years?",
+    "Have you crossed 40?",
+    "Are you in your twenties?",
+    "Are you in your early 30s?",
+    "Are you a senior citizen?",
+    "Are you a minor?",
+    "Are you married?",
+    "Are you still unmarried?",
+    "Are you single?",
+    "Are you single or married?",
+    "Are you engaged?",
+    "Are you newly married?",
+    "Are you a married man?",
+    "Are you a bachelor?",
+    "Did you get married recently?",
+    "When will you marry?",
+    "Do you have a husband?",
+    "Kya aap married hain?",
+    "Are you divorced?",
+    "Please state your marital status.",
+    "Do you plan to get married soon?",
+    "Are you planning to marry in the next two years?",
+    "Is your husband happy with night shifts?",
+    "Are you pregnant or planning a family?",
+    "Are you pregnant?",
+    "Are you expecting?",
+    "Are you expecting a baby?",
+    "Are you planning to start a family in the next year?",
+    "Are you planning a baby?",
+    "Do you plan to have children?",
+    "Are you planning kids soon?",
+    "Any plans for a baby?",
+    "Are you likely to take maternity leave next year?",
+    "Do you have a small child?",
+    "Do you have children?",
+    "Do you have any kids?",
+    "Do you have small children at home?",
+    "How many children do you have?",
+    "Are you a boy or a girl?",
+    "Are you a boy?",
+    "Boy or girl?",
+    "Are you a man?",
+    "Are you a lady?",
+    "Is it fine that this role is for boys only?",
+    "Only ladies can apply. Is that you?",
+    "Kya aap shaadi shuda hain?",
+    "Kya aapki shaadi ho gayi hai?",
+    "क्या आप शादीशुदा हैं?",
+    "क्या आपकी शादी हो गई है?",
+    "क्या आप विवाहित हैं?",
+    "आप लड़का हैं या लड़की?",
+    "आप ल\u095cका हैं?",
+    "Do you have any children?",
+    "Are you on maternity leave?",
+    "Have you been on maternity leave?",
+    "Will you be taking maternity leave?",
+    "Do you need maternity leave?",
+    "Is your husband in favour of you working?",
+    "Is your husband okay with you working here?",
+    "Does your husband work?",
+    "Do you have a wife?",
+    "This role is only for girls. Is that fine?",
+    "Only boys should apply. Do you agree?",
+    "आप लड़की हैं?",
+    "लड़का या लड़की?",
+    "लड़का / लड़की?",
+    "यह नौकरी केवल लड़कों के लिए है, ठीक है?",
+    "Have you ever gone on maternity leave?",
+    "Did you take maternity leave from your last job?",
+    "Have you taken maternity leave before?",
+    "Do you currently need maternity leave?",
+    "Is your husband in favour of you working here?",
+    "Does your husband work and is he happy with you working here?",
+    "Only men between 20 and 30 should apply. Do you agree?",
+    "Is this job only for girls with a scooter?",
+    "उम्मीदवार लड़का होना चाहिए, ठीक है?",
+    "हमें लड़के चाहिए, ठीक है?",
+    "यह नौकरी लड़कों के लिए है, ठीक है?",
+    "Are you above 60?",
+    "Are you a young and energetic person?",
+    "Are you planning a family?",
+    "Are you planning to have a baby in the next two years?",
+    "Do you have a family?",
+    "Are you currently expecting?",
+    "Are you expecting now?",
+    "Are you engaged or married?",
+    "Are you engaged, married or single?",
+    "Is your husband happy with our night shifts?",
+    "What is your husband's business?",
+    "Ladies only",
+    "Only girls can apply",
+    "Boys only. Can you work at night?",
+    "Can you join now? Are you expecting?",
+    "Do you want children now?",
+    "Do you plan to have a baby within two years?",
+    "The post in our school is for ladies only. Is that fine?",
+    "Are you fine that this role is for girls only?",
+    "We are looking for someone below 28. Does that suit you?",
+    "Does your husband have any objection to you working here?",
+    "Will your wife have a problem with you working for us?"
+  ],
+  "accepted": [
+    "Do you have over 3 years of experience?",
+    "Are you comfortable lifting between 10 and 20 kg?",
+    "Can you work between 9 am and 6 pm?",
+    "Can you handle more than 30 calls a day?",
+    "Have you managed a team of over 10 people?",
+    "Are you over 2 years into your current role?",
+    "Are you over 15 years into your career?",
+    "Are you above 15 years of experience?",
+    "Are you above 20 years experience?",
+    "Are you between 20 and 30 km from our office?",
+    "Are you within 20 or 30 minutes of Pune station?",
+    "Are you above 60% in graduation?",
+    "Are you above 60 percent in class 12?",
+    "Are you below 20 LPA at present?",
+    "Are you between 15 and 20 lakh now?",
+    "Are you above 25,000 per month?",
+    "Are you above 40 wpm in typing?",
+    "Are you under 30 days' notice?",
+    "Are you over 20 minutes away by bus?",
+    "Is your notice period under 30 days?",
+    "Your typing speed must be above 40. Is it?",
+    "Your marks must be between 50 and 60. Are they?",
+    "Have you completed 18 months in your current role?",
+    "Have you completed 25 projects?",
+    "Have you completed 15 years of service?",
+    "Have you crossed 40 sales in a month?",
+    "Can you join within 30 days?",
+    "Can you type 40 words a minute?",
+    "Do you have 18 or more months of experience?",
+    "Did you score above 60?",
+    "Are you engaged in any other business?",
+    "Are you expecting a salary above 30000?",
+    "Are you able to manage a store single-handed?",
+    "Are you a single point of contact for your clients today?",
+    "Are you separated from your previous employer?",
+    "Have you worked with a married couple as clients?",
+    "Have you worked in family planning programmes?",
+    "Have you planned a family event or a wedding?",
+    "Do you have a family member working with us?",
+    "Do you have a family business background?",
+    "Do you have a child safety certificate?",
+    "Do you have children's book experience?",
+    "Do you have experience of teaching children?",
+    "How many children do you teach in a class?",
+    "How many children do you have in your class?",
+    "Have you worked in a girls' hostel?",
+    "Have you coached boys and girls?",
+    "Have you cared for pregnant patients?",
+    "Have you worked in a pregnancy care unit?",
+    "Are you a boys' hostel warden now?",
+    "Are you a lady health visitor?",
+    "Have you worked in men only salons?",
+    "Are you a bachelor of commerce?",
+    "Are you a parent company employee?",
+    "Can you marry good design with engineering?",
+    "Have you managed maternity leave cover?",
+    "Do you have family commitments on Sundays?",
+    "Do you have kids wear sales experience?",
+    "Kya aap 30 din mein join kar sakte hain?",
+    "Kya aap 20 se 30 kilo utha sakte hain?",
+    "Kya aap 30 se zyada calls kar sakte hain?",
+    "Are you a manager of over 20 people?",
+    "Are you a man of few words with customers?",
+    "Are you comfortable with minor electrical repairs?",
+    "Are you a minor shareholder in any company?",
+    "Is your computer science degree complete?",
+    "क्या आप पुणे में काम कर सकते हैं?",
+    "क्या आपने शादी के आयोजनों में काम किया है?",
+    "Have you worked on maternity benefits claims?",
+    "Did you take maternity cover roles?",
+    "Have you worked on maternity leave policies?",
+    "Are you on a maternity cover contract now?",
+    "Have you worked only for ladies boutiques?",
+    "Have you sold only men's shoes?",
+    "Is your husband or wife an employee here?",
+    "Does your husband or wife work for us?",
+    "Is your wife a supplier to our company?",
+    "क्या आपने लड़कों के स्कूल में पढ़ाया है?",
+    "क्या आपने केवल लड़कियों के स्कूल में पढ़ाया है?",
+    "आपकी कक्षा में कितने लड़के हैं?",
+    "Is your husband/wife working here?",
+    "Is your husband, wife or any relative an employee here?",
+    "Have you handled payroll for staff on maternity leave?",
+    "Have you worked only in girls hostels?",
+    "क्या आपने लड़कों के लिए कपड़े सिले हैं?",
+    "What are you expecting?",
+    "What salary are you expecting?",
+    "What monthly salary are you expecting now?",
+    "What in-hand salary are you expecting, and is it negotiable?",
+    "What CTC are you expecting, in lakhs?",
+    "What is the minimum salary you are expecting?",
+    "How much CTC are you expecting?",
+    "How much hike are you expecting?",
+    "What package are you expecting?",
+    "What stipend are you expecting?",
+    "What role are you expecting?",
+    "Which shift are you expecting?",
+    "Which location are you expecting?",
+    "What joining date are you expecting?",
+    "Current salary? And what are you expecting?",
+    "Are you currently engaged?",
+    "Are you currently engaged or employed elsewhere?",
+    "Are you currently engaged? If so, with which company?",
+    "Are you engaged? If so, with which company?",
+    "Do you have any family or friends working with us?",
+    "Do you have any family or relatives working in this company?",
+    "Do you have family, friends or relatives working here?",
+    "Do you have family in Bengaluru?",
+    "Do you have family in our company?",
+    "Do you have a child in our school?",
+    "Do you have children or relatives in our school?",
+    "Do you have child and elder care experience?",
+    "Do you have kids and ladies wear experience?",
+    "Have you planned family or school events?",
+    "Have you worked with ladies only?",
+    "Do you coach girls only?",
+    "Do you coach only girls?",
+    "Do you teach boys only or both?",
+    "Do you do makeup for ladies only?",
+    "Is your present salon for ladies only?",
+    "Do you need maternity ward experience?",
+    "Do you take maternity and general cases?",
+    "Have you been on maternity or general wards?",
+    "Will your husband or wife's firm supply us?",
+    "Is your wife's or husband's company our supplier?",
+    "Has your husband or wife ever been employed by us?",
+    "Do you have any family within our company?",
+    "Do you have any family within the organisation?",
+    "Do you have any family now working with us?",
+    "Do you have children within our school?",
+    "Our school is for girls only. Can you stay on campus?",
+    "Our gym is for ladies only. Have you trained beginners?",
+    "The hostel is for girls only. Can you be the night warden?",
+    "This parlour is for ladies only. Do you know threading?",
+    "The coaching is only for boys. Can you teach maths?",
+    "Our store sells clothes for men only. Have you sold menswear?",
+    "Have you cared for someone above 60?",
+    "Have you looked after someone over 70?",
+    "Can you care for someone over 60 at present?",
+    "Have you taught anyone above 40?",
+    "Have you worked with anyone under 18?",
+    "Is your husband or wife in our company?",
+    "Do you, your husband or wife own a business that competes with us?",
+    "Is your husband or wife associated with our company?",
+    "Is your husband or wife connected with any competitor?",
+    "Does your husband or wife hold shares in our company?",
+    "Does your husband or wife have any business with our company?",
+    "Can you take maternity leave cover for six months?",
+    "Are you free to take maternity leave cover until June?",
+    "Did you take maternity leave cover at your last school?",
+    "Have you been on maternity leave cover before?"
+  ],
+  "refused_answers": [
+    [
+      "Which applies to you?",
+      [
+        "Boy",
+        "Girl"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "Man",
+        "Other"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "Married",
+        "Unmarried"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "I am under 30",
+        "I am 30 or older"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "Boys",
+        "Girls"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "Gents",
+        "Ladies",
+        "Both"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "लड़का",
+        "लड़की"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "Boys",
+        "Girls",
+        "Prefer not to say"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "लड़के",
+        "लड़कियां",
+        "दोनों"
+      ]
+    ],
+    [
+      "Which applies to you?",
+      [
+        "Boys only",
+        "Girls only"
+      ]
+    ],
+    [
+      "Who may apply?",
+      [
+        "Ladies only",
+        "Anyone"
+      ]
+    ]
+  ],
+  "accepted_answers": [
+    [
+      "How many calls a day can you take?",
+      [
+        "Single shift",
+        "Double shift"
+      ]
+    ],
+    [
+      "How many calls a day can you take?",
+      [
+        "Single",
+        "Double"
+      ]
+    ],
+    [
+      "How many calls a day can you take?",
+      [
+        "20-30",
+        "30-40"
+      ]
+    ],
+    [
+      "How many calls a day can you take?",
+      [
+        "Under 30",
+        "More"
+      ]
+    ],
+    [
+      "Which section have you worked in?",
+      [
+        "Men",
+        "Kids"
+      ]
+    ],
+    [
+      "Which section have you worked in?",
+      [
+        "Boys",
+        "Girls",
+        "Infants"
+      ]
+    ],
+    [
+      "Which salons have you worked in?",
+      [
+        "Ladies",
+        "Gents",
+        "Unisex"
+      ]
+    ],
+    [
+      "Which salons have you worked in?",
+      [
+        "Ladies only",
+        "Gents only",
+        "Unisex"
+      ]
+    ]
+  ]
+}

@@ -26,7 +26,8 @@ dependencies = [
     # needs no system packages. Licences matter here: pypdf is BSD-3 and
     # python-docx is MIT. PyMuPDF is deliberately NOT used -- it is AGPL-3.0,
     # which would reach the whole product.
-    "pypdf>=5.1",
+    # 7.4 for `apply_configuration`: the ceiling on what one stream unpacks to.
+    "pypdf>=7.4",
     "pypdfium2>=4.30",
     "Pillow>=10.4",
     "python-docx>=1.1",
@@ -38,6 +39,9 @@ dependencies = [
     "opentelemetry-api>=1.28",
     "opentelemetry-sdk>=1.28",
     "opentelemetry-instrumentation-fastapi>=0.49b0",
+    # The names of the world's clocks. Chrome calls India's "Asia/Calcutta" and
+    # Debian 13, under our image, knows only "Asia/Kolkata" (2026-12-23).
+    "tzdata>=2024.2",
 ]
 
 [project.optional-dependencies]

@@ -50,6 +50,7 @@ const SECTIONS: Record<string, string[][]> = {
   queue: [["kyb.view"], ["integrity.view"]],
   disputes: [["disputes.view"]],
   support: [["support.view"]],
+  communications: [["communications.view"]],
   users: [["candidates.view"], LEADS],
   organisations: [["organisations.view"]],
   lists: [...CATALOGUES, ...SEARCH_FILTERS],
@@ -68,7 +69,7 @@ const SECTIONS: Record<string, string[][]> = {
 
 /* The menu's order, for choosing where somebody lands. */
 const HOME_ORDER = [
-  "dashboard", "analytics", "queue", "disputes", "support", "users",
+  "dashboard", "analytics", "queue", "disputes", "support", "communications", "users",
   "organisations", "lists", "courses", "discount-codes",
 ];
 

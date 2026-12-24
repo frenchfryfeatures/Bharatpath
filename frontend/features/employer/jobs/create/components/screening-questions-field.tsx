@@ -151,6 +151,7 @@ export function ScreeningQuestionsField({
                   value={question.question}
                   maxLength={300}
                   disabled={disabled}
+                  invalid={Boolean(errors[`screening.${index}`])}
                   ariaLabel={`${label} text`}
                   placeholder="Are you comfortable working rotational shifts?"
                   onChange={(text) => update(index, { question: text })}

@@ -16,6 +16,8 @@ export type Field = {
   required?: boolean;
   /** A comma-separated list that offers skill names while it is typed. */
   suggestSkills?: boolean;
+  /** Holds several answers until they are added, so a paste is never cut. */
+  several?: boolean;
 };
 
 const LANGUAGE_PROFICIENCIES = ['Native', 'Fluent', 'Advanced', 'Intermediate', 'Basic', 'Beginner'];
@@ -141,6 +143,22 @@ export const contacts: Field[] = [
   }))
 ];
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+/** How many entries the server keeps in a list, and how long each may be. */
+const listLimits: Record<string, { one: string; many: string; items: number; length: number }> = {
+  highlights: { one: 'highlight', many: 'highlights', items: 40, length: 5000 },
+  skills_used: { one: 'skill', many: 'skills', items: 60, length: 300 },
+  technologies: { one: 'technology', many: 'technologies', items: 60, length: 300 },
+  items: { one: 'detail', many: 'details', items: 60, length: 5000 },
+  skills: { one: 'skill', many: 'skills', items: 150, length: 300 },
+  achievements: { one: 'achievement', many: 'achievements', items: 60, length: 5000 },
+  interests: { one: 'interest', many: 'interests', items: 40, length: 300 },
+};
+function listError(key: string, value: unknown): string | undefined {
+  const limit = listLimits[key];
+  if (!limit || !Array.isArray(value)) return undefined;
+  if (value.some(item => String(item).length > limit.length)) return `Keep each ${limit.one} under ${limit.length} characters.`;
+  return value.length > limit.items ? `You can add up to ${limit.items} ${limit.many}.` : undefined;
+}
 export function rowErrors(section: string, row: Row): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const field of sections[section].fields) {
@@ -153,6 +171,9 @@ export function rowErrors(section: string, row: Row): Record<string, string> {
       errors[field.key] = 'Select a valid year, month or exact date.';
     if (typeof row[field.key] === 'string' && String(row[field.key]).length > (field.kind === 'long' ? 5000 : field.kind === 'url' ? 500 : 300))
       errors[field.key] = 'Please shorten this answer.';
+    const tooMuch = listError(field.key, row[field.key]);
+    if (tooMuch)
+      errors[field.key] = tooMuch;
   }
   if(section==='other_sections'&&(!Array.isArray(row.items)||!row.items.length))errors.items='Add at least one item.';
   const startKey = section === 'certifications' ? 'issue_date' : 'start_date';
@@ -172,7 +193,9 @@ export function stepErrors(step: number, content: ResumeBuilderContent): string[
     return errors;
   }
   const keys = step === 1 ? ['experience'] : step === 2 ? ['education'] : step === 4 ? ['projects'] : step === 5 ? ['certifications', 'languages', 'other_sections'] : [];
-  return keys.flatMap(key => ((content[key as keyof ResumeBuilderContent] || []) as Row[]).flatMap((row, index) => Object.values(rowErrors(key, row)).map(error => `${sections[key].singular} ${index + 1}: ${error}`)));
+  const lists = step === 3 ? ['skills'] : step === 5 ? ['achievements', 'interests'] : [];
+  const tooMuch = lists.flatMap(key => listError(key, content[key as keyof ResumeBuilderContent]) ?? []);
+  return tooMuch.concat(keys.flatMap(key => ((content[key as keyof ResumeBuilderContent] || []) as Row[]).flatMap((row, index) => Object.values(rowErrors(key, row)).map(error => `${sections[key].singular} ${index + 1}: ${error}`))));
 }
 export function finalErrors(content: ResumeBuilderContent) {
   const errors = steps.flatMap((_, step) => stepErrors(step, content));

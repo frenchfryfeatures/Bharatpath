@@ -23,6 +23,7 @@ export default function ScoreRoute() {
         } as any)
       }
       onContinue={() => router.replace('/home' as any)}
+      onOpen={(route) => router.push(route as any)}
       onOpenDetails={() => router.push('/score-details' as any)}
       onOpenImprove={() => router.push('/score-improve' as any)}
     />

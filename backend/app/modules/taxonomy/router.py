@@ -54,7 +54,7 @@ Resolver = Annotated[TenantContext, Depends(_acting(_resolve))]
 async def industries(
     session: DbSession,
     q: str = Query("", max_length=160),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(1000, ge=1, le=1000),
 ) -> Any:
     return await service.list_options(session, "industry", q=q, limit=limit, offset=offset)
@@ -65,7 +65,7 @@ async def departments(
     session: DbSession,
     industry_id: UUID,
     q: str = Query("", max_length=160),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(1000, ge=1, le=1000),
 ) -> Any:
     return await service.list_options(
@@ -78,7 +78,7 @@ async def categories(
     session: DbSession,
     department_id: UUID,
     q: str = Query("", max_length=160),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(100, ge=1, le=1000),
 ) -> Any:
     return await service.list_options(
@@ -91,7 +91,7 @@ async def roles(
     session: DbSession,
     category_id: UUID,
     q: str = Query("", max_length=160),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(100, ge=1, le=1000),
 ) -> Any:
     return await service.list_options(
@@ -106,7 +106,7 @@ async def others(
     status: Literal["pending", "approved", "rejected", "merged"] = "pending",
     level: Level | None = None,
     q: str = Query("", max_length=160),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(50, ge=1, le=200),
 ) -> Any:
     await service.changed(session, ctx, "read_submissions", "others")
@@ -169,7 +169,7 @@ async def options(
     level: Level,
     parent_id: UUID | None = None,
     q: str = Query("", max_length=160),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(100, ge=1, le=1000),
 ) -> Any:
     return await service.list_options(
@@ -200,7 +200,7 @@ async def delete(
     ctx: Editor,
     level: Level,
     option_id: UUID,
-    version: int = Query(ge=1),
+    version: int = Query(ge=1, le=2_147_483_647),
     hard: bool = False,
 ) -> Any:
     return await service.delete_option(session, level, option_id, version, ctx, hard=hard)

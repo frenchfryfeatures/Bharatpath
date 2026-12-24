@@ -19,7 +19,7 @@ export function InterviewFragment() {
         </span>
         <span className="tabular text-[13px] text-muted">0:42</span>
       </div>
-      <p className="mt-3 text-[13px] text-muted">Completed sessions strengthen your readiness profile and unlock structured feedback on every answer.</p>
+      <p className="mt-3 text-[13px] text-muted">Every completed session gives you structured feedback on each answer.</p>
     </div>
   );
 }
@@ -29,7 +29,7 @@ export function ReadinessProfileFragment() {
   const pillars = [
     { label: "Bharatpath Score", status: "842" },
     { label: "Confirmed CV", status: "Confirmed" },
-    { label: "Preparation", status: "Growing every week" },
+    { label: "Skills", status: "8 confirmed" },
   ];
   return (
     <div data-ui inert className="bp-mock flex w-full max-w-[440px] flex-col rounded-[20px] border border-line bg-paper shadow-card p-5 text-ink">
@@ -144,7 +144,7 @@ export function ShortlistInviteFragment() {
           <p className="text-[15px] font-semibold">Priya S. · Nagpur</p>
           <p className="text-[13px] text-muted">Profile opened · 2 years experience · Solid band</p>
         </div>
-        <span className="rounded-full bg-green-soft px-2.5 py-1 text-[12px] font-semibold text-green">Verified CV</span>
+        <span className="rounded-full bg-green-soft px-2.5 py-1 text-[12px] font-semibold text-green">Confirmed CV</span>
       </div>
       <div className="mt-3.5 rounded-2xl bg-sand p-3 text-[13px]">
         <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between">
@@ -171,7 +171,7 @@ export function StudentSeatDetailFragment() {
   const items = [
     { k: "Student", v: "Ananya Deshmukh · B.Com Final Year" },
     { k: "Seat status", v: "Active college seat · Full platform access" },
-    { k: "Readiness band", v: "Solid · CV confirmed & 2 mock interviews done" },
+    { k: "Readiness band", v: "Solid · CV confirmed" },
     { k: "Active applications", v: "3 applied · 1 interview scheduled (Ludhiana)" },
   ];
   return (

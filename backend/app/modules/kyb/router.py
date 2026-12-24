@@ -20,7 +20,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.deps import EMPLOYER_OWNER, CurrentUser, DbSession, require_role
+from app.core.deps import EMPLOYER_OWNER, CurrentUser, DbSession, rate_limit, require_role
 from app.modules.kyb import service
 from app.modules.kyb.schemas import (
     CompleteDocumentRequest,
@@ -74,7 +74,7 @@ async def save_answers(
     "/documents",
     response_model=DocumentTicketResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[OwnerOnly],
+    dependencies=[OwnerOnly, Depends(rate_limit("uploads.link"))],
     summary="Get a presigned URL to upload one KYB document",
 )
 async def document_ticket(

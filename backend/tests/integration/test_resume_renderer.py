@@ -146,6 +146,33 @@ def test_every_font_we_offer_is_mirrored(font: str) -> None:
     assert _pdf("modern", _doc(), style={"font": font}).startswith(b"%PDF")
 
 
+@pytest.mark.parametrize(
+    ("typed", "printed"),
+    [
+        ("Microsoft® Excel, AWS™, ©2024", "Microsoft® Excel, AWS™, ©2024"),
+        ("● Led a team ✓ on time", "• Led a team • on time"),
+        ("\uf0b7 A bullet copied out of Word", "• A bullet copied out of Word"),
+        ("Cut cost 10L → 6L", "Cut cost 10L -> 6L"),
+        ("Sales ↑20%, returns ↓ 5%", "Sales up 20%, returns down 5%"),
+        ("Shipped 🚀 it 👨‍💻👍🏽 in 1️⃣ week 🇮🇳", "Shipped it in 1 week"),
+        ("English ★★★★☆", "English ****"),
+        ("Uptime ≥ 99.9%", "Uptime ≥ 99.9%"),
+    ],
+)
+def test_a_symbol_does_not_stop_the_resume(typed: str, printed: str) -> None:
+    """Any of these used to fail the whole resume: each asks for a font the
+    offline renderer does not hold, even where the resume's own font has it."""
+    text, _ = _text_and_links(_pdf(domain.TEMPLATE_KEYS[0], _doc(summary=f"Zq {typed} qZ")))
+    assert f"Zq {printed} qZ" in " ".join(text.split())
+
+
+def test_a_script_we_hold_no_font_for_costs_only_its_own_words() -> None:
+    """Malayalam, Odia and Urdu: "?" where the letters go, which the live
+    preview shows, and everything else as usual."""
+    text, _ = _text_and_links(_pdf(domain.TEMPLATE_KEYS[0], _doc(summary="Teacher മലയാളം Kochi")))
+    assert "Teacher ?" in text and "Kochi" in text
+
+
 def test_the_photo_is_printed_only_when_it_is_sent() -> None:
     for template in domain.TEMPLATES:
         without = _images(_pdf(template.key, _doc()))

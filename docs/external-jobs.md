@@ -245,7 +245,8 @@ console's source health page reads. Kept 90 days.
 
 ### 4.4 `external_job_clicks` — outbound applies, counted
 
-`(external_job_id, day)` PK, `clicks` int. **No user id.** Enough to tell a
+One network address counts once per job per day (2026-12-24), so read it as
+"at least this many". `(external_job_id, day)` PK, `clicks` int. **No user id.** Enough to tell a
 company "we sent you 340 applicants in November" and nothing that names a
 candidate, so the table is not personal data and needs no erasure path.
 

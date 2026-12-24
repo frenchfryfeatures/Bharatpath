@@ -63,6 +63,7 @@ from app.modules.jobs.details import (
     check_against_columns,
     for_candidate,
     parse_stored,
+    save_problem,
     with_new_question_ids,
 )
 from app.modules.jobs.domain import (
@@ -228,6 +229,9 @@ async def create_job(
     tenant_id = await _bind(session, ctx)
     partial = payload if isinstance(payload, PartialJobRequest) else None
     fields = payload.model_dump(exclude={"partial", "missing_pay"})
+    low, high = payload.salary_min_minor, payload.salary_max_minor
+    if problem := save_problem(payload.details, fields, low=low, high=high, draft=bool(partial)):
+        raise JobDetailsError(params={"reason": problem})
     # Stored as JSON, so dates become ISO strings and the document reads back
     # through `JobDetails` exactly as it was validated.
     fields["details"] = with_new_question_ids(payload.details).model_dump(mode="json")
@@ -408,8 +412,11 @@ async def update_job(
     # The document and the columns beside it are checked together on the
     # merged values: an edit may change the required skills without resending
     # the details that name one of them as primary.
-    problem = check_against_columns(
-        parse_stored(changes.get("details", job.details)),
+    merged = parse_stored(changes.get("details", job.details))
+    problem = save_problem(
+        merged, changes, low=low, high=high, draft=bool(partial)
+    ) or check_against_columns(
+        merged,
         skills=changes.get("skills", job.skills),
         experience_min_months=changes.get("experience_min_months", job.experience_min_months),
     )
@@ -1658,6 +1665,9 @@ async def save_job(
         if "row-level security" in str(exc.orig):
             raise JobNotFoundError() from exc
         raise
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, user_id, "save", job=job_id, at=saved_at)
     return SavedJobState(job_id=job_id, saved=True, saved_at=saved_at)
 
 

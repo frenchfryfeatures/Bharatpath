@@ -39,6 +39,8 @@ const perks = [
   "One-way cab",
   "Two-way cab",
 ];
+/** The server keeps this many in all, chosen and typed together. */
+const MAX_BENEFITS = 30;
 const assets = [
   "Two-wheeler",
   "Four-wheeler",
@@ -279,6 +281,7 @@ export function PayExtras({
     compensation.salary_type,
   );
   const high = Number(values.salaryMax);
+  const chosen = content.benefits.filter((v) => perks.includes(v));
   const annual =
     high *
     { MONTHLY: 12, DAILY: 260, ANNUAL: 1, HOURLY: 2080, "": 1 }[
@@ -339,7 +342,7 @@ export function PayExtras({
           options={perks}
           values={content.benefits}
           change={benefits}
-          max={40}
+          max={MAX_BENEFITS}
         />
       </Field>
       <Field label="Add custom benefits" wide>
@@ -347,13 +350,8 @@ export function PayExtras({
           value={content.benefits.filter((v) => !perks.includes(v))}
           ariaLabel="Custom benefits"
           placeholder="Type a benefit and press Enter"
-          max={10}
-          onChange={(v) =>
-            benefits([
-              ...content.benefits.filter((x) => perks.includes(x)),
-              ...v,
-            ])
-          }
+          max={Math.min(10, MAX_BENEFITS - chosen.length)}
+          onChange={(v) => benefits([...chosen, ...v])}
         />
       </Field>
       <Field

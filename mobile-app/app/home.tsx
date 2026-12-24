@@ -4,7 +4,7 @@
  */
 import { saveStoredCandidateScore } from '@/services/storage/authStorage';
 import { navigateToTab } from '@/utils/tabNavigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { HomeScreen } from '@/screens/home/HomeScreen';
 import { TabName } from '@/components/navigation/BottomTabBar';
@@ -15,10 +15,12 @@ import {
   CandidateScoreResponse,
   bandIndex,
   bandLabel,
-  nextBandLabel,
-  pointsToNextBand,
   UI_SCORE_MAX,
 } from '@/services/api/scoring';
+import { getCareerProfile } from '@/services/api/career';
+import { listResumeVersions } from '@/services/api/resume';
+import { finishedSignUp, isTemporaryFailure } from '@/services/profile/signUpProgress';
+import { missingScore, scoreRoute } from '@/screens/score/score-view';
 
 export default function HomeRoute() {
   const router = useRouter();
@@ -26,52 +28,61 @@ export default function HomeRoute() {
     session,
     candidateFullName,
     candidateScore,
-    refreshScore,
     candidatePhotoUrl,
     refreshPhoto,
     setCandidateScore,
   } = useAuthContext();
   const scoreGain = useScoreChange(session?.userId, candidateScore);
 
-  // Re-fetch score and photo on screen focus & ensure candidate has completed scoring
+  // Why the score could not be read, or null when it was.
+  const [scoreError, setScoreError] = useState<unknown>(null);
+
+  // Read the score afresh. With none, ask whether this person has signed up at
+  // all: that, and not the missing score, is what sends anyone back (2026-12-22).
+  const load = useCallback(async (isCurrent: () => boolean = () => true) => {
+    let score: CandidateScoreResponse | null = null;
+    try {
+      score = await getMyScore();
+      if (!isCurrent()) return;
+      setCandidateScore(score);
+      saveStoredCandidateScore(score);
+      setScoreError(null);
+    } catch (error) {
+      if (!isCurrent()) return;
+      setScoreError(error);
+    }
+    refreshPhoto().catch(() => undefined);
+    if (score?.status === 'READY' && score.value != null) return;
+    try {
+      const [profile, versions] = await Promise.all([getCareerProfile(), listResumeVersions()]);
+      if (isCurrent() && !finishedSignUp(profile, versions)) router.replace('/?step=review');
+    } catch (error) {
+      // A fault says nothing about the person, so nobody is moved: the page's
+      // own sections say what failed. Anything else, a login that has ended
+      // for one, is sorted out where the app starts.
+      if (isCurrent() && !isTemporaryFailure(error)) router.replace('/?step=review');
+    }
+  }, [router, refreshPhoto, setCandidateScore]);
+
   useFocusEffect(
     useCallback(() => {
       let isMounted = true;
-      async function verifyScoreGate() {
-        try {
-          const score = await getMyScore();
-          if (!score || score.status !== 'READY' || score.value == null) {
-            if (isMounted) {
-              router.replace('/?step=review');
-            }
-            return;
-          }
-          if (isMounted) {
-            // The gate's answer is the fresh score: use it rather than
-            // fetching it a second time (2026-11-23).
-            setCandidateScore(score);
-            saveStoredCandidateScore(score);
-            refreshPhoto().catch(() => undefined);
-          }
-        } catch (err) {
-          const isOfflineOrTimeout =
-            err != null &&
-            typeof err === 'object' &&
-            'status' in err &&
-            (err as { status?: number }).status === 0;
-          const hasCachedReadyScore =
-            candidateScore?.status === 'READY' && candidateScore.value != null;
-          if (isMounted && !(isOfflineOrTimeout && hasCachedReadyScore)) {
-            router.replace('/?step=review');
-          }
-        }
-      }
-      verifyScoreGate();
+      void load(() => isMounted);
       return () => {
         isMounted = false;
       };
-    }, [router, refreshPhoto, setCandidateScore])
+    }, [load])
   );
+
+  // A score kept on the phone still shows while offline, but not once the
+  // membership that opens it has ended.
+  const membershipEnded = (scoreError as { status?: number } | null)?.status === 402;
+  const value =
+    !membershipEnded && candidateScore?.status === 'READY' ? candidateScore.value ?? undefined : undefined;
+  const missing =
+    value == null && (candidateScore || scoreError)
+      ? missingScore(scoreError ? null : candidateScore?.status, scoreError)
+      : null;
 
   const handleTabPress = (tab: TabName, href: string) => {
     navigateToTab(router, 'home', tab, href);
@@ -79,34 +90,24 @@ export default function HomeRoute() {
 
   return (
     <HomeScreen
-      onRefresh={() => Promise.all([refreshScore(), refreshPhoto()])}
+      onRefresh={() => load()}
       candidateName={candidateFullName || undefined}
       photoUrl={candidatePhotoUrl}
-      score={
-        candidateScore?.status === 'READY'
-          ? (candidateScore.value ?? undefined)
-          : undefined
-      }
+      score={value}
+      missingScore={missing}
       maxScore={UI_SCORE_MAX}
-      scoreGain={scoreGain}
-      bandName={bandLabel(candidateScore?.band) || undefined}
-      bandNumber={bandIndex(candidateScore?.band)}
+      scoreGain={value == null ? null : scoreGain}
+      bandName={value == null ? undefined : bandLabel(candidateScore?.band) || undefined}
+      bandNumber={value == null ? 0 : bandIndex(candidateScore?.band)}
       bandTotal={4}
-      pointsToNextBand={
-        pointsToNextBand(
-          candidateScore?.value ?? null,
-          candidateScore?.band ?? null,
-        ) ?? 28
-      }
-      nextBandName={nextBandLabel(candidateScore?.band ?? null) || undefined}
       activeTab="home"
       onTabPress={handleTabPress}
       onExploreJobs={() => router.push('/jobs')}
       onAllJobsPress={() => router.push('/jobs')}
-      onJobPress={(jobId) =>
-        router.push({ pathname: '/job-detail', params: { id: jobId } } as any)
+      onJobPress={(jobId, exposure) =>
+        router.push({ pathname: '/job-detail', params: { id: jobId, exposure } } as any)
       }
-      onScorePress={() => router.push('/score' as any)}
+      onScorePress={() => router.push(scoreRoute(missing) as any)}
       onMockInterviewPress={() => router.push('/mock-interview' as any)}
       onNotificationsPress={() => router.push('/notifications' as any)}
       onProfilePress={() => router.push('/you' as any)}

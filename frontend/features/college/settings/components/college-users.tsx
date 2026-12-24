@@ -5,6 +5,8 @@ import { UserPlus, X } from "lucide-react";
 
 import { Dropdown } from "@/components/ui/dropdown";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
+import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { teamInviteError } from "@/lib/api/team-invite-error";
 
 import type { CollegeTeamRole } from "@/store/college/types";
 
@@ -24,6 +26,21 @@ export function CollegeUsers() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CollegeTeamRole>("COLLEGE_STAFF");
   const [error, setError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
+  const handleRemove = async (userId: string) => {
+    setRemoveError(null);
+    try {
+      await removeUser(userId);
+    } catch (failure) {
+      setRemoveError(
+        // The shared sentence says "owner"; a college's owner is its admin.
+        getApiErrorCode(failure) === "identity_last_owner"
+          ? "Your college needs at least one admin. Add another admin first."
+          : getApiErrorMessage(failure, "We could not remove this person. Please try again."),
+      );
+    }
+  };
 
   const handleInvite = async () => {
     if (!email.trim()) {
@@ -37,8 +54,8 @@ export function CollegeUsers() {
       setEmail("");
       setRole("COLLEGE_STAFF");
       setShowInvite(false);
-    } catch {
-      setError("Could not add this member. Check the email and try again.");
+    } catch (failure) {
+      setError(teamInviteError(failure));
     }
   };
 
@@ -92,7 +109,7 @@ export function CollegeUsers() {
           type="button"
           aria-label={`Remove ${user.displayName}`}
           title="Remove user"
-          onClick={() => removeUser(user.userId)}
+          onClick={() => void handleRemove(user.userId)}
           className="inline-grid h-8 w-8 place-items-center rounded-lg border border-[#e1e5eb] bg-white text-[#64748b] transition hover:bg-[#f8fafc] hover:text-[#131A26]"
         >
           <X size={14} strokeWidth={2.2} />
@@ -108,6 +125,12 @@ export function CollegeUsers() {
         fontFamily: "'General Sans', sans-serif",
       }}
     >
+      {removeError && (
+        <p role="alert" className="text-[12px] font-medium text-[#c43d3d]">
+          {removeError}
+        </p>
+      )}
+
       <DataTable<CollegeUser>
         className="w-full max-w-[760px]"
         columns={columns}
@@ -178,6 +201,7 @@ export function CollegeUsers() {
                 <input
                   type="email"
                   value={email}
+                  maxLength={320}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="name@college.edu"
                   className="w-full rounded-[10px] border border-[#e1e5eb] bg-white px-4 py-3 text-[14px] font-medium leading-5 text-[#131A26] outline-none transition placeholder:text-[#64748b] focus:border-[#5a4bd6] focus:ring-2 focus:ring-[#5a4bd6]/10"

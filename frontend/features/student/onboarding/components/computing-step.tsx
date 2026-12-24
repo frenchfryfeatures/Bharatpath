@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Circle, Loader2 } from "lucide-react";
 
+import { SCORE_FAILED } from "@/features/student/score/missing-score";
 import { getApiErrorStatus } from "@/lib/api/error-message";
 import { useGetStudentScoreQuery } from "@/store/student";
 
@@ -30,11 +32,12 @@ interface ComputingStepProps {
 export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<ComputingStepProps>) {
   const [ready, setReady] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [ticks, setTicks] = useState(0);
 
   const score = useGetStudentScoreQuery(undefined, {
-    pollingInterval: ready || locked || timedOut ? 0 : SCORE_POLL_MS,
+    pollingInterval: ready || locked || failed || timedOut ? 0 : SCORE_POLL_MS,
     skipPollingIfUnfocused: true,
     refetchOnMountOrArgChange: true,
   });
@@ -57,25 +60,34 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
     setLocked(true);
   }
 
+  // The request failed for good and its update was given back, so nothing is
+  // coming. While the first read is under way the answer on hand is the one
+  // from before this confirmation.
+  if (score.data?.status === "NOT_REQUESTED" && !score.isFetching && !failed) {
+    setFailed(true);
+  }
+
   useEffect(() => {
-    if (ready || locked) return;
+    if (ready || locked || failed) return;
     const timeout = window.setTimeout(() => setTimedOut(true), PATIENCE_SECONDS * 1000);
     return () => window.clearTimeout(timeout);
-  }, [ready, locked]);
+  }, [ready, locked, failed]);
 
   useEffect(() => {
-    if (ready || locked || timedOut) return;
+    if (ready || locked || failed || timedOut) return;
     const timer = window.setInterval(() => setTicks((count) => count + 1), TICK_MS);
     return () => window.clearInterval(timer);
-  }, [ready, locked, timedOut]);
+  }, [ready, locked, failed, timedOut]);
 
-  const slow = !ready && !locked && timedOut;
+  const slow = !ready && !locked && !failed && timedOut;
   const current = ticks % SCORE_CATEGORIES.length;
   const status = ready
     ? "Your Bharatpath Score is ready"
     : locked
       ? "Your resume is confirmed"
-      : COMPUTE_STATUS[ticks % COMPUTE_STATUS.length];
+      : failed
+        ? "Your resume was not scored"
+        : COMPUTE_STATUS[ticks % COMPUTE_STATUS.length];
 
   return (
     <div className="flex flex-col gap-4">
@@ -84,7 +96,7 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
       <div className="flex flex-col gap-5 rounded-[24px] bg-[#5E4DB2] p-[22px]">
         <div className="flex flex-col gap-2">
           <span className="text-[11px] font-bold uppercase leading-3 tracking-[0.14em] text-[#E0DBF4]">
-            {ready ? "Done" : locked ? "Saved" : "Working"}
+            {ready ? "Done" : locked || failed ? "Saved" : "Working"}
           </span>
           <span
             key={status}
@@ -98,12 +110,12 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
           <div className="relative h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden="true">
             {ready || locked ? (
               <div className="absolute inset-0 rounded-full bg-[#FFFCF7]" />
-            ) : (
+            ) : failed ? null : (
               <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-[#FFFCF7] animate-[bpSweep_1.6s_ease-in-out_infinite]" />
             )}
           </div>
           <span className="text-[12px] font-semibold leading-4 tracking-[0.06em] text-[#DED9F3]">
-            {ready ? `${SCORE_CATEGORIES.length} OF ${SCORE_CATEGORIES.length} CATEGORIES` : locked ? "SCORING STARTED" : "READING EVERY CATEGORY"}
+            {ready ? `${SCORE_CATEGORIES.length} OF ${SCORE_CATEGORIES.length} CATEGORIES` : locked ? "SCORING STARTED" : failed ? "RESUME CONFIRMED" : "READING EVERY CATEGORY"}
           </span>
         </div>
       </div>
@@ -111,7 +123,7 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
       <Card className="flex flex-col overflow-hidden">
         <ul className="m-0 flex list-none flex-col p-0">
           {SCORE_CATEGORIES.map((category, index) => {
-            const active = !ready && !locked && index === current;
+            const active = !ready && !locked && !failed && index === current;
 
             return (
               <li
@@ -142,11 +154,20 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
         </p>
       )}
 
+      {failed && (
+        <p role="alert" className="m-0 rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[13px] leading-5 text-[#3A4761]">
+          {SCORE_FAILED}
+        </p>
+      )}
+
       {locked && (
         <p className="m-0 rounded-[16px] bg-[#F7EFD6] px-4 py-3 text-[13px] leading-5 text-[#7A5C0E]">
           Your resume is confirmed and saved. Seeing your Bharatpath Score needs an active
           subscription or a college seat - once you have one, it will be on
-          your home screen.
+          your home screen.{" "}
+          <Link href="/student/subscription" className="font-semibold underline underline-offset-2">
+            See membership plans
+          </Link>
         </p>
       )}
 
@@ -155,7 +176,7 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
           <PillButton onClick={onShowScore} className="w-full py-[18px]">
             Check your Bharatpath Score on the dashboard
           </PillButton>
-        ) : locked ? (
+        ) : locked || failed ? (
           <PillButton onClick={onGoHome} className="w-full py-[18px]">
             Go to my home screen
           </PillButton>
@@ -170,7 +191,8 @@ export function ComputingStep({ confirmedAt, onShowScore, onGoHome }: Readonly<C
               </PillButton>
             )}
           </>
-        )}      </div>
+        )}
+      </div>
     </div>
   );
 }

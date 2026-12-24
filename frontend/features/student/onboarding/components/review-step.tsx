@@ -3,7 +3,7 @@
 import { ResumeNameNotice } from "@/features/student/components/resume-name-notice";
 import { FormSkeleton } from "@/components/common/loading";
 import { StructuredResumeReview } from "./structured-resume-review";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { showErrorFeedback } from "@/lib/feedback/success-feedback";
 import { useEditResumeVersionMutation, useGetResumeScoringWindowQuery, useGetResumeVersionQuery } from "@/store/student";
 
@@ -74,7 +74,7 @@ export function ReviewStep({
     );
   }
 
-  if (version.isError || !version.data) {
+  if (!version.data || givesWay(version)) {
     return (
       <div className="flex flex-col gap-5">
         <StepHeader title="Review details" />

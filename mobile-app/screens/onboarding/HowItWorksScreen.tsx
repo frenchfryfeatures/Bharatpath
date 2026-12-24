@@ -93,15 +93,15 @@ export function HowItWorksScreen({ onGotIt, onBack }: HowItWorksScreenProps) {
                   </View>
                   <Text style={styles.stepTitleLabel}>STEP THREE</Text>
                 </View>
-                <Text style={styles.cardTitle}>Get your Bharatpath Score and gaps</Text>
+                <Text style={styles.cardTitle}>Get your Bharatpath Score</Text>
                 <Text style={styles.cardBody}>
-                  Five categories, each explained, with the fixes worth the most points.
+                  See where your resume stands, and which jobs you can apply for.
                 </Text>
               </View>
               <View style={styles.imageContainer84}>
                 <Image
                   source={require('../../assets/icons/how-3.png')}
-                  style={[styles.cardImage, { transform: [{ scale: 1.34 }] }]}
+                  style={[styles.cardImage, { transform: [{ scale: 1.08 }] }]}
                   resizeMode="contain"
                 />
               </View>

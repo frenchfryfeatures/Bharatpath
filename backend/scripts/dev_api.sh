@@ -21,4 +21,5 @@ else
 fi
 
 set -a; [ -f .env ] && . ./.env; set +a
+"${PYTHON:-python}" -m scripts.upgrade_local
 exec "${PYTHON:-python}" -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" "$@"

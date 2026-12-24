@@ -11,8 +11,6 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCurrentSession } from '@/services/api/auth';
 import { LEGACY_STORAGE_KEY, STORAGE_KEY } from '@/services/storage/saathiBatch';
-
-export { forgetSaathiBatch } from '@/services/storage/saathiBatch';
 import {
   ArrowLeft,
   ArrowRight,
@@ -48,11 +46,12 @@ import {
   classifyApplyError,
   getJobDetail,
   PROFILE_REVIEW_MESSAGE,
-  PROFILE_REVIEW_SUPPORT_ROUTE,
 } from '@/services/api/jobs';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { AppToast } from '@/components/feedback/AppToast';
-import { router } from 'expo-router';
 import { ScreeningQuestionField } from '@/components/jobs/ScreeningQuestionField';
+
+export { forgetSaathiBatch } from '@/services/storage/saathiBatch';
 
 export interface BatchJobCardInfo extends BatchJob {
   location?: string | null;
@@ -69,7 +68,7 @@ export type BatchEntry =
       status: { phase: 'applying' } | { phase: 'done'; outcome: Outcome };
     }
   | { kind: 'batch-ask'; token: number; request: AnswerRequest; position: string }
-  | { kind: 'batch-summary'; jobs: BatchJob[]; outcomes: Record<string, Outcome> }
+  | { kind: 'batch-summary'; jobs: BatchJob[]; outcomes: Record<string, Outcome>; membershipEnded: boolean }
   | { kind: 'batch-recover'; jobs: BatchJob[]; outcomes: Record<string, Outcome> };
 
 /**
@@ -125,7 +124,8 @@ async function loadJob(jobId: string): Promise<BatchJobState> {
   };
 }
 
-export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
+/** `onSupport` leaves the chat for the support page: the chat is a window over it. */
+export function useSaathiBatch(upsert: (entry: BatchEntry) => void, onSupport: () => void) {
   const [running, setRunning] = useState(false);
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
   const [settledOutcomes, setSettledOutcomes] = useState<Record<string, Outcome>>({});
@@ -156,12 +156,16 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
       const metaById = new Map<string, BatchJobCardInfo>(jobs.map((j) => [j.id, j]));
       let saved: SavedBatch = { jobs, outcomes: settled };
       await save(saved, owner);
+      let membershipEnded = false;
       const deps: BatchDeps = {
         loadJob,
         apply: async (jobId, submission) => {
           await applyToJob(jobId, submission as ReturnType<typeof toSubmission> | null);
         },
-        classify: classifyApplyError,
+        classify: (error) => {
+          if (isSubscriptionRequiredError(error)) membershipEnded = true;
+          return classifyApplyError(error);
+        },
         toSubmission: (screening, answers) => toSubmission(screening, answers),
         carryOver: (before, after, answers) => carryOverAnswers(before, after, answers),
         collectAnswers: (request) =>
@@ -194,10 +198,7 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
           if (outcome.kind === 'under_review' && !toldUnderReview) {
             // Once per batch: every job after the first is held the same way.
             toldUnderReview = true;
-            AppToast.errorWithAction(PROFILE_REVIEW_MESSAGE, {
-              label: 'Contact support',
-              onPress: () => router.push(PROFILE_REVIEW_SUPPORT_ROUTE as never),
-            });
+            AppToast.errorWithAction(PROFILE_REVIEW_MESSAGE, { label: 'Contact support', onPress: onSupport });
           }
           upsert({
             kind: 'batch-job',
@@ -216,9 +217,9 @@ export function useSaathiBatch(upsert: (entry: BatchEntry) => void) {
       setRunning(false);
       if (cancelled.current) return;
       await save(summarize(jobs, outcomes).failed.length ? { jobs, outcomes } : null, owner);
-      upsert({ kind: 'batch-summary', jobs, outcomes });
+      upsert({ kind: 'batch-summary', jobs, outcomes, membershipEnded });
     },
-    [upsert],
+    [upsert, onSupport],
   );
 
   const cancel = useCallback(() => {
@@ -563,6 +564,7 @@ export function BatchSummary({
   running,
   recovering,
   onRetry,
+  onSeePlans,
   onDismiss,
   onViewJobsLeft,
   onSuggestion,
@@ -571,6 +573,7 @@ export function BatchSummary({
   running: boolean;
   recovering?: boolean;
   onRetry: (jobs: BatchJob[], outcomes: Record<string, Outcome>) => void;
+  onSeePlans?: () => void;
   onDismiss?: () => void;
   onViewJobsLeft?: () => void;
   onSuggestion?: (prompt: string) => void;
@@ -596,20 +599,26 @@ export function BatchSummary({
           {recovering && <SummaryList title="Not started" jobs={unfinished} />}
           {resumable && !used && (
             <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={running}
-                onPress={() => {
-                  setUsed(true);
-                  onRetry(entry.jobs, entry.outcomes);
-                }}
-                style={[styles.primary, running && styles.disabled]}
-              >
-                <ArrowCounterClockwise size={13} color="#FFFFFF" weight="bold" />
-                <Text style={styles.primaryText}>
-                  {recovering ? 'Resume' : failed.length === 1 ? 'Retry the failed job' : 'Retry failed jobs'}
-                </Text>
-              </Pressable>
+              {entry.kind === 'batch-summary' && entry.membershipEnded ? (
+                <Pressable accessibilityRole="button" onPress={onSeePlans} style={styles.primary}>
+                  <Text style={styles.primaryText}>See membership plans</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={running}
+                  onPress={() => {
+                    setUsed(true);
+                    onRetry(entry.jobs, entry.outcomes);
+                  }}
+                  style={[styles.primary, running && styles.disabled]}
+                >
+                  <ArrowCounterClockwise size={13} color="#FFFFFF" weight="bold" />
+                  <Text style={styles.primaryText}>
+                    {recovering ? 'Resume' : failed.length === 1 ? 'Retry the failed job' : 'Retry failed jobs'}
+                  </Text>
+                </Pressable>
+              )}
               {onDismiss && (
                 <Pressable
                   accessibilityRole="button"

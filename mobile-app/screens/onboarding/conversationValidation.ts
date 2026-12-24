@@ -1,4 +1,5 @@
 import type { CareerDetails, CareerField } from '@/services/api/career';
+import type { ConversationAnswer } from '@/screens/onboarding/conversationQuestions';
 
 export type CareerDetailValue = string | number | string[] | null;
 
@@ -41,6 +42,36 @@ export function applyCareerAnswer(
   }
   if (key === 'currently_employed' && value === 'NO') next.notice_period = 'IMMEDIATE';
   return next;
+}
+
+/**
+ * The server starts every profile at 0 years and 0 months. From someone experienced that pair is a question not asked
+ * yet, not an answer; and once they have typed the years, the months are still to be asked.
+ */
+export function experienceNotAsked(
+  key: string,
+  details: CareerDetails,
+  history: Pick<ConversationAnswer, 'key'>[],
+): boolean {
+  const answered = (field: string) => history.some((item) => item.key === field);
+  if (details.work_status !== 'EXPERIENCED' || Number(details[key]) || answered(key)) return false;
+  if (key === 'experience_years') return !Number(details.experience_months);
+  return key === 'experience_months' && (answered('experience_years') || !Number(details.experience_years));
+}
+
+/** Whether the chat still has to ask `field`. `required` is the screen's own rule for it. */
+export function isFieldUnanswered(
+  field: CareerField,
+  details: CareerDetails,
+  history: ConversationAnswer[],
+  required: boolean,
+): boolean {
+  if (!required && history.some((item) => item.key === field.key && item.answer === 'Skipped for now')) return false;
+  const value = details[field.key];
+  if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) return true;
+  if (experienceNotAsked(field.key, details, history)) return true;
+  const answer = Array.isArray(value) ? value.join(', ') : String(value);
+  return Boolean(parseConversationAnswer(field, answer, required, details).error);
 }
 
 export const MAX_PROFILE_RUPEES = 1_000_000_000; // 100 Crore
@@ -307,7 +338,7 @@ export function parseConversationAnswer(
     }
     const value = Number(text);
     const currentYear = new Date().getFullYear();
-    const min = field.key === 'starting_year' ? currentYear - 100 : field.key.endsWith('year') ? 1900 : 0;
+    const min = field.key.endsWith('year') ? 1950 : 0;
     const max =
       field.key === 'experience_months'
         ? 11
@@ -437,7 +468,7 @@ export function parseConversationAnswer(
     if (
       !values.length ||
       values.length > maxItems ||
-      values.some((item) => item.length > maxLength)
+      values.some((item) => item.length > maxLength || !/[\p{L}\p{N}]/u.test(item))
     ) {
       return {
         error: `Enter up to ${maxItems} comma-separated items, each with 1–${maxLength} characters.`,
@@ -446,7 +477,7 @@ export function parseConversationAnswer(
     return { value: values };
   }
 
-  if (text.length > 300) {
+  if (text.length > 300 || !/[\p{L}\p{N}]/u.test(text)) {
     return {
       error: 'Please enter a meaningful answer with up to 300 characters.',
     };

@@ -38,17 +38,17 @@ import type { RecommendationKind } from '@/services/api/jobs';
 import { cachedUnreadCount, getInbox, getUnreadCount, noteUnreadCount } from '@/services/api/notifications';
 import { getInterviewOffer } from '@/services/api/interview';
 import { formatMinor } from '@/services/api/subscription';
+import type { MissingScore } from '@/screens/score/score-view';
 
 /**
  * PARTLY MOCK. `score` and `bandName` are real when the caller has read
  * `GET /candidate/score/me`; the card shows a dash when it has not, rather
  * than a stand-in number.
  *
- * `scoreGain`, `fixesLeft`, `fixesWorth` and `pointsToNextBand` have **no
- * backend source and cannot get one**: the client removed score explanation
- * (2026-08-27, re-confirmed 2026-09-11), so no API returns a delta, a
- * breakdown or an improvement list. Treat them as design placeholders to be
- * removed, not as integration work that is pending.
+ * **Nothing here says how far another band is, or what would raise the
+ * score.** The client removed score explanation (2026-08-27, re-confirmed
+ * 2026-09-11). Until 2026-12-22 the card told everyone a distance that nobody
+ * had computed.
  *
  * Everything else on this screen (jobs, notifications, add-on cards) still
  * needs wiring to its own endpoints.
@@ -70,17 +70,15 @@ export interface HomeScreenProps {
   bandNumber?: number;
   bandTotal?: number;
   scoreGain?: number | null;
-  fixesLeft?: number;
-  fixesWorth?: number;
-  pointsToNextBand?: number;
-  nextBandName?: string;
+  /** Why there is no score, once the server has answered. */
+  missingScore?: MissingScore | null;
   activeTab?: TabName;
   onTabPress?: (tab: TabName, href: string) => void;
   onExploreJobs?: () => void;
   onScorePress?: () => void;
   onMockInterviewPress?: () => void;
   onAllJobsPress?: () => void;
-  onJobPress?: (jobId: string) => void;
+  onJobPress?: (jobId: string, exposure?: string) => void;
   onNotificationsPress?: () => void;
   onProfilePress?: () => void;
   onStreakPress?: () => void;
@@ -100,10 +98,7 @@ export function HomeScreen({
   bandNumber = 1,
   bandTotal = 4,
   scoreGain,
-  fixesLeft = 2,
-  fixesWorth = 32,
-  pointsToNextBand = 28,
-  nextBandName = 'Building',
+  missingScore,
   activeTab = 'home',
   onTabPress,
   onExploreJobs,
@@ -223,8 +218,8 @@ export function HomeScreen({
     }
   }, [onRefresh, refreshStreak]);
 
-  const firstName = greetingFirstName(profileName) || 'Priya';
-  const initials = candidateInitials || initialsFromName(profileName) || 'PD';
+  const firstName = greetingFirstName(profileName) || 'there';
+  const initials = candidateInitials || initialsFromName(profileName);
   const dateLabel = currentDate || formatHomeDate();
 
   return (
@@ -288,7 +283,7 @@ export function HomeScreen({
                 // rather than wrapping it onto a third line.
                 numberOfLines={2}
                 adjustsFontSizeToFit
-                minimumFontScale={0.8}
+                minimumFontScale={0.7}
               >
                 Your next opportunity{'\n'}starts here.
               </Text>
@@ -323,17 +318,33 @@ export function HomeScreen({
               pressed && styles.cardPressed,
             ]}
             onPress={onScorePress}
+            accessibilityRole="button"
           >
             {/* Score Top Row */}
             <View style={styles.scoreTopRow}>
               <Text style={styles.scoreEyebrow} numberOfLines={1}>Bharatpath Score</Text>
-              <View style={styles.bandBadge}>
-                <Text style={styles.bandBadgeText} numberOfLines={1}>
-                  {bandName || 'Emerging'}
-                </Text>
-              </View>
+              {bandName ? (
+                <View style={styles.bandBadge}>
+                  <Text style={styles.bandBadgeText} numberOfLines={1}>
+                    {bandName}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
+            {missingScore ? (
+              <>
+                <Text style={styles.missingTitle}>{missingScore.title}</Text>
+                <Text style={styles.missingText}>{missingScore.message}</Text>
+                {missingScore.action ? (
+                  <View style={styles.scoreFooterRow}>
+                    <Text style={styles.scoreFooterText}>{missingScore.action}</Text>
+                    <ArrowRight size={15} color="#FFFFFF" weight="bold" />
+                  </View>
+                ) : null}
+              </>
+            ) : (
+            <>
             {/* Score Number Row */}
             <View style={styles.scoreNumberRow}>
               <Text
@@ -361,7 +372,14 @@ export function HomeScreen({
 
             {/* 4-segment progress bar */}
             <View style={styles.segmentsRow}>
-              <View style={[styles.segment, styles.segmentActive]} />
+              <View
+                style={[
+                  styles.segment,
+                  (bandNumber ?? 1) >= 1
+                    ? styles.segmentActive
+                    : styles.segmentInactive,
+                ]}
+              />
               <View
                 style={[
                   styles.segment,
@@ -390,16 +408,13 @@ export function HomeScreen({
 
             {/* Score Footer Meta Row */}
             <View style={styles.scoreFooterRow}>
-              <Text
-                style={styles.nextBandText}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-              >
-                {`${pointsToNextBand || 28} more to next band!`}
+              <Text style={styles.scoreFooterText} numberOfLines={1}>
+                View your Bharatpath Score
               </Text>
               <ArrowRight size={15} color="#FFFFFF" weight="bold" />
             </View>
+            </>
+            )}
           </Pressable>
 
           <RecommendedJobsSection
@@ -436,7 +451,7 @@ export function HomeScreen({
                 ]}
                 onPress={onCoursesPress}
                 accessibilityRole="button"
-                accessibilityLabel="Certified skill courses, +30 score"
+                accessibilityLabel="Skill courses, short video lessons"
               >
                 <View pointerEvents="none" style={styles.featureBackdrop}>
                   <FeatureArt kind="course" />
@@ -444,12 +459,12 @@ export function HomeScreen({
                 <View style={styles.featureBadgeRow}>
                   <View style={styles.featureBadge}>
                     <Sparkle size={11} color="#FFE39A" weight="fill" />
-                    <Text style={styles.featureBadgeText}>+30 SCORE</Text>
+                    <Text style={styles.featureBadgeText}>SELF-PACED</Text>
                   </View>
                 </View>
                 <View style={styles.featureInfo}>
                   <Text style={styles.featureTitle}>Skill courses</Text>
-                  <Text style={styles.featureMeta}>Certified modules</Text>
+                  <Text style={styles.featureMeta}>Short video lessons</Text>
                 </View>
               </Pressable>
 
@@ -479,38 +494,6 @@ export function HomeScreen({
                 </View>
               </Pressable>
             </View>
-
-            {/* Feature 3: Skill Courses Promo Banner - commented out since skill courses are now adjusted in the featureGrid above */}
-            {/*
-            <Pressable
-              style={({ pressed }) => [
-                styles.coursePromoCard,
-                pressed && styles.cardPressed,
-              ]}
-              onPress={onCoursesPress}
-              accessibilityRole="button"
-              accessibilityLabel="Explore skill courses"
-            >
-              <View style={styles.coursePromoLeft}>
-                <View style={styles.coursePromoHeader}>
-                  <View style={styles.coursePromoIconWrap}>
-                    <GraduationCap size={16} color="#FFFFFF" weight="fill" />
-                  </View>
-                  <View style={styles.courseBoostBadge}>
-                    <Sparkle size={10} color="#92400E" weight="fill" />
-                    <Text style={styles.courseBoostBadgeText}>+30 SCORE</Text>
-                  </View>
-                </View>
-                <Text style={styles.coursePromoTitle}>Certified Skill Courses</Text>
-                <Text style={styles.coursePromoBody}>
-                  Complete video modules to grow your Bharatpath Score & stand out to employers
-                </Text>
-              </View>
-              <View style={styles.coursePromoCaret}>
-                <CaretRight size={16} color="#5F4DB2" weight="bold" />
-              </View>
-            </Pressable>
-            */}
           </View>
 
           <RecommendedJobsSection
@@ -795,7 +778,20 @@ const styles = StyleSheet.create({
     flexWrap: 'nowrap',
     gap: 8,
   },
-  nextBandText: {
+  missingTitle: {
+    fontFamily: 'GeneralSans-Bold',
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.4,
+    color: '#FFFFFF',
+  },
+  missingText: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#F1EAF7',
+  },
+  scoreFooterText: {
     flex: 1,
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
@@ -1026,73 +1022,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: '#5F6B80',
-  },
-  coursePromoCard: {
-    backgroundColor: '#F3EFFF',
-    borderWidth: 1,
-    borderColor: '#D8CEF8',
-    borderRadius: 20,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  coursePromoLeft: {
-    flex: 1,
-    gap: 4,
-  },
-  coursePromoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 2,
-  },
-  coursePromoIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#5F4DB2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  courseBoostBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radii.pill,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  courseBoostBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    lineHeight: 12,
-    color: '#92400E',
-    letterSpacing: 0.5,
-  },
-  coursePromoTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 15,
-    lineHeight: 20,
-    color: Colors.navy,
-  },
-  coursePromoBody: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
-  },
-  coursePromoCaret: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2D9F8',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

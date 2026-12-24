@@ -7,11 +7,14 @@ listed on the board.
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
+from tests.conftest import _seed_url, sessions
 from tests.integration.test_candidate_marketplace import BOARD, _board_ids, _candidate, _employer
 from tests.integration.test_candidate_marketplace import _job as _board_job
 from tests.integration.test_integrity_pipeline import INJECTED_CV
@@ -334,6 +337,9 @@ async def test_the_external_route_is_withheld_from_who_may_not_apply(
         ("Which applies to you?", ["Male", "Other"]),
         ("Aapki umar kya hai?", []),
         ("आपकी उम्र क्या है?", []),
+        # Put without those words (2026-12-24).
+        ("Are you under 30?", []),
+        ("Which applies to you?", ["Boy", "Girl"]),
     ],
 )
 async def test_a_screening_question_cannot_ask_about_age_or_gender(
@@ -367,6 +373,89 @@ async def test_a_question_about_the_work_is_not_mistaken_for_one_about_the_perso
     }
     response = await client.post(JOBS, json=_job_body(details=details), headers=employer["headers"])
     assert response.status_code == 201, response.text
+
+
+def _asking(question: str) -> dict[str, Any]:
+    return {**DETAILS, "screening_questions": [{"question": question, "type": "YES_NO"}]}
+
+
+NO_PAY = {"salary_min_minor": 0, "salary_max_minor": 0}
+
+
+async def test_a_refused_save_says_why_when_creating_and_when_editing(
+    client: Any, mint_token: Any
+) -> None:
+    """2026-12-24: the reason is what the composer shows the employer."""
+    employer = await _employer(client, mint_token)
+    headers = employer["headers"]
+    incentive_only = _with("compensation", salary_type="INCENTIVE_ONLY")
+    disguised = _with(
+        "application",
+        method="EXTERNAL",
+        external_url="https://known-site.test@careers.example.test/",
+    )
+    refused = [
+        (
+            {"details": _asking("Are you married?")},
+            'The question "Are you married?" cannot be used',
+        ),
+        ({"details": disguised}, "Enter the full external application link"),
+        (NO_PAY, "Enter the salary, or choose Incentive only"),
+    ]
+    job = (await client.post(JOBS, json=_job_body(), headers=headers)).json()
+    for change, reason in refused:
+        created = await client.post(JOBS, json=_job_body(**change), headers=headers)
+        edited = await client.patch(f"{JOBS}/{job['id']}", json=change, headers=headers)
+        for response in (created, edited):
+            assert response.status_code == 422, response.text
+            assert response.json()["code"] == "job_details_invalid"
+            assert response.json()["params"]["reason"].startswith(reason)
+
+    # No fixed pay is right for an incentive-only role, and only for one.
+    change = {**NO_PAY, "details": incentive_only}
+    created = await client.post(JOBS, json=_job_body(**change), headers=headers)
+    assert created.status_code == 201, created.text
+    back = await client.patch(
+        f"{JOBS}/{created.json()['id']}", json={"details": DETAILS}, headers=headers
+    )
+    assert back.status_code == 422 and back.json()["code"] == "job_details_invalid"
+
+
+async def test_a_job_stored_before_a_rule_still_opens_and_can_be_edited(
+    client: Any, mint_token: Any
+) -> None:
+    employer = await _employer(client, mint_token)
+    headers = employer["headers"]
+    job = await _board_job(client, employer, **_job_body(), publish=False)
+    path = f"{JOBS}/{job['id']}"
+    old = _asking("Are you under 30?")
+    old["application"] = {**DETAILS["application"], "external_url": "https://user:pw@a.test/"}
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE jobs SET details = cast(:d AS jsonb), salary_min_minor = 0, "
+                "salary_max_minor = 0 WHERE id = :id"
+            ),
+            {"d": json.dumps(old), "id": job["id"]},
+        )
+
+    opened = await client.get(path, headers=headers)
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["details"]["screening_questions"][0]["question"] == "Are you under 30?"
+    renamed = await client.patch(path, json={"title": "Backend Engineer 2"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    # The website sends every question with a save, so the old one has to be named.
+    paid = {"salary_min_minor": 3_000_000, "salary_max_minor": 4_000_000}
+    whole = {**paid, "details": _asking("Are you under 30?")}
+    unchanged = await client.patch(path, json=whole, headers=headers)
+    assert unchanged.status_code == 422
+    assert '"Are you under 30?"' in unchanged.json()["params"]["reason"]
+    whole["details"] = _asking("Can you work night shifts?")
+    changed = await client.patch(path, json=whole, headers=headers)
+    assert changed.status_code == 200, changed.text
+    assert (await client.post(f"{path}/publish", headers=headers)).status_code == 200
+    candidate = await _candidate(mint_token, scored=False)
+    assert (await client.get(f"{BOARD}/{job['id']}", headers=candidate["headers"])).is_success
 
 
 async def test_an_undisclosed_salary_is_flagged_on_the_board(client: Any, mint_token: Any) -> None:

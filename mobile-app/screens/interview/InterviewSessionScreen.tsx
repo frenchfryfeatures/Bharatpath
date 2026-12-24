@@ -7,9 +7,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -31,7 +31,9 @@ import {
 } from 'phosphor-react-native';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { Radii } from '@/theme/tokens';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import {
+  InterviewAnswer,
   InterviewQuestion,
   InterviewSession,
   completeInterviewAnswer,
@@ -63,8 +65,16 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   const [saveStage, setSaveStage] = useState<'saving' | 'preparing'>('saving');
   const [clipUri, setClipUri] = useState<string | null>(null);
   const [durationMs, setDurationMs] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ message: string; planEnded: boolean } | null>(null);
+  const setError = useCallback((message: string | null, cause?: unknown) => {
+    setProblem(message ? { message, planEnded: isSubscriptionRequiredError(cause) } : null);
+  }, []);
   const [finishing, setFinishing] = useState(false);
+  // From the press on Record until the recording ends. The interviewer's voice
+  // is off the page for all of it: on an iPhone, playing it ends the recording,
+  // and elsewhere it is recorded into the answer.
+  const [answering, setAnswering] = useState(false);
+  const [heardIndex, setHeardIndex] = useState<number | null>(null);
 
   // Pulse animation for recording ring
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -102,17 +112,18 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     setError(null);
     try {
       const data = await getInterviewSession(sessionId);
-      if (['COMPLETED', 'EVALUATED'].includes(data.state)) {
+      // FAILED is about the feedback: the answers were all given.
+      if (['COMPLETED', 'EVALUATED', 'FAILED'].includes(data.state)) {
         router.replace({ pathname: '/interview-report', params: { sessionId } });
         return;
       }
       setSession(data);
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not load this interview session.'));
+      setError(interviewErrorMessage(caught, 'Could not load this interview session.'), caught);
     } finally {
       setLoading(false);
     }
-  }, [router, sessionId]);
+  }, [router, sessionId, setError]);
 
   useEffect(() => {
     fetchSession();
@@ -155,6 +166,8 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     setError(null);
     setClipUri(null);
     setDurationMs(0);
+    setAnswering(true);
+    setHeardIndex(current?.index ?? null);
     try {
       await setAudioModeAsync({
         allowsRecording: true,
@@ -166,6 +179,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
       startedAt.current = Date.now();
       recorder.record({ forDuration: Math.ceil(maxDurationMs / 1000) });
     } catch (caught) {
+      setAnswering(false);
       setError(interviewErrorMessage(caught, 'Microphone permission or recording is not available.'));
     }
   };
@@ -193,7 +207,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     } finally {
       stopping.current = false;
     }
-  }, [maxDurationMs, recorder, recorderState.isRecording]);
+  }, [maxDurationMs, recorder, recorderState.isRecording, setError]);
 
   // BP-08: `record({ forDuration })` stops natively at the limit, sometimes
   // before `durationMillis` reaches it, so the effect below never fires and
@@ -204,6 +218,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     const was = wasRecording.current;
     wasRecording.current = recorderState.isRecording;
     if (!was || recorderState.isRecording) return;
+    setAnswering(false);
     if (stopping.current || stoppedByUser.current) {
       stoppedByUser.current = false; // stop() already kept the clip
       return;
@@ -217,7 +232,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
     setDurationMs(Math.min(elapsed, maxDurationMs));
     setClipUri(uri);
-  }, [maxDurationMs, recorder, recorderState.isRecording]);
+  }, [maxDurationMs, recorder, recorderState.isRecording, setError]);
 
   // Auto-stop when max duration reached
   useEffect(() => {
@@ -255,8 +270,11 @@ export function InterviewSessionScreen({ sessionId }: Props) {
       await putInterviewAudio(ticket, clipUri, mimeType);
 
       await completeInterviewAnswer(sessionId, current.index, durationMs);
+      // Said by us too: the page may not be able to read it again.
+      const stored: InterviewAnswer = { question_index: current.index, upload_state: 'STORED', duration_ms: durationMs, uploaded_at: null };
+      setSession((held) => held && { ...held, answers: [...held.answers.filter((a) => a.question_index !== stored.question_index), stored] });
     } catch (cause) {
-      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
+      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'), cause);
       setBusy(false);
       return;
     }
@@ -265,19 +283,23 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     // about the next question, never a reason to record this one again.
     setClipUri(null);
     setDurationMs(0);
-    let nextError: string | null = null;
+    let nextError: unknown = null;
     try {
       if (current.index + 1 < totalQuestions) {
         setSaveStage('preparing');
         await getNextInterviewQuestion(sessionId);
       }
     } catch (cause) {
-      nextError = `Your answer is saved. ${interviewErrorMessage(cause, 'The next question could not be loaded.')} Tap below to try again.`;
+      nextError = cause;
     }
     // Refresh so a stored answer is shown as stored even when the next
     // question failed: the screen then offers "get next question".
     await fetchSession();
-    if (nextError) setError(nextError);
+    if (nextError) {
+      const reason = interviewErrorMessage(nextError, 'The next question could not be loaded.');
+      const again = isSubscriptionRequiredError(nextError) ? '' : ' Tap below to try again.';
+      setError(`Your answer is saved. ${reason}${again}`, nextError);
+    }
     setBusy(false);
   };
 
@@ -289,8 +311,8 @@ export function InterviewSessionScreen({ sessionId }: Props) {
       await completeInterviewSession(sessionId);
       router.replace({ pathname: '/interview-report', params: { sessionId } });
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not finish the interview. Please try again.'));
-      await fetchSession();
+      await fetchSession(); // First: reading it again clears what is said.
+      setError(interviewErrorMessage(caught, 'Could not finish the interview. Please try again.'), caught);
     } finally {
       setFinishing(false);
     }
@@ -307,6 +329,9 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     );
   };
 
+  // An unsent recording waits here for them. With no interview loaded, there is nothing to come back to.
+  const seePlans = () => (session ? router.push('/subscription') : router.replace('/subscription'));
+
   const progressPercent = totalQuestions > 0 ? (savedCount / totalQuestions) * 100 : 0;
   const timeFormatted = formatTime(recorderState.durationMillis);
 
@@ -314,16 +339,18 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       {/* Header bar */}
       <View style={styles.header}>
-        <Pressable onPress={handleLeave} style={styles.backBtn} accessibilityLabel="Back">
+        <Pressable onPress={handleLeave} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back">
           <ArrowLeft size={20} color="#0A1931" weight="bold" />
         </Pressable>
         <View style={styles.headerTitleWrap}>
           <Text style={styles.headerEyebrow}>
             {current ? `QUESTION ${current.index + 1} OF ${totalQuestions}` : 'MOCK INTERVIEW'}
           </Text>
-          <Text style={styles.headerSubtitle}>
-            {savedCount} of {totalQuestions} answers saved
-          </Text>
+          {session ? (
+            <Text style={styles.headerSubtitle}>
+              {savedCount} of {totalQuestions} answers saved
+            </Text>
+          ) : null}
         </View>
         <View style={styles.headerRightSpacer} />
       </View>
@@ -341,23 +368,42 @@ export function InterviewSessionScreen({ sessionId }: Props) {
             stage={saveStage}
           />
         </View>
-      ) : loading ? (
+      ) : loading || (!session && !problem) ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#5F4DB2" />
           <Text style={styles.loadingText}>Loading your interview session…</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          {current ? (
+          {!session ? (
+            <View style={[styles.card, styles.centerCard]}>
+              <WarningCircle size={44} color="#993A22" weight="fill" />
+              <Text style={styles.doneTitle}>
+                {problem?.planEnded ? 'Your membership is not active' : 'Interview unavailable'}
+              </Text>
+              <Text style={styles.doneSubtitle}>{problem?.message}</Text>
+              <Pressable
+                style={({ pressed }) => [styles.primaryBtn, styles.mt16, pressed && styles.btnPressed]}
+                onPress={problem?.planEnded ? seePlans : () => {
+                  setLoading(true);
+                  void fetchSession();
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={styles.primaryBtnText}>{problem?.planEnded ? 'See membership plans' : 'Try again'}</Text>
+              </Pressable>
+            </View>
+          ) : current ? (
             <View style={styles.card}>
               {/* Question text */}
               <Text style={styles.questionPrompt}>{formatQuestionPrompt(current.prompt)}</Text>
 
-              {questionAudioOffered && (
+              {questionAudioOffered && !answering && (
                 <QuestionAudioPlayer
                   key={`${sessionId}-${current.index}`}
                   sessionId={sessionId}
                   index={current.index}
+                  autoPlay={heardIndex !== current.index}
                 />
               )}
 
@@ -506,7 +552,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
                     await getNextInterviewQuestion(sessionId);
                     await fetchSession();
                   } catch (err) {
-                    setError('Could not prepare the next question. Please retry.');
+                    setError(interviewErrorMessage(err, 'Could not prepare the next question. Please retry.'), err);
                   } finally {
                     setBusy(false);
                   }
@@ -518,10 +564,13 @@ export function InterviewSessionScreen({ sessionId }: Props) {
           )}
 
           {/* Error Banner */}
-          {error && (
+          {session && problem && (
             <View style={styles.errorBanner}>
               <WarningCircle size={18} color="#993A22" weight="fill" />
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={styles.errorText}>{problem.message}</Text>
+              {problem.planEnded ? (
+                <Text accessibilityRole="button" onPress={seePlans} style={styles.plansLink}>See membership plans</Text>
+              ) : null}
             </View>
           )}
         </ScrollView>
@@ -532,8 +581,8 @@ export function InterviewSessionScreen({ sessionId }: Props) {
 
 export function formatQuestionPrompt(raw: string): string {
   if (!raw) return '';
-  const cleaned = raw.replace(/^Stub question \d+ \([a-f0-9]+\):\s*/i, '').trim();
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  const words = raw.trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function formatTime(milliseconds: number): string {
@@ -860,5 +909,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     color: '#993A22',
+  },
+  plansLink: {
+    paddingVertical: 6,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#5F4DB2',
   },
 });
