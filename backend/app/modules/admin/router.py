@@ -32,6 +32,7 @@ from app.core.deps import (
     CurrentUser,
     DbSession,
     get_request_id,
+    rate_limit,
     require_permission,
     require_role,
 )
@@ -2078,7 +2079,7 @@ async def update_course_lesson(
 @router.post(
     "/course-lessons/{lesson_id}/upload",
     response_model=LessonUploadResponse,
-    dependencies=can("courses.manage"),
+    dependencies=[*can("courses.manage"), Depends(rate_limit("uploads.link"))],
     summary="A presigned URL to PUT a lesson's video (MP4 or WebM)",
 )
 async def issue_lesson_upload(lesson_id: uuid.UUID, session: DbSession) -> LessonUploadResponse:

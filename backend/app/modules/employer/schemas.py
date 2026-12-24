@@ -21,6 +21,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from app.core.links import plain_name
 from app.core.reference import EMPLOYEE_COUNT_BAND_CODES
 from app.core.schemas import ApiSchema
 from app.modules.employer.reference import active_employer_types, active_industries
@@ -56,11 +57,11 @@ def _industry(value: str | None) -> str | None:
     return value
 
 
-def _optional_text(value: str | None) -> str | None:
+def _trade_name(value: str | None) -> str | None:
     """Whitespace collapsed; blank is a clear, stored as null."""
     if value is None:
         return None
-    cleaned = " ".join(value.split())
+    cleaned = " ".join(plain_name(value).split())
     return cleaned or None
 
 
@@ -93,7 +94,7 @@ def _about(value: str | None) -> str | None:
 def _legal_name(value: str | None) -> str | None:
     if value is None:
         return None
-    cleaned = " ".join(value.split())
+    cleaned = " ".join(plain_name(value).split())
     if len(cleaned) < 2:
         raise ValueError("too short once whitespace is removed")
     return cleaned
@@ -131,7 +132,7 @@ class UpdateOrganisationRequest(_Base):
 
     _type = field_validator("employer_type")(_employer_type)
     _ind = field_validator("industry")(_industry)
-    _trade = field_validator("trade_name")(_optional_text)
+    _trade = field_validator("trade_name")(_trade_name)
     _band = field_validator("employee_count_band")(_employee_count_band)
     _site = field_validator("website")(_website)
     _about = field_validator("about")(_about)

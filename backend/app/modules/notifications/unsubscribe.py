@@ -58,13 +58,6 @@ PURPOSE: Final = "notifications.unsubscribe"
 
 ALGORITHM: Final = "HS256"
 
-#: Long, because the whole point is a link in an email somebody reads weeks
-#: later. The risk it carries is "someone stops their own reminders", so the
-#: usual argument for a short life does not apply -- and a token that has
-#: expired by the time it is clicked sends the reader to the spam button
-#: instead, which is the outcome this exists to avoid.
-TTL_DAYS: Final = 90
-
 
 def configured(settings: Settings | None = None) -> bool:
     """Whether a link can be offered at all.
@@ -86,6 +79,11 @@ def _secret(settings: Settings) -> str:
 
 
 def mint(user_id: uuid.UUID, *, settings: Settings | None = None) -> str:
+    """The token in the link. **It never expires**, on purpose: the link sits in
+    an email that may be read months later, and one that no longer worked would
+    send the reader to the spam button, which is the outcome this exists to
+    avoid. All it can ever do is stop one person's own reminders.
+    """
     settings = settings or get_settings()
     return jwt.encode(
         {"sub": str(user_id), "purpose": PURPOSE},
@@ -98,8 +96,8 @@ def mint(user_id: uuid.UUID, *, settings: Settings | None = None) -> str:
 def verify(token: str, *, settings: Settings | None = None) -> uuid.UUID | None:
     """The account this token unsubscribes, or None if it does not.
 
-    Returns None rather than raising for every failure -- expired, forged,
-    wrong purpose, malformed. The endpoint answers the same way whichever it
+    Returns None rather than raising for every failure -- forged, wrong
+    purpose, malformed. The endpoint answers the same way whichever it
     was, because telling an unauthenticated caller *why* their token was
     refused is a way to probe for valid ones.
     """

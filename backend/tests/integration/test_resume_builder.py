@@ -65,11 +65,8 @@ ANSWERS: dict[str, Any] = {
 
 @pytest.fixture
 def s3(monkeypatch: pytest.MonkeyPatch) -> FakeImageS3:
-    from app.core import storage
-
     fake = FakeImageS3()
-    for name in ("put_object", "presign_get", "delete_object", "read_whole_object", "head_object"):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 

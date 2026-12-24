@@ -7,12 +7,18 @@ the error. A few at once is enough to take a small host down.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from typing import Any
 
 import pytest
 
+from app.modules.candidate.extraction import ExtractedCareer
+from app.modules.resume import apart, onboarding_service
+from app.modules.resume.hidden_text import NOT_ANALYSED
 from app.settings import get_settings
 
 pytestmark = pytest.mark.integration
@@ -106,3 +112,89 @@ async def test_a_body_with_thousands_of_mistakes_gets_a_short_answer(client: Any
 
     assert response.status_code == 422
     assert len(response.content) < 20_000
+
+
+async def test_a_file_whose_sender_hung_up_is_neither_read_nor_paid_for(
+    client: Any, app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before sign-up a whole college hall is one address with two places, and
+    the phone gives up after two minutes. Files nobody waits for any more would
+    keep the hall waiting, and each is a paid model call."""
+    read: list[str] = []
+    asked: list[str] = []
+    loop, both_places_taken = asyncio.get_running_loop(), asyncio.Event()
+
+    def reader(_job: str, content: bytes, _mime: str) -> dict[str, Any]:
+        name = content.decode().split()[-1]
+        read.append(name)
+        if len(read) == 2:
+            loop.call_soon_threadsafe(both_places_taken.set)
+        time.sleep(0.4)
+        return {
+            "text": f"{name} " + "Accountant at Example Traders. " * 20,
+            "page_count": 1,
+            "parser": "local",
+            "parser_version": "1",
+            "hidden": asdict(NOT_ANALYSED),
+        }
+
+    async def model(text: str, *_: Any) -> ExtractedCareer:
+        asked.append(text.split()[0])
+        return ExtractedCareer()
+
+    monkeypatch.setattr(apart, "_run", reader)
+    monkeypatch.setattr(onboarding_service, "extract_career", model)
+    address = {"X-Forwarded-For": "198.51.100.7"}
+
+    async def stays(name: str) -> int:
+        file = {"file": ("cv.pdf", f"%PDF-1.4 {name}".encode(), "application/pdf")}
+        return int((await client.post(FILE_ROUTE, files=file, headers=address)).status_code)
+
+    async def leaves(name: str, after: float) -> None:
+        """Sends the whole file, then hangs up."""
+        body = (
+            '--x\r\nContent-Disposition: form-data; name="file"; filename="cv.pdf"\r\n'
+            f"Content-Type: application/pdf\r\n\r\n%PDF-1.4 {name}\r\n--x--\r\n"
+        ).encode()
+        gone = loop.time() + after
+        messages = iter([{"type": "http.request", "body": body, "more_body": False}])
+
+        async def receive() -> dict[str, Any]:
+            if (message := next(messages, None)) is not None:
+                return message
+            await asyncio.sleep(max(0, gone - loop.time()))
+            return {"type": "http.disconnect"}
+
+        async def send(_message: Any) -> None:
+            """Nobody is there to hear it."""
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": FILE_ROUTE,
+            "raw_path": FILE_ROUTE.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [
+                (b"host", b"test"),
+                (b"content-type", b"multipart/form-data; boundary=x"),
+                (b"content-length", str(len(body)).encode()),
+                (b"x-forwarded-for", address["X-Forwarded-For"].encode()),
+            ],
+            "client": ("127.0.0.1", 1),
+            "server": ("test", 80),
+        }
+        await app(scope, receive, send)
+
+    first = [asyncio.create_task(stays("one")), asyncio.create_task(leaves("two", after=0.2))]
+    await both_places_taken.wait()
+    waiting = [asyncio.create_task(leaves(name, after=0)) for name in ("three", "four", "five")]
+    await asyncio.sleep(0.05)
+    assert await stays("six") == 200
+    await asyncio.gather(*first, *waiting)
+
+    assert sorted(read) == ["one", "six", "two"], "three, four and five left before their turn"
+    assert sorted(asked) == ["one", "six"], "and two left while its file was read"

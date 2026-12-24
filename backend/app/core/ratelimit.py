@@ -146,6 +146,30 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # is a handful of messages an hour. Looser than OTP and the threshold
     # preview, which must stay the tightest.
     "support.message": Policy("support:message", Scope.USER, 40, 3600),
+    # Adding somebody to a team (2026-12-24). Per organisation, employers and
+    # colleges alike, because each one sends an email to a person who may never
+    # have asked for it. A real team is added in one sitting and is far smaller.
+    "team.invite": Policy("team:invite", Scope.TENANT, 40, 3600),
+    # A link to put a file in our storage (2026-12-24): a CV, a KYB document, a
+    # photo or logo, an interview answer, a lesson's video. Per person, and a
+    # cost control: each is room we pay for, and a person needs a handful.
+    "uploads.link": Policy("uploads:link", Scope.USER, 120, 3600),
+    # A resume typed by hand and the document route (2026-12-24). Per person,
+    # and apart from `resume.read`: each writes a version that is kept for good,
+    # but costs no model call, so typing one never uses up the reading.
+    "resume.write": Policy("resume:write", Scope.USER, 120, 3600),
+    # Drawing a saved CV as a PDF or a picture (2026-12-24). Per person, per
+    # minute, and apart from the builder's own preview, so opening an old CV
+    # never stops somebody who is editing a new one.
+    "resume.render": Policy("resume:render", Scope.USER, 60, 60),
+    # Two saved CVs side by side (2026-12-24). No model call, but long texts of
+    # the same few words keep the processor busy for a second or two.
+    "resume.compare": Policy("resume:compare", Scope.USER, 60, 3600),
+    # Starting a mock interview and asking for its next question, together
+    # (2026-12-24). Per person, and a cost control: both are paid model calls,
+    # and the second hears the answer first. An interview needs six; coming
+    # back to an open one is counted here too.
+    "interview.question": Policy("interview:question", Scope.USER, 60, 3600),
 }
 
 
@@ -195,16 +219,15 @@ async def hit(
     key = f"ratelimit:{bucket}:{subject}"
     try:
         redis = get_redis()
-        # Atomic fixed window, including Redis versions without EXPIRE NX.
-        count = int(
-            await redis.eval(
-                "local n=redis.call('INCR',KEYS[1]); "
-                "if n==1 or redis.call('TTL',KEYS[1])<0 then "
-                "redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n",
-                1,
-                key,
-                window_seconds,
-            )
+        # Atomic fixed window, including Redis versions without EXPIRE NX. The
+        # second number is what is left of the window, in whole seconds.
+        count, left = await redis.eval(
+            "local n=redis.call('INCR',KEYS[1]); local left=redis.call('PTTL',KEYS[1]); "
+            "if left<0 then redis.call('EXPIRE',KEYS[1],ARGV[1]); left=ARGV[1]*1000; end; "
+            "return {n,math.ceil(left/1000)}",
+            1,
+            key,
+            window_seconds,
         )
     except RateLimitedError:
         raise
@@ -216,8 +239,8 @@ async def hit(
 
     if count > limit:
         logger.warning("rate_limited", bucket=bucket, count=count, limit=limit)
-        raise RateLimitedError(params={"retry_after_seconds": window_seconds})
-    return count
+        raise RateLimitedError(params={"retry_after_seconds": max(1, left)})
+    return int(count)
 
 
 async def enforce(name: str, *, subject: str, settings: Settings | None = None) -> int:

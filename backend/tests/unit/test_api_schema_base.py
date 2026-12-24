@@ -60,6 +60,35 @@ def test_control_characters_are_stripped(char: str) -> None:
     assert strip_control_characters(f"a{char}b") == "ab"
 
 
+def test_the_cleaning_reaches_names_and_everything_nested() -> None:
+    """A free-form answer is stored as it came, names included."""
+
+    class Free(ApiSchema):
+        answers: dict[str, object]
+
+    sent = {f"ci{NUL}ty": {f"a{NUL}": [f"b{NUL}", {"c": f"d{NUL}"}]}}
+    assert Free(answers=sent).answers == {"city": {"a": ["b", {"c": "d"}]}}
+
+
+def test_an_absurdly_deep_answer_is_not_followed_down() -> None:
+    class Free(ApiSchema):
+        answers: dict[str, object]
+
+    deep: object = "x"
+    for _ in range(5000):
+        deep = [deep]
+    assert Free(answers={"city": deep}).answers.keys() == {"city"}
+
+
+@pytest.mark.parametrize("half", [chr(0xD83D), chr(0xDC00)], ids=["first", "second"])
+def test_half_an_emoji_is_removed(half: str) -> None:
+    """A text cut at a length limit can end in the middle of an emoji. Nothing
+    can store or print the half: in a free-form answer it was a 500, in any
+    other field a refusal nobody could act on (2026-12-24)."""
+    parsed = _Example(name=f"Priya{half}", tags=[half], answers={f"ci{half}ty": f"Pune{half}"})
+    assert parsed == _Example(name="Priya", tags=[""], answers={"city": "Pune"})
+
+
 @pytest.mark.parametrize(
     # chr() rather than literals: these are code points, and several are
     # invisible or indistinguishable from a plain space on the page.

@@ -55,6 +55,29 @@ def test_reading_a_cv_has_a_ceiling_nobody_honest_will_meet() -> None:
     assert 40 <= policy.per_hour <= 100
 
 
+def test_what_writes_draws_uploads_or_invites_has_a_ceiling() -> None:
+    """Routes that had none until 2026-12-24. The numbers are set where a person
+    doing the real thing never meets them."""
+    table = policies(Settings())
+    limits = {
+        name: (table[name].scope, table[name].limit, table[name].window_seconds)
+        for name in (
+            "team.invite",
+            "uploads.link",
+            "resume.write",
+            "resume.render",
+            "interview.question",
+        )
+    }
+    assert limits == {
+        "team.invite": (Scope.TENANT, 40, 3600),
+        "uploads.link": (Scope.USER, 120, 3600),
+        "resume.write": (Scope.USER, 120, 3600),
+        "resume.render": (Scope.USER, 60, 60),
+        "interview.question": (Scope.USER, 60, 3600),
+    }
+
+
 def test_all_three_scopes_the_plan_names_are_limited() -> None:
     scopes = {policy.scope for policy in policies(Settings()).values()}
     assert {Scope.USER, Scope.TENANT, Scope.IP} <= scopes

@@ -300,3 +300,35 @@ async def test_adjustments_belong_to_one_application(client: Any, mint_token: An
         view = await _employer_view(client, employer, response.json()["id"])
         assert view["screening_answers"] is None
         assert view["interview_adjustments"] == note
+
+
+async def test_a_viewer_reads_the_answers_but_not_the_adjustments_somebody_needs(
+    client: Any, mint_token: Any
+) -> None:
+    """What a person needs at an interview can say something about their health.
+    Whoever arranges the interview reads it, as with the phone and email
+    (2026-12-24)."""
+    from tests.integration.test_pipeline import _member
+
+    employer = await _employer(client, mint_token)
+    recruiter = await _member(client, mint_token, employer, "EMPLOYER_RECRUITER")
+    viewer = await _member(client, mint_token, employer, "EMPLOYER_VIEWER")
+    job = await _job(client, employer, details=_details(QUESTIONS))
+    candidate = await _candidate(mint_token)
+    form = await _form(client, candidate, job["id"])
+    note = "Please enable captions."
+    filed = await client.post(
+        APPLICATIONS,
+        json={
+            "job_id": job["id"],
+            "screening": _answers(form, "Yes"),
+            "interview_adjustments": note,
+        },
+        headers=candidate["headers"],
+    )
+    assert filed.status_code == 201, filed.text
+
+    for who, reads in ((employer, note), (recruiter, note), (viewer, None)):
+        view = await _employer_view(client, who, filed.json()["id"])
+        assert view["interview_adjustments"] == reads
+        assert view["screening_answers"][0]["answer"] == "Yes"

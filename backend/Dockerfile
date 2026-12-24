@@ -31,6 +31,9 @@ COPY pyproject.toml ./
 RUN pip install --upgrade pip && pip install .
 
 COPY app ./app
+# Compiled here once: each resume is read by a process of its own, which would
+# otherwise compile this again every time (`resume/apart.py`).
+RUN python -m compileall -q app
 COPY alembic ./alembic
 COPY alembic.ini ./
 COPY scripts ./scripts

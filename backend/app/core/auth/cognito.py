@@ -17,6 +17,7 @@ from typing import Any, Final
 
 import httpx
 import jwt
+from fastapi import status
 from jwt import PyJWKClient
 
 from app.core.auth.tokens import (
@@ -26,6 +27,7 @@ from app.core.auth.tokens import (
     ProviderProfile,
     VerifiedToken,
 )
+from app.core.errors import AppError, PermissionDeniedError
 from app.core.logging import get_logger
 from app.settings import Settings
 
@@ -44,6 +46,15 @@ ALGORITHMS: Final[list[str]] = ["RS256"]
 UNKNOWN_KID_REFRESH_COOLDOWN: Final = 300.0
 
 POOLS: Final[tuple[Pool, ...]] = ("CANDIDATE", "BUSINESS")
+
+
+class ProfileUnavailableError(AppError):
+    """Cognito could not say whose token this is. The token is good, so this is
+    "try again", never "signed out"."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "sign_in_unavailable"
+    title = "Signing in could not be finished just now"
 
 
 class CognitoIdentityProvider:
@@ -92,8 +103,8 @@ class CognitoIdentityProvider:
             # Present on ID tokens, absent on access tokens. Either way this
             # is a hint, not an authority -- `fetch_profile` is what populates
             # a new user row.
-            phone=claims.get("phone_number"),
-            email=claims.get("email"),
+            phone=_confirmed(claims, "phone_number"),
+            email=_confirmed(claims, "email"),
             auth_time=_epoch(claims.get("auth_time")),
         )
 
@@ -197,6 +208,13 @@ class CognitoIdentityProvider:
         as the credential, so this needs no AWS request signing and no IAM
         permission -- it is the caller proving who they are, not us acting on
         their behalf.
+
+        **Only a contact its owner has confirmed counts (2026-12-24).** The
+        address decides which waiting invitation this sign-in is given, and
+        Cognito hands back an address nobody has confirmed just as readily,
+        marked `email_verified: false`. With no confirmed contact the sign-in
+        is refused, and when Cognito cannot be asked the person tries again:
+        an account made without its address never finds its invitation.
         """
         if token.phone or token.email:
             return ProviderProfile(token.subject, phone=token.phone, email=token.email)
@@ -211,22 +229,31 @@ class CognitoIdentityProvider:
                 },
                 json={"AccessToken": raw_token},
             )
+            if response.status_code == 400 and "NotAuthorized" in response.text:
+                # Signed out everywhere, or deleted, since the token was issued.
+                logger.warning("token_rejected", reason="cancelled")
+                raise InvalidTokenError()
             response.raise_for_status()
             attributes = {
                 a["Name"]: a.get("Value") for a in response.json().get("UserAttributes", [])
             }
-        except Exception:
-            # A profile we could not read is not an authentication failure --
-            # the token verified. The user row is created with what we have,
-            # and the attributes fill in on a later sign-in.
-            logger.warning("profile_fetch_failed", subject=token.subject)
-            return ProviderProfile(token.subject)
+        except InvalidTokenError:
+            raise
+        except Exception as exc:
+            logger.warning("profile_fetch_failed", subject=token.subject, error=type(exc).__name__)
+            raise ProfileUnavailableError() from exc
 
-        return ProviderProfile(
+        profile = ProviderProfile(
             subject=token.subject,
-            phone=attributes.get("phone_number"),
-            email=attributes.get("email"),
+            phone=_confirmed(attributes, "phone_number"),
+            email=_confirmed(attributes, "email"),
         )
+        if profile.email is None and profile.phone is None:
+            logger.warning("contact_not_confirmed", subject=token.subject)
+            raise PermissionDeniedError(
+                code="account_email_unverified", title="This email address is not confirmed"
+            )
+        return profile
 
     def _client(self) -> httpx.AsyncClient:
         if self._http is None:
@@ -242,6 +269,15 @@ class CognitoIdentityProvider:
 #: Structural conformance, checked by mypy rather than by a base class. If a
 #: method signature drifts from the protocol, this line stops the build.
 _CONFORMS: type[IdentityProvider] = CognitoIdentityProvider
+
+
+def _confirmed(attributes: dict[str, Any], name: str) -> str | None:
+    """A contact, or None unless Cognito marks it as confirmed. The mark is a
+    boolean in a token and a string in `GetUser`."""
+    value = attributes.get(name)
+    if not value or attributes.get(f"{name}_verified") not in (True, "true"):
+        return None
+    return str(value)
 
 
 def _epoch(value: object) -> int | None:

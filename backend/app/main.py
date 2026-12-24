@@ -11,11 +11,13 @@ definitions.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any, Final
 
+import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,9 +38,28 @@ from app.core.errors import (
 )
 from app.core.logging import configure_logging, get_logger
 from app.core.metadata import load_all_models
+from app.core.schemas import strip_control_characters
 from app.settings import Settings, get_settings
 
 logger = get_logger(__name__)
+
+#: A request number a client may choose: the app's `req_...` or a UUID. It is
+#: logged, repeated in the answer and read out to support, so nothing else.
+_REQUEST_ID: Final = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
+#: `schemas.CONTROL_CHARACTERS` as an address spells them.
+_HIDDEN_IN_QUERY: Final = re.compile(rb"%(?:0[0-8bcef]|1[0-9a-f]|7f)", re.IGNORECASE)
+
+#: On every answer. This API answers with JSON and files, never with a page
+#: that loads anything, so a browser is told to run nothing it receives here.
+#: The laptop-only `/docs` page is the exception (`create_app`).
+SAFETY_HEADERS: Final[dict[str, str]] = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+}
 
 
 @asynccontextmanager
@@ -72,8 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "One shared backend for the candidate, employer, college and admin "
             "surfaces. See docs/plan.md for the invariants this service enforces."
         ),
-        openapi_url=f"{settings.api_v1_prefix}/openapi.json",
-        docs_url="/docs" if not settings.is_production else None,
+        # The map of every route, the staff ones included: on a laptop only,
+        # unless a setting says otherwise (`publishes_api_docs`).
+        openapi_url=(
+            f"{settings.api_v1_prefix}/openapi.json" if settings.publishes_api_docs else None
+        ),
+        docs_url="/docs" if settings.publishes_api_docs else None,
         redoc_url=None,
         lifespan=lifespan,
     )
@@ -111,10 +136,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def correlation_id(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        """One number for this request: in the answer, in every log line, and
+        what a customer reads out to support.
+
+        An unexpected failure is answered here, inside CORS. Left to
+        Starlette it is answered outside, so a browser may not read it and the
+        website tells people to check their own connection.
+
+        Invisible characters are dropped from the address, as `ApiSchema`
+        drops them from a body: Postgres cannot store a NUL, so one in a
+        search box was a 500 (2026-12-24).
+        """
+        request.scope["path"] = strip_control_characters(request.scope["path"])
+        request.scope["query_string"] = _HIDDEN_IN_QUERY.sub(b"", request.scope["query_string"])
+        sent = request.headers.get("X-Request-ID", "")
+        rid = sent if _REQUEST_ID.fullmatch(sent) else str(uuid.uuid4())
         request.state.request_id = rid
-        response = await call_next(request)
+        with structlog.contextvars.bound_contextvars(
+            # Never the query: what somebody searched for travels there.
+            request_id=rid,
+            method=request.method,
+            path=request.url.path,
+        ):
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                # Named as well as bound, so the line stands on its own.
+                logger.error("unhandled_error", request_id=rid, path=request.url.path, exc_info=exc)
+                response = await unhandled_error_handler(request, exc)
         response.headers["X-Request-ID"] = rid
+        for name, value in SAFETY_HEADERS.items():
+            if name == "Content-Security-Policy" and request.url.path == app.docs_url:
+                continue  # the docs page loads its scripts from elsewhere
+            response.headers.setdefault(name, value)
+        if "Authorization" in request.headers:
+            # About one person, so no copy stays in a shared computer's browser.
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     # CORS. The three web consoles are served from different hosts than this

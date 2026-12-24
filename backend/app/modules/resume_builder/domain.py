@@ -312,13 +312,110 @@ MAX_CONTENT_CHARS: Final = 40_000
 # ---------------------------------------------------------------------------
 #: The free-text sections are where a "Personal Details" block lands. The
 #: platform never records date of birth, age, gender, marital status,
-#: religion, caste or family (invariant 5; `structuring` drops the same lines
-#: from a read CV), so the builder refuses to print them rather than dropping
-#: them silently from under the candidate's cursor.
-_PERSONAL_DETAIL: Final = re.compile(
-    r"\b(date\s+of\s+birth|d\.?\s?o\.?\s?b\.?|born|age|gender|sex|marital|married|"
-    r"unmarried|religion|caste|nationality|father|mother|husband|wife|spouse)\b",
-    re.IGNORECASE,
+#: religion, caste or family (invariant 5; `structuring` drops such lines from
+#: a read CV), so the builder refuses to print them rather than dropping them
+#: silently from under the candidate's cursor.
+#:
+#: What is refused is the detail, not its word (2026-12-24): "Age: 24" is,
+#: "Volunteer at an old age home" is not. An age, a birth, a gender or a
+#: religion says nothing without its value, so the word is refused beside one,
+#: or alone on the line as a heading. A caste or a relative's name can be any
+#: word at all, so those are refused unless what stands around them makes them
+#: something else ("the caste system", "Father Agnel College").
+_LABEL: Final = r"(?:age|born|gender|sex|religion|(?:sub[\s-]?)?caste)"
+_I_AM: Final = r"\bi\s*(?:am|['\u2019]m)\s+"
+_MONTH: Final = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+)
+_STATED: Final = re.compile(
+    rf"""
+    # On a CV for nothing else.
+    \b(?:date\s+of\s+birth|d(\.?\s?)o\1b|(?:un)?married|nationality)\b
+    |\bmarital\b(?!\s+(?:rape|law))
+    # The label alone, or a colon after it.
+    |^[^\w\n]*{_LABEL}(?:\W+(?:and\W+)?{_LABEL})*\W*$
+    |\b(?:born|gender|sex|religion|caste)\b(?:\s+identity)?\s*(?:\([^)]*\)\s*)?[:=]
+    # Age and a number, but not a range, "at the age of 12" or "at age 12".
+    |(?<!old\s)(?<!old-)(?<!\bat\s)(?<!\bof\s)(?<!since\s)(?<!from\s)\bage\b\W+
+      (?:(?:is|now|about|around|approx\w*|in|years?|yrs?)\W+){{0,3}}
+      (?:\d{{2}}(?:\s*(?:years?|yrs?))?|eighteen|nineteen|(?:twen|thir|for|fif)ty)\b
+      (?!\s*(?:\+|(?:-|\u2013|to)\s*\d{{1,2}}\b(?![/.-]\d)
+        |(?:and|or)\s+(?:above|below|over|under|more|older|younger)\b))
+    |\bage\b\W+as\s+o[nf]\b|{_I_AM}of\s+age\b
+    |(?:^[^\w\n]*|[,;:|]\s*|{_I_AM})\d{{2}}\s*(?:years?|yrs?)\s+(?:of\s+)?age\b
+    # Born, and when; or where, said of the person.
+    |\bborn\b\W*(?:(?:on|in|at|is|the|year|month|of)\W+){{0,4}}
+      (?:\d{{1,2}}(?:st|nd|rd|th)?\W+(?:\d|{_MONTH})|(?:19|20)\d\d\b|{_MONTH}|\d\d\W*$)
+    |(?:^[^\w\n]*|[,;:|]\s*|\b(?:was|am)\s+)born\b(?:\s+(?:in|at|on|and|&|-)\s|\s*[^\w\s-])
+    # Which gender, which religion.
+    |\b(?:gender|sex)\b(?:\s+identity)?[^\w&,]+(?:is\s+)?
+      (?:(?:fe)?male|[mf]|(?:wo)?man|trans\w*)(?![\w&])
+    |\b(?:fe)?male\s+(?:gender|sex)\W*$
+    |\breligion\b(?:\s*[\u2013\u2014]|\s+-|[^\w&,]+(?:is\s+)?
+      (?:hindu|muslim|islam|christian|catholic|sikh|jain|buddh|parsi|lingayat|sanatan|none))
+    |\b(?:hindu|muslim|islam|christian|catholic|sikh|jain|buddhist|parsi)\s+(?:by\s+)?religion\W*$
+    # Caste, unless it is the subject of something.
+    |\bcaste\s*(?:[\u2013\u2014]|\s-)|\bname\s+of\s+(?:the\s+)?caste\b
+    |(?<!anti[\s-])(?<!inter[\s-])(?<!\bon\s)(?<!\bof\s)(?<!about\s)(?<!against\s)(?<!beyond\s)
+      \bcaste\b(?![\s-]+(?:and|based|census|discrimination|equality|matters|politics|studies|system
+        |violence)\b)
+    # A relative, unless the words belong to something else.
+    |(?<!husband\sand\s)(?<!husband\s&\s)\b(?:father|mother|husband|wife|spouse)\b
+      (?!\s+(?:tongue|language|teresa|earth|nature|dairy|india|figure|christmas)\b
+        |(?<=mother)\s+(?:and|&)\s+child\b|(?<=husband)\s+(?:and|&)\s+wife\b
+        |(?<=father)\s+(?:and\s+son|of\s+the\s+nation)\b
+        |['\u2019]s\s+(?:day|cooking|recipes?)\b
+        |(?:['\u2019]s)?\s+(?:(?!(?:a|an|and|at|dr|for|has|in|is|late|mr|name|occupation|of|retired
+            |runs?|self|shri|smt|sri|the|was|with|works?)\b)[^\W\d_][\w.'\u2019-]*\s+){{1,4}}
+          (?:academy|ashram|church|college|foundation|home|hospital|institute|memorial|mission|sadan
+            |school|society|trust|university)\b)
+    """,
+    re.IGNORECASE | re.MULTILINE | re.VERBOSE,
+)
+#: A name, as far as its capital letters tell: up to the end of the line, a comma,
+#: a bracket or "and", with none of the small words and no word for work in it.
+_NAME: Final = (
+    r"(?!(?:an?|and|at|by|for|from|in|india|of|on|or|the|their|to|with"
+    r"|closure|delivery|sales|work|orders?|entry|issue|\w+(?:ing|[st]ion|ment))\b)"
+    r"(?-i:[A-Z])[\w.'\u2019-]*"
+)
+_NAMES: Final = rf"{_NAME}(?:\s+{_NAME})*\s*(?:$|[,;|(&]|and\b)"
+#: Where the label of a field stands, so not in "Nehru's birth year, 1889".
+_AS_LABEL: Final = r"(?:^[^\w\n]*|[,;:|]\s*)(?:my\s+)?"
+_YEAR: Final = r"(?:19|20)\d\d\b"
+#: The same details in words the rule did not know before 2026-12-24. **Asked
+#: only of what is typed**: drafts and profiles saved before then may hold
+#: one, and they are checked again each time they are drawn. Each of these words
+#: is also used for something else, so it counts only beside its value.
+_STATED_OTHERWISE: Final = re.compile(
+    rf"""
+    # Not over a comma: a caterer's list of occasions may end there, before its years.
+    {_AS_LABEL}birth(?:\s?da(?:y|te))?\b[^\w\n,]*(?:(?:is|on)\s+)*
+      (?:\d{{1,2}}(?:st|nd|rd|th)?\W+(?:\d|{_MONTH})|{_MONTH}|{_YEAR})
+    |{_AS_LABEL}(?:birth\s?year|year\s+of\s+birth)\b[^\w\n]*(?:is\s+)?{_YEAR}
+    |{_AS_LABEL}(?:birth\s?place|place\s+of\s+birth)\b[^\w\n]*(?:is\s+)?{_NAMES}
+    |^[^\w\n]*(?:birth\s?date|(?:place|year)\s+of\s+birth)\W*$
+    |\b(?:fathers|mothers|(?:parent|guardian)(?:['\u2019]?s)?)\s*
+      (?:name|occupation)(?:\s*[:=\u2013\u2014-]|\s+{_NAMES})
+    |^[^\w\n]*(?:fathers|mothers|(?:parent|guardian)(?:['\u2019]?s)?)\s*[:=]\s*{_NAMES}
+    # "S/O" and "D/O" are orders too, and "w/o" is "without": two names or a title,
+    # or one name after the small "o" of "S/o".
+    |^[^\w\n]*(?:[sdw]\s?/\s?o|(?:son|daughter)\s+of)\b[^\w\n]*
+      (?:(?:(?:late|shri|sri|smt|mrs?|dr)\b\.?\s+)+|{_NAME}\s+){_NAMES}
+    |^[^\w\n]*[sdw]\s?/\s?(?-i:o)\b[^\w\n]*(?=(?-i:[A-Z][a-z])){_NAMES}
+    |^[^\w\n]*(?:{_I_AM}(?:an?\s+)?)?
+      (?:(?:fe)?male(?:\W+\d{{2}}(?:\s*(?:years?|yrs?))?)?|hindu|muslim|christian|sikh|jain|buddhist|parsi)\W*$
+    |^[^\w\n]*\d{{2}}\s*(?:(?:years?|yrs?)\s*)?[,/]\s*(?:(?:fe)?male|[mf])\W*$
+    # "Aged 18" is also a sports category: alone on the line, or beside a gender.
+    |^[^\w\n]*aged\s+\d\d(?:\s*(?:years?|yrs?))?\W*$|{_I_AM}aged\s+\d\d\b
+    |^[^\w\n]*(?:(?:fe)?male\W+aged\s+\d\d\b(?!\s*(?:\+|to|-|\u2013|and|or))
+      |aged\s+\d\d(?:\s*(?:years?|yrs?))?\W+(?:fe)?male\b(?!\s+\w))
+    |^[^\w\n]*\d{{2}}[\s-]*(?:years?|yrs?)[\s-]*old(?:\s+(?:(?:fe)?male|(?:wo)?man|boy|girl))?\W*$
+    |{_I_AM}(?:an?\s+)?\d{{2}}(?:[\s-]*(?:years?|yrs?)[\s-]*old\b|\s*(?:years?|yrs?)?\W*$)
+    |\bcategory\s*[:=\u2013\u2014-]\s*(?:(?:obc|sc|st|ews|ncl)\b\W*)+$
+    """,
+    re.IGNORECASE | re.MULTILINE | re.VERBOSE,
 )
 _PARTIAL_DATE: Final = re.compile(
     r"((?:19|20)[0-9]{2})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12][0-9]|3[01]))?)?"
@@ -335,18 +432,18 @@ def _date_parts(value: str) -> tuple[str, str | None, str | None] | None:
     return year, month, day
 
 
-def personal_detail_fields(doc: Mapping[str, Any]) -> list[str]:
+def personal_detail_fields(doc: Mapping[str, Any], *, stored: bool = False) -> list[str]:
     """Where the draft states a personal detail it may not carry, as field
-    paths. Empty when it states none."""
+    paths. Empty when it states none. `stored` is a document saved earlier."""
     found: list[str] = []
     for i, section in enumerate(_dicts(doc.get("other_sections"))):
-        if _PERSONAL_DETAIL.search(_text(section.get("heading"))):
+        if _personal(_text(section.get("heading")), stored=stored):
             found.append(f"other_sections[{i}].heading")
         for j, item in enumerate(_strings(section.get("items"))):
-            if _PERSONAL_DETAIL.search(item):
+            if _personal(item, stored=stored):
                 found.append(f"other_sections[{i}].items[{j}]")
     for i, item in enumerate(_strings(doc.get("interests"))):
-        if _PERSONAL_DETAIL.search(item):
+        if _personal(item, stored=stored):
             found.append(f"interests[{i}]")
     return found
 
@@ -468,16 +565,7 @@ def printable(doc: dict[str, Any]) -> dict[str, Any]:
     structuring prompt already asks for none), and a date a template cannot
     print is left empty for them to fill.
     """
-    doc = copy.deepcopy(doc)
-    sections = []
-    for section in _dicts(doc.get("other_sections")):
-        items = _strings(section.get("items"))
-        kept = [i for i in items if not _personal(i)]
-        # A "Personal details" block emptied by the filter goes with it.
-        if not _personal(_text(section.get("heading"))) and (kept or not items):
-            sections.append({**section, "items": kept})
-    doc["other_sections"] = sections
-    doc["interests"] = [i for i in _strings(doc.get("interests")) if not _personal(i)]
+    doc = without_personal_details(copy.deepcopy(doc))
     for path in malformed_date_fields(doc):
         name, rest = path.split("[", 1)
         index, key = rest.split("].", 1)
@@ -485,8 +573,21 @@ def printable(doc: dict[str, Any]) -> dict[str, Any]:
     return doc
 
 
-def _personal(text: str) -> bool:
-    return _PERSONAL_DETAIL.search(text) is not None
+def without_personal_details(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """A read CV without the lines that state one."""
+    sections = []
+    for section in _dicts(doc.get("other_sections")):
+        items = _strings(section.get("items"))
+        kept = [i for i in items if not _personal(i)]
+        # A "Personal details" block emptied by the filter goes with it.
+        if not _personal(_text(section.get("heading"))) and (kept or not items):
+            sections.append({**section, "items": kept})
+    interests = [i for i in _strings(doc.get("interests")) if not _personal(i)]
+    return {**doc, "other_sections": sections, "interests": interests}
+
+
+def _personal(text: str, *, stored: bool = False) -> bool:
+    return bool(_STATED.search(text) or (not stored and _STATED_OTHERWISE.search(text)))
 
 
 def _from_answers(*, full_name: str, email: str, details: Mapping[str, Any]) -> dict[str, Any]:

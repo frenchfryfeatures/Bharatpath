@@ -519,14 +519,17 @@ async def _write(
         "INTERVIEW_INVITATION",
     ) and values.get("when"):
         fields["expires_at"] = min(fields["expires_at"], values["when"])
+    alarm_key: str | None = None
     if (
         code in ("INTERVIEW_BOOKED", "INTERVIEW_INVITATION")
         and data.get("application_id")
         and values.get("when")
     ):
-        dedupe_key = (
-            f"booking:{uid}:{data['application_id']}:{values['when'].timestamp()}:{channel}"
-        )
+        # An invitation and the booking for the same time are one message, and
+        # one alarm. A booking that moved is always its own message.
+        booking = f"booking:{uid}:{data['application_id']}:{values['when'].timestamp()}:{channel}"
+        alarm_key = booking + ":alarm"
+        dedupe_key = f"{booking}:{source_event_id}" if data.get("moved") else booking
     if (
         code in ("MANUAL_RENEWAL", "PAYMENT_FAILED", "ACCESS_ENDED")
         and channel == "EMAIL"
@@ -633,12 +636,13 @@ async def _write(
           WHERE user_id=:uid AND group_key=:g AND id<>:id AND dismissed_at IS NULL"""),
             {"uid": uid, "g": group, "id": notification_id},
         )
+    # Not only when this row was written: the invitation may already have said
+    # the time, and the alarm is still owed.
     if (
-        notification_id
+        alarm_key
         and uid
         and channel == "IN_APP"
         and code == "INTERVIEW_BOOKED"
-        and values.get("when")
         and values["when"] > now + timedelta(hours=1)
     ):
         await repository.insert_notification(
@@ -653,7 +657,7 @@ async def _write(
             state="DELIVERED",
             sent_at=now,
             source_event_id=source_event_id,
-            dedupe_key=dedupe_key + ":alarm",
+            dedupe_key=alarm_key,
             push_after=values["when"] - timedelta(hours=1),
             expires_at=values["when"] - timedelta(minutes=45),
             policy={"topic": "alarm", "urgent": True},

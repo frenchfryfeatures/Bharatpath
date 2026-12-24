@@ -24,6 +24,7 @@ from app.core.deps import (
     CANDIDATE,
     CurrentUser,
     DbSession,
+    rate_limit,
     require_active_subscription,
     require_role,
 )
@@ -67,6 +68,11 @@ async def _limit_reads(user: CurrentUser) -> None:
 
 #: On every route that has a CV read by a model, which is a paid call.
 ReadLimited = Depends(_limit_reads)
+UploadLimited = Depends(rate_limit("uploads.link"))
+WriteLimited = Depends(rate_limit("resume.write"))
+#: On every route that draws a saved CV as a PDF or a picture.
+RenderLimited = Depends(rate_limit("resume.render"))
+CompareLimited = Depends(rate_limit("resume.compare"))
 
 
 @router.post(
@@ -81,10 +87,8 @@ async def direct_intake(
     from app.modules.candidate.name_check import notice
     from app.modules.resume import onboarding_service
 
-    content = await file.read(get_settings().resume_max_upload_bytes + 1)
-    await file.close()
     row = await onboarding_service.intake(
-        session, user_id=user.user_id, content=content, filename=file.filename
+        session, user_id=user.user_id, file=file, filename=file.filename
     )
     return UploadIntakeResponse(
         resume_name_notice=await notice(session, user.user_id, row.id),
@@ -99,7 +103,7 @@ async def direct_intake(
     "/uploads",
     response_model=UploadTicketResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[CandidateOnly],
+    dependencies=[CandidateOnly, UploadLimited],
     summary="Get a presigned URL to upload a CV",
 )
 async def create_upload(user: CurrentUser) -> UploadTicketResponse:
@@ -245,7 +249,7 @@ async def paste_text(
     "/manual",
     response_model=ResumeVersionResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[CandidateOnly],
+    dependencies=[CandidateOnly, WriteLimited],
     summary="Submit a CV through the structured form",
 )
 async def manual_entry(
@@ -269,7 +273,7 @@ async def manual_entry(
     "/document",
     response_model=ResumeVersionResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[CandidateOnly],
+    dependencies=[CandidateOnly, WriteLimited],
     summary="Submit the complete structured resume document",
 )
 async def document_entry(
@@ -475,7 +479,7 @@ async def resume_document(
     )
 
 
-@router.get("/versions/{resume_version_id}/preview", dependencies=[CandidateOnly])
+@router.get("/versions/{resume_version_id}/preview", dependencies=[CandidateOnly, RenderLimited])
 async def resume_preview(
     resume_version_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> dict[str, Any]:
@@ -484,7 +488,7 @@ async def resume_preview(
     )
 
 
-@router.get("/versions/{resume_version_id}/render", dependencies=[CandidateOnly])
+@router.get("/versions/{resume_version_id}/render", dependencies=[CandidateOnly, RenderLimited])
 async def render_review_document(
     resume_version_id: uuid.UUID,
     user: CurrentUser,
@@ -524,14 +528,14 @@ async def edit_history(
     return await history.rename(session, user, version_id, payload.name, payload.bookmarked)
 
 
-@router.get("/history/{version_id}/compare", dependencies=[CandidateOnly])
+@router.get("/history/{version_id}/compare", dependencies=[CandidateOnly, CompareLimited])
 async def compare_history(
     version_id: uuid.UUID, current_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> dict[str, Any]:
     return await history.compare(session, user.user_id, version_id, current_id)
 
 
-@router.get("/history/{version_id}/preview", dependencies=[CandidateOnly])
+@router.get("/history/{version_id}/preview", dependencies=[CandidateOnly, RenderLimited])
 async def preview_history(
     version_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> dict[str, Any]:

@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
+from app.core.cache import get_redis
 from app.core.db import tenant_session
 from app.core.errors import ValidationError
 from app.core.logging import get_logger
@@ -844,9 +845,28 @@ async def public_job(session: AsyncSession, job_id: UUID) -> JobDetail | None:
     )
 
 
-async def record_apply_click(session: AsyncSession, job_id: UUID, surface: ClickSurface) -> bool:
+async def _first_click_today(job_id: UUID, address: str) -> bool:
+    """Whether this address is still to be counted for this listing today, so
+    one phone counts once however often it taps (2026-12-24). What is kept is a
+    digest, for a day: neither it nor the count says who clicked."""
+    digest = sha256(f"{click_day()}:{job_id}:{address}".encode()).hexdigest()
+    try:
+        return bool(await get_redis().set(f"external-click:{digest}", 1, nx=True, ex=86_400))
+    except Exception:
+        # Only a statistic: better counted twice than lost with Redis.
+        logger.warning("external_click_counted_unchecked")
+        return True
+
+
+async def record_apply_click(
+    session: AsyncSession, job_id: UUID, surface: ClickSurface, *, address: str | None
+) -> bool:
+    """False when the listing is not shown. A repeat is True and adds nothing:
+    whoever clicked is on their way to the company's site either way."""
     if not await repository.public_rows(session, 1, job_id=job_id):
         return False
+    if address and not await _first_click_today(job_id, address):
+        return True
     statement = (
         insert(ExternalJobClick)
         .values(job_id=job_id, day=click_day(), surface=surface, clicks=1)

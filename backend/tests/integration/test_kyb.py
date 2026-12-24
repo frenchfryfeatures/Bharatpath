@@ -13,6 +13,7 @@ the database -- so each test that inserts one removes it in a `finally`.
 # tests; each test that takes it as a parameter looks like a redefinition to ruff.
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from datetime import UTC, datetime
@@ -23,7 +24,7 @@ import pytest
 from sqlalchemy import text
 
 from tests.conftest import _seed_url, sessions, subscribe_tenant
-from tests.integration.test_resume_intake import FakeS3, fake_s3  # noqa: F401 - fixture
+from tests.integration.test_resume_intake import FakeS3, fake_s3, opens_as  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
 
@@ -74,8 +75,7 @@ async def _upload(
 ) -> Any:
     ticket = await client.post(f"{KYB}/documents", json={"doc_type": doc_type}, headers=headers)
     assert ticket.status_code == 201, ticket.text
-    key = urlparse(ticket.json()["url"]).path.split("/", 2)[2]
-    fake.objects[key] = body
+    key = fake.send(ticket.json()["url"], body)
     return await client.post(
         f"{KYB}/documents/{ticket.json()['upload_id']}/complete",
         json={"doc_type": doc_type},
@@ -244,15 +244,51 @@ async def test_a_document_is_attached_once_even_if_completed_twice(
     ticket = await client.post(
         f"{KYB}/documents", json={"doc_type": "doc_pan"}, headers=owner["headers"]
     )
-    key = urlparse(ticket.json()["url"]).path.split("/", 2)[2]
-    fake_s3.objects[key] = PDF
+    fake_s3.send(ticket.json()["url"], PDF)
     path = f"{KYB}/documents/{ticket.json()['upload_id']}/complete"
 
     first = await client.post(path, json={"doc_type": "doc_pan"}, headers=owner["headers"])
+    # The link lives on for a while. What it writes now is not the document a
+    # reviewer opens (2026-12-24).
+    fake_s3.send(ticket.json()["url"], b"<html>something else</html>")
     second = await client.post(path, json={"doc_type": "doc_pan"}, headers=owner["headers"])
     assert first.status_code == second.status_code == 200
     assert [d["doc_type"] for d in second.json()["documents"]] == ["doc_pan"]
-    assert second.json()["documents"][0]["mime"] == "application/pdf"
+    [document] = second.json()["documents"]
+    assert document["mime"] == opens_as(document["url"]) == "application/pdf"
+    assert fake_s3.objects[urlparse(document["url"]).path.split("/", 2)[2]] == PDF
+
+
+async def test_two_completions_side_by_side_attach_one_document(
+    client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second could move another file over the one the first is checking,
+    and attach it a second time. It waits, and then has nothing left to do."""
+    owner = await _organisation(client, mint_token)
+    ticket = await client.post(
+        f"{KYB}/documents", json={"doc_type": "doc_pan"}, headers=owner["headers"]
+    )
+    fake_s3.send(ticket.json()["url"], PDF)
+    second: list[asyncio.Task[Any]] = []
+
+    def complete() -> Any:
+        return client.post(
+            f"{KYB}/documents/{ticket.json()['upload_id']}/complete",
+            json={"doc_type": "doc_pan"},
+            headers=owner["headers"],
+        )
+
+    async def arrives() -> None:
+        fake_s3.send(ticket.json()["url"], PDF + b"another file")
+        second.append(asyncio.create_task(complete()))
+        await asyncio.sleep(0.3)
+
+    fake_s3.during_the_check(monkeypatch, arrives)
+    first = await complete()
+    assert first.status_code == 200, first.text
+    assert (await second[0]).json()["documents"] == first.json()["documents"]
+    [document] = first.json()["documents"]
+    assert fake_s3.objects[urlparse(document["url"]).path.split("/", 2)[2]] == PDF
 
 
 @pytest.mark.parametrize(
@@ -274,7 +310,7 @@ async def test_a_document_that_is_not_a_pdf_or_image_is_refused_and_deleted(
     response, key = await _upload(client, owner["headers"], fake_s3, body=body)
     assert response.status_code == 422
     assert response.json()["params"]["reason"] == reason
-    assert key in fake_s3.deleted
+    assert key in fake_s3.deleted and fake_s3.objects == {}
 
 
 async def test_an_oversized_document_is_refused(
@@ -288,7 +324,7 @@ async def test_an_oversized_document_is_refused(
     )
     assert response.status_code == 422
     assert response.json()["params"]["reason"] == "too_large"
-    assert key in fake_s3.deleted
+    assert key in fake_s3.deleted and fake_s3.objects == {}
 
 
 async def test_an_unknown_document_type_is_refused(client: Any, mint_token: Any) -> None:

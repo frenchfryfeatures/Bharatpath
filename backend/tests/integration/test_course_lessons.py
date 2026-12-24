@@ -20,7 +20,7 @@ from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import _staff
 from tests.integration.test_candidate_marketplace import _subscribe
 from tests.integration.test_payments import _candidate, _scalar, _settle
-from tests.integration.test_resume_intake import FakeS3
+from tests.integration.test_resume_intake import FakeS3, opens_as
 
 pytestmark = pytest.mark.integration
 
@@ -76,16 +76,8 @@ async def _buyer(client: Any, mint_token: Any, course_id: uuid.UUID) -> dict[str
 
 @pytest.fixture
 def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
-    from app.core import storage
-
     fake = FakeS3()
-    for name in ("head_object", "read_head_bytes", "delete_object", "presign_put"):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
-
-    async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
-        return f"https://s3.example/{bucket}/{key}?ttl={expires_in}"
-
-    monkeypatch.setattr(storage, "presign_get", presign_get)
+    fake.install(monkeypatch)
     return fake
 
 
@@ -140,7 +132,7 @@ async def test_an_uploaded_lesson_plays_only_once_its_video_is_checked(
     client: Any, mint_token: Any, fake_s3: FakeS3
 ) -> None:
     staff = await _staff(mint_token)
-    _, code = await _course(active=False)
+    course_id, code = await _course(active=False)
     module = await client.post(
         f"{ADMIN}/courses/{code}/modules", json={"title": "M"}, headers=staff["headers"]
     )
@@ -159,9 +151,7 @@ async def test_an_uploaded_lesson_plays_only_once_its_video_is_checked(
     )
     assert ticket.status_code == 200, ticket.text
     key = f"course-media/{code}/{lesson['id']}"
-    assert key in ticket.json()["url"]
-
-    fake_s3.objects[key] = b"%PDF-1.7 " + b"x" * 20_000
+    assert fake_s3.send(ticket.json()["url"], b"%PDF-1.7 " + b"x" * 20_000) == key
     not_video = await client.post(
         f"{ADMIN}/course-lessons/{lesson['id']}/upload/confirm", headers=staff["headers"]
     )
@@ -169,12 +159,20 @@ async def test_an_uploaded_lesson_plays_only_once_its_video_is_checked(
     assert not_video.json()["params"]["reason"] == "upload_not_video"
     assert key not in fake_s3.objects, "refused bytes are deleted"
 
-    fake_s3.objects[key] = MP4
+    fake_s3.send(ticket.json()["url"], MP4)
     confirmed = await client.post(
         f"{ADMIN}/course-lessons/{lesson['id']}/upload/confirm", headers=staff["headers"]
     )
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["media_ready"] and confirmed.json()["mime"] == "video/mp4"
+
+    on_sale = await client.put(
+        f"{ADMIN}/courses/{code}/published", json={"published": True}, headers=staff["headers"]
+    )
+    assert on_sale.status_code == 200, on_sale.text
+    buyer = await _buyer(client, mint_token, course_id)
+    opened = (await client.get(f"{COURSES}/{course_id}", headers=buyer["headers"])).json()
+    assert opens_as(opened["modules"][0]["lessons"][0]["media_url"]) == "video/mp4"
 
 
 # ===========================================================================

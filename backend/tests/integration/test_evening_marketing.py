@@ -211,15 +211,13 @@ async def test_saved_job_selected_and_revalidated(client, mint_token):
 
 
 async def test_mock_reminder_only_for_resumable_session(client, mint_token, monkeypatch):
-    from app.core import storage
     from app.modules.interview import service as interview
     from tests.integration import test_interview as flow
 
     async with sessions(_seed_url())() as s, s.begin():
         await interview.sync_catalogue(s)
     fake = flow.FakeS3()
-    for name in ("head_object", "read_head_bytes", "delete_object", "presign_put"):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     me = await flow._paying(client, mint_token)
     await flow._checked(client, me, fake)
     await flow._buy(client, me)

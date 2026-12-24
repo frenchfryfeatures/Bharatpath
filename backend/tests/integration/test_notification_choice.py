@@ -6,6 +6,7 @@ student here has never opened a setting: every default has to be the right one.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,6 +15,7 @@ import pytest
 from sqlalchemy import text
 
 from app.modules.notifications import delivery, repository
+from app.modules.notifications.domain import format_moment
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_communications import setup as with_phone
 from tests.integration.test_notifications import APP_URL, INBOX, _dispatch, _event_id, _rows
@@ -52,8 +54,8 @@ def _india(day: datetime, hour: int, minute: int = 0) -> datetime:
     return day.replace(hour=hour, minute=minute, second=0, microsecond=0) - IST
 
 
-async def _booked(client: Any, mint_token: Any, at: datetime) -> tuple[dict[str, Any], str]:
-    """A student with a phone, whose interview is booked for `at`."""
+async def _at_interview(client: Any, mint_token: Any) -> dict[str, Any]:
+    """An application at the interview stage, whose student has a phone."""
     a = await _applied(client, mint_token)
     phone = {"token": f"ExpoPushToken[{a['id'].replace('-', '')}]", "platform": "android"}
     registered = await client.post(
@@ -61,6 +63,11 @@ async def _booked(client: Any, mint_token: Any, at: datetime) -> tuple[dict[str,
     )
     assert registered.status_code == 204, registered.text
     await _walk(client, a, "SHORTLISTED", "INTERVIEW")
+    return a
+
+
+async def _book(client: Any, a: dict[str, Any], at: datetime) -> str:
+    """The employer books, or moves, the interview; the id of what was announced."""
     booked = await client.put(
         f"{PIPELINE}/{a['id']}/interview",
         json={"interview_at": at.isoformat(), "meeting_url": MEET},
@@ -69,7 +76,24 @@ async def _booked(client: Any, mint_token: Any, at: datetime) -> tuple[dict[str,
     assert booked.status_code == 200, booked.text
     event_id = await _event_id("applications.interview_scheduled", a["id"])
     await _dispatch(event_id)
-    return a, str(event_id)
+    return str(event_id)
+
+
+async def _booked(client: Any, mint_token: Any, at: datetime) -> tuple[dict[str, Any], str]:
+    """A student with a phone, whose interview is booked for `at`."""
+    a = await _at_interview(client, mint_token)
+    return a, await _book(client, a, at)
+
+
+async def _invite(client: Any, a: dict[str, Any], at: datetime) -> None:
+    """The employer writes an interview invitation for `at`."""
+    sent = await client.post(
+        f"{PIPELINE}/{a['id']}/messages",
+        json={"kind": "INTERVIEW", "body": "Please join us.", "scheduled_at": at.isoformat()},
+        headers=a["employer"]["headers"],
+    )
+    assert sent.status_code == 201, sent.text
+    await _dispatch(await _event_id("applications.message_sent", sent.json()["id"]))
 
 
 async def _would_send(row: dict[str, Any], now: datetime) -> str | None:
@@ -94,6 +118,58 @@ async def test_a_booked_interview_rings_an_hour_before_without_being_asked_for(
     [alarm] = await _rows(source_event_id=event_id, template_code="PUSH_INTERVIEW_ALARM")
     assert alarm["push_after"] == at - timedelta(hours=1)
     assert await _would_send(alarm, at - timedelta(minutes=59)) is None
+
+
+async def test_the_hour_before_rings_when_the_invitation_was_written_first(
+    client: Any, mint_token: Any
+) -> None:
+    """The booking and the invitation for one time are one message, and the
+    alarm hung on the booking's own: invited first, a student was never rung
+    (flag 103). An invitation alone rings nobody: nothing is booked yet."""
+    at = _india(datetime.now(UTC) + timedelta(days=3), 15)
+    a = await _at_interview(client, mint_token)
+    await _invite(client, a, at)
+    student = a["candidate"]["id"]
+    assert await _rows(user_id=student, template_code="PUSH_INTERVIEW_ALARM") == []
+
+    event_id = await _book(client, a, at)
+    [alarm] = await _rows(user_id=student, template_code="PUSH_INTERVIEW_ALARM")
+    assert alarm["push_after"] == at - timedelta(hours=1)
+    assert await _would_send(alarm, at - timedelta(minutes=59)) is None
+    # Still one message about the time, and one alarm however often it is told.
+    assert await _rows(user_id=student, template_code="IN_APP_INTERVIEW_BOOKED") == []
+    await _dispatch(uuid.UUID(event_id))
+    assert len(await _rows(user_id=student, template_code="PUSH_INTERVIEW_ALARM")) == 1
+
+
+async def test_an_interview_moved_back_to_its_first_time_is_told(
+    client: Any, mint_token: Any
+) -> None:
+    """Tuesday, then Wednesday, then Tuesday again. The third booking said a
+    time already said once, so nothing was written and the last the student
+    heard was Wednesday."""
+    first = _india(datetime.now(UTC) + timedelta(days=3), 15)
+    second = first + timedelta(days=1)
+    a = await _at_interview(client, mint_token)
+    for at in (first, second):
+        await _book(client, a, at)
+    back = await _book(client, a, first)
+    [told] = await _rows(source_event_id=back, template_code="IN_APP_INTERVIEW_BOOKED")
+    [mail] = await _rows(source_event_id=back, template_code="EMAIL_INTERVIEW_BOOKED")
+    assert format_moment(first) in told["body"] and format_moment(first) in mail["body"]
+    await _dispatch(uuid.UUID(back))
+    assert len(await _rows(source_event_id=back, template_code="IN_APP_INTERVIEW_BOOKED")) == 1
+
+    # One alarm for each time, and only the one for the real time rings.
+    alarms = await _rows(user_id=a["candidate"]["id"], template_code="PUSH_INTERVIEW_ALARM")
+    rings = {
+        alarm["push_after"]: await _would_send(alarm, alarm["push_after"] + timedelta(minutes=1))
+        for alarm in alarms
+    }
+    assert rings == {
+        first - timedelta(hours=1): None,
+        second - timedelta(hours=1): "stale",
+    }
 
 
 async def test_an_early_interview_is_told_at_night_and_a_later_one_in_the_morning(

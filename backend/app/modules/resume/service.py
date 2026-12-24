@@ -19,10 +19,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
+from app.core.db import connection_given_back
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
-from app.modules.resume import domain, repository
+from app.modules.resume import apart, domain, repository
 from app.modules.resume.domain import (
     DEFAULT_SCORING_INTERVAL,
     ScoringInterval,
@@ -37,7 +38,12 @@ from app.modules.resume.domain import (
     validate_upload,
 )
 from app.modules.resume.events import MODULE
-from app.modules.resume.parser import MAX_PAGES, MAX_TEXT_CHARS, DocumentTooLongError
+from app.modules.resume.parser import (
+    MAX_PAGES,
+    MAX_TEXT_CHARS,
+    DocumentTooLongError,
+    UnreadableDocumentError,
+)
 from app.modules.resume.scanner import get_document_scanner
 from app.modules.resume.schemas import (
     ManualResumeRequest,
@@ -238,15 +244,16 @@ async def issue_upload_ticket(
     This is the transaction boundary the plan asks for, expressed as an
     absence: no row exists until bytes have arrived and passed validation, so
     a failed or abandoned upload cannot leave a partial `resume_files` record
-    behind. There is no cleanup path because there is nothing to clean up --
-    an orphaned object expires by bucket lifecycle.
+    behind. What an abandoned one leaves is a file under
+    `storage.UPLOAD_PREFIX`, where nothing reads it and a bucket rule can
+    expire it: a resume we keep is never stored there.
     """
     settings = settings or get_settings()
     upload_id = uuid.uuid4()
     key = upload_key(user_id=user_id, upload_id=upload_id)
     url = await storage.presign_put(
         bucket=settings.s3_bucket_resumes,
-        key=key,
+        key=storage.incoming_key(key),
         expires_in=settings.presigned_url_ttl_seconds,
     )
     return upload_id, url, settings.presigned_url_ttl_seconds
@@ -267,7 +274,9 @@ async def complete_upload(
 
     Nothing is trusted from the client: the key is rebuilt from the
     authenticated user, the size is read from S3 rather than accepted, and the
-    type is sniffed from the stored bytes.
+    type is sniffed from the stored bytes. Those bytes are first moved out of
+    the upload link's reach (`storage.take_upload`), so the file that is
+    checked here is the one that is parsed, scored and opened later.
 
     Completing the same upload twice returns the existing row instead of
     creating a second one -- the row id IS the upload id, so a retried request
@@ -281,6 +290,7 @@ async def complete_upload(
     bucket = settings.s3_bucket_resumes
     key = upload_key(user_id=user_id, upload_id=upload_id)
 
+    await repository.lock_upload(session, upload_id=upload_id)
     existing = await repository.get_resume_file(session, resume_file_id=upload_id, user_id=user_id)
     if existing is not None:
         # The row's own state, not an assumed QUEUED. A client that retries
@@ -289,15 +299,16 @@ async def complete_upload(
         # QUEUED for a parse that has permanently failed.
         return existing.id, existing.scan_status, existing.parse_status
 
-    meta = await storage.head_object(bucket=bucket, key=key)
-    if meta is None:
+    max_bytes = settings.resume_max_upload_bytes
+    size_bytes = await storage.take_upload(bucket=bucket, key=key, max_bytes=max_bytes)
+    if size_bytes is None:
         raise UploadNotFoundError()
 
     head = await storage.read_head_bytes(bucket=bucket, key=key, count=settings.resume_sniff_bytes)
     rejection = validate_upload(
         head=head,
-        size_bytes=meta["size_bytes"],
-        max_bytes=settings.resume_max_upload_bytes,
+        size_bytes=size_bytes,
+        max_bytes=max_bytes,
         allowed=settings.resume_allowed_mime_types,
     )
     if rejection is not None:
@@ -317,7 +328,7 @@ async def complete_upload(
         user_id=user_id,
         s3_key=key,
         mime=mime,
-        size_bytes=meta["size_bytes"],
+        size_bytes=size_bytes,
         scan_status=scan_status,
         original_filename=clean_filename(filename),
     )
@@ -349,6 +360,8 @@ async def create_pasted_version(session: AsyncSession, *, user_id: uuid.UUID, te
     once, so what is scored is exactly what is stored (invariant 1).
     """
     _refuse_overlong(text)
+    async with connection_given_back(session):
+        structured = await structure_resume(text)
     row = await repository.create_version(
         session,
         user_id=user_id,
@@ -356,7 +369,7 @@ async def create_pasted_version(session: AsyncSession, *, user_id: uuid.UUID, te
         parsed={
             "raw_text": text,
             "extractor": {"parser": "paste", "parser_version": "1"},
-            STRUCTURED_KEY: await structure_resume(text),
+            STRUCTURED_KEY: structured,
         },
     )
     await emit(
@@ -744,7 +757,9 @@ async def edit_version(
         # over from the version being replaced would show what was corrected.
         edited = payload.edited_text() or ""
         _refuse_overlong(edited)
-        replacement = {"raw_text": edited, STRUCTURED_KEY: await structure_resume(edited)}
+        async with connection_given_back(session):
+            structured = await structure_resume(edited)
+        replacement = {"raw_text": edited, STRUCTURED_KEY: structured}
 
     parsed = build_edited_parsed(previous_parsed=previous.parsed, replacement=replacement)
 
@@ -973,7 +988,11 @@ async def _shared_view(
     ttl = settings.presigned_url_ttl_seconds
     url = (
         await storage.presign_get(
-            bucket=settings.s3_bucket_resumes, key=file.s3_key, expires_in=ttl
+            bucket=settings.s3_bucket_resumes,
+            key=file.s3_key,
+            expires_in=ttl,
+            content_type=file.mime,
+            filename="resume",
         )
         if file is not None
         else None
@@ -1120,14 +1139,14 @@ async def profile_resume_url(
         bucket=settings.s3_bucket_resumes,
         key=row.s3_key,
         expires_in=settings.presigned_url_ttl_seconds,
+        content_type=row.mime,
+        filename="resume",
     )
 
 
 async def profile_resume_preview(
     session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID
 ) -> dict[str, Any]:
-    from app.modules.resume.preview import render_pdf
-
     version = await get_version_for_profile(
         session, user_id=user_id, resume_version_id=resume_version_id
     )
@@ -1150,20 +1169,26 @@ async def profile_resume_preview(
         raise UploadNotFoundError()
     if row.mime != "application/pdf":
         return {"pages": [], "text": text, "truncated": False, **fields}
-    content = await storage.read_whole_object(
-        bucket=get_settings().s3_bucket_resumes, key=row.s3_key
-    )
+    settings = get_settings()
     # With no pages, clients open the original file. Never substitute a template.
-    if not content:
-        logger.warning("resume_original_missing", resume_file_id=str(row.id))
-        return {"pages": [], "text": text, "truncated": False, **fields}
-    try:
-        pages, truncated = await asyncio.to_thread(render_pdf, content)
-    except Exception as exc:  # PDFium raises its own error types
-        logger.warning(
-            "resume_original_unreadable", resume_file_id=str(row.id), error=type(exc).__name__
-        )
-        return {"pages": [], "text": text, "truncated": False, **fields}
+    async with connection_given_back(session), apart.turns.take(str(user_id)):
+        try:
+            content = await storage.read_whole_object(
+                bucket=settings.s3_bucket_resumes,
+                key=row.s3_key,
+                max_bytes=settings.resume_max_upload_bytes,
+            )
+        except storage.ObjectTooLargeError:
+            logger.warning("resume_original_too_large", resume_file_id=str(row.id))
+            return {"pages": [], "text": text, "truncated": False, **fields}
+        if not content:
+            logger.warning("resume_original_missing", resume_file_id=str(row.id))
+            return {"pages": [], "text": text, "truncated": False, **fields}
+        try:
+            pages, truncated = await asyncio.to_thread(apart.draw, content)
+        except (UnreadableDocumentError, OSError):
+            logger.warning("resume_original_unreadable", resume_file_id=str(row.id))
+            return {"pages": [], "text": text, "truncated": False, **fields}
     return {"pages": pages, "text": "", "truncated": truncated, **fields}
 
 
@@ -1208,7 +1233,8 @@ async def render_review_document(
     # this re-draws the reviewed text, and the built PDF is the version's file.
     style = {"font": extractor.get("font"), "accent": extractor.get("accent")}
     view = builder_domain.template_view(document.model_dump(mode="json"))
-    if preview:
-        pages, total = await rendering.preview(template, view, style=style)
-        return {"pages": pages, "truncated": total > len(pages)}
-    return await rendering.pdf(template, view, style=style)
+    async with connection_given_back(session):
+        if preview:
+            pages, total = await rendering.preview(template, view, style=style)
+            return {"pages": pages, "truncated": total > len(pages)}
+        return await rendering.pdf(template, view, style=style)

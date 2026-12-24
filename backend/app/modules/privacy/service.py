@@ -238,6 +238,8 @@ async def export_download(
         bucket=get_settings().s3_bucket_exports,
         key=row.export_s3_key,
         expires_in=EXPORT_URL_TTL_SECONDS,
+        content_type="application/zip",
+        filename="bharatpath-data",
     )
     await audit_event(
         session,

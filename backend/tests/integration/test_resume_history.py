@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from app.modules.resume.domain import upload_key
 from tests.conftest import _seed_url, age_resume_confirmations, sessions
 from tests.integration.test_candidate_marketplace import _candidate
 from tests.integration.test_resume_intake import PDF, FakeS3
@@ -30,11 +29,8 @@ API = "/api/v1/candidate/resume"
 @pytest.fixture
 def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
     """S3 faked at the storage boundary, as `test_resume_intake` does."""
-    from app.core import storage
-
     fake = FakeS3()
-    for name in ("head_object", "read_head_bytes", "delete_object", "presign_put", "presign_get"):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 
@@ -214,7 +210,7 @@ async def test_an_upload_keeps_the_name_it_was_sent_with(
         ticket = await client.post(f"{API}/uploads", headers=me["headers"])
         assert ticket.status_code == 201, ticket.text
         upload_id = ticket.json()["upload_id"]
-        fake_s3.objects[upload_key(user_id=me["id"], upload_id=uuid.UUID(upload_id))] = PDF
+        fake_s3.send(ticket.json()["url"], PDF)
         kwargs: dict[str, Any] = {"json": body} if body is not None else {}
         done = await client.post(
             f"{API}/uploads/{upload_id}/complete", headers=me["headers"], **kwargs

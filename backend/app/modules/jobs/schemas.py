@@ -21,7 +21,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import ApplicationStage
@@ -47,6 +47,11 @@ JobStatus = Literal["DRAFT", "PUBLISHED", "PAUSED", "CLOSED"]
 MAX_SALARY_MINOR = 2_147_483_647
 
 Skill = Annotated[str, Field(min_length=1, max_length=80)]
+#: Trimmed before it is measured, so spaces are neither (2026-12-24).
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=255)]
+Description = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=20, max_length=20_000)
+]
 
 
 class _Base(ApiSchema):
@@ -55,8 +60,8 @@ class _Base(ApiSchema):
 
 
 class CreateJobRequest(_Base):
-    title: Annotated[str, Field(min_length=3, max_length=255)]
-    description: Annotated[str, Field(min_length=20, max_length=20_000)]
+    title: Title
+    description: Description
     skills: Annotated[list[Skill], Field(default_factory=list, max_length=50)]
     location: Annotated[str | None, Field(default=None, max_length=255)] = None
     work_mode: WorkMode | None = None
@@ -98,8 +103,8 @@ class UpdateJobRequest(_Base):
     salary range is re-checked against the stored values, because an edit may
     send only one end of it."""
 
-    title: Annotated[str | None, Field(default=None, min_length=3, max_length=255)] = None
-    description: Annotated[str | None, Field(default=None, min_length=20, max_length=20_000)] = None
+    title: Title | None = None
+    description: Description | None = None
     skills: Annotated[list[Skill] | None, Field(default=None, max_length=50)] = None
     location: Annotated[str | None, Field(default=None, max_length=255)] = None
     work_mode: WorkMode | None = None

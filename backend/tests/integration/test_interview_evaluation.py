@@ -22,6 +22,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.modules.interview import service as interview_service
 from app.modules.interview.bank import QUESTIONS_PER_SESSION, SET_ONE
+from app.modules.interview.domain import MAX_ANSWER_BYTES, answer_key
 from app.modules.interview.evaluation import (
     AnswerForEvaluation,
     EvaluationUnavailableError,
@@ -54,17 +55,8 @@ SCORE_LIKE = ("score", "point", "rating", "rank", "percent", "grade", "band")
 
 @pytest.fixture
 def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
-    from app.core import storage
-
     fake = FakeS3()
-    for name in (
-        "head_object",
-        "read_head_bytes",
-        "read_whole_object",
-        "delete_object",
-        "presign_put",
-    ):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 
@@ -156,6 +148,19 @@ async def test_evaluation_is_idempotent_and_transcribes_nothing_twice(
     for table in ("interview_evaluations", "interview_transcripts"):
         count = await _scalar(f"SELECT count(*) FROM {table} WHERE session_id = :s", s=session_id)
         assert count == (1 if table == "interview_evaluations" else QUESTIONS_PER_SESSION)
+
+
+async def test_a_recording_larger_than_an_answer_may_be_is_not_read(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
+    """Not the recording that was accepted, so it is treated as one that is
+    missing: no transcript, and never silence."""
+    me = await _paying(client, mint_token)
+    session_id = await _full_session(client, fake_s3, me)
+    key = answer_key(user_id=me["id"], session_id=uuid.UUID(session_id), question_index=0)
+    fake_s3.objects[key] += b"\x00" * MAX_ANSWER_BYTES
+    with pytest.raises(EvaluationUnavailableError):
+        await _evaluate(session_id)
 
 
 async def test_with_no_provider_nothing_is_invented(

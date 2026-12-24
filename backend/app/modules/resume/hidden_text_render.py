@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import ctypes
 from dataclasses import dataclass, field
+from math import sqrt
 from typing import Any, Final
 
 from app.modules.resume.hidden_text import (
@@ -83,11 +84,19 @@ from app.modules.resume.pdfium_lock import PDFIUM_LOCK
 #: a page, at most ten pages, in a task nobody is waiting on.
 RENDER_SCALE: Final = 3.0
 
+#: The most pixels a page may be drawn at (2026-12-24). A page is any size it
+#: says it is, and drawing it takes memory by its area. A4 is 4.5 million at
+#: `RENDER_SCALE` and A3 nine; a larger page is drawn smaller.
+MAX_PAGE_PIXELS: Final = 9_100_000
+
 #: The largest change, in any one 0-255 colour channel, that removing a
 #: character may make and still count as invisible. 24 is about 9%: white
 #: text on a 0.92 grey -- revision 1's own near-white line -- differs by 20
 #: and is hidden; 0.85 grey on white differs by 38 and is visible.
 MIN_VISIBLE_DIFFERENCE: Final = 24
+
+#: How high a line of text is drawn, in pixels, when its colour is all there.
+SHARP_PIXELS: Final = 10
 
 #: When an invisible character's fill is this close (per channel) to what is
 #: under it, the reason is MATCHES_BACKGROUND; further away, something was
@@ -145,17 +154,29 @@ def _fill_colour(textpage: Any, index: int) -> tuple[tuple[int, int, int], int] 
     return (r.value, g.value, b.value), a.value
 
 
-def _render(page: Any) -> Any:
-    return page.render(scale=RENDER_SCALE, draw_annots=True).to_pil().convert("RGB")
+def page_scale(width: float, height: float, wanted: float) -> float:
+    """Pixels per point: `wanted`, or less for a page that would pass the
+    ceiling. A picture is never under one pixel wide."""
+    width, height = max(width, 1), max(height, 1)
+    return min(
+        wanted, MAX_PAGE_PIXELS / max(width, height), sqrt(MAX_PAGE_PIXELS / (width * height))
+    )
 
 
-def render_hidden_text(content: bytes) -> HiddenTextReport:
-    """Analyse a PDF by rendering it. **Raises** on anything pdfium cannot do;
-    the caller falls back to the operator pass."""
+def _render(page: Any, scale: float) -> Any:
+    return page.render(scale=scale, draw_annots=True).to_pil().convert("RGB")
+
+
+def render_hidden_text(content: bytes, pages: int | None = None) -> HiddenTextReport:
+    """Analyse a PDF by rendering it. **Raises** on anything pdfium cannot do,
+    and when it does not find the number of `pages` the text was read from; the
+    caller falls back to the operator pass."""
     import pypdfium2 as pdfium
 
     tally = _Tally()
     with PDFIUM_LOCK, pdfium.PdfDocument(content) as document:
+        if pages is not None and len(document) != pages:
+            raise ValueError(f"{len(document)} pages to draw, {pages} read")
         for index in range(len(document)):
             page = document[index]
             try:
@@ -189,7 +210,9 @@ def _page(page: Any, tally: _Tally) -> None:
             objects.append(address)
             modes.append(pdfium_c.FPDFTextObj_GetTextRenderMode(handle) if handle else -1)
 
-        before = _render(page)
+        across, down = page.get_size()
+        scale = page_scale(across, down, RENDER_SCALE)
+        before = _render(page, scale)
         silenced: set[int] = set()
         invisible = pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE
         for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_TEXT,), max_depth=16):
@@ -197,7 +220,7 @@ def _page(page: Any, tally: _Tally) -> None:
                 address = ctypes.cast(obj.raw, ctypes.c_void_p).value
                 if address is not None:
                     silenced.add(address)
-        after = _render(page)
+        after = _render(page, scale)
         difference = ImageChops.difference(before, after)
         width, height = before.size
 
@@ -228,6 +251,7 @@ def _page(page: Any, tally: _Tally) -> None:
                 mode=modes[i],
                 judged=objects[i] is not None and objects[i] in silenced,
                 pixels=(width, height),
+                scale=scale,
                 crop=(crop_left, crop_bottom, crop_right, crop_top),
                 media=(media_left, media_bottom, media_right, media_top),
                 difference=difference,
@@ -258,6 +282,7 @@ def _judge(
     mode: int,
     judged: bool,
     pixels: tuple[int, int],
+    scale: float,
     crop: tuple[float, float, float, float],
     media: tuple[float, float, float, float],
     difference: Any,
@@ -284,14 +309,19 @@ def _judge(
         return None
 
     tight = textpage.get_charbox(index, loose=False)
-    box = _pixel_box(tight, crop, pixels)
+    box = _pixel_box(tight, crop, pixels, scale)
     if box is None:
         # No area, or wholly off the rendered page but within the margin.
         return None
+    # On a page drawn smaller, a small letter's strokes fill less of a pixel and
+    # leave less of their colour there. Ten pixels high and more it is as sharp
+    # as ever, or nearly white words on a large page would count as seen.
+    sharp = max(scale / RENDER_SCALE, (top - bottom) * scale / SHARP_PIXELS)
+    visible = MIN_VISIBLE_DIFFERENCE * min(1, sharp)
     _, highest = _channel_range(difference.crop(box))
-    if highest > MIN_VISIBLE_DIFFERENCE:
+    if highest > visible:
         return None
-    if mode in _CLIP_MODES and _spread(before.crop(box)) > MIN_VISIBLE_DIFFERENCE:
+    if mode in _CLIP_MODES and _spread(before.crop(box)) > visible:
         return None
 
     if mode in INVISIBLE_RENDER_MODES:
@@ -329,15 +359,16 @@ def _pixel_box(
     box: tuple[float, float, float, float],
     crop: tuple[float, float, float, float],
     pixels: tuple[int, int],
+    scale: float,
 ) -> tuple[int, int, int, int] | None:
     """A glyph box in page points, as a pixel box clipped to the bitmap."""
     left, bottom, right, top = box
     crop_left, _, _, crop_top = crop
     width, height = pixels
-    x0 = max(0, int((left - crop_left) * RENDER_SCALE))
-    x1 = min(width, int((right - crop_left) * RENDER_SCALE + 0.999))
-    y0 = max(0, int((crop_top - top) * RENDER_SCALE))
-    y1 = min(height, int((crop_top - bottom) * RENDER_SCALE + 0.999))
+    x0 = max(0, int((left - crop_left) * scale))
+    x1 = min(width, int((right - crop_left) * scale + 0.999))
+    y0 = max(0, int((crop_top - top) * scale))
+    y1 = min(height, int((crop_top - bottom) * scale + 0.999))
     if x1 <= x0 or y1 <= y0:
         return None
     return (x0, y0, x1, y1)

@@ -113,7 +113,7 @@ async def test_each_console_route_admits_exactly_its_staff_roles(
     # Who may call a route is the question here, not S3.
     from app.core import storage
 
-    async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
+    async def presign_get(*, bucket: str, key: str, **_: Any) -> str:
         return f"https://signed.example/{bucket}/{key}"
 
     monkeypatch.setattr(storage, "presign_get", presign_get)

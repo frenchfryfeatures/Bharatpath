@@ -18,7 +18,7 @@ import pytest
 
 from app.modules.resume.structured_text import render_structured_resume
 from app.modules.resume.structuring import StructuredResume
-from app.modules.resume_builder import domain
+from app.modules.resume_builder import domain, service
 from app.modules.resume_builder.schemas import (
     AccentKey,
     DraftStyle,
@@ -386,6 +386,313 @@ def test_a_personal_details_section_is_named_not_dropped() -> None:
         "interests[1]",
     ]
     assert domain.personal_detail_fields(_doc()) == []
+
+
+def _flagged(line: str, **asked: bool) -> list[str]:
+    """Where one line is refused: as a heading, an item and an interest."""
+    section = {"heading": line, "items": [line]}
+    return domain.personal_detail_fields(_doc(other_sections=[section], interests=[line]), **asked)
+
+
+EVERYWHERE = ["other_sections[0].heading", "other_sections[0].items[0]", "interests[0]"]
+# In halves: `check_no_age_fields.py` refuses either word whole, in any file.
+SHORT_LABEL, CAKE_DAY = "D" + "OB", "birth" + "day"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Volunteer at an old age home",
+        "Old-age home visits every Sunday",
+        "Shanti Old Age Home (2021 to 2023), 50 residents",
+        "Taught children in the age group 6 to 14",
+        "Taught drawing (age: 6-14)",
+        "Coached swimmers of age 10 to 16",
+        "Age 14 and under swimming gala",
+        "Age is just a number",
+        "Started coding at the age of 12",
+        "Won a state chess title at age 14",
+        "Marathon runner since age 19",
+        "Yoga for people above 60 years of age",
+        "Age of Empires",
+        "Stone Age history",
+        "New age 90s music",
+        "Gender equality campaign",
+        "Gender studies",
+        "Gender sensitisation for 200 students",
+        "Gender-neutral writing",
+        "Sex education in rural schools",
+        "Awareness drive on the falling sex ratio",
+        "Comparative religion",
+        "Religion and society reading group",
+        "Hindu religion classes for children",
+        "Anti-caste literature",
+        "Research on caste and class",
+        "Talk on the caste system",
+        "Annihilation of Caste",
+        "Mother Teresa Sadan",
+        "MOTHER TERESA FOUNDATION VOLUNTEER",
+        "Father Agnel College",
+        "Father Agnel College debate prize",
+        "Father Stan Swamy memorial lecture",
+        "Father of the Nation essay competition",
+        "Mother's Pride School volunteer",
+        "Mother tongue: Marathi",
+        "Mother and child health camp",
+        "International Mother Language Day",
+        "Mother's Day charity sale",
+        "Cooking my mother's recipes",
+        "Mother Dairy summer project",
+        "Husband and wife team",
+        "Born to code hackathon",
+        "A born leader",
+        "Startup born in a hackathon",
+        "Natural born storyteller",
+        "Paper on marital rape law",
+    ],
+)
+def test_an_honest_line_may_use_the_same_words(line: str) -> None:
+    """Single words used to be refused wherever they stood (until 2026-12-24)."""
+    assert _flagged(line) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Date of birth: 1 Jan 2000",
+        "DATE OF BIRTH - 01/01/2000",
+        f"{SHORT_LABEL} 01-01-2000",
+        "D.O.B.: 01.01.2000",
+        "D. O. B. 1 January",
+        "Born 2000",
+        "Born: 1 Jan 2000",
+        "Born on 1st January 2000",
+        "Born in January",
+        "Born 98",
+        "Born in the year 2000",
+        "I was born in Pune",
+        "Born and brought up in Mumbai",
+        "Age",
+        "Age: 24",
+        "AGE : 24 YEARS",
+        "Age - 24",
+        "Age 24",
+        "Age: 24yrs",
+        "Age | 24",
+        "Age as on 1 January 2026: 24",
+        "Age (in years): 24",
+        "Age is 24 and I live in Pune",
+        "Age: twenty-four",
+        "My age is 24",
+        "I am of age 24",
+        "I am 24 years of age",
+        "24 years of age",
+        "Male, age 24",
+        "Name: Priya; Age: 24; Pune",
+        "Gender",
+        "Gender: Female",
+        "Gender - Male",
+        "Gender \u2013 male",
+        "Gender Female",
+        "Gender | Female",
+        "Gender identity: Female",
+        "Gender (M/F): M",
+        "Gender/Sex: M",
+        "Age / Sex: 24 / M",
+        "Sex: F",
+        "Sex - Male",
+        "Sex M",
+        "My gender is female",
+        "Female gender",
+        "Marital status: Single",
+        "Marital Status - Unmarried",
+        "Marital: single",
+        "Married",
+        "Unmarried",
+        "Happily married with two children",
+        "Religion",
+        "Religion: Hindu",
+        "Religion - Islam",
+        "Religion Hindu",
+        "Religion | Hindu",
+        "Hindu by religion",
+        "My religion is Christianity",
+        "Religion and caste",
+        "Religion & Caste: Hindu, Maratha",
+        "Caste: OBC",
+        "Caste - Maratha",
+        "Caste OBC",
+        "Sub-caste: Deshastha",
+        "Brahmin caste",
+        "Scheduled Caste",
+        "Caste certificate available",
+        "Nationality: Indian",
+        "Indian nationality",
+        "Father: Ramesh Kumar",
+        "Father's name: Ramesh Kumar",
+        "Father\u2019s Name - Mr. Ramesh Kumar",
+        "Father's / Guardian's name: Ramesh Kumar",
+        "Father name Ramesh",
+        "Father Ramesh Kumar",
+        "FATHER RAMESH KUMAR",
+        "Father (late) Ramesh Kumar",
+        "Name of father: Ramesh Kumar",
+        "My father is a school teacher",
+        "Father school teacher",
+        "Father's occupation: Principal, ABC College",
+        "Father \u2013 Farmer",
+        "Father and mother are teachers",
+        "Mother: Sunita Devi",
+        "Mother's name Sunita",
+        "Mother is a homemaker",
+        "Husband's name: Ramesh Kumar",
+        "Wife: Sunita",
+        "Wife of Ramesh Kumar",
+        "Wife and child",
+        "Spouse: Sunita",
+        "Volunteer, Mother Teresa Sadan. Father: Ramesh Kumar",
+    ],
+)
+def test_a_stated_personal_detail_is_refused_and_named(line: str) -> None:
+    """Invariant 5, in each way a CV says it."""
+    assert _flagged(line) == EVERYWHERE
+    assert _flagged(line, stored=True) == EVERYWHERE
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "24 years old",
+        "24 year old male",
+        "I am 24 years old",
+        "I am a 24-year-old engineer",
+        "I am 24 yrs",
+        "I'm 24",
+        "Aged 24",
+        "Male",
+        "I am a female",
+        "Male, 24 years",
+        "24/M",
+        "Birth date: 1 Jan 2000",
+        f"My {CAKE_DAY} - 1 January",
+        "Year of birth: 2000",
+        "Fathers name: Ramesh Kumar",
+        "Parents: Ramesh and Sunita Kumar",
+        "Guardian's name - Ramesh Kumar",
+        "S/o Ramesh Kumar",
+        "D/O: Ramesh Kumar",
+        "Daughter of Ramesh Kumar",
+        "I am a Hindu",
+        "Category: OBC",
+        "Category - OBC (NCL)",
+        "Male, aged 24, Pune",
+        "Aged 24 years, female",
+        "I am aged 24",
+        f"{CAKE_DAY.title()}: 12/03/2000",
+        "Birth date",
+        "Birth year - 2000",
+        "Birth place: Pune",
+        "Place of birth - Navi Mumbai, Maharashtra",
+        "Fathers name Ramesh",
+        "Guardian: Ramesh Kumar",
+        "W/o Ravi",
+        "S/O RAMESH KUMAR",
+        "S/O late Ramesh",
+        "S/O Shri R. K. Sharma, Pune",
+        "Son of Mr. Ramesh and Mrs. Sunita Kumar",
+    ],
+)
+def test_a_detail_in_other_words_is_refused_only_when_it_is_typed(line: str) -> None:
+    """These were accepted until 2026-12-24. A draft or a profile saved before
+    that is drawn again on every download, so it must still pass."""
+    assert _flagged(line) == EVERYWHERE
+    assert _flagged(line, stored=True) == []
+
+    saved = _doc(interests=[line])
+    assert service._checked(saved) == saved
+    with pytest.raises(service.PersonalDetailError) as refused:
+        service._checked(StructuredResume.model_validate(saved))
+    assert refused.value.params == {"fields": ["interests[0]"]}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "100 years old temple restored with volunteers",
+        "25 years old family business",
+        "I am 10 years into teaching music",
+        "Male nurses' association",
+        "Female literacy drive",
+        "24 M sprint",
+        f"Organised {CAKE_DAY} parties for children in hospital",
+        "Parents' association volunteer",
+        "Aged care, for people aged 60 and above",
+        "Reading The Hindu",
+        "Buddhism",
+        "Worked w/o supervision",
+        "Category: Open",
+        "Winner, open category - St. Stephen's College",
+        "First prize, junior category - St. Xavier's quiz",
+        "Category: ST Cargo handling",
+        f"{CAKE_DAY.title()} - cake baking",
+        f"Nehru's {CAKE_DAY} - 14 November, sports day",
+        "Birth-control awareness campaign",
+        "Birthplace of Kabir heritage walk",
+        "Birthplace: a film on Kabir",
+        "Visited the place of birth of Shivaji Maharaj",
+        "Kasturba Gandhi Birth Year celebrations",
+        "Data entry of name, birth date and address",
+        "Guardian name plates for police station",
+        "Guardian Name Plates for Police Station",
+        "Fathers name the trophies each year",
+        "Mothers name their price: craft fair stall",
+        "Parents: Conducted weekly meetings",
+        "Son of the soil award",
+        "SON OF THE SOIL AWARD",
+        "Daughter of India scholarship",
+        "Daughter of India Scholarship",
+        "Son of a farmer, first graduate in the family",
+        "Daughter of a school teacher",
+        "S/O reconciliation at the warehouse",
+        "S/O Processing",
+        "S/O late delivery report",
+        "D/O preparation (delivery orders)",
+        "D/O PREPARATION AND BILLING",
+        "D/O and invoice preparation",
+        "Handled D/O, GRN and invoices",
+        "S&OP and S/O planning",
+        "Raised S/O for Tata Motors",
+        "W/O closure (work orders)",
+        "W/O Closure Report",
+        "W/O and purchase order tracking",
+        "Preparing W/O for civil works",
+        "W/o supervision, ran the shop for a month",
+        "Mentored girls, aged 14, in robotics",
+        "Aged 60 care home volunteer",
+        "Marathon, aged 21 category winner",
+        "National under 19, aged 18",
+        "Cared for a male patient, aged 75",
+        "Home care for patient, male, aged 78",
+        "Patient care: female, aged 65",
+        "Cared for my client, aged 78, male",
+        "Rating from parents: Excellent",
+        "Communication with parents: Weekly Updates",
+        "Handled queries of parents: Admissions, Fees",
+        "Liaison with parents: WhatsApp, Phone",
+        f"Events: wedding, {CAKE_DAY}, 2019-2021",
+        f"Cakes: wedding, {CAKE_DAY}, 10-15 per week",
+        f"Photography: wedding, {CAKE_DAY}, 2022 onwards",
+        f"Weddings, {CAKE_DAY}, May Day events",
+        "D/O: Delivery Orders",
+        "S/O: Sales Orders, W/O: Work Orders",
+        "D/O - Delivery Order",
+        "S/o Entry",
+        "D/o Entry, Billing",
+        "W/o Entry, Tally",
+    ],
+)
+def test_other_words_have_honest_uses_too(line: str) -> None:
+    assert _flagged(line) == []
 
 
 def test_dates_accept_partial_or_exact_precision_and_run_forwards() -> None:

@@ -53,8 +53,10 @@ class FakeExportS3:
         self.deleted.append((bucket, key))
         self.objects.pop(key, None)
 
-    async def presign_get(self, *, bucket: str, key: str, expires_in: int) -> str:
-        return f"https://s3.test/{bucket}/{key}?expires={expires_in}"
+    async def presign_get(
+        self, *, bucket: str, key: str, expires_in: int, content_type: str, filename: str
+    ) -> str:
+        return f"https://s3.test/{bucket}/{key}?expires={expires_in}&type={content_type}"
 
 
 @pytest.fixture
@@ -122,6 +124,7 @@ async def test_an_export_is_built_downloaded_by_a_short_link_and_audited(
     link = await client.get(f"{PRIVACY}/{body['id']}/download", headers=me["headers"])
     assert link.status_code == 200, link.text
     assert link.json()["expires_in_seconds"] == 600
+    assert link.json()["url"].endswith("&type=application/zip")
     assert (
         await _scalar(
             "SELECT count(*) FROM audit_events WHERE action = 'dsr_export_downloaded' "

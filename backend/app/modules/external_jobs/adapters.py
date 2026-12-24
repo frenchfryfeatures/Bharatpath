@@ -35,7 +35,8 @@ PAGE_SIZE = 20
 #: A full scan of a very large Workday board takes hours at a polite pace.
 INGEST_TIMEOUT_SECONDS = 4 * 3600
 PREVIEW_TIMEOUT_SECONDS = 25
-CONTACT = re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|\b(?:\+?91[\s-]?)?[6-9]\d{9}\b")
+#: Bounded, so a long text without an address costs no more than reading it.
+CONTACT = re.compile(r"[\w.+-]{1,64}@[\w.-]{1,190}\.[a-zA-Z]{2,}|\b(?:\+?91[\s-]?)?[6-9]\d{9}\b")
 RESTRICTION = re.compile(
     r"\b(?:aged?\s*(?::\s*)?\d{2}|(?:age limit|maximum age|minimum age)\b|"
     r"(?:male|female|men|women)\s+(?:candidates\s+)?(?:only|preferred)|"

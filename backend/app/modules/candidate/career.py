@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.candidate.domain import normalise_city
-from app.modules.candidate.onboarding_policy import field_rules, matches
+from app.modules.candidate.onboarding_policy import EDUCATION_MAX_YEARS, field_rules, matches
 from app.modules.candidate.preferences import JobPreferences
 from app.modules.jobs.availability import availability_days
 from app.modules.jobs.domain import MatchTerms
@@ -347,3 +348,56 @@ def employment_dates_ordered(details: CareerDetails) -> bool:
         not (details.employment_start and details.employment_end)
         or details.employment_end > details.employment_start
     )
+
+
+def education_years_fit(details: CareerDetails) -> bool:
+    """No course is longer than `EDUCATION_MAX_YEARS`. On save only, as above."""
+    return (
+        not (details.starting_year and details.passing_year)
+        or details.passing_year <= details.starting_year + EDUCATION_MAX_YEARS
+    )
+
+
+def future_dates(details: CareerDetails, today: date) -> list[str]:
+    """Fields holding a month or a year that cannot have come yet: work after
+    this month, studies begun after this year, or a passing year more than one
+    whole course away. `today` is the day in India (2026-12-24).
+
+    On save only, like the rule above: the model also reads stored profiles.
+    """
+    month = today.strftime("%Y-%m")
+    latest: dict[str, Any] = {
+        "employment_start": month,
+        "employment_end": month,
+        "starting_year": today.year,
+        "passing_year": today.year + EDUCATION_MAX_YEARS,
+    }
+    return [key for key, last in latest.items() if (getattr(details, key) or last) > last]
+
+
+def without_refused_dates(details: CareerDetails, today: date) -> CareerDetails:
+    """What a CV gave, without the dates a save refuses. Nobody typed them, so
+    they are left empty for the person to fill, and the rest is kept."""
+    refused = future_dates(details, today)
+    if not employment_dates_ordered(details):
+        refused.append("employment_end")
+    if not education_years_fit(details):
+        refused.append("passing_year")
+    empty = CareerDetails()
+    return details.model_copy(update={key: getattr(empty, key) for key in refused})
+
+
+def trimmed(details: CareerDetails) -> CareerDetails:
+    """The answers without the spaces around them, so that spaces alone are no
+    answer. For a save, as above."""
+
+    def trim(value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, list):
+            return [text for item in value if (text := item.strip())]
+        if isinstance(value, dict):
+            return {key: item.strip() for key, item in value.items()}
+        return value
+
+    return details.model_copy(update={key: trim(value) for key, value in details})

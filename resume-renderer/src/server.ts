@@ -119,9 +119,11 @@ async function render(req: IncomingMessage, res: ServerResponse) {
 	}
 	const input = checked(parsed);
 	const data = toResumeData(input);
-	const file = await slot(() =>
-		createResumePdfFile({ data, filename: "resume.pdf", template: data.metadata.template }),
-	);
+	const file = await slot(async () => {
+		// The API stops waiting after 20 seconds, and nobody would read this one.
+		if (res.destroyed) throw new HttpError(499, "caller_left");
+		return createResumePdfFile({ data, filename: "resume.pdf", template: data.metadata.template });
+	});
 	const bytes = Buffer.from(await file.arrayBuffer());
 	res.writeHead(200, {
 		"content-type": "application/pdf",

@@ -205,6 +205,14 @@ async def test_an_unusable_answer_is_retried_once_then_invalid(
     assert len(seen) == MAX_ATTEMPTS
 
 
+def test_an_answer_never_carries_what_the_database_cannot_store() -> None:
+    """A model writes a NUL for a letter now and then, and a resume can ask it
+    to. Saved as it came, the answer failed instead of reaching the person
+    (2026-12-24)."""
+    body = _answer({f"na{chr(0)}me": [f"a{chr(0)}", {"b": f"c{chr(0xD83D)}"}]}).json()
+    assert oa.output_json(body) == {"name": ["a", {"b": "c"}]}
+
+
 async def test_a_retry_that_succeeds_is_used(keyed: None, transport: Any) -> None:
     answers = iter([_answer("nope"), _answer(FACTS)])
     transport(lambda _r: next(answers))

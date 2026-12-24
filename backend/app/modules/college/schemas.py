@@ -19,10 +19,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import AfterValidator, Field
 
+from app.core.links import plain_name
 from app.core.schemas import ApiSchema
 from app.modules.college.domain import (
     CODE_LENGTH,
@@ -53,13 +54,17 @@ class _Base(ApiSchema):
 
 
 # --- the organisation ------------------------------------------------------------
+#: The invitation emails we send for a college open with it (2026-12-24).
+CollegeName = Annotated[str, Field(min_length=2, max_length=255), AfterValidator(plain_name)]
+
+
 class CreateCollegeRequest(_Base):
-    name: str = Field(min_length=2, max_length=255)
+    name: CollegeName
     institution_type: InstitutionType
 
 
 class UpdateCollegeRequest(_Base):
-    name: str | None = Field(default=None, min_length=2, max_length=255)
+    name: CollegeName | None = None
     institution_type: InstitutionType | None = None
 
 

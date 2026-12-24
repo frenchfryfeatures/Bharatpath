@@ -173,6 +173,19 @@ async def test_a_bad_organisation_form_is_a_422_not_a_500(client: Any, mint_toke
     )
     assert bad.status_code == 422
     assert bad.json()["code"] == "admin_account_invalid"
+    # A name staff type is held to the rule for one an owner types (2026-12-24).
+    for kind, field, form in (
+        ("colleges", "name", {"admin_email": _email(), "institution_type": "ITI"}),
+        ("employers", "legal_name", {"owner_email": _email()}),
+    ):
+        named = await client.post(
+            f"{ADMIN}/accounts/{kind}",
+            json={**form, field: "Example at www.example.test"},
+            headers=admin["headers"],
+        )
+        assert named.status_code == 422, named.text
+        assert named.json()["code"] == "admin_account_invalid"
+        assert named.json()["params"]["fields"] == [field]
 
 
 async def test_an_address_that_already_runs_an_organisation_cannot_be_given_another(

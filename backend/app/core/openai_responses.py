@@ -26,6 +26,7 @@ import httpx
 from pydantic import BaseModel
 
 from app.core.logging import get_logger
+from app.core.schemas import cleaned
 from app.settings import get_settings
 
 logger = get_logger(__name__)
@@ -155,7 +156,7 @@ def output_json(body: dict[str, Any]) -> Any:
     if len(texts) != 1:
         raise OpenAIOutputInvalidError("no_output")
     try:
-        return json.loads(texts[0])
+        return cleaned(json.loads(texts[0]))
     except json.JSONDecodeError as exc:
         raise OpenAIOutputInvalidError("not_json") from exc
 

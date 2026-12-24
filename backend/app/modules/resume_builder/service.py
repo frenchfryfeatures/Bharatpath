@@ -31,6 +31,7 @@ from typing import Any, Final, Literal
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import connection_given_back
 from app.core.errors import (
     AppError,
     ConflictError,
@@ -270,12 +271,11 @@ async def preview(
     content = _checked(payload.content)
     style = _style(payload.style) or {}
     content = visible(content, style)
-    pages, count = await rendering.preview(
-        payload.template_key,
-        domain.template_view(content),
-        style=style,
-        picture=await _picture(session, ctx, payload.template_key, style),
-    )
+    picture = await _picture(session, ctx, payload.template_key, style)
+    async with connection_given_back(session):
+        pages, count = await rendering.preview(
+            payload.template_key, domain.template_view(content), style=style, picture=picture
+        )
     return PreviewResponse(pages=pages, mime="image/png", page_count=count)
 
 
@@ -292,12 +292,11 @@ async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes,
     content = await _replace_masked_phone(session, ctx, _checked(row.content))
     _check_export_phone(content)
     content = visible(content, row.style)
-    document = await rendering.pdf(
-        row.template_key,
-        domain.template_view(content),
-        style=row.style,
-        picture=await _picture(session, ctx, row.template_key, row.style),
-    )
+    picture = await _picture(session, ctx, row.template_key, row.style)
+    async with connection_given_back(session):
+        document = await rendering.pdf(
+            row.template_key, domain.template_view(content), style=row.style, picture=picture
+        )
     await repository.record_download(session, user_id=ctx.user_id)
     return document, _filename(content)
 
@@ -568,7 +567,7 @@ def _checked(content: StructuredResume | dict[str, Any]) -> dict[str, Any]:
     ).model_dump(mode="json")
     if len(json.dumps(doc, ensure_ascii=False)) > domain.MAX_CONTENT_CHARS:
         raise DraftTooLongError(params={"max_chars": domain.MAX_CONTENT_CHARS})
-    personal = domain.personal_detail_fields(doc)
+    personal = domain.personal_detail_fields(doc, stored=isinstance(content, dict))
     if personal:
         raise PersonalDetailError(params={"fields": personal})
     dates = domain.malformed_date_fields(doc)

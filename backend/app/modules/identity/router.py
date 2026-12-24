@@ -25,7 +25,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Request, UploadFile, status
 
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, stop_if_gone
 from app.modules.candidate import service as candidate_service
 from app.modules.identity import service
 from app.modules.identity.schemas import (
@@ -48,14 +48,12 @@ async def resume_preview(
 ) -> dict[str, Any]:
     from app.core import ratelimit
     from app.modules.resume import onboarding_service
-    from app.modules.resume.service import UploadRejectedError
 
-    await ratelimit.enforce("resume.preview", subject=_client_ip(request) or "unknown")
-    content = await file.read(get_settings().resume_max_upload_bytes + 1)
-    await file.close()
-    if len(content) > get_settings().resume_max_upload_bytes:
-        raise UploadRejectedError(code="upload_too_large")
-    return await onboarding_service.preview(content, session)
+    address = _client_ip(request) or "unknown"
+    await ratelimit.enforce("resume.preview", subject=address)
+    return await onboarding_service.preview(
+        file, session, sender=address, still_there=lambda: stop_if_gone(request)
+    )
 
 
 async def otp_start(payload: OtpStartRequest, request: Request) -> OtpStartResponse:

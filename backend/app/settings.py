@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     environment: Environment = "local"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
+    #: Whether anybody may open `/docs` and `openapi.json`, the map of every
+    #: route. Unset: on a laptop only (`publishes_api_docs`).
+    api_docs_enabled: bool | None = None
     project_name: str = "BharatPath"
 
     # -- database ----------------------------------------------------------
@@ -413,8 +416,8 @@ class Settings(BaseSettings):
     # modes; only the issuer differs. That is what lets Days 3-8 be built and
     # tested end to end before the pools exist, without carrying stub risk.
     #
-    # `_local_auth_is_never_production` below refuses to let this be true in
-    # prod, whatever the environment says.
+    # `_local_auth_is_for_a_laptop` below refuses to start with this on
+    # anywhere but `local`.
     auth_allow_local_tokens: bool = False
 
     # Minted by `POST /api/v1/auth/dev/token`, which exists only while the
@@ -447,11 +450,15 @@ class Settings(BaseSettings):
     # The global tier (`app/core/ratelimit.py`). Generous on purpose:
     # a guard against a runaway client or a scraper, set well above what a
     # person clicking can reach. Per tenant is higher than per user because an
-    # organisation's staff share it. Off in tests, whose one "IP" makes more
+    # organisation's staff share it, and per address higher still: a college
+    # hall, or one mobile network's customers, are one address to us.
+    #
+    # On unless switched off (2026-12-24), so a host is covered without
+    # anybody remembering a setting. Off in tests, whose one "IP" makes more
     # requests a minute than any person could -- `tests/integration/
     # test_rate_limits.py` switches it on to prove it.
-    rate_limit_global_enabled: bool = False
-    rate_limit_per_ip_per_minute: int = 600
+    rate_limit_global_enabled: bool = True
+    rate_limit_per_ip_per_minute: int = 3000
     rate_limit_per_user_per_minute: int = 300
     rate_limit_per_tenant_per_minute: int = 1500
 
@@ -486,17 +493,20 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _local_auth_is_never_production(self) -> Settings:
-        """The local token issuer must be impossible to reach in production.
+    def _local_auth_is_for_a_laptop(self) -> Settings:
+        """The local token issuer must be impossible to reach on a server.
 
         A misplaced environment variable is all it would take, and the failure
         is silent: the service would keep serving, and would accept tokens
         anyone could mint. So this is a boot-time refusal rather than a
         runtime check -- the process does not start at all.
+
+        Anything but `local` counts as a server (2026-12-24): `dev` used to be
+        let through, and a server may be called that.
         """
-        if self.auth_allow_local_tokens and self.environment in ("staging", "prod"):
+        if self.auth_allow_local_tokens and self.environment != "local":
             raise ValueError(
-                "AUTH_ALLOW_LOCAL_TOKENS must not be set in staging or production: "
+                "AUTH_ALLOW_LOCAL_TOKENS must not be set unless ENVIRONMENT=local: "
                 "it enables a token issuer whose signing key this process generates "
                 "itself, so anyone who can reach the API could mint any identity."
             )
@@ -505,8 +515,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _staff_mfa_is_never_optional_when_deployed(self) -> Settings:
         """Switching the staff authenticator check off is for local work only."""
-        if not self.staff_mfa_required and self.environment in ("staging", "prod"):
-            raise ValueError("STAFF_MFA_REQUIRED must not be false in staging or production.")
+        if not self.staff_mfa_required and self.environment != "local":
+            raise ValueError("STAFF_MFA_REQUIRED must not be false unless ENVIRONMENT=local.")
         if self.staff_recent_auth_seconds < 60:
             raise ValueError("STAFF_RECENT_AUTH_SECONDS below 60 would refuse every sign-in.")
         return self
@@ -633,6 +643,12 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "prod"
+
+    @property
+    def publishes_api_docs(self) -> bool:
+        if self.api_docs_enabled is None:
+            return self.environment == "local"
+        return self.api_docs_enabled
 
 
 @lru_cache(maxsize=1)

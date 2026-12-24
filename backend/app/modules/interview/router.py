@@ -23,6 +23,7 @@ from app.core.deps import (
     CurrentUser,
     DbSession,
     get_request_id,
+    rate_limit,
     require_active_subscription,
     require_role,
 )
@@ -55,6 +56,8 @@ from app.modules.interview.schemas import (
 router = APIRouter()
 
 PayingCandidate = [Depends(require_role(CANDIDATE)), Depends(require_active_subscription)]
+UploadLimited = Depends(rate_limit("uploads.link"))
+QuestionLimited = Depends(rate_limit("interview.question"))
 
 QuestionIndex = Path(ge=0, lt=QUESTIONS_PER_SESSION)
 DeviceScope = Annotated[uuid.UUID, Header(alias="X-Interview-Device")]
@@ -132,7 +135,7 @@ async def get_offer(
 @router.post(
     "/device-checks/upload",
     response_model=DeviceProbeResponse,
-    dependencies=PayingCandidate,
+    dependencies=[*PayingCandidate, UploadLimited],
     summary="Issue a fixed-size upload probe for the interview connection check",
 )
 async def issue_device_probe(user: CurrentUser, device_scope: DeviceScope) -> DeviceProbeResponse:
@@ -211,7 +214,7 @@ async def checkout_session(
     "/sessions",
     response_model=SessionResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=PayingCandidate,
+    dependencies=[*PayingCandidate, QuestionLimited],
     summary="Start a session, or resume the one in progress",
 )
 async def start_session(
@@ -273,7 +276,7 @@ async def get_session(
 @router.post(
     "/sessions/{session_id}/next-question",
     response_model=SessionResponse,
-    dependencies=PayingCandidate,
+    dependencies=[*PayingCandidate, QuestionLimited],
     summary="Write the next question, once the previous answer is stored",
 )
 async def next_question(
@@ -335,7 +338,7 @@ async def get_recordings(
     "/sessions/{session_id}/answers/{question_index}/upload",
     response_model=AnswerUploadResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=PayingCandidate,
+    dependencies=[*PayingCandidate, UploadLimited],
     summary="Get a presigned URL to upload one answer",
 )
 async def upload_answer(

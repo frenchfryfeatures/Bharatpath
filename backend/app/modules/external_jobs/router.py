@@ -2,12 +2,13 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.core.deps import (
     CANDIDATE,
     CurrentUser,
     DbSession,
+    client_ip,
     require_active_subscription,
     require_permission,
     require_role,
@@ -157,9 +158,9 @@ async def get_job(job_id: UUID, session: DbSession) -> JobDetail:
 
 @public_router.post("/{job_id}/apply-click", status_code=204)
 async def apply_click(
-    job_id: UUID, session: DbSession, surface: ClickSurface = "unspecified"
+    job_id: UUID, request: Request, session: DbSession, surface: ClickSurface = "unspecified"
 ) -> Response:
-    if not await service.record_apply_click(session, job_id, surface):
+    if not await service.record_apply_click(session, job_id, surface, address=client_ip(request)):
         raise HTTPException(404, "Company listing is unavailable")
     return Response(status_code=204)
 

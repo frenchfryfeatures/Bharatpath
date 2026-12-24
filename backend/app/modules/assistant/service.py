@@ -30,6 +30,7 @@ from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import connection_given_back
 from app.core.errors import AppError, ValidationError
 from app.core.logging import get_logger
 from app.core.ratelimit import enforce
@@ -250,7 +251,8 @@ async def respond(
         jobs_in_view=_in_view(view),
         can_show_more=can_show_more,
     )
-    plan = await _plan(context)
+    async with connection_given_back(session):
+        plan = await _plan(context)
     logger.info("assistant_action", action=plan.action)
 
     reply = AssistantReply(

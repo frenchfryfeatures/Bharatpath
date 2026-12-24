@@ -506,7 +506,8 @@ _NON_WORD = re.compile(r"[^\w\s]", re.UNICODE)
 _SPACES = re.compile(r"\s+")
 # The same shapes the log redactor catches, applied to a CV before it leaves
 # for a model. The question writer needs someone's work, not how to reach them.
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+# Bounded, so a long text without an address costs no more than reading it.
+_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
 _PHONE = re.compile(r"\+?\d[\d\s\-()]{8,14}\d")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 REDACTED: Final = "[removed]"

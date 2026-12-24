@@ -741,6 +741,79 @@ def test_the_operator_pass_is_the_fallback_when_pdfium_cannot_read_the_file() ->
     assert PAYLOAD in report.text
 
 
+@pytest.mark.parametrize(
+    "size",
+    [
+        "[0 0 595 842]",
+        "[0 0 842 1191]",
+        "[0 0 1240 1754]",
+        "[0 0 595 14400]",
+        "[0 0 3000 4000]",
+        "[0 0 14400 14400]",
+    ],
+    ids=["A4", "A3", "A4 at 150 dots an inch", "a roll", "a poster", "the largest there is"],
+)
+def test_a_page_of_any_size_is_judged_by_its_pixels(size: str) -> None:
+    """A design program may save an A4 page at twice its size. The operator
+    pass took the white words on such a page's side panel for hidden ones, and
+    saw nothing of navy on navy."""
+    panel = "q 0.12 0.22 0.39 RG 400 w 0 0 m 0 5000 l S Q\n"  # drawn as one thick line
+    grey = _coloured_at(300, 650, "0.85 g", "Pune")
+    honest = panel + VISIBLE + grey + _white_at(20, 650, SIDEBAR_LINE)
+    assert analyse(honest, size).text == ""
+
+    buried = panel + VISIBLE + grey + _coloured_at(20, 650, NAVY_TEXT, SIDEBAR_LINE)
+    report = analyse(buried, size)
+    assert (report.text, report.reasons) == (SIDEBAR_LINE, (MATCHES_BACKGROUND,))
+
+    # Nearly white words that grow with the page are as sharp on it as on A4.
+    width, height = (float(side) for side in size.strip("[]").split()[2:])
+    times = min(width / 595, height / 842)
+    faint = f"q {times} 0 0 {times} 0 0 cm " + _coloured_at(72, 600, "0.94 g") + "Q\n"
+    report = analyse(VISIBLE + faint, size)
+    assert (report.text, report.reasons) == (PAYLOAD, (NEAR_WHITE_FILL,))
+
+
+@pytest.fixture
+def drawn(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The pixels of every picture the render pass asks for. It is stopped
+    there, so a ceiling that stops working fails a test and not the machine
+    running it."""
+    import pypdfium2
+
+    pixels: list[float] = []
+
+    def render(page: Any, *, scale: float, **_: Any) -> None:
+        width, height = page.get_size()
+        pixels.append(max(width * scale, 1) * max(height * scale, 1))
+        raise RuntimeError("stopped")
+
+    monkeypatch.setattr(pypdfium2.PdfPage, "render", render)
+    return pixels
+
+
+@pytest.mark.parametrize("size", ["[0 0 5000 5000]", "[0 0 1 5000000]", "[0 0 5000000 1]"])
+def test_no_page_is_drawn_past_the_pixel_ceiling(size: str, drawn: list[float]) -> None:
+    """A page can be any size it says it is, and drawing it takes memory by
+    its area."""
+    from app.modules.resume.hidden_text_render import MAX_PAGE_PIXELS
+
+    pdf = build_pdf(VISIBLE, size)
+    find_hidden_text(pypdf.PdfReader(io.BytesIO(pdf)).pages, content=pdf)
+    assert len(drawn) == 1
+    assert drawn[0] <= MAX_PAGE_PIXELS * 1.001
+
+
+def test_a_file_whose_pages_the_two_readers_count_differently_is_not_drawn(
+    drawn: list[float],
+) -> None:
+    """What was drawn would not be what was read."""
+    pdf = build_pdf(VISIBLE)
+    pages = [*pypdf.PdfReader(io.BytesIO(pdf)).pages] * 2
+    assert find_hidden_text(pages, content=pdf).method == "operators"
+    assert drawn == []
+
+
 def test_the_two_visibility_lines_are_the_same_line() -> None:
     """A .docx and a PDF of the same CV must not disagree about whether a
     colour can be read."""
@@ -762,7 +835,7 @@ def test_the_detector_version_changed_with_the_rules() -> None:
 # ---------------------------------------------------------------------------
 # .docx: shading behind a white run
 # ---------------------------------------------------------------------------
-def _docx_report(build: Callable[[Any], None]) -> HiddenTextReport:
+def _reloaded(build: Callable[[Any], Any]) -> Any:
     import docx
 
     document = docx.Document()
@@ -771,8 +844,11 @@ def _docx_report(build: Callable[[Any], None]) -> HiddenTextReport:
     out = io.BytesIO()
     document.save(out)
     out.seek(0)
-    reloaded = docx.Document(out)
-    return find_hidden_runs(reloaded)
+    return docx.Document(out)
+
+
+def _docx_report(build: Callable[[Any], Any]) -> HiddenTextReport:
+    return find_hidden_runs(_reloaded(build))
 
 
 def _shade(properties: Any, fill: str, val: str = "clear") -> None:
@@ -958,6 +1034,55 @@ def test_docx_shading_set_in_a_table_style_is_never_judged() -> None:
         _white_run(table.rows[0].cells[0].paragraphs[0])
 
     assert _docx_report(build).text == ""
+
+
+def test_docx_a_paragraph_style_is_read_through_the_styles_it_is_based_on() -> None:
+    """Shading set two styles up is still shading we do not resolve, so the
+    white text on it is not reported."""
+
+    def build(document: Any) -> None:
+        from docx.enum.style import WD_STYLE_TYPE
+
+        styles = document.styles
+        banded = styles.add_style("Banded text", WD_STYLE_TYPE.PARAGRAPH)
+        _shade(banded.element.get_or_add_pPr(), "1F3864")
+        for name, based_on in (("Side", "Banded text"), ("Side item", "Side")):
+            styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH).base_style = styles[based_on]
+        _white_run(document.add_paragraph(style="Side item"))
+
+    assert _docx_report(build).text == ""
+
+
+def test_docx_a_style_the_file_does_not_define_is_the_default_one() -> None:
+    def build(document: Any) -> None:
+        paragraph = document.add_paragraph()
+        paragraph._p.style = 'No "such" style'
+        _white_run(paragraph)
+
+    assert _docx_report(build).reasons == (NEAR_WHITE_FILL,)
+
+
+def test_docx_the_styles_are_read_once_not_once_a_paragraph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """python-docx goes through every style in the file each time one is asked
+    for, which on a long CV was nearly all the time this took."""
+    from docx.oxml.styles import CT_Styles
+
+    searches: list[object] = []
+    listed = CT_Styles._iter_styles
+    found = CT_Styles.get_by_id
+    monkeypatch.setattr(
+        CT_Styles, "_iter_styles", lambda self: searches.append(None) or listed(self)
+    )
+    monkeypatch.setattr(
+        CT_Styles, "get_by_id", lambda self, style: searches.append(style) or found(self, style)
+    )
+    document = _reloaded(lambda d: [d.add_paragraph("Line" * (n % 2)) for n in range(50)])
+    searches.clear()
+
+    assert find_hidden_runs(document).chunks == 26  # with the one every fixture starts with
+    assert len(searches) <= 1
 
 
 def test_docx_the_analysis_says_how_it_was_done() -> None:

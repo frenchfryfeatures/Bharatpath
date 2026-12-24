@@ -799,7 +799,8 @@ async def dispute_hire(
 # ---------------------------------------------------------------------------
 # The employer's pipeline
 # ---------------------------------------------------------------------------
-#: Who sees an applicant's phone, email and CV: the roles the reveal admits.
+#: Who sees an applicant's phone, email and CV, and the adjustments they asked
+#: for: the roles the reveal admits.
 CONTACT_ROLES: Final = frozenset({EMPLOYER_OWNER, EMPLOYER_RECRUITER})
 
 
@@ -849,8 +850,9 @@ async def _detail(
         # Their own words, so they follow the candidate block: hidden while
         # an integrity review hides the person.
         screening_answers=_answers(row) if candidate is not None else None,
+        # Can say something about their health, so not for a read-only member.
         interview_adjustments=(row.screening or {}).get("interview_adjustments")
-        if candidate is not None
+        if candidate is not None and ctx.role in CONTACT_ROLES
         else None,
         history=[
             EmployerHistoryItem(
@@ -1125,6 +1127,9 @@ async def schedule_interview(
     if row.meeting_url == meeting_url and row.interview_at == interview_at:
         return await _detail(session, row, ctx, request_id)
 
+    # Said when the time moves, so a move back to a time the candidate has
+    # heard before is still news to them.
+    moved = {} if row.interview_at in (None, interview_at) else {"moved": "true"}
     row = await repository.save(
         session,
         application=row,
@@ -1148,7 +1153,7 @@ async def schedule_interview(
         event_type=INTERVIEW_SCHEDULED,
         aggregate_type="application",
         aggregate_id=row.id,
-        payload=_payload(row, interview_at=interview_at.isoformat()),
+        payload=_payload(row, interview_at=interview_at.isoformat(), **moved),
     )
     logger.info("interview_scheduled", application_id=str(row.id))
     return await _detail(session, row, ctx, request_id)

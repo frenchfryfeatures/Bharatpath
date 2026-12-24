@@ -14,7 +14,8 @@ notice.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, TypedDict
+import re
+from typing import Any, Final, TypedDict
 from urllib.parse import urlparse
 
 import boto3
@@ -25,6 +26,25 @@ from app.core.logging import get_logger
 from app.settings import get_settings
 
 logger = get_logger(__name__)
+
+#: Where a client's upload lands. Nothing here is ever shown, read or scored:
+#: `take_upload` moves a finished one to the key its row names, and what is
+#: never finished may be expired by prefix.
+UPLOAD_PREFIX: Final = "uploads/"
+
+#: The ending a saved file needs before a computer knows what opens it.
+_ENDINGS: Final = {
+    "application/pdf": ".pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "application/zip": ".zip",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+}
+
+
+class ObjectTooLargeError(Exception):
+    """The object is larger than its reader allows. Not an `AppError`: each
+    caller already has its own answer for a file that is too large."""
 
 
 #: One client for the process. boto3 clients are thread-safe and hold a
@@ -148,15 +168,118 @@ async def presign_put(
     return url
 
 
-async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
+def _opens_in_browser(content_type: str) -> bool:
+    # An SVG is a picture that can also carry a script.
+    return content_type == "application/pdf" or (
+        content_type.partition("/")[0] in ("image", "audio", "video")
+        and content_type != "image/svg+xml"
+    )
+
+
+async def presign_get(
+    *,
+    bucket: str,
+    key: str,
+    expires_in: int,
+    content_type: str | None,
+    filename: str | None = None,
+) -> str:
+    """A short-lived link to read one object.
+
+    `content_type` is the type the server found in the file's own bytes and
+    keeps on its row, **never the one S3 holds**: that one is whatever the
+    sender said, and a browser believes it. A PDF, a picture, audio and video
+    open in the browser; anything else, an unknown type (`None`) included, is
+    saved instead.
+
+    `filename` is what to call it when saved, without an ending. Say what the
+    file is, never whose: the link carries it.
+    """
+    kind = content_type or "application/octet-stream"
+    disposition = "inline" if _opens_in_browser(kind) else "attachment"
+    if filename is not None:
+        name = re.sub(r"[^A-Za-z0-9_-]+", "-", filename)
+        disposition += f'; filename="{name}{_ENDINGS.get(kind, "")}"'
     client = _get_presign_client()
     url: str = await asyncio.to_thread(
         client.generate_presigned_url,
         "get_object",
-        Params={"Bucket": bucket, "Key": key},
+        Params={
+            "Bucket": bucket,
+            "Key": key,
+            "ResponseContentType": kind,
+            "ResponseContentDisposition": disposition,
+        },
         ExpiresIn=expires_in,
     )
     return url
+
+
+def incoming_key(key: str) -> str:
+    """Where a client sends the file that will be kept at `key`."""
+    return f"{UPLOAD_PREFIX}{key}"
+
+
+async def take_upload(*, bucket: str, key: str, max_bytes: int) -> int | None:
+    """Move a finished upload to `key`. Its size, or None if there is none.
+
+    The link its sender holds goes on working for a while after they say they
+    are done, and it writes to `incoming_key(key)` only. So the file is copied
+    out of their reach first, and the caller checks, keeps and shows the copy:
+    what was checked is what stays (2026-12-24).
+
+    An upload past `max_bytes` is deleted, not copied. Its size is still the
+    answer, for the caller's own size check to refuse.
+
+    The caller holds a lock for `key`: a second completion running beside the
+    first could otherwise copy over a file already checked.
+    """
+    incoming = incoming_key(key)
+    sent = await head_object(bucket=bucket, key=incoming)
+    if sent is None:
+        # Moved by an attempt that was cut off before its row was saved.
+        kept = await head_object(bucket=bucket, key=key)
+        return None if kept is None else int(kept["size_bytes"])
+    size_bytes = int(sent["size_bytes"])
+    if size_bytes <= max_bytes and not await copy_object(
+        bucket=bucket, source=incoming, key=key, if_match=sent["etag"]
+    ):
+        return None
+    await delete_object(bucket=bucket, key=incoming)
+    return size_bytes
+
+
+async def copy_object(*, bucket: str, source: str, key: str, if_match: str) -> bool:
+    """Copy within a bucket, if `source` still holds exactly the bytes with
+    this ETag. False when it has changed or gone.
+
+    Nothing the sender said about the file comes with it: not its type, and
+    not the malware scanner's tag, which is the verdict on another object.
+    """
+    client = get_s3_client()
+    try:
+        await asyncio.to_thread(
+            client.copy_object,
+            Bucket=bucket,
+            Key=key,
+            CopySource={"Bucket": bucket, "Key": source},
+            CopySourceIfMatch=f'"{if_match}"',
+            ContentType="application/octet-stream",
+            MetadataDirective="REPLACE",
+            TaggingDirective="REPLACE",
+            ServerSideEncryption="AES256",
+        )
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") in (
+            "404",
+            "NoSuchKey",
+            "NotFound",
+            "412",
+            "PreconditionFailed",
+        ):
+            return False
+        raise
+    return True
 
 
 async def head_object(*, bucket: str, key: str) -> dict[str, Any] | None:
@@ -208,13 +331,14 @@ async def read_head_bytes(*, bucket: str, key: str, count: int) -> bytes:
         await asyncio.to_thread(body.close)
 
 
-async def read_whole_object(*, bucket: str, key: str) -> bytes:
+async def read_whole_object(*, bucket: str, key: str, max_bytes: int) -> bytes:
     """The complete object. Used by the parser, which needs all of it.
 
     Separate from `read_head_bytes` so the size of the read is always an
     explicit choice at the call site: identifying a file must stay cheap even
-    though parsing one cannot be. The upload cap bounds what this can pull
-    into memory.
+    though parsing one cannot be. Past `max_bytes` nothing is read and it
+    raises `ObjectTooLargeError`: a check made at upload is not a bound on
+    what is stored now.
     """
     client = get_s3_client()
     try:
@@ -225,6 +349,8 @@ async def read_whole_object(*, bucket: str, key: str) -> bytes:
         raise
     body = response["Body"]
     try:
+        if int(response["ContentLength"]) > max_bytes:
+            raise ObjectTooLargeError(f"{response['ContentLength']} bytes, {max_bytes} allowed")
         return bytes(await asyncio.to_thread(body.read))
     finally:
         await asyncio.to_thread(body.close)

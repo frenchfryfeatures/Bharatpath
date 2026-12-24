@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -201,6 +202,61 @@ def test_links_and_addresses_never_reach_the_screen_in_our_voice() -> None:
     assert "evil" not in said and "http" not in said and "@" not in said
     plan = parse_plan(_raw(reply="See https://x.example", suggestions=[]), jobs_in_view=0)
     assert plan.reply == "See"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # Web addresses written without https (2026-12-24).
+        "example.com",
+        "Example.Com",
+        "pay.example-refund.co.in",
+        "example.in/pay?id=2",
+        "example.net:8080/pay",
+        "EXAMPLE.ONLINE",
+        "bit.ly/3xYz",
+        "t.me/example",
+        "wa.me/919876543210",
+        "@example.org",
+        # Phone numbers, however they are spaced.
+        "9876543210",
+        "+91 98765 43210",
+        "(+91) 98765-43210",
+        "0091-98765-43210",
+        "2024 9876543200",
+        "022 2345 6789",
+        "1800-200-1200",
+        "987.654.3210",
+        "+91\u202f98765\u201143210",
+        "\u096f\u096e\u096d\u096c\u096b\u096a\u0969\u0968\u0967\u0966",
+    ],
+)
+def test_where_to_go_or_whom_to_call_is_never_said_in_our_voice(said: str) -> None:
+    for text in (f"Pay today {said}", f"Pay ({said}) today", f"Pay, {said}. Today"):
+        assert re.findall(r"\w+", scrub(text).lower()) == ["pay", "today"], text
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Node.js, Next.js/React.js and Socket.io",
+        "ASP.NET, ASP.Net Core, Asp.net/C#, vb.net, ADO.NET and .NET",
+        "B.Tech/M.Tech, B.E., B.Com, B.Com/BBA, M.Com., B.Sc or Ph.D",
+        "Tools you know, e.g. Tally, i.e. accounting software, etc.",
+        "Two jobs are open.In Pune there are more",
+        "Your CV as a resume.pdf or cv.docx",
+        "10,00,000 - 12,00,000",
+        "\u20b925,000\u2013\u20b935,000 a month, or 25000 - 35000, or 21000-22750",
+        "18000 (15000 + 3000), 15500.00 - 20500.00",
+        "Pay for each shift:\n1. 25000\n2. 35000",
+        "3-5 years, 2019-2024, and the 2023 2024 2025 batches",
+        "Walk in on 24-12-2026 10 AM, or 2026-12-24 09:30, or 24.12.2026 - 31.12.2026",
+        "Walk in on 24\u201112\u20112026 10 AM, for 3\u20115 years or 25000\u201135000",
+        "PIN code 411001, 40 openings",
+    ],
+)
+def test_skills_degrees_salaries_and_dates_are_left_alone(said: str) -> None:
+    assert scrub(said) == said
 
 
 def test_suggestions_are_few_and_short() -> None:

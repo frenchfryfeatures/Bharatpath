@@ -477,6 +477,7 @@ async def _media_url(lesson: CourseLesson, *, settings: Settings) -> str | None:
             bucket=settings.s3_bucket_course_media,
             key=lesson.s3_key,
             expires_in=LESSON_URL_TTL_SECONDS,
+            content_type=lesson.mime,
         )
     return None
 
