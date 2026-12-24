@@ -24,6 +24,14 @@ Search (its entry is below). The entries of 22 to 24 December below that say
   changed in the old one went with it: cards stay on screen while the list is asked for again,
   and on the AI search too.
 
+**Released to UAT the same day** (pull request 119, `0f528a04` on the host): six database
+steps, `0046_communications` to `0051_merge_employer_searches`. Before it, the host kept a
+database backup and the settings in `/opt/bharatpath/backups` (`*before-0051*`) and the old
+images as `before-0051`. Tried there: the move of an uploaded file, reading and drawing a CV
+in its own process, the resume renderer, the AI search's model, and the console signed in.
+**The Terraform part is not applied** (its settings files were not on the PC that deployed),
+and production is untouched.
+
 ---
 
 ## 2026-12-24 — The alert an hour before an interview
