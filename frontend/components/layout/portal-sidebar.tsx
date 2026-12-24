@@ -419,7 +419,12 @@ export function PortalSidebar({
 
       <nav className="flex-1 overflow-y-auto px-3 bp-scrollbar">
         <div className="space-y-1">
-          {navigation.filter((item) => portal !== "admin" || (identity && canAccessPortalPath(identity, "admin", item.href))).map((item, index, visible) => {
+          {navigation.filter((item) => {
+            if (portal === "admin" || (portal === "employer" && item.key === "ai-search")) {
+              return identity && canAccessPortalPath(identity, portal, item.href);
+            }
+            return true;
+          }).map((item, index, visible) => {
             const Icon = item.icon;
             // A heading above the first item of each group (admin only).
             const group = "group" in item ? item.group : undefined;

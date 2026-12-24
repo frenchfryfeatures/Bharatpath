@@ -110,6 +110,10 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # debounce -- and kept off `discovery:search`, so filling in the panel
     # never spends the organisation's search pages.
     "discovery.filters": Policy("discovery:filters", Scope.USER, 120, 60),
+    # A search in the employer's own words (2026-12-23). Per organisation, and a
+    # cost control: each new request or refinement is a paid model call. Running
+    # a saved search again asks no model and counts as a search page instead.
+    "discovery.ai_search": Policy("discovery:ai", Scope.TENANT, 60, 3600),
     # An employer writing to applicants (2026-09-29). Per organisation, and a
     # spam control rather than a leak control: each message is an email in a
     # candidate's inbox. One candidate is protected separately, by a daily

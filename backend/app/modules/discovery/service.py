@@ -34,7 +34,7 @@ from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
-from app.core.db import set_transaction_tenant, set_transaction_user
+from app.core.db import connection_given_back, set_transaction_tenant, set_transaction_user
 from app.core.errors import (
     AppError,
     ConflictError,
@@ -48,11 +48,11 @@ from app.core.listing import SortOrder, ordering
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.pagination import Page, clamp_limit, decode_cursor, encode_cursor
-from app.core.ratelimit import hit
+from app.core.ratelimit import enforce, hit
 from app.core.reference import INDIAN_STATES
 from app.core.tenant import TenantContext
 from app.modules.candidate.domain import STATE_CODES
-from app.modules.discovery import repository
+from app.modules.discovery import ai_search, repository
 from app.modules.discovery.catalogue import CITIES, FILTER_CATALOGUE_VERSION, SKILLS
 from app.modules.discovery.domain import (
     BADGE_LABELS,
@@ -83,7 +83,7 @@ from app.modules.discovery.domain import (
     option_key,
     skill_key,
 )
-from app.modules.discovery.models import SearchFilterOption
+from app.modules.discovery.models import EmployerSearch, SearchFilterOption
 from app.modules.discovery.schemas import (
     BadgeChoice,
     BandChoice,
@@ -224,19 +224,33 @@ async def count_visible_at_or_above(
 # ---------------------------------------------------------------------------
 # Masked search
 # ---------------------------------------------------------------------------
-def _cursor_of(row: Any) -> str:
-    return encode_cursor({"r": int(row.band_rank), "i": str(row.user_id)})
+def _cursor_of(row: Any, seen: int, sort: ai_search.Sort | None) -> str:
+    payload: dict[str, Any] = {"r": int(row.search_rank), "i": str(row.user_id)}
+    if sort:
+        payload.update(seen=seen, sort=sort)
+    return encode_cursor(payload)
 
 
-def _after(cursor: str | None) -> tuple[int, uuid.UUID] | None:
+def _after(
+    cursor: str | None, sort: ai_search.Sort | None
+) -> tuple[tuple[int, uuid.UUID] | None, int]:
     if cursor is None:
-        return None
+        return None, 0
     payload = decode_cursor(cursor)
     try:
         rank = payload["r"]
         if not isinstance(rank, int) or isinstance(rank, bool):
             raise ValueError("rank")
-        return rank, uuid.UUID(str(payload["i"]))
+        seen = payload.get("seen", 0)
+        if (
+            not -32768 <= rank <= 32767
+            or payload.get("sort") != sort
+            or type(seen) is not int
+            or seen < 0
+            or (sort and seen == 0)
+        ):
+            raise ValueError("cursor")
+        return (rank, uuid.UUID(str(payload["i"]))), seen
     except (KeyError, ValueError) as exc:
         raise ValidationError(code="invalid_cursor") from exc
 
@@ -267,6 +281,8 @@ async def search_candidates(
     query: str | None = None,
     cursor: str | None = None,
     limit: int | None = None,
+    search_id: uuid.UUID | None = None,
+    sort: ai_search.Sort | None = None,
 ) -> Page[MaskedCandidate]:
     """Visible candidates as masked cards, filtered, keyset-paginated.
 
@@ -282,6 +298,13 @@ async def search_candidates(
     alias) searches every spelling of it; any other text searches itself.
     """
     tenant_id = await _verified_employer(session, ctx)
+
+    filters = None
+    if search_id is not None:
+        filters = await _search_filters(session, tenant_id, ctx.user_id, search_id)
+        skills, cities, state_code = filters.skills, filters.cities, filters.state
+        bands, badges = list(filters.bands), list(filters.badges)
+        sort = sort or filters.sort
 
     if state_code is not None and state_code not in STATE_CODES:
         raise InvalidStateFilterError(params={"state": state_code})
@@ -309,18 +332,27 @@ async def search_candidates(
     skill_groups = await _expanded(session, "SKILL", skills or [])
     city_groups = await _expanded(session, "CITY", city_values)
 
+    after, seen = _after(cursor, sort)
     page_size = clamp_limit(limit)
+    remaining = filters.top - seen if filters and filters.top else None
+    if remaining is not None:
+        if remaining <= 0:
+            raise ValidationError(code="invalid_cursor")
+        page_size = min(page_size, remaining)
+    min_months = min_experience_years * 12 if min_experience_years is not None else None
     rows = await repository.search_candidates(
         session,
         bands=sorted(set(bands or [])),
         skill_groups=skill_groups,
         badges=sorted(set(badges or [])),
-        min_experience_months=None if min_experience_years is None else min_experience_years * 12,
+        min_experience_months=filters.min_months if filters else min_months,
         state_code=state_code,
         city_spellings=sorted({spelling for group in city_groups for spelling in group}),
         query=query.strip() or None if query is not None else None,
-        after=_after(cursor),
-        limit=page_size + 1,
+        after=after,
+        filters=filters,
+        sort=sort,
+        limit=page_size if remaining == page_size else page_size + 1,
     )
     page, more = rows[:page_size], len(rows) > page_size
     from app.modules.profile_insights import service as insight_service
@@ -345,8 +377,74 @@ async def search_candidates(
             _card(row).model_copy(update={"impression_receipt": receipts.get(row.user_id)})
             for row in page
         ],
-        next_cursor=_cursor_of(page[-1]) if more and page else None,
+        next_cursor=_cursor_of(page[-1], seen + len(page), sort) if more and page else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# Private AI search history. Bound both saved and recent filters per recruiter.
+_HISTORY_LIMIT = 30
+
+
+async def _search_filters(
+    session: AsyncSession, tenant_id: uuid.UUID, user_id: uuid.UUID, search_id: uuid.UUID
+) -> ai_search.SearchFilters:
+    rows = await repository.employer_searches(session, tenant_id, user_id, search_id=search_id)
+    if not rows:
+        raise NotFoundError()
+    return ai_search.SearchFilters.model_validate(rows[0].filters, strict=True)
+
+
+async def search_history(session: AsyncSession, ctx: TenantContext) -> list[ai_search.SearchRecord]:
+    tenant_id = await _verified_employer(session, ctx)
+    rows = await repository.employer_searches(session, tenant_id, ctx.user_id)
+    return [ai_search.SearchRecord.model_validate(row) for row in rows]
+
+
+async def create_search(
+    session: AsyncSession, ctx: TenantContext, request: ai_search.SearchRequest
+) -> ai_search.SearchRecord:
+    tenant_id = await _verified_employer(session, ctx)
+    await enforce("discovery.ai_search", subject=str(tenant_id))
+    previous = None
+    if request.previous_id:
+        previous = await _search_filters(session, tenant_id, ctx.user_id, request.previous_id)
+    async with connection_given_back(session):
+        filters = await ai_search.plan_search(request, previous)
+    # The approval may have been taken back while the model was thinking.
+    tenant_id = await _verified_employer(session, ctx)
+
+    rows = await repository.employer_searches(session, tenant_id, ctx.user_id, lock=True)
+    recent = [row for row in rows if not row.saved]
+    for expired in recent[_HISTORY_LIMIT - 1 :]:
+        await session.delete(expired)
+    row = EmployerSearch(
+        tenant_id=tenant_id, recruiter_id=ctx.user_id, filters=filters.model_dump()
+    )
+    session.add(row)
+    await session.flush()
+    return ai_search.SearchRecord.model_validate(row)
+
+
+async def change_search(
+    session: AsyncSession, ctx: TenantContext, search_id: uuid.UUID, *, saved: bool | None
+) -> None:
+    tenant_id = await _verified_employer(session, ctx)
+    rows = await repository.employer_searches(session, tenant_id, ctx.user_id, lock=True)
+    row = next((r for r in rows if r.id == search_id), None)
+    if row is None:
+        raise NotFoundError()
+    if saved is None:
+        await session.delete(row)
+    elif saved != row.saved:
+        group = [r for r in rows if r.saved == saved]
+        if len(group) >= _HISTORY_LIMIT:
+            if saved:
+                raise ConflictError(
+                    code="search_limit", title="Unsave a search before saving more."
+                )
+            await session.delete(group[-1])
+        row.saved = saved
 
 
 # ---------------------------------------------------------------------------

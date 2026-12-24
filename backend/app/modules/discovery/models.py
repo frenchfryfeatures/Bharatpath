@@ -41,7 +41,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -53,6 +53,19 @@ from app.modules.discovery.domain import (
     MAX_OPTION_ALIASES,
     MAX_SORT_ORDER,
 )
+
+
+class EmployerSearch(UUIDPrimaryKey, Base):
+    """A recruiter's reusable filters, never a snapshot of candidate data."""
+
+    __tablename__ = "employer_searches"
+    __table_args__ = (Index("ix_employer_search_owner", "tenant_id", "recruiter_id", "created_at"),)
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    recruiter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    filters: Mapped[dict[str, object]] = mapped_column(JSONB)
+    saved: Mapped[bool] = mapped_column(server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class CandidateViewEvent(Base):

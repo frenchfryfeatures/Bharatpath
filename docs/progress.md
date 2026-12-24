@@ -9,6 +9,23 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-24 — `uat` merged into this branch, for the UAT release
+
+`uat` at `a5f08545` brought one feature this branch did not have, the AI Candidate
+Search (its entry is below). The entries of 22 to 24 December below that say
+*Not committed* are committed now, on `Rishabh/SecurityChecks`.
+
+- **Migration `0051_merge_employer_searches`** joins `0048_employer_searches` to
+  `0050_merge_communications` and does nothing else. Nothing was renumbered.
+- **The search follows this branch's rules.** It asks the model inside
+  `connection_given_back` and checks the employer's approval again after; its limit is
+  `discovery.ai_search` in `core/ratelimit.py`; its refusals say what to do next.
+- **One candidate list.** `uat` had moved it into `candidate-list.tsx`, so what this branch
+  changed in the old one went with it: cards stay on screen while the list is asked for again,
+  and on the AI search too.
+
+---
+
 ## 2026-12-24 — The alert an hour before an interview
 
 - **103.** An invitation and a booking for the same time are one message. The one-hour alert
@@ -634,6 +651,40 @@ deploy. Two said interviews are "in your own language" (flag 55, fixed), and
   layout is untested.
 - Only 3 of the 83 portal pages have a browser-tab title of their own, and both
   clients spell the name two ways, "BharatPath" and "Bharatpath".
+
+---
+
+## 2026-12-23 — AI Candidate Search in the Employer Portal
+
+Owners and recruiters can use `/employer/ai-search` to describe a search, refine it,
+save its filters or run it again. Each page uses discovery’s live subscription,
+KYB and integrity checks, masked cards, impression receipts and audited profile opening.
+Match order uses the public band, then whole years of experience and a stable ID.
+A request can specify a top limit up to 100. Page size is independent.
+
+The search page uses a responsive prompt with editable examples, search tips and
+separate history and saved-search dialogs. Results keep the refinement field and
+applied filters above the shared candidate list. The prompt and results share a
+wider layout. Back to search restores the original draft in memory and New search
+clears it. Sorting uses the employer portal's AppSelect. Browser tests with simulated
+responses covered navigation, sorting, refinement, saving, reopening and deletion
+at widths from 320 to 1905 pixels.
+
+Apply Alembic revision `0048_employer_searches` before serving this version.
+The backend uses the existing `OPENAI_API_KEY`, `OPENAI_BASE_URL` and
+`CANDIDATE_SEARCH_MODEL_ID` (default `gpt-6-luna`) for structured output.
+Only the request and previous filters
+go to the model. The service validates its output and binds values to fixed SQL.
+New requests are limited to 60 per organisation per hour. Reruns and pagination
+do not call OpenAI. The usual discovery page limits still apply. A missing key or
+provider failure leaves manual search and existing saved filters available.
+
+History holds up to 30 recent unsaved plans and 30 saved plans per recruiter and
+organisation. Row-level security enforces both identifiers. No prompts or result
+pages are stored. Expected pay uses a completed profile’s preferred annual INR
+amount. Company type is unavailable as a structured field, so the product company
+filter requires a literal mention in published work history. It cannot verify a
+company’s business model.
 
 ## 2026-12-22 — Course reminders, and who looked but did not buy
 

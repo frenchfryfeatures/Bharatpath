@@ -280,6 +280,10 @@ Masked search. The reveal route is mounted here too but lives in the
 | Method | Path | Auth | Body/Params | Response | Notes |
 |---|---|---|---|---|
 | GET | `/employer/discovery/candidates` | OWNER/RECRUITER + active subscription | `band[], skill[] (all must match), badge[], min_experience_years, state, city, q, cursor, limit` | `Page[MaskedCandidate]` | `full_name` (since 2026-10-06; the name the candidate gave, else null, never from the CV). No phone/email/score on the card, ever — only band. Built entirely on `VISIBLE_CANDIDATES_CTE`, so a suppressed candidate never appears even though their search document still exists |
+| POST | `/employer/discovery/ai-searches` | OWNER/RECRUITER + active subscription | `{message, previous_id?, sort?}` | 201 `SearchRecord` | A search in the employer's own words (2026-12-23). A model turns it into filters; it sees the words and the previous filters, never a candidate. Only the filters are kept, for the person who asked. 422 `ai_search_unsupported`, 503 `ai_search_unavailable` |
+| GET | `/employer/discovery/ai-searches` | same | — | `[SearchRecord]` | Own searches only: up to 30 recent and 30 saved |
+| PATCH / DELETE | `/employer/discovery/ai-searches/{search_id}` | same | `{saved}` / — | 204 | 409 `search_limit` at 30 saved. Somebody else's is 404 |
+| GET | `/employer/discovery/ai-searches/{search_id}/candidates` | OWNER/RECRUITER + active subscription | `sort, cursor, limit` | `Page[MaskedCandidate]` | Runs the kept filters now, with the same cards, rules and page limit as the search above. No model call |
 
 ## billing — `/billing`
 
@@ -542,6 +546,7 @@ Two tiers, both answering **429** with a `Retry-After` header in seconds:
 | Adding somebody to a team | 40 an hour | organisation |
 | Sending a college's invitations, counted from the invitations themselves (`college_invitations_daily_limit`) | 5,000 in 24 hours | organisation |
 | A message to an applicant / an invitation from search | 300 / 60 an hour | organisation |
+| A candidate search in the employer's own words | 60 an hour | organisation |
 | The threshold preview | 30 an hour | organisation |
 | The college dashboard | 120 an hour | organisation |
 

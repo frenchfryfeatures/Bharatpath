@@ -22,12 +22,15 @@ from sqlalchemy import text
 from app.core import db, storage
 from app.modules.assistant import service as assistant_service
 from app.modules.candidate import career_service
+from app.modules.discovery import ai_search
 from app.modules.interview import service as interview_service
 from app.modules.resume import apart, comparison, history
 from app.modules.resume import service as resume_service
 from app.modules.resume_builder import rendering
 from tests.fake_interview import FakeQuestionWriter, FakeSpeaker, FakeTranscriber
 from tests.fake_planner import KeywordPlanner
+from tests.integration.test_ai_search import PATH as SEARCHES
+from tests.integration.test_ai_search import _filters, _model
 from tests.integration.test_assistant import _ids, _say
 from tests.integration.test_candidate_marketplace import _candidate, _employer, _job
 from tests.integration.test_interview import BASE, _answer, _paying
@@ -68,6 +71,22 @@ async def test_the_chat_waits_without_one_and_still_finds_the_job(
     body = await _say(client, await _candidate(mint_token), f"find {skill} jobs")
     assert _ids(body) == [job["id"]], "the search after the wait still knows who is asking"
     assert held == [0]
+
+
+async def test_a_search_in_an_employers_words_waits_without_one(
+    client: Any, mint_token: Any, held: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _model(monkeypatch, _filters(skills=["AWS"]), _filters(skills=["AWS"], cities=["Pune"]))
+    monkeypatch.setattr(ai_search, "plan_search", _watched(held, ai_search.plan_search))
+    headers = (await _employer(client, mint_token))["headers"]
+
+    first = await client.post(SEARCHES, headers=headers, json={"message": "AWS"})
+    assert first.status_code == 201, "the plan is kept, so its owner was bound again"
+    second = await client.post(
+        SEARCHES, headers=headers, json={"message": "In Pune", "previous_id": first.json()["id"]}
+    )
+    assert second.json()["filters"]["cities"] == ["Pune"]
+    assert held == [0, 0]
 
 
 async def test_reading_a_resume_waits_without_one(

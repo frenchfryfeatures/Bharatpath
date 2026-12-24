@@ -282,6 +282,10 @@ const CODE_MESSAGES: Record<string, string> = {
   roster_empty: "There are no students in this file. Add them below the header row and upload it again.",
   roster_unreadable: "We could not read this file. Save it as a CSV and upload it again.",
   roster_no_contact_column: "The first row needs a column called phone or email. Fix the header row, or start from the template.",
+  // Employers: the AI Candidate Search.
+  ai_search_unavailable: "AI search is not available just now. Try again in a moment, or use the filters in Candidates.",
+  ai_search_unsupported: "We could not turn that into a search. Try a skill, job title, location, years of experience or yearly pay in rupees.",
+  search_limit: "You have 30 saved searches. Unsave one before saving another.",
   // Our own staff: signing in to the console, and who may do what.
   access_reason_required: "A reason is needed for this. Try again and give one.",
   reauthentication_required: "Confirm your password to do this. Nothing was changed.",

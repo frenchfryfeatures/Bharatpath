@@ -1567,7 +1567,7 @@ counts cover the whole shared database.
   and begins another with the same tenant and user bound. So **wait before the
   first write**, check again after the wait whatever can have changed, and only
   read rows loaded before it. `test_slow_calls_hold_no_connection.py` holds the
-  nine places; a new slow call belongs there. Tasks keep one transaction.
+  ten places; a new slow call belongs there. Tasks keep one transaction.
 - **What an interview pays for per call is asked for inside
   `interview.service._one_request_pays`**: one request at a time per person, and
   the others look again when their turn comes. It saves money and nothing else,

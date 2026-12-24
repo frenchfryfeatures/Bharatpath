@@ -27,6 +27,9 @@ const pager = { useCursorPagination: () => ({ cursor: undefined, pageSize: 10, c
 const listFilters = { useAdminListFilters: () => ({ params: {}, key: "", searching: false, controls: null, renderControls: () => null }) };
 const filters = { bands: [], skills: [], locations: [], experiences: [], search: "", state: "" };
 
+/** The two employer searches share one list, which has its own test below. */
+const candidateList = (tree) => { const list = nodes(tree).find((node) => node.type === "CandidateList").props; return { loading: list.loading, rows: list.candidates.length }; };
+
 /** Every list whose rows used to go: where it is, what it asks for, and how to read whether it is loading and what it shows. */
 const LISTS = {
   "employer candidates": {
@@ -40,7 +43,20 @@ const LISTS = {
       "@/features/student/insights/api": store({}), "@/lib/format/labels": { countOf: (n) => `${n} candidates` },
     },
     draw: (page) => page.exports.CandidatesPage(),
-    read: (tree) => ({ loading: has(tree, "CandidateListSkeleton"), rows: nodes(tree).filter((node) => node.type === "CandidateCard").length }),
+    read: candidateList,
+  },
+  "a search in the employer's own words": {
+    file: "features/employer/candidates/ai-search-page.tsx", query: "useCandidateSearchResultsQuery", from: "@/store/employer/candidates/candidates.api",
+    page: { items: [{ candidateId: "1", fullName: "Asha" }] },
+    others: { useCandidateSearchHistoryQuery: answer([{ id: "s", saved: false, created_at: "2026-12-23T10:00:00Z", filters: { sort: "match" } }]) },
+    modules: { "@/components/layout/header-context": { usePageHeader() {} }, "./search-filters": { searchLabels: () => ["Tally in Pune"] } },
+    // Nothing is searched until a search is opened, here from the history.
+    draw: (page) => {
+      const button = nodes(page.exports.AiSearchPage()).find((node) => node.type === "button" && /Tally in Pune/.test(words(node)));
+      return button ? button.props.onClick() : undefined;
+    },
+    again: (page) => page.exports.AiSearchPage(),
+    read: candidateList,
   },
   "employer jobs": {
     file: "features/employer/jobs/components/jobs-page.tsx", query: "useGetEmployerJobsQuery", from: "@/store/employer/jobs",
@@ -91,10 +107,11 @@ const LISTS = {
 for (const [what, list] of Object.entries(LISTS)) {
   const rows = list.page ?? { items: [{ id: "1" }] };
   const seen = (query) => {
-    const from = store({ [list.query]: query });
+    const from = store({ ...list.others, [list.query]: query });
     const page = component(list.file, { "@/lib/api/error-message": messages, "@/lib/pagination/use-cursor-pagination": pager, "@/features/admin/shared/list-filters": listFilters, ...list.modules, [list.from]: from },
       { window: { matchMedia: () => ({ addEventListener() {}, removeEventListener() {} }) } });
-    return list.read(page.render(() => list.draw(page)));
+    const tree = page.render(() => list.draw(page));
+    return list.read(list.again ? page.render(() => list.again(page)) : tree);
   };
   test(`${what}: the rows stay while the same list is asked for again`, () => {
     assert.deepEqual(seen(answer(rows, { fetching: true })), { loading: false, rows: 1 });
@@ -103,6 +120,19 @@ for (const [what, list] of Object.entries(LISTS)) {
     assert.deepEqual(seen(answer(undefined, { last: rows, fetching: true })), { loading: true, rows: 0 });
   });
 }
+
+test("the employer's candidate list: grey rows only while loading, and the cards stay when a refresh fails", () => {
+  const list = component("features/employer/candidates/candidate-list.tsx", { "@/store/employer/candidates": store({}), "@/features/student/insights/api": store({}) });
+  const drawn = (props) => list.render(() => list.exports.CandidateList({ candidates: [], loading: false, pageSize: 10, emptyMessage: "Nobody yet", ...props }));
+  const cards = (tree) => nodes(tree).filter((node) => node.type === "CandidateCard").length;
+  const candidates = [{ candidateId: "1", fullName: "Asha" }];
+  assert.ok(has(drawn({ loading: true }), "CandidateListSkeleton"));
+  assert.equal(cards(drawn({ candidates })), 1);
+  const failed = drawn({ candidates, error: LOST });
+  assert.deepEqual([cards(failed), has(failed, "EmployerErrorState"), has(failed, "CandidateListSkeleton")], [1, true, false]);
+  assert.match(words(drawn({})), /Nobody yet/);
+  assert.doesNotMatch(words(drawn({ error: LOST })), /Nobody yet/, "a failure is never called an empty list");
+});
 
 test("nothing else is written so that a refresh looks like a first load", () => {
   const files = ["app", "components", "features"].flatMap((folder) =>

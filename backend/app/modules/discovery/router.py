@@ -18,6 +18,7 @@ audit row are this module's (`service.open_candidate`).
 
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -32,7 +33,7 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.discovery import service
+from app.modules.discovery import ai_search, service
 from app.modules.discovery.domain import (
     MAX_CITY_FILTERS,
     MAX_EXPERIENCE_YEARS,
@@ -116,6 +117,47 @@ FilterReaders = [
     Depends(rate_limit("discovery.filters")),
 ]
 Suggestions = Query(default=10, ge=1, le=MAX_SUGGESTIONS)
+
+
+@router.post("/ai-searches", dependencies=FilterReaders, status_code=201)
+async def create_search(
+    body: ai_search.SearchRequest, user: CurrentUser, session: DbSession
+) -> ai_search.SearchRecord:
+    return await service.create_search(session, user, body)
+
+
+@router.get("/ai-searches", dependencies=FilterReaders)
+async def search_history(user: CurrentUser, session: DbSession) -> list[ai_search.SearchRecord]:
+    return await service.search_history(session, user)
+
+
+@router.patch("/ai-searches/{search_id}", dependencies=FilterReaders, status_code=204)
+async def save_search(
+    search_id: uuid.UUID, body: ai_search.SaveRequest, user: CurrentUser, session: DbSession
+) -> None:
+    await service.change_search(session, user, search_id, saved=body.saved)
+
+
+@router.delete("/ai-searches/{search_id}", dependencies=FilterReaders, status_code=204)
+async def delete_search(search_id: uuid.UUID, user: CurrentUser, session: DbSession) -> None:
+    await service.change_search(session, user, search_id, saved=None)
+
+
+@router.get(
+    "/ai-searches/{search_id}/candidates",
+    dependencies=[Searchers, Depends(require_active_subscription)],
+)
+async def search_results(
+    search_id: uuid.UUID,
+    user: CurrentUser,
+    session: DbSession,
+    sort: ai_search.Sort | None = None,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 10,
+) -> Page[MaskedCandidate]:
+    return await service.search_candidates(
+        session, ctx=user, search_id=search_id, sort=sort, cursor=cursor, limit=limit
+    )
 
 
 @router.get(
