@@ -77,6 +77,8 @@ test('Confirm on a job without questions applies at once', async () => {
 });
 
 test('a refusal still says why', async () => {
-  const { page } = await chat({ refusal: new ApiError(409, 'experience_requirement', 'Too little experience') });
+  const { refusalMessage } = load('services/api/errorMessages.ts');
+  const words = refusalMessage('experience_requirement', 'Too little experience', 409);
+  const { page } = await chat({ refusal: new ApiError(409, 'experience_requirement', words) });
   assert.match(page.text(), /asks for more experience than your profile shows/);
 });

@@ -153,24 +153,9 @@ export async function applyToJob(jobId: string, screening?: ScreeningSubmission 
  */
 export function applyErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    switch (error.code) {
-      case 'eligibility_below_threshold':
-        return 'Your Bharatpath Score does not meet this employer’s requirement.';
-      case 'experience_requirement':
-        return 'This role asks for more experience than your profile shows.';
-      case 'score_pending':
-        return 'You need a Bharatpath Score to apply for this job.';
-      case 'application_unavailable':
-        return 'Your profile is still being checked. Try again in a minute.';
-      case 'profile_under_review':
-        return PROFILE_REVIEW_MESSAGE;
-      case 'subscription_required':
-        return 'Membership is required to apply.';
-      default:
-        if (error.status === 404) return 'This job has closed.';
-        if (error.status === 402) return 'Membership is required to apply.';
-        return error.problem.title || fallback;
-    }
+    // Said beside a button that opens the plans.
+    if (error.status === 402) return 'Membership is required to apply.';
+    return error.problem.title || fallback;
   }
   if (error instanceof Error && error.message) return error.message;
   return fallback;

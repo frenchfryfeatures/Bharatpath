@@ -352,6 +352,7 @@ export function JobsFeedScreen({
               placeholder="Role, company or skill"
               placeholderTextColor="#566073"
               value={search}
+              maxLength={100}
               onChangeText={setSearch}
               returnKeyType="search"
               autoCorrect={false}

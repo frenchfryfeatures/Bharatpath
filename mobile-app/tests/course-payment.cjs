@@ -16,7 +16,10 @@ global.clearTimeout = (wait) => waiting.delete(wait);
 class ApiError extends Error {
   constructor(status, code, title) { super(title); Object.assign(this, { status, code, problem: { title } }); }
 }
-const PLAN_ENDED = new ApiError(402, 'subscription_required', 'An active subscription is required');
+// The client puts a refusal into words before a screen sees it.
+const { refusalMessage } = load('services/api/errorMessages.ts');
+const refused = (status, code) => new ApiError(status, code, refusalMessage(code, '', status));
+const PLAN_ENDED = refused(402, 'subscription_required');
 const LOST = new ApiError(0, 'network_error', 'Cannot reach BharatPath. Check your connection and try again.');
 const refuses = (error) => () => { throw error; };
 
@@ -120,7 +123,7 @@ test('closing the payment window reads the course again', async () => {
 
 test('a course opened after the plan has ended leads to the plans', async () => {
   const { page, went } = await openCourse({ [COURSE_PATH]: refuses(PLAN_ENDED) });
-  assert.ok(page.shows('Your membership is not active'), page.text());
+  assert.ok(page.shows(PLAN_ENDED.message), page.text());
   assert.doesNotMatch(page.text(), /try again/i);
   await page.press('See membership plans');
   assert.deepEqual(went, ['/subscription']);
@@ -129,7 +132,7 @@ test('a course opened after the plan has ended leads to the plans', async () => 
 test('a plan that ends just before buying a course leads to the plans', async () => {
   const { page, went } = await openCourse({ 'POST /candidate/courses/c1/checkout': refuses(PLAN_ENDED) });
   await page.press('Unlock for ₹499');
-  assert.ok(page.shows('Your membership is not active'), page.text());
+  assert.ok(page.shows(PLAN_ENDED.message), page.text());
   await page.press('See membership plans');
   assert.deepEqual(went, ['/subscription']);
 });
@@ -144,7 +147,7 @@ test('a lesson that cannot be saved because the plan has ended leads to the plan
   const plans = ({ buttons }) => buttons.find((button) => button.text === 'See membership plans');
   assert.equal(plans(await finish(LOST)), undefined, 'a lost connection says nothing about their plan');
   const alert = await finish(PLAN_ENDED);
-  assert.match(alert.message, /Your membership is not active/);
+  assert.equal(alert.message, PLAN_ENDED.message);
   assert.ok(plans(alert), JSON.stringify(alert));
   plans(alert).onPress();
   assert.deepEqual(went, ['/subscription']);

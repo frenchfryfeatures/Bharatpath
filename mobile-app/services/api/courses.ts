@@ -73,17 +73,13 @@ export function assessmentErrorCode(caught: unknown): string | null {
   return caught instanceof ApiError ? caught.code ?? null : null;
 }
 
-const ASSESSMENT_MESSAGES: Record<string, string> = {
-  assessment_locked: 'Watch the lessons before this assessment first.',
-  assessment_cooldown: 'You have used your attempts for now. You can try again when the wait is over.',
-  assessment_already_passed: 'You have already passed this assessment.',
-  assessment_attempt_not_open: 'This attempt was already submitted. The result is shown with the course.',
-  assessment_not_found: 'This assessment no longer exists.',
-};
-
 /** Refusals that mean this attempt is over, so the questions close and the course is read again. */
+const ATTEMPT_OVER = [
+  'assessment_locked', 'assessment_cooldown', 'assessment_already_passed', 'assessment_attempt_not_open', 'assessment_not_found',
+];
+
 export function attemptIsOver(caught: unknown): boolean {
-  return (assessmentErrorCode(caught) ?? '') in ASSESSMENT_MESSAGES;
+  return ATTEMPT_OVER.includes(assessmentErrorCode(caught) ?? '');
 }
 
 /** What went wrong with a start or a submit, and the question to fix when the server named one. */
@@ -100,8 +96,7 @@ export function assessmentProblem(caught: unknown): { questionKey: string | null
   }
   return {
     questionKey: null,
-    message: ASSESSMENT_MESSAGES[code ?? '']
-      ?? coursesErrorMessage(caught, 'Could not reach the server. Your answers are still here, so please try again.'),
+    message: coursesErrorMessage(caught, 'Could not reach the server. Your answers are still here, so please try again.'),
   };
 }
 
@@ -186,21 +181,7 @@ export function isSubscriptionRequiredError(error: unknown): boolean {
   return false;
 }
 
-/** Human-friendly error translation for Courses API failures */
+/** What a refusal says: the client has already put it in the words every screen uses. */
 export function coursesErrorMessage(caught: unknown, fallback: string): string {
-  if (caught instanceof ApiError) {
-    if (caught.status === 402 || caught.code === 'subscription_required') {
-      return 'Your membership is not active.';
-    }
-    if (caught.code === 'course_not_purchased') {
-      return 'Please unlock this course to access the lessons.';
-    }
-    if (caught.code === 'course_already_purchased') {
-      return 'You already own this course.';
-    }
-    if (caught.problem?.title) {
-      return caught.problem.title;
-    }
-  }
-  return fallback;
+  return (caught instanceof ApiError && caught.problem?.title) || fallback;
 }

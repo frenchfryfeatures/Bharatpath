@@ -12,6 +12,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, ClipboardText, Trash, Sparkle, WarningCircle } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { characters } from '@/utils/helpers';
+
+const MIN_CHARS = 50;
+/** The longest resume the server reads. Said before it is sent, and never
+ * enforced by cutting: a resume cut short is a wrong one (2026-12-24). */
+const MAX_CHARS = 30_000;
+const COUNT_DOWN_FROM = 2_000;
 
 export interface PasteTextModalProps {
   visible: boolean;
@@ -54,7 +61,7 @@ export function PasteTextModal({
   onSubmit,
   initialText = '',
   title = 'Paste your CV / Resume',
-  subtitle = 'No file needed · Minimum 50 chars',
+  subtitle = `No file needed · ${MIN_CHARS} to ${characters(MAX_CHARS)}`,
   submitLabel = 'Continue',
   // For testing only. In the store build it would put an invented person's
   // work history into somebody's real profile.
@@ -72,7 +79,10 @@ export function PasteTextModal({
   }, [initialText, visible]);
 
   const trimmedLength = text.trim().length;
-  const isMinLengthMet = trimmedLength >= 50;
+  const isMinLengthMet = trimmedLength >= MIN_CHARS;
+  const room = MAX_CHARS - trimmedLength;
+  const tooLong = room < 0;
+  const canSubmit = isMinLengthMet && !tooLong && !isSubmitting;
 
   const handleClear = () => {
     setText('');
@@ -85,7 +95,7 @@ export function PasteTextModal({
   };
 
   const handleSubmit = () => {
-    if (isSubmitting) return;
+    if (isSubmitting || tooLong) return;
     if (!isMinLengthMet) {
       setErrorMsg('Please enter at least 50 characters of resume text to proceed.');
       return;
@@ -158,7 +168,7 @@ export function PasteTextModal({
             </View>
 
             {/* Multiline Text Input Container */}
-            <View style={[styles.inputWrapper, errorMsg ? styles.inputWrapperError : null]}>
+            <View style={[styles.inputWrapper, errorMsg || tooLong ? styles.inputWrapperError : null]}>
               <TextInput
                 style={styles.textInput}
                 multiline
@@ -181,18 +191,26 @@ export function PasteTextModal({
               <Text
                 style={[
                   styles.counterText,
-                  isMinLengthMet ? styles.counterSuccess : styles.counterPending,
+                  tooLong ? styles.counterOver : isMinLengthMet ? styles.counterSuccess : styles.counterPending,
                 ]}
               >
-                {trimmedLength} / 50 characters min
+                {isMinLengthMet
+                  ? `${trimmedLength.toLocaleString('en-IN')} of up to ${characters(MAX_CHARS)}`
+                  : `${trimmedLength} / ${MIN_CHARS} characters min`}
               </Text>
 
-              {isMinLengthMet ? (
-                <Text style={styles.readyIndicator}>✓ Ready to continue</Text>
-              ) : (
-                <Text style={styles.moreNeededIndicator}>
-                  {Math.max(0, 50 - trimmedLength)} more characters needed
+              {tooLong ? (
+                <Text style={[styles.moreNeededIndicator, styles.counterOver]} accessibilityLiveRegion="polite">
+                  {characters(-room)} over. Shorten it to continue.
                 </Text>
+              ) : !isMinLengthMet ? (
+                <Text style={styles.moreNeededIndicator}>
+                  {MIN_CHARS - trimmedLength} more characters needed
+                </Text>
+              ) : room <= COUNT_DOWN_FROM ? (
+                <Text style={styles.moreNeededIndicator}>{characters(room)} left</Text>
+              ) : (
+                <Text style={styles.readyIndicator}>✓ Ready to continue</Text>
               )}
             </View>
 
@@ -227,11 +245,11 @@ export function PasteTextModal({
             <Pressable
               style={({ pressed }) => [
                 styles.submitButton,
-                (!isMinLengthMet || isSubmitting) && styles.submitButtonDisabled,
-                pressed && isMinLengthMet && !isSubmitting && styles.pressed,
+                !canSubmit && styles.submitButtonDisabled,
+                pressed && canSubmit && styles.pressed,
               ]}
               onPress={handleSubmit}
-              disabled={!isMinLengthMet || isSubmitting}
+              disabled={!canSubmit}
             >
               <Text style={styles.submitButtonText}>
                 {isSubmitting ? 'Saving new version...' : submitLabel}
@@ -363,11 +381,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     paddingHorizontal: 4,
   },
   counterText: {
     fontFamily: 'GeneralSans-Medium',
     fontSize: 12,
+    flexShrink: 1,
+  },
+  counterOver: {
+    color: '#8F3B3B',
   },
   counterSuccess: {
     color: '#1F6B45',
@@ -384,6 +407,8 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Regular',
     fontSize: 12,
     color: '#7A5C0E',
+    flexShrink: 1,
+    textAlign: 'right',
   },
   errorBanner: {
     flexDirection: 'row',

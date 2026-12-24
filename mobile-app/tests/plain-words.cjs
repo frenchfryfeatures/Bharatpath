@@ -27,21 +27,55 @@ function load(file, globals = {}) {
   vm.runInNewContext(code, { module, exports: module.exports, require: (name) => stubs[name] ?? {}, URL, Blob, Error, console: silent, setTimeout, clearTimeout, ...globals });
   return module.exports;
 }
+const { codeErrorMessage, refusalMessage } = load('services/api/errorMessages.ts');
+/** A refusal as the client hands it to a screen. */
+const refusal = (code, status) => new ApiError({ code, status, title: refusalMessage(code, 'A title of the server', status) });
 const refused = '<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>';
 const TECHNICAL = /backend|\bAPI\b|\bHTTP\b|bucket|AccessDenied|storage|\b[45]\d\d\b/i;
 const plain = (message, about) => { assert.doesNotMatch(message, TECHNICAL); assert.match(message, about); };
 
 test('payments that are off, and a lost connection, are said in plain words', () => {
   const { billingErrorMessage } = load('services/api/subscription.ts');
-  const say = (code) => billingErrorMessage(new ApiError({ code, title: 'x', status: 503 }), 'x');
-  plain(say('payments_unavailable'), /payments are unavailable right now.*nothing was charged/i);
-  plain(say('network_error'), /check your connection/i);
+  plain(billingErrorMessage(refusal('payments_unavailable', 503), 'x'), /payments are unavailable right now.*nothing was charged/i);
+  const lost = new ApiError({ code: 'network_error', status: 0, title: 'Cannot reach the service. Check your connection and try again.' });
+  plain(billingErrorMessage(lost, 'x'), /check your connection/i);
 });
+
+// Seven screens kept older lists of their own, which won over the shared table
+// (2026-12-24). An invitation to a job that had closed since was "already
+// answered or withdrawn", and a discount code was only "not valid".
+for (const [file, say, codes] of [
+  ['services/api/invitations.ts', 'inviteErrorMessage', { shortlist_job_not_open: 409, shortlist_not_pending: 409, shortlist_not_found: 404, subscription_required: 402 }],
+  ['services/api/subscription.ts', 'billingErrorMessage', {
+    plan_not_found: 404, discount_code_invalid: 422, discount_code_expired: 409, discount_code_exhausted: 409,
+    discount_code_already_used: 409, discount_exceeds_price: 409, subscription_not_active: 409,
+  }],
+  ['services/api/interview.ts', 'interviewErrorMessage', {
+    subscription_required: 402, interview_device_check_required: 409, interview_purchase_required: 409,
+    interview_no_score_increase_unacknowledged: 409, interview_answer_not_uploaded: 409, answer_too_small: 422, answer_too_large: 422,
+    answer_not_audio: 422, answer_duration_out_of_range: 422, interview_answer_already_stored: 409, interview_answers_missing: 409,
+    interview_session_not_completed: 409,
+  }],
+  ['services/api/courses.ts', 'coursesErrorMessage', { subscription_required: 402, course_not_purchased: 403, course_already_purchased: 409 }],
+  ['services/api/courses.ts', 'assessmentProblem', {
+    assessment_locked: 409, assessment_cooldown: 409, assessment_already_passed: 409, assessment_attempt_not_open: 409, assessment_not_found: 404,
+  }],
+  ['services/api/jobs.ts', 'applyErrorMessage', {
+    eligibility_below_threshold: 403, experience_requirement: 403, score_pending: 409, application_unavailable: 409, job_not_found: 404,
+  }],
+]) {
+  test(`${say} says the sentences every other screen says`, () => {
+    const words = load(file)[say];
+    for (const [code, status] of Object.entries(codes)) {
+      const said = words(refusal(code, status), 'x');
+      assert.equal(said.message ?? said, codeErrorMessage(code), code);
+    }
+  });
+}
 
 test('interviews and courses say the same when payments are off', () => {
   // They show the service's own title, "Payments are not available", unless the
   // shared table has better words for it.
-  const { codeErrorMessage } = load('services/api/errorMessages.ts');
   plain(String(codeErrorMessage('payments_unavailable')), /payments are unavailable right now.*nothing was charged/i);
 });
 

@@ -378,26 +378,9 @@ export const completeInterviewSession = (sessionId: string) =>
 export const getInterviewReport = (sessionId: string) =>
   apiRequest<InterviewReport>(`/candidate/interview/sessions/${sessionId}/report`);
 
-const ERROR_MESSAGES: Record<string, string> = {
-  subscription_required: 'You need an active membership for mock interviews and their reports.',
-  interview_device_check_required: 'Run and pass the device check before paying.',
-  interview_purchase_required: 'A confirmed interview purchase is required.',
-  interview_no_score_increase_unacknowledged:
-    'Confirm that this practice session will not increase your Bharatpath Score.',
-  interview_answer_not_uploaded: 'The audio did not reach storage. Try sending it again.',
-  answer_too_small: 'That recording is too short to be an answer. Record it again.',
-  answer_too_large: 'That recording is too long to send. Record a shorter answer.',
-  answer_not_audio: 'The recording did not arrive as audio. Record it again.',
-  answer_duration_out_of_range: 'An answer must be between 1 second and 2 minutes long.',
-  interview_answer_already_stored: 'This answer is already safely stored.',
-  interview_answers_missing: 'Every answer must finish uploading before the session can end.',
-  interview_session_not_completed: 'The report is available after all six answers are stored.',
-  network_error: 'Cannot reach BharatPath. Check your connection and try again.',
-};
-
 export function interviewErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    return ERROR_MESSAGES[error.code] || error.problem.title || fallback;
+    return error.problem.title || fallback;
   }
   return error instanceof Error && error.message ? error.message : fallback;
 }

@@ -42,6 +42,7 @@ import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { HeartbeatThinking } from '@/components/feedback/HeartbeatThinking';
 import { TypewriterText } from '@/components/feedback/TypewriterText';
 import { hasActiveApplication } from '@/utils/applyBatch';
+import { characters } from '@/utils/helpers';
 import { SCORE_NEEDED_LABEL } from '@/screens/score/score-view';
 import {
   BatchJobStatusCard,
@@ -58,6 +59,9 @@ type ChatEntry =
   | { id: number; kind: 'note'; text: string }
   | { id: number; kind: 'assistant'; response: AssistantReply }
   | ({ id: number } & BatchEntry);
+
+/** The server's limit. A longer message stays in the box, uncut, until it is shortened. */
+const MAX_MESSAGE_CHARS = 1_000;
 
 const STARTERS = [
   {
@@ -192,7 +196,7 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
 
   const handleSend = async (rawText: string, retry = false) => {
     const text = rawText.trim();
-    if (!text || busy) return;
+    if (!text || busy || text.length > MAX_MESSAGE_CHARS) return;
 
     if (!retry) {
       setEntries((prev) => [...prev, { id: ++nextId.current, kind: 'user', text }]);
@@ -339,6 +343,8 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
       params: { id: appId },
     });
   };
+
+  const over = draft.trim().length - MAX_MESSAGE_CHARS;
 
   return (
     <AssistantModalWindow visible={visible} onClose={onClose}>
@@ -677,6 +683,12 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                 onClear={() => setSelected([])}
               />
             ) : (
+              <>
+              {over > 0 && (
+                <Text style={styles.composerNote} accessibilityLiveRegion="polite">
+                  {characters(over)} over. Shorten it to send.
+                </Text>
+              )}
               <View style={styles.composerInputRow}>
                 <TextInput
                   style={styles.composerInput}
@@ -689,14 +701,15 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                   onSubmitEditing={() => void handleSend(draft)}
                 />
                 <Pressable
-                  disabled={!draft.trim() || busy}
+                  disabled={!draft.trim() || busy || over > 0}
                   onPress={() => void handleSend(draft)}
-                  style={[styles.sendBtn, (!draft.trim() || busy) && styles.sendBtnDisabled]}
+                  style={[styles.sendBtn, (!draft.trim() || busy || over > 0) && styles.sendBtnDisabled]}
                   accessibilityRole="button" accessibilityLabel="Send message"
                 >
                   <ArrowUp size={18} color="#FFFFFF" weight="bold" />
                 </Pressable>
               </View>
+              </>
             )}
           </View>
         </KeyboardAvoidingView>
@@ -1485,6 +1498,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#EEE8E0',
     gap: 8,
+  },
+  composerNote: {
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#8D3926',
   },
   composerInputRow: {
     flexDirection: 'row',

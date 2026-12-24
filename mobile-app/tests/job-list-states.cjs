@@ -85,6 +85,11 @@ test('a plan that ends while the list is read leads to the plans', async () => {
   assert.deepEqual(went, ['/subscription']);
 });
 
+test('the search box holds what one search can carry', async () => {
+  const { page } = await jobList(async () => ({ items: [JOB], next_cursor: null }));
+  assert.equal(page.all().find((node) => node.type === 'TextInput').props.maxLength, 100);
+});
+
 test('a busy server while the list is read can be asked again', async () => {
   const { page, scrollToTheEnd } = await jobList(nextPageFails(SERVER_BUSY));
   await scrollToTheEnd();

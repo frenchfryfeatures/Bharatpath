@@ -83,10 +83,9 @@ test('an answer that could not be read says which question to fix', () => {
   assert.equal(api.assessmentProblem(refusal('assessment_answer_invalid', { reason: 'unknown_question' })).questionKey, null);
 });
 
-test('refusals are said in our words, never the server title', () => {
-  for (const code of ['assessment_locked', 'assessment_cooldown', 'assessment_already_passed', 'assessment_attempt_not_open', 'assessment_not_found', 'assessment_answer_invalid']) {
-    assert.doesNotMatch(api.assessmentProblem(refusal(code)).message, /form|assessment_/, code);
-  }
+// The other refusals come in the shared words (plain-words.cjs).
+test('an unreadable answer and a lost connection are said in our words, never the server title', () => {
+  assert.doesNotMatch(api.assessmentProblem(refusal('assessment_answer_invalid')).message, /form|assessment_/);
   assert.match(api.assessmentProblem(new Error('offline')).message, /still here/);
 });
 

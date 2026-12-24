@@ -11,12 +11,15 @@ global.setTimeout = (run, ms) => { const timer = later(run, ms); timer.unref?.()
 class ApiError extends Error {
   constructor(status, code, title) { super(title); Object.assign(this, { status, code, problem: { title } }); }
 }
-const PLAN_ENDED = new ApiError(402, 'subscription_required', 'An active subscription is required');
-const JOB_CLOSED = new ApiError(404, 'job_not_found', 'Job not found');
-const SCORE_TOO_LOW = new ApiError(403, 'eligibility_below_threshold', 'Below the threshold');
-const NO_SCORE = new ApiError(409, 'score_pending', 'Score pending');
+// The client puts a refusal into words before a screen sees it.
+const { refusalMessage } = load('services/api/errorMessages.ts');
+const refused = (status, code) => new ApiError(status, code, refusalMessage(code, '', status));
+const PLAN_ENDED = refused(402, 'subscription_required');
+const JOB_CLOSED = refused(404, 'job_not_found');
+const SCORE_TOO_LOW = refused(403, 'eligibility_below_threshold');
+const NO_SCORE = refused(409, 'score_pending');
 const LOST = new ApiError(0, 'network_error', 'Cannot reach BharatPath.');
-const UNDER_REVIEW = new ApiError(409, 'profile_under_review', 'Profile under review');
+const UNDER_REVIEW = refused(409, 'profile_under_review');
 
 const ASKS = [{ id: 'q1', question: 'Have you prepared GST returns before?', type: 'YES_NO', options: ['Yes', 'No'], mandatory: true }];
 const ASKS_NOTHING = [];

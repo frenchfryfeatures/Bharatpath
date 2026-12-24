@@ -2,6 +2,7 @@ import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { useLogout } from '@/hooks/useLogout';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
+import { nameProblem } from '@/utils/fullName';
 import { formatSalaryInput } from '@/utils/salaryInput';
 import { ResumePickerLabel } from '@/components/inputs/ResumePickerLabel';
 import { EducationField, useEducationAutoNA } from "@/components/inputs/EducationField";
@@ -87,6 +88,7 @@ const groups = [
   { key: 'preferences', title: 'Headline and preferences' },
 ];
 const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
+const isSalary = (key: string) => key === 'annual_salary' || key === 'preferred_salary';
 
 export function CareerDetailsScreen({
   versionId,
@@ -124,6 +126,9 @@ export function CareerDetailsScreen({
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [lists, setLists] = useState<Record<string, string>>({});
+  // A salary is read as the chat reads it (2026-12-24), and the amount is shown
+  // once its box is left: half of an amount is a different amount.
+  const [typingSalary, setTypingSalary] = useState('');
   const [selectedFilename, setSelectedFilename] = useState(resumeFilename);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
@@ -910,14 +915,27 @@ export function CareerDetailsScreen({
     if (!profile) return;
     const nextErrors: Record<string, string> = {...taxonomyErrors(draft), ...educationErrors(draft)};
     const stepFields = manualFieldsForStep(step, draft);
+    const details = { ...draft };
     for (const field of stepFields) {
+      const typed = isSalary(field.key) ? lists[field.key] : undefined;
+      const salary = typed === undefined ? undefined : parseConversationAnswer(field, typed, false, draft);
+      if (salary) details[field.key] = salary.value ?? null;
+      const value = details[field.key];
       if (
         fieldRequired(field, draft) &&
-        ((field.key === 'annual_salary' ? draft[field.key] == null || draft[field.key] === '' : !draft[field.key]) ||
-          (Array.isArray(draft[field.key]) &&
-            !(draft[field.key] as string[]).length))
+        ((field.key === 'annual_salary' ? value == null || value === '' : !value) ||
+          (Array.isArray(value) && !value.length))
       )
         nextErrors[field.key] = 'This field is required.';
+      // Words are checked for length only: an old answer the server still
+      // takes must not stop an edit beside it.
+      const long = Array.isArray(value)
+        ? value.length > 100 || value.some((item) => item.length > 80)
+        : field.type === 'text' && String(value ?? '').length > 300;
+      const problem = long
+        ? parseConversationAnswer(field, Array.isArray(value) ? value.join(', ') : String(value), false, draft).error
+        : salary?.error;
+      if (problem) nextErrors[field.key] = problem;
     }
     let phoneVal =
       typeof draft.phone === 'string'
@@ -933,8 +951,8 @@ export function CareerDetailsScreen({
       !/^\+[1-9]\d{7,14}$/.test(phoneVal)
     )
       nextErrors.phone = 'Use international format, for example +919876543210.';
-    if (groups[step].key === 'basic' && !fullName.trim())
-      nextErrors.full_name = 'Enter your full name.';
+    const wrongName = groups[step].key === 'basic' ? nameProblem(fullName) : null;
+    if (wrongName) nextErrors.full_name = wrongName;
     if (
       groups[step].key === 'employment' &&
       draft.work_status === 'EXPERIENCED' &&
@@ -972,7 +990,7 @@ export function CareerDetailsScreen({
     const isLastStep = step === groups.length - 1;
     if (isLastStep) {
       const missing = missingRequiredCareerFields(
-        careerDetailsForSave({ ...draft, ...(phoneVal ? { phone: phoneVal } : {}) }),
+        careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) }),
       );
       if (!fullName.trim()) missing.push('full_name');
       if (focusMissingFields(missing)) {
@@ -985,6 +1003,8 @@ export function CareerDetailsScreen({
       activeVersionId,
       selectedFilename,
     });
+    // The next section saves these again.
+    setDraft((current) => ({ ...current, annual_salary: details.annual_salary, preferred_salary: details.preferred_salary }));
     setBusy(true);
     setError('');
     try {
@@ -999,7 +1019,7 @@ export function CareerDetailsScreen({
       const isLastStep = step === groups.length - 1;
       const shouldFinish = finishNow || isLastStep;
       const saved = await saveCareerProfile(
-        careerDetailsForSave(draft),
+        careerDetailsForSave(details),
         activeVersionId,
         isLastStep,
         selectedFilename,
@@ -1264,6 +1284,7 @@ export function CareerDetailsScreen({
                         }}
                         placeholder="Select preferred Indian cities"
                         modalTitle="Preferred work locations"
+                        maxSelections={5}
                         invalid={!!conversationError}
                         disabled={busy || thinking}
                       />
@@ -1600,6 +1621,11 @@ export function CareerDetailsScreen({
                       </View>)}
                     </View>;
                     const value = draft[field.key];
+                    const currency = draft[`${field.key}_currency`];
+                    const salary = isSalary(field.key) && typingSalary !== field.key
+                      ? parseConversationAnswer(field, lists[field.key] ?? String(value ?? ''), false, draft)
+                      : undefined;
+                    const problem = errors[field.key] || salary?.error;
                     return (
                       <View
                         key={field.key}
@@ -1673,7 +1699,7 @@ export function CareerDetailsScreen({
                         ) : field.key === 'starting_year' ? (
                           <YearDropdownPicker
                             value={value as number | null}
-                            pastYears={100}
+                            minYear={1950}
                             invalid={!!errors[field.key]}
                             disabled={busy}
                             onOpen={() => scrollToField(field.key)}
@@ -1685,7 +1711,7 @@ export function CareerDetailsScreen({
                             minYear={
                               draft.starting_year
                                 ? Number(draft.starting_year)
-                                : new Date().getFullYear() - 100
+                                : 1950
                             }
                             maxYear={
                               draft.starting_year
@@ -1721,6 +1747,7 @@ export function CareerDetailsScreen({
                             }}
                             placeholder="Select preferred Indian cities"
                             modalTitle="Preferred work locations"
+                            maxSelections={5}
                             invalid={!!errors[field.key]}
                             disabled={busy}
                           />
@@ -1729,34 +1756,37 @@ export function CareerDetailsScreen({
                             ref={(input) => { inputRefs.current[field.key] = input; }}
                             accessibilityLabel={careerLabel(field.key, field.label)}
                             onFocus={() => scrollToField(field.key)}
+                            onBlur={() => setTypingSalary('')}
                             value={
-                              field.key === 'annual_salary' || field.key === 'preferred_salary'
-                                ? formatSalaryInput(value, draft[field.key === 'annual_salary' ? 'annual_salary_currency' : 'preferred_salary_currency'])
+                              isSalary(field.key)
+                                ? formatSalaryInput(lists[field.key] ?? value, currency)
                                 : field.type === 'list'
                                 ? lists[field.key] ??
                                   (Array.isArray(value) ? value.join(', ') : '')
                                 : String(value ?? '')
                             }
                             placeholder={
-                              field.type === 'list'
+                              isSalary(field.key)
+                                ? currency === 'USD' ? 'For example, 75,000' : 'For example, 12 LPA or 12,00,000'
+                                : field.type === 'list'
                                 ? 'Separate with commas'
                                 : careerLabel(field.key, field.label)
                             }
                             placeholderTextColor="#9AA1AE"
                             keyboardType={
-                              field.type === 'number'
+                              field.type === 'number' && !isSalary(field.key)
                                 ? 'numeric'
                                 : 'default'
                             }
                             style={[
                               styles.input,
-                              !!errors[field.key] && styles.invalid,
+                              !!problem && styles.invalid,
                             ]}
                             onChangeText={(raw) => {
-                              if (field.key === 'annual_salary' || field.key === 'preferred_salary') {
-                                const amount = raw.replace(/,/g, '');
-                                if (!amount) update(field.key, null);
-                                else if (/^\d+$/.test(amount) && Number.isSafeInteger(Number(amount))) update(field.key, Number(amount));
+                              if (isSalary(field.key)) {
+                                setLists((current) => ({ ...current, [field.key]: raw }));
+                                setTypingSalary(field.key);
+                                update(field.key, parseConversationAnswer(field, raw, false, draft).value ?? null);
                               } else if (field.type === 'list') {
                                 setLists((current) => ({
                                   ...current,
@@ -1783,8 +1813,9 @@ export function CareerDetailsScreen({
                             }}
                           />
                         )}
-                        {field.key !== 'phone' && !!errors[field.key] && (
-                          <Text style={styles.error}>{errors[field.key]}</Text>
+                        {salary?.value != null && <Text style={styles.help}>{formatSalaryDisplay(Number(salary.value), currency)}</Text>}
+                        {field.key !== 'phone' && !!problem && (
+                          <Text style={styles.error}>{problem}</Text>
                         )}
                       </View>
                     );

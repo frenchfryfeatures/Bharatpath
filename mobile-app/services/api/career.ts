@@ -256,13 +256,13 @@ export function cleanCareerDetailsForApi(raw: CareerDetails): CareerDetails {
   // 6. Education years
   const startYearNum = Number(details.starting_year);
   cleaned.starting_year =
-    Number.isInteger(startYearNum) && startYearNum >= 1900 && startYearNum <= 2100
+    Number.isInteger(startYearNum) && startYearNum >= 1950 && startYearNum <= 2100
       ? startYearNum
       : null;
 
   const passingYearNum = Number(details.passing_year);
   cleaned.passing_year =
-    Number.isInteger(passingYearNum) && passingYearNum >= 1900 && passingYearNum <= 2100
+    Number.isInteger(passingYearNum) && passingYearNum >= 1950 && passingYearNum <= 2100
       ? passingYearNum
       : null;
 

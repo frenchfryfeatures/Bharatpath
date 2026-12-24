@@ -8,7 +8,8 @@
  *   - A lowercase letter
  *   - A number
  *
- * Calls AWS Cognito `ChangePassword` API via `changePassword()`.
+ * Calls AWS Cognito `ChangePassword` API via `changePassword()`, which also
+ * signs every other device out.
  */
 import React, { useState, useCallback } from 'react';
 import { AppModal as Modal } from '@/components/layout/AppModal';
@@ -35,8 +36,16 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { passwordRequirements } from '@/services/profile/onboarding';
-import { changePassword } from '@/services/api/auth';
+import { changePassword, type PasswordChange } from '@/services/api/auth';
+import { useLogout } from '@/hooks/useLogout';
 import { AppAlert } from '@/components/feedback/AppAlert';
+
+const CHANGED: Record<PasswordChange, string> = {
+  // An hour, because a session already open lasts until it next has to be renewed.
+  done: 'Your password has been changed. Your other devices will be signed out within an hour.',
+  'others-stay': 'Your password has been changed, but we could not sign out your other devices. To sign them out, change your password again.',
+  'sign-in-again': 'Your password has been changed. Please sign in with your new password.',
+};
 
 export interface ChangePasswordModalProps {
   visible: boolean;
@@ -59,6 +68,7 @@ export function ChangePasswordModal({
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const logout = useLogout();
 
   const requirements = passwordRequirements(newPassword);
   const allRequirementsMet = requirements.every((r) => r.met);
@@ -106,15 +116,12 @@ export function ChangePasswordModal({
 
     setSubmitting(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      const outcome = await changePassword(currentPassword, newPassword);
       resetForm();
       onClose();
       onSuccess?.();
-      AppAlert.alert(
-        'Password Updated',
-        'Your password has been changed successfully.',
-        [{ text: 'OK' }],
-      );
+      if (outcome === 'sign-in-again') void logout();
+      AppAlert.alert('Password Updated', CHANGED[outcome], [{ text: 'OK' }]);
     } catch (err: any) {
       setError(err?.message || 'Could not update password. Please try again.');
     } finally {
@@ -128,6 +135,7 @@ export function ChangePasswordModal({
     resetForm,
     onClose,
     onSuccess,
+    logout,
   ]);
 
   return (

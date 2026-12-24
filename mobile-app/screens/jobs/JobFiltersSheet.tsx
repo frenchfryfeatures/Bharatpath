@@ -73,6 +73,8 @@ const SALARY_OPTIONS: { label: string; minor: number }[] = [
 ];
 
 const COUNT_FORMAT = new Intl.NumberFormat('en-IN');
+/** The longest list of skills the server reads in one search. */
+const MAX_SKILLS_LENGTH = 300;
 
 const WORK_MODE_OPTIONS: { label: string; value: WorkMode }[] = [
   { label: 'Onsite', value: 'ONSITE' },
@@ -107,6 +109,7 @@ export function JobFiltersSheet({
       ? 'No jobs match these filters'
       : `Show ${COUNT_FORMAT.format(jobCount.count ?? 0)} ${jobCount.count === 1 ? 'job' : 'jobs'}`;
   const [skillQuery, setSkillQuery] = useState('');
+  const [skillsFull, setSkillsFull] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   const selectedSkills = React.useMemo(
@@ -123,6 +126,7 @@ export function JobFiltersSheet({
     if (visible) {
       setDraft(currentFilters);
       setSkillQuery('');
+      setSkillsFull(false);
     }
   }, [visible, currentFilters]);
 
@@ -160,37 +164,47 @@ export function JobFiltersSheet({
   const update = (patch: Partial<JobFilters>) =>
     setDraft((prev) => ({ ...prev, ...patch }));
 
+  /** The skills as one filter, or null when they are more than a search can carry. */
+  const asFilter = (skills: string[]) => {
+    const skill = skills.join(', ');
+    setSkillsFull(skill.length > MAX_SKILLS_LENGTH);
+    return skill.length > MAX_SKILLS_LENGTH ? null : skill;
+  };
+
   const toggleSkill = (skillName: string) => {
     const clean = skillName.trim();
     if (!clean) return;
     const exists = selectedSkills.some((s) => s.toLowerCase() === clean.toLowerCase());
-    const next = exists
+    const skill = asFilter(exists
       ? selectedSkills.filter((s) => s.toLowerCase() !== clean.toLowerCase())
-      : [...selectedSkills, clean];
-    update({ skill: next.join(', ') });
+      : [...selectedSkills, clean]);
+    if (skill !== null) update({ skill });
+  };
+
+  /** The filter with the typed skill in it, or null when there is no room for one more. */
+  const withTypedSkill = () => {
+    const clean = skillQuery.trim();
+    if (!clean || selectedSkills.some((s) => s.toLowerCase() === clean.toLowerCase())) return draft.skill;
+    return asFilter([...selectedSkills, clean]);
   };
 
   const commitTypedSkill = () => {
-    const clean = skillQuery.trim();
-    if (!clean) return;
-    if (!selectedSkills.some((s) => s.toLowerCase() === clean.toLowerCase())) {
-      update({ skill: [...selectedSkills, clean].join(', ') });
-    }
+    const skill = withTypedSkill();
+    if (skill === null) return;
+    update({ skill });
     setSkillQuery('');
   };
 
   const handleReset = () => {
     setDraft(DEFAULT_JOB_FILTERS);
     setSkillQuery('');
+    setSkillsFull(false);
   };
 
   const handleApply = () => {
-    const cleanTyped = skillQuery.trim();
-    let finalDraft = draft;
-    if (cleanTyped && !selectedSkills.some((s) => s.toLowerCase() === cleanTyped.toLowerCase())) {
-      finalDraft = { ...draft, skill: [...selectedSkills, cleanTyped].join(', ') };
-    }
-    onApply(finalDraft);
+    const skill = withTypedSkill();
+    if (skill === null) return;
+    onApply({ ...draft, skill });
     onClose();
   };
 
@@ -289,6 +303,7 @@ export function JobFiltersSheet({
               onChangeValues={(cities) => update({ location: cities.join(', ') })}
               placeholder="Select Indian cities"
               modalTitle="Filter by location"
+              maxSelections={5}
             />
           </View>
 
@@ -373,6 +388,7 @@ export function JobFiltersSheet({
                 placeholder="Search or add skills (e.g. React, Python)"
                 placeholderTextColor="#566073"
                 value={skillQuery}
+                maxLength={80}
                 onChangeText={setSkillQuery}
                 onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)}
                 onSubmitEditing={commitTypedSkill}
@@ -407,6 +423,11 @@ export function JobFiltersSheet({
                   </View>
                 ))}
               </View>
+            )}
+            {skillsFull && (
+              <Text style={styles.skillsFull} accessibilityLiveRegion="polite">
+                That is as many skills as one search can carry. Remove one to add another.
+              </Text>
             )}
             {/* One horizontal row: a long list never pushes "Show jobs" off a small screen. */}
             <ScrollView
@@ -627,6 +648,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: '#F7EFD6',
+  },
+  skillsFull: {
+    fontFamily: 'GeneralSans-Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#8D3926',
+    marginTop: 8,
   },
   selectedChipsWrap: {
     flexDirection: 'row',

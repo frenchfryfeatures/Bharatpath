@@ -47,17 +47,26 @@ export default function WorkDetails() {
       status('Enter a whole number from 0 to 100,000.');
       return;
     }
+    const body: Work = {
+      languages_spoken: list(form.spoken),
+      languages_written: list(form.written),
+      team_size_managed: form.team ? Number(form.team) : null,
+    };
+    const languages = [body.languages_spoken, body.languages_written];
+    if (languages.some((names) => names.length > 20)) {
+      status('Use up to 20 languages in each box.');
+      return;
+    }
+    if (languages.flat().some((name) => name.length > 160)) {
+      status('Use up to 160 characters for each language, with commas between them.');
+      return;
+    }
     setBusy(true);
     try {
-      const body: Work = {
-        languages_spoken: list(form.spoken),
-        languages_written: list(form.written),
-        team_size_managed: form.team ? Number(form.team) : null,
-      };
       await apiRequest(path, { method: 'PUT', body });
       status('Saved');
-    } catch {
-      status('Could not save. Use up to 20 languages per field and try again.');
+    } catch (failure) {
+      status(failure instanceof Error && failure.message ? failure.message : 'We could not save your details. Please try again.');
     } finally {
       setBusy(false);
     }

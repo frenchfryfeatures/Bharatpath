@@ -338,7 +338,7 @@ export function parseConversationAnswer(
     }
     const value = Number(text);
     const currentYear = new Date().getFullYear();
-    const min = field.key === 'starting_year' ? currentYear - 100 : field.key.endsWith('year') ? 1900 : 0;
+    const min = field.key.endsWith('year') ? 1950 : 0;
     const max =
       field.key === 'experience_months'
         ? 11

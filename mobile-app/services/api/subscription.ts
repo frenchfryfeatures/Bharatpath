@@ -194,22 +194,9 @@ export function subscriptionStateCopy(state: SubscriptionState): string {
   return STATE_COPY[state] || state;
 }
 
-const CODE_MESSAGES: Record<string, string> = {
-  payments_unavailable: 'Payments are unavailable right now. Nothing was charged.',
-  plan_not_found: 'That plan is no longer on sale. Pick another one.',
-  discount_code_invalid: 'That code is not valid.',
-  discount_code_expired: 'That code has expired.',
-  discount_code_exhausted: 'That code has been used up.',
-  discount_code_already_used: 'You have already used that code.',
-  discount_exceeds_price: 'That code cannot be used on this plan.',
-  subscription_not_active: 'There is no live membership to change.',
-  network_error: 'Cannot reach BharatPath. Check your connection and try again.',
-};
-
-/** One message per known problem code; the API's own title otherwise. */
 export function billingErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    return CODE_MESSAGES[error.code] || error.problem.title || fallback;
+    return error.problem.title || fallback;
   }
   if (error instanceof Error && error.message) return error.message;
   return fallback;

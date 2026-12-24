@@ -13,8 +13,11 @@ const { load, screen, reactNative } = require('./support/screen.cjs');
 class ApiError extends Error {
   constructor(status, code, title) { super(title); Object.assign(this, { status, code, problem: { title } }); }
 }
-const PLAN_ENDED = new ApiError(402, 'subscription_required', 'An active subscription is required');
-const LOST = new ApiError(0, 'network_error', 'No connection');
+// The client puts a refusal into words before a screen sees it.
+const { refusalMessage } = load('services/api/errorMessages.ts');
+const refused = (status, code) => new ApiError(status, code, refusalMessage(code, '', status));
+const PLAN_ENDED = refused(402, 'subscription_required');
+const LOST = new ApiError(0, 'network_error', 'Cannot reach the service. Check your connection and try again.');
 const refuses = (error) => () => { throw error; };
 
 // Every recording on this phone is five seconds long.
@@ -128,7 +131,7 @@ test('closing the payment window reads the offer again', async () => {
 
 test('an interview that could not be loaded says so, and can be tried again', async () => {
   const { page, server } = await open(INTERVIEW, { [ONE]: refuses(LOST) });
-  assert.ok(page.shows('Cannot reach BharatPath'), page.text());
+  assert.ok(page.shows(LOST.message), page.text());
   assert.doesNotMatch(page.text(), /next question|answers saved/i);
   server[ONE] = () => SESSION;
   await page.press('Try again');

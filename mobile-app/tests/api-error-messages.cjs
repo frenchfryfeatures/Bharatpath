@@ -59,8 +59,8 @@ async function refusedResumes() {
       (error) => error.code === code && remedy.test(error.problem.title) && remedy.test(error.message), code);
   }
 }
-const said = async (status, code, title) => {
-  refusal = { title, status };
+const said = async (status, code, title, more) => {
+  refusal = { title, status, ...more };
   refusedCode = code;
   const error = await upload.apiRequest('/candidate/streak/me').then(() => assert.fail('it was allowed'), (caught) => caught);
   assert.equal(error.message, error.problem.title);
@@ -80,7 +80,10 @@ async function generalTitles() {
     [500, 'streak_rules_invalid', 'Streak rules are misconfigured'],
   ]) assert.equal(await said(status, code, title), messages.httpErrorMessage(status), title);
   assert.match(messages.httpErrorMessage(409), /changed.*refresh/i);
-  assert.equal(await said(409, 'course_already_purchased', 'This course is already yours'), 'This course is already yours');
+  assert.equal(await said(409, 'a_code_with_no_words', 'This course is already yours'), 'This course is already yours');
+  // What the answer adds reaches the sentence: how long to wait, and which request it was.
+  assert.match(await said(429, 'rate_limited', 'Too many requests', { params: { retry_after_seconds: 290 } }), /in about 5 minutes/);
+  assert.match(await said(500, 'internal_error', 'Internal error', { request_id: 'req_a1b2c3d4mk3x9' }), /tell Support this number: a1b2c3d4\.$/);
 }
 // Refusals a student meets on both sides, in the same words.
 async function sameWords() {
@@ -109,17 +112,13 @@ async function sameWords() {
     ['upload_empty', /empty.*another file/i],
     ['resume_scan_pending', /again in a minute/],
     ['resume_scan_blocked', /safety check.*different file/i],
+    ['course_already_purchased', /already own/],
+    ['course_not_purchased', /unlock this course/],
   ]) {
     const words = await said(409, code, 'Resource state conflict');
     assert.match(words, about, code);
     assert.equal(website.messageForCode(code), words, `${code} reads the same on the website`);
     assert.doesNotMatch(words, /\d{3}/, 'and never a number from the score');
-  }
-  // The app keeps these two beside its course pages.
-  const courses = fs.readFileSync(path.join(__dirname, '../services/api/courses.ts'), 'utf8');
-  for (const code of ['course_already_purchased', 'course_not_purchased']) {
-    const words = website.messageForCode(code);
-    assert.ok(words && courses.includes(`'${words}'`), `${code}: ${words}`);
   }
 }
 async function main() {

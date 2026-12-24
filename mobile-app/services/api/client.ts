@@ -380,7 +380,7 @@ export async function apiRequest<T>(
       if (data.code || data.title || detailMsg) {
         throw new ApiError({
           type: data.type || 'https://bharatpath.example/problems/http_error',
-          title: detailMsg || refusalMessage(data.code, data.title, response.status),
+          title: detailMsg || refusalMessage(data.code, data.title, response.status, data),
           status: response.status,
           code: data.code || `http_${response.status}`,
           params: data.params || { detail: data.detail },

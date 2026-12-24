@@ -65,26 +65,11 @@ export interface SignInParams {
   password: string;
 }
 
-// Known pre-existing dev subjects for local fallback
-const devSubjectCache: Record<string, string> = {
-  'test@gmail.com': 'f7cf75b0-bc28-41c9-a87c-728ec7fc9b00',
-  'onlyritik10@gmail.com': '8a6403bc-e0fb-4c46-92ce-47bd7e66ae40',
-  'rohan@gmail.com': '572f5bf9-fa74-439c-b577-f5cbfc3b69e9',
-  'rish@gmail.com': 'e891265e-95a5-4547-a218-5130c1e18951',
-  'priya.sharma@example.com': '7328bab6-a2ed-41f0-92f1-f1575b48b164',
-  'candidate@example.com': '91ff19a0-b40b-4182-80e3-a02a764bcdd6',
-  'test_cand_1@example.com': '3a47fc46-bcc2-42f6-93d0-58b15d8aa731',
-  'deterministic_test@example.com': '12345678-1234-4234-a234-123456789abc',
-};
-
 /**
  * Deterministically derives a consistent UUID for a given email address during local dev.
  */
 export function emailToDevSubject(email: string): string {
   const normalized = email.trim().toLowerCase();
-  if (devSubjectCache[normalized]) {
-    return devSubjectCache[normalized];
-  }
 
   let h1 = 0x811c9dc5;
   let h2 = 0x811c9dc5;
@@ -105,9 +90,7 @@ export function emailToDevSubject(email: string): string {
   const hex4 = (h4 >>> 0).toString(16).padStart(8, '0');
 
   const fullHex = hex1 + hex2 + hex3 + hex4;
-  const uuid = `${fullHex.slice(0, 8)}-${fullHex.slice(8, 12)}-4${fullHex.slice(13, 16)}-a${fullHex.slice(17, 20)}-${fullHex.slice(20, 32)}`;
-  devSubjectCache[normalized] = uuid;
-  return uuid;
+  return `${fullHex.slice(0, 8)}-${fullHex.slice(8, 12)}-4${fullHex.slice(13, 16)}-a${fullHex.slice(17, 20)}-${fullHex.slice(20, 32)}`;
 }
 
 const COGNITO_REGION = process.env.EXPO_PUBLIC_COGNITO_REGION || 'ap-south-1';
@@ -120,12 +103,17 @@ function shouldUseDevToken(): boolean {
   return process.env.EXPO_PUBLIC_AUTH_USE_DEV_TOKEN === 'true' && isLocalhost;
 }
 
-async function cognitoRequest<T>(action: string, payload: Record<string, any>): Promise<T> {
+async function cognitoRequest<T>(
+  action: string,
+  payload: Record<string, any>,
+  controller = new AbortController()
+): Promise<T> {
   const url = `https://cognito-idp.${COGNITO_REGION}.amazonaws.com/`;
   const startedAt = Date.now();
   // The payload is never logged: it holds the password, the refresh token or
   // a one-time code, whatever the key is called (BP-28).
   logger.step('Cognito', `--> ${action}`, { region: COGNITO_REGION });
+  const timeout = setTimeout(() => controller.abort(), 30_000); // As for our own API.
   let response: Response;
   try {
     response = await fetch(url, {
@@ -135,6 +123,7 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
         'Content-Type': 'application/x-amz-json-1.1',
       },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
   } catch (err: any) {
     logger.warn('Cognito', `<-- NETWORK FAILURE on ${action} (${Date.now() - startedAt}ms)`, err);
@@ -144,9 +133,12 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
       status: 0,
       code: 'network_error',
     });
+  } finally {
+    clearTimeout(timeout);
   }
 
-  const data = await response.json();
+  // GlobalSignOut and RevokeToken answer with no body at all.
+  const data = await response.json().catch(() => ({}));
   const durationMs = Date.now() - startedAt;
   if (!response.ok) {
     const errorType = (data.__type || data.code || '').split('#').pop() || 'CognitoError';
@@ -242,6 +234,48 @@ async function cognitoRequest<T>(action: string, payload: Record<string, any>): 
 
   logger.info('Cognito', `<-- ${action} OK (${durationMs}ms)`);
   return data as T;
+}
+
+function passwordSignIn(email: string, password: string, controller?: AbortController): Promise<any> {
+  return cognitoRequest<any>('InitiateAuth', {
+    AuthFlow: 'USER_PASSWORD_AUTH',
+    ClientId: COGNITO_CLIENT_ID,
+    AuthParameters: {
+      USERNAME: email,
+      PASSWORD: password,
+    },
+  }, controller);
+}
+
+/** How long somebody waits for their devices once the password is new. */
+const DEVICES_WAIT_MS = 4_000;
+
+/** What `work` came to, or what `late` says when the wait is over first. */
+async function inTime<T>(work: Promise<T>, late: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const over = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late()), DEVICES_WAIT_MS);
+  });
+  try {
+    return await Promise.race([work, over]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Cognito refuses a reset in the words of a wrong password, and nobody has typed one here. */
+async function resetRequest(action: string, payload: Record<string, any>): Promise<void> {
+  try {
+    await cognitoRequest<any>(action, payload);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.code !== 'unauthenticated') throw err;
+    throw new ApiError({
+      type: 'https://bharatpath.example/problems/password_reset_refused',
+      title: 'The password for this account cannot be reset right now. Please contact Support.',
+      status: 403,
+      code: 'password_reset_refused',
+    });
+  }
 }
 
 let currentSession: AuthSession | null = null;
@@ -369,8 +403,26 @@ export async function refreshAccessToken(force = false): Promise<string | null> 
   return inFlightRefreshPromise;
 }
 
+/** Puts Cognito's new tokens on this session: here, on the phone, and for every screen. */
+async function renewSession(session: AuthSession, tokens: any): Promise<string> {
+  const expiresIn = typeof tokens.ExpiresIn === 'number' ? tokens.ExpiresIn : 3600;
+  const renewed: AuthSession = {
+    ...session,
+    accessToken: tokens.AccessToken,
+    refreshToken: tokens.RefreshToken || session.refreshToken,
+    idToken: tokens.IdToken || session.idToken,
+    expiresAt: Date.now() + expiresIn * 1000,
+  };
+  currentSession = renewed;
+  setAccessToken(renewed.accessToken);
+  await saveStoredSession(renewed);
+  notifySessionListeners(currentSession);
+  return renewed.accessToken;
+}
+
 async function executeTokenRefresh(): Promise<string | null> {
   if (!currentSession) return null;
+  const session = currentSession;
 
   if (shouldUseDevToken()) {
     try {
@@ -421,36 +473,21 @@ async function executeTokenRefresh(): Promise<string | null> {
       },
     });
 
+    // Signed out while Cognito was answering: the answer belongs to nobody now.
+    if (currentSession !== session) return null;
+
     const authRes = authResult?.AuthenticationResult;
     if (!authRes?.AccessToken) {
       console.warn('[Auth] InitiateAuth did not return an AccessToken');
       return null;
     }
 
-    const newAccessToken = authRes.AccessToken;
-    const expiresIn = typeof authRes.ExpiresIn === 'number' ? authRes.ExpiresIn : 3600;
-    const newExpiresAt = Date.now() + expiresIn * 1000;
-    const newRefreshToken = authRes.RefreshToken || refreshToken;
-    const newIdToken = authRes.IdToken || currentSession.idToken;
-
-    currentSession = {
-      ...currentSession,
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-      idToken: newIdToken,
-      expiresAt: newExpiresAt,
-    };
-
-    setAccessToken(newAccessToken);
-    await saveStoredSession(currentSession);
-    notifySessionListeners(currentSession);
-    console.log(
-      '[Auth] Token renewed successfully via Cognito RefreshToken. Valid until:',
-      new Date(newExpiresAt).toISOString()
-    );
+    const newAccessToken = await renewSession(session, authRes);
+    console.log('[Auth] Token renewed successfully via Cognito RefreshToken.');
     return newAccessToken;
   } catch (err: any) {
     console.warn('[Auth] Failed to refresh token via Cognito:', err);
+    if (currentSession !== session) return null;
 
     // If Cognito permanently rejected the refresh token (e.g. 30 days expired or revoked)
     if (
@@ -620,14 +657,7 @@ export async function signInWithEmail(params: SignInParams): Promise<{
     expiresAt = Date.now() + expiresIn * 1000;
   } else {
     // AWS Cognito USER_PASSWORD_AUTH
-    const authResult = await cognitoRequest<any>('InitiateAuth', {
-      AuthFlow: 'USER_PASSWORD_AUTH',
-      ClientId: COGNITO_CLIENT_ID,
-      AuthParameters: {
-        USERNAME: normalizedEmail,
-        PASSWORD: params.password,
-      },
-    });
+    const authResult = await passwordSignIn(normalizedEmail, params.password);
 
     const authRes = authResult?.AuthenticationResult;
     if (!authRes?.AccessToken) {
@@ -727,7 +757,7 @@ export async function forgotPassword(email: string): Promise<boolean> {
     return true;
   }
   const normalizedEmail = email.trim().toLowerCase();
-  await cognitoRequest<any>('ForgotPassword', {
+  await resetRequest('ForgotPassword', {
     ClientId: COGNITO_CLIENT_ID,
     Username: normalizedEmail,
   });
@@ -736,6 +766,7 @@ export async function forgotPassword(email: string): Promise<boolean> {
 
 /**
  * Confirm password reset with 6-digit code and set new password.
+ * True when every device that was signed in has been signed out as well.
  */
 export async function confirmForgotPassword(
   email: string,
@@ -746,14 +777,71 @@ export async function confirmForgotPassword(
     return true;
   }
   const normalizedEmail = email.trim().toLowerCase();
-  await cognitoRequest<any>('ConfirmForgotPassword', {
+  await resetRequest('ConfirmForgotPassword', {
     ClientId: COGNITO_CLIENT_ID,
     Username: normalizedEmail,
     ConfirmationCode: code.trim(),
     Password: newPassword,
   });
-  return true;
+  // Every device signs in again with the new password (2026-12-24). Cognito
+  // needs a session to end them all from, so one is opened here and ends too.
+  const hidden = new AbortController();
+  const signOutAll = async (): Promise<boolean> => {
+    try {
+      const authResult = await passwordSignIn(normalizedEmail, newPassword, hidden);
+      await cognitoRequest<any>('GlobalSignOut', {
+        AccessToken: authResult?.AuthenticationResult?.AccessToken,
+      }, hidden);
+      return true;
+    } catch (err) {
+      console.warn('[Auth] Other devices were not signed out after the reset:', err);
+      return false;
+    }
+  };
+  return inTime(signOutAll(), () => {
+    // From here on the person may sign in again, and that session is theirs.
+    hidden.abort();
+    return false;
+  });
 }
+
+/**
+ * Where the devices stand once the password has changed:
+ * - `done`: every other device is signed out, and this phone is not.
+ * - `others-stay`: the other devices could not be signed out.
+ * - `sign-in-again`: this phone was signed out with them.
+ */
+export type PasswordChange = 'done' | 'others-stay' | 'sign-in-again';
+
+/**
+ * After a password change only this phone stays signed in (2026-12-24).
+ * Cognito ends every session or none, so this one is opened again with the
+ * new password.
+ */
+async function signOutOtherDevices(
+  accessToken: string,
+  password: string,
+  onOthersOut: () => void
+): Promise<PasswordChange> {
+  const session = currentSession;
+  const othersOut = await cognitoRequest<any>('GlobalSignOut', { AccessToken: accessToken })
+    .then(() => true, () => false);
+  if (othersOut) onOthersOut();
+  try {
+    if (!session) throw new Error('signed out meanwhile');
+    const authResult = await passwordSignIn(session.email, password);
+    // Signed out while Cognito was answering: the answer belongs to nobody now.
+    if (currentSession !== session) throw new Error('signed out meanwhile');
+    await renewSession(session, authResult.AuthenticationResult);
+    return othersOut ? 'done' : 'others-stay';
+  } catch (err) {
+    console.warn('[Auth] Could not sign in again after the password change:', err);
+    return othersOut ? 'sign-in-again' : 'others-stay';
+  }
+}
+
+/** The last password change, which may still be signing this phone in again. */
+let lastChange: Promise<unknown> | null = null;
 
 /**
  * Change password for the signed-in candidate using AWS Cognito.
@@ -761,12 +849,14 @@ export async function confirmForgotPassword(
 export async function changePassword(
   oldPassword: string,
   newPassword: string
-): Promise<boolean> {
+): Promise<PasswordChange> {
   if (shouldUseDevToken()) {
-    return true;
+    return 'done';
   }
+  // Its token is no longer accepted by then, which would read as a wrong password.
+  await lastChange;
   const token = (await refreshAccessToken(false)) || getAccessToken();
-  if (!token) {
+  if (!token || !currentSession) {
     throw new ApiError({
       type: 'https://bharatpath.example/problems/unauthorized',
       title: 'You must be signed in to change your password.',
@@ -780,7 +870,6 @@ export async function changePassword(
       PreviousPassword: oldPassword,
       ProposedPassword: newPassword,
     });
-    return true;
   } catch (err: any) {
     if (err instanceof ApiError && err.status === 401) {
       throw new ApiError({
@@ -792,6 +881,22 @@ export async function changePassword(
     }
     throw err;
   }
+
+  let othersOut = false;
+  const signOutOthers = async (): Promise<PasswordChange> => {
+    // The old refresh token is refused from here on, and a refusal signs this
+    // phone out: one in use finishes first, and a new one waits for the sign-in.
+    await inFlightRefreshPromise;
+    const outcome = signOutOtherDevices(token, newPassword, () => { othersOut = true; });
+    inFlightRefreshPromise = outcome
+      .then(() => getAccessToken())
+      .finally(() => { inFlightRefreshPromise = null; });
+    return outcome;
+  };
+  // When the wait is over the rest goes on by itself: this phone gets its new session.
+  const signingOut = signOutOthers();
+  lastChange = signingOut;
+  return inTime(signingOut, () => (othersOut ? 'done' : 'others-stay'));
 }
 
 /**
@@ -845,6 +950,13 @@ export async function getCandidateProfile(): Promise<CandidateProfileResponse> {
 export { getProfileViews } from './profile';
 
 export async function signOut(): Promise<void> {
+  // The 30-day token ends with the session (2026-12-24). Never waited for:
+  // signing out works with no connection.
+  const refreshToken = currentSession?.refreshToken;
+  if (refreshToken) {
+    cognitoRequest<any>('RevokeToken', { ClientId: COGNITO_CLIENT_ID, Token: refreshToken })
+      .catch(() => undefined);
+  }
   setAccessToken(null);
   currentSession = null;
   await Promise.all([

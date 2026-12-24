@@ -29,6 +29,7 @@ import {
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { formatSalaryInput } from '@/utils/salaryInput';
+import { formatSalaryDisplay, parseSalaryInput } from '@/screens/onboarding/conversationValidation';
 import { ApiError } from '@/services/api/client';
 import {
   getJobPreferenceOptions,
@@ -282,10 +283,17 @@ function PreferencesEditor({
   const [salary, setSalary] = useState(() =>
     salaryText(saved.preferred_salary),
   );
-  const [salaryError, setSalaryError] = useState('');
+  // Read as onboarding reads it (2026-12-24), and only once the box is left:
+  // half of an amount is a different amount.
+  const [typingSalary, setTypingSalary] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
+  const read = salary.trim()
+    ? parseSalaryInput(salary, draft.preferred_salary_currency)
+    : { value: null };
+  const salaryError = typingSalary ? undefined : read.error;
+  const wanted = { ...draft, preferred_salary: read.value as number | null };
+  const dirty = !!read.error || JSON.stringify(saved) !== JSON.stringify(wanted);
   const update = <K extends keyof JobPreferences>(
     key: K,
     value: JobPreferences[K],
@@ -298,25 +306,9 @@ function PreferencesEditor({
     [options, draft.preferred_salary_currency],
   );
 
-  const changeSalary = (raw: string) => {
-    const digits = raw.replace(/[^\d]/g, '');
-    setSalary(digits);
-    if (!digits) {
-      setSalaryError('');
-      update('preferred_salary', null);
-      return;
-    }
-    const value = Number(digits);
-    if (!Number.isSafeInteger(value) || value > 1_000_000_000) {
-      setSalaryError('Enter a whole yearly amount.');
-      return;
-    }
-    setSalaryError('');
-    update('preferred_salary', value);
-  };
-
   const submit = async () => {
-    if (saving || salaryError) return;
+    setTypingSalary(false);
+    if (saving || read.error) return;
     const day = draft.available_from;
     if (
       day &&
@@ -332,7 +324,7 @@ function PreferencesEditor({
     }
     setSaving(true);
     try {
-      const next = await saveJobPreferences(draft);
+      const next = await saveJobPreferences(wanted);
       onSaved(next);
       AppAlert.alert('Preferences saved', 'Your recommended jobs are updated.');
     } catch (error) {
@@ -484,18 +476,27 @@ function PreferencesEditor({
         <TextInput
           style={[styles.input, !!salaryError && styles.invalid]}
           value={formatSalaryInput(salary, draft.preferred_salary_currency)}
-          onChangeText={changeSalary}
-          placeholder="Enter annual amount"
+          onChangeText={(text) => {
+            setSalary(text);
+            setTypingSalary(true);
+          }}
+          onBlur={() => setTypingSalary(false)}
+          placeholder={
+            draft.preferred_salary_currency === 'USD'
+              ? 'For example, 75,000'
+              : 'For example, 12 LPA or 12,00,000'
+          }
           placeholderTextColor="#9AA1AE"
-          keyboardType="number-pad"
           accessibilityLabel="Preferred annual salary"
         />
         {salaryError ? (
           <Text style={styles.error}>{salaryError}</Text>
         ) : (
           <Text style={styles.help}>
-            The yearly amount you would like. Jobs paying at least this rank
-            higher.
+            {typingSalary || wanted.preferred_salary == null
+              ? 'The yearly amount you would like.'
+              : `${formatSalaryDisplay(wanted.preferred_salary, draft.preferred_salary_currency)}.`}{' '}
+            Jobs paying at least this rank higher.
           </Text>
         )}
       </View>
@@ -508,7 +509,7 @@ function PreferencesEditor({
             onPress={() => {
               setDraft(saved);
               setSalary(salaryText(saved.preferred_salary));
-              setSalaryError('');
+              setTypingSalary(false);
             }}
             style={styles.secondaryButton}
           >

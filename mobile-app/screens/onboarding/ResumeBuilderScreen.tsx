@@ -152,6 +152,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const next = async () => {
     if (active || !draft)
       return;
+    if (step === 3 && skill.trim())
+      addSkills();
     const latest = builder.getLatest()!;
     const validation = selecting ? [] : stepErrors(step, latest.content);
     if (validation.length) {
@@ -159,8 +161,6 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       AppToast.error(validationMessage(validation));
       return;
     }
-    if (step === 3 && skill.trim())
-      addSkills();
     setOperation('next');
     try {
       await builder.flush();
@@ -413,7 +413,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
             {step === 1 && repeater('experience')}
             {step === 2 && repeater('education')}
             {step === 3 && <><Text style={styles.body}>Add skills that reflect your experience. Separate several skills with commas.</Text>
-              <BuilderField field={{ key: 'new_skill', label: 'Add skills' }} value={skill} onChange={value => setSkill(String(value))} />
+              <BuilderField field={{ key: 'new_skill', label: 'Add skills', several: true }} value={skill} onChange={value => setSkill(String(value))} />
               <SkillSuggestions typed={skill.split(',').pop() ?? ''} exclude={[...(content.skills || []), ...skill.split(',').slice(0, -1)]} onPick={name => addSkills([...skill.split(',').slice(0, -1), name].join(','))} />
               <Pressable accessibilityRole="button" onPress={() => addSkills()} style={styles.secondary}><Plus size={17} color="#5F4DB2" /><Text style={styles.linkText}>Add skills</Text></Pressable>
               <View style={styles.skillList}>{(content.skills || []).map((value, index) => <View key={`${value}-${index}`} style={styles.skill}><Text style={styles.skillText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Remove skill ${value}`} hitSlop={8} onPress={() => patch({ skills: (content.skills || []).filter((_, i) => i !== index) })}><X size={15} color="#5F4DB2" /></Pressable></View>)}</View>

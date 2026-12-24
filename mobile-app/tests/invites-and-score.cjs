@@ -119,7 +119,6 @@ test('accepting an invitation tells the application screens; declining does not'
   await invitations.answerInvitation('i1', 'decline');
   assert.equal(published.length, 1);
 
-  assert.equal(invitations.inviteErrorMessage(new ApiError(409), 'x'), 'This invitation has already been answered or withdrawn.');
   assert.equal(invitations.inviteErrorMessage(new Error('boom'), 'fallback'), 'fallback');
 });
 

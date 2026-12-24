@@ -44,6 +44,7 @@ import { useAuthContext } from '@/context/AuthContext';
 import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { clearPendingResume, keepPendingResume } from '@/services/storage/pendingResume';
 import { resumeFileError } from '@/services/profile/resumeFile';
+import { cleanName, nameProblem } from '@/utils/fullName';
 import { logger } from '@/utils/logger';
 
 export interface SignUpFormData {
@@ -87,16 +88,6 @@ export interface SignUpDraft {
 
 /** Said when nothing is known to be wrong with the file, so reading it again can work. */
 const READ_AGAIN = 'We could not read your resume. Fill in your details yourself, or try reading it again.';
-
-/**
- * A name as the API stores it: whitespace collapsed, and a typographic
- * apostrophe (the one a phone keyboard types in "D’Souza") made plain.
- * Letters in any script are a name (BP-19): the old check allowed A-Z only,
- * so "शालिनी दास" or "Ésha D’Souza" could not sign up at all.
- */
-export function cleanName(value: string): string {
-  return value.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
-}
 
 type SignUpField =
   | 'fullName'
@@ -248,7 +239,7 @@ export function SignUpScreen({
   };
 
   // Validation rules according to backend invariants:
-  // - full_name: 1-100 chars, letters, spaces, . ' - only, no digits or @
+  // - full_name: the server's own rule (utils/fullName.ts)
   // - candidate pool: 8 characters, uppercase, lowercase and a number
   const validate = (): boolean => {
     setErrorMsg(null);
@@ -269,21 +260,8 @@ export function SignUpScreen({
       return false;
     };
 
-    // Letters in any script and their combining marks, spaces and . ' -,
-    // the alphabet the API accepts (BP-19). A typographic apostrophe is
-    // read as a plain one.
-    const trimmedName = fullName.replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ');
-    if (!trimmedName) return fail('fullName', 'Please enter your full name.', fullNameRef);
-    if (trimmedName.length > 100) {
-      return fail('fullName', 'Full name cannot exceed 100 characters.', fullNameRef);
-    }
-    if (!/\p{L}/u.test(trimmedName) || !/^[\p{L}\p{M} .'-]+$/u.test(trimmedName)) {
-      return fail(
-        'fullName',
-        'Full name can only contain letters, spaces, dots, hyphens, and apostrophes (no digits or @).',
-        fullNameRef,
-      );
-    }
+    const wrongName = nameProblem(fullName);
+    if (wrongName) return fail('fullName', wrongName, fullNameRef);
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail) return fail('email', 'Please enter your email address.', emailRef);
@@ -493,11 +471,10 @@ export function SignUpScreen({
       }
       if (err instanceof ApiError) {
         logger.warn('SignUpScreen', 'Sign-up failed', { code: err.code, status: err.status });
-        if (
-          err.code === 'account_contact_in_use' ||
-          err.code === 'UsernameExistsException' ||
-          err.status === 409
-        ) {
+        if (err.code === 'account_contact_in_use' && err.status === 403) {
+          // Ours, not Cognito's: the address belongs to the other kind of account.
+          setErrorMsg('This email is already used for an employer or college account. Use a different email for your candidate account.');
+        } else if (err.code === 'account_contact_in_use' || err.code === 'UsernameExistsException') {
           setErrorMsg(
             'An account with this email already exists. Please sign in instead.',
           );
@@ -710,7 +687,6 @@ export function SignUpScreen({
                     }}
                     autoCapitalize="words"
                     autoCorrect={false}
-                    maxLength={100}
                     editable={!isLoading && !readingResume}
                     blurOnSubmit={false}
                     returnKeyType="next"
