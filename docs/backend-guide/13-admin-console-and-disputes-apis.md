@@ -1005,6 +1005,10 @@ endpoint only saves them typing the organisation-creation form themselves.
 **`409 identity_already_in_organisation`** if the address already runs
 one.
 
+An organisation's name, here and wherever one is written, may not hold a web
+address, an `@` or a line break (`422`, 2026-12-24), because our emails open
+with it. `Example.com Pvt Ltd` is a name and is accepted.
+
 ### `POST /admin/accounts/colleges` — make a college and its admin
 
 **Request body** (`ProvisionCollegeRequest`):
@@ -1056,7 +1060,8 @@ didn't my code work" without being able to mint new ones). Added
 { "audience": "CANDIDATE", "percent_off": 50, "label": "Launch promo", "usage_limit": 500, "valid_until": "2026-12-31T23:59:59Z" }
 ```
 Leave `code` out to have one generated; `percent_off` is 1–100,
-`amount_off_minor` is paise, `valid_from` defaults to now. **100%, or an
+`amount_off_minor` is paise, `valid_from` defaults to now. Neither
+`amount_off_minor` nor `usage_limit` goes above 2,147,483,647 (`422`). **100%, or an
 amount equal to the plan's price, makes the plan free** (client,
 2026-10-09): the payer's checkout settles at once with no gateway (see
 [08 §checkout](08-billing-subscriptions-courses-apis.md)), and the

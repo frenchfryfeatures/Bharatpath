@@ -138,7 +138,14 @@ schema owner). It prints the role attributes as a check — `bharatpath_app`
 must show `bypassrls=f`. **The app never connects as the master user**,
 which owns the database and is therefore not subject to RLS.
 
-Every later deploy is just `deploy/ship.sh`. Restoring the database is the
+Every later deploy is just `deploy/ship.sh`. Before it stops anything it reads
+the new Caddyfile and asks the new image whether it would start with this
+host's `.env` (`backend/scripts/check_settings.py`, 2026-12-24). If either is
+refused it says why, and the old stack goes on running: correct `.env` and ship
+again. **Two settings are refused on every server since 2026-12-24**:
+`AUTH_ALLOW_LOCAL_TOKENS=true` and `STAFF_MFA_REQUIRED=false`. The overall
+request limit is on unless `.env` says `RATE_LIMIT_GLOBAL_ENABLED=false`, so
+that line should not be there. Restoring the database is the
 RDS console (Automated backups → Restore to point in time), which makes a
 *new* instance — point the three URLs in `.env` at it.
 
@@ -455,8 +462,10 @@ API, worker and beat start. Then:
 
 ```bash
 curl https://api.example.com/api/v1/health
-curl https://api.example.com/api/v1/openapi.json | head
 ```
+
+`/docs` and `openapi.json` answer 404 on a server (2026-12-24); CI publishes
+the file with every build.
 
 ### 3.8 Platform staff
 

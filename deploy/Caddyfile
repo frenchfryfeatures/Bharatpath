@@ -29,5 +29,16 @@
 			roll_size 20mb
 			roll_keep 5
 		}
+		# `q` is what staff type to find a person (a name, an email, a
+		# phone); `token` opens one person's email choices.
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace q hidden
+					replace token hidden
+				}
+			}
+		}
 	}
 }

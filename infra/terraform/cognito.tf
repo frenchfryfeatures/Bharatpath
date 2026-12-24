@@ -56,6 +56,14 @@ resource "aws_cognito_user_pool" "candidates" {
     }
   }
 
+  # A changed address counts only once its owner has confirmed it; until then
+  # the old one stays (2026-12-24). Without this, Cognito shows the new,
+  # unconfirmed address at once. The API reads confirmed contacts only
+  # (`core/auth/cognito.py`); this is the same rule at the source.
+  user_attribute_update_settings {
+    attributes_require_verification_before_update = ["email"]
+  }
+
 
   # The email an account created on someone's behalf receives (2026-09-18:
   # staff create candidates, employers and colleges from the console, and an
@@ -140,8 +148,14 @@ resource "aws_cognito_user_pool_client" "candidates" {
   callback_urls = var.callback_urls
   logout_urls   = var.logout_urls
 
+  # Signing out of the app cancels the phone's token (2026-12-24). AWS turns
+  # this on for a new client and leaves an old one as it was.
+  enable_token_revocation = true
+
+  # What a signed-in person may write about themselves: what the apps send at
+  # sign-up, and no more. Not `phone_number` (2026-12-24): nobody confirms it.
   read_attributes  = ["email", "email_verified", "phone_number", "name"]
-  write_attributes = ["email", "phone_number", "name"]
+  write_attributes = ["email", "name"]
 }
 
 # --------------------------------------------------------------------------
@@ -187,6 +201,14 @@ resource "aws_cognito_user_pool" "business" {
       name     = "verified_email"
       priority = 1
     }
+  }
+
+  # A changed address counts only once its owner has confirmed it; until then
+  # the old one stays (2026-12-24). Without this, Cognito shows the new,
+  # unconfirmed address at once. The API reads confirmed contacts only
+  # (`core/auth/cognito.py`); this is the same rule at the source.
+  user_attribute_update_settings {
+    attributes_require_verification_before_update = ["email"]
   }
 
   # Employers and colleges sign themselves up (2026-09-18, closing blocker
@@ -263,4 +285,9 @@ resource "aws_cognito_user_pool_client" "business" {
 
   callback_urls = var.callback_urls
   logout_urls   = var.logout_urls
+
+  enable_token_revocation = true
+
+  # Left out, a signed-in person could write every standard attribute.
+  write_attributes = ["email", "name"]
 }

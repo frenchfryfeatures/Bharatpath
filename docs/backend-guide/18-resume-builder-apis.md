@@ -242,10 +242,13 @@ from fields, and a correction would then lower a score.
 
 | `code` | Why | `params` |
 |---|---|---|
-| `resume_builder_personal_detail` | `other_sections` or `interests` states a date of birth, age, gender, marital status, religion, caste, nationality or family members. The platform never records these, so they are refused rather than silently dropped | `fields`: paths such as `other_sections[0].items[1]` |
+| `resume_builder_personal_detail` | `other_sections` or `interests` **states** a date of birth, age, gender, marital status, religion, caste, nationality or family member. The platform never records these, so they are refused rather than silently dropped. A line that only uses one of the words ("Taught at an old age home") is kept | `fields`: paths such as `other_sections[0].items[1]` |
 | `resume_builder_invalid_date` | A date that is not `YYYY`, `YYYY-MM` or empty, or an end before its start | `fields` |
 | `resume_builder_too_long` | The draft is over 40,000 characters as JSON (a dense two-page CV is under 10,000) | `max_chars` |
 | `resume_builder_incomplete` | (push only) No name, or no job, qualification or skill to score | `fields` |
+
+The review screen's edit (`POST /candidate/resume/versions/{id}/edit`) answers
+with the same codes, and reading a CV drops such a line by the same rule.
 
 Show the message next to the field the path names. Preview and save refuse
 the same things, so the preview pane can show the error while the candidate

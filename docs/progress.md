@@ -9,6 +9,107 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-24 — The alert an hour before an interview
+
+- **103.** An invitation and a booking for the same time are one message. The one-hour alert
+  was written only together with the booking's own message, so a student who was invited
+  first never got it. It is written for every booking now, once for each time.
+- **104.** An interview moved from Tuesday to Wednesday and back to Tuesday told the student
+  nothing the third time: Tuesday had been said before. A booking that moved says so
+  (`moved` in the event) and is always its own message.
+
+An invitation without a booking still rings nobody. Not committed.
+
+**Checked:** two new tests in `test_notification_choice.py` failed first, then passed, and the
+notification, pipeline, unit and invariant tests with them.
+
+---
+
+## 2026-12-24 — Security checks: what was repaired
+
+On `Rishabh/SecurityChecks`, which comes out of `Rishabh/MajorUatChanges` and is meant for
+`uat` only. Not committed. **The full list of findings, with what is still open, is with the
+owner and not here: this repository is public.** The rules the next change has to keep are in
+`CLAUDE.md`, _One request, one connection_ and _What comes in from outside_.
+
+**Answers and failures**
+
+- A change is saved before its answer is sent (`DbSession`, `scope="function"`). A save that
+  failed used to be answered as done.
+- An unexpected failure is answered inside CORS and logged with its request number. Both
+  clients show that number and ask people to give it to Support.
+- 154 refusals had no words of their own on either client. Every code now says what happened
+  and what to do next, and `frontend/tests/error-words.test.mjs` fails on a new code without.
+- `POST /candidate/profile/prefill/{id}` answers 503, not 500, when the CV cannot be read
+  right now (flag 57), and a date the CV has wrong no longer stops the rest from filling in.
+
+**Signing in**
+
+- Only a contact its owner has confirmed opens or joins an account (`core/auth/cognito.py`):
+  `account_email_unverified` (403), `sign_in_unavailable` (503).
+- A password change or reset signs out every device, within the hour a token already handed
+  out still works, and the screens say when it failed. Signing out of the app cancels the
+  phone's own token.
+- Changing the password leaves the page, so a page with unsaved details asks about them first.
+  A sign-in error that names Support shows the address.
+- Settings meant for a laptop stop the server from starting anywhere else.
+
+**Limits**
+
+- The overall request limit is on by default, 3,000 a minute per address because a college
+  hall is one address, and a body over 2 MB (12 MB for a résumé) is refused. Every limit is in
+  the table in `docs/APIs.md`.
+- A file is measured before a library opens it, so a small crafted file can no longer use up
+  the server's memory. The API and both workers have a memory ceiling in
+  `deploy/docker-compose.prod.yml`, and a parse that never ends is given up after three starts.
+- A CV is read and drawn in a process of its own (`resume/apart.py`): 20 seconds of work, a
+  minute in all, three at once and two for one sender. A file whose sender hung up while
+  waiting is not read and not paid for. One server reads about one CV a second.
+- Requests at the same moment pay once for an interview question, for hearing an answer and
+  for the voice (`interview.service._one_request_pays`), and 60 questions an hour is the limit.
+- A college sends at most 5,000 invitations a day, counted from the invitations themselves.
+- Slow calls to an AI service, a voice or the renderer hold no database connection.
+
+**What comes in**
+
+- An upload is moved to its own key once it was checked, so it cannot be swapped afterwards.
+- A null character or half an emoji in a search box, a form or a file no longer fails the server.
+- Screening questions about age, gender, marriage, pregnancy or family are refused by their
+  words; LLP numbers are accepted; job links must be plain `https`; an organisation's name
+  holds no web or email address. An unpaid internship can still be posted. The honest uses of
+  the same words are in `tests/fixtures/`: add a wrongly refused one there first.
+- A page larger than A3 is drawn smaller, and words hidden on it are still found.
+- Both clients check the same limits as the server, and say them beside the box.
+
+**Headers and logs**
+
+- Safety headers on every answer of the API and the website; `/docs` and `openapi.json` on a
+  laptop only (`API_DOCS_ENABLED=true` opens them elsewhere).
+- Logs keep no personal details, and the host's access log hides what staff type in a search.
+
+**Before this goes to a server**
+
+1. No host's `.env` may say `RATE_LIMIT_GLOBAL_ENABLED=false`, `AUTH_ALLOW_LOCAL_TOKENS=true` or
+   `STAFF_MFA_REQUIRED=false`. `deploy/ship.sh` now checks the settings before it stops
+   anything, and reads the Caddyfile first.
+2. `terraform plan`, read it, then apply: Cognito (confirmed addresses, cancelled tokens) and
+   the one-day expiry on `uploads/`. Terraform was not run here.
+3. Deploy the website and the API together: a click on a company listing is now sent by the
+   visitor's browser.
+4. On UAT, once: a PDF and a Word résumé, a KYB document and one interview answer, each opened
+   afterwards; then sign out, a password change and a reset with a test account. The copy
+   between storage keys and Cognito's sign-out were only tested against stand-ins.
+
+What the extra protections would cost is in `docs/worst-case-cost-analysis.md` §8.
+
+**Checked:** 6,217 server tests, 679 for the website and 495 for the app; types, style, module
+rules and both CI invariants; the website build and the Android export. The 82 tests that need
+the résumé renderer passed in a run of their own, before the last changes, which do not touch
+it. Four tests of the reader's limits run on Linux only, so CI is the first to run them.
+**Not run:** `pytest -m contract`, and anything against a real Cognito or S3.
+
+---
+
 ## 2026-12-24 — Score out of 1000, and ticket numbers on the website's Support
 
 Two of the points left for the owner below, decided by the user the same day.
@@ -265,10 +366,9 @@ blank.
   clients in a browser before and after applying to a job. The full suites were
   not run again.
 
-**Noticed, not changed (flag 57, small):** `POST /candidate/profile/prefill/{id}`
-answers 500 instead of 503 when the AI service cannot be reached, because
-`career_service.prefill` does not catch `OpenAIUnavailableError`. Both clients
-already tell the student to type the details instead.
+**Noticed (flag 57, small; fixed on 2026-12-24):** `POST /candidate/profile/prefill/{id}`
+answered 500 instead of 503 when the AI service could not be reached. Both clients
+already told the student to type the details instead.
 
 ---
 
@@ -524,11 +624,10 @@ deploy. Two said interviews are "in your own language" (flag 55, fixed), and
 - 11 backend tests pass only when another file has loaded the prices first: ten
   in `test_interview_questions.py`, one in `test_email_case.py`.
 - The website has no checks on GitHub; the API and the app have.
-- The API host's access log (`deploy/Caddyfile`) keeps whole URLs, so it keeps
-  what staff type in the search box (names, emails, phones). The audit rows
-  leave that out on purpose.
-- SSH is open to every address by default (`ssh_allowed_cidrs`). The website
-  sends no Content-Security-Policy, and the API no safety headers at all.
+- ~~The API host's access log keeps whole URLs, so what staff type in the search
+  box~~ (hidden since 2026-12-24, `deploy/Caddyfile`).
+- ~~The website sends no Content-Security-Policy, and the API no safety headers at
+  all~~ (both do since 2026-12-24).
 - `docs/push-notifications-setup.md` names a different Expo project from
   `mobile-app/app.json`. Settle which is right before a push build.
 - `supportsTablet` is on, so the App Store needs iPad screenshots, and the iPad

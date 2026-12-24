@@ -236,11 +236,46 @@ Assumes an extreme power candidate maxing out limits in a single month: 1× 60k-
 2. **Switch OpenAI model env vars to `gpt-6-luna`** across Prod and UAT (`SCORING_MODEL_ID`, `RESUME_STRUCTURING_MODEL_ID`, `INTERVIEW_QUESTION_MODEL_ID`, `INTERVIEW_EVALUATION_MODEL_ID`, `ASSISTANT_MODEL_ID` — and update defaults in `backend/app/settings.py`). Note: pin a dated snapshot once OpenAI publishes one for `gpt-6-luna` if replay provenance requires immutability.
 3. **Switch `SARVAM_TTS_MODEL` from `bulbul:v3` → `bulbul:v4-flash`** to immediately cut Mock Interview TTS cost by **33%** (₹8.50 → ₹5.66 incl. GST per worst-case session).
 4. **Enable Rate Limiting & Add Per-User AI Quotas:**
-   - Set `RATE_LIMIT_GLOBAL_ENABLED=true` in Prod and UAT.
-   - Add per-IP throttle on unauthenticated onboarding `resume/preview` (e.g., 5/hour/IP).
+   - ~~Set `RATE_LIMIT_GLOBAL_ENABLED=true` in Prod and UAT.~~ On by default since 2026-12-24 (branch `Rishabh/SecurityChecks`): take the line out of both `.env` files instead.
+   - ~~Add per-IP throttle on unauthenticated onboarding `resume/preview`.~~ There is one: 300 an hour per address, because a college hall is one address. Every ceiling is in `docs/APIs.md`.
    - Add monthly per-candidate caps on `assistant` chat (e.g., 100 messages/month), `resume` structuring (e.g., 20 uploads/edits/month), `resume/comparison` (e.g., 15/month), and Textract OCR (e.g., 3 scanned PDFs/month).
 5. **Prevent the S3 Course Video Egress Bomb:** Host course videos exclusively via **YouTube embeds (`youtube-nocookie.com`)** rather than uploading multi-GB MP4s to `bharatpath-course-media` (or place **Amazon CloudFront** in front of `bharatpath-course-media` and reduce `MAX_VIDEO_BYTES` from 2 GB to ≤ 200 MB).
 6. **Request AWS SES Production Access** (out of 200/day sandbox) and verify a dedicated domain identity (replacing `bharatpath63@gmail.com`).
 7. **Post-Audit Security Cleanup:**
    - **Detach** `ReadOnlyAccess` and `AWSBillingReadOnlyAccess` from IAM role `bharatpath-instance-uat`.
    - **Revoke** the temporary OpenAI Admin API key (`LogTestingCostDoc`) created for this cost analysis.
+
+---
+
+## 8. What Each Security Extra Would Add (Prices Read 2026-12-24)
+
+From the providers' own price pages for Mumbai, and read again by a second reader. Sized
+for **1,000 users in a month**: 3 million requests, 30 GB sent out, 5 GB of logs, 20,000
+emails, a 20 GB database, 50 GB of files. USD, ₹90 each; AWS adds 18% GST. The rows are
+alternatives and overlap, so **do not add the whole table up**.
+
+| Extra | A month | Worth it when |
+|---|---:|---|
+| HTTPS certificate (Let's Encrypt), overall and per-route limits, error wording, input checks | \$0 | in place |
+| Uptime check (UptimeRobot) and a "the clock still runs" ping (Healthchecks.io) | \$0 | before launch |
+| Crash reports (Sentry for one person, or Crashlytics) | \$0 | before launch |
+| Own domain: `.in` / `.com` | \$0.65 / \$0.98 | before the first store build |
+| Amazon SES out of its sandbox, 20,000 emails | \$2.08 to \$3.28 | before launch |
+| Logs kept 180 days (CERT-In asks for them) | \$0.75 | before launch |
+| CloudTrail (who changed what in AWS), kept where nobody can delete it | \$0.07, \$0.34 after a year | before launch |
+| Database backups for 7 days instead of 1 | \$0 to \$0.67 | before launch (Paid plan) |
+| Vercel Pro, for each person who deploys | \$20 | before launch: the free plan is for non-commercial sites |
+| GuardDuty (AWS watches for break-ins) | \$6.88 to \$14.02 | first months; the lower price is without the database data check |
+| Malware scan of uploads (GuardDuty for S3) | \$1.53 | first months (Paid plan) |
+| CloudFront with the AWS firewall (WAF) in front of the API | \$9.10 to \$16.20 | first real traffic |
+| Cloudflare Free in front of the API | \$0 | same job; needs the own domain on its nameservers |
+| Load balancer / with a second server | \$25.03 / \$47.78 | one server is no longer enough |
+| A second, standby database | \$17.95 | an hour without the database costs more than that |
+| AWS API Gateway: HTTP / REST | \$3.15 / \$10.50 | only if the API is sold to other companies |
+| Cognito's leaked-password and risk checks (Plus) | \$20 for each 1,000 users | not needed: the first can be had for nothing |
+| Penetration test by an outside firm | ₹1.8 to 5.7 lakh a year | once before a big launch; ₹4.2 to 13.5 lakh from a CERT-In listed auditor |
+
+- **Everything marked "before launch" comes to about \$26 a month** (₹2,300), of which
+  \$20 is Vercel. That is on top of the \$84.54 both environments cost already.
+- **GuardDuty, its malware scan, Textract and longer backups need AWS's Paid plan.** The
+  upgrade is free, keeps the credit and cannot be undone.

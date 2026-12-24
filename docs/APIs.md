@@ -519,14 +519,37 @@ Two tiers, both answering **429** with a `Retry-After` header in seconds:
 - **Global** — per IP, per user and per tenant, per minute. Generous: a guard
   against a runaway client, not something a person clicking can reach. An
   organisation's staff share one tenant budget.
-- **Specific** — tightest on OTP (per phone and per IP, hourly; the route is
-  off while phone OTP is deferred) and the employer threshold preview (per
-  organisation, hourly); the privacy routes and discount codes (40/hour per
-  person) have their own, looser ones.
+- **Specific** — on what costs money, reaches a person or could be used to
+  guess something. Tightest on OTP (the route is off while phone OTP is
+  deferred) and the employer threshold preview.
 
-A client should back off by `Retry-After` rather than retrying immediately;
-retrying inside the window extends its own lockout, because the window counts
-refused requests too.
+| What | Ceiling | Counted per |
+|---|---|---|
+| Everything | 3,000 a minute | network address (a college hall is one) |
+| Everything | 300 a minute | person |
+| Everything | 1,500 a minute | organisation |
+| Reading a resume before there is an account | 300 an hour | network address |
+| Uploading, pasting or editing a resume, filling the profile from one | 60 an hour, together | person |
+| Typing a resume into the form | 120 an hour | person |
+| Drawing a saved resume (preview, PDF, picture) | 60 a minute | person |
+| Comparing two saved resumes / asking which reads stronger | 60 / 10 an hour | person |
+| Resume builder: preview / download or push | 60 a minute / 60 an hour | person |
+| A link to upload any file | 120 an hour | person |
+| A message to the job chat | 120 an hour | person |
+| Starting or reopening a mock interview, asking for its next question | 60 an hour, together | person |
+| A message to Support, a discount code | 40 an hour, each | person |
+| The privacy routes | 60 an hour | person |
+| Adding somebody to a team | 40 an hour | organisation |
+| Sending a college's invitations, counted from the invitations themselves (`college_invitations_daily_limit`) | 5,000 in 24 hours | organisation |
+| A message to an applicant / an invitation from search | 300 / 60 an hour | organisation |
+| The threshold preview | 30 an hour | organisation |
+| The college dashboard | 120 an hour | organisation |
+
+The numbers live in `app/core/ratelimit.py`; candidate search and the reveal
+have theirs in the config row `discovery.limits`.
+
+`Retry-After` (and `params.retry_after_seconds`) is what is left of the window,
+so wait that long and ask once. Asking sooner is refused again.
 
 ## Stub modules — registered, no routes yet
 

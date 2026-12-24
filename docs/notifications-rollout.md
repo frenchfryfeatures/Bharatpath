@@ -10,7 +10,7 @@ The outbox selects recipients and channel templates in [domain.py](../backend/ap
 | --- | --- | --- | --- |
 | Applied, application expired, ordinary stage movement and rejection | Yes, selected events grouped | No | No |
 | Shortlisted | Yes | After five minutes if still shortlisted | No |
-| Interview booked or invited | Yes | Immediate, and a reminder one hour before the start | Schedule and sign-in instructions |
+| Interview booked or invited | Yes | Immediate, and once booked a reminder one hour before the start | Schedule and sign-in instructions |
 | Hire proposed | Yes | Immediate | Action needed |
 | Employer message or support reply | Group per conversation | Two-minute grace | After four hours if unread |
 | Shortlist invitation or untimed assessment | Yes | Immediate | After twelve hours if unread |
