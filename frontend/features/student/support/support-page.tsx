@@ -391,7 +391,8 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
         <BackLink onClick={onBack} tone="student" className="mr-1 lg:hidden">
           All tickets
         </BackLink>
-        <span className="flex min-w-0 flex-1 flex-col">
+        {/* The floor sends the button to its own line before the subject shrinks to nothing. */}
+        <span className="flex min-w-48 flex-1 flex-col">
           <h2 className="truncate text-[16px] font-bold text-[#0A1931]">{data.subject}</h2>
           <span className="text-[12px] text-[#5F6B80]">
             {/* One click selects it, to be quoted somewhere else. */}

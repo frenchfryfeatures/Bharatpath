@@ -883,7 +883,8 @@ function BadgeListField({ label, singular, value, onChange, maxItems, maxLength,
     <div className="flex flex-col gap-2">
       <label htmlFor={inputId} className="text-[12px] font-semibold text-[#3A4761]">{label}</label>
       <div className="relative">
-        <input id={inputId} className={`${input} w-full`} value={draft} maxLength={maxLength}
+        {/* No `maxLength`: it is one item's limit, and a pasted list would be cut in silence. `add` checks each. */}
+        <input id={inputId} className={`${input} w-full`} value={draft}
           placeholder={suggest ? `Search or type ${withArticle(singular)}, then press Enter` : `Type ${withArticle(singular)} and press Enter`}
           role={suggest ? "combobox" : undefined} aria-autocomplete={suggest ? "list" : undefined}
           aria-expanded={suggest ? suggestions.length > 0 : undefined} aria-controls={suggest ? listId : undefined}

@@ -77,6 +77,9 @@ export function SubscriptionTab() {
     setChoice(null);
   };
   const [mandateNotice, setMandateNotice] = useState<string | null>(null);
+  /* Once started, the server refuses a second one: Payment methods shows where it is. */
+  const autoPayStarted =
+    mandateNotice !== null || ["PENDING", "ACTIVE"].includes(subscription?.mandate_state ?? "");
   const mandate = async () => {
     try {
       const result = await createMandate().unwrap();
@@ -108,7 +111,7 @@ export function SubscriptionTab() {
         {!isOwner ? <p className="mt-3 text-xs text-[#718096]">Only the organisation owner can change the plan.</p> : null}
         <div className="mt-4 flex gap-2">
           {isOwner && subscription?.has_access && subscription.renews_automatically && !subscription.cancel_at && <button disabled={cancelState.isLoading} onClick={() => setCancelOpen(true)} className="rounded-lg border border-[#dfe2e8] px-3 py-2 text-xs font-semibold">Cancel renewal</button>}
-          {isOwner && subscription?.has_access && !subscription.cancel_at && !subscription.renews_automatically && <button disabled={mandateState.isLoading} onClick={() => confirm({
+          {isOwner && subscription?.has_access && !subscription.cancel_at && !subscription.renews_automatically && !autoPayStarted && <button disabled={mandateState.isLoading} onClick={() => confirm({
             title: "Enable UPI AutoPay?",
             description: "You will be taken to your UPI app to authorise recurring payments. You are notified before every debit.",
             confirmLabel: "Continue",

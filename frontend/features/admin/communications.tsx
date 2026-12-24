@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { usePageHeader } from "@/components/layout/header-context";
 import { useMayAct } from "./shared/use-staff";
+import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
 import { baseApi } from "@/store/api/base-api";
 
 type Person = { id: string; label: string; pool: string };
@@ -167,13 +168,7 @@ function date(s: string | null) {
   return s ? new Date(s).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 function explanation(e: unknown) {
-  const r = e as { data?: { code?: string; detail?: unknown; title?: string } };
-  const d = r?.data;
-  return (
-    [d?.title, d?.code?.replaceAll("_", " "), typeof d?.detail === "string" ? d.detail : null]
-      .filter(Boolean)
-      .join(" · ") || "Could not complete this action. Check the details and permissions."
-  );
+  return getApiErrorCode(e) ? getApiErrorMessage(e) : "Could not complete this action. Check the details and permissions.";
 }
 function Composer({ initial, done }: { initial: string; done: () => void }) {
   const [q, setQ] = useState(initial);

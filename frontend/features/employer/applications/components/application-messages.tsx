@@ -7,7 +7,8 @@ import { Skeleton } from "@/components/common/loading";
 import { AppSelect } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
-import { givesWay } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { LINK_PROBLEM, isShareableLink } from "@/lib/https-link";
 import {
   useGetEmployerMessagesQuery,
   useSendEmployerMessageMutation,
@@ -20,6 +21,10 @@ const messageKinds = [
   { value: "ASSESSMENT", label: "Online assessment" },
   { value: "GENERAL", label: "General message" },
 ];
+
+/** The server's limits (`MAX_MEETING_URL_LENGTH`, `MAX_SCHEDULE_AHEAD`). */
+const MAX_LINK = 1024;
+const MAX_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
 
 const fieldClass =
   "mt-1.5 h-10 w-full rounded-lg border border-[#dfe3e9] bg-white px-3 text-[12px] font-normal normal-case tracking-normal text-[#151b2b] outline-none placeholder:text-[#a1a8b3] focus:border-[#315f9b] focus:ring-2 focus:ring-[#315f9b]/10";
@@ -49,8 +54,23 @@ export function ApplicationMessages({ applicationId }: { applicationId: string }
     event.preventDefault();
     setError("");
 
-    if (kind === "INTERVIEW" && !when) {
+    const time = kind !== "GENERAL" && when ? new Date(when) : undefined;
+    const url = kind !== "GENERAL" && link.trim() ? link.trim() : undefined;
+
+    if (kind === "INTERVIEW" && !time) {
       setError("Choose the interview date and time.");
+      return;
+    }
+    if (time && time.getTime() <= Date.now()) {
+      setError("That time has already passed. Choose a later one.");
+      return;
+    }
+    if (time && time.getTime() > Date.now() + MAX_AHEAD_MS) {
+      setError("Choose a time within the next year.");
+      return;
+    }
+    if (url && !isShareableLink(url, MAX_LINK)) {
+      setError(LINK_PROBLEM);
       return;
     }
 
@@ -59,14 +79,14 @@ export function ApplicationMessages({ applicationId }: { applicationId: string }
         applicationId,
         kind,
         body: body.trim(),
-        scheduled_at: kind !== "GENERAL" && when ? new Date(when).toISOString() : undefined,
-        link: kind !== "GENERAL" && link.trim() ? link.trim() : undefined,
+        scheduled_at: time?.toISOString(),
+        link: url,
       }).unwrap();
       setBody("");
       setWhen("");
       setLink("");
-    } catch {
-      setError("Message could not be sent. Check the schedule and link, then try again.");
+    } catch (failure) {
+      setError(getApiErrorMessage(failure, "Your message could not be sent. Please try again."));
     }
   }
 
@@ -157,6 +177,7 @@ export function ApplicationMessages({ applicationId }: { applicationId: string }
                 onChange={(event) => setLink(event.target.value)}
                 required={kind === "ASSESSMENT"}
                 pattern="https://.*"
+                maxLength={MAX_LINK}
                 placeholder="https://..."
                 className={fieldClass}
               />

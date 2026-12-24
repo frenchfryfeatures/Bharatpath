@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Skeleton } from "@/components/common/loading";
+import { getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 
 import type {
   RosterImport,
@@ -78,14 +79,25 @@ export function RosterImportsCard({
   const [pendingDiscard, setPendingDiscard] = useState<RosterImport | null>(
     null,
   );
+  const [failed, setFailed] = useState("");
 
   const run = async (
     id: string,
     action: (id: string) => Promise<unknown>,
   ) => {
     setActingId(id);
+    setFailed("");
     try {
       await action(id);
+    } catch (failure) {
+      // Only the day's limit says what is left: a smaller file can still go.
+      const left = Number(getApiErrorParams(failure)?.left);
+      setFailed(
+        getApiErrorMessage(failure, "That did not work. Please try again.") +
+          (left > 0
+            ? ` You can still send a file of up to ${left.toLocaleString("en-IN")} students today.`
+            : ""),
+      );
     } finally {
       setActingId(null);
     }
@@ -115,6 +127,12 @@ export function RosterImportsCard({
           </p>
         </div>
       </div>
+
+      {failed && (
+        <p role="alert" className="mb-4 text-[12px] font-medium leading-5 text-[#c43d3d]">
+          {failed}
+        </p>
+      )}
 
       {isLoading && imports.length === 0 ? (
         <div className="space-y-2.5">

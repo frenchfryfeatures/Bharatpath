@@ -3,8 +3,23 @@
 import React, { useRef, useState, DragEvent, ChangeEvent } from "react";
 import { Upload, CheckCircle2, FileText, AlertCircle } from "lucide-react";
 
+import { getApiErrorMessage } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import type { RosterImport } from "@/store/college/roster-imports";
+
+/** The server's limits (`MAX_ROSTER_ROWS`, `MAX_ROSTER_BYTES`). */
+const MAX_ROWS = 5_000;
+const MAX_BYTES = 1_000_000;
+
+/** What is wrong with the file itself, before it is read and sent. */
+function fileProblem(file: File): string | null {
+  if (!file.name.toLowerCase().endsWith(".csv")) return "Please upload a valid .csv file";
+  if (file.size === 0) return "That file is empty. Choose another one.";
+  if (file.size > MAX_BYTES) {
+    return "This file is larger than 1 MB. Split it into smaller files and upload them one at a time.";
+  }
+  return null;
+}
 
 export interface BulkUploadCardProps {
   onUpload: (args: {
@@ -45,11 +60,9 @@ export function BulkUploadCard({ onUpload }: BulkUploadCardProps) {
   };
 
   const processFile = (file: File) => {
-    if (!file.name.endsWith(".csv")) {
-      setUploadState({
-        status: "error",
-        errorMsg: "Please upload a valid .csv file",
-      });
+    const problem = fileProblem(file);
+    if (problem) {
+      setUploadState({ status: "error", errorMsg: problem });
       return;
     }
 
@@ -84,11 +97,11 @@ export function BulkUploadCard({ onUpload }: BulkUploadCardProps) {
               });
           });
         }
-      } catch {
+      } catch (failure) {
         setUploadState({
           status: "error",
           fileName: file.name,
-          errorMsg: "The roster could not be read. Check the header row.",
+          errorMsg: getApiErrorMessage(failure, "This file could not be uploaded. Please try again."),
         });
       } finally {
         if (fileInputRef.current) {
@@ -220,7 +233,7 @@ export function BulkUploadCard({ onUpload }: BulkUploadCardProps) {
                 Drop a CSV here
               </p>
               <p className="mt-0.5 text-[12px] text-[#777f90]">
-                Up to 2,000 rows per upload
+                Up to {MAX_ROWS.toLocaleString("en-IN")} rows per upload
               </p>
             </div>
           )}

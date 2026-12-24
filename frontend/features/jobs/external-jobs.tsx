@@ -10,6 +10,7 @@ import { StudentJobDetailSkeleton } from "../student/loading";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { employerMonogram } from "@/features/student/formatters";
 import { JobBriefcaseArt, JobHeroBackdrop } from "@/features/student/jobs/job-hero-art";
+import { backendBaseUrl } from "@/lib/auth/backend-auth";
 
 import { externalJobSummarySchema, externalSalaryLabel } from "./external-job-summary";
 import { formatExperience } from "./job-details";
@@ -93,8 +94,10 @@ function JobDetail({ id, back, surface }: { id: string; back: string; surface: "
   ];
   const verified = labelDate(job.last_verified_at);
 
+  // Straight to the API, which counts one click for each visitor (2026-12-24):
+  // sent through this site's server, everybody would look like one visitor.
   const trackApply = () => {
-    void fetch(endpoint + "/" + job.id + "/apply-click?surface=" + surface, { method: "POST", keepalive: true }).catch(() => {});
+    void fetch(backendBaseUrl() + "/public/external-jobs/" + job.id + "/apply-click?surface=" + surface, { method: "POST", keepalive: true, mode: "no-cors" }).catch(() => {});
   };
   const sourceModal = (
     <ConfirmModal

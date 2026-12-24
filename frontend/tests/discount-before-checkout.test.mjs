@@ -164,3 +164,30 @@ test("sign-up: the code box is on the plan step itself", async () => {
   await pay().props.onClick();
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ planCode: "M3", discountCode: "SAVE50" }]);
 });
+
+test("UPI AutoPay is offered until it was started, and not again after it", async () => {
+  const running = { has_access: true, state: "ACTIVE", renews_automatically: false, cancel_at: null };
+  const open = (subscription) => {
+    const { file, name, modules } = pages["employer settings"]([]);
+    let asked;
+    const page = component(file, { ...shared, ...modules,
+      "@/lib/auth/use-session-identity": { useSessionIdentity: () => ({ user: { backendRole: "EMPLOYER_OWNER" } }) },
+      "@/features/employer/components/use-confirm-dialog": { useConfirmDialog: () => ({ confirm: (question) => { asked = question; }, dialog: null }) },
+      "@/store/api/payment.api": { isStubPaymentUrl: () => true, isCompleteWithoutPayment: () => false },
+      "@/store/employer/billing": { ...modules["@/store/employer/billing"],
+        useGetEmployerSubscriptionQuery: query(subscription),
+        useCreateEmployerMandateMutation: mutation([], { authorisation_url: "stub://approve" }),
+      },
+    });
+    const show = () => page.render(() => page.exports[name]());
+    const button = () => nodes(show()).find((node) => node.type === "button" && /Enable UPI AutoPay/.test(words(node)));
+    return { show, offered: () => Boolean(button()), press: async () => { button().props.onClick(); await asked.onConfirm(); await tick(); } };
+  };
+  const fresh = open(running);
+  assert.equal(fresh.offered(), true);
+  await fresh.press();
+  assert.match(words(fresh.show()), /not available yet/);
+  assert.equal(fresh.offered(), false, "pressing again could only be refused");
+  for (const mandate_state of ["PENDING", "ACTIVE"]) assert.equal(open({ ...running, mandate_state }).offered(), false, mandate_state);
+  for (const mandate_state of ["CANCELLED", "FAILED", null]) assert.equal(open({ ...running, mandate_state }).offered(), true, String(mandate_state));
+});

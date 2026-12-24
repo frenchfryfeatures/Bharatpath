@@ -32,6 +32,7 @@ export function component(path, modules, globals = {}) {
     useEffectEvent(fn) { cursor++; return fn; },
     useMemo(fn) { cursor++; return fn(); },
     useId() { cursor++; return "id"; },
+    useSyncExternalStore(subscribe, now) { cursor++; return now(); },
     createContext: (value) => ({ Provider: "Provider", value }),
     useContext: (context) => context.value,
   };

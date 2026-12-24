@@ -69,7 +69,14 @@ interface CarriedReview {
  * Renders nothing in any other state, except a short thank-you right after
  * the corrections are submitted.
  */
-export function KybChangesPanel({ kyb }: Readonly<{ kyb: KybSubmission }>) {
+export function KybChangesPanel({
+  kyb,
+  onUnsaved,
+}: Readonly<{
+  kyb: KybSubmission;
+  /** Told when an answer is typed that is only on this page, and when it is sent. */
+  onUnsaved: (unsaved: boolean) => void;
+}>) {
   // What a rejection raised, kept to guide the new draft that follows it.
   const [carried, setCarried] = useState<CarriedReview | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -96,6 +103,7 @@ export function KybChangesPanel({ kyb }: Readonly<{ kyb: KybSubmission }>) {
         carried={carried}
         onRestarted={setCarried}
         onSubmitted={() => setSubmitted(true)}
+        onUnsaved={onUnsaved}
       />
     );
   }
@@ -121,9 +129,10 @@ interface KybEditorProps {
   carried: CarriedReview | null;
   onRestarted: (review: CarriedReview) => void;
   onSubmitted: () => void;
+  onUnsaved: (unsaved: boolean) => void;
 }
 
-function KybEditor({ kyb, carried, onRestarted, onSubmitted }: Readonly<KybEditorProps>) {
+function KybEditor({ kyb, carried, onRestarted, onSubmitted, onUnsaved }: Readonly<KybEditorProps>) {
   const formQuery = useGetEmployerKybFormQuery();
   const form = formQuery.data;
 
@@ -149,7 +158,7 @@ function KybEditor({ kyb, carried, onRestarted, onSubmitted }: Readonly<KybEdito
   return kyb.state === "REJECTED" ? (
     <RejectedNotice kyb={kyb} form={form} onRestarted={onRestarted} />
   ) : (
-    <ChangesForm kyb={kyb} form={form} carried={carried} onSubmitted={onSubmitted} />
+    <ChangesForm kyb={kyb} form={form} carried={carried} onSubmitted={onSubmitted} onUnsaved={onUnsaved} />
   );
 }
 
@@ -252,11 +261,13 @@ function ChangesForm({
   form,
   carried,
   onSubmitted,
+  onUnsaved,
 }: Readonly<{
   kyb: KybSubmission;
   form: KybForm;
   carried: CarriedReview | null;
   onSubmitted: () => void;
+  onUnsaved: (unsaved: boolean) => void;
 }>) {
   const [saveAnswers, { isLoading: isSaving }] = useSaveEmployerKybAnswersMutation();
   const [submitKyb, { isLoading: isSubmitting }] = useSubmitEmployerKybMutation();
@@ -308,6 +319,7 @@ function ChangesForm({
 
   const change = (code: string, value: unknown) => {
     markResolved(code);
+    onUnsaved(true);
     setAnswers((current) => ({ ...current, [code]: value }));
     setErrors((current) => {
       if (!current[code]) return current;
@@ -354,6 +366,7 @@ function ChangesForm({
       if (Object.keys(payload).length > 0) {
         await saveAnswers({ answers: payload, __suppressSuccessFeedback: true }).unwrap();
       }
+      onUnsaved(false);
       await submitKyb().unwrap();
       onSubmitted();
     } catch (error) {

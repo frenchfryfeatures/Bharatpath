@@ -199,6 +199,7 @@ const PAGES = {
       "@/store/employer/settings/settings.api": store({}),
       "@/features/employer/onboarding/kyb-form": { validateField: () => undefined },
       "../../shared/form": { validateEmail: () => undefined, validateName: () => undefined, validateOptionalText: () => undefined, hasErrors: () => false, inputClass: () => "", a11y: () => ({}), FormField: "FormField" },
+      "@/lib/https-link": { holdsAnAddress: () => false },
       "@/hooks/use-scroll-lock": { useScrollLock() {} },
       "@/store/hooks": { useAppDispatch: () => () => {} },
       "@/features/student/onboarding/constants": { INDIAN_STATES: [] },

@@ -1,3 +1,4 @@
+import { getApiErrorMessage, messageForCode, type ProblemDetail } from "@/lib/api/error-message";
 import { ApiError } from "@/lib/api/errors";
 import { backendBaseUrl, portalForRole } from "@/lib/auth/backend-auth";
 import { readStaffAccess } from "@/lib/auth/staff-access";
@@ -47,6 +48,23 @@ function emailAddress(value: unknown): string {
   return typeof value === "string" && EMAIL_PATTERN.test(value.trim()) ? value.trim() : "";
 }
 
+/** Why the server turned this account away, and what to do about it. */
+function refusalWords(status: number, problem: ProblemDetail | null, isBusiness: boolean, signup?: boolean): string {
+  const code = problem?.code;
+  if (code === "account_contact_in_use") {
+    return isBusiness
+      ? "This email is already used by a candidate account. Use a different email for your business."
+      : "This email is already used by an employer or college account. Use a different email.";
+  }
+
+  if (status !== 403 || messageForCode(code)) {
+    return getApiErrorMessage({ status, data: problem }, "Could not confirm your account with the server.");
+  }
+  return signup
+    ? "Could not create your account. Please try again."
+    : "Your account does not have access to this portal. Contact support.";
+}
+
 /** Resolve the signed-in identity from a backend access token, and store it. */
 async function resolveSession(
   accessToken: string,
@@ -74,66 +92,29 @@ async function resolveSession(
 
   if (!meResponse.ok) {
     const isBusiness = fallback.pool === "BUSINESS";
+    const problem = (await meResponse.json().catch(() => null)) as ProblemDetail | null;
+    const code = problem?.code;
 
     // Only a business account without a membership may enter organisation
     // onboarding. Other permission failures must never become student sessions.
-    if (meResponse.status === 403) {
-      let code: string | undefined;
-      try {
-        const body = (await meResponse.clone().json()) as { code?: string };
-        code = body.code;
-      } catch {
-        /* fall through to error below */
-      }
+    if (isBusiness && meResponse.status === 403 && code === "no_active_membership") {
+      setStoredToken(accessToken);
 
-      if (code === "tenant_suspended") {
-        throw new ApiError(
-          "Your organisation's access is suspended. Contact support.",
-          403,
-          code,
-        );
-      }
-
-      if (isBusiness && code === "no_active_membership") {
-        const mapping = { portal: "employer" as const, path: "/employer", authRole: "EMPLOYER" as const };
-
-        setStoredToken(accessToken);
-
-        return {
-          user: {
-            id: "",
-            email: resolvedEmail,
-            name: resolvedEmail,
-            role: mapping.authRole,
-          },
-          portal: mapping.portal,
-          path: mapping.path,
-          backendRole: "NO_ACTIVE_MEMBERSHIP",
-          needsOrganisation: isBusiness,
-          token: accessToken,
-        };
-      }
-
-      throw new ApiError(
-        options.signup
-          ? "Could not create your account. Please try again."
-          : "Your account does not have access to this portal. Contact support.",
-        meResponse.status,
-        code,
-      );
+      return {
+        user: { id: "", email: resolvedEmail, name: resolvedEmail, role: "EMPLOYER" },
+        portal: "employer",
+        path: "/employer",
+        backendRole: "NO_ACTIVE_MEMBERSHIP",
+        needsOrganisation: true,
+        token: accessToken,
+      };
     }
 
-    let detail = "Could not confirm your account with the server.";
-    let code: string | undefined;
-    try {
-      const body = (await meResponse.json()) as { detail?: string; code?: string };
-      if (body.detail) detail = body.detail;
-      code = body.code;
-    } catch {
-      /* keep default detail */
-    }
-
-    throw new ApiError(detail, meResponse.status, code ?? "AUTH_ERROR");
+    throw new ApiError(
+      refusalWords(meResponse.status, problem, isBusiness, options.signup),
+      meResponse.status,
+      code ?? "AUTH_ERROR",
+    );
   }
 
   const me = (await meResponse.json()) as {
@@ -199,30 +180,6 @@ function alreadyConfirmed(error: unknown): boolean {
     /current status is confirmed/i.test(cognitoError.message ?? "");
 }
 
-async function signedUpSession(
-  accessToken: string,
-  email: string,
-  pool: "CANDIDATE" | "BUSINESS",
-): Promise<SignupResponse> {
-  try {
-    return await resolveSession(accessToken, email, { pool }, { signup: true });
-  } catch (error) {
-    if (error instanceof ApiError) {
-      const detail =
-        error.code === "account_contact_in_use"
-          ? pool === "BUSINESS"
-            ? "This email is already used by a candidate account. Use a different email for your business."
-            : "This email is already used by an employer or college account. Use a different email."
-          : error.code === "account_inactive"
-            ? "This account is no longer active."
-            : error.message;
-
-      throw new ApiError(detail, error.status, error.code);
-    }
-    throw error;
-  }
-}
-
 export const authService = {
   /**
    * Resolve identity from a Cognito access token obtained directly in the
@@ -286,7 +243,7 @@ export const authService = {
       if (result.status === "COMPLETE") {
         return {
           status: "COMPLETE",
-          session: await signedUpSession(result.accessToken, email, payload.pool),
+          session: await resolveSession(result.accessToken, email, { pool: payload.pool }, { signup: true }),
         };
       }
 
@@ -314,7 +271,7 @@ export const authService = {
       if (result.status !== "COMPLETE") {
         throw new ApiError("Authenticator verification did not finish. Please try again.", 400, "AUTH_ERROR");
       }
-      return await signedUpSession(result.accessToken, payload.email, payload.pool);
+      return await resolveSession(result.accessToken, payload.email, { pool: payload.pool }, { signup: true });
     } catch (error) {
       throw toApiError(error);
     }

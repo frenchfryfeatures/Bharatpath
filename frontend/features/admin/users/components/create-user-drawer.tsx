@@ -11,6 +11,7 @@ import { INDIAN_STATES } from "@/features/student/onboarding/constants";
 import { KybFieldInput } from "@/features/employer/onboarding/components/kyb-field";
 import { problemParam, validateField, wireValue } from "@/features/employer/onboarding/kyb-form";
 import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { NAME_PROBLEM, holdsAnAddress } from "@/lib/https-link";
 import { showAdminFeedback } from "@/store/admin";
 import {
   useProvisionAdminCandidateMutation,
@@ -124,7 +125,9 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
         }
         found.city ??= validateOptionalText(city, 100);
       } else {
-        found.name = validateName(name, segment === "employers" ? "Legal name" : "Institution name");
+        found.name =
+          validateName(name, segment === "employers" ? "Legal name" : "Institution name") ??
+          (holdsAnAddress(name) ? NAME_PROBLEM : undefined);
       }
       if (segment === "institutions" && !institutionType) found.institutionType = "Select the institution type.";
       for (const section of prefillForm?.sections ?? []) {

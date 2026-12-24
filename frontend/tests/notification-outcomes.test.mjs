@@ -58,6 +58,7 @@ test("admin dashboard separates tap conversion, experimental activity and blocke
     "next/navigation": { useSearchParams: () => new URLSearchParams() },
     "@/components/layout/header-context": { usePageHeader: () => {} },
     "./shared/use-staff": { useMayAct: () => false },
+    "@/lib/api/error-message": {},
     "@/store/api/base-api": { baseApi: { injectEndpoints: () => api } },
   });
   const html = renderToStaticMarkup(React.createElement(Communications));

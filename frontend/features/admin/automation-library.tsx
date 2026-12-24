@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { givesWay } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { baseApi } from "@/store/api/base-api";
 import { useMayAct } from "./shared/use-staff";
 
@@ -454,19 +454,13 @@ export function AutomationEditor({
         !item.live && ["discard", "reject"].includes(action) ? "" : code,
       );
     } catch (e) {
-      const error = e as { data?: { code?: string; detail?: string } };
+      const refused = getApiErrorCode(e);
       notify(
-        error.data?.code === "refresh_template"
-          ? clone
-            ? "This code is in use. Choose a different code."
-            : "Another staff member updated this template. Reopen it before editing."
-          : [
-              error.data?.code?.replaceAll("_", " "),
-              typeof error.data?.detail === "string" ? error.data.detail : "",
-            ]
-              .filter(Boolean)
-              .join(" · ") ||
-              "Unable to update. Check permissions, translations, lengths and placeholders.",
+        clone && refused === "refresh_template"
+          ? "This code is in use. Choose a different code."
+          : refused
+            ? getApiErrorMessage(e)
+            : "Unable to update. Check permissions, translations, lengths and placeholders.",
       );
     }
   }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { usePageHeader } from "@/components/layout/header-context";
 
 import { useSettings } from "../hooks/use-settings";
@@ -37,6 +39,7 @@ export function CollegeSettings() {
     seats,
     isLoadingSeats,
   } = useSettings("header");
+  const [profileUnsaved, setProfileUnsaved] = useState(false);
 
   usePageHeader(
     "Settings & Billing",
@@ -84,9 +87,9 @@ export function CollegeSettings() {
       <main className="min-h-[calc(100vh-125px)] pt-5">
         {activeTab === "profile" && (
           <>
-            <CollegeProfile />
+            <CollegeProfile onUnsaved={setProfileUnsaved} />
             <div className="mt-4">
-              <AccountSecurityCard />
+              <AccountSecurityCard unsaved={profileUnsaved} />
             </div>
           </>
         )}

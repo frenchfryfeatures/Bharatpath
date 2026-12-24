@@ -21,6 +21,9 @@ function loadSource(path, imports = {}, globals = {}) {
 }
 
 const { ApiError } = loadSource("../lib/api/errors.ts");
+const messages = loadSource("../lib/api/error-message.ts", {
+  "./errors": { ApiError }, "@/lib/format/labels": loadSource("../lib/format/labels.ts"),
+});
 const backendAuth = loadSource("../lib/auth/backend-auth.ts");
 const tokenFor = (pool) => `header.${Buffer.from(JSON.stringify({
   iss: `https://cognito-idp.ap-south-1.amazonaws.com/${pool}`,
@@ -37,6 +40,7 @@ const { poolOfToken } = loadSource("../lib/auth/refresh-session.ts", {
 function sessionService(token, responses, renewedToken = token, renewed = { status: "OK", token: renewedToken }) {
   return loadSource("../features/auth/services/auth.service.ts", {
     "@/lib/api/errors": { ApiError },
+    "@/lib/api/error-message": messages,
     "@/lib/auth/staff-access": loadSource("../lib/auth/staff-access.ts"),
     "@/lib/auth/backend-auth": backendAuth,
     "@/lib/auth/handle-session-expired": {},
@@ -101,3 +105,34 @@ for (const [role, path] of [
     assert.equal(result.backendRole, role);
   });
 }
+
+// A refused sign-in used to say "Your account does not have access to this
+// portal. Contact support." whatever the server's reason was (2026-12-24).
+for (const [token, status, code, said] of [
+  [candidateToken, 403, "account_contact_in_use", "This email is already used by an employer or college account. Use a different email."],
+  [businessToken, 403, "account_contact_in_use", "This email is already used by a candidate account. Use a different email for your business."],
+  [candidateToken, 403, "account_email_unverified"],
+  [candidateToken, 503, "sign_in_unavailable"],
+  [businessToken, 403, "pool_role_mismatch"],
+  [businessToken, 429, "rate_limited"],
+  [businessToken, 403, "a_code_of_tomorrow", "Your account does not have access to this portal. Contact support."],
+]) {
+  test(`a sign-in refused with ${code} (${status}) says why`, async () => {
+    const words = said ?? messages.messageForCode(code);
+    assert.ok(words, `${code} has a sentence`);
+    await assert.rejects(sessionService(token, [{ status, body: { code } }]).me(),
+      (error) => error.message === words && error.status === status && error.code === code);
+  });
+}
+
+// The answer carries how long to wait and the number Support can look up. Both
+// used to be dropped here, so a person at the sign-in page was told neither.
+test("a sign-in the server is too busy for says how long to wait", async () => {
+  const busy = { status: 429, body: { code: "rate_limited", params: { retry_after_seconds: 200 } } };
+  await assert.rejects(sessionService(candidateToken, [busy]).me(), /Please try again in about 4 minutes\./);
+});
+
+test("a sign-in that fails on our side gives the number Support can look up", async () => {
+  const broken = { status: 500, body: { code: "internal_error", request_id: "3f9a1c2e77aa" } };
+  await assert.rejects(sessionService(candidateToken, [broken]).me(), /tell Support this number: 3f9a1c2e\./);
+});

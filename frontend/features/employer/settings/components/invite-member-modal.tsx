@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Dropdown } from "@/components/ui/dropdown";
+import { teamInviteError } from "@/lib/api/team-invite-error";
 import { useAppDispatch } from "@/store/hooks";
 import {
   closeInviteModal,
@@ -55,7 +56,7 @@ export function InviteMemberModal() {
           </button>
         </div>
 
-        {error && <p className="text-xs text-[#c0392b]">Could not add this team member.</p>}
+        {error && <p role="alert" className="mb-3 text-xs leading-4 text-[#c0392b]">{teamInviteError(error)}</p>}
 
         <div className="mb-3 flex flex-col gap-1.5">
           <span className="text-[11px] font-semibold leading-[15px] text-[#526074]">
@@ -66,6 +67,7 @@ export function InviteMemberModal() {
             type="email"
             aria-label="Work email"
             placeholder="name@company.com"
+            maxLength={320}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className={inputClass}

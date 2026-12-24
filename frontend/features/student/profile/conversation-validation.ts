@@ -4,6 +4,9 @@ import { isProfileSalary, parseSalaryLpa } from "../salary";
 
 export type ParsedAnswer = { value: CareerDetails[string]; error?: never } | { error: string; value?: never };
 
+/** The oldest year of study the server takes (`career.py`). */
+export const OLDEST_STUDY_YEAR = 1950;
+
 const normalise = (text: string) => text.toLowerCase().replace(/[’']/g, "").replace(/[_-]/g, " ").replace(/\s+/g, " ").trim();
 
 export function applyCareerAnswer(details: CareerDetails, key: string, value: CareerDetails[string]): CareerDetails {
@@ -113,7 +116,7 @@ export function parseConversationAnswer(field: CareerField, raw: string, require
     if (!/^\d+$/.test(text)) return { error: "Please enter a whole number using digits." };
     const value = Number(text);
     const currentYear = new Date().getFullYear();
-    const min = field.key === "starting_year" ? currentYear - 100 : field.key.endsWith("year") ? 1900 : 0;
+    const min = field.key.endsWith("year") ? OLDEST_STUDY_YEAR : 0;
     const max = field.key === "experience_months" ? 11 : field.key === "experience_years" ? 60 : field.key === "starting_year" ? currentYear : field.key === "passing_year" ? currentYear + 7 : 1_000_000_000;
     if (field.key === "starting_year" && value > currentYear) return { error: "The starting year cannot be in the future. Till current year allowed only." };
     if (!Number.isSafeInteger(value) || value < min || value > max) return { error: `Please enter a whole number from ${min} to ${max}.` };

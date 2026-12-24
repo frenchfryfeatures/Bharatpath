@@ -48,8 +48,10 @@ import {
   verifyTotpSetupCognito,
 } from "@/lib/auth/cognito";
 import { backendBaseUrl } from "@/lib/auth/backend-auth";
+import { signOutAfterPasswordReset } from "@/lib/auth/password";
 import { organisationSignUp } from "@/lib/auth/route-access";
 import { setStoredToken } from "@/lib/auth/token";
+import { CONTACT_EMAIL } from "@/lib/site";
 import { baseApi } from "@/store/api/base-api";
 import { setUser } from "@/store/common/slices/auth.slice";
 import { setTenant } from "@/store/common/slices/tenant.slice";
@@ -86,6 +88,17 @@ const lockedAccountTypeByParam: Record<string, Exclude<AccountType, "ADMIN">> = 
   employer: "EMPLOYER",
   college: "INSTITUTION",
 };
+
+/** What `?password=` brings from a password change (`signOutAfterPasswordChange`), and what a reset says. */
+const PASSWORD_NOTICES = new Map([
+  ["changed", "Your password is changed. Your other devices will be signed out within an hour. Sign in with your new password."],
+  ["changed-here", "Your password is changed. We could not sign out your other devices. To sign them out, change your password again after you sign in."],
+  ["reset", "Your password has been reset. Your other devices will be signed out within an hour. Sign in with your new password."],
+  ["reset-here", "Your password has been reset. We could not sign out your other devices. To sign them out, change your password again after you sign in."],
+]);
+
+/** An error that sends somebody to Support, whose own page opens only after signing in. */
+const NAMES_SUPPORT = /\bsupport\b/i;
 
 const poolForAccountType = (type: AccountType): CognitoPoolType =>
   type === "CANDIDATE" ? "CANDIDATE" : "BUSINESS";
@@ -140,20 +153,21 @@ export function LoginForm() {
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetCodeSent, setResetCodeSent] = useState(false);
-  const [notice, setNotice] = useState("");
+  const passwordNotice = PASSWORD_NOTICES.get(searchParams.get("password") ?? "");
+  const [notice, setNotice] = useState(passwordNotice ?? "");
 
   const sessionTimedOut = searchParams.get("session") === "timeout";
   const [showSessionExpiredToast, setShowSessionExpiredToast] = useState(false);
 
   useEffect(() => {
-    if (!sessionTimedOut) {
+    if (!sessionTimedOut && !passwordNotice) {
       return;
     }
 
-    setShowSessionExpiredToast(true);
+    if (sessionTimedOut) setShowSessionExpiredToast(true);
     const audience = searchParams.get("as");
     router.replace(audience ? `/login?as=${encodeURIComponent(audience)}` : "/login", { scroll: false });
-  }, [router, searchParams, sessionTimedOut]);
+  }, [passwordNotice, router, searchParams, sessionTimedOut]);
 
   useEffect(() => {
     if (!showSessionExpiredToast) {
@@ -502,12 +516,13 @@ export function LoginForm() {
     setServerError("");
     try {
       await confirmPasswordResetCognito(forgotEmail, resetCode, resetPasswordValue, pool);
+      const everywhere = await signOutAfterPasswordReset({ email: forgotEmail, password: resetPasswordValue, pool });
       setValue("email", forgotEmail);
       setValue("password", "");
       setResetCode("");
       setResetPasswordValue("");
       setResetConfirmValue("");
-      setNotice("Your password has been reset. Sign in with your new password.");
+      setNotice(PASSWORD_NOTICES.get(everywhere ? "reset" : "reset-here") ?? "");
       setAuthStep("CREDENTIALS");
     } catch (err) {
       const name = (err as { name?: string } | null)?.name;
@@ -622,7 +637,22 @@ export function LoginForm() {
       </div>
       )}
 
-      {serverError && <ErrorState message={serverError} />}
+      {serverError && (
+        <div className="space-y-1.5">
+          <ErrorState message={serverError} />
+          {NAMES_SUPPORT.test(serverError) && (
+            <p className="px-1 text-[13px] leading-5 text-[#4b5563]">
+              Write to Support:{" "}
+              <a
+                href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Help with signing in")}`}
+                className="font-semibold text-[#3566b8] underline underline-offset-2 hover:text-[#254f96]"
+              >
+                {CONTACT_EMAIL}
+              </a>
+            </p>
+          )}
+        </div>
+      )}
 
       {notice && authStep === "CREDENTIALS" && (
         <div

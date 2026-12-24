@@ -140,6 +140,10 @@ test("no page can be framed by another site, and nothing sniffs types", async ()
   // The site itself needs the microphone (interviews) and location (commute).
   assert.match(all["permissions-policy"], /microphone=\(self\)/);
   assert.match(all["permissions-policy"], /geolocation=\(self\)/);
+  // The CV viewer shows a blob PDF, which Chrome counts as an object. Nothing
+  // here limits scripts: Next writes its own into every page (2026-12-24).
+  const policy = Object.fromEntries(all["content-security-policy"].split("; ").map((rule) => [rule.split(" ")[0], rule.split(" ").slice(1)]));
+  assert.deepEqual(policy, { "frame-ancestors": ["'none'"], "base-uri": ["'self'"], "object-src": ["'self'", "blob:"] });
 });
 
 const routes = {
@@ -250,6 +254,27 @@ test("a company job that cannot be read still opens with a plain title", async (
   const asked = [];
   assert.equal((await listingSays(() => Response.json({}), "../../admin", asked)).title, "Company job listing");
   assert.deepEqual(asked, [], "something that is not an id was sent to the API");
+});
+
+test("a click on Apply goes from the visitor straight to the API, which counts one for each", async () => {
+  // Through the site's own server every visitor has the same address, and would count as one.
+  const { z } = await import("zod");
+  const sent = [];
+  const element = (type, props) => ({ type, props });
+  const drawn = new Proxy({}, { get: () => () => null });
+  const job = { id: LISTING, locations: ["Pune"], experience_min_years: null, experience_max_years: null, source_url: "https://acme.test/1" };
+  const page = load("features/jobs/external-jobs.tsx", {
+    "react/jsx-runtime": { jsx: element, jsxs: element }, "react": { useState: () => [false, () => {}] }, "zod": { z },
+    "@tanstack/react-query": { useQuery: () => ({ data: job }) }, "lucide-react": drawn,
+    "../student/jobs/student-external-detail": drawn, "../student/loading": drawn, "@/components/ui/confirm-modal": drawn,
+    "@/features/student/formatters": drawn, "@/features/student/jobs/job-hero-art": drawn, "./job-details": drawn,
+    "./job-description-links": drawn, "@/components/common/back-link": drawn,
+    "./external-job-summary": { externalJobSummarySchema: z.object({}), externalSalaryLabel: () => null },
+    "@/lib/auth/backend-auth": { backendBaseUrl: () => "https://api.site.test/api/v1" },
+  }, { fetch: async (url, options) => { sent.push([url, options.method]); return new Response(null, { status: 204 }); } });
+  const listing = page.ExternalJobDetail({ id: LISTING, back: "/", surface: "student_web" }).props.children;
+  listing.type(listing.props).props.children[0].props.onApply();
+  assert.deepEqual(sent, [[`https://api.site.test/api/v1/public/external-jobs/${LISTING}/apply-click?surface=student_web`, "POST"]]);
 });
 
 test("a page without a title of its own does not name the site twice", () => {

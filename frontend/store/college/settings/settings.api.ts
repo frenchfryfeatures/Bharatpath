@@ -137,7 +137,7 @@ export const collegeSettingsApi = baseApi.injectEndpoints({
 
     updateCollegeOrganisation: builder.mutation<
       CollegeOrganisation,
-      { name: string; institutionType: string | null }
+      { name?: string; institutionType?: string | null }
     >({
       query: (organisation) => ({
         url: "/college/organisation",

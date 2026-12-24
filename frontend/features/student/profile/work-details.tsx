@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
-import { givesWay } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   useGetWorkProfileQuery,
   useSaveWorkProfileMutation,
@@ -96,17 +96,26 @@ function WorkForm({
             .map((s) => s.trim())
             .filter(Boolean);
         const count = fields.get("team");
+        const spoken = list("spoken");
+        const written = list("written");
+        const languages = [spoken, written];
+        if (languages.some((names) => names.length > 20)) {
+          setMessage("Use up to 20 languages in each box.");
+          return;
+        }
+        if (languages.flat().some((name) => name.length > 160)) {
+          setMessage("Use up to 160 characters for each language, with commas between them.");
+          return;
+        }
         try {
           await save({
-            languages_spoken: list("spoken"),
-            languages_written: list("written"),
+            languages_spoken: spoken,
+            languages_written: written,
             team_size_managed: count ? Number(count) : null,
           }).unwrap();
           onDone();
-        } catch {
-          setMessage(
-            "Could not save. Use up to 20 languages per field and try again.",
-          );
+        } catch (failure) {
+          setMessage(getApiErrorMessage(failure, "We could not save your details. Please try again."));
         }
       }}
     >

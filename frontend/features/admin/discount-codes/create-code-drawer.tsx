@@ -38,6 +38,8 @@ const DROPDOWN_CLASS = "rounded-lg focus:border-[#315c9f] focus:ring-[#315c9f]/2
 
 // The characters the backend accepts in a code (`billing.domain`), after upper-casing.
 const CODE_PATTERN = /^[A-Z0-9-]+$/;
+// The largest number the server keeps: paise for an amount, uses for a limit.
+const MAX_NUMBER = 2_147_483_647;
 
 type Field = "code" | "value" | "usageLimit" | "label" | "validFrom" | "validUntil";
 
@@ -79,11 +81,14 @@ export function CreateCodeDrawer({ onClose }: { onClose: () => void }) {
       found.value = "The amount must be more than ₹0.";
     } else if (Math.round(amount * 100) / 100 !== amount) {
       found.value = "Use at most two decimal places.";
+    } else if (Math.round(amount * 100) > MAX_NUMBER) {
+      found.value = `Enter ₹${(MAX_NUMBER / 100).toLocaleString("en-IN")} or less.`;
     }
 
     if (usageLimit.trim()) {
       const limit = Number(usageLimit);
       if (!Number.isInteger(limit) || limit < 1) found.usageLimit = "Enter a whole number of 1 or more, or leave blank for unlimited.";
+      else if (limit > MAX_NUMBER) found.usageLimit = `Enter ${MAX_NUMBER.toLocaleString("en-IN")} or less, or leave blank for unlimited.`;
     }
 
     found.label = validateOptionalText(label, 120);

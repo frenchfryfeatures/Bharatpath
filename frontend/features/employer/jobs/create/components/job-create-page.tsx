@@ -60,7 +60,7 @@ import {
   type SalaryType,
   type Visibility,
 } from "@/features/jobs";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 
@@ -111,6 +111,17 @@ const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
 const MAX_SKILL_YEARS_ROWS = 50;
+
+/** Why the job was refused. Only the server compares the whole posting, so for
+ * details that disagree its own reason is the one that says what to change. */
+function jobRefusal(error: unknown, fallback: string): string {
+  const reason = getApiErrorParams(error)?.reason;
+  if (getApiErrorCode(error) !== "job_details_invalid" || typeof reason !== "string" || !reason) {
+    return getApiErrorMessage(error, fallback);
+  }
+  // Some of its reasons are written as a phrase, not a sentence.
+  return `${reason[0].toUpperCase()}${reason.slice(1)}${/[.!?]$/.test(reason) ? "" : "."}`;
+}
 
 export interface JobCreatePageProps {
   initialValues?: CreateJobFormValues;
@@ -251,21 +262,46 @@ export function JobCreatePage({
     window.setTimeout(() => setToast(null), 6000);
   };
 
+  /** Open the step the first of these is on, mark them all, and say so. */
+  const showProblems = (
+    found: typeof problems,
+    message: string,
+    first = '[role="alert"], [aria-invalid="true"]',
+  ) => {
+    go(errorStep(Object.keys(found)[0]));
+    setErrors(found);
+    showToast(message);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(first)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
   /** Validate, and if anything is wrong, say so and show the first one. */
   const checkForm = () => {
     if (validate()) return true;
-    go(errorStep(Object.keys(problems)[0]));
-    setErrors(problems);
-    showToast("Some required details are missing. Check the fields in red.");
-    window.requestAnimationFrame(() => {
-      document
-        .querySelector('[role="alert"], [aria-invalid="true"]')
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
+    showProblems(
+      problems,
+      "Some required details are missing. Check the fields in red.",
+    );
     return false;
   };
 
   const saveJob = async () => {
+    // A draft may be unfinished, but the server takes none with a question it
+    // refuses, and that question may be one of several.
+    const questions = Object.entries(problems).filter(([key]) =>
+      key.startsWith("screening."),
+    );
+    if (questions.length) {
+      showProblems(
+        Object.fromEntries(questions),
+        "The job was not saved. Change or remove the question in red, then save again.",
+        '[aria-invalid="true"]',
+      );
+      return;
+    }
     const partial = Object.keys(problems).length > 0;
     if (partial && isPaused) {
       checkForm();
@@ -289,7 +325,7 @@ export function JobCreatePage({
       router.push("/employer/jobs");
     } catch (error) {
       showToast(
-        getApiErrorMessage(
+        jobRefusal(
           error,
           "Check your entries. Unfinished changes remain in this browser.",
         ),
@@ -318,7 +354,7 @@ export function JobCreatePage({
       showSuccessFeedback("Job published.");
       router.replace("/employer/jobs");
     } catch (error) {
-      showToast(getApiErrorMessage(error, "Could not publish the job"));
+      showToast(jobRefusal(error, "Could not publish the job"));
     }
   };
 
@@ -1004,11 +1040,15 @@ export function JobCreatePage({
                     label="Preferred qualifications"
                     wide
                     hint="One per line."
+                    error={errors["content.preferred_qualifications"]}
                   >
                     <LinesInput
                       rows={3}
                       value={details.content.preferred_qualifications}
                       disabled={disabled}
+                      invalid={Boolean(
+                        errors["content.preferred_qualifications"],
+                      )}
                       ariaLabel="Preferred qualifications"
                       onChange={(items) =>
                         setDetail("content", "preferred_qualifications", items)
@@ -1112,6 +1152,7 @@ export function JobCreatePage({
                   <Field
                     label="Years of experience per skill"
                     hint="Optional. Only for required skills."
+                    error={errors["skills.experience"]}
                   >
                     <div className="flex flex-col gap-2">
                       {skillYears.map((row, index) => (

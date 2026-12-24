@@ -3,8 +3,13 @@
 import React, { useState } from "react";
 import { Copy, Check, Link2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getApiErrorMessage } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import type { ReferralCode } from "@/store/college/referral-codes";
+
+/** The server's limits (`MAX_CODE_VALID_DAYS`, `MAX_CODE_USES`). */
+const MAX_DAYS = 365;
+const MAX_USES = 10_000;
 
 export interface InviteStudentModalProps {
   isOpen: boolean;
@@ -52,23 +57,26 @@ export function InviteStudentModal({
     e.preventDefault();
     setError(null);
 
-    if (!Number.isInteger(expiresInDays) || expiresInDays < 1) {
-      setError("Choose at least 1 day before the code expires.");
+    if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > MAX_DAYS) {
+      setError(`A code can last from 1 to ${MAX_DAYS} days.`);
       return;
     }
-    if (maxUses.trim() && (!Number.isInteger(Number(maxUses)) || Number(maxUses) < 1)) {
-      setError("Maximum uses must be a whole number of 1 or more, or left empty.");
+    const uses = Number(maxUses);
+    if (maxUses.trim() && (!Number.isInteger(uses) || uses < 1 || uses > MAX_USES)) {
+      setError(
+        `Maximum uses must be a whole number from 1 to ${MAX_USES.toLocaleString("en-IN")}, or left empty.`,
+      );
       return;
     }
 
     try {
       const code = await onIssueCode({
         expiresInDays,
-        maxUses: maxUses.trim() ? Number(maxUses) : null,
+        maxUses: maxUses.trim() ? uses : null,
       });
       setIssuedCode(code);
-    } catch {
-      setError("Could not issue a code. An active subscription is required.");
+    } catch (failure) {
+      setError(getApiErrorMessage(failure, "Could not issue a code. Please try again."));
     }
   };
 
@@ -157,6 +165,7 @@ export function InviteStudentModal({
                 <input
                   type="number"
                   min={1}
+                  max={MAX_DAYS}
                   value={expiresInDays}
                   onChange={(e) => setExpiresInDays(Number(e.target.value))}
                   className="h-[40px] w-full rounded-xl border border-[#dfe2e8] px-3.5 text-[13px] text-[#151b2b] outline-none focus:border-[#5b4fcf] focus:ring-1 focus:ring-[#5b4fcf]/20"
@@ -170,6 +179,7 @@ export function InviteStudentModal({
                 <input
                   type="number"
                   min={1}
+                  max={MAX_USES}
                   value={maxUses}
                   onChange={(e) => setMaxUses(e.target.value)}
                   placeholder="Unlimited"

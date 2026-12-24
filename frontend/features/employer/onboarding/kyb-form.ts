@@ -157,7 +157,7 @@ function formatHint(field: KybField | undefined): string {
     case "gstin":
       return "Enter a 15-character GSTIN, e.g. 29ABCDE1234F1Z5.";
     case "cin":
-      return "Enter a 21-character CIN or LLPIN, e.g. U72900KA2020PTC123456.";
+      return "Enter a 21-character CIN, e.g. U72900KA2020PTC123456, or an LLPIN, e.g. AAB-1234.";
     case "tan":
       return "Enter a 10-character TAN, e.g. BLRB12345C.";
     case "pincode":

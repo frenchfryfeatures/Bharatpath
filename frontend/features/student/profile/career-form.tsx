@@ -9,7 +9,7 @@ import { AlertCircle, CheckCircle2, ListChecks, MessageCircle, Mail, Plus, User,
 import { StudentBackButton } from "@/features/student/components/student-back-button";
 import { ConversationPrompt } from "./conversation-prompt";
 import { conversationQuestion, type ConversationAnswer } from "./conversation-questions";
-import { applyCareerAnswer, experienceNotAsked, parseConversationAnswer } from "./conversation-validation";
+import { applyCareerAnswer, experienceNotAsked, OLDEST_STUDY_YEAR, parseConversationAnswer } from "./conversation-validation";
 import { clearOnboardingDraft, readOnboardingDraft, writeOnboardingDraft, type OnboardingDraft } from "./onboarding-draft";
 import { EducationField, useEducationAutoNA } from "./education-field";
 import { isEducationKey, educationErrors } from "./education-state";
@@ -59,7 +59,7 @@ const sections = [
 ] as const;
 
 function incompleteCareerFields(error: unknown): string[] {
-  if (!["career_profile_incomplete", "taxonomy_invalid", "taxonomy_use_existing", "education_taxonomy_invalid", "employment_dates_invalid", "education_years_invalid"].includes(getApiErrorCode(error) || "")) return [];
+  if (!["career_profile_incomplete", "taxonomy_invalid", "taxonomy_use_existing", "education_taxonomy_invalid", "employment_dates_invalid", "education_years_invalid", "profile_date_in_future"].includes(getApiErrorCode(error) || "")) return [];
   if (typeof error !== "object" || error === null || !("data" in error))
     return [];
   const data = error.data;
@@ -619,10 +619,14 @@ export function CareerForm({
           return;
         }
         for (const field of activeFields) {
-          if (field.key !== "employment_start" && field.key !== "employment_end" && field.key !== "starting_year" && field.key !== "passing_year") continue;
           const value = employmentDetails[field.key];
           if (value === null || value === undefined || value === "") continue;
-          const validation = parseConversationAnswer(field, String(value), false, employmentDetails);
+          const dated = field.key === "employment_start" || field.key === "employment_end" || field.key === "starting_year" || field.key === "passing_year";
+          // Words are checked for length only: an old answer the server still
+          // takes must not stop an edit beside it.
+          const long = Array.isArray(value) ? value.length > 100 || value.some((item) => item.length > 80) : field.type === "text" && String(value).length > 300;
+          if (!dated && !long) continue;
+          const validation = parseConversationAnswer(field, Array.isArray(value) ? value.join(", ") : String(value), false, employmentDetails);
           if (validation.error) nextErrors[field.key] = validation.error;
         }
         setErrors(nextErrors);
@@ -1103,7 +1107,7 @@ export function CareerForm({
                     onChange={(v) => update(field.key, v ? Number(v) : null)}
                     options={[
                       { value: "", label: "Select year" },
-                      ...Array.from({ length: 101 }, (_, i) => {
+                      ...Array.from({ length: new Date().getFullYear() - OLDEST_STUDY_YEAR + 1 }, (_, i) => {
                         const yr = String(new Date().getFullYear() - i);
                         return { value: yr, label: yr };
                       }),
@@ -1129,7 +1133,7 @@ export function CareerForm({
                         : currentYear + 7;
                       const bottomYear = draft.starting_year
                         ? Number(draft.starting_year)
-                        : currentYear - 100;
+                        : OLDEST_STUDY_YEAR;
                       const opts = [{ value: "", label: "Select year" }];
                       for (let y = topYear; y >= bottomYear; y--) {
                         opts.push({ value: String(y), label: String(y) });
