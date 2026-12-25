@@ -48,6 +48,27 @@ still open it.
 - **Both features are still off** (`interview.video`, `ai_interviews.sale`). What they wait for is
   `blockers.md` E46 and E47. The new recordings bucket is in Terraform and **not applied**.
 
+**Released to UAT the same day** (pull request 121, `3f911c90` on the host): database steps
+`0052_video_interviews` to `0055_interview_language`, with no account or interview lost. Before it,
+the host kept a database backup and the settings in `/opt/bharatpath/backups` (`*before-0055*`) and
+the old images as `before-0055`. Production is untouched. **Not tried there: signing in and taking
+an interview.**
+
+- **Video interviews are switched on at UAT, for testing** (the user, the same day):
+  `INTERVIEW_VISION_PROVIDER=openai` in the host's `.env` (the one before it is
+  `backups/env.before-video-20261225`) and `interview.video` version 2, `{"enabled": true}`. The
+  picture review answered there for a drawn room, and the offer shows video at the placeholder
+  price. Everything `blockers.md` E46 asks for is still owed before a real student uses it. To
+  switch it off, insert version 3, `{"enabled": false}`. **AI Interviews stay off.**
+
+- **The website goes out by itself when `uat` changes, before the server does.** Vercel does it, and
+  only while the repository is public or the author is in its team.
+- **A false alarm in the server checks, fixed the same day.** Three runs in two days (pull requests
+  119 and 121, and `uat` after it) failed with one test, a different one each time, that never
+  started. The set-up opens a new Redis connection before each of the 6,692 tests and gave up after
+  the app's own second. It now waits up to 30 (`REDIS_PATIENCE_SECONDS`, `tests/conftest.py`). The
+  app still gives up after one, and `tests/unit/test_suite_setup.py` holds both.
+
 ## 2026-12-25 — Leaving an interview is asked in our own dialog
 
 The client sent a picture of the browser's own pop-up ("localhost:3000 says") over a mock

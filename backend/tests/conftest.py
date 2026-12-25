@@ -440,6 +440,26 @@ async def _clear_membership_cache(user_id: uuid.UUID) -> None:
     await membership_lookup.invalidate(user_id)
 
 
+#: How long a test waits for Redis before it says Redis is not there.
+REDIS_PATIENCE_SECONDS = 30.0
+
+
+async def forget_rate_limits() -> None:
+    """Every counter a test before this one left in Redis."""
+    from app.core.cache import get_redis
+
+    redis = get_redis()
+    # The app's own client, only more patient, for this whole test. It gives up
+    # after a second, and a busy machine can pause for longer than that: once in
+    # several runs a test never started and the whole run failed (2026-12-25).
+    redis.connection_pool.connection_kwargs.update(
+        socket_connect_timeout=REDIS_PATIENCE_SECONDS, socket_timeout=REDIS_PATIENCE_SECONDS
+    )
+    keys = [key async for key in redis.scan_iter("ratelimit:*")]
+    if keys:
+        await redis.delete(*keys)
+
+
 @pytest.fixture(autouse=True)
 async def _dispose_process_clients() -> AsyncIterator[None]:
     """Close the process-wide Redis client after every test.
@@ -471,12 +491,7 @@ async def _dispose_process_clients() -> AsyncIterator[None]:
     Clearing at setup rather than teardown means a test that fails midway
     still cannot poison the next one.
     """
-    from app.core.cache import get_redis
-
-    redis = get_redis()
-    keys = [key async for key in redis.scan_iter("ratelimit:*")]
-    if keys:
-        await redis.delete(*keys)
+    await forget_rate_limits()
 
     yield
 
