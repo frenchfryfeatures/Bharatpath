@@ -31,6 +31,7 @@ import {
   ArrowLeft,
   BookmarkSimple,
   Briefcase,
+  ChatCircleText,
   MapPin,
   Wallet,
 } from 'phosphor-react-native';
@@ -357,6 +358,12 @@ function SavedJobCard({
             {salary}
           </Text>
         </View>
+        {job.ai_interview ? (
+          <View style={styles.fact}>
+            <ChatCircleText size={14} color={Colors.brandAccent} weight="fill" />
+            <Text style={styles.factText} numberOfLines={1}>AI Interview</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.cardFooter}>

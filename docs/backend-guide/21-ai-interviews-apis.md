@@ -1,0 +1,126 @@
+# 21 — AI Interviews for employers
+
+**For the web, mobile and console teams.** Added 2026-12-24. Module:
+`backend/app/modules/ai_interviews/`. Design:
+[`superpowers/specs/2026-12-24-employer-ai-interview-design.md`](../superpowers/specs/2026-12-24-employer-ai-interview-design.md).
+
+An employer pays for a package of interview seats on one job, invites the
+applicants they have passed, and watches or listens to six recorded answers.
+It is not the student's own mock interview ([09](09-questionnaire-and-interview-apis.md)):
+**nothing here is rated, transcribed, summarised or scored.** The employer
+watches and decides.
+
+**Off until switched on.** Config row `ai_interviews.sale`, `{"enabled": true}`.
+Off means nothing can be bought or added to. Packages already bought carry on.
+
+---
+
+## 1. The rules
+
+| | |
+|---|---|
+| Questions | 6. The employer's Priority ones are always asked; the AI writes the rest from the job, its duties, the CV and the employer's other ideas, and never repeats one |
+| Answer | up to **2 minutes** (3 until 2026-12-25), 30 seconds to read first, one recording each. Read `answer_seconds`; never type the number in |
+| Package | 25 seats. ₹2,499 audio, ₹3,999 video. Placeholders (`price_is_placeholder`), and tax is not in them (`tax_inclusive: false`) |
+| Kind | Fixed by the first package. A student may always answer a video one in audio |
+| Invitation | Open for 7 days. It reserves a seat; unopened, declined or cancelled, it gives the seat back |
+| Once started | 24 hours to finish. The seat is used, and so it stays |
+| Recordings | Deleted 30 days after the decision or the job closing, and never later than 180 days |
+
+**States:** `INVITED → STARTED → SUBMITTED`, or from `INVITED` to `DECLINED`,
+`CANCELLED` or `EXPIRED`. The database holds the same machine
+(`guard_ai_interview_write`).
+
+---
+
+## 2. The employer
+
+Owner or recruiter with an active subscription. A viewer can read everything
+except recordings.
+
+| Call | What it does |
+|---|---|
+| `GET /employer/ai-interviews/offers` | What can be bought, for the job form before the job is saved. Empty while it is not on sale |
+| `GET /employer/ai-interviews/jobs/{job_id}` | The whole *AI Interview* panel: offers, seats, questions, `can_buy` and `cannot_buy_reason` (`JOB_CLOSED`, `APPLIES_ELSEWHERE`, `NOT_VERIFIED`) |
+| `POST /employer/ai-interviews/jobs/{job_id}/checkout` | Body `{"kind": "VIDEO"}`. Opens a payment and grants nothing: poll `GET /billing/payments/{id}`. Buying again adds seats |
+| `PUT /employer/ai-interviews/jobs/{job_id}/questions` | The whole list, in the order asked. `409 ai_interview_not_bought` until the payment is confirmed |
+| `GET /employer/ai-interviews/applications/{application_id}` | This applicant's interview, `can_invite` and `cannot_invite_reason` |
+| `POST /employer/ai-interviews/applications/{application_id}/invitation` | Reserves a seat and moves the application to INTERVIEW |
+| `DELETE /employer/ai-interviews/applications/{application_id}/invitation` | Takes back an invitation that has not been opened |
+| `GET /employer/ai-interviews/applications/{application_id}/recordings` | Links that play for ten minutes. **Every call is an audit row**, so call it on a press and never on a page load |
+
+Show `offers[].terms` before payment: they are what the employer agreed to and
+are kept with the purchase.
+
+**Seats:** `total`, `used` (started or submitted), `reserved` (invited, not
+opened), `remaining`. They are counted from the interviews and never stored.
+
+A question about age, gender, marriage, pregnancy or family is refused by its words
+(`422 ai_interview_questions_invalid`, `params.problems`).
+
+---
+
+## 3. The student
+
+`CANDIDATE`, and **no subscription needed**: the employer has paid.
+
+| Call | What it does |
+|---|---|
+| `GET /candidate/ai-interviews` | My invitations, newest first |
+| `GET /candidate/ai-interviews/{interview_id}` | One of them: what is agreed to, the questions so far, and `resume_at` |
+| `POST /candidate/ai-interviews/{interview_id}/decline` | The application stays where it is; the employer is told |
+| `POST /candidate/ai-interviews/{interview_id}/start` | `{"kind": "VIDEO", "consent_version": "…"}`. Test the camera and microphone **before** this: it starts the 24 hours |
+| `POST /candidate/ai-interviews/{interview_id}/next-question` | Safe to repeat. `429 rate_limited` after 60 in an hour, practice interviews included. `503 interview_question_unavailable`: nothing is lost, try again |
+| `GET /candidate/ai-interviews/{interview_id}/questions/{question_index}/audio` | The question read aloud. `503`: show the words and carry on |
+| `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/begin` | Recording starts |
+| `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/recorded` | Recording is done; the next question can be asked while it uploads |
+| `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/upload` | Where to PUT the recording. `429 rate_limited` after 120 upload links of any kind in an hour |
+| `PUT /candidate/ai-interviews/{interview_id}/questions/{question_index}` | It has been sent: keep it. **Final.** The sixth submits the interview |
+
+**Losing the internet:** keep the recording on the device and carry on.
+`resume_at` is the first question not safely stored; everything before it is
+done. A page closed in the middle of an answer starts that question again, and
+the employer sees `restarted: true`.
+
+**Say "recorded" and never "photos".** The video is a real recording, so the
+student agrees to different words from the mock interview's (`consents`).
+
+---
+
+## 4. Errors
+
+| Code | When |
+|---|---|
+| `404 ai_interview_not_offered` | Not on sale |
+| `409 ai_interview_not_for_this_job` | `params.reason`, as `cannot_buy_reason` |
+| `409 ai_interview_kind_fixed` | The job already has the other kind |
+| `409 ai_interview_not_passed` | Only an applicant at SHORTLISTED or INTERVIEW can be invited |
+| `409 ai_interview_no_seats` | All seats used or reserved |
+| `409 ai_interview_already_invited` | |
+| `409 ai_interview_applicant_unavailable` | Held by a review, withdrawn, or erased |
+| `409 ai_interview_not_open` | Declined, cancelled, run out or finished (`params.state`) |
+| `409 ai_interview_consent_changed` | Show the new words and ask again |
+| `409 ai_interview_recordings_unavailable` | `params.reason`: `NOT_SUBMITTED`, `DELETED`, `APPLICANT_UNAVAILABLE` |
+| `422 ai_interview_too_many_priority` | More than six |
+| `422` with `answer_too_large`, `answer_too_small`, `answer_not_video`, `answer_not_audio`, `answer_duration_out_of_range` | Record the answer again |
+
+---
+
+## 5. Around it
+
+- **On the job board**, `ai_interview` is `AUDIO`, `VIDEO` or null, public list
+  included. Draw the "AI Interview" label from it.
+- **Staff:** `GET /admin/candidates/{user_id}/ai-interviews`
+  (`candidates.view`) lists them, and
+  `GET /admin/candidates/{user_id}/ai-interviews/{interview_id}/recordings`
+  (`ai_interviews.watch`, Super Admin only as shipped) plays one, with an audit
+  row. Counts and money are in `GET /admin/analytics/addons`
+  (`employer_interviews`, [13](13-admin-console-and-disputes-apis.md)).
+- **Messages** go out for an invitation, a reminder a day before it runs out, a
+  cancellation, an expiry, a decline and a submission.
+- **`ai_interviews.sweep`** runs hourly whatever the sale switch says. It ends
+  what ran out and **deletes recordings on their day**, which students were
+  promised. It needs the worker and beat.
+- **Sound only:** a video answer also keeps an audio copy, made by `ffmpeg` on
+  the server (in the Docker image; on a development computer without it those
+  tests are skipped).

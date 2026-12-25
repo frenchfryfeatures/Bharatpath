@@ -27,8 +27,8 @@
         "backgroundColor": "#FFFCF7"
       },
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Allow BharatPath to record your mock interview answers.",
-        "NSCameraUsageDescription": "Allow BharatPath to use the camera to take your profile photo.",
+        "NSMicrophoneUsageDescription": "Allow BharatPath to record your answers in a mock interview, or in an interview an employer invites you to.",
+        "NSCameraUsageDescription": "BharatPath uses the camera to take your profile photo. In a video interview it shows you yourself and records you while you answer. This is a mock interview, or one an employer invites you to.",
         "NSPhotoLibraryUsageDescription": "Allow BharatPath to open a photo you choose as your profile photo."
       }
     },
@@ -64,9 +64,17 @@
       "expo-font",
       "expo-web-browser",
       [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "15.5"
+          }
+        }
+      ],
+      [
         "expo-audio",
         {
-          "microphonePermission": "Allow BharatPath to record your mock interview answers."
+          "microphonePermission": "Allow BharatPath to record your answers in a mock interview, or in an interview an employer invites you to."
         }
       ],
       [

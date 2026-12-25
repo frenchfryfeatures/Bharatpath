@@ -16,6 +16,8 @@ export interface EmployerJob {
   /** Still in the pipeline: not hired, rejected, withdrawn or expired. */
   applicantsInPipelineCount: number;
   skills: string[];
+  /** This job has AI Interviews. */
+  aiInterview: boolean;
 }
 
 export type ApiJobStatus =
@@ -42,6 +44,8 @@ export type ApiApplicationStage =
   | "EXPIRED";
 
 export interface EmployerJobApiResponse {
+  /** AUDIO or VIDEO once a package is bought and interviews are on sale. */
+  ai_interview?: "AUDIO" | "VIDEO" | null;
   incomplete?:boolean;
   missing_pay?:string[];
   history?:{at:string;fields:string[]}[];

@@ -148,6 +148,15 @@ export type MarketplaceAnalytics = {
   work_modes: Breakdown[];
 };
 
+type InterviewCounts = {
+  purchased: number;
+  started: number;
+  completed: number;
+  evaluated: number;
+  evaluation_failed: number;
+  revenue_minor: number;
+};
+
 export type AddonsAnalytics = {
   window: AnalyticsWindow;
   courses: {
@@ -158,14 +167,20 @@ export type AddonsAnalytics = {
     completion_rate: number | null;
     revenue_minor: number;
   }[];
-  interviews: {
-    purchased: number;
-    started: number;
-    completed: number;
-    evaluated: number;
-    evaluation_failed: number;
-    revenue_minor: number;
+  /** Practice interviews: both kinds together, then each. */
+  interviews: InterviewCounts & {
+    by_kind?: (InterviewCounts & { kind: "AUDIO" | "VIDEO" })[];
   };
+  /** AI Interviews employers bought, by the kind of package. */
+  employer_interviews?: {
+    kind: "AUDIO" | "VIDEO";
+    packages: number;
+    seats: number;
+    invited: number;
+    started: number;
+    submitted: number;
+    revenue_minor: number;
+  }[];
   questionnaires_submitted: number;
   builder: {
     drafts_started: number;

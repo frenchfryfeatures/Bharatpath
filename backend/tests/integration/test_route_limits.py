@@ -47,9 +47,9 @@ REFUSED = (429, "rate_limited")
 async def test_every_link_to_upload_a_file_counts(
     client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Six places sign such a link. A seventh needs its own line below.
+    # Eight places sign such a link. A ninth needs its own line below.
     signed = sum(p.read_text("utf-8").count(".presign_put(") for p in MODULES.rglob("*.py"))
-    assert signed == 6
+    assert signed == 8
 
     candidate = await _candidate(mint_token, scored=False)
     candidate["headers"]["X-Interview-Device"] = str(uuid.uuid4())
@@ -65,6 +65,12 @@ async def test_every_link_to_upload_a_file_counts(
         ("POST", f"{API}/profile/photo/upload", None),
         ("POST", f"{API}/candidate/interview/device-checks/upload", None),
         ("POST", f"{API}/candidate/interview/sessions/{ANY}/answers/0/upload", None),
+        (
+            "POST",
+            f"{API}/candidate/interview/sessions/{ANY}/answers/0/photos/upload",
+            {"sizes": [50_000]},
+        ),
+        ("POST", f"{API}/candidate/ai-interviews/{ANY}/questions/0/upload", None),
     )
     answers += await _answers(
         client,
@@ -78,7 +84,17 @@ async def test_every_link_to_upload_a_file_counts(
     answers += await _answers(
         client, staff, ("POST", f"{API}/admin/course-lessons/{ANY}/upload", None)
     )
-    assert answers == [REFUSED] * 8
+    assert answers == [REFUSED] * 10
+
+
+async def test_a_question_in_an_employers_interview_counts_with_the_practice_ones(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Both are written by the model, and asking again after a failure pays again.
+    _allow(monkeypatch, "interview.question", 0)
+    me = await _candidate(mint_token, scored=False)
+    path = f"{API}/candidate/ai-interviews/{ANY}/next-question"
+    assert await _answers(client, me, ("POST", path, None)) == [REFUSED]
 
 
 async def test_typing_a_resume_never_uses_up_the_reading_of_one(

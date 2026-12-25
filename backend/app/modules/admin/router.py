@@ -86,6 +86,7 @@ from app.modules.admin.schemas import (
     AdminLessonView,
     AllocateSeatsRequest,
     AuditEventsPage,
+    CandidateAiInterviewRow,
     CandidateApplications,
     CandidateDrilldown,
     CandidateOnboarding,
@@ -145,6 +146,7 @@ from app.modules.admin.schemas import (
     UpdateCourseModuleRequest,
     UpdateSearchFilterOptionRequest,
 )
+from app.modules.ai_interviews.schemas import RecordingsResponse
 from app.modules.billing.domain import DiscountStatus
 from app.modules.candidate import referrals
 from app.modules.courses.domain import LearnerStatus
@@ -1143,6 +1145,46 @@ async def candidate_interviews(
 ) -> list[InterviewSessionRow]:
     return await service.candidate_interviews(
         session, ctx=user, user_id=user_id, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/candidates/{user_id}/ai-interviews",
+    response_model=list[CandidateAiInterviewRow],
+    dependencies=can("candidates.view"),
+    summary="The AI Interviews employers invited the candidate to (audited)",
+)
+async def candidate_ai_interviews(
+    user_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
+) -> list[CandidateAiInterviewRow]:
+    return await service.candidate_ai_interviews(
+        session, ctx=user, user_id=user_id, request_id=get_request_id(request)
+    )
+
+
+@router.get(
+    "/candidates/{user_id}/ai-interviews/{interview_id}/recordings",
+    response_model=RecordingsResponse,
+    dependencies=can("ai_interviews.watch"),
+    summary="Play what an employer's AI Interview recorded (audited)",
+)
+async def candidate_ai_interview_recordings(
+    user_id: uuid.UUID,
+    interview_id: uuid.UUID,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> RecordingsResponse:
+    """The same links the employer gets, for ten minutes. 409
+    `ai_interview_recordings_unavailable` once they are deleted."""
+    return RecordingsResponse.of(
+        await service.candidate_ai_interview_recordings(
+            session,
+            ctx=user,
+            user_id=user_id,
+            interview_id=interview_id,
+            request_id=get_request_id(request),
+        )
     )
 
 

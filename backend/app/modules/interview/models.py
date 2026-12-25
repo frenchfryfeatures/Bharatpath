@@ -2,10 +2,13 @@
 
 Audio sessions, chunk upload, evaluation, +20/session.
 
-**Audio only. No video** (client, 2026-08-24, confirming SRS 2.7 over PRD 4.4's
-"audio/video"). There is no camera field, no video field and no lighting field
-anywhere below. The SRS device-check table still lists "Lighting" and that row
-is dead - flag it to whoever maintains the SRS.
+**Two kinds since 2026-12-23: audio, and audio with the camera on.** The client
+reversed "Audio only. No video" (2026-08-24). A video session is the same
+session with `mode` VIDEO: the same questions, recordings, evaluation and
+completion, plus a consent row and one photo set per answer. **No video is
+recorded.** Photos are deleted once reviewed; what stays is what was seen, in
+the closed list `visual_domain.PHOTO_FIELDS`. The device check is still audio
+only, and an audio session touches none of it.
 
 **In-app recording, not a phone call** (confirmed twice). Answers upload per
 question, progressively, so a dropped connection mid-session does not lose
@@ -53,11 +56,35 @@ from app.modules.interview.bank import QUESTIONS_PER_SESSION
 from app.modules.interview.domain import POINTS_PER_SESSION
 
 
+class InterviewAgreement(Base, UUIDPrimaryKey):
+    """One explicit submission per candidate, agreement and wording version."""
+
+    __tablename__ = "interview_agreements"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(32))
+    wording_version: Mapped[str] = mapped_column(String(64))
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index(
+            "uq_interview_agreements_active",
+            "user_id",
+            "kind",
+            "wording_version",
+            unique=True,
+            postgresql_where=text("withdrawn_at IS NULL"),
+        ),
+    )
+
+
 class DeviceCheck(Base, UUIDPrimaryKey):
     """Runs BEFORE payment (SRS 1.10.1), so nobody pays then fails to start.
 
     Microphone, audio output, network, storage, quiet environment. No camera
-    and no lighting - this is an audio product. `passed` is the server's
+    and no lighting: a video interview's camera is checked on the phone, before
+    paying, and can fail without stopping an interview. `passed` is the server's
     judgment of the readings (`domain.evaluate_device_check`), never the
     client's. Insert-only: a check is evidence of what was measured.
     """
@@ -224,6 +251,15 @@ class InterviewSession(Base, UUIDPrimaryKey):
     question_set_code: Mapped[str] = mapped_column(String(64), nullable=False)
     #: The bank's `BANK_VERSION` when the session was created.
     question_set_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    #: AUDIO, or VIDEO with the camera on (2026-12-23). Never changes: turning
+    #: the camera off is `InterviewVideoConsent.withdrawn_at`.
+    mode: Mapped[str] = mapped_column(
+        String(8), default="AUDIO", server_default="AUDIO", nullable=False
+    )
+    #: What it is asked and read aloud in (2026-12-25): the student's choice, or
+    #: the account's locale from an app that did not ask. Never changes. NULL for
+    #: a session from before, which follows the account.
+    language: Mapped[str | None] = mapped_column(String(16))
     contribution_version: Mapped[str | None] = mapped_column(String(32))
     #: Frozen at completion, as `course_completions.points_awarded` is.
     points_awarded: Mapped[int | None] = mapped_column(Integer)
@@ -250,6 +286,7 @@ class InterviewSession(Base, UUIDPrimaryKey):
             name="ck_interview_sessions_completion",
         ),
         CheckConstraint("session_number >= 1", name="ck_interview_sessions_number"),
+        CheckConstraint("mode IN ('AUDIO', 'VIDEO')", name="ck_interview_sessions_mode"),
         # One purchase, one session.
         UniqueConstraint("purchase_id", name="uq_interview_session_purchase"),
         UniqueConstraint("user_id", "session_number", name="uq_interview_session_number"),
@@ -296,6 +333,9 @@ class InterviewSessionQuestion(Base, UUIDPrimaryKey):
     #: which is already in the candidate's language.
     key: Mapped[str | None] = mapped_column(String(128))
     prompt: Mapped[str] = mapped_column(String(1000), nullable=False)
+    #: What it means in English, when it was asked in another language: how a
+    #: later interview in any language knows not to ask it again.
+    prompt_in_english: Mapped[str | None] = mapped_column(String(1000))
     looking_for: Mapped[str] = mapped_column(String(1000), nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     source: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -461,4 +501,109 @@ class InterviewEvaluation(Base, UUIDPrimaryKey):
             name="ck_interview_evaluations_failure_reason",
         ),
         UniqueConstraint("session_id", name="uq_interview_evaluation_session"),
+    )
+
+
+class InterviewVideoConsent(Base, UUIDPrimaryKey):
+    """What a student agreed to before their camera was used, once per session.
+
+    `wording_version` names the words (`visual_copy.VIDEO_CONSENT_VERSION`),
+    the "I am 18 or older" line among them. **That line is not stored as a
+    fact about the person**: there is no age here and none anywhere else
+    (invariant 5). `withdrawn_at` is the only thing that ever changes.
+    """
+
+    __tablename__ = "interview_video_consents"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("interview_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    wording_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    agreed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (UniqueConstraint("session_id", name="uq_interview_video_consent_session"),)
+
+
+class InterviewPhotoSet(Base, UUIDPrimaryKey):
+    """One answer's photos: how many, what was seen in them, and that they are gone.
+
+    **No image is here and no route returns one.** UPLOADING while the phone
+    sends them, STORED when it has, REVIEWED or FAILED after the vision model,
+    REMOVED if the student turned the camera off. The objects' keys follow from
+    the row (`visual_domain.photo_key`), and `photos_deleted_at` is set only
+    once no upload link for them can still work.
+
+    `observations` is the model's answer, checked against its closed lists. It
+    never leaves the service: the student reads levels in words.
+    """
+
+    __tablename__ = "interview_photo_sets"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("interview_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    question_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="UPLOADING", nullable=False)
+    #: The most photos ever asked for, so every key that may exist is known.
+    photo_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    camera_off_seconds: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    upload_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    observations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    failure_reason: Mapped[str | None] = mapped_column(String(64))
+    provider: Mapped[str | None] = mapped_column(String(64))
+    model_id: Mapped[str | None] = mapped_column(String(128))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    #: When the review was last asked for.
+    review_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    photos_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "question_index", name="uq_interview_photo_set_slot"),
+        CheckConstraint(
+            "state IN ('UPLOADING', 'STORED', 'REVIEWED', 'FAILED', 'REMOVED')",
+            name="ck_interview_photo_sets_state",
+        ),
+        CheckConstraint(
+            f"question_index >= 0 AND question_index < {QUESTIONS_PER_SESSION}",
+            name="ck_interview_photo_sets_index",
+        ),
+        CheckConstraint(
+            # Room for a three-minute answer, as in 0052; the limit itself is the code's.
+            "photo_count BETWEEN 0 AND 36",
+            name="ck_interview_photo_sets_count",
+        ),
+        CheckConstraint(
+            "camera_off_seconds BETWEEN 0 AND 185",
+            name="ck_interview_photo_sets_camera_off",
+        ),
+        # What was seen is kept only for a set that was reviewed, so turning
+        # the camera off takes the findings with it.
+        CheckConstraint(
+            "(state = 'REVIEWED') = (observations IS NOT NULL)",
+            name="ck_interview_photo_sets_observations",
+        ),
+        # The sweep's: sets whose photos may still exist.
+        Index(
+            "ix_interview_photo_sets_not_deleted",
+            "created_at",
+            postgresql_where=text("photos_deleted_at IS NULL"),
+        ),
     )

@@ -96,7 +96,7 @@ async def test_refine_page_and_save(client: Any, mint_token: Any, monkeypatch: A
             (3, 800000, "INR", True),
             (5, 999999, "INR", True),
             (4, 1100000, "INR", True),
-            (7, 1200000, "INR", True),
+            (7, 1200001, "INR", True),  # the first rupee over the limit's step
             (8, 100000, "USD", True),
             (9, 1000000, "INR", False),
             (10, 1000000, "INR", True),
@@ -243,3 +243,59 @@ async def test_reject_unsafe_plans(client: Any, mint_token: Any, monkeypatch: An
     page = await client.get(f"{PATH}/{result.json()['id']}/candidates", headers=headers)
     assert page.json()["items"] == []
     assert len((await client.get(PATH, headers=headers)).json()) == 1
+
+
+async def test_pay_limits_are_rounded_to_steps(
+    client: Any, mint_token: Any, monkeypatch: Any
+) -> None:
+    """Limits anywhere in one step are the same search."""
+    headers = (await _employer(client, mint_token))["headers"]
+    skill = _token()
+    expected = 1_130_000
+    candidate = await _candidate(mint_token, skill, months=36, checked=True)
+    career = {
+        "completed": True,
+        "details": {"preferred_salary": expected, "preferred_salary_currency": "INR"},
+    }
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text("""
+            INSERT INTO candidate_profiles(user_id,career) VALUES (:id, CAST(:career AS jsonb))
+            ON CONFLICT (user_id) DO UPDATE SET career=excluded.career
+        """),
+            {"id": candidate["id"], "career": json.dumps(career)},
+        )
+    probes = [
+        {"max_salary_inr": expected - 1},
+        {"max_salary_inr": expected},
+        {"min_salary_inr": expected},
+        {"min_salary_inr": expected + 1},
+        {"min_salary_inr": expected + 1, "max_salary_inr": expected + 1},
+    ]
+    _model(monkeypatch, *(_filters(skills=[skill], **probe) for probe in probes))
+    found, said = [], []
+    for _ in probes:
+        created = await client.post(PATH, headers=headers, json={"message": "By expected pay"})
+        assert created.status_code == 201, created.text
+        said.append(created.json()["filters"])
+        page = await client.get(f"{PATH}/{created.json()['id']}/candidates", headers=headers)
+        found.append(len(page.json()["items"]))
+    assert found == [1] * len(probes)
+    # The employer is told the limits that were used, not the ones that were typed.
+    assert said[0] == said[1] and said[2] == said[3]
+    assert (said[4]["min_salary_inr"], said[4]["max_salary_inr"]) == (1_000_001, 1_200_000)
+
+    # A search kept before the limits were rounded is rounded when it is read.
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text("""
+            UPDATE employer_searches
+               SET filters = filters || '{"min_salary_inr": 1130001, "max_salary_inr": 1130001}'
+             WHERE id = :id
+        """),
+            {"id": created.json()["id"]},
+        )
+    page = await client.get(f"{PATH}/{created.json()['id']}/candidates", headers=headers)
+    assert len(page.json()["items"]) == 1
+    kept = (await client.get(PATH, headers=headers)).json()[0]["filters"]
+    assert (kept["min_salary_inr"], kept["max_salary_inr"]) == (1_000_001, 1_200_000)

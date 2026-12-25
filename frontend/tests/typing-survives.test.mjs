@@ -27,6 +27,7 @@ const store = (queries) => new Proxy({}, { get(_, key) {
 } });
 const router = { useRouter: () => ({ replace() {}, push() {} }), useParams: () => ({ id: "1", sessionId: "1" }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() };
 
+const monogram = { "@/features/student/formatters": { employerMonogram: () => "ST" } };
 const dates = { "@/features/student/formatters": { formatDate: String, formatDateTime: String } };
 
 const thread = { id: "1", state: "OPEN", topic: "OTHER", subject: "Plan", messages: [], priority: "NORMAL", history: [], live_integrity_signals: {} };
@@ -56,11 +57,54 @@ const PAGES = {
   "a live interview": {
     byItem: true,
     file: "app/(portal)/student/interview/[sessionId]/page.tsx",
-    modules: (error) => ({
-      "@/store/student/learning.api": store({ useGetInterviewSessionQuery: answered(session, error) }),
-    }),
-    draw: (page) => page.exports.default(),
+    modules: (error) => {
+      const recording = component("features/student/interview/use-interview-recording.ts", {
+        "@/lib/api/error-message": messages,
+        "@/store/student/learning.api": store({ useGetInterviewSessionQuery: answered(session, error) }),
+        "./use-leave-guard": { useLeaveGuard: () => ({}) },
+      });
+      return {
+        "@/features/student/interview/use-interview-recording": { ...recording.exports, useInterviewRecording: (id) => recording.render(() => recording.exports.useInterviewRecording(id)) },
+        "@/features/student/interview/use-photo-server": { usePhotoServer: () => ({}) },
+      };
+    },
+    draw: (page) => page.inside("InterviewSession")({ id: "1" }),
     kept: (tree) => /Question 1\s+of 5/.test(words(tree).replace(/\s+/g, " ")),
+  },
+  "a video interview being set up": {
+    file: "features/student/interview/video-setup.tsx",
+    globals: { setTimeout: (run) => run(), clearTimeout() {} },
+    modules: (error) => ({
+      "@/store/student": store({ useGetInterviewOfferQuery: answered({ currency: "INR", video: { priceMinor: 49900 }, agreements: {}, videoSessionsAvailable: 0 }, error) }),
+      "@/store/student/learning.api": store({}),
+      "@/features/student/addons/interview-device-probes": { interviewDeviceScope: () => "this browser" },
+      "./use-agreements": { useAgree: () => [async () => {}, false] },
+      "@/lib/format/money": component("lib/format/money.ts", {}).exports,
+    }),
+    draw: (page) => { page.render(() => page.exports.VideoSetup({})); return page.exports.VideoSetup({}); },
+    kept: (tree) => /Get your room ready/.test(words(tree)) && !nodes(tree).some((node) => node.type === "StudentErrorState"),
+    gone: "StudentErrorState",
+  },
+  "a student's interview with an employer": {
+    byItem: true,
+    file: "features/student/ai-interviews/interview-page.tsx",
+    modules: (error) => ({
+      "@/store/student/ai-interviews.api": store({ useGetMyAiInterviewQuery: answered({ id: "1", kind: "AUDIO", offered_kind: "AUDIO", consents: [], instructions: [], questions: [], job_title: "Accounts executive" }, error) }),
+      ...monogram, "./interview-words": { company: () => "Sharma Traders", standing: () => ({ next: "answer", title: "", body: "" }), facts: () => [] },
+    }),
+    draw: (page) => page.exports.AiInterviewPage({ id: "1" }),
+    kept: (tree) => /Sharma Traders invites you/.test(words(tree)),
+    gone: "StudentErrorState",
+  },
+  "a student's invitations from employers": {
+    file: "features/student/ai-interviews/my-interviews.tsx",
+    modules: (error) => ({
+      "@/store/student/ai-interviews.api": store({ useGetMyAiInterviewsQuery: answered([{ id: "1", job_title: "Accounts executive" }], error) }),
+      ...monogram, "./interview-words": { company: () => "Sharma Traders", standing: () => ({ next: null, title: "", body: "" }) },
+    }),
+    draw: (page) => page.exports.MyAiInterviews(),
+    kept: (tree) => /Accounts executive/.test(words(tree)),
+    gone: "StudentErrorState",
   },
   "a job being edited": {
     byItem: true,
@@ -309,8 +353,8 @@ const PAGES = {
   },
 };
 
-function drawn({ file, modules, draw }, error) {
-  const page = component(file, { "next/navigation": router, "@/lib/api/error-message": messages, ...modules(error) });
+function drawn({ file, modules, draw, globals }, error) {
+  const page = component(file, { "next/navigation": router, "@/lib/api/error-message": messages, ...modules(error) }, globals);
   return [page.render(() => draw(page, error)), page];
 }
 

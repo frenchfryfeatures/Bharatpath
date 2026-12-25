@@ -43,7 +43,7 @@ export function Practice() {
         setState("idle");
       };
       mic.start();
-      const timer = setTimeout(() => { if (mic.state === "recording") mic.stop(); }, 120000);
+      const timer = setTimeout(() => { if (mic.state === "recording") mic.stop(); }, 120_000);
       setState("recording");
     } catch {
       stream?.getTracks().forEach(track => track.stop());

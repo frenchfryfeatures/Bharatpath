@@ -10,7 +10,8 @@ Two implementations, and no stub (2026-12-23; the tests' own is in
 
 * **Unconfigured** -- the default. The audio route answers 503
   `interview_question_audio_unavailable` and the app shows the text alone.
-* **Sarvam** (`sarvam.SarvamSpeechProvider`, `bulbul`) -- the real one. It
+* **Sarvam** (`sarvam.SarvamSpeechProvider`, `bulbul`, voice Ishita) -- the
+  real one. It
   reads every one of our nine locales and processes in India.
 
 What a real implementation must satisfy:

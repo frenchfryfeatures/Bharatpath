@@ -57,6 +57,7 @@ function mapApiJobToEmployerJob(
     salaryMax: job.salary_max_minor / 100,
     minScore: job.min_score,
     skills: job.skills,
+    aiInterview: Boolean(job.ai_interview),
     applicantsCount: job.application_counts.total,
     applicantsInPipelineCount:
       stageCounts.SUBMITTED +

@@ -54,6 +54,7 @@ from app.core.pagination import (
 )
 from app.core.ratelimit import STATIC_POLICIES, hit
 from app.core.tenant import TenantContext
+from app.modules.ai_interviews import offer as ai_interview_offer
 from app.modules.discovery import service as discovery_service
 from app.modules.employer import service as employer_service
 from app.modules.jobs import engine, ranking, repository
@@ -297,10 +298,14 @@ async def list_jobs(
     counts = await repository.stage_counts(
         session, tenant_id=tenant_id, job_ids=[job.id for job in jobs]
     )
+    ai_interviews = await ai_interview_offer.labels(session, job_ids=[job.id for job in jobs])
     return Page[JobListItem](
         items=[
             JobListItem(
-                **JobResponse.model_validate(job).model_dump(),
+                **{
+                    **JobResponse.model_validate(job).model_dump(),
+                    "ai_interview": ai_interviews.get(job.id),
+                },
                 application_counts=ApplicationStageCounts(
                     total=sum(counts[job.id].values()), by_stage=counts[job.id]
                 ),
@@ -329,6 +334,8 @@ async def get_job_detail(
     counts = await repository.stage_counts(session, tenant_id=tenant_id, job_ids=[job_id])
     response = JobResponse.model_validate(job)
     response.insights = await job_insights(session, ctx=ctx, job_id=job_id)
+    labels = await ai_interview_offer.labels(session, job_ids=[job_id])
+    response = response.model_copy(update={"ai_interview": labels.get(job_id)})
     return JobDetailResponse(
         **response.model_dump(),
         application_counts=ApplicationStageCounts(
@@ -649,6 +656,7 @@ def _summary(
     employer_name: str | None,
     score: int | None,
     logos: dict[uuid.UUID, str],
+    ai_interviews: dict[uuid.UUID, str],
     saved: set[uuid.UUID] | frozenset[uuid.UUID] = frozenset(),
     experience_months: int | None = None,
     terms: MatchTerms | None = None,
@@ -684,6 +692,7 @@ def _summary(
         "eligibility": eligibility(min_score=job.min_score, score=score),
         "experience_met": _experience_met(job, experience_months),
         "saved": job.id in saved,
+        "ai_interview": ai_interviews.get(job.id),
     }
 
 
@@ -1018,6 +1027,7 @@ async def _board_page(
     tenant_ids = list({job.tenant_id for job in page})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    ai_interviews = await ai_interview_offer.labels(session, job_ids=[job.id for job in page])
     from app.modules.applications import service as applications_service
 
     application_states = await applications_service.states_for_jobs(
@@ -1034,6 +1044,7 @@ async def _board_page(
                     employer_name=names.get(job.tenant_id),
                     score=score,
                     logos=logos,
+                    ai_interviews=ai_interviews,
                     saved=saved,
                     experience_months=have_months,
                     terms=terms,
@@ -1109,6 +1120,7 @@ async def get_board_job(
     score = await current_score(session, user_id=user_id)
     names = await employer_service.public_names(session, tenant_ids=[job.tenant_id])
     logos = await profile_images_service.logo_urls(session, tenant_ids=[job.tenant_id])
+    ai_interviews = await ai_interview_offer.labels(session, job_ids=[job.id])
     # The two conditions `apply` checks, so the employer's own link is never
     # a way round them.
     city, state, career = await repository.candidate_matching_snapshot(
@@ -1140,6 +1152,7 @@ async def get_board_job(
         employer_name=names.get(job.tenant_id),
         score=score,
         logos=logos,
+        ai_interviews=ai_interviews,
         saved=saved,
         terms=terms,
         experience_months=have_months,
@@ -1197,6 +1210,31 @@ async def jobs_for_candidate(
         job.id: CandidateJobRef(job.title, names.get(job.tenant_id), logos.get(job.tenant_id))
         for job in jobs
     }
+
+
+class JobToInterviewFor(NamedTuple):
+    title: str
+    description: str
+    responsibilities: tuple[str, ...]
+    requirements: tuple[str, ...]
+
+
+async def job_to_interview_for(
+    session: AsyncSession, *, ctx: TenantContext, job_id: uuid.UUID
+) -> JobToInterviewFor:
+    """What the interviewer of an AI Interview is told about the job: what the
+    candidate can read on its page, and nothing an employer keeps to itself."""
+    await bind_candidate(session, ctx)
+    job = next(iter(await repository.jobs_by_id(session, job_ids=[job_id])), None)
+    if job is None:
+        raise JobNotFoundError()
+    content = parse_stored(job.details).content
+    return JobToInterviewFor(
+        title=job.title,
+        description=job.description,
+        responsibilities=tuple(content.responsibilities),
+        requirements=(*content.required_qualifications, *(job.skills or ())),
+    )
 
 
 async def recommend(
@@ -1390,6 +1428,9 @@ async def _recommended(
     tenant_ids = list({job.tenant_id for job, _, _ in entries})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    ai_interviews = await ai_interview_offer.labels(
+        session, job_ids=[job.id for job, _, _ in entries]
+    )
     saved = await repository.saved_job_ids(
         session, candidate_id=candidate_id, job_ids=[job.id for job, _, _ in entries]
     )
@@ -1405,6 +1446,7 @@ async def _recommended(
                 employer_name=names.get(job.tenant_id),
                 score=score,
                 logos=logos,
+                ai_interviews=ai_interviews,
                 saved=saved,
                 terms=terms,
                 experience_months=have_months,
@@ -1512,6 +1554,7 @@ async def board_jobs(
     tenant_ids = list({job.tenant_id for job in jobs})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    ai_interviews = await ai_interview_offer.labels(session, job_ids=[job.id for job in jobs])
     city, state, career = await repository.candidate_matching_snapshot(
         session, candidate_id=user_id
     )
@@ -1545,6 +1588,7 @@ async def board_jobs(
                     employer_name=names.get(job.tenant_id),
                     score=score,
                     logos=logos,
+                    ai_interviews=ai_interviews,
                     saved=saved,
                     terms=terms,
                     experience_months=have_months,
@@ -1628,6 +1672,8 @@ async def public_job_summaries(
         session, limit=size + 1, before=before, before_id=before_id
     )
     items = [PublicJobSummary.model_validate(row) for row in rows[:size]]
+    labels = await ai_interview_offer.labels(session, job_ids=[job.id for job in items])
+    items = [job.model_copy(update={"ai_interview": labels.get(job.id)}) for job in items]
     next_cursor = None
     if len(rows) > size:
         last = items[-1]
@@ -1717,6 +1763,9 @@ async def list_saved(
     tenant_ids = list({job.tenant_id for job, _, _, _ in page})
     names = await employer_service.public_names(session, tenant_ids=tenant_ids)
     logos = await profile_images_service.logo_urls(session, tenant_ids=tenant_ids)
+    ai_interviews = await ai_interview_offer.labels(
+        session, job_ids=[job.id for job, _, _, _ in page]
+    )
     from app.modules.applications import service as applications_service
 
     application_states = await applications_service.states_for_jobs(
@@ -1725,7 +1774,13 @@ async def list_saved(
     items = [
         SavedJob(
             **{
-                **_summary(job, employer_name=names.get(job.tenant_id), score=score, logos=logos),
+                **_summary(
+                    job,
+                    employer_name=names.get(job.tenant_id),
+                    score=score,
+                    logos=logos,
+                    ai_interviews=ai_interviews,
+                ),
                 "saved": True,
             },
             **application_states.get(job.id, {}),

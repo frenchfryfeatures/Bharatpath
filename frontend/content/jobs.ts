@@ -80,5 +80,6 @@ export type MarketingJob = Omit<ExampleJob, "type" | "mode" | "orgSize" | "exper
   publishedAt?: string;
   isLive?: boolean;
   external?: boolean;
+  aiInterview?: boolean;
   postedLabelOverride?: string;
 };

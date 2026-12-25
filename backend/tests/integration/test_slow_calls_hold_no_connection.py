@@ -11,6 +11,7 @@ transaction, and without it a candidate's reads come back empty.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -20,6 +21,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core import db, storage
+from app.modules.ai_interviews import taking
 from app.modules.assistant import service as assistant_service
 from app.modules.candidate import career_service
 from app.modules.discovery import ai_search
@@ -29,6 +31,7 @@ from app.modules.resume import service as resume_service
 from app.modules.resume_builder import rendering
 from tests.fake_interview import FakeQuestionWriter, FakeSpeaker, FakeTranscriber
 from tests.fake_planner import KeywordPlanner
+from tests.integration import ai_interview_helpers as employers
 from tests.integration.test_ai_search import PATH as SEARCHES
 from tests.integration.test_ai_search import _filters, _model
 from tests.integration.test_assistant import _ids, _say
@@ -273,6 +276,52 @@ async def test_an_interview_waits_for_its_question_and_its_voice_without_one(
     )
     assert len(following.json()["questions"]) == 2
     assert held == [0, 0, 0, 0], "hearing the answer, and the next question"
+
+
+async def test_an_employers_interview_waits_without_one_too(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,  # noqa: F811
+    held: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writer, ear, voice = FakeQuestionWriter(), FakeTranscriber(), FakeSpeaker()
+    monkeypatch.setattr(writer, "draft", _watched(held, writer.draft))
+    monkeypatch.setattr(ear, "transcribe", _watched(held, ear.transcribe))
+    monkeypatch.setattr(voice, "speak", _watched(held, voice.speak))
+    monkeypatch.setattr(taking, "get_employer_question_provider", lambda: writer)
+    monkeypatch.setattr(taking, "get_transcription_provider", lambda: ear)
+    monkeypatch.setattr(taking, "get_speech_provider", lambda: voice)
+    async with employers.on_sale():
+        employer, job = await employers.bought_job(client, mint_token)
+        a = await employers.passed_applicant(client, mint_token, employer, job)
+        interview_id = (await employers.invite(client, a)).json()["id"]
+    assert (await employers.start(client, a, interview_id)).status_code == 200
+
+    first = await employers.next_question(client, a, interview_id)
+    assert len(first.json()["questions"]) == 1, first.text
+    assert held == [0], "the first question"
+    spoken = await client.get(
+        f"{employers.MINE}/{interview_id}/questions/0/audio", headers=a["candidate"]["headers"]
+    )
+    assert spoken.status_code == 200, spoken.text
+    assert held == [0, 0], "its voice"
+    stored = await employers.answer(client, a, fake_s3, interview_id, 0)
+    assert stored.status_code == 200, stored.text
+    following = await employers.next_question(client, a, interview_id)
+    assert len(following.json()["questions"]) == 2, following.text
+    assert held == [0, 0, 0, 0], "hearing the answer, and the next question"
+
+    # Twelve at once: a double tap pays for one hearing and one question. What is
+    # out then may be another's own short read, so only the calls are counted.
+    stored = await employers.answer(client, a, fake_s3, interview_id, 1)
+    assert stored.status_code == 200, stored.text
+    together = await asyncio.gather(
+        *(employers.next_question(client, a, interview_id) for _ in range(12))
+    )
+    assert {r.status_code for r in together} == {200}
+    assert {len(r.json()["questions"]) for r in together} == {3}
+    assert len(held) == 6
 
 
 # --- the tool itself ------------------------------------------------------------

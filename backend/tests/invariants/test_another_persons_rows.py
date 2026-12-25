@@ -20,8 +20,15 @@ from typing import Any
 
 import pytest
 
+from app.modules.ai_interviews.copy import consent_version
 from app.modules.resume import history
 from tests.conftest import _seed_url, sessions
+from tests.integration.ai_interview_helpers import (
+    bought_job,
+    invite,
+    on_sale,
+    passed_applicant,
+)
 from tests.integration.test_candidate_marketplace import _candidate, _job
 from tests.integration.test_college import _allocate, _college
 from tests.integration.test_course_assessments_learning import _published, _start, _watch, _world
@@ -47,6 +54,7 @@ pytestmark = [pytest.mark.invariant, pytest.mark.integration]
 API = "/api/v1"
 RESUME, INTERVIEW = "/candidate/resume", "/candidate/interview/sessions/{session_id}"
 APPLICATION = "/candidate/applications/{application_id}"
+AI_INTERVIEW = "/candidate/ai-interviews/{interview_id}"
 ATTEMPT = "/candidate/courses/{course_id}/assessments/{assessment_id}/attempts/{attempt_id}"
 
 Ids = dict[str, Any]
@@ -79,8 +87,32 @@ ROUTES: dict[str, list[tuple[str, str, Any]]] = {
         ("GET", INTERVIEW + "/report", None),
         ("POST", INTERVIEW + "/answers/{question_index}/upload", None),
         ("POST", INTERVIEW + "/answers/{question_index}/complete", {"duration_ms": 30_000}),
+        ("GET", INTERVIEW + "/camera/tips", None),
+        ("POST", INTERVIEW + "/answers/{question_index}/photos/upload", {"sizes": [30_000]}),
+        (
+            "POST",
+            INTERVIEW + "/answers/{question_index}/photos/complete",
+            {"camera_off_seconds": 0},
+        ),
+        ("DELETE", INTERVIEW + "/camera", None),
+        ("POST", INTERVIEW + "/finish-early", {"expected_saved": 5}),
         ("POST", INTERVIEW + "/next-question", None),
         ("POST", INTERVIEW + "/complete", None),
+    ],
+    "an employer's interview": [
+        ("GET", AI_INTERVIEW, None),
+        (
+            "POST",
+            AI_INTERVIEW + "/start",
+            {"kind": "AUDIO", "consent_version": consent_version("AUDIO")},
+        ),
+        ("POST", AI_INTERVIEW + "/next-question", None),
+        ("GET", AI_INTERVIEW + "/questions/{question_index}/audio", None),
+        ("POST", AI_INTERVIEW + "/questions/{question_index}/begin", None),
+        ("POST", AI_INTERVIEW + "/questions/{question_index}/recorded", None),
+        ("POST", AI_INTERVIEW + "/questions/{question_index}/upload", None),
+        ("PUT", AI_INTERVIEW + "/questions/{question_index}", {"duration_ms": 30_000}),
+        ("POST", AI_INTERVIEW + "/decline", None),
     ],
     "application": [
         ("GET", APPLICATION, None),
@@ -161,6 +193,15 @@ async def _session(client: Any, mint_token: Any, s3: FakeS3) -> Person:
     return me["headers"], {"session_id": (await _interview(client, me, s3))["id"]}
 
 
+async def _ai_interview(client: Any, mint_token: Any, _: FakeS3) -> Person:
+    async with on_sale():
+        employer, job = await bought_job(client, mint_token)
+        applicant = await passed_applicant(client, mint_token, employer, job)
+        invited = await invite(client, applicant)
+    assert invited.status_code == 201, invited.text
+    return applicant["candidate"]["headers"], {"interview_id": invited.json()["id"]}
+
+
 async def _application(client: Any, mint_token: Any, _: FakeS3) -> Person:
     a = await _applied(client, mint_token)
     event = await _event_id("applications.application_submitted", a["id"])
@@ -222,6 +263,7 @@ Maker = Callable[[Any, Any, FakeS3], Awaitable[Person]]
 MAKERS: dict[str, Maker] = {
     "resume": _resume,
     "interview": _session,
+    "an employer's interview": _ai_interview,
     "application": _application,
     "shortlist": _invited,
     "college, accepting": _college_invitation,

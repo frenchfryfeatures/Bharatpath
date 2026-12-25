@@ -105,8 +105,11 @@ def upgrade():
     op.execute(
         "GRANT UPDATE(started_at, registered_at, referred_id) ON referral_journeys TO bharatpath_app"
     )
+    op.execute(erase_with_referrals(_erasure()))
+
+
+def erase_with_referrals(source: str) -> str:
     anchor = "DELETE FROM course_views WHERE user_id = p_user_id;"
-    source = _erasure()
     assert source.count(anchor) == 1
     deletes = """
           DELETE FROM referral_journeys WHERE referrer_id=p_user_id OR referred_id=p_user_id;
@@ -114,7 +117,7 @@ def upgrade():
           DELETE FROM personal_codes WHERE user_id=p_user_id;
           GET DIAGNOSTICS n = ROW_COUNT; m := m || jsonb_build_object('personal_codes', n);
           """
-    op.execute(source.replace(anchor, deletes + anchor))
+    return source.replace(anchor, deletes + anchor)
 
 
 def downgrade():

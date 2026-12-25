@@ -367,6 +367,36 @@ and evaluation costs fall by roughly an order of magnitude.
 > The SRS's own device-check table still lists "Lighting". That row is dead — flag it to whoever
 > maintains the SRS.
 
+**Reversed — client, 2026-12-23 (told to us by the backend lead; get it in writing).** A Video
+Interview is offered beside the audio one, which stays. Decided the same day: video is **for
+adults only**, by an "I am 18 or older" tick (audio stays open to everyone); it **costs more than
+audio** (no figure given: ₹499 is our placeholder); the student sees their own face, with the
+question on black glass over it; **a photo every 5 seconds** while answering; and answers of both
+kinds may last **3 minutes** instead of 2. The device check still has no camera or lighting row:
+the camera has its own set-up step, so a camera fault never blocks an audio interview.
+→ `superpowers/specs/2026-12-23-video-interview-design.md`.
+
+**Added 2026-12-24 (backend lead).** Students are told they are **being recorded**, never that
+photos are taken or how often. The camera **cannot be turned off** during the interview, set-up
+does not offer "Do an audio interview instead", and nobody is asked what to leave out of the
+feedback.
+
+**Also 2026-12-24 (backend lead).** A question asked in any earlier interview, audio or video,
+must **never be repeated**. The website's video interview runs in **full screen** with a warning
+on leaving it, and BharatPath's branding is at the top left. **Where the student's eyes look is
+checked**, and they are told that an interviewer may think they are cheating when the eyes are
+elsewhere.
+
+**2026-12-25 (backend lead).** Mock interview answers are back to **2 minutes**, audio and video.
+Live tips come **every minute or two** and use what the review of earlier answers saw. A second
+person, a face too close and a hand over the eyes must be flagged. Admin analytics show audio and
+video apart. The employers' AI Interview, specified at 3 minutes, also becomes **2** (asked and
+answered the same day): 12 minutes of answering in all instead of 18.
+
+**Also 2026-12-25 (backend lead).** A student chooses **English, Hindi or Hinglish** before a mock
+interview, audio or video, from **a small dropdown**. The questions and Ishita's voice use it; the
+rest of the app does not change. Not asked for employers' interviews, which stay in the language they are in today.
+
 ---
 
 ### 0.2 "Phone-based" — a real call, or in-app recording? · was a BLOCKER

@@ -24,6 +24,7 @@ import {
   candidateDetailsWithDefaults,
   JobDescriptionView,
 } from "@/features/jobs";
+import { AiInterviewNotice } from "@/features/jobs/ai-interview-label";
 import { formatSalary } from "@/features/student/formatters";
 import { getApiErrorCode, getApiErrorStatus, givesWay } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
@@ -365,6 +366,7 @@ export function JobDetail() {
               onApply={canSubmitApplication && !external ? () => void submitApplication() : undefined}
               onViewApplication={() => router.push("/student/board")}
             />
+            {listing.aiInterview ? <AiInterviewNotice kind={listing.aiInterview} /> : null}
             <JobFacts listing={listing} details={details} />
           </>
         }

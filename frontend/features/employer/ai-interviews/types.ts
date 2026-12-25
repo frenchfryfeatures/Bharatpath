@@ -1,0 +1,81 @@
+/** The server's own shapes (`ai_interviews/schemas.py`). Money is in paise. */
+export type InterviewKind = "AUDIO" | "VIDEO";
+export type InterviewState =
+  | "INVITED"
+  | "STARTED"
+  | "SUBMITTED"
+  | "DECLINED"
+  | "CANCELLED"
+  | "EXPIRED";
+
+export interface Seats {
+  total: number;
+  used: number;
+  reserved: number;
+  remaining: number;
+}
+
+export interface PackageOffer {
+  kind: InterviewKind;
+  seats: number;
+  price_minor: number;
+  tax_inclusive: boolean;
+  /** Shown before payment, word for word: the server keeps them with it. */
+  terms: string[];
+}
+
+export interface EmployerQuestion {
+  text: string;
+  priority: boolean;
+}
+
+export interface JobInterview {
+  job_id: string;
+  can_buy: boolean;
+  cannot_buy_reason: string | null;
+  offers: PackageOffer[];
+  kind: InterviewKind | null;
+  language: string | null;
+  seats: Seats | null;
+  questions: EmployerQuestion[];
+  questions_per_interview: number;
+  answer_seconds: number;
+  max_priority: number;
+  price_is_placeholder: boolean;
+}
+
+export interface InterviewSummary {
+  id: string;
+  state: InterviewState;
+  offered_kind: InterviewKind;
+  kind: InterviewKind | null;
+  invited_at: string;
+  expires_at: string;
+  started_at: string | null;
+  submitted_at: string | null;
+  ended_at: string | null;
+}
+
+export interface ApplicantInterview {
+  interview: InterviewSummary | null;
+  can_invite: boolean;
+  cannot_invite_reason: string | null;
+  seats: Seats | null;
+}
+
+export interface RecordedQuestion {
+  index: number;
+  prompt: string;
+  priority: boolean;
+  restarted: boolean;
+  recording: { url: string; mime: string; duration_ms: number } | null;
+}
+
+export interface InterviewRecordings {
+  interview: InterviewSummary;
+  questions_total: number;
+  answered: number;
+  questions: RecordedQuestion[];
+  expires_in_seconds: number;
+  kept_until: string | null;
+}

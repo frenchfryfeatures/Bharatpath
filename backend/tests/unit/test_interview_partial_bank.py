@@ -14,6 +14,7 @@ def test_partial_bank_exposes_all_six_questions_without_changing_saved_wording(m
             key=q.key,
             prompt="Saved wording" if i == 0 else q.prompt,
             looking_for=q.looking_for,
+            prompt_in_english=None,
             source=SOURCE_BANK,
         )
         for i, q in enumerate(SET_TWO.questions[:2])
@@ -42,6 +43,7 @@ def test_adaptive_session_does_not_receive_fixed_bank_questions(monkeypatch):
                 key=None,
                 prompt=q.prompt,
                 looking_for=q.looking_for,
+                prompt_in_english=None,
                 source=SOURCE_BANK,
             ),
             SimpleNamespace(
@@ -50,6 +52,7 @@ def test_adaptive_session_does_not_receive_fixed_bank_questions(monkeypatch):
                 key=None,
                 prompt="What would you do next?",
                 looking_for="A clear next step",
+                prompt_in_english=None,
                 source=SOURCE_MODEL,
             ),
         ]

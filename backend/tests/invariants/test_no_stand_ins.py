@@ -1,7 +1,7 @@
 """A candidate is answered by the real provider or by nobody (the user, 2026-12-23).
 
-The chat's replies and the mock interview's questions, transcripts, feedback
-and voice each had a stub in the product, refused in staging and prod only,
+The chat's replies and the mock interview's questions, transcripts, feedback,
+voice and camera notes each had a stub in the product, refused in staging and prod only,
 while both live hosts run `ENVIRONMENT=dev`. On 2026-12-18 one local interview
 was asked by the stub from start to finish: the settings file still said so.
 
@@ -31,6 +31,7 @@ from app.modules.interview.evaluation import (
 )
 from app.modules.interview.questions import QuestionUnavailableError, get_question_provider
 from app.modules.interview.speech import QuestionAudioUnavailableError, get_speech_provider
+from app.modules.interview.vision import VisionUnavailableError, get_vision_provider
 from app.settings import Environment, Settings
 
 #: Setting -> (everything it may be, its default).
@@ -40,12 +41,16 @@ PROVIDERS: dict[str, tuple[set[str], str]] = {
     "interview_evaluation_provider": ({"openai", "none"}, "none"),
     "interview_transcription_provider": ({"sarvam", "none"}, "none"),
     "interview_question_speech_provider": ({"sarvam", "none"}, "none"),
+    "interview_vision_provider": ({"openai", "none"}, "none"),
 }
 
 #: The method that answers -> its module, and every class there that has it.
 ANSWERED_BY: dict[str, tuple[ModuleType, set[str]]] = {
     "plan": (assistant, {"Planner", "OpenAIPlanner"}),
-    "draft": (interview, {"QuestionProvider", "OpenAIQuestionProvider"}),
+    "draft": (
+        interview,
+        {"QuestionProvider", "OpenAIQuestionProvider", "OpenAIEmployerQuestionProvider"},
+    ),
     "transcribe": (
         interview,
         {
@@ -62,6 +67,10 @@ ANSWERED_BY: dict[str, tuple[ModuleType, set[str]]] = {
         interview,
         {"SpeechProvider", "SarvamSpeechProvider", "UnconfiguredSpeechProvider"},
     ),
+    "describe": (
+        interview,
+        {"VisionProvider", "OpenAIVisionProvider", "UnconfiguredVisionProvider"},
+    ),
 }
 
 #: Settings that start in every environment, the deployed ones included.
@@ -71,6 +80,7 @@ STARTS: dict[str, Any] = {
     "interview_evaluation_provider": "none",
     "interview_transcription_provider": "none",
     "interview_question_speech_provider": "none",
+    "interview_vision_provider": "none",
     "openai_api_key": "sk-test",
     "payments_provider": "none",
     "database_url": "postgresql+asyncpg://u:p@localhost/db",
@@ -128,7 +138,7 @@ def test_only_the_real_provider_is_in_the_product(method: str) -> None:
 
 
 async def test_with_none_nobody_answers() -> None:
-    """The test environment sets all five to `none`."""
+    """The test environment sets all six to `none`."""
     with pytest.raises(AssistantUnavailableError):
         get_planner()
     with pytest.raises(QuestionUnavailableError):
@@ -139,3 +149,5 @@ async def test_with_none_nobody_answers() -> None:
         await get_evaluation_provider().evaluate(answers=[])
     with pytest.raises(QuestionAudioUnavailableError):
         await get_speech_provider().speak(text="Tell me about your work.", language="en")
+    with pytest.raises(VisionUnavailableError):
+        await get_vision_provider().describe(photos=[])

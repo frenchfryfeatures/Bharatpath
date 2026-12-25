@@ -27,7 +27,8 @@ lists the API calls behind it.
 > - **The scale is 700–990**, not 680–999 (R2, R10).
 > - **Employers do not unlock candidates, and there are no credits.** An employer pays for a
 >   period and can open any profile. Every open is logged (R14).
-> - **The mock interview is audio only.** It has no camera and no lighting check.
+> - **The mock interview is audio, or video on the phone** (client, 2026-12-23, reversing
+>   "audio only"). The device check still has no camera or lighting row.
 >
 > Each section below has a **"Differs from mockup"** table. Build what the
 > table says, not what the mockup shows. Where the table says *open*, the
@@ -175,7 +176,7 @@ Android, phone-first, low-end devices, slow networks.
 | Blocked job: "One fix closes the gap → Work on my score" | Generic message: "Your score does not meet this employer's requirement." Optional links to the add-ons, with no promise about this job | R11 |
 | Questionnaire "FREE", 24 Likert questions, "Employers see only a badge" | **12 questions** of mixed types (single, multi, number, yes/no, text), **behind the subscription, no badge**. It still never changes the score | Built bank; blocker E21 |
 | Mock interview "Resume score: Not affected" | **A completed session adds +20** to the score, up to +60 across three sessions. From the fourth session on, say clearly *before payment* that it will not increase the score | R1, R10 |
-| Interview "Audio or video", camera and lighting checks | **Audio only.** Checks: microphone, audio output, network, storage, quiet room | Decided |
+| Interview "Audio or video", camera and lighting checks | **Audio, or video on the phone** (2026-12-23). Checks for both: microphone, audio output, network, storage, quiet room. The camera has its own set-up step | Decided |
 | "One retake per question" | A retake is allowed **only before the answer is submitted**. Once `/complete` is called, the answer is final | A stored answer never changes |
 | "Your session waits 30 days", "deleted after 90 days", "report under 10 min" | Don't promise durations. The session stays open until finished. **Audio retention is undecided** (E22), and with no feedback provider set up the report stays pending | Open items |
 | Privacy "Who has seen me · unlocked your contact" | No unlocks exist. Employers can open any profile with an active subscription. **"Who has seen me" is `GET /candidate/profile/views`**: organisation name and last viewed time, last 90 days. No recruiter name and no view count | R14 |
@@ -635,6 +636,12 @@ flowchart LR
     score."
   - `false` → "You've completed 3 sessions. This one is for practice and **will
     not increase your score**."
+- `video` present → two cards, **Audio** and **Video**, each with its price or "Paid for". Video
+  says "18 or older" and leads to S21v. `video: null` → no choice is shown.
+- **Interview language** (2026-12-25): one line with a small dropdown of English, Hindi and
+  Hinglish, and the offer's `language` selected first. For audio it is on this screen once audio is
+  chosen; for video it is in **Get your room ready** (S21v). It is shown every time, already
+  answered, and never as a step of its own. No `language` in the offer → not shown.
 - `open_session_id` present → the CTA is **Resume interview** → S21e for the
   next unanswered question.
 - `sessions_available > 0` → the CTA is **Start interview** (already paid).
@@ -668,7 +675,10 @@ a time · find a quiet spot. Remove "deleted after 90 days". **I'm ready** →
 **S21f · Recording:** timer, level meter, **Stop**. Mono audio (Opus or AAC).
 There is a hard maximum per answer, so stop automatically at the limit. **Do not
 allow leaving without a confirmation** ("Your session stays open. You can come
-back.").
+back."). On the website a link, **Leave interview** and the Back button all open
+one dialog, **Leave this interview?**, with **Stay** and **Leave** (2026-12-25);
+a recording carries on while it is open. Closing the tab can only show the
+browser's own warning.
 
 **S21g · Keep or retake:** playback, duration, "Audio came through clearly" (or
 a warning if silent). **Retake** discards the local file and returns to S21e;
@@ -687,6 +697,36 @@ answer was already saved, so mark it as sent.
 received. We'll notify you when your report is ready." **With no feedback
 provider set up the report stays pending.** Show this state and a Home card; do
 not promise a time.
+
+**S21v · Video set-up** (app `/video-setup`, website `/student/interview/video`): choosing Video opens
+**Interview privacy**, and **Get your room ready** comes straight after it (light, background,
+framing, posture, eye contact, clothes, just you), with the interview language at the top. Then only what is still needed: the device
+check (S21a) when none passed in the last hour → **What you are agreeing to**
+(`GET .../video-consent`: every statement, an unticked box each, and the score line) →
+**Pay ₹… to continue** → the camera, full screen, with live checks on glass → **Start interview**
+(on the website this press also asks the browser for full screen). Audio is chosen on the page
+before, by going back. Say "recorded", never "photos".
+
+**A box is ticked once** (the client, 2026-12-24), for audio and video alike. Going ahead saves it
+(`POST .../interview/agreements`) and the offer's `agreements` says which to leave out, so a
+returning student goes from the room straight to payment or the camera, and **Continue
+interview** straight in. Nothing on screen says it was saved. New wording, or a camera
+that was turned off, asks again. The score line is then only said, beside the pay button.
+
+**S21w · Video interview:** the student's own face fills the screen. At the top: BharatPath at
+the left, progress, a label ("Camera on", or "Recording" while answering), and leave at the
+right. The label is not a button: the
+camera cannot be turned off, and only one that fails offers *Continue with audio*. Under it the question, white on black
+glass. At the bottom, on glass: live checks, the tips switch, record or stop, the time. Four
+steady corners turn amber when something needs fixing. A short tip every
+minute or two, one at a time (2026-12-25): what is wrong now, else something the review saw in
+an earlier answer, else a line of coaching. The checks run between answers too, and no tick is
+shown to an empty chair. They also catch somebody behind the student, a face too close, and a
+hand over the eyes ("Eyes hidden"). Each answer has up to 2 minutes. The website adds a tip when the eyes stay off the camera ("An interviewer may think you
+are cheating."), and covers the interview with a warning when full screen is left: **Back to
+full screen**, or **Leave the interview**; an answer goes on recording behind it. The report gains **On camera** (`on_camera`). On a wide screen the
+live checks and tips sit in a panel at the right, and on a short laptop the question is
+wider and shallower, so it does not cover the eyes.
 
 **S21j / S21k · Report and answer detail — mockups 32–33:** designed but **no
 API yet**. Don't mark accent, fluency, pace or filler words. The client ruled

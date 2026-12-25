@@ -44,8 +44,11 @@ from app.modules.admin.analytics_schemas import (
     DayValues,
     DiscountsStrip,
     DisputeStrip,
+    EmployerInterviewKindCounts,
     GrowthAnalytics,
     IntegrityStrip,
+    InterviewCounts,
+    InterviewKindCounts,
     InterviewStats,
     Kpi,
     KybStrip,
@@ -424,7 +427,10 @@ async def addons(
     s, e = window.start_at, window.end_at
     async with _read(session, ctx, "addons", request_id, **_range_meta(window)) as reader:
         courses = await repo.course_rows(reader, s=s, e=e)
-        interviews = await repo.interview_stats(reader, s=s, e=e)
+        practice = [
+            InterviewKindCounts(**dict(row)) for row in await repo.interview_stats(reader, s=s, e=e)
+        ]
+        employers = await repo.employer_interview_stats(reader, s=s, e=e)
         counts = await repo.addon_counts(reader, s=s, e=e)
 
     return AddonsAnalytics(
@@ -440,7 +446,14 @@ async def addons(
             )
             for c in courses
         ],
-        interviews=InterviewStats(**{k: int(v) for k, v in dict(interviews).items()}),
+        interviews=InterviewStats(
+            by_kind=practice,
+            **{
+                name: sum(getattr(row, name) for row in practice)
+                for name in InterviewCounts.model_fields
+            },
+        ),
+        employer_interviews=[EmployerInterviewKindCounts(**dict(row)) for row in employers],
         questionnaires_submitted=counts["questionnaires"],
         builder=BuilderStats(
             drafts_started=counts["drafts"],

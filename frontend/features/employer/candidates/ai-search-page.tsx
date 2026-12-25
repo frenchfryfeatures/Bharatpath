@@ -305,6 +305,11 @@ export function AiSearchPage() {
                       {label}
                     </span>
                   ))}
+                  {(active.filters.min_salary_inr || active.filters.max_salary_inr) && (
+                    <p className="w-full text-xs leading-relaxed text-[#536684]">
+                      Pay limits are widened to a set range, so nobody’s exact figure is shown.
+                    </p>
+                  )}
                 </div>
                 <label htmlFor="candidate-request" className="sr-only">
                   Refine this search

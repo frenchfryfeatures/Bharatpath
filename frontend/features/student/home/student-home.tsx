@@ -41,14 +41,16 @@ export function StudentHome() {
 
   const interviewPrice =
     interview.data?.onSale && interview.data.priceMinor != null
-      ? formatMinor(interview.data.priceMinor, interview.data.currency)
+      ? (interview.data.video ? "From " : "") +
+        formatMinor(interview.data.priceMinor, interview.data.currency)
       : null;
 
+  const ready = (interview.data?.sessionsAvailable ?? 0) + (interview.data?.videoSessionsAvailable ?? 0);
   const interviewSubtitle = interview.data?.openSessionId
     ? "Continue your session"
-    : (interview.data?.sessionsAvailable ?? 0) > 0
-      ? `${countOf(interview.data?.sessionsAvailable ?? 0, "session")} available`
-      : "1-on-1 AI practice";
+    : ready > 0
+      ? `${countOf(ready, "session")} available`
+      : interview.data?.video ? "Audio or video" : "1-on-1 AI practice";
 
   const firstCourse = courses.data?.[0];
   const coursesPrice =

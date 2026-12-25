@@ -1,7 +1,7 @@
 """Stand-ins for the mock interview's models and voice, for tests and nothing else.
 
-A candidate's questions, transcripts, feedback and spoken questions come from
-the real provider or from nobody (the user, 2026-12-23), so these live here,
+A candidate's questions, transcripts, feedback, spoken questions and camera
+notes come from the real provider or from nobody (the user, 2026-12-23), so these live here,
 where no setting can reach them, and `tests/invariants/test_no_stand_ins.py`
 fails if one comes back into `app/`. Each is deterministic from what it is
 given, so a test can predict a report.
@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import io
 import wave
+from collections.abc import Sequence
 from typing import Any, Final
 
 from app.modules.interview.bank import DIMENSIONS, RATING_MAX
@@ -19,6 +20,7 @@ from app.modules.interview.domain import KIND_FOLLOW_UP, KIND_NEW_TOPIC, KIND_OP
 from app.modules.interview.evaluation import AnswerForEvaluation, Transcript
 from app.modules.interview.questions import QuestionContext
 from app.modules.interview.speech import Speech
+from app.modules.interview.vision import Photo, VisionReply
 
 #: An answer of this many bytes or fewer is heard as silence, which is how a
 #: test reaches the `no_speech` path through real stored audio.
@@ -143,3 +145,38 @@ class FakeSpeaker:
             out.setframerate(_RATE)
             out.writeframes(b"\x00\x00" * int(_RATE * _SECONDS))
         return Speech(audio=buffer.getvalue(), mime="audio/wav")
+
+
+class FakeLooker:
+    """Describes every photo the same way: fine, but with a window behind the
+    student, so a report has something to show."""
+
+    name = "test"
+    model_id = "test-vision"
+    prompt_version = "test-1"
+
+    async def describe(self, *, photos: Sequence[Photo]) -> VisionReply:
+        return VisionReply(
+            {
+                "photos": [
+                    {
+                        "photo_id": photo.photo_id,
+                        "unusable_reason": "none",
+                        "other_faces": "none",
+                        "real_people": "one",
+                        "posture": "upright",
+                        "facing": "towards_camera",
+                        "eyes": "towards_screen",
+                        "framing": "good",
+                        "camera_height": "eye_level",
+                        "lighting": "bright_behind",
+                        "background": "tidy",
+                        "attire": "ready",
+                        "distractions": [],
+                        "detail": "Bright window behind the chair",
+                        "confidence": "high",
+                    }
+                    for photo in photos
+                ]
+            }
+        )

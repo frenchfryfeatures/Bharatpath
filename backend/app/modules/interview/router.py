@@ -29,21 +29,33 @@ from app.core.deps import (
 )
 from app.modules.billing import service as billing_service
 from app.modules.billing.schemas import CheckoutResponse
-from app.modules.interview import service
+from app.modules.interview import service, visual_copy, visual_service
 from app.modules.interview.bank import ANSWER_SECONDS, PREPARATION_SECONDS, QUESTIONS_PER_SESSION
 from app.modules.interview.domain import DEVICE_PROBE_BYTES, DeviceReadings
 from app.modules.interview.schemas import (
+    AgreementRequest,
     AnswerResponse,
     AnswerSchema,
     AnswerUploadResponse,
+    CameraAreaSchema,
+    CameraIssueSchema,
+    CameraNoticeSchema,
+    CameraSchema,
     CompleteAnswerRequest,
+    CompletePhotosRequest,
     DeviceCheckRequest,
     DeviceCheckResponse,
     DeviceProbeResponse,
     DimensionFeedbackSchema,
+    FinishEarlyRequest,
     InterviewCheckoutRequest,
     InterviewReportResponse,
+    LiveTipSchema,
+    LiveTipsResponse,
     OfferResponse,
+    OnCameraSchema,
+    PhotoUploadRequest,
+    PhotoUploadResponse,
     QuestionAudioResponse,
     QuestionFeedbackSchema,
     QuestionSchema,
@@ -51,6 +63,14 @@ from app.modules.interview.schemas import (
     SessionHistoryItem,
     SessionResponse,
     SessionSummary,
+    StartSessionRequest,
+    VideoConsentResponse,
+    VideoOfferSchema,
+)
+from app.modules.interview.visual_domain import (
+    MAX_PHOTO_BYTES,
+    MAX_PHOTOS_PER_ANSWER,
+    PHOTO_INTERVAL_SECONDS,
 )
 
 router = APIRouter()
@@ -73,6 +93,7 @@ def _session_response(view: service.SessionView) -> SessionResponse:
         question_set_code=row.question_set_code,
         question_set_title=view.question_set.title,
         question_set_version=row.question_set_version,
+        language=view.language,
         created_at=row.created_at,
         started_at=row.started_at,
         completed_at=row.completed_at,
@@ -103,6 +124,59 @@ def _session_response(view: service.SessionView) -> SessionResponse:
             )
             for i in range(QUESTIONS_PER_SESSION)
         ],
+        mode=row.mode,
+        camera=(
+            CameraSchema(
+                photo_interval_seconds=PHOTO_INTERVAL_SECONDS,
+                max_photos=MAX_PHOTOS_PER_ANSWER,
+                max_photo_bytes=MAX_PHOTO_BYTES,
+            )
+            if view.camera is not None
+            else None
+        ),
+    )
+
+
+def _on_camera(seen: visual_service.OnCamera | None) -> OnCameraSchema | None:
+    if seen is None:
+        return None
+    if seen.feedback is None:
+        return OnCameraSchema(status=seen.status)
+    return OnCameraSchema(
+        status=seen.status,
+        photos_reviewed=seen.feedback.photos_reviewed,
+        simulated=seen.simulated,
+        top_fix=visual_copy.top_fix(seen.feedback),
+        areas=[
+            CameraAreaSchema(
+                code=area.code,
+                label=visual_copy.AREA_LABELS[area.code],
+                level=area.level,
+                evidence=visual_copy.evidence_text(area),
+                practice=visual_copy.PRACTICE[area.code],
+                issues=[
+                    CameraIssueSchema(
+                        code=issue.code,
+                        frequency=visual_copy.frequency_text(issue, area),
+                        seen=visual_copy.seen_text(issue.code, issue.question_indexes),
+                        why=visual_copy.ISSUES[issue.code].why,
+                        fix=visual_copy.ISSUES[issue.code].fix,
+                        question_indexes=list(issue.question_indexes),
+                        example=issue.example,
+                    )
+                    for issue in area.issues
+                ],
+            )
+            for area in seen.feedback.areas
+        ],
+        noticed=[
+            CameraNoticeSchema(
+                code=notice.code,
+                text=visual_copy.noticed_text(notice.code, notice.question_indexes),
+                question_indexes=list(notice.question_indexes),
+            )
+            for notice in seen.feedback.noticed
+        ],
     )
 
 
@@ -117,6 +191,7 @@ async def get_offer(
 ) -> OfferResponse:
     offer = await service.offer(session, user_id=user.user_id, device_scope=device_scope)
     return OfferResponse(
+        agreements=offer.agreements,
         on_sale=offer.product is not None,
         price_minor=offer.product.price_minor if offer.product is not None else None,
         will_increase_score=offer.will_increase_score,
@@ -129,6 +204,46 @@ async def get_offer(
         ),
         sessions_available=offer.sessions_available,
         open_session_id=offer.open_session_id,
+        open_session_mode=offer.open_session_mode,
+        answers_saved=offer.answers_saved,
+        questions_total=QUESTIONS_PER_SESSION,
+        video=(
+            VideoOfferSchema(price_minor=offer.video_product.price_minor)
+            if offer.video_product is not None
+            else None
+        ),
+        video_sessions_available=offer.video_sessions_available,
+        language=offer.language,
+    )
+
+
+@router.post(
+    "/agreements",
+    dependencies=PayingCandidate,
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Record an explicitly submitted interview agreement",
+)
+async def accept_agreement(
+    payload: AgreementRequest, user: CurrentUser, session: DbSession
+) -> None:
+    await service.accept_agreement(
+        session, user_id=user.user_id, kind=payload.kind, version=payload.version
+    )
+
+
+@router.get(
+    "/video-consent",
+    response_model=VideoConsentResponse,
+    dependencies=PayingCandidate,
+    summary="What a student agrees to before a video interview",
+)
+async def get_video_consent() -> VideoConsentResponse:
+    """Show `statements` and one unticked box per confirmation. Send `version`
+    to checkout and to start: that is the agreement."""
+    return VideoConsentResponse(
+        version=visual_copy.VIDEO_CONSENT_VERSION,
+        statements=list(visual_copy.CONSENT_STATEMENTS),
+        confirmations=list(visual_copy.CONSENT_CONFIRMATIONS),
     )
 
 
@@ -200,12 +315,17 @@ async def checkout_session(
     """Refused before any payment exists without a passed device check (409
     `interview_device_check_required`), or, when the session cannot move the
     score, without the acknowledgement (409
-    `interview_no_score_increase_unacknowledged`). Nothing is granted here."""
+    `interview_no_score_increase_unacknowledged`). A video interview is also
+    refused without the current consent (409 `interview_video_consent_required`)
+    or while video is off (404 `interview_video_not_offered`). Nothing is
+    granted here."""
     payment = await billing_service.checkout_interview_session(
         session,
         user_id=user.user_id,
         acknowledge_no_score_increase=payload.acknowledge_no_score_increase,
         device_scope=device_scope,
+        mode=payload.mode,
+        consent_version=payload.consent_version,
     )
     return CheckoutResponse.of(payment)
 
@@ -218,9 +338,24 @@ async def checkout_session(
     summary="Start a session, or resume the one in progress",
 )
 async def start_session(
-    user: CurrentUser, session: DbSession, device_scope: OptionalDeviceScope = None
+    user: CurrentUser,
+    session: DbSession,
+    device_scope: OptionalDeviceScope = None,
+    payload: StartSessionRequest | None = None,
 ) -> SessionResponse:
-    started = await service.start_session(session, user_id=user.user_id, device_scope=device_scope)
+    """No body starts an audio interview. An interview already in progress is
+    returned whatever was asked for, so read `mode` and `language` from the answer. A video
+    interview needs one bought as video, and the current consent."""
+    asked = payload or StartSessionRequest()
+    started = await service.start_session(
+        session,
+        user_id=user.user_id,
+        device_scope=device_scope,
+        mode=asked.mode,
+        consent_version=asked.consent_version,
+        use_video_purchase=asked.use_video_purchase,
+        language=asked.language,
+    )
     return _session_response(started.view)
 
 
@@ -247,6 +382,7 @@ async def get_history(user: CurrentUser, session: DbSession) -> list[SessionHist
         SessionHistoryItem(
             id=item.session.id,
             session_number=item.session.session_number,
+            mode=item.session.mode,
             state=item.session.state,
             question_set_code=item.session.question_set_code,
             created_at=item.session.created_at,
@@ -390,6 +526,104 @@ async def complete_answer(
 
 
 @router.post(
+    "/sessions/{session_id}/answers/{question_index}/photos/upload",
+    response_model=PhotoUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[*PayingCandidate, UploadLimited],
+    summary="Get presigned URLs for the photos taken during one answer",
+)
+async def upload_photos(
+    session_id: uuid.UUID,
+    payload: PhotoUploadRequest,
+    user: CurrentUser,
+    session: DbSession,
+    question_index: int = QuestionIndex,
+) -> PhotoUploadResponse:
+    """After the answer is stored, and for the take that was kept. PUT each JPEG
+    with `Content-Type: image/jpeg` and exactly the size declared. 409
+    `interview_camera_not_in_use`: an audio interview, or the camera was turned
+    off. Throw the photos away."""
+    ticket = await visual_service.issue_photo_uploads(
+        session,
+        user_id=user.user_id,
+        session_id=session_id,
+        question_index=question_index,
+        sizes=payload.sizes,
+    )
+    return PhotoUploadResponse(urls=list(ticket.urls), expires_in_seconds=ticket.expires_in_seconds)
+
+
+@router.post(
+    "/sessions/{session_id}/answers/{question_index}/photos/complete",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=PayingCandidate,
+    summary="Say that one answer's photos have been sent",
+)
+async def complete_photos(
+    session_id: uuid.UUID,
+    payload: CompletePhotosRequest,
+    user: CurrentUser,
+    session: DbSession,
+    question_index: int = QuestionIndex,
+) -> None:
+    """Call it even if some photos failed or none were taken: what arrived is
+    reviewed, then deleted. Safe to repeat."""
+    await visual_service.complete_photos(
+        session,
+        user_id=user.user_id,
+        session_id=session_id,
+        question_index=question_index,
+        camera_off_seconds=payload.camera_off_seconds,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/camera/tips",
+    response_model=LiveTipsResponse,
+    dependencies=PayingCandidate,
+    summary="Tips from the review of the answers given so far",
+)
+async def camera_tips(
+    session_id: uuid.UUID, user: CurrentUser, session: DbSession
+) -> LiveTipsResponse:
+    """For a student who has live tips on, about every 30 seconds while an answer
+    is recorded. A review takes a minute or two, so a tip is about an earlier
+    answer. Empty for an audio interview and once the camera is off. The full
+    feedback, from every answer together, is in the report."""
+    codes = await visual_service.tips_so_far(session, user_id=user.user_id, session_id=session_id)
+    return LiveTipsResponse(
+        tips=[LiveTipSchema(code=c, text=visual_copy.LIVE_TIPS[c]) for c in codes]
+    )
+
+
+@router.delete(
+    "/sessions/{session_id}/camera",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=PayingCandidate,
+    summary="Turn the camera off: delete the photos and carry on with audio",
+)
+async def turn_camera_off(session_id: uuid.UUID, user: CurrentUser, session: DbSession) -> None:
+    """Withdraws the consent. Every photo and everything seen in one is deleted,
+    during the interview or after it. It cannot be turned on again for this
+    interview. Safe to repeat."""
+    await visual_service.turn_camera_off(session, user_id=user.user_id, session_id=session_id)
+
+
+@router.post(
+    "/sessions/{session_id}/finish-early",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=PayingCandidate,
+    summary="End an incomplete interview without a report or score",
+)
+async def finish_early(
+    session_id: uuid.UUID, payload: FinishEarlyRequest, user: CurrentUser, session: DbSession
+) -> None:
+    await service.finish_early(
+        session, user_id=user.user_id, session_id=session_id, expected_saved=payload.expected_saved
+    )
+
+
+@router.post(
     "/sessions/{session_id}/complete",
     response_model=SessionResponse,
     dependencies=PayingCandidate,
@@ -417,8 +651,14 @@ async def get_report(
     session_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> InterviewReportResponse:
     """409 while the session is still being recorded. `PENDING` until the
-    evaluation has run -- poll. Levels are words, never numbers."""
+    evaluation has run -- poll. Levels are words, never numbers.
+
+    `on_camera` has a status of its own: the photos and the answers are reviewed
+    separately, and neither waits for the other."""
     view = await service.get_report(session, user_id=user.user_id, session_id=session_id)
+    on_camera = _on_camera(
+        await visual_service.on_camera(session, user_id=user.user_id, session_id=session_id)
+    )
     report = view.report
     if report is None:
         return InterviewReportResponse(
@@ -426,12 +666,14 @@ async def get_report(
             status=view.status,
             failure_reason=view.failure_reason,
             evaluated_at=view.evaluated_at,
+            on_camera=on_camera,
         )
     return InterviewReportResponse(
         session_id=session_id,
         status="READY",
         evaluated_at=view.evaluated_at,
         report_version=report.report_version,
+        on_camera=on_camera,
         coaching=report.coaching,
         dimensions=[
             DimensionFeedbackSchema(

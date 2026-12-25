@@ -2,6 +2,7 @@ import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { AGREEMENT_WORDS, allowInterviewEntry } from '@/utils/interviewPrivacy';
 import {
   ArrowLeft,
   CheckCircle,
@@ -22,11 +24,20 @@ import {
   ChartBar,
   Check,
   Lightning,
+  VideoCamera,
 } from 'phosphor-react-native';
+import { PrivacyStep } from '@/components/interview/PrivacyStep';
+import { AppAlert } from '@/components/feedback/AppAlert';
+import { LanguagePicker } from '@/components/interview/LanguagePicker';
+import { ModePicker } from '@/components/interview/ModePicker';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import {
+  InterviewMode,
   InterviewOffer,
+  agreeToInterview,
   checkoutInterviewSession,
+  completeInterviewSession,
+  finishInterviewEarly,
   getInterviewOffer,
   interviewErrorMessage,
   resetInterviewDeviceScope,
@@ -36,6 +47,7 @@ import { CheckoutResponse, formatMinor } from '@/services/api/subscription';
 import { ApiError } from '@/services/api/client';
 import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { PaymentSheet } from '@/screens/subscription/PaymentSheet';
+import type { InterviewLanguage } from '@/utils/interviewLanguages';
 
 interface Props {
   onBack?: () => void;
@@ -55,22 +67,36 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
   const [acknowledgedNoScore, setAcknowledgedNoScore] = useState(false);
   // Set by a press on the payment button with the box still empty.
   const [ackMissing, setAckMissing] = useState(false);
+  const [picked, setPicked] = useState<InterviewMode | null>(null);
+  const [pickedLanguage, setPickedLanguage] = useState<InterviewLanguage | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const [resuming, setResuming] = useState(false);
+  const [agreeing, setAgreeing] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const ackTop = useRef(0);
   const insets = useSafeAreaInsets();
+
+  /** Says what went wrong, and whether only a plan can put it right. */
+  const say = useCallback((caught: unknown, fallback: string) => {
+    setMembershipNeeded(isSubscriptionRequiredError(caught));
+    setError(interviewErrorMessage(caught, fallback));
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
     try {
       const data = await getInterviewOffer();
+      if (data.open_session_id) {
+        setPicked(null);
+        setAccepted(false);
+      }
       setOffer(data);
     } catch (caught) {
-      setMembershipNeeded(isSubscriptionRequiredError(caught));
-      setError(interviewErrorMessage(caught, 'Could not load interview offer.'));
+      say(caught, 'Could not load interview offer.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [say]);
   // Pull-to-refresh, and a quiet refetch on every return (2026-11-23).
   const { refreshing: pulling, onRefresh: pullToRefresh } = useScreenRefresh(load, { focusGapMs: 0 });
 
@@ -87,13 +113,61 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
   const devicePassed = Boolean(offer?.device_check_passed && offer.device_check_valid_until
     && Date.parse(offer.device_check_valid_until) > Date.now());
 
+  const videoOffered = Boolean(offer?.video) && Platform.OS !== 'web';
+  const videoPaidFor = offer?.video_sessions_available ?? 0;
+  const audioPaidFor = offer?.sessions_available ?? 0;
+  // Paid for with the camera, and video is off for now: it is worth an audio one.
+  const videoAsAudio = !offer?.video && audioPaidFor === 0 && videoPaidFor > 0;
+  const audioOffered = Boolean(offer?.on_sale || audioPaidFor > 0 || videoAsAudio);
+  // A refreshed offer must never silently switch a student's choice.
+  const mode = (picked === 'VIDEO' ? videoOffered : audioOffered) ? picked : null;
+  const language = pickedLanguage ?? offer?.language;
+  const sessionsReady = videoAsAudio ? videoPaidFor : audioPaidFor;
+  const priceMinor = offer?.price_minor;
+  const priceText = (minor: number | null | undefined, paid: number) =>
+    paid > 0 ? 'Paid for' : minor != null ? formatMinor(minor) : '—';
+
+  // A box ticked once is not shown again: the server says which were.
+  const privacyAgreed = (format: InterviewMode) => Boolean(offer?.agreements?.[`${format}_PRIVACY`]);
+  const scoreTold = Boolean(offer?.agreements?.SCORE_NOTICE);
+  const openFormat: InterviewMode = offer?.open_session_mode === 'AUDIO' ? 'AUDIO' : 'VIDEO';
+
+  const agreePrivacy = async (format: InterviewMode, goOn: () => void) => {
+    setAgreeing(true);
+    setError(null);
+    try {
+      await agreeToInterview(`${format}_PRIVACY`, AGREEMENT_WORDS[`${format}_PRIVACY`]);
+      goOn();
+    } catch (caught) {
+      say(caught, 'Could not go on. Check your connection and try again.');
+    } finally {
+      setAgreeing(false);
+    }
+  };
+
+  // The room comes straight after privacy; the device check and payment follow it there.
+  const openVideoSetup = () => {
+    allowInterviewEntry('video');
+    router.push('/video-setup');
+    // Coming back leads to the choice, not to privacy again.
+    setPicked(null);
+  };
+
+  const resume = () => {
+    const sessionId = offer?.open_session_id;
+    if (!sessionId) return;
+    setResuming(false);
+    allowInterviewEntry(sessionId);
+    router.push({ pathname: '/interview-session', params: { sessionId } });
+  };
+
   const handlePurchase = async () => {
-    if (!offer) return;
+    if (!offer || !mode || !accepted) return;
     if (!devicePassed) {
       router.push('/device-check');
       return;
     }
-    if (offer.requires_acknowledgement && !acknowledgedNoScore) {
+    if (offer.requires_acknowledgement && !scoreTold && !acknowledgedNoScore) {
       setAckMissing(true);
       scrollRef.current?.scrollTo({ y: Math.max(0, ackTop.current - Spacing.base), animated: true });
       return;
@@ -102,16 +176,15 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
     setPurchasing(true);
     setError(null);
     try {
-      const checkoutRes = await checkoutInterviewSession(
-        offer.requires_acknowledgement ? acknowledgedNoScore : false
-      );
-      setCheckout(checkoutRes);
+      if (offer.requires_acknowledgement && !scoreTold) {
+        await agreeToInterview('SCORE_NOTICE', AGREEMENT_WORDS.SCORE_NOTICE);
+      }
+      setCheckout(await checkoutInterviewSession(offer.requires_acknowledgement));
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'interview_device_check_required') {
         router.push('/device-check');
       } else {
-        setMembershipNeeded(isSubscriptionRequiredError(caught));
-        setError(interviewErrorMessage(caught, 'Could not start purchase checkout.'));
+        say(caught, 'Could not start purchase checkout.');
       }
     } finally {
       setPurchasing(false);
@@ -125,24 +198,20 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
   };
 
   const handleStartSession = async () => {
-    if (!offer) return;
-    if (offer.open_session_id) {
-      router.push({
-        pathname: '/interview-session',
-        params: { sessionId: offer.open_session_id },
-      });
-      return;
-    }
-
+    if (!offer || !mode || !accepted) return;
     if (!devicePassed) {
       router.push('/device-check');
       return;
     }
-
     setStarting(true);
     setError(null);
     try {
-      const session = await startInterviewSession();
+      const session = await startInterviewSession(
+        videoAsAudio || language
+          ? { mode: 'AUDIO', ...(videoAsAudio && { useVideoPurchase: true }), ...(language && { language }) }
+          : undefined
+      );
+      allowInterviewEntry(session.id);
       router.push({
         pathname: '/interview-session',
         params: { sessionId: session.id },
@@ -151,8 +220,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       if (caught instanceof ApiError && caught.code === 'interview_device_check_required') {
         router.push('/device-check');
       } else {
-        setMembershipNeeded(isSubscriptionRequiredError(caught));
-        setError(interviewErrorMessage(caught, 'Could not start the interview session.'));
+        say(caught, 'Could not start the interview session.');
       }
     } finally {
       setStarting(false);
@@ -161,10 +229,69 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
 
   // Takes the place of a button that cannot work without a plan.
   const seePlans = error && membershipNeeded ? () => router.push('/subscription') : null;
-  const hasPurchasedSessions = (offer?.sessions_available ?? 0) > 0;
+  const hasPurchasedSessions = sessionsReady > 0;
   const hasOpenSession = Boolean(offer?.open_session_id);
+  // Nothing to buy, and nothing already paid for.
+  const offSale = !hasOpenSession && !audioOffered && !offer?.video;
+  const paidRows = [
+    { format: 'AUDIO', count: audioPaidFor, title: 'Audio interview', Icon: Microphone },
+    { format: 'VIDEO', count: videoPaidFor, title: 'Video interview', Icon: VideoCamera },
+  ] as const;
+
+  const chooseMode = (next: InterviewMode) => {
+    if (hasOpenSession || next === mode || starting || purchasing) return;
+    if (next === 'VIDEO' ? !videoOffered : !audioOffered) return;
+    setError(null);
+    if (next === 'VIDEO' && privacyAgreed('VIDEO')) return openVideoSetup();
+    setPicked(next);
+    setAccepted(privacyAgreed(next));
+    setAcknowledgedNoScore(false);
+    setAckMissing(false);
+  };
+
+  const saved = offer?.answers_saved;
+  const total = offer?.questions_total;
+  const finishExisting = async () => {
+    const sessionId = offer?.open_session_id;
+    if (!sessionId || saved == null || !total || starting) return;
+    setStarting(true);
+    try {
+      if (saved === total) {
+        await completeInterviewSession(sessionId);
+        router.replace({ pathname: '/interview-report', params: { sessionId } });
+      } else {
+        await finishInterviewEarly(sessionId, saved);
+        setPicked(null);
+        setAccepted(false);
+        setResuming(false);
+        await load();
+      }
+    } catch (cause) {
+      await load();
+      say(cause, 'Could not finish the interview. Check your progress and try again.');
+    } finally {
+      setStarting(false);
+    }
+  };
+  const confirmFinish = () => {
+    if (saved === total) return void finishExisting();
+    AppAlert.alert('Finish this interview early?',
+      `${saved} of ${total} answers saved. This ends your paid attempt. You cannot continue later and will receive no report or score credit.`,
+      [{ text: 'Cancel', style: 'cancel' }, { text: 'Finish interview', style: 'destructive', onPress: () => void finishExisting() }]);
+  };
   // BP-41: never a made-up price while the offer is unknown.
-  const priceDisplay = offer?.price_minor != null ? formatMinor(offer.price_minor) : '—';
+  const priceDisplay = priceMinor != null ? formatMinor(priceMinor) : '—';
+
+  if (offer?.open_session_id && resuming) {
+    return <PrivacyStep key={offer.open_session_id} video={openFormat === 'VIDEO'} busy={agreeing} error={error}
+      onBack={() => { setResuming(false); setError(null); }}
+      onContinue={() => agreePrivacy(openFormat, resume)} />;
+  }
+  if (!hasOpenSession && mode && (mode === 'VIDEO' || !accepted)) {
+    return <PrivacyStep key={mode} video={mode === 'VIDEO'} busy={agreeing} error={error}
+      onBack={() => { setPicked(null); setError(null); }}
+      onContinue={() => agreePrivacy(mode, mode === 'VIDEO' ? openVideoSetup : () => setAccepted(true))} />;
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -209,27 +336,89 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   <View style={styles.pulseDot} />
                   <Text style={styles.openSessionPill}>IN PROGRESS</Text>
                 </View>
-                <Text style={styles.openSessionTitle}>You have an unfinished session</Text>
-                <Text style={styles.openSessionDesc}>
-                  Your saved answers are intact. You can resume right where you left off.
+                <Text style={styles.openSessionTitle}>
+                  {offer.open_session_mode === 'VIDEO' ? 'Video interview' : offer.open_session_mode === 'AUDIO' ? 'Audio interview' : 'Mock interview'}
                 </Text>
-                <Pressable
-                  style={({ pressed }) => [styles.resumeBtn, pressed && styles.btnPressed]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/interview-session',
-                      params: { sessionId: offer.open_session_id! },
-                    })
-                  }
-                >
-                  <Text style={styles.resumeBtnText}>Resume Session</Text>
+                <View style={styles.paidStatus}>
+                  <CheckCircle size={15} color={Colors.green.fg} weight="fill" />
+                  <Text style={styles.paidLabel}>Payment confirmed</Text>
+                </View>
+                <Text style={styles.openSessionDesc}>
+                  {saved != null && total ? `${saved} of ${total} questions answered and saved` : 'Continue your saved session.'}
+                </Text>
+                {error ? <Text style={styles.actionError}>{error}</Text> : null}
+                <Pressable style={styles.resumeBtn} disabled={starting} onPress={seePlans ?? (() => (privacyAgreed(openFormat) ? resume() : setResuming(true)))}>
+                  <Text style={styles.resumeBtnText}>{seePlans ? 'See membership plans' : 'Continue interview'}</Text>
                   <ArrowRight size={16} color="#FFFFFF" weight="bold" />
                 </Pressable>
+                {saved != null && total ? (
+                  <Pressable style={styles.retestBtn} disabled={starting} onPress={confirmFinish}>
+                    <Text style={styles.retestBtnText}>{starting ? 'Finishing…' : 'Finish interview'}</Text>
+                  </Pressable>
+                ) : null}
               </View>
             )}
 
+            {paidRows.map(({ format, count, title, Icon }) => {
+              if (!count) return null;
+              const fallback = format === 'VIDEO' && videoAsAudio;
+              const target = fallback ? 'AUDIO' : format;
+              const status = hasOpenSession ? 'Available after your current interview'
+                : target === 'VIDEO' && !videoOffered ? 'Currently unavailable'
+                : mode === target ? 'Setting up' : null;
+              const action = fallback ? 'Use for audio' : format === 'VIDEO' ? 'Set up video' : 'Set up audio';
+              return (
+                <View key={format} style={styles.paidRow}>
+                  <View style={styles.paidIcon}>
+                    <Icon size={20} color={Colors.green.fg} weight="duotone" />
+                  </View>
+                  <View style={styles.paidBody}>
+                    <Text style={styles.openSessionTitle}>{title}</Text>
+                    <View style={styles.paidStatus}>
+                      <CheckCircle size={15} color={Colors.green.fg} weight="fill" />
+                      <Text style={styles.paidLabel}>Payment confirmed</Text>
+                    </View>
+                    <Text style={styles.openSessionDesc}>
+                      {count === 1 ? '1 session' : `${count} sessions`} · Not started
+                      {fallback && ' · Video is unavailable. You can use this purchase for audio.'}
+                    </Text>
+                    {status ? <Text style={styles.openSessionDesc}>{status}</Text> : (
+                      <Pressable accessibilityRole="button" disabled={starting || purchasing}
+                        onPress={() => chooseMode(target)} style={styles.paidAction}>
+                        <Text style={styles.paidActionText}>{action}</Text>
+                        <ArrowRight size={16} color={Colors.brandAccent} weight="bold" />
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+
+            {offSale ? (
+              <Text style={styles.openSessionDesc}>New interview sessions are not available right now.</Text>
+            ) : !hasOpenSession && (
+              <ModePicker
+                choices={[
+                  { mode: 'AUDIO', price: videoAsAudio ? 'Use video credit' : priceText(offer.price_minor, audioPaidFor),
+                    disabled: !audioOffered },
+                  { mode: 'VIDEO', price: priceText(offer.video?.price_minor, videoPaidFor),
+                    disabled: !videoOffered },
+                ]}
+                value={mode}
+                busy={starting || purchasing}
+                onChange={chooseMode}
+              />
+            )}
+            {!hasOpenSession && offer.video && Platform.OS === 'web' && (
+              <Text style={styles.systemCheckHint}>For video, open the mobile app or the student web portal.</Text>
+            )}
+
+            {mode && accepted && !hasOpenSession && language ? (
+              <LanguagePicker value={language} busy={starting || purchasing} onChange={setPickedLanguage} />
+            ) : null}
+
             {/* Case 2: User Needs to Purchase First */}
-            {!hasPurchasedSessions && !hasOpenSession && (
+            {mode && accepted && !hasPurchasedSessions && !hasOpenSession && (
               <>
                 {/* Hero Card */}
                 <View style={styles.heroCard}>
@@ -237,9 +426,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   <Text style={styles.heroSubtitle}>
                     Answer 6 spoken questions written for your resume, and get feedback on every answer.
                   </Text>
-                  {!offer.on_sale ? (
-                    <Text style={styles.heroPrice}>New interview sessions are not available right now.</Text>
-                  ) : offer.price_minor != null ? (
+                  {priceMinor != null ? (
                     <Text style={styles.heroPrice}>{priceDisplay} per practice session</Text>
                   ) : null}
                 </View>
@@ -300,7 +487,10 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                 </View>
 
                 {/* Score Cap Acknowledgement (if needed) */}
-                {offer.on_sale && offer.requires_acknowledgement && (
+                {offer.requires_acknowledgement && scoreTold && (
+                  <Text style={styles.systemCheckHint}>This session won’t change your Bharatpath Score.</Text>
+                )}
+                {offer.requires_acknowledgement && !scoreTold && (
                   <Pressable
                     style={[styles.ackCard, ackMissing && styles.ackCardError]}
                     onPress={() => {
@@ -339,21 +529,23 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
             )}
 
             {/* Case 3: User ALREADY has a purchased session ready */}
-            {hasPurchasedSessions && !hasOpenSession && (
+            {mode && accepted && hasPurchasedSessions && !hasOpenSession && (
               <>
                 <View style={styles.sessionReadyCard}>
                   <View style={styles.readyBadgeRow}>
                     <View style={styles.readyBadge}>
                       <CheckCircle size={14} color="#166534" weight="fill" />
                       <Text style={styles.readyBadgeText}>
-                        {offer.sessions_available} {offer.sessions_available === 1 ? 'SESSION' : 'SESSIONS'} AVAILABLE
+                        {sessionsReady} {sessionsReady === 1 ? 'SESSION' : 'SESSIONS'} AVAILABLE
                       </Text>
                     </View>
                   </View>
 
                   <Text style={styles.readyTitle}>Your Practice Session is Ready</Text>
                   <Text style={styles.readySubtitle}>
-                    You have a paid practice interview waiting. Check your microphone and sound before you begin.
+                    {videoAsAudio
+                      ? 'Starting this audio interview will use one paid video session.'
+                      : 'You have a paid practice interview waiting. Check your microphone and sound before you begin.'}
                   </Text>
 
                   <View style={styles.readyDivider} />
@@ -361,7 +553,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   <View style={styles.specsRow}>
                     <View style={styles.specItem}>
                       <Clock size={16} color="#5F4DB2" weight="bold" />
-                      <Text style={styles.specText}>6 Questions (~15m)</Text>
+                      <Text style={styles.specText}>6 Questions (~20m)</Text>
                     </View>
                     <View style={styles.specDot} />
                     <View style={styles.specItem}>
@@ -424,7 +616,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       </ScrollView>
 
       {/* The payment button stays put under the page. */}
-      {offer?.on_sale && !hasPurchasedSessions && !hasOpenSession ? (
+      {offer && mode && accepted && !hasPurchasedSessions && !hasOpenSession ? (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
           {error ? (
             <Text style={styles.actionError} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -558,6 +750,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#FFFFFF',
   },
+  paidRow: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14,
+    backgroundColor: '#F5FBF7', borderColor: '#C5DFCF', borderWidth: 1, borderRadius: Radii.card,
+  },
+  paidIcon: {
+    width: 38, height: 38, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: Colors.green.bg, borderRadius: 12,
+  },
+  paidBody: { flex: 1, gap: 4 },
+  paidStatus: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  paidLabel: { flexShrink: 1, color: Colors.green.fg, fontFamily: 'GeneralSans-Semibold', fontSize: 13 },
+  paidAction: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginBottom: -8 },
+  paidActionText: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, color: Colors.brandAccent },
   // In-Progress Session Banner
   openSessionCard: {
     backgroundColor: '#F8F6FF',

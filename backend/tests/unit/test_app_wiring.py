@@ -17,10 +17,11 @@ def test_all_modules_registered() -> None:
     the moderated `taxonomy` (2026-11-17), `education_taxonomy`,
     `profile_insights`, `support` (candidate conversations with staff,
     2026-11-26), `access` (staff roles and permissions, 2026-11-19),
-    `external_jobs` (company career-site listings) and `government_jobs`
-    (the recruitment directory).
+    `external_jobs` (company career-site listings), `government_jobs`
+    (the recruitment directory) and `ai_interviews` (an employer's paid
+    interviews, 2026-12-24).
     """
-    assert len(ALL_MODULES) == 31
+    assert len(ALL_MODULES) == 32
     for module in ALL_MODULES:
         assert isinstance(module.name, str) and module.name
         assert module.prefix.startswith("/")

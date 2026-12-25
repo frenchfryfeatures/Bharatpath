@@ -56,6 +56,7 @@ output "env_file" {
     S3_BUCKET_RESUMES=${local.bucket_names["resumes"]}
     S3_BUCKET_KYB_DOCUMENTS=${local.bucket_names["kyb_documents"]}
     S3_BUCKET_INTERVIEW_AUDIO=${local.bucket_names["interview_audio"]}
+    S3_BUCKET_EMPLOYER_INTERVIEWS=${local.bucket_names["employer_interviews"]}
     S3_BUCKET_EXPORTS=${local.bucket_names["exports"]}
     S3_BUCKET_AUDIT_ARCHIVE=${local.bucket_names["audit_archive"]}
     S3_BUCKET_COURSE_MEDIA=${local.bucket_names["course_media"]}
@@ -182,6 +183,7 @@ output "host_env_file" {
     S3_BUCKET_RESUMES=${local.bucket_names["resumes"]}
     S3_BUCKET_KYB_DOCUMENTS=${local.bucket_names["kyb_documents"]}
     S3_BUCKET_INTERVIEW_AUDIO=${local.bucket_names["interview_audio"]}
+    S3_BUCKET_EMPLOYER_INTERVIEWS=${local.bucket_names["employer_interviews"]}
     S3_BUCKET_EXPORTS=${local.bucket_names["exports"]}
     S3_BUCKET_AUDIT_ARCHIVE=${local.bucket_names["audit_archive"]}
     S3_BUCKET_COURSE_MEDIA=${local.bucket_names["course_media"]}
@@ -234,6 +236,11 @@ output "host_env_file" {
     # Questions read aloud (2026-10-16). `sarvam` once SARVAM_API_KEY is set;
     # `none` keeps them text only.
     INTERVIEW_QUESTION_SPEECH_PROVIDER=none
+    # Video interviews (2026-12-23). `openai` reviews their photos and then
+    # deletes them. Video is offered only when this is set AND the
+    # `interview.video` config row says {"enabled": true}.
+    INTERVIEW_VISION_PROVIDER=none
+    INTERVIEW_VISION_MODEL_ID=gpt-6-luna
 
     # ---- malware scanning (blockers E1, BP-36) ----
     # Off records PENDING, which is what an unscanned file honestly is, and

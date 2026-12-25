@@ -28,6 +28,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
 import { ApplyResumePreview } from '@/components/jobs/ApplyResumePreview';
+import { AiInterviewNotice } from '@/components/ai-interview/AiInterviewLabel';
 import { isActiveStage, stageLabel, type ApplicationStage } from '@/types/application';
 import {
   View,
@@ -545,7 +546,7 @@ export type JobDisplay = Pick<BoardJobDetail,
   'id' | 'title' | 'employer_name' | 'employer_logo_url' | 'skills' | 'description' |
   'details' | 'location' | 'work_mode' | 'experience_min_months' | 'salary_min_minor' |
   'salary_max_minor' | 'salary_disclosed'
-> & { salaryLabel?: string };
+> & Partial<Pick<BoardJobDetail, 'ai_interview'>> & { salaryLabel?: string };
 
 export function JobDetailLayout({
   job, refreshing = false, onRefresh, onBack, bookmark, banner, footer, children, source,
@@ -651,6 +652,9 @@ export function JobDetailLayout({
 
         <View style={styles.content}>
           {banner}
+
+          {job.ai_interview ? <AiInterviewNotice kind={job.ai_interview} /> : null}
+
           <JobDescriptionSections job={job} />
 
           {source}

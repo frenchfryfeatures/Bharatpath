@@ -28,6 +28,7 @@ Date.now = () => now() + spoken;
 const OFFER = {
   on_sale: true, price_minor: 19900, currency: 'INR', will_increase_score: false, requires_acknowledgement: false,
   device_check_passed: true, device_check_valid_until: '2999-01-01T00:00:00Z', sessions_available: 0, open_session_id: null,
+  video: null, video_sessions_available: 0, language: 'en', agreements: { AUDIO_PRIVACY: '2026-12-24', VIDEO_PRIVACY: '2026-12-24' },
 };
 // The server has no price to give once nothing is on sale.
 const OFF_SALE = { ...OFFER, on_sale: false, price_minor: null, requires_acknowledgement: true };
@@ -63,20 +64,29 @@ async function open([name, props], server) {
     'expo-router': { useRouter: () => router },
     'expo-audio': { setAudioModeAsync: async () => {}, useAudioRecorder: () => recorder, useAudioRecorderState: () => ({ isRecording, durationMillis: 5000 }) },
     'expo-file-system/legacy': { uploadAsync: async () => ({ status: 200 }), FileSystemUploadType: {} },
+    'expo-keep-awake': { activateKeepAwakeAsync: async () => {}, deactivateKeepAwake: async () => {} },
     'expo-modules-core': { uuid: { v4: () => 'this-phone' } },
     '@/hooks/useScreenRefresh': { useScreenRefresh: () => ({ refreshing: false, onRefresh() {} }) },
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
+    '@/utils/interviewText': load('utils/interviewText.ts'),
     './client': client,
     '@/services/api/client': client,
   };
   shared['@/services/api/interview'] = load('services/api/interview.ts', shared);
   shared['@/services/api/courses'] = load('services/api/courses.ts', shared);
   shared['@/services/api/subscription'] = load('services/api/subscription.ts', shared);
+  shared['@/hooks/useInterviewSession'] = load('hooks/useInterviewSession.ts', shared);
   const view = load(`screens/interview/${name}.tsx`, shared);
   await page.settle();
   return { page, server, went };
 }
-const openOffer = (offer, answers = {}) => open(START, { 'GET /candidate/interview/offer': () => offer, ...answers });
+/** The start page asks audio or video first. These tests are about audio. */
+async function openOffer(offer, answers = {}) {
+  const opened = await open(START, { 'GET /candidate/interview/offer': () => offer, ...answers });
+  opened.page.all().find((node) => node.type === 'ModePicker')?.props.onChange('AUDIO');
+  await opened.page.settle();
+  return opened;
+}
 
 const NOT_ON_SALE = 'New interview sessions are not available right now.';
 
@@ -87,6 +97,7 @@ test('with no interview on sale, the page says so and has nothing to press for o
     const { page } = await openOffer({ ...OFF_SALE, device_check_passed });
     assert.ok(page.shows(NOT_ON_SALE), page.text());
     assert.doesNotMatch(page.text(), /Proceed|proceed|I understand/);
+    assert.ok(!page.all().some((node) => node.type === 'ModePicker'), 'nothing to choose between');
   }
 });
 
@@ -96,7 +107,7 @@ test('a session already paid for, or already begun, still opens when no new one 
   await paid.page.press('Start Interview');
   const begun = await openOffer({ ...OFF_SALE, open_session_id: 's1' });
   assert.ok(!begun.page.shows(NOT_ON_SALE), begun.page.text());
-  await begun.page.press('Resume Session');
+  await begun.page.press('Continue interview');
   for (const { went } of [paid, begun]) assert.deepEqual(went, [{ pathname: '/interview-session', params: { sessionId: 's1' } }]);
 });
 
@@ -118,6 +129,16 @@ for (const [what, offer, where, button] of [
     assert.ok(page.shows(button) && !page.shows('See membership plans'), page.text());
   });
 }
+
+test('finishing early after the plan has ended leads to the plans', async () => {
+  const { page, server, went } = await openOffer({ ...OFFER, open_session_id: 's1', open_session_mode: 'AUDIO', answers_saved: 6, questions_total: 6 },
+    { 'POST /candidate/interview/sessions/s1/complete': refuses(PLAN_ENDED) });
+  server['GET /candidate/interview/offer'] = refuses(PLAN_ENDED);
+  await page.press('Finish interview');
+  assert.ok(!page.shows('Continue interview'), page.text());
+  await page.press('See membership plans');
+  assert.deepEqual(went, ['/subscription']);
+});
 
 test('closing the payment window reads the offer again', async () => {
   // The bank may have answered in the seconds before they closed it: buying again would be paying twice.

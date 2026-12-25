@@ -7,6 +7,7 @@ from types import ModuleType
 from . import (
     access,
     admin,
+    ai_interviews,
     analytics,
     applications,
     assistant,
@@ -51,6 +52,7 @@ ALL_MODULES: tuple[ModuleType, ...] = (
     kyb,
     jobs,
     applications,
+    ai_interviews,
     discovery,
     billing,
     subscriptions,

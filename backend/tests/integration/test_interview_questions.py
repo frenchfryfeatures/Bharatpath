@@ -79,6 +79,28 @@ class RepeatingProvider(FakeQuestionWriter):
         return drafted
 
 
+class RewordingProvider(FakeQuestionWriter):
+    """A model that puts an earlier question in other words, `times` over."""
+
+    AGAIN = "Which warehouse stock counting system did you build in Pune, and what was your part?"
+    FIRST = "Tell me about the warehouse stock counting system you built in Pune."
+
+    def __init__(self, *, times: int) -> None:
+        self.times = times
+        self.refused: list[tuple[str, ...]] = []
+
+    async def draft(self, *, context: QuestionContext) -> dict[str, Any]:
+        drafted = await super().draft(context=context)
+        if context.session_number == 1:
+            if context.index == 0:
+                drafted["prompt"] = self.FIRST
+            return drafted
+        self.refused.append(context.refused)
+        if len(self.refused) <= self.times:
+            drafted["prompt"] = self.AGAIN
+        return drafted
+
+
 class UnreachableProvider(FakeQuestionWriter):
     async def draft(self, *, context: QuestionContext) -> dict[str, Any]:
         raise QuestionUnavailableError()
@@ -127,6 +149,14 @@ async def _start(client: Any, me: dict[str, Any], fake_s3: FakeS3) -> dict[str, 
 
 async def _next(client: Any, me: dict[str, Any], session_id: str) -> Any:
     return await client.post(f"{BASE}/sessions/{session_id}/next-question", headers=me["headers"])
+
+
+class EndlessTranscriber(FakeTranscriber):
+    """Speech to text that takes far longer than a candidate will wait."""
+
+    async def transcribe(self, *, audio: bytes, mime: str) -> Transcript:
+        await asyncio.sleep(30)
+        return await super().transcribe(audio=audio, mime=mime)
 
 
 async def _sit_written_session(
@@ -277,6 +307,36 @@ async def test_a_repeated_question_is_refused_and_written_again(
         )
         == "MODEL"
     )
+
+
+async def _after_a_rewording(
+    client: Any, mint_token: Any, fake: FakeS3, monkeypatch: pytest.MonkeyPatch, *, times: int
+) -> tuple[RewordingProvider, str]:
+    provider = RewordingProvider(times=times)
+    monkeypatch.setattr(interview_service, "get_question_provider", lambda: provider)
+    me = await _paying(client, mint_token)
+    assert (await _sat_one_session(client, fake, me))[0] == provider.FIRST
+    [question] = (await _start(client, me, fake))["questions"]
+    return provider, question["prompt"]
+
+
+async def test_an_earlier_question_in_other_words_is_refused_and_written_again(
+    client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-24: one student's third interview opened, like the two before
+    it, on the same project. No word-for-word check could see that."""
+    provider, asked = await _after_a_rewording(client, mint_token, fake_s3, monkeypatch, times=1)
+    assert asked != provider.AGAIN
+    assert len(provider.refused) == 2
+    assert provider.FIRST in provider.refused[1][0], "told which question it repeated"
+
+
+async def test_a_writer_with_nothing_new_to_ask_never_stops_a_paid_interview(
+    client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider, asked = await _after_a_rewording(client, mint_token, fake_s3, monkeypatch, times=9)
+    assert len(provider.refused) == MAX_DRAFT_ATTEMPTS
+    assert asked == provider.AGAIN
 
 
 async def test_a_question_that_cannot_be_written_spends_nothing(
@@ -563,6 +623,34 @@ async def test_staff_hear_a_session_through_an_audited_read_of_its_own(
     assert wrong.status_code == 404, "a session is only reached through its own candidate"
 
 
+async def test_a_slow_transcription_never_holds_up_the_next_question(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,
+    writer: RecordingProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A three-minute answer takes longer to transcribe (2026-12-23). The next
+    question is written without it once the wait is up, and nothing half-heard
+    is stored: the evaluation transcribes that answer later."""
+    monkeypatch.setattr(interview_service, "IN_SESSION_HEARING_SECONDS", 0.2)
+    monkeypatch.setattr(
+        interview_service, "get_transcription_provider", lambda: EndlessTranscriber()
+    )
+    me = await _paying(client, mint_token)
+    session = await _start(client, me, fake_s3)
+    session_id = str(session["id"])
+    await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+
+    async with asyncio.timeout(10):
+        second = await _next(client, me, session_id)
+    assert second.status_code == 200, second.text
+    assert [q["code"] for q in second.json()["questions"]] == ["S1Q1", "S1Q2"]
+    assert writer.contexts[-1].this_session[0].transcript is None
+    heard = "SELECT count(*) FROM interview_transcripts WHERE session_id = :s"
+    assert await _scalar(heard, s=session_id) == 0
+
+
 # ===========================================================================
 # Questions read aloud (2026-10-16)
 # ===========================================================================
@@ -608,6 +696,39 @@ async def test_a_question_is_spoken_once_from_its_own_words_and_then_only_linked
     theirs = await client.get(_audio(session_id, 0), headers=stranger["headers"])
     assert theirs.status_code == 404
     assert len(speaker.said) == 1
+
+
+async def test_a_question_kept_in_another_voice_is_spoken_again_in_ours(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,
+    writer: RecordingProvider,
+    speaker: CountingSpeaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only Ishita (2026-12-24): what the voice before hers left behind, which
+    says nothing about who spoke it, is never played to anyone again."""
+    me = await _paying(client, mint_token)
+    session = await _start(client, me, fake_s3)
+    session_id = str(session["id"])
+    key = question_audio_key(user_id=me["id"], session_id=session["id"], question_index=0)
+    fake_s3.objects[key] = b"the old voice"
+    fake_s3.content_types[key] = "audio/mpeg"
+
+    heard = await client.get(_audio(session_id, 0), headers=me["headers"])
+    assert heard.status_code == 200 and heard.json()["mime"] == "audio/wav"
+    assert fake_s3.objects[key][:4] == b"RIFF", "replaced under the same key, so erasure finds it"
+    assert fake_s3.metadata[key] == {"voice": speaker.version}
+    await client.get(_audio(session_id, 0), headers=me["headers"])
+    assert len(speaker.said) == 1, "ours is kept"
+
+    # Our voice failing is no reason to bring the other one back.
+    fake_s3.metadata[key] = {"voice": "somebody else"}
+    monkeypatch.setattr(
+        interview_service, "get_speech_provider", lambda: UnconfiguredSpeechProvider()
+    )
+    refused = await client.get(_audio(session_id, 0), headers=me["headers"])
+    assert refused.status_code == 503
 
 
 async def test_without_a_voice_the_question_stays_text_and_nothing_is_stored(

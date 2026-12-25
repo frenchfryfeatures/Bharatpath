@@ -100,6 +100,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("/candidate/questionnaire",),
     ),
     ("Candidate — mock interview (`interview`)", ("/candidate/interview",)),
+    ("Candidate — employers' AI Interviews (`ai_interviews`)", ("/candidate/ai-interviews",)),
     ("Candidate — daily streaks (`engagement`)", ("/candidate/streak",)),
     ("Candidate — linking to a college (`college`)", ("/candidate/colleges",)),
     (
@@ -119,6 +120,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("/employer/applications", "/employer/dashboard"),
     ),
     ("Employer — shortlist (`applications`)", ("/employer/shortlist",)),
+    ("Employer — AI Interviews (`ai_interviews`)", ("/employer/ai-interviews",)),
     (
         "College — organisation, team and logo (`college`, `profile_images`)",
         ("/college/organisation", "/college/team"),

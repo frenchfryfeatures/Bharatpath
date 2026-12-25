@@ -84,6 +84,7 @@ from app.modules.admin.schemas import (
     ApplicationLink,
     AuditEventRow,
     AuditEventsPage,
+    CandidateAiInterviewRow,
     CandidateApplicationRow,
     CandidateApplications,
     CandidateDrilldown,
@@ -162,6 +163,8 @@ from app.modules.admin.schemas import (
     UpdateSearchFilterOptionRequest,
     WaitingItem,
 )
+from app.modules.ai_interviews import recordings as ai_interview_recordings
+from app.modules.ai_interviews.domain import state_now as ai_interview_state
 from app.modules.applications.domain import stage_summary
 from app.modules.billing import service as billing_service
 from app.modules.billing.domain import DISCOUNT_POLICY_VERSION, DiscountStatus
@@ -2564,6 +2567,61 @@ async def candidate_interview_recordings(
             reader, candidate_id=user_id, session_id=session_id
         )
     return [InterviewRecordingRow.model_validate(r, from_attributes=True) for r in rows]
+
+
+async def candidate_ai_interviews(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    user_id: uuid.UUID,
+    request_id: str | None = None,
+) -> list[CandidateAiInterviewRow]:
+    async with _reveal(
+        session,
+        ctx,
+        action=AuditAction.ADMIN_CANDIDATE_DRILLDOWN,
+        target_type="user",
+        target_id=user_id,
+        request_id=request_id,
+        metadata={"view": "ai_interviews"},
+    ) as reader:
+        if await repository.candidate_account(reader, user_id=user_id) is None:
+            raise CandidateNotFoundError()
+        rows = await repository.candidate_ai_interviews(reader, user_id=user_id)
+    now = datetime.now(UTC)
+    return [
+        CandidateAiInterviewRow.model_validate(
+            {
+                **dict(r),
+                "state": ai_interview_state(r["state"], expires_at=r["expires_at"], now=now),
+            }
+        )
+        for r in rows
+    ]
+
+
+async def candidate_ai_interview_recordings(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    user_id: uuid.UUID,
+    interview_id: uuid.UUID,
+    request_id: str | None = None,
+) -> ai_interview_recordings.Playback:
+    """What an employer recorded of somebody. Its own permission, which only a
+    super admin holds until it is given to a role."""
+    async with _reveal(
+        session,
+        ctx,
+        action=AuditAction.ADMIN_AI_INTERVIEW_RECORDINGS_OPENED,
+        target_type="ai_interview",
+        target_id=interview_id,
+        request_id=request_id,
+        metadata={"candidate_id": str(user_id)},
+    ) as reader:
+        return await ai_interview_recordings.for_staff(
+            reader, candidate_id=user_id, interview_id=interview_id
+        )
 
 
 async def candidate_courses(

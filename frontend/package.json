@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-face-detection.mjs",
     "dev": "next dev",
     "fetch:gov": "node scripts/fetch-gov-jobs.mjs",
+    "prebuild": "node scripts/copy-face-detection.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -12,6 +14,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
+    "@mediapipe/face_mesh": "0.4.1633559619",
     "@reduxjs/toolkit": "^2.12.0",
     "@tanstack/react-query": "^5.102.8",
     "@types/leaflet": "^1.9.20",

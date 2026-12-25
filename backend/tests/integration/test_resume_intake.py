@@ -13,6 +13,7 @@ import hashlib
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -88,6 +89,7 @@ class FakeS3:
         self.objects: dict[str, bytes] = {}
         self.deleted: list[str] = []
         self.content_types: dict[str, str] = {}
+        self.metadata: dict[str, dict[str, str]] = {}
         #: Every upload link handed out, and the one key it can write.
         self.upload_links: dict[str, str] = {}
 
@@ -100,6 +102,8 @@ class FakeS3:
             "read_whole_object",
             "copy_object",
             "delete_object",
+            "delete_prefix",
+            "download_object",
             "presign_put",
             "presign_get",
             "put_object",
@@ -139,6 +143,7 @@ class FakeS3:
             "etag": self._etag(blob),
             "content_type": self.content_types.get(key),
             "last_modified": datetime.now(UTC),
+            "metadata": self.metadata.get(key, {}),
         }
 
     async def read_head_bytes(self, *, bucket: str, key: str, count: int) -> bytes:
@@ -161,6 +166,10 @@ class FakeS3:
         self.deleted.append(key)
         self.objects.pop(key, None)
 
+    async def delete_prefix(self, *, bucket: str, prefix: str, keys: list[str]) -> None:
+        for key in [k for k in self.objects if k.startswith(prefix)]:
+            await self.delete_object(bucket=bucket, key=key)
+
     async def presign_put(
         self, *, bucket: str, key: str, expires_in: int, content_length: int | None = None
     ) -> str:
@@ -168,9 +177,21 @@ class FakeS3:
         self.upload_links[url] = key
         return url
 
-    async def put_object(self, *, bucket: str, key: str, body: bytes, content_type: str) -> None:
+    async def put_object(
+        self,
+        *,
+        bucket: str,
+        key: str,
+        body: bytes,
+        content_type: str,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
         self.objects[key] = body
         self.content_types[key] = content_type
+        self.metadata[key] = metadata or {}
+
+    async def download_object(self, *, bucket: str, key: str, path: str) -> None:
+        await asyncio.to_thread(Path(path).write_bytes, self.objects[key])
 
     async def presign_get(
         self,

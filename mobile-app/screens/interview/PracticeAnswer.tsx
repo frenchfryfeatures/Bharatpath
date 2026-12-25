@@ -72,7 +72,7 @@ export function PracticeAnswer() {
       if (!active.current) throw new Error();
       recorder.record();
       recording.current = true;
-      timer.current = setTimeout(finish, 120000);
+      timer.current = setTimeout(finish, 120_000);
       setState('recording');
     } catch {
       await resetMode();

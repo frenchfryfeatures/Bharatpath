@@ -29,13 +29,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.domain import IST_ZONE_NAME
 from app.modules.admin.repository import _LEADS_CTE
+from app.modules.subscriptions.catalogue import INTERVIEW_SESSION_PRODUCT, VIDEO_INTERVIEW_PRODUCT
 
 _TZ = IST_ZONE_NAME
 
-#: The audience a payment was for. Course and interview payments, and every
-#: subscription a USER holds, are a candidate's.
+#: The audience a payment was for. Course and practice interview payments, and
+#: every subscription a USER holds, are a candidate's. An AI Interview package has
+#: no subscriber either, and only an employer can buy one.
 _AUDIENCE = (
-    "CASE WHEN p.subscriber_type = 'TENANT' THEN coalesce(t.type, 'EMPLOYER') ELSE 'CANDIDATE' END"
+    "CASE WHEN p.subscriber_type = 'TENANT' THEN coalesce(t.type, 'EMPLOYER') "
+    "WHEN p.purpose = 'AI_INTERVIEW_PACKAGE' THEN 'EMPLOYER' ELSE 'CANDIDATE' END"
 )
 _PAYMENT_TENANT = "LEFT JOIN tenants t ON p.subscriber_type = 'TENANT' AND t.id = p.subscriber_id"
 
@@ -50,6 +53,13 @@ _HELD_BACK = "severity = 'HIGH' AND state IN ('OPEN', 'CONFIRMED')"
 
 #: A subscription that grants access right now.
 _LIVE_SUB = "s.state IN ('ACTIVE', 'GRACE') AND s.current_period_end > now()"
+
+#: Audio and video practice interviews are two products and one payment purpose.
+#: Each figure is given for both, sold or not.
+_PRACTICE = (
+    f"(VALUES ('AUDIO', '{INTERVIEW_SESSION_PRODUCT.code}'), "
+    f"('VIDEO', '{VIDEO_INTERVIEW_PRODUCT.code}')) AS k(kind, product)"
+)
 
 #: An application stage's place on the way to a hire. Rejection, withdrawal
 #: and expiry are outcomes, not steps, so they rank 0.
@@ -327,8 +337,10 @@ async def revenue_breakdowns(reader: AsyncSession, *, s: datetime, e: datetime) 
                               FROM paid GROUP BY audience) a), '[]'::jsonb) AS by_audience,
           coalesce((SELECT jsonb_agg(jsonb_build_object('key', purpose, 'count', n,
                                                         'amount_minor', amt) ORDER BY amt DESC)
-                      FROM (SELECT purpose, count(*) AS n, sum(amount_minor) AS amt
-                              FROM paid GROUP BY purpose) a), '[]'::jsonb) AS by_purpose
+                      FROM (SELECT CASE purpose WHEN 'INTERVIEW_SESSION' THEN item_code
+                                                ELSE purpose END AS purpose,
+                                   count(*) AS n, sum(amount_minor) AS amt
+                              FROM paid GROUP BY 1) a), '[]'::jsonb) AS by_purpose
         """,
         s=s,
         e=e,
@@ -606,21 +618,63 @@ async def course_rows(reader: AsyncSession, *, s: datetime, e: datetime) -> list
     )
 
 
-async def interview_stats(reader: AsyncSession, *, s: datetime, e: datetime) -> RowMapping:
-    return await _one(
+async def interview_stats(reader: AsyncSession, *, s: datetime, e: datetime) -> list[RowMapping]:
+    """One row for audio, one for video. A video purchase used for an audio
+    interview was bought as video and started as audio."""
+    return await _rows(
         reader,
         f"""
-        SELECT
-          (SELECT count(*) FROM interview_purchases WHERE {_in("purchased_at")}) AS purchased,
-          (SELECT count(*) FROM interview_sessions WHERE {_in("started_at")}) AS started,
-          (SELECT count(*) FROM interview_sessions WHERE {_in("completed_at")}) AS completed,
-          (SELECT count(*) FROM interview_evaluations
-            WHERE outcome = 'EVALUATED' AND {_in("created_at")}) AS evaluated,
-          (SELECT count(*) FROM interview_evaluations
-            WHERE outcome = 'FAILED' AND {_in("created_at")}) AS evaluation_failed,
+        SELECT k.kind,
+          (SELECT count(*) FROM interview_purchases b
+             JOIN interview_products pr ON pr.id = b.product_id
+            WHERE pr.code = k.product AND {_in("b.purchased_at")}) AS purchased,
+          (SELECT count(*) FROM interview_sessions
+            WHERE mode = k.kind AND {_in("started_at")}) AS started,
+          (SELECT count(*) FROM interview_sessions
+            WHERE mode = k.kind AND {_in("completed_at")}) AS completed,
+          (SELECT count(*) FROM interview_evaluations v
+             JOIN interview_sessions i ON i.id = v.session_id
+            WHERE i.mode = k.kind AND v.outcome = 'EVALUATED'
+              AND {_in("v.created_at")}) AS evaluated,
+          (SELECT count(*) FROM interview_evaluations v
+             JOIN interview_sessions i ON i.id = v.session_id
+            WHERE i.mode = k.kind AND v.outcome = 'FAILED'
+              AND {_in("v.created_at")}) AS evaluation_failed,
           (SELECT coalesce(sum(amount_minor), 0) FROM payments
-            WHERE purpose = 'INTERVIEW_SESSION' AND status = 'SUCCEEDED'
-              AND {_in("settled_at")}) AS revenue_minor
+            WHERE purpose = 'INTERVIEW_SESSION' AND item_code = k.product
+              AND status = 'SUCCEEDED' AND {_in("settled_at")}) AS revenue_minor
+          FROM {_PRACTICE}
+         ORDER BY k.kind
+        """,
+        s=s,
+        e=e,
+    )
+
+
+async def employer_interview_stats(
+    reader: AsyncSession, *, s: datetime, e: datetime
+) -> list[RowMapping]:
+    """AI Interviews employers bought for a job, by the kind of package. A student
+    may answer a video package in audio; it is still counted under video."""
+    return await _rows(
+        reader,
+        f"""
+        SELECT k.kind,
+          (SELECT count(*) FROM ai_interview_packages g
+            WHERE g.kind = k.kind AND {_in("g.created_at")}) AS packages,
+          (SELECT coalesce(sum(g.seats), 0) FROM ai_interview_packages g
+            WHERE g.kind = k.kind AND {_in("g.created_at")}) AS seats,
+          (SELECT count(*) FROM ai_interviews i
+            WHERE i.offered_kind = k.kind AND {_in("i.invited_at")}) AS invited,
+          (SELECT count(*) FROM ai_interviews i
+            WHERE i.offered_kind = k.kind AND {_in("i.started_at")}) AS started,
+          (SELECT count(*) FROM ai_interviews i
+            WHERE i.offered_kind = k.kind AND {_in("i.submitted_at")}) AS submitted,
+          (SELECT coalesce(sum(p.amount_minor), 0) FROM ai_interview_packages g
+             JOIN payments p ON p.id = g.payment_id AND p.status = 'SUCCEEDED'
+            WHERE g.kind = k.kind AND {_in("g.created_at")}) AS revenue_minor
+          FROM {_PRACTICE}
+         ORDER BY k.kind
         """,
         s=s,
         e=e,

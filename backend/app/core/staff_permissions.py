@@ -123,6 +123,14 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
         "Listen to a candidate's interview recordings",
         "HIGH",
     ),
+    # An employer's interview, not our practice one (2026-12-24). No built-in
+    # role but SUPER_ADMIN holds it until somebody ticks it.
+    _p(
+        "ai_interviews.watch",
+        "Sensitive data",
+        "Watch employer interview recordings",
+        "HIGH",
+    ),
     # --- employer verification
     _p("kyb.view", "Employers", "See KYB submissions and the approval setting"),
     _p("employers.approve_kyb", "Employers", "Approve, reject or send back a KYB submission"),

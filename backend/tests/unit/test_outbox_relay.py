@@ -47,6 +47,7 @@ def _event(event_type: str) -> dict[str, Any]:
             "user_id": str(uuid.uuid4()),
             "candidate_id": str(uuid.uuid4()),
             "session_id": str(uuid.uuid4()),
+            "tenant_id": str(uuid.uuid4()),
         },
         "attempts": 0,
     }

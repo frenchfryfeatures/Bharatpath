@@ -93,7 +93,17 @@ async def test_erasing_a_candidate_removes_their_attempts_answers_and_resets() -
     assert manifest["course_assessment_resets"] == 1
     # The erasure written before this one is still in the function it replaced:
     # a rebuilt function that forgot an earlier table would keep a person's data.
-    for earlier in ("job_exposures", "resume_checkpoints", "course_lesson_progress"):
+    for earlier in (
+        "job_exposures",
+        "resume_checkpoints",
+        "course_lesson_progress",
+        "referral_journeys",
+        "personal_codes",
+        "interview_video_consents",
+        "interview_agreements",
+        "ai_interviews",
+        "ai_interview_answers",
+    ):
         assert earlier in manifest, f"{earlier} dropped out of the erasure"
 
 

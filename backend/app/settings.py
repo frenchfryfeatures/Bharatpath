@@ -117,6 +117,12 @@ class Settings(BaseSettings):
     s3_bucket_resumes: str = "bharatpath-resumes"
     s3_bucket_kyb_documents: str = "bharatpath-kyb-documents"
     s3_bucket_interview_audio: str = "bharatpath-interview-audio"
+    #: Employers' AI Interviews (2026-12-24). Apart from practice recordings, so
+    #: neither's access nor deletion rules can ever apply to the other.
+    s3_bucket_employer_interviews: str = "bharatpath-employer-interviews"
+    #: Takes the sound out of a video answer, for speech-to-text. Missing, the
+    #: next question is written without having heard that answer.
+    ffmpeg_path: str = "ffmpeg"
     s3_bucket_exports: str = "bharatpath-exports"
     s3_bucket_audit_archive: str = "bharatpath-audit-archive"
     s3_bucket_course_media: str = "bharatpath-course-media"
@@ -240,10 +246,6 @@ class Settings(BaseSettings):
     #: `codemix` keeps English words in Latin script and Indic words in their
     #: own -- Hinglish as spoken, not translated (`interview/evaluation.py`).
     sarvam_stt_mode: Literal["transcribe", "codemix", "verbatim"] = "codemix"
-    #: Text to speech for the questions (2026-10-16). The speaker must be one
-    #: the model offers; Sarvam refuses a mismatch, and the route answers 503.
-    sarvam_tts_model: str = "bulbul:v3"
-    sarvam_tts_speaker: str = "shubh"
 
     # -- payments ------------------------------------------------------------
     # No gateway is chosen (blockers D3), so the default sells nothing:
@@ -288,6 +290,19 @@ class Settings(BaseSettings):
     # Questions read aloud (2026-10-16, `interview/speech.py`). `none` keeps
     # them text only: the audio route answers 503 and the app shows the text.
     interview_question_speech_provider: Literal["none", "sarvam"] = "none"
+
+    # -- video interviews (2026-12-23) -----------------------------------------
+    # Describes the photos of a video interview (`interview/vision.py`).
+    # `none`, the default, keeps video off whatever `config_values`
+    # `interview.video` says: nobody pays for a review that cannot run.
+    interview_vision_provider: Literal["none", "openai"] = "none"
+    # The cheapest current OpenAI model that reads pictures; no dated snapshot
+    # is published. `gpt-5.4-mini-2026-03-17` is the fallback.
+    interview_vision_model_id: str = "gpt-6-luna"
+    # An OpenAI project of its own, for processing in India or zero retention.
+    # Empty shares `openai_api_key` and `openai_base_url`.
+    interview_vision_api_key: SecretStr | None = None
+    interview_vision_base_url: str = ""
 
     # -- the resume builder's renderer (2026-12-03) ----------------------------
     # The internal `resume-renderer` service (Reactive Resume's layouts, run
@@ -581,6 +596,14 @@ class Settings(BaseSettings):
             raise ValueError("ASSISTANT_PROVIDER=openai needs ASSISTANT_MODEL_ID.")
         if self.interview_transcription_provider == "sarvam" and self.sarvam_api_key is None:
             raise ValueError("INTERVIEW_TRANSCRIPTION_PROVIDER=sarvam needs SARVAM_API_KEY.")
+        if self.interview_vision_provider == "openai" and not (
+            (self.interview_vision_api_key or self.openai_api_key)
+            and self.interview_vision_model_id.strip()
+        ):
+            raise ValueError(
+                "INTERVIEW_VISION_PROVIDER=openai needs INTERVIEW_VISION_MODEL_ID and a key "
+                "(INTERVIEW_VISION_API_KEY or OPENAI_API_KEY)."
+            )
         if self.interview_question_speech_provider == "sarvam" and self.sarvam_api_key is None:
             raise ValueError("INTERVIEW_QUESTION_SPEECH_PROVIDER=sarvam needs SARVAM_API_KEY.")
         return self

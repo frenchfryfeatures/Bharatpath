@@ -61,6 +61,9 @@ export function notificationHref(
   const { destination, template_code: templateCode } = item;
   const id = destination?.id ? encodeURIComponent(destination.id) : undefined;
   if (destination?.kind === "SUBSCRIPTION") return BILLING_HREF[portal];
+  if (portal === "employer" && destination?.kind === "APPLICATION") {
+    return id ? `/employer/applications?application=${id}` : "/employer/applications";
+  }
   if (portal === "student" && templateCode === "IN_APP_PROFILE_UNDER_REVIEW")
     return PROFILE_REVIEW_SUPPORT_HREF;
   if (portal === "admin" && templateCode === "IN_APP_INTEGRITY_REVIEW")
@@ -98,6 +101,8 @@ export function notificationHref(
         return "/student/board";
       case "JOB":
         return id ? `/student/jobs/${id}` : "/student/jobs";
+      case "AI_INTERVIEW":
+        return id ? `/student/ai-interviews/${id}` : "/student/ai-interviews";
       case "INTERVIEW_REPORT":
         return id ? `/student/interview/${id}/feedback` : "/student/interview";
       case "PROFILE":

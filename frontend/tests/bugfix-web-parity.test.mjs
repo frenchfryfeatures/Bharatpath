@@ -81,6 +81,11 @@ test("notifications honor every server destination and retain old business route
     assert.equal(notificationHref({ template_code: "IN_APP_SHORTLIST_INVITED", destination: { kind, id: "id" } }), `/student/${path}`);
   }
   assert.equal(notificationHref({ template_code: "X", destination: { kind: "APPLICATION" } }), "/student/board");
+  // An employer's AI Interview: the student opens it, the employer their applicant.
+  assert.equal(notificationHref({ template_code: "IN_APP_AI_INTERVIEW_INVITED", destination: { kind: "AI_INTERVIEW", id: "id" } }), "/student/ai-interviews/id");
+  assert.equal(notificationHref({ template_code: "IN_APP_AI_INTERVIEW_INVITED", destination: { kind: "AI_INTERVIEW" } }), "/student/ai-interviews");
+  assert.equal(notificationHref({ template_code: "IN_APP_AI_INTERVIEW_READY", destination: { kind: "APPLICATION", id: "id" } }, "employer"), "/employer/applications?application=id");
+  assert.equal(notificationHref({ template_code: "IN_APP_AI_INTERVIEW_READY", destination: { kind: "APPLICATION", id: "id" } }, "college"), undefined);
   assert.equal(notificationHref({ template_code: "IN_APP_PROFILE_UNDER_REVIEW", destination: { kind: "SUPPORT" } }), "/student/support?new=PROFILE_REVIEW");
   assert.equal(notificationHref({ template_code: "IN_APP_SHORTLIST_INVITED", destination: { kind: "INBOX" } }), undefined);
   assert.equal(notificationHref({ template_code: "IN_APP_SHORTLIST_INVITED" }), "/student/invites");

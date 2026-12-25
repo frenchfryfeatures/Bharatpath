@@ -174,7 +174,7 @@ export function statusFor(
         ? boardDate(when, true)
         : when
           ? 'The scheduled time has passed. Check for an update from the employer.'
-          : 'The employer has not scheduled a time yet.',
+          : 'You are through to the interview stage. The time or invitation appears here.',
     DECISION: 'The employer has not shared a final decision.',
     PENDING:
       'The employer reported hiring you. Confirm or dispute this update.',

@@ -283,6 +283,7 @@ test("a draft with a question the server refuses is stopped before it is sent, a
     "@/lib/feedback/success-feedback": { showSuccessFeedback() {} },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/store/employer/settings": { useGetEmployerReferenceQuery: () => ({}), useGetEmployerOrganisationQuery: () => ({}) },
+    "@/store/employer/ai-interviews": { useGetInterviewPricesQuery: () => ({}) },
     "@/store/employer/jobs": {
       useCreateEmployerJobMutation: change((body) => { saved.push(body); return { id: "job" }; }),
       useUpdateEmployerJobMutation: change(), usePublishEmployerJobMutation: change(),
