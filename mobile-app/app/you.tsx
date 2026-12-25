@@ -16,7 +16,7 @@ import { navigateToTab } from '@/utils/tabNavigation';
 import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import { AppAlert } from "@/components/feedback/AppAlert";
 import { useEffect, useState, useCallback } from 'react';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Alert } from 'react-native';
 import { ProfileScreen } from '@/screens/profile/ProfileScreen';
 import { ChangePasswordModal } from '@/screens/profile/ChangePasswordModal';
@@ -55,6 +55,13 @@ interface YouSummary {
 }
 
 export default function YouRoute() {
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  // Preserve links to the former referral tab.
+  if (view === 'refer-earn') return <Redirect href="/refer-earn" />;
+  return <ProfileRoute />;
+}
+
+function ProfileRoute() {
   const router = useRouter();
   const logout = useLogout();
   const {

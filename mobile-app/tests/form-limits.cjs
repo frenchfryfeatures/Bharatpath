@@ -28,6 +28,8 @@ async function signUp() {
   const page = screen(() => view.SignUpScreen({}));
   const view = load('screens/auth/SignUpScreen.tsx', {
     ...shared(page),
+    'expo-router': { useLocalSearchParams: () => ({}) },
+    '@/services/api/referrals': { readInvite: async () => undefined },
     '@/context/AuthContext': { useAuthContext: () => ({ rememberCandidate() {} }) },
     '@/utils/fullName': load('utils/fullName.ts'),
   });

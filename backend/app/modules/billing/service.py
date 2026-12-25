@@ -99,6 +99,7 @@ from app.modules.billing.provider import (
     StubPaymentProvider,
     get_payment_provider,
 )
+from app.modules.candidate import referrals
 from app.modules.courses import service as courses_service
 from app.modules.interview import service as interview_service
 from app.modules.subscriptions import service as subscriptions_service
@@ -745,6 +746,8 @@ async def _settle(
     payment.failure_code = None
     await session.flush()
     await _grant(session, payment, now)
+    if payment.amount_minor > 0:
+        await referrals.settle(session, payment.id)
     if payment.discount_code_id is not None:
         # The code is used now, when the payment settled, and in the
         # transaction that granted what it paid for.

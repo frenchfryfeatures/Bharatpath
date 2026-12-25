@@ -97,6 +97,8 @@ export default function RootLayout() {
             <Stack.Screen name="terms" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="streak" />
+            <Stack.Screen name="rewards" />
+            <Stack.Screen name="refer-earn" />
             <Stack.Screen name="work-details" />
             <Stack.Screen name="job-preferences" />
             <Stack.Screen name="saved-jobs" />

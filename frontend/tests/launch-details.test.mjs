@@ -216,6 +216,7 @@ test("a student who still needs a CV comes back to that step, not to step 1", as
     const nothing = () => [() => ({ unwrap: async () => ({}) }), {}];
     const career = { completed, details: {}, resume_version_id: null };
     const page = component("features/student/onboarding/components/student-signup.tsx", {
+      "@/lib/auth/referral": { captureInvite() {} },
       "next/navigation": { useRouter: () => ({ replace() {}, push() {} }) },
       "@/config/portal": { PORTAL_TYPES: {} },
       "@/features/auth/services/auth.service": { authService: { me: async () => ({ backendRole: "CANDIDATE", user: {} }) } },

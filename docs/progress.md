@@ -9,6 +9,26 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-25 — UAT interviews and paid referrals
+
+Combined UAT PR #121 with the referral branch. `0056_merge_referrals_interviews`
+preserves both the interview and referral erasure rules and staff permissions.
+Tested upgrades from a blank database, the UAT head, and a copy with a paid
+referral and a staff grant. Local signup and a failed payment earned zero.
+A successful simulated subscription earned 100 points, once, including after
+replaying the callback. Profile, Rewards and admin Analytics agreed.
+
+## 2026-12-25 — Personal referrals and rewards
+
+Added candidate invites to web and mobile, paid-only rewards in billing, and
+a Referrals tab to admin Analytics. Migration `0052_referrals` backfills existing
+candidates. [Rollout and metric definitions](referrals.md) cover the signup
+origin, mobile rebuild, access controls, and the configurable award.
+
+Refer & Earn opens from a button on Profile, beside Bharatpath Builder, on web and
+mobile. It is not a tab on Profile (the user, 2026-12-25). Old links to the tab
+still open it.
+
 ## 2026-12-25 — Video interviews and AI Interviews brought together with `uat`
 
 `uat` at `98eed895` joined to this branch, for a pull request into `uat`. The entries of 23 to

@@ -43,6 +43,7 @@ function sessionService(token, responses, renewedToken = token, renewed = { stat
     "@/lib/api/error-message": messages,
     "@/lib/auth/staff-access": loadSource("../lib/auth/staff-access.ts"),
     "@/lib/auth/backend-auth": backendAuth,
+    "@/lib/auth/referral": loadSource("../lib/auth/referral.ts", { "./backend-auth": backendAuth }),
     "@/lib/auth/handle-session-expired": {},
     "@/lib/auth/cognito": {},
     "@/lib/auth/refresh-session": {
@@ -60,6 +61,40 @@ function sessionService(token, responses, renewedToken = token, renewed = { stat
     },
   }).authService;
 }
+
+test("invite survives a reload and email verification without duplicating a click", async () => {
+  const tags = { utm_source: "campus", utm_medium: "qr", utm_campaign: "winter", utm_content: "flyer", utm_term: "course" };
+  const code = "BP-1234-5678-9ABC";
+  const calls = [];
+  const stored = new Map();
+  const window = {
+    location: new URL("https://example.org/signup/student/?" + new URLSearchParams({ ref: code, ...tags, step: "one" })),
+    history: { replaceState(_state, _unused, url) { window.location = url; } },
+  };
+  const load = () => loadSource("../lib/auth/referral.ts", { "./backend-auth": backendAuth }, {
+    window, URL, URLSearchParams, AbortSignal,
+    sessionStorage: { getItem: k => stored.get(k), setItem: (k,v) => stored.set(k,v), removeItem: k => stored.delete(k) },
+    fetch: async (_url, options) => {
+      calls.push(JSON.parse(options.body));
+      return Response.json({ journey_id: "journey" });
+    },
+  });
+  const referral = load();
+  referral.captureInvite();
+  referral.captureInvite();
+  assert.equal(window.location.search, "?step=one");
+  assert.equal(referral.initialInvite(), code);
+  await referral.beginInvite(code, "Asha@example.org");
+  assert.deepEqual(calls, [
+    { ...tags, code, event: "click" },
+    { ...tags, code, event: "start", journey_id: "journey" },
+  ]);
+  const restored = load();
+  assert.equal(restored.pendingInvite("someone@example.org"), undefined);
+  assert.equal(restored.pendingInvite("asha@example.org"), "journey");
+  restored.clearInvite();
+  assert.equal(load().initialInvite(), "");
+});
 
 const noMembership = () => ({ status: 403, body: { code: "no_active_membership" } });
 

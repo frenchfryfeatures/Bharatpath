@@ -84,6 +84,10 @@ function phone() {
   const auth = load('services/api/auth.ts', {
     ...shared,
     './client': client,
+    './referrals': load('services/api/referrals.ts', {
+      './client': client,
+      '@react-native-async-storage/async-storage': { getItem: async () => null },
+    }),
     '@/services/storage/authStorage': {
       saveStoredSession: async (session) => { kept.session = { ...session }; },
       getStoredSession: async () => kept.session ?? null,

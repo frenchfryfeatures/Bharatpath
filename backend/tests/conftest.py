@@ -121,6 +121,21 @@ def _seed_url() -> str:
     )
 
 
+async def delete_test_user(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Remove the auto-issued invite before deleting a fixture's user as the migrator."""
+    params = {"u": str(user_id)}
+    await session.execute(text("DELETE FROM personal_codes WHERE user_id = :u"), params)
+    await session.execute(text("DELETE FROM users WHERE id = :u"), params)
+
+
+async def delete_test_subject(session: AsyncSession, subject: str) -> None:
+    user_id = await session.scalar(
+        text("SELECT id FROM users WHERE cognito_sub = :s"), {"s": subject}
+    )
+    if user_id is not None:
+        await delete_test_user(session, user_id)
+
+
 _TEST_ENGINES: list[AsyncEngine] = []
 
 
@@ -307,7 +322,7 @@ async def seeded_candidate() -> AsyncIterator[tuple[uuid.UUID, uuid.UUID]]:
     yield user_id, version_id
 
     async with factory() as session, session.begin():
-        await session.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(user_id)})
+        await delete_test_user(session, user_id)
     await engine.dispose()
 
 
@@ -410,7 +425,7 @@ async def business_member() -> AsyncIterator[dict]:
         await session.execute(
             text("DELETE FROM memberships WHERE user_id = :u"), {"u": str(user_id)}
         )
-        await session.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(user_id)})
+        await delete_test_user(session, user_id)
         await session.execute(
             text("DELETE FROM employers WHERE tenant_id = :t"), {"t": str(tenant_id)}
         )

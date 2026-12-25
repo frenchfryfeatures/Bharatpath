@@ -15,7 +15,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 
-from tests.conftest import _seed_url, sessions
+from tests.conftest import _seed_url, delete_test_subject, sessions
 
 pytestmark = pytest.mark.integration
 
@@ -376,4 +376,4 @@ async def test_the_otp_throttle_still_limits_per_phone_for_when_it_returns() -> 
 async def _delete_user(subject: str) -> None:
     factory = sessions(_seed_url())
     async with factory() as session, session.begin():
-        await session.execute(text("DELETE FROM users WHERE cognito_sub = :s"), {"s": subject})
+        await delete_test_subject(session, subject)

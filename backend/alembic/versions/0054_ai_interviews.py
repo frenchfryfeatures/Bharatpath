@@ -33,6 +33,7 @@ from pathlib import Path
 from types import ModuleType
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "0054_ai_interviews"
 down_revision = "0053_interview_agreements"
@@ -322,7 +323,12 @@ def upgrade() -> None:
     for statement in (*_TABLES, *_INDEXES):
         op.execute(statement)
     _payment_purposes((*PURPOSES, NEW_PURPOSE), (*ONE_OFF_PURPOSES, NEW_PURPOSE))
-    _staff_permission((NEW_PERMISSION,))
+    # A DB upgraded from the sibling referral branch may already have roles
+    # with this permission. The merge revision runs after this constraint.
+    permissions = (NEW_PERMISSION,)
+    if op.get_bind().scalar(text("SELECT to_regclass('public.referral_journeys') IS NOT NULL")):
+        permissions += ("referrals.configure",)
+    _staff_permission(permissions)
     _row_level_security()
     _grants()
     _guards()
