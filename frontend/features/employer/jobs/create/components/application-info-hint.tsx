@@ -86,7 +86,8 @@ export function ApplicationInfoHint() {
           </ul>
           <span className="mt-3 block text-[11px] leading-4 text-[#7b8493]">
             Viewers on your team see the same profile without contact details or the resume.
-            Screening questions can&apos;t ask about age or gender.
+            Screening questions can&apos;t ask about age, gender, marriage, pregnancy or
+            family.
           </span>
         </span>
       ) : null}

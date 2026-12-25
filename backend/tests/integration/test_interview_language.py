@@ -10,9 +10,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.modules.interview.questions import QuestionContext, StubQuestionProvider
+from app.modules.interview.questions import QuestionContext
 from app.modules.privacy import repository as privacy_repository
 from tests.conftest import _seed_url, sessions
+from tests.fake_interview import FakeQuestionWriter, FakeTranscriber
 from tests.integration.test_interview import BASE, _answer, _buy, _catalogue, _checked, _paying
 from tests.integration.test_interview_questions import (
     SPOKEN,
@@ -173,7 +174,7 @@ async def test_a_video_interview_has_the_same_choice(
     assert writer.contexts[0].language == "hi"
 
 
-class TranslatingWriter(StubQuestionProvider):
+class TranslatingWriter(FakeQuestionWriter):
     """Opens a Hindi interview with the English one's first question, once."""
 
     HINDI = "पुणे में आपने जो गोदाम चलाया, उसके बारे में बताइए।"
@@ -202,13 +203,10 @@ async def test_a_question_asked_in_english_never_comes_back_in_hindi(
     client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from app.modules.interview import service as interview_service
-    from app.modules.interview.evaluation import StubTranscriptionProvider
 
     translating = TranslatingWriter()
     monkeypatch.setattr(interview_service, "get_question_provider", lambda: translating)
-    monkeypatch.setattr(
-        interview_service, "get_transcription_provider", lambda: StubTranscriptionProvider()
-    )
+    monkeypatch.setattr(interview_service, "get_transcription_provider", lambda: FakeTranscriber())
     me = await _paying(client, mint_token)
     await _sit_written_session(client, fake_s3, me)
     await _ready(client, fake_s3, me)

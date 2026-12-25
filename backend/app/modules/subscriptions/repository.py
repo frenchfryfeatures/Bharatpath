@@ -154,6 +154,12 @@ async def latest_subscription(
     return result.scalar_one_or_none()
 
 
+async def get_subscription(
+    session: AsyncSession, *, subscription_id: uuid.UUID
+) -> Subscription | None:
+    return await session.get(Subscription, subscription_id)
+
+
 async def lock_subscription(
     session: AsyncSession, *, subscription_id: uuid.UUID
 ) -> Subscription | None:

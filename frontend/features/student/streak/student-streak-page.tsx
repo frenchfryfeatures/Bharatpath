@@ -28,6 +28,7 @@ import {
   StudentErrorState,
 } from "@/features/student/components";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
+import { givesWay } from "@/lib/api/error-message";
 
 import {
   activeDateKeys,
@@ -59,7 +60,7 @@ export function StudentStreakPage() {
 
       {streak.isLoading ? (
         <StreakPageSkeleton />
-      ) : streak.error || !streak.data ? (
+      ) : !streak.data || givesWay(streak) ? (
         <StudentErrorState
           icon={<Flame size={22} />}
           title="Streak unavailable"
@@ -76,7 +77,7 @@ export function StudentStreakPage() {
           <PointsActivity
             rows={points.data}
             isLoading={points.isLoading}
-            error={points.error}
+            error={givesWay(points) ? points.error : undefined}
             onRetry={() => void points.refetch()}
           />
         </div>

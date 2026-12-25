@@ -11,6 +11,8 @@ import {
   signUp,
   updatePassword,
 } from "aws-amplify/auth";
+import { cognitoUserPoolsTokenProvider } from "aws-amplify/auth/cognito";
+import { sharedInMemoryStorage } from "aws-amplify/utils";
 import { confirmAnyCase, normaliseEmail, sendToEverySpelling, signInAnyCase } from "./email";
 
 export type CognitoPoolType = "CANDIDATE" | "BUSINESS";
@@ -40,6 +42,8 @@ export const COGNITO_CONFIG: CognitoConfig = {
 };
 
 let activeConfiguredPool: CognitoPoolType | null = null;
+/** There while a session is open only to end all the others (`signOutEverywhereAs`). It settles when that one is over. */
+let shortSession: Promise<void> | null = null;
 
 export function configureAmplify(pool: CognitoPoolType = "CANDIDATE"): void {
   if (typeof window === "undefined") {
@@ -65,6 +69,8 @@ export function configureAmplify(pool: CognitoPoolType = "CANDIDATE"): void {
       },
     },
   });
+  // Amplify has just gone back to the browser's own storage.
+  if (shortSession) cognitoUserPoolsTokenProvider.setKeyValueStorage(sharedInMemoryStorage);
 
   activeConfiguredPool = pool;
 }
@@ -147,6 +153,8 @@ export async function signInWithCognito({
   password,
   pool,
 }: CognitoSignInParams): Promise<CognitoSignInResult> {
+  // Amplify has room for one session, so this one waits its turn.
+  await shortSession;
   configureAmplify(pool);
 
   // Amplify keeps its tokens in browser storage and refuses `signIn` with
@@ -304,6 +312,59 @@ export async function signOutCognito(): Promise<void> {
 }
 
 /**
+ * Ends this person's sessions on every device, and says whether Cognito did.
+ * Cognito is asked directly: Amplify's own global sign-out says nothing when it
+ * was refused or never got through (2026-12-24). The caller clears what this
+ * browser still keeps.
+ */
+export async function signOutEverywhereCognito(): Promise<boolean> {
+  let done = false;
+  try {
+    const answer = await fetch(`https://cognito-idp.${COGNITO_CONFIG.region}.amazonaws.com/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-amz-json-1.1",
+        "X-Amz-Target": "AWSCognitoIdentityProviderService.GlobalSignOut",
+      },
+      body: JSON.stringify({ AccessToken: await fetchCognitoAccessToken() }),
+    });
+    done = answer.ok;
+  } catch {
+    // No connection, or no session to end the others from.
+  }
+  // The others stay. This browser's own session can still end.
+  if (!done) await signOutCognito();
+  return done;
+}
+
+/**
+ * The same for somebody who is not signed in and has just chosen a password.
+ * Cognito ends sessions only from a session, so one is opened here and ends
+ * with the rest. Its tokens stay in memory: on a slow connection they came
+ * after the page had stopped waiting, and this browser kept them (2026-12-24).
+ */
+export async function signOutEverywhereAs(
+  { email, password, pool }: CognitoSignInParams,
+  tooLate: () => boolean,
+): Promise<boolean> {
+  await shortSession;
+  let over = () => {};
+  shortSession = new Promise((resolve) => { over = resolve; });
+  configureAmplify(pool);
+  try {
+    const { nextStep } = await signInAnyCase(email, (username) => signIn({ username, password }));
+    // By then the person may have signed in on another device, and that session is theirs.
+    return nextStep.signInStep === "DONE" && !tooLate() && (await signOutEverywhereCognito());
+  } finally {
+    await sharedInMemoryStorage.clear();
+    shortSession = null;
+    // Back to the browser's own storage, for whoever signs in next.
+    configureAmplify(activeConfiguredPool ?? pool);
+    over();
+  }
+}
+
+/**
  * Forgot password, step 1: Cognito emails a reset code. Unauthenticated, so it
  * only needs the pool the account lives in.
  */
@@ -354,7 +415,7 @@ export function formatPasswordError(
     case "NotAuthorizedException":
       return flow === "change"
         ? "Your current password is incorrect."
-        : "The password for this account cannot be reset right now. Please contact support.";
+        : "The password for this account cannot be reset right now. Please contact Support.";
     case "UserNotFoundException":
       return "No account was found for this email and account type. Please check your selection.";
     case "InvalidPasswordException":
@@ -368,7 +429,7 @@ export function formatPasswordError(
     case "TooManyFailedAttemptsException":
       return "Too many attempts. Please wait a moment and try again.";
     case "InvalidParameterException":
-      return "A password reset is not available for this account yet. Please contact support.";
+      return "A password reset is not available for this account yet. Please contact Support.";
     case "UserNotConfirmedException":
       return "Your account email is not yet confirmed. Please confirm it first.";
     case "NetworkError":

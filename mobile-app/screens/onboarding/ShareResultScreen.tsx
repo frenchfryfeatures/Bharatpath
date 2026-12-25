@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
   hugeBandText: {
     fontFamily: 'GeneralSans-Bold',
     fontSize: 42,
-    lineHeight: 46,
+    lineHeight: 50,
     letterSpacing: -1,
     color: '#FFFFFF',
   },

@@ -701,8 +701,9 @@ async def _apply_payment_event(
     payment.failure_code = event.failure_code or "UNSPECIFIED"
     payment.raw_callback = row.payload
     await session.flush()
+    access_until = None
     if payment.purpose == "MANDATE_DEBIT":
-        await subscriptions_service.record_debit_failure(
+        access_until = await subscriptions_service.record_debit_failure(
             session,
             payment_id=payment.id,
             failure_code=payment.failure_code,
@@ -719,6 +720,8 @@ async def _apply_payment_event(
             "user_id": str(payment.user_id),
             "purpose": payment.purpose,
             "failure_code": payment.failure_code,
+            "subscription_id": str(payment.subscription_id) if payment.subscription_id else None,
+            "access_until": access_until.isoformat() if access_until else None,
         },
     )
     return "APPLIED"
@@ -756,6 +759,8 @@ async def _settle(
             "user_id": str(payment.user_id),
             "purpose": payment.purpose,
             "item_code": payment.item_code,
+            "complimentary": payment.amount_minor == 0,
+            "item_id": str(payment.item_id) if payment.item_id else None,
         },
     )
 

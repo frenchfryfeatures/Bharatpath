@@ -79,7 +79,7 @@ def test_every_notifying_event_reaches_the_notification_task(event: str) -> None
 
 
 def test_a_disputed_hire_is_filed_and_the_confirm_gate_is_untouched() -> None:
-    assert tasks_for("applications.hire_disputed") == (OPEN_HIRE_DISPUTE_TASK,)
+    assert tasks_for("applications.hire_disputed") == (OPEN_HIRE_DISPUTE_TASK, NOTIFY_TASK)
     assert tasks_for("resume.version_created") == ()
 
 

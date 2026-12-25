@@ -37,7 +37,15 @@ class SubscriptionResponse(_Base):
         description="NONE: never subscribed. GRACE: the period ended while an automatic "
         "renewal is being retried; access continues until current_period_end."
     )
-    has_access: bool = Field(description="Whether paid features are open right now.")
+    has_access: bool = Field(
+        description="Whether paid features are open right now, through this subscription or, "
+        "for a candidate, through a seat their college pays for."
+    )
+    through_college: bool = Field(
+        default=False,
+        description="The access comes from a college seat and not from a subscription of "
+        "their own, so there is no period here and nothing to renew or cancel.",
+    )
     plan_code: str | None = None
     period: str | None = None
     current_period_start: datetime | None = None

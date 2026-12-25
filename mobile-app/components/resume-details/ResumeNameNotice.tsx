@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text } from '@/components/AppText';
 
 export function ResumeNameNotice({ message }: { message?: string | null }) {
   if (!message) return null;

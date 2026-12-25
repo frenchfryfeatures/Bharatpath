@@ -40,6 +40,42 @@ for (const [client, api, visible, required] of [
   });
 }
 
+const webChat = load("../features/student/profile/conversation-validation.ts", { "../salary": salary });
+let sent;
+const mobileSave = load("../../mobile-app/services/api/career.ts", {
+  "./client": { apiRequest: async (_path, options) => { sent = options.body.details; return {}; } },
+});
+
+test("neither client writes a skill the candidate never gave", () => {
+  for (const work_status of ["FRESHER", "EXPERIENCED"]) {
+    assert.equal(web.careerDetailsForSave({ work_status, key_skills: [] }).key_skills.length, 0);
+    mobileSave.saveCareerProfile({ work_status, key_skills: [] }, null, true);
+    assert.equal(sent.key_skills.length, 0);
+  }
+  assert.equal(web.careerDetailsForSave({ work_status: "FRESHER", key_skills: ["SQL"] }).key_skills[0], "SQL");
+});
+
+for (const [client, chat] of [["web", webChat], ["mobile", mobileSalary]]) {
+  test(`${client} chat asks how long an experienced person has worked`, () => {
+    // The server starts everybody at 0 years and 0 months, so that pair is a question not asked yet.
+    const start = { work_status: "EXPERIENCED", experience_years: 0, experience_months: 0 };
+    const years = { key: "experience_years", answer: "0" };
+    const months = { key: "experience_months", answer: "0" };
+    const open = (key, details, history = []) => chat.experienceNotAsked(key, details, history);
+    assert.equal(open("experience_years", start), true);
+    assert.equal(open("experience_years", start, [years]), false, "a typed 0 is an answer");
+    assert.equal(open("experience_months", start, [years]), true);
+    assert.equal(open("experience_months", { ...start, experience_years: 3 }, [years]), true, "years were typed, months were not");
+    assert.equal(open("experience_months", { ...start, experience_years: 3 }, [years, months]), false);
+    // Read from a resume: 3 years, or 6 months, is a full answer already.
+    assert.equal(open("experience_years", { ...start, experience_years: 3 }), false);
+    assert.equal(open("experience_months", { ...start, experience_years: 3 }), false);
+    assert.equal(open("experience_years", { ...start, experience_months: 6 }), false);
+    assert.equal(open("experience_years", { ...start, work_status: "FRESHER" }), false);
+    assert.equal(open("company_name", start), false);
+  });
+}
+
 test("salary amounts have the same explicit units in both clients", () => {
   for (const parse of [salary.parseSalaryLpa, mobileSalary.parseSalaryInput]) {
     assert.equal(parse("75", "INR").value, 75);
@@ -73,3 +109,25 @@ for (const [name, api] of [["web", webValidation], ["mobile", mobileSalary]]) {
     assert.ok(api.parseConversationAnswer({...field, key: "employment_start"}, "2020-03", true, {employment_end: "2020-02"}).error);
   });
 }
+
+test("a changed detail reads as a person would say it, the same on the website and in the app", () => {
+  for (const { describeFact } of [web, mobile]) {
+    // Stored documents come back with their keys in any order.
+    const study = { end_date: "2024", grade: "", start_date: "2021-07", description: "",
+      institution: "Delhi University", qualification: "B.Com", field_of_study: "Commerce" };
+    assert.equal(describeFact([study]), "B.Com, Commerce, Delhi University (Jul 2021 to 2024)");
+    const job = { company: "Acme", end_date: "", is_current: true, start_date: "2024-01-15", skills_used: [],
+      highlights: ["Built reports", "Led a team"], job_title: "Analyst" };
+    assert.equal(describeFact([job, { ...job, is_current: false, highlights: [], start_date: "" }]),
+      "Analyst, Acme (Jan 2024 to now): Built reports; Led a team · Analyst, Acme");
+    assert.equal(describeFact([{ name: "English", proficiency: "Fluent" }, { name: "Hindi", proficiency: "" }]),
+      "English, Fluent · Hindi");
+    assert.equal(describeFact([{ name: "AWS Practitioner", issuer: "Amazon", issue_date: "2025-03", expiry_date: "2028-03" }]),
+      "AWS Practitioner, Amazon (Mar 2025 to Mar 2028)");
+    assert.equal(describeFact(["Excel", "SQL"]), "Excel, SQL");
+    assert.equal(describeFact(["Won the state-level hackathon for farm logistics", "School captain"]),
+      "Won the state-level hackathon for farm logistics; School captain");
+    for (const nothing of [[], "", null, undefined, {}, { name: "", end_date: "" }]) assert.equal(describeFact(nothing), "None");
+    assert.equal(describeFact("Pune"), "Pune");
+  }
+});

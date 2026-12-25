@@ -14,17 +14,17 @@ import {postingRows} from '@/utils/postingRows';
  *  - ELIGIBLE → "You can apply to this job" + "Apply with my profile" CTA.
  *  - BELOW_THRESHOLD → "Not eligible for this job yet" (neutral, not red) +
  *    "Keep looking" CTA (no apply).
- *  - SCORE_PENDING → "We're still reading your resume" + disabled CTA.
+ *  - SCORE_PENDING → there is no score: `scoreForJob` says why, and what to do.
  *  - Already applied → "You've applied" state, no second apply.
  *  - Apply sheet → POST /candidate/applications with full error handling:
  *      403 → re-render as not eligible
- *      409 score_pending → "We're still reading your resume"
+ *      409 score_pending → the same words as SCORE_PENDING above
  *      409 application_unavailable → "This job isn't open to applications"
  *      404 → back to feed
  *      402 → paywall (subscription required)
  */
 import { JobDescriptionLinks, openJobWebsite } from '@/components/jobs/JobDescriptionLinks';
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
 import { ApplyResumePreview } from '@/components/jobs/ApplyResumePreview';
@@ -32,7 +32,6 @@ import { AiInterviewNotice } from '@/components/ai-interview/AiInterviewLabel';
 import { isActiveStage, stageLabel, type ApplicationStage } from '@/types/application';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
@@ -42,6 +41,7 @@ import {
 
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -61,9 +61,8 @@ import {
   Paperclip,
   Star,
   XCircle,
-  SpinnerGap,
+  Info,
   Briefcase,
-  Bell,
   ArrowSquareOut,
   GraduationCap,
   Gift,
@@ -72,6 +71,9 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii } from '@/theme/tokens';
 import { JobBriefcaseArt, JobFooterWave, JobHeroBackdrop } from '@/components/jobs/JobHeroArt';
+import { JobFeedback } from '@/components/jobs/JobFeedback';
+import { getMyScore } from '@/services/api/scoring';
+import { scoreForJob } from '@/screens/score/score-view';
 import { uniqueLocations } from '@/utils/jobLocations';
 import { BoardJobDetail, EligibilityStatus } from '@/types/job';
 import {
@@ -192,7 +194,7 @@ const LAVENDER = '#ECE7FA';
 const HERO_BACKDROP_HEIGHT = 300;
 
 /** "Freshers welcome", "2 yrs - 5 yrs experience", or nothing. */
-function experienceLabel(job: BoardJobDetail): string | null {
+function experienceLabel(job: JobDisplay): string | null {
   if (job.experience_min_months == null) return null;
   const max = job.details?.compensation?.experience_max_months;
   if (job.experience_min_months === 0 && !max) return 'Freshers welcome';
@@ -205,17 +207,13 @@ function experienceLabel(job: BoardJobDetail): string | null {
 // apostrophes (react/no-unescaped-entities).
 const TXT_APPLIED_TITLE = "You've applied to this job";
 const TXT_APPLIED_SUB =
-  "The employer will see your profile. You'll hear back on the Application Board.";
+  "The employer will see your profile. You'll hear back under Track, Applications.";
 const TXT_ELIGIBLE_TITLE = 'You can apply to this job';
 const TXT_BELOW_TITLE = 'Not eligible for this job yet';
 const TXT_BELOW_SUB =
   'Keep building your profile and check back. You can still see the details.';
-const TXT_PENDING_TITLE = "We're still reading your resume";
-const TXT_PENDING_SUB =
-  "Once your Bharatpath Score is ready we'll tell you whether you can apply.";
-const TXT_APPLIED_CTA_SUB = 'See it on your Application Board';
+const TXT_APPLIED_CTA_SUB = 'See it under Track, Applications';
 const TXT_BELOW_CTA_SUB = 'There are other jobs that fit your profile';
-const TXT_PENDING_CTA_SUB = "We'll notify you";
 const TXT_EXTERNAL_CTA_SUB = 'Opens employer application in your browser';
 
 export interface JobDetailScreenProps {
@@ -241,6 +239,8 @@ type ApplyState =
   | { kind: 'idle' }
   | { kind: 'submitting' }
   | { kind: 'done' }
+  | { kind: 'gone' }
+  | { kind: 'held' }
   | { kind: 'error'; message: string };
 
 export function JobDetailScreen({
@@ -256,14 +256,26 @@ export function JobDetailScreen({
   onRefresh,
 }: JobDetailScreenProps) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [logoFailed, setLogoFailed] = useState(false);
   // Local eligibility can flip to BELOW_THRESHOLD if the apply returns 403.
   const [eligibility, setEligibility] = useState<EligibilityStatus>(
     job.eligibility,
   );
+  // The page opens on the copy the phone kept; the job is then read again.
+  useEffect(() => {
+    setEligibility(job.eligibility);
+  }, [job]);
+  // Why there is no score, asked only when that is what is in the way.
+  const [scoreStatus, setScoreStatus] = useState<string>();
+  useEffect(() => {
+    if (eligibility !== 'SCORE_PENDING') return;
+    let active = true;
+    getMyScore()
+      .then((score) => { if (active) setScoreStatus(score.status); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [eligibility, job]);
+  const noScore = scoreForJob(scoreStatus);
   const [submitted, setSubmitted] = useState(false);
   const applied = submitted || alreadyApplied || !!applicationStage && (isActiveStage(applicationStage) || applicationStage === 'HIRED');
   const [applyState, setApplyState] = useState<ApplyState>({ kind: 'idle' });
@@ -278,7 +290,6 @@ export function JobDetailScreen({
   const [notice, setNotice] = useState<string | null>(null);
 
   const employerName = job.employer_name || 'Employer';
-  const initials = getInitials(employerName);
   // The bookmark (saved jobs, 2026-12-01): flips at once, and goes back with
   // a message if the server refuses.
   const bookmark = useSavedJob(job.id, job.saved);
@@ -302,16 +313,6 @@ export function JobDetailScreen({
       }
     }
   }, [bookmark]);
-
-  const jobTypeLabel = job.details?.basics?.job_type
-    ? JOB_TYPE_LABELS[job.details.basics.job_type] || job.details.basics.job_type
-    : null;
-  const employmentTypeLabel = job.details?.basics?.employment_type
-    ? EMPLOYMENT_TYPE_LABELS[job.details.basics.employment_type] || job.details.basics.employment_type
-    : null;
-
-  const department = job.details?.basics?.department?.trim() || null;
-  const urgent = job.details?.hiring?.priority === 'URGENT';
 
   const isExternalApply = Boolean(
     job.can_apply_externally && job.details?.application?.external_url,
@@ -363,22 +364,18 @@ export function JobDetailScreen({
         // Never "the job is closed" -- the job is open; the profile is not.
         setPreviewOpen(false);
         setQuestionsOpen(false);
-        setApplyState({ kind: 'error', message: PROFILE_REVIEW_MESSAGE });
-        AppToast.errorWithAction(PROFILE_REVIEW_MESSAGE, {
-          label: 'Contact support',
-          onPress: () => router.push(PROFILE_REVIEW_SUPPORT_ROUTE as never),
-        });
+        setApplyState({ kind: 'held' });
         return;
       }
       if (isJobGoneError(err)) {
-        setApplyState({
-          kind: 'error',
-          message: 'This job is no longer open.',
-        });
-        onJobGone?.();
+        setPreviewOpen(false);
+        setQuestionsOpen(false);
+        setApplyState({ kind: 'gone' });
         return;
       }
       if (err instanceof ApiError && err.status === 402) {
+        setPreviewOpen(false);
+        setQuestionsOpen(false);
         setApplyState({
           kind: 'error',
           message: 'A membership is required to apply.',
@@ -390,12 +387,14 @@ export function JobDetailScreen({
         // 403 → re-render as not eligible.
         setEligibility('BELOW_THRESHOLD');
         setPreviewOpen(false);
+        setQuestionsOpen(false);
         setApplyState({ kind: 'idle' });
         return;
       }
       if (err instanceof ApiError && err.code === 'score_pending') {
         setEligibility('SCORE_PENDING');
         setPreviewOpen(false);
+        setQuestionsOpen(false);
       }
       const message = applyErrorMessage(
         err,
@@ -411,10 +410,22 @@ export function JobDetailScreen({
     job.id,
     onApplied,
     employerName,
-    onJobGone,
-    router,
     onSubscriptionRequired,
   ]);
+
+  // Once the windows have closed: a message shown over one closes with it.
+  useEffect(() => {
+    if (applyState.kind === 'gone') {
+      setApplyState({ kind: 'error', message: 'This job is no longer open.' });
+      onJobGone?.();
+    } else if (applyState.kind === 'held') {
+      setApplyState({ kind: 'error', message: PROFILE_REVIEW_MESSAGE });
+      AppToast.errorWithAction(PROFILE_REVIEW_MESSAGE, {
+        label: 'Contact support',
+        onPress: () => router.push(PROFILE_REVIEW_SUPPORT_ROUTE as never),
+      });
+    }
+  }, [applyState.kind, onJobGone, router]);
 
   // A company's own career-site job skips the resume check and just opens the
   // site, so it passes no resume; the in-app path always passes one.
@@ -439,6 +450,133 @@ export function JobDetailScreen({
   // An application that is no longer active (withdrawn, rejected, expired)
   // still has a page worth opening; an active one is the banner itself.
   const pastApplication = !!applicationStage && !applied;
+
+  return (
+    <JobDetailLayout
+      job={job}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      onBack={onBack}
+      bookmark={
+        <Pressable
+          style={({ pressed }) => [
+            styles.roundBtn,
+            bookmark.saved && styles.roundBtnActive,
+            pressed && styles.buttonPressed,
+          ]}
+          onPress={() => void toggleSaved()}
+          disabled={bookmark.pending}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={bookmark.saved ? 'Remove from saved jobs' : 'Save this job'}
+          accessibilityState={{ selected: bookmark.saved, busy: bookmark.pending }}
+        >
+          <BookmarkSimple
+            size={20}
+            color={bookmark.saved ? Colors.brandAccent : Colors.navy}
+            weight={bookmark.saved ? 'fill' : 'bold'}
+          />
+        </Pressable>
+      }
+      banner={
+        <>
+          <EligibilityBanner
+            eligibility={eligibility}
+            noScore={noScore}
+            experienceMet={job.experience_met !== false}
+            applied={applied}
+            stage={applicationStage ?? null}
+            onApply={isExternalApply || eligibility !== 'ELIGIBLE' ? undefined : () => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
+            onViewApplication={onViewApplication}
+          />
+          {pastApplication ? (
+            <Pressable accessibilityRole="button" onPress={onViewApplication} hitSlop={6}>
+              <Text style={styles.applicationLink}>
+                {stageLabel(applicationStage as ApplicationStage)}: view your application
+              </Text>
+            </Pressable>
+          ) : null}
+        </>
+      }
+      footer={
+        <>
+          <BottomCTA
+            eligibility={eligibility}
+            noScore={noScore}
+            onGetScore={() => router.push('/resume-details' as never)}
+            experienceMet={job.experience_met !== false}
+            applied={applied}
+            applyState={applyState}
+            isExternal={isExternalApply}
+            onApply={() => {
+              setApplyState({ kind: 'idle' });
+              if (isExternalApply) void handleApply();
+              else setPreviewOpen(true);
+            }}
+            onBack={onBack}
+            onViewApplication={onViewApplication}
+          />
+          {applyState.kind === 'error' && (
+            <Text style={styles.applyErrorText}>{applyState.message}</Text>
+          )}
+        </>
+      }
+    >
+      <ScreeningQuestionsSheet
+        visible={questionsOpen}
+        jobTitle={job.title}
+        companyName={employerName}
+        screening={asked}
+        answers={answers}
+        onAnswersChange={setAnswers}
+        highlight={highlight}
+        serverProblems={serverProblems}
+        notice={notice}
+        submitting={applyState.kind === 'submitting'}
+        submitError={applyState.kind === 'error' ? applyState.message : undefined}
+        onClose={() => setQuestionsOpen(false)}
+        onSubmit={() => void submitApplication(asked && asked.questions.length ? asked : null, answers)}
+      />
+      <ApplyResumePreview key={job.id} visible={previewOpen} jobTitle={job.title} companyName={employerName} external={isExternalApply} submitting={applyState.kind === 'submitting'} submitError={applyState.kind === 'error' ? applyState.message : undefined} onClose={() => setPreviewOpen(false)} onConfirm={handleApply} onEditResume={() => { setPreviewOpen(false); router.push('/resume-details' as any); }}/>
+    </JobDetailLayout>
+  );
+}
+
+export type JobDisplay = Pick<BoardJobDetail,
+  'id' | 'title' | 'employer_name' | 'employer_logo_url' | 'skills' | 'description' |
+  'details' | 'location' | 'work_mode' | 'experience_min_months' | 'salary_min_minor' |
+  'salary_max_minor' | 'salary_disclosed'
+> & Partial<Pick<BoardJobDetail, 'ai_interview'>> & { salaryLabel?: string };
+
+export function JobDetailLayout({
+  job, refreshing = false, onRefresh, onBack, bookmark, banner, footer, children, source,
+}: {
+  job: JobDisplay;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  onBack?: () => void;
+  bookmark?: React.ReactNode;
+  banner?: React.ReactNode;
+  footer: React.ReactNode;
+  children?: React.ReactNode;
+  source?: React.ReactNode;
+}) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [logoFailed, setLogoFailed] = useState(false);
+  const employerName = job.employer_name || 'Employer';
+  const initials = getInitials(employerName);
+  const jobTypeLabel = job.details?.basics?.job_type
+    ? JOB_TYPE_LABELS[job.details.basics.job_type] || job.details.basics.job_type
+    : null;
+  const employmentTypeLabel = job.details?.basics?.employment_type
+    ? EMPLOYMENT_TYPE_LABELS[job.details.basics.employment_type] || job.details.basics.employment_type
+    : null;
+
+  const department = job.details?.basics?.department?.trim() || null;
+  const urgent = job.details?.hiring?.priority === 'URGENT';
+
 
   return (
     <View style={styles.root}>
@@ -513,29 +651,17 @@ export function JobDetailScreen({
         </View>
 
         <View style={styles.content}>
-          <EligibilityBanner
-            eligibility={eligibility}
-            experienceMet={job.experience_met !== false}
-            applied={applied}
-            stage={applicationStage ?? null}
-            onApply={isExternalApply || eligibility !== 'ELIGIBLE' ? undefined : () => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
-            onViewApplication={onViewApplication}
-          />
-          {pastApplication ? (
-            <Pressable accessibilityRole="button" onPress={onViewApplication} hitSlop={6}>
-              <Text style={styles.applicationLink}>
-                {stageLabel(applicationStage as ApplicationStage)}: view your application
-              </Text>
-            </Pressable>
-          ) : null}
+          {banner}
 
           {job.ai_interview ? <AiInterviewNotice kind={job.ai_interview} /> : null}
 
           <JobDescriptionSections job={job} />
 
-          <View style={styles.recommended}>
-            <RecommendedJobsSection kind="matching-profile" limit={5} excludeJobId={job.id} heading="Recommended jobs" onJobPress={id => router.push({ pathname: '/job-detail', params: { id } } as any)} onBrowseJobs={() => router.push('/jobs' as any)} />
-          </View>
+          {source}
+          {!source && (
+            <RecommendedJobsSection kind="matching-profile" limit={5} excludeJobId={job.id} heading="Recommended jobs" onJobPress={(id, exposure) => router.push({ pathname: '/job-detail', params: { id, exposure } } as any)} onBrowseJobs={() => router.push('/jobs' as any)} />
+          )}
+          <JobFeedback />
         </View>
       </ScrollView>
 
@@ -550,66 +676,34 @@ export function JobDetailScreen({
         >
           <ArrowLeft size={20} color={Colors.navy} weight="bold" />
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.roundBtn,
-            bookmark.saved && styles.roundBtnActive,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={() => void toggleSaved()}
-          disabled={bookmark.pending}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={bookmark.saved ? 'Remove from saved jobs' : 'Save this job'}
-          accessibilityState={{ selected: bookmark.saved, busy: bookmark.pending }}
-        >
-          <BookmarkSimple
-            size={20}
-            color={bookmark.saved ? Colors.brandAccent : Colors.navy}
-            weight={bookmark.saved ? 'fill' : 'bold'}
-          />
-        </Pressable>
+        {bookmark}
       </View>
 
       <View style={styles.stickyFooter}>
         <JobFooterWave width={width} />
         <View style={styles.bottomCtaContainer}>
-          <BottomCTA
-            eligibility={eligibility}
-            experienceMet={job.experience_met !== false}
-            applied={applied}
-            applyState={applyState}
-            isExternal={isExternalApply}
-            onApply={() => {
-              setApplyState({ kind: 'idle' });
-              if (isExternalApply) void handleApply();
-              else setPreviewOpen(true);
-            }}
-            onBack={onBack}
-            onViewApplication={onViewApplication}
-          />
-          {applyState.kind === 'error' && (
-            <Text style={styles.applyErrorText}>{applyState.message}</Text>
-          )}
+          {footer}
         </View>
       </View>
-      <ScreeningQuestionsSheet
-        visible={questionsOpen}
-        jobTitle={job.title}
-        companyName={employerName}
-        screening={asked}
-        answers={answers}
-        onAnswersChange={setAnswers}
-        highlight={highlight}
-        serverProblems={serverProblems}
-        notice={notice}
-        submitting={applyState.kind === 'submitting'}
-        submitError={applyState.kind === 'error' ? applyState.message : undefined}
-        onClose={() => setQuestionsOpen(false)}
-        onSubmit={() => void submitApplication(asked && asked.questions.length ? asked : null, answers)}
-      />
-      <ApplyResumePreview key={job.id} visible={previewOpen} jobTitle={job.title} companyName={employerName} external={isExternalApply} submitting={applyState.kind === 'submitting'} submitError={applyState.kind === 'error' ? applyState.message : undefined} onClose={() => setPreviewOpen(false)} onConfirm={handleApply} onEditResume={() => { setPreviewOpen(false); router.push('/resume-details' as any); }}/>
+      {children}
     </View>
+  );
+}
+
+export function CompanyApplyButton({ onApply }: { onApply: () => void }) {
+  return (
+    <>
+      <Pressable
+        style={({ pressed }) => [styles.applyBtn, pressed && styles.buttonPressed]}
+        onPress={onApply}
+        accessibilityRole="button"
+        accessibilityLabel="Apply on company site"
+      >
+        <Text style={styles.applyBtnText}>Apply on company site</Text>
+        <ArrowSquareOut size={20} color="#FFFFFF" weight="bold" />
+      </Pressable>
+      <Text style={styles.applySubtext}>{TXT_EXTERNAL_CTA_SUB}</Text>
+    </>
   );
 }
 
@@ -624,7 +718,7 @@ export function JobDetailScreen({
  * Never shows `min_score`, a gap, or anything about age or gender: the
  * candidate projection carries none of them (invariant 5, R11).
  */
-export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
+export function JobDescriptionSections({ job }: { job: JobDisplay }) {
   const details = job.details;
 
   const primarySkill = details?.skills?.primary?.trim() || null;
@@ -847,7 +941,7 @@ export function JobDescriptionSections({ job }: { job: BoardJobDetail }) {
 }
 
 /** The "Job details" card: the facts a candidate scans first. */
-function JobDetailsCard({ job }: { job: BoardJobDetail }) {
+function JobDetailsCard({ job }: { job: JobDisplay }) {
   const details = job.details;
   const jobType = details?.basics?.job_type
     ? JOB_TYPE_LABELS[details.basics.job_type] || details.basics.job_type
@@ -862,13 +956,13 @@ function JobDetailsCard({ job }: { job: BoardJobDetail }) {
   const openings = details?.basics?.openings ?? null;
   const places = uniqueLocations(job);
   const isSalaryDisclosed = job.salary_disclosed !== false && details?.compensation?.disclosed !== false;
-  const salary = isSalaryDisclosed
+  const salary = job.salaryLabel ?? (isSalaryDisclosed
     ? details?.compensation?.salary_type==="INCENTIVE_ONLY"?"Incentive only":[
         `${formatSalaryRangePaise(job.salary_min_minor, job.salary_max_minor)} ${SALARY_PERIOD[details?.compensation?.period || 'MONTHLY'] ?? 'per month'}`,
         details?.compensation?.salary_type ? SALARY_TYPE[details.compensation.salary_type] : null,
         details?.compensation?.negotiable ? 'Negotiable' : null,
       ].filter(Boolean).join(' · ')
-    : 'Salary not disclosed';
+    : 'Salary not disclosed');
   const field = [details?.basics?.category, details?.basics?.industry]
     .map((part) => part?.trim())
     .filter((part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx)
@@ -899,7 +993,7 @@ function DetailRow({ icon, text }: { icon: React.ReactNode; text: string }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
@@ -937,6 +1031,7 @@ function BulletList({ items, muted }: { items: string[]; muted?: boolean }) {
 
 function EligibilityBanner({
   eligibility,
+  noScore,
   experienceMet = true,
   applied,
   stage,
@@ -944,6 +1039,7 @@ function EligibilityBanner({
   onViewApplication,
 }: {
   eligibility: EligibilityStatus;
+  noScore: ReturnType<typeof scoreForJob>;
   experienceMet?: boolean;
   applied: boolean;
   stage: ApplicationStage | null;
@@ -1010,10 +1106,10 @@ function EligibilityBanner({
     case 'SCORE_PENDING':
       return (
         <View style={[styles.banner, styles.bannerNeutral]}>
-          <SpinnerGap size={26} color={MUTED} weight="bold" />
+          <Info size={26} color={MUTED} weight="fill" />
           <View style={styles.bannerBody}>
-            <Text style={styles.bannerTitle}>{TXT_PENDING_TITLE}</Text>
-            <Text style={styles.bannerSub}>{TXT_PENDING_SUB}</Text>
+            <Text style={styles.bannerTitle}>{noScore.title}</Text>
+            <Text style={styles.bannerSub}>{noScore.message}</Text>
           </View>
         </View>
       );
@@ -1026,6 +1122,8 @@ function EligibilityBanner({
 
 interface BottomCTAProps {
   eligibility: EligibilityStatus;
+  noScore: ReturnType<typeof scoreForJob>;
+  onGetScore: () => void;
   applied: boolean;
   applyState: ApplyState;
   isExternal?: boolean;
@@ -1036,6 +1134,8 @@ interface BottomCTAProps {
 
 function BottomCTA({
   eligibility,
+  noScore,
+  onGetScore,
   experienceMet = true,
   applied,
   applyState,
@@ -1086,36 +1186,26 @@ function BottomCTA({
   }
 
   if (eligibility === 'SCORE_PENDING') {
-    return (
-      <>
-        <View style={styles.disabledBtn}>
-          <Bell size={18} color="#9DA9BE" weight="bold" />
-          <Text style={styles.disabledBtnText}>Bharatpath Score being prepared</Text>
-        </View>
-        <Text style={styles.applySubtext}>{TXT_PENDING_CTA_SUB}</Text>
-      </>
+    // The banner above says why; the button is there when there is a next step.
+    return noScore.action ? (
+      <Pressable
+        style={({ pressed }) => [styles.applyBtn, pressed && styles.buttonPressed]}
+        onPress={onGetScore}
+        accessibilityRole="button"
+      >
+        <Text style={styles.applyBtnText}>{noScore.action}</Text>
+      </Pressable>
+    ) : (
+      <View style={styles.disabledBtn}>
+        <Text style={styles.disabledBtnText}>{noScore.title}</Text>
+      </View>
     );
   }
 
   // ELIGIBLE
   const submitting = applyState.kind === 'submitting';
 
-  if (isExternal) {
-    return (
-      <>
-        <Pressable
-          style={({ pressed }) => [styles.applyBtn, pressed && styles.buttonPressed]}
-          onPress={onApply}
-          accessibilityRole="button"
-          accessibilityLabel="Apply on company site"
-        >
-          <Text style={styles.applyBtnText}>Apply on company site</Text>
-          <ArrowSquareOut size={20} color="#FFFFFF" weight="bold" />
-        </Pressable>
-        <Text style={styles.applySubtext}>{TXT_EXTERNAL_CTA_SUB}</Text>
-      </>
-    );
-  }
+  if (isExternal) return <CompanyApplyButton onApply={onApply} />;
 
   return (
     <Pressable
@@ -1204,7 +1294,6 @@ const styles = StyleSheet.create({
 
   content: { paddingHorizontal: 16, gap: 12 },
   applicationLink: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent, marginTop: -6, paddingHorizontal: 4 },
-  recommended: { paddingTop: 8 },
 
   // Eligibility banner
   banner: {

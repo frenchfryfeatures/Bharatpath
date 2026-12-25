@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { CoursesStrip } from "@/features/admin/analytics/strips";
 import { useAdminHeader } from "@/features/admin/shared/layout";
 import { useMayAct } from "@/features/admin/shared/use-staff";
+import { givesWay } from "@/lib/api/error-message";
 import { type AdminCourse, useGetAdminCoursesQuery } from "@/store/api/admin-api";
 
 import { courseCardFacts, durationLabel, money } from "./course-card";
@@ -26,12 +27,13 @@ export function courseHref(code: string) {
 export function CoursesPage() {
   useAdminHeader("courses", "Every course. Open one to build its content and see how its learners are doing");
   const router = useRouter();
-  const { data: courses = [], error, isLoading, refetch } = useGetAdminCoursesQuery();
+  const query = useGetAdminCoursesQuery();
+  const { data: courses = [], error, isLoading, refetch } = query;
   const [creating, setCreating] = useState(false);
   const canManage = useMayAct("courses.manage");
 
   if (isLoading) return <GridSkeleton />;
-  if (error) return <ErrorState error={error} fallback="Courses could not be loaded." onRetry={() => refetch()} className="mt-4" />;
+  if (givesWay(query)) return <ErrorState error={error} fallback="Courses could not be loaded." onRetry={() => refetch()} className="mt-4" />;
 
   const newCourse = canManage ? (
     <Button type="button" icon={<Plus size={15} />} onClick={() => setCreating(true)}>New course</Button>

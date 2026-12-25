@@ -57,7 +57,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Literal
 
-TEMPLATES_VERSION: Final = "placeholder-3-2026-09-18"
+TEMPLATES_VERSION: Final = "delivery-4-2026-12-21"
 
 #: GSM-7 single segment.
 MAX_GSM_SEGMENT: Final = 160
@@ -821,8 +821,118 @@ AI_INTERVIEW_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
 )
 
 
+ACTION_COPY = {
+    "INTEGRITY_REVIEW": ("Review needed", "A profile needs review. Open the review queue."),
+    "TEAM_DIGEST": (
+        "Applications to review",
+        "You have applications awaiting review. Sign in to your hiring pipeline.",
+    ),
+    "SUPPORT_ESCALATION": (
+        "Help request waiting",
+        "A help request is overdue. Review the support queue.",
+    ),
+    "STAGE_SHORTLISTED": ("Shortlisted", "{employer} shortlisted your application."),
+    "STAGE_INTERVIEW": (
+        "Interview stage",
+        (
+            "Your application to {employer} reached the interview stage. Check your "
+            "board for scheduling."
+        ),
+    ),
+    "STAGE_DECISION": (
+        "Decision pending",
+        "Your application to {employer} is awaiting a decision.",
+    ),
+    "STAGE_REJECTED": (
+        "Application outcome",
+        "{employer} did not select your application this time.",
+    ),
+    "EXPIRED": ("Application expired", "Your application to {employer} has expired."),
+    "HIRE_PROPOSED": (
+        "Review a hiring update",
+        "{employer} reported a hire. Sign in to confirm or dispute the update.",
+    ),
+    "INTERVIEW_BOOKED": (
+        "Interview schedule updated",
+        (
+            "Your interview with {employer} is scheduled for {when}. Sign in to see "
+            "the current details."
+        ),
+    ),
+    "MANUAL_RENEWAL": (
+        "Manual renewal needed",
+        "Automatic renewal stopped. Check your subscription to continue access.",
+    ),
+    "ACCESS_GRANTED": ("Access granted", "Your complimentary access is ready."),
+    "TEAM_APPLICANTS": (
+        "New applicants",
+        "New applications are ready to review in your hiring pipeline.",
+    ),
+    "TEAM_ANSWERED": (
+        "Invitation answered",
+        "A candidate responded to an invitation. Review your hiring pipeline.",
+    ),
+    "TEAM_WITHDRAWN": ("Application withdrawn", "A candidate withdrew an application."),
+    "TEAM_CONFIRMED": ("Hire confirmed", "A candidate confirmed the hiring decision."),
+    "TEAM_DISPUTED": (
+        "Review a hiring decision",
+        "A candidate disputed a hiring decision. Sign in to review it.",
+    ),
+    "COLLEGE_INVITATION": (
+        "College invitation",
+        "A college invitation is waiting. Review it before you choose whether to link.",
+    ),
+    "COLLEGE_IMPORT": (
+        "Roster imported",
+        "Your roster import is complete. Review the summary before sending invitations.",
+    ),
+    "COLLEGE_SEATS": (
+        "Seat allocation updated",
+        "Your seat allocation changed. Check capacity in your college portal.",
+    ),
+    "DISPUTE_OPENED": ("New dispute", "A dispute needs review. Open the dispute queue."),
+    "EXPORT_READY": (
+        "Your data is ready",
+        (
+            "Your requested export is ready for 48 hours. Sign in to download it under "
+            "Your data, on the Privacy Policy page."
+        ),
+    ),
+}
+ACTION_EMAILS = {
+    "TEAM_DIGEST",
+    "SUPPORT_ESCALATION",
+    "HIRE_PROPOSED",
+    "INTERVIEW_BOOKED",
+    "MANUAL_RENEWAL",
+    "TEAM_DISPUTED",
+    "EXPORT_READY",
+}
+ACTION_TEMPLATES = (
+    *tuple(
+        MessageTemplate(
+            f"{channel}_{code}",
+            channel,
+            f"{channel.lower()}.{code.lower()}",
+            body,
+            tuple(k for k in ("employer", "when") if "{" + k + "}" in body),
+            subject=title if channel == "EMAIL" else None,
+        )
+        for code, (title, body) in ACTION_COPY.items()
+        for channel in (("IN_APP", "EMAIL") if code in ACTION_EMAILS else ("IN_APP",))
+    ),
+    MessageTemplate(
+        "EMAIL_DISPUTE_ANSWERED",
+        "EMAIL",
+        "email.dispute_answered",
+        "Your dispute has been answered. Sign in to read the response.",
+        subject="Dispute update",
+    ),
+)
+
 TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
-    AUTH_TEMPLATES
+    ACTION_TEMPLATES
+    + AUTH_TEMPLATES
     + CANDIDATE_TEMPLATES
     + ACCESS_TEMPLATES
     + BUSINESS_TEMPLATES

@@ -4,7 +4,7 @@ What it costs and who may start one, the photos going up, their review and
 deletion, turning the camera off, and the camera section of the report. The
 rules themselves are in `tests/unit/test_interview_visual_domain.py`.
 
-The model is a stub or a fake passed in; S3 is `FakeS3`.
+The model is a fake; S3 is `FakeS3`.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ from app.modules.interview.bank import QUESTIONS_PER_SESSION
 from app.modules.interview.vision import (
     MAX_EDGE_PX,
     Photo,
-    StubVisionProvider,
     VisionReply,
     VisionUnavailableError,
     prepare_photo,
@@ -35,6 +34,7 @@ from app.modules.interview.visual_domain import photo_key
 from app.modules.privacy import repository as privacy_repository
 from app.modules.subscriptions.catalogue import INTERVIEW_SESSION_PRODUCT, VIDEO_INTERVIEW_PRODUCT
 from tests.conftest import _seed_url, config_row, sessions
+from tests.fake_interview import FakeLooker
 from tests.integration.test_admin_console import _staff
 from tests.integration.test_interview import (
     APP_URL,
@@ -70,8 +70,8 @@ def _jpeg(*, exif: bool = False) -> bytes:
 JPEG = _jpeg()
 
 
-class Looking(StubVisionProvider):
-    """The stub, keeping what it was shown; `change` alters every photo."""
+class Looking(FakeLooker):
+    """The fake model, keeping what it was shown; `change` alters every photo."""
 
     def __init__(self, **change: Any) -> None:
         self.change = change
@@ -85,7 +85,7 @@ class Looking(StubVisionProvider):
         return VisionReply(reply.raw, 1000, 200)
 
 
-class Broken(StubVisionProvider):
+class Broken(FakeLooker):
     calls = 0
 
     async def describe(self, *, photos: Sequence[Photo]) -> VisionReply:
@@ -93,25 +93,15 @@ class Broken(StubVisionProvider):
         return VisionReply({"photos": []})
 
 
-class Unreachable(StubVisionProvider):
+class Unreachable(FakeLooker):
     async def describe(self, *, photos: Sequence[Photo]) -> VisionReply:
         raise VisionUnavailableError("timeout")
 
 
 @pytest.fixture
 def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
-    from app.core import storage
-
     fake = FakeS3()
-    for name in (
-        "head_object",
-        "read_head_bytes",
-        "read_whole_object",
-        "delete_object",
-        "delete_prefix",
-        "presign_put",
-    ):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 
@@ -154,10 +144,6 @@ async def _done(client: Any, me: dict[str, Any], sid: str, index: int, off: int 
     )
 
 
-def _key(url: str) -> str:
-    return url.split("bharatpath-interview-audio/", 1)[1].split("?", 1)[0]
-
-
 async def _photos(
     client: Any, fake: FakeS3, me: dict[str, Any], sid: str, index: int, *, count: int = 4
 ) -> uuid.UUID:
@@ -165,7 +151,7 @@ async def _photos(
     assert ticket.status_code == 201, ticket.text
     assert len(ticket.json()["urls"]) == count
     for url in ticket.json()["urls"]:
-        fake.objects[_key(url)] = JPEG
+        fake.send(url, JPEG)
     assert (await _done(client, me, sid, index)).status_code == 204
     return uuid.UUID(
         str(
@@ -180,7 +166,7 @@ async def _photos(
 
 
 def _left(fake: FakeS3) -> list[str]:
-    return [key for key in fake.objects if key.startswith("interview-photos/")]
+    return [key for key in fake.objects if key.startswith("uploads/interview-photos/")]
 
 
 async def _review(photo_set_id: uuid.UUID, provider: Any) -> str:

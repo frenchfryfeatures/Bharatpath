@@ -34,7 +34,7 @@ const SEAT_BENEFITS = [
     body: "Every student builds or uploads a CV and reviews extracted skills and education through our Confirm Gate - eliminating messy formatting before employers look.",
   },
   {
-    title: "Verified readiness profile & band",
+    title: "A readiness profile & band for each student",
     body: "Students receive their three-digit readiness profile and employer-facing band (Entry, Developing, Solid, Strong) so employers can shortlist by capability.",
   },
   {
@@ -134,7 +134,7 @@ export default function CollegesPage() {
           eyebrow="Individual & Cohort Telemetry"
           title="Follow students from application to offer"
           body="For students who share, see their CV, readiness band, preparation and hires in one place."
-          points={["Confirmed CVs", "Interview progress", "Verified hires"]}
+          points={["Confirmed CVs", "Interview progress", "Confirmed hires"]}
           fragment={<StudentSeatDetailFragment />}
           stage="lavender"
           flip

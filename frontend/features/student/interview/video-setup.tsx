@@ -25,7 +25,8 @@ import { InterviewDeviceCheck } from "@/features/student/addons/interview-device
 import { interviewDeviceScope } from "@/features/student/addons/interview-device-probes";
 import { PillButton, StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { formatMinor } from "@/lib/format/money";
 import { useGetInterviewOfferQuery } from "@/store/student";
 import {
   useCheckoutInterviewMutation,
@@ -96,7 +97,8 @@ export function VideoSetup() {
     return () => clearTimeout(timer);
   }, [router]);
 
-  const offered = offer.data;
+  const offerGone = givesWay(offer);
+  const offered = offerGone ? undefined : offer.data;
   const paidFor = (offered?.videoSessionsAvailable ?? 0) > 0;
   const language = picked ?? offered?.language;
   const openId = offered?.openSessionId;
@@ -119,9 +121,7 @@ export function VideoSetup() {
   const agreed = Boolean(termsVersion) && boxes.every((line) => ticked.includes(line));
   // Told now or before. The server is never told so when the student was not.
   const scoreTold = Boolean(plan?.score || offered?.agreements.SCORE_NOTICE);
-  const price = offered?.video?.priceMinor == null ? "" : ` ${new Intl.NumberFormat("en-IN", {
-    style: "currency", currency: offered.currency, minimumFractionDigits: 0, maximumFractionDigits: 2,
-  }).format(offered.video.priceMinor / 100)}`;
+  const price = offered?.video?.priceMinor == null ? "" : ` ${formatMinor(offered.video.priceMinor, offered.currency)}`;
 
   const steps: Step[] = ["ready", ...(plan?.device ? ["device" as const] : []),
     ...(plan?.terms || plan?.score ? ["agree" as const] : []), "frame"];
@@ -218,7 +218,7 @@ export function VideoSetup() {
   const here = step === "frame" ? beforeCamera : step;
   const last = plan !== null && here === beforeCamera;
   const deviceReady = Boolean(offered?.deviceCheckPassed);
-  const blocked = !plan || !offered || busy || offer.isFetching || offer.isError || unavailable ||
+  const blocked = !plan || !offered || busy || offer.isFetching || offerGone || unavailable ||
     (here === "device" && !deviceReady) || (here === "agree" && plan.terms && !terms);
   return (
     <StudentPage>
@@ -251,7 +251,7 @@ export function VideoSetup() {
                   </li>
                 ))}
               </ul>
-            ) : consent.isError ? (
+            ) : givesWay(consent) ? (
               <StudentErrorState className="mt-5" error={consent.error} title="The terms could not be loaded" onRetry={() => void consent.refetch()} />
             ) : (
               <div role="status" aria-label="Loading the terms" className="mt-5 space-y-3">
@@ -333,7 +333,7 @@ export function VideoSetup() {
             <p className="mt-1 text-balance text-center text-[13px] leading-5 text-[#5F6B80]">This session won’t change your Bharatpath Score.</p>
           )}
           {error && <StudentErrorState variant="inline" message={error} className="mt-4" />}
-          {offer.isError && <StudentErrorState className="mt-4" error={offer.error} title="Interview details could not be loaded" onRetry={() => void offer.refetch()} />}
+          {offerGone && <StudentErrorState className="mt-4" error={offer.error} title="Interview details could not be loaded" onRetry={() => void offer.refetch()} />}
         </SetupActions>
       </SetupLayout>
       {payment && (

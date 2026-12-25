@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { StudentErrorState } from "@/features/student/components";
 import type { AssessmentQuestion, AttemptQuestions } from "@/store/student/learning.api";
 
 import { type AnswerValue, type DraftAnswers, toggleChoice, unansweredKeys } from "./assessment-answers";
 import { AssessmentDialog, dialogPrimary } from "./assessment-dialog";
 
 /** Something wrong with what was sent: one question's answer, or the sending itself. */
-export type AnswerProblem = { questionKey: string | null; message: string };
+export type AnswerProblem = { questionKey: string | null; message: string; error: unknown };
 
 const questionId = (attemptId: string, key: string) => `assessment-${attemptId}-${key}`;
 
@@ -71,7 +72,7 @@ export function AssessmentRunner({ title, passPercent, attempt, draft, problem, 
         ))}
       </ol>
       {problem && !questions.some((question) => question.key === problem.questionKey) ? (
-        <p role="alert" className="mt-4 rounded-[14px] bg-[#F8E6E0] px-4 py-3 text-[13px] leading-5 text-[#993A22]">{problem.message}</p>
+        <StudentErrorState variant="inline" error={problem.error} message={problem.message} className="mt-4" />
       ) : null}
 
       <ConfirmModal

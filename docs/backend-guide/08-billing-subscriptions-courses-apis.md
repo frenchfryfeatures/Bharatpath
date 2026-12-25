@@ -236,6 +236,7 @@ plans (how many student seats it buys).
 {
   "state": "ACTIVE",
   "has_access": true,
+  "through_college": false,
   "plan_code": "EMPLOYER_QUARTERLY",
   "period": "QUARTERLY",
   "current_period_start": "2026-09-01T00:00:00Z",
@@ -250,6 +251,11 @@ plans (how many student seats it buys).
 everything else** — `GRACE` (an auto-renewal payment is being retried) still
 has `has_access: true` right up to `current_period_end`, so a momentary
 retry doesn't lock anyone out mid-grace.
+
+**A candidate with a college seat has access without a subscription.** Then
+`has_access` is `true`, `through_college` is `true`, and `state` is usually
+`NONE`. Never send them to the payment page, and show nothing to renew or
+cancel. When the college stops paying, both turn `false` on the next read.
 
 ### `POST /{candidate,employer,college}/subscription/checkout/discount-preview` — price a plan with a code, without buying
 

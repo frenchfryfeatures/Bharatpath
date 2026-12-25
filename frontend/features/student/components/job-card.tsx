@@ -1,4 +1,5 @@
 "use client";
+import { jobDetailHref } from "@/features/student/jobs/job-detail-href";
 import { matchReasonText } from "@/features/student/jobs/match-reasons";
 
 import { useRouter } from "next/navigation";
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { AiInterviewLabel } from "@/features/jobs/ai-interview-label";
+import { SCORE_NEEDED_LABEL } from "@/features/student/score/missing-score";
 import type { JobListing } from "@/features/student/types";
 import {
   employerMonogram,
@@ -23,7 +25,7 @@ import { ClosingNote, interactiveCardClass, MonogramTile, StatusChip } from "./p
 export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing; matchedSkills?: string[]; matchReasons?: string[] }) {
   const reason = matchReasonText(matchReasons);
   const router = useRouter();
-  const open = () => router.push(`/student/jobs/${job.id}`);
+  const open = () => router.push(jobDetailHref(job));
 
   return (
     <div
@@ -95,9 +97,7 @@ export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing;
           </StatusChip>
         ) : (
           <StatusChip tone="waiting">
-            {job.eligibility === "SCORE_PENDING"
-              ? "Bharatpath Score pending"
-              : "Not eligible"}
+            {job.eligibility === "SCORE_PENDING" ? SCORE_NEEDED_LABEL : "Not eligible"}
           </StatusChip>
         )}
         <ChevronRight size={13} className="text-[#6E7889]" />

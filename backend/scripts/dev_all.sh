@@ -41,6 +41,7 @@ fi
 
 # Load .env once so both children share it.
 set -a; [ -f .env ] && . ./.env; set +a
+"$PYTHON_BIN" -m scripts.upgrade_local
 
 API_PID=""
 WORKER_PID=""

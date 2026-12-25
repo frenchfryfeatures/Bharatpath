@@ -52,8 +52,9 @@ test('the privacy page speaks of a recording, and says the camera recording is d
   const loaded = { exports: {} };
   new Function('exports', 'module', code.outputText)(loaded.exports, loaded);
   const { interviewPrivacy, privacySummary } = loaded.exports;
-  const said = (video) => [...privacySummary(video), ...interviewPrivacy(video).flat()].join('\n');
+  const said = (video) => [...privacySummary(video), ...interviewPrivacy(video, 'help@example.test').flat()].join('\n');
   for (const video of [true, false]) assert.doesNotMatch(said(video), /frame|photo|image|picture|snapshot|every five/i);
+  assert.match(said(true), /contact help@example\.test\./);
   assert.match(privacySummary(true).join(' '), /camera recording is deleted after processing/);
   // The answers' sound is kept for the student to replay, so nothing may say it is deleted.
   assert.match(said(true), /saved audio, transcripts and feedback appear in interview history/);

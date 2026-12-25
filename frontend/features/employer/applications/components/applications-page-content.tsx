@@ -156,8 +156,9 @@ export function ApplicationsPageContent() {
           onLoadMore={handleLoadMore}
           stageLabel={stageColumn?.label.toLowerCase()}
           showStatus={
-            view === "board" ||
-            (stageFilter !== "invited" && stageFilter !== "declined")
+            !isLoading &&
+            (view === "board" ||
+              (stageFilter !== "invited" && stageFilter !== "declined"))
           }
         >
           <ViewSwitcher value={view} onChange={setView} />

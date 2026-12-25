@@ -3,6 +3,8 @@
  * decision (locales, states) mirrors the backend's own list.
  */
 
+import { messageForCode } from "@/lib/api/error-message";
+
 export interface SignupLocale {
   code: "en" | "hi" | "bn" | "mr" | "pa" | "te" | "ta" | "gu" | "kn";
   native: string;
@@ -98,19 +100,5 @@ export type CountedStep = (typeof COUNTED_STEPS)[number];
 
 /** Parse failure codes (`parse_error_code`) the candidate can act on. */
 export function parseFailureMessage(code: string | null): string {
-  switch (code) {
-    case "resume_document_encrypted":
-      return "This file is password-protected. Save a copy without a password and upload that.";
-    case "resume_legacy_doc_unsupported":
-    case "upload_legacy_doc_unsupported":
-      return "Old .doc files cannot be read. Save it as a PDF or .docx and try again.";
-    case "resume_unsupported_document":
-    case "upload_unsupported_type":
-    case "upload_unrecognised_type":
-      return "We can only read PDF and .docx files.";
-    case "resume_unreadable_document":
-      return "We could not read any text in this file. If it is a photo or scan, try pasting the text instead.";
-    default:
-      return "We could not read this file. Try another file, or paste the text instead.";
-  }
+  return messageForCode(code) ?? "We could not read this file. Try another file, or paste the text instead.";
 }

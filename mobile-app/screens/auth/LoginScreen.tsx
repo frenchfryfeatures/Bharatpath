@@ -26,6 +26,7 @@ import { signInWithEmail, AuthSession, CandidateProfileResponse } from '@/servic
 import { ApiError } from '@/services/api/client';
 import { useAuthContext } from '@/context/AuthContext';
 import { logger } from '@/utils/logger';
+import { SupportLink } from './SupportLink';
 
 export interface LoginFormData {
   email: string;
@@ -121,16 +122,14 @@ export function LoginScreen({
           return;
         }
         logger.warn('LoginScreen', 'Sign-in failed', { code: err.code, status: err.status });
-        if (err.code === 'account_inactive') {
-          setErrorMsg('This account is suspended or has been deleted.');
-        } else if (err.code === 'unauthenticated') {
+        if (err.code === 'unauthenticated') {
           setErrorMsg('Invalid credentials. Please check your email and password.');
         } else if (err.code === 'network_error' || err.code === 'request_timeout') {
           setErrorMsg(
-            err.problem?.title || 'Cannot connect to backend. Please check your internet connection.',
+            err.problem?.title || 'Cannot reach BharatPath. Check your connection and try again.',
           );
         } else if (err.code === 'account_contact_in_use') {
-          setErrorMsg('An identity conflict occurred for this email. Please check your credentials or register with your email.');
+          setErrorMsg('This email is already used for an employer or college account. Use a different email for your candidate account.');
         } else {
           setErrorMsg(err.problem?.title || err.message || 'Failed to sign in.');
         }
@@ -197,6 +196,7 @@ export function LoginScreen({
                 <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
               </View>
             ) : null}
+            <SupportLink error={errorMsg} />
 
             {/* Form Fields */}
             <View style={styles.form}>

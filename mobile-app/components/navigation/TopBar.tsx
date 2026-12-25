@@ -45,6 +45,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
     minHeight: 48,
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
   },
   containerNavy: {

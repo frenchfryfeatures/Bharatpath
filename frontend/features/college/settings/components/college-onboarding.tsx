@@ -248,7 +248,7 @@ export function CollegeOnboarding() {
     answers,
     setAnswer,
     isLoading,
-    isError,
+    unavailable,
     submittedAt,
     fieldErrors,
     formError,
@@ -267,7 +267,7 @@ export function CollegeOnboarding() {
     );
   }
 
-  if (isError || !form) {
+  if (unavailable || !form) {
     return (
       <div className="w-full max-w-[640px]">
         <CollegeErrorState

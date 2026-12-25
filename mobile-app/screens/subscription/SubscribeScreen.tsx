@@ -41,27 +41,30 @@ import {
   formatMinor,
   formatPeriodEnd,
   getCandidateSubscription,
+  isCompleteWithoutPayment,
   listCandidatePlans,
   perMonthMinor,
   periodLabel,
   previewDiscount,
 } from '@/services/api/subscription';
+import { planStatus } from '@/services/profile/planStatus';
 import { Radii } from '@/theme/tokens';
 import { PaymentSheet } from './PaymentSheet';
+import { APPLY_CODE_FIRST, codeNotApplied } from '@/utils/discountCode';
 import { logger } from '@/utils/logger';
 
 const INCLUDED = [
   { icon: Sparkle, label: 'Your Bharatpath Score', detail: 'Read as soon as your resume is confirmed' },
   { icon: Briefcase, label: 'Jobs and applying', detail: 'Roles you qualify for, and one board' },
-  { icon: Microphone, label: 'Mock interviews', detail: 'Bought per session, at member prices' },
-  { icon: GraduationCap, label: 'Courses', detail: 'The catalogue, and what each one adds' },
+  { icon: Microphone, label: 'Mock interviews', detail: 'Spoken practice, bought per session' },
+  { icon: GraduationCap, label: 'Courses', detail: 'Short video courses, bought one at a time' },
 ];
 
 export interface SubscribeScreenProps {
   candidateName?: string;
   onSubscribed: () => void;
   onBack?: () => void;
-  /** Dev escape, shown only when the backend has no payment provider wired. */
+  /** A developer's way past payment. Never shown in a build people install. */
   onSkip?: () => void;
 }
 
@@ -71,6 +74,7 @@ export function SubscribeScreen({
   onBack,
   onSkip,
 }: SubscribeScreenProps) {
+  const skipPayment = __DEV__ ? onSkip : undefined;
   const [plans, setPlans] = useState<PlanResponse[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionResponse | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -138,6 +142,7 @@ export function SubscribeScreen({
         const result = await previewDiscount(planCode, code);
         setPreview(result);
         setAppliedCode(code);
+        setCheckoutError(null); // It was about the price before the code.
       } catch (error) {
         setPreview(null);
         setAppliedCode(null);
@@ -154,6 +159,7 @@ export function SubscribeScreen({
   // A code is worth a different amount on a different plan, so re-check it.
   const handleSelectPlan = (planCode: string) => {
     setSelectedCode(planCode);
+    setPreview(null); // It was the other plan's price.
     if (appliedCode) {
       runPreview(planCode, appliedCode);
     }
@@ -174,6 +180,10 @@ export function SubscribeScreen({
 
   const handleCheckout = async () => {
     if (!selectedPlan) return;
+    if (codeNotApplied(discountInput, appliedCode)) {
+      setDiscountError(APPLY_CODE_FIRST);
+      return;
+    }
     setIsCheckingOut(true);
     setCheckoutError(null);
     logger.step('SubscribeScreen', `Starting checkout for plan: ${selectedPlan.code}`, {
@@ -183,7 +193,8 @@ export function SubscribeScreen({
     try {
       const opened = await checkoutSubscription(selectedPlan.code, appliedCode || undefined);
       logger.step('SubscribeScreen', `Checkout created: ${opened.payment_id} (${opened.status})`, opened);
-      setCheckout(opened);
+      if (isCompleteWithoutPayment(opened)) await load();
+      else setCheckout(opened);
     } catch (error) {
       logger.error('SubscribeScreen', `Checkout failed for plan ${selectedPlan.code}`, error);
       if (error instanceof ApiError && error.code === 'payments_unavailable') {
@@ -198,6 +209,11 @@ export function SubscribeScreen({
   const handlePaid = (updated: SubscriptionResponse) => {
     setCheckout(null);
     setSubscription(updated);
+  };
+  // The bank may have answered in the seconds before they closed the window.
+  const closePayment = () => {
+    setCheckout(null);
+    getCandidateSubscription().then(setSubscription, () => undefined);
   };
 
   if (isLoading) {
@@ -232,8 +248,8 @@ export function SubscribeScreen({
               <Text style={styles.linkText}>Go back</Text>
             </Pressable>
           )}
-          {onSkip && (
-            <Pressable onPress={onSkip} accessibilityRole="button" style={{ marginTop: 12 }}>
+          {skipPayment && (
+            <Pressable onPress={skipPayment} accessibilityRole="button" style={{ marginTop: 12 }}>
               <Text style={styles.linkText}>Skip payment (dev / test)</Text>
             </Pressable>
           )}
@@ -242,16 +258,19 @@ export function SubscribeScreen({
     );
   }
 
-  const hasAccess = !!subscription?.has_access;
+  const status = planStatus(subscription);
+  const hasAccess = status.open;
   const activePlan = plans.find((plan) => plan.code === subscription?.plan_code);
-  const activeSummary = [
-    activePlan ? `${periodLabel(activePlan)} membership` : 'Membership',
-    subscription?.current_period_end
-      ? `open until ${formatPeriodEnd(subscription.current_period_end)}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const activeSummary = !status.ownPlan
+    ? status.access
+    : [
+        activePlan ? `${periodLabel(activePlan)} membership` : 'Membership',
+        subscription?.current_period_end
+          ? `open until ${formatPeriodEnd(subscription.current_period_end)}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
@@ -284,8 +303,7 @@ export function SubscribeScreen({
                   {candidateName ? `Almost there, ${candidateName.split(' ')[0]}.` : 'Choose a path'}
                 </Text>
                 <Text style={styles.subtitle}>
-                  Membership opens your Bharatpath Score, job matches and everything that builds on them.
-                  Pick a plan - you pay once for it.
+                  Membership opens your Bharatpath Score and the jobs you can apply for. Pick a length and pay once for it.
                 </Text>
               </View>
 
@@ -415,14 +433,16 @@ export function SubscribeScreen({
               onPress={handleCheckout}
               disabled={isCheckingOut || !selectedPlan}
               accessibilityRole="button"
-              accessibilityLabel={selectedPlan ? `Continue to payment, ${formatMinor(payableMinor)}` : 'Select a membership plan'}
+              accessibilityLabel={payableMinor > 0 ? `Continue to payment, ${formatMinor(payableMinor)}` : undefined}
             >
               {isCheckingOut ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
                   <Text style={styles.ctaButtonText}>
-                    {selectedPlan ? `Continue · ${formatMinor(payableMinor)}` : 'Select a membership plan'}
+                    {!selectedPlan ? 'Select a membership plan'
+                      : payableMinor === 0 ? 'Start now, nothing to pay'
+                      : `Continue · ${formatMinor(payableMinor)}`}
                   </Text>
                   <ArrowRight size={18} color="#FFFFFF" weight="bold" />
                 </>
@@ -430,8 +450,8 @@ export function SubscribeScreen({
             </Pressable>
           )}
 
-          {!hasAccess && onSkip && (
-            <Pressable onPress={onSkip} accessibilityRole="button" style={{ marginTop: 8, paddingVertical: 4 }}>
+          {!hasAccess && skipPayment && (
+            <Pressable onPress={skipPayment} accessibilityRole="button" style={{ marginTop: 8, paddingVertical: 4 }}>
               <Text style={styles.linkText}>
                 {paymentsUnavailable ? 'Skip for now (this backend has no payment gateway)' : 'Skip payment for now (testing)'}
               </Text>
@@ -450,7 +470,7 @@ export function SubscribeScreen({
             checkout={checkout}
             planLabel={`${periodLabel(selectedPlan)} membership`}
             onPaid={handlePaid}
-            onClose={() => setCheckout(null)}
+            onClose={closePayment}
           />
         )}
       </KeyboardAvoidingView>

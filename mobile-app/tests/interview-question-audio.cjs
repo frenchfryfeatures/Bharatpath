@@ -33,6 +33,7 @@ test('mobile loads interviewer audio only for offered questions', () => {
     'react-native': { Animated: { Value: class {} }, Platform: { OS: 'android' }, StyleSheet: { create: (styles) => styles } },
     'expo-router': { useRouter: () => ({}) },
     'expo-audio': { useAudioRecorder: () => ({}), useAudioRecorderState: () => ({ durationMillis: 0 }) },
+    '@/services/api/courses': { isSubscriptionRequiredError: () => false },
   };
   const { InterviewSessionScreen } = load('screens/interview/InterviewSessionScreen.tsx', {
     ...shared,
@@ -75,7 +76,7 @@ test('only exact optional voice responses fall back without an error log', async
       logger: Object.fromEntries(['info', 'warn', 'error'].map((level) => [level, () => levels.push(level)])),
       sanitizeForLog: (value) => value,
     },
-    './errorMessages': { httpErrorMessage: String },
+    './errorMessages': load('services/api/errorMessages.ts'),
   }, {
     AbortController, FormData, setTimeout, clearTimeout, process,
     fetch: async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),

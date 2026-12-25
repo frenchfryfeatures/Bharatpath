@@ -78,6 +78,7 @@ function externalListing(job: ExternalJobSummary): MarketingJob {
     salaryLabel: externalSalaryLabel(job),
     skills: job.skills,
     external: true,
+    isLive: true,
     publishedAt: job.posted_at ?? undefined,
     postedLabelOverride: job.posted_label ?? undefined,
     postedDaysAgo: job.posted_at
@@ -86,10 +87,15 @@ function externalListing(job: ExternalJobSummary): MarketingJob {
   };
 }
 
+function distinct(jobs: MarketingJob[]) {
+  return Array.from(new Map(jobs.map(job => [(job.external ? "external:" : "native:") + job.id, job])).values());
+}
+
 async function loadPages<T>(
   endpoint: string,
   parse: (json: unknown) => { items: T[]; next_cursor: string | null },
   signal: AbortSignal,
+  onPage: (items: T[]) => void,
 ) {
   const items: T[] = [];
   const seen = new Set<string>();
@@ -101,6 +107,7 @@ async function loadPages<T>(
     if (!response.ok) throw new Error("Jobs are temporarily unavailable. Please try again.");
     const page = parse(await response.json());
     items.push(...page.items);
+    onPage(items);
     cursor = page.next_cursor;
     if (cursor && seen.has(cursor)) throw new Error("Unable to load jobs. Please try again.");
     if (cursor) seen.add(cursor);
@@ -122,10 +129,18 @@ export function usePublicJobs({ includeExternal = false } = {}) {
       setPartialError(false);
       setJobs([]);
       try {
+        // Shown as each page arrives: a visitor does not wait for the last one.
+        let native: MarketingJob[] = [];
+        let company: MarketingJob[] = [];
+        const show = () => {
+          if (controller.signal.aborted || !(native.length + company.length)) return;
+          setJobs(distinct([...native, ...company]));
+          setLoading(false);
+        };
         const [regular, external] = await Promise.allSettled([
-          loadPages("/api/public/jobs", pageSchema.parse, controller.signal),
+          loadPages("/api/public/jobs", pageSchema.parse, controller.signal, (items) => { native = items.map(listing); show(); }),
           includeExternal
-            ? loadPages("/api/public/external-jobs", externalPageSchema.parse, controller.signal)
+            ? loadPages("/api/public/external-jobs", externalPageSchema.parse, controller.signal, (items) => { company = items.map(externalListing); show(); })
             : Promise.resolve([]),
         ]);
         if (regular.status === "rejected" && external.status === "rejected") throw regular.reason;
@@ -137,7 +152,7 @@ export function usePublicJobs({ includeExternal = false } = {}) {
         ];
         const partial = regular.status === "rejected" || external.status === "rejected";
         if (partial && !items.length) throw new Error("Jobs are temporarily unavailable. Please try again.");
-        setJobs(Array.from(new Map(items.map(job => [(job.external ? "external:" : "native:") + job.id, job])).values()));
+        setJobs(distinct(items));
         setPartialError(partial);
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error && !(cause instanceof z.ZodError) ? cause.message : "Unable to load jobs. Please try again.");

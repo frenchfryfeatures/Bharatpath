@@ -29,8 +29,10 @@ one beside those, not here.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Annotated
 from urllib.parse import unquote
@@ -52,10 +54,12 @@ from app.core.entitlements import has_active_college_seat, has_active_subscripti
 from app.core.errors import (
     AccessWindowExpiredError,
     AppError,
+    CallerGoneError,
     PermissionDeniedError,
     SubscriptionRequiredError,
     UnauthenticatedError,
 )
+from app.core.schemas import strip_control_characters
 from app.core.staff_permissions import (
     BY_KEY,
     PLATFORM_STAFF,
@@ -89,7 +93,10 @@ ALL_ROLES: frozenset[str] = frozenset(
     }
 )
 
-DbSession = Annotated[AsyncSession, Depends(get_db)]
+#: `scope="function"`: the transaction commits when the route returns, before
+#: its answer is sent. FastAPI's default ends it after the answer has gone, so
+#: a save that failed was still reported as done (2026-12-24).
+DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 async def _authenticate(
@@ -401,7 +408,7 @@ def access_reason(request: Request) -> str | None:
     raw = request.headers.get(REASON_HEADER)
     if raw is None:
         return None
-    reason = unquote(raw).strip()
+    reason = strip_control_characters(unquote(raw)).strip()
     if not REASON_MIN_LENGTH <= len(reason) <= REASON_MAX_LENGTH:
         return None
     return reason
@@ -532,6 +539,17 @@ def client_ip(request: Request) -> str | None:
     if forwarded:
         return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else None
+
+
+async def stop_if_gone(request: Request) -> None:
+    """Raise when the caller has hung up, for work that waited its turn. The
+    whole body must have been read: then all that can still arrive is the news
+    that they left. `request.is_disconnected()` gives that no time to arrive,
+    and always answers no behind our own middlewares."""
+    with suppress(TimeoutError):
+        message = await asyncio.wait_for(request.receive(), timeout=0.05)
+        if message["type"] == "http.disconnect":
+            raise CallerGoneError()
 
 
 def get_request_id(request: Request) -> str | None:

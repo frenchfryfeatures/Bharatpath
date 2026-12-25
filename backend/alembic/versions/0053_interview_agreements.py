@@ -5,14 +5,14 @@ from pathlib import Path
 
 from alembic import op
 
-revision = "0049_interview_agreements"
-down_revision = "0048_video_interviews"
+revision = "0053_interview_agreements"
+down_revision = "0052_video_interviews"
 branch_labels = None
 depends_on = None
 
 
 def _previous_erase() -> str:
-    path = Path(__file__).with_name("0048_video_interviews.py")
+    path = Path(__file__).with_name("0052_video_interviews.py")
     spec = importlib.util.spec_from_file_location("_bp_video", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -20,7 +20,7 @@ def _previous_erase() -> str:
 
 
 def erase_with_agreements() -> str:
-    """0048's erasure, plus the agreements. 0050 builds on this one."""
+    """0052's erasure, plus the agreements. 0054 builds on this one."""
     anchor = "DELETE FROM interview_video_consents WHERE user_id = p_user_id;"
     previous = _previous_erase()
     assert previous.count(anchor) == 1

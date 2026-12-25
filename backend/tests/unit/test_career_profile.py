@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock
 
@@ -17,7 +17,9 @@ from app.modules.candidate.career import (
     CareerDetails,
     CareerSaveRequest,
     form_fields,
+    future_dates,
     missing_required,
+    trimmed,
 )
 from app.modules.resume.preview import render_pdf
 
@@ -110,6 +112,39 @@ def test_previous_employment_is_validated_instead_of_discarded():
     )
     assert details.company_name == "Previous company"
     assert details.notice_period == "IMMEDIATE"
+
+
+@pytest.mark.parametrize(
+    ("values", "refused"),
+    [
+        ({"employment_start": "2026-12", "starting_year": 2026, "passing_year": 2033}, []),
+        ({"employment_start": "2027-01"}, ["employment_start"]),
+        ({"employment_start": "2020-01", "employment_end": "2027-01"}, ["employment_end"]),
+        ({"starting_year": 2027}, ["starting_year"]),
+        ({"passing_year": 2034}, ["passing_year"]),
+        (
+            {
+                "employment_start": "2098-01",
+                "employment_end": "2099-01",
+                "starting_year": 2095,
+                "passing_year": 2099,
+            },
+            ["employment_start", "employment_end", "starting_year", "passing_year"],
+        ),
+        ({}, []),
+    ],
+)
+def test_a_work_or_study_date_cannot_be_ahead_of_today(values, refused):
+    # The model itself takes them: it also reads profiles saved before the rule.
+    details = CareerDetails(work_status="EXPERIENCED", currently_employed="NO", **values)
+    assert future_dates(details, date(2026, 12, 31)) == refused
+
+
+def test_spaces_are_not_an_answer():
+    details = trimmed(fresher(institution="   ", headline=" Analyst ", key_skills=[" SQL ", "  "]))
+    assert (details.institution, details.headline, details.key_skills) == ("", "Analyst", ["SQL"])
+    assert missing_required(details) == ["institution"]
+    assert trimmed(fresher()) == fresher()
 
 
 def test_current_job_discards_employment_end():
@@ -334,6 +369,64 @@ def test_pdf_preview_is_local_and_bounded():
     assert len(pages) == 20
     assert truncated
     assert all(page.startswith("iVBOR") for page in pages)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected"),
+    [(595, 842, 1.5), (842, 1191, 900 / 842), (600, 14_400, None), (1, 50_000_000, None)],
+    ids=["A4", "A3", "very tall", "tall and thin"],
+)
+def test_pdf_preview_draws_no_page_past_the_pixel_ceiling(width, height, expected, monkeypatch):
+    """The width was capped and the height was not (2026-12-24). A page a CV is
+    printed on is drawn exactly as before."""
+    import pypdfium2
+
+    from app.modules.resume.hidden_text_render import MAX_PAGE_PIXELS
+
+    class Stopped(Exception):
+        """Before anything is drawn, so that a failure costs no memory."""
+
+    scales = []
+
+    def render(page, *, scale):
+        scales.append(scale)
+        raise Stopped
+
+    monkeypatch.setattr(pypdfium2.PdfPage, "render", render)
+    writer = PdfWriter()
+    writer.add_blank_page(width=width, height=height)
+    content = io.BytesIO()
+    writer.write(content)
+    with pytest.raises(Stopped):
+        render_pdf(content.getvalue())
+    if expected:
+        assert scales == pytest.approx([expected])
+    else:
+        assert width * scales[0] * height * scales[0] <= MAX_PAGE_PIXELS * 1.001
+        assert height * scales[0] <= MAX_PAGE_PIXELS
+
+
+@pytest.mark.parametrize(("height", "shown"), [(842, 20), (8_000, 3)], ids=["A4", "tall"])
+def test_pdf_preview_of_many_tall_pages_shows_the_first_of_them(height, shown, monkeypatch):
+    """All the pages of a preview are held at once and sent as one answer. Cut
+    short, it says so, as it does for a file of more than twenty pages."""
+    import pypdfium2
+
+    drawn = []
+
+    def render(page, *, scale):
+        drawn.append(page.get_width() * scale * page.get_height() * scale)
+        return pypdfium2.PdfBitmap.new_native(1, 1, pypdfium2.raw.FPDFBitmap_BGR)
+
+    monkeypatch.setattr(pypdfium2.PdfPage, "render", render)
+    writer = PdfWriter()
+    for _ in range(20):
+        writer.add_blank_page(width=595, height=height)
+    content = io.BytesIO()
+    writer.write(content)
+    pages, truncated = render_pdf(content.getvalue())
+    assert (len(pages), truncated) == (shown, shown < 20)
+    assert sum(drawn) <= 36_000_000
 
 
 @pytest.mark.asyncio

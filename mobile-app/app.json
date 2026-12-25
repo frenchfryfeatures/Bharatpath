@@ -28,7 +28,8 @@
       },
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Allow BharatPath to record your answers in a mock interview, or in an interview an employer invites you to.",
-        "NSCameraUsageDescription": "BharatPath uses the front camera in a video interview, to show you yourself and to record you while you answer. This is a mock interview, or one an employer invites you to."
+        "NSCameraUsageDescription": "BharatPath uses the camera to take your profile photo. In a video interview it shows you yourself and records you while you answer. This is a mock interview, or one an employer invites you to.",
+        "NSPhotoLibraryUsageDescription": "Allow BharatPath to open a photo you choose as your profile photo."
       }
     },
     "android": {
@@ -48,6 +49,9 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -80,7 +84,12 @@
         }
       ],
       "expo-asset",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-navigation-bar",
         {

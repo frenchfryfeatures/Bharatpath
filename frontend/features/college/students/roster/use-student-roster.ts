@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 
+import { givesWay } from "@/lib/api/error-message";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useCursorPagination } from "@/lib/pagination/use-cursor-pagination";
 import {
@@ -74,8 +75,8 @@ export function useStudentRoster(
 
   return {
     students,
-    isLoadingStudents: query.isLoading || query.isFetching,
-    studentsError: query.isError,
+    isLoadingStudents: query.isFetching && !query.currentData,
+    studentsError: givesWay(query),
     studentsErrorValue: query.error,
     studentsPagination: {
       currentPage: pagination.currentPage,

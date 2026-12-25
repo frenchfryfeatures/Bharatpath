@@ -1,12 +1,18 @@
 "use client";
 
 
+import Link from "next/link";
+
 import { StudentPage } from "@/features/student/shell";
 import { CONTACT_EMAIL } from "@/lib/site";
 
 import { DataRights } from "./data-rights";
-import { PRIVACY_POLICY_SECTIONS, PRIVACY_POLICY_UPDATED } from "./policy-content";
+import { OffersSwitch } from "./offers-switch";
+import { OFFERS_CLAUSE, PRIVACY_POLICY_SECTIONS, PRIVACY_POLICY_UPDATED } from "./policy-content";
 import { BackLink } from "@/components/common/back-link";
+
+const LINK =
+  "w-fit text-[14px] font-semibold text-[#5F4DB2] underline underline-offset-2 hover:text-[#4A3E8F]";
 
 /**
  * Profile → Privacy Policy (2026-12-15): the policy the app shows, then "Your
@@ -35,13 +41,21 @@ export function PrivacyPolicy() {
               <p className="text-[14px] leading-6 text-[#3A4761]">{section.text}</p>
             </section>
           ))}
-          <a
-            href={`mailto:${CONTACT_EMAIL}?subject=Privacy`}
-            className="w-fit text-[14px] font-semibold text-[#5F4DB2] underline underline-offset-2 hover:text-[#4A3E8F]"
-          >
-            Contact us about privacy
-          </a>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <a href={`mailto:${CONTACT_EMAIL}?subject=Privacy`} className={LINK}>
+              Contact us about privacy
+            </a>
+            <Link href="/terms" target="_blank" className={LINK}>
+              Read the Terms of use
+            </Link>
+          </div>
         </div>
+
+        <section className="flex flex-col gap-3 rounded-[20px] border border-[#E7E0D4] bg-white p-5 sm:p-6">
+          <h2 className="text-[16px] font-semibold leading-6 text-[#0A1931]">{OFFERS_CLAUSE.title}</h2>
+          <p className="text-[14px] leading-6 text-[#3A4761]">{OFFERS_CLAUSE.text}</p>
+          <OffersSwitch />
+        </section>
 
         <section id="your-data" aria-label="Your data" className="scroll-mt-24">
           <DataRights />

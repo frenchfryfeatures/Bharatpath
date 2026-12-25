@@ -21,7 +21,7 @@ from tests.conftest import _seed_url, sessions
 from tests.integration.test_admin_console import _staff
 from tests.integration.test_candidate_marketplace import BOARD, _candidate, _employer, _job
 from tests.integration.test_college import _college
-from tests.integration.test_resume_intake import FakeS3
+from tests.integration.test_resume_intake import FakeS3, opens_as
 
 pytestmark = pytest.mark.integration
 
@@ -40,19 +40,8 @@ class FakeImageS3(FakeS3):
 
 @pytest.fixture
 def images(monkeypatch: pytest.MonkeyPatch) -> FakeImageS3:
-    from app.core import storage
-
     fake = FakeImageS3()
-    for name in (
-        "head_object",
-        "read_head_bytes",
-        "read_whole_object",
-        "delete_object",
-        "presign_put",
-        "put_object",
-        "presign_get",
-    ):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 
@@ -81,8 +70,7 @@ async def _upload(
     """Ticket, PUT, confirm. Returns the confirm response, upload id and raw key."""
     ticket = await client.post(f"{base}/upload", headers=headers)
     assert ticket.status_code == 201, ticket.text
-    raw_key = _key_of(ticket.json()["url"])
-    fake.objects[raw_key] = body
+    raw_key = fake.send(ticket.json()["url"], body)
     upload_id = ticket.json()["upload_id"]
     confirmed = await client.post(f"{base}/confirm", json={"upload_id": upload_id}, headers=headers)
     return confirmed, upload_id, raw_key
@@ -101,7 +89,8 @@ async def test_a_student_sets_replaces_and_removes_their_photo(
     first, _, raw_key = await _upload(client, PHOTO, me["headers"], images, _jpeg(gps=True))
     assert first.status_code == 200, first.text
     body = first.json()
-    assert body["mime"] == "image/jpeg" and (body["width"], body["height"]) == (512, 341)
+    assert body["mime"] == opens_as(body["url"]) == "image/jpeg"
+    assert (body["width"], body["height"]) == (512, 341)
     stored_key = _key_of(body["url"])
     assert stored_key.startswith(f"users/{me['id']}/")
     # The client's file is gone; what is kept is the server's, with no EXIF.
@@ -182,6 +171,23 @@ async def test_a_refused_upload_says_why_and_is_not_kept(
     assert refused.json()["params"]["reason"] == reason
     assert raw_key not in images.objects and raw_key in images.deleted
     assert (await client.get(PHOTO, headers=me["headers"])).json()["url"] is None
+
+
+async def test_a_photo_that_grows_while_it_is_checked_is_refused(
+    client: Any, mint_token: Any, images: FakeImageS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The size was read first. What is then taken into memory is held to it."""
+    me = await _candidate(mint_token, scored=False, subscribed=False)
+
+    async def grows() -> None:
+        [url] = images.upload_links
+        images.send(url, _jpeg() + b"0" * (5 * 1024 * 1024))
+
+    images.during_the_check(monkeypatch, grows)
+    refused, _, raw_key = await _upload(client, PHOTO, me["headers"], images, _jpeg())
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["params"]["reason"] == "too_large"
+    assert raw_key not in images.objects
 
 
 # ===========================================================================

@@ -7,11 +7,12 @@
  * employer name.
  */
 import { ScreenSkeleton } from '@/components/feedback/ScreenSkeleton';
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import { View, Text, StyleSheet } from 'react-native';
 import { Colors } from '@/theme/tokens';
+import { AppToast } from '@/components/feedback/AppToast';
 import { JobDetailScreen } from '@/screens/jobs/JobDetailScreen';
 import { BoardJobDetail } from '@/types/job';
 import { getJobDetail } from '@/services/api/jobs';
@@ -33,6 +34,10 @@ export default function JobDetailRoute() {
     cacheKey ? readScreenCache<BoardJobDetail>(cacheKey) === undefined : true,
   );
   const [error, setError] = useState<string | null>(null);
+  const [membershipNeeded, setMembershipNeeded] = useState(false);
+  // What is on the page, for a refresh that fails.
+  const shown = useRef(job);
+  shown.current = job;
 
   const load = useCallback(async () => {
     if (!jobId) {
@@ -41,20 +46,26 @@ export default function JobDetailRoute() {
       return;
     }
     setError(null);
+    if (!shown.current) setLoading(true); // Trying again.
     try {
       const detail = await getJobDetail(jobId);
       setJob(detail);
       writeScreenCache(`job-detail:${jobId}`, detail);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        setError('This job is no longer open.');
-      } else {
-        setError(
-          err instanceof ApiError
+      const gone = err instanceof ApiError && err.status === 404;
+      // Trying again cannot bring a plan back.
+      const ended = err instanceof ApiError && err.status === 402;
+      const reason = gone
+        ? 'This job is no longer open.'
+        : ended
+          ? 'You need an active membership to see this job.'
+          : err instanceof ApiError
             ? err.problem.title
-            : 'Could not load this job.',
-        );
-      }
+            : 'Could not load this job.';
+      setMembershipNeeded(ended);
+      // A job already on the page stays there unless the server says it is gone.
+      if (shown.current && !gone) AppToast.error(reason);
+      else setError(reason);
     } finally {
       setLoading(false);
     }
@@ -86,8 +97,12 @@ export default function JobDetailRoute() {
         <Text style={styles.errorText}>
           {error ?? 'We could not check your application status. Please try again.'}
         </Text>
-        <Text style={styles.retryLink} onPress={() => { void load(); void applications.reload(); }}>Try again</Text>
-        <Text style={styles.retryLink} onPress={() => router.back()}>
+        {error && membershipNeeded ? (
+          <Text accessibilityRole="button" style={styles.retryLink} onPress={() => router.push('/subscription' as any)}>See membership plans</Text>
+        ) : (
+          <Text accessibilityRole="button" style={styles.retryLink} onPress={() => { void load(); void applications.reload(); }}>Try again</Text>
+        )}
+        <Text accessibilityRole="button" style={styles.retryLink} onPress={() => router.back()}>
           Back to jobs
         </Text>
       </View>
@@ -111,7 +126,10 @@ export default function JobDetailRoute() {
           params: { employer: employerName, id: application.id, sentAt: application.created_at, title: application.job_title || job.title },
         } as any)
       }
-      onJobGone={() => router.back()}
+      onJobGone={() => {
+        AppToast.error('This job is no longer open.');
+        router.back();
+      }}
       onSubscriptionRequired={() => {
         router.push('/subscription' as any);
       }}

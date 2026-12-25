@@ -251,6 +251,7 @@ export function SectionEditModal({
               </Text>
             </View>
             <Pressable
+              accessibilityRole="button" accessibilityLabel="Close"
               style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
               onPress={onClose}
               disabled={isSubmitting}
@@ -386,6 +387,7 @@ export function SectionEditModal({
                             onSubmitEditing={handleSaveEditChip}
                           />
                           <Pressable
+                            accessibilityRole="button" accessibilityLabel="Save"
                             style={styles.chipActionMini}
                             onPress={handleSaveEditChip}
                           >
@@ -416,6 +418,8 @@ export function SectionEditModal({
                             )}
                           </Pressable>
                           <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Remove ${chip.text}`}
                             style={styles.chipRemoveBtn}
                             onPress={() => handleRemoveChip(idx)}
                             hitSlop={6}

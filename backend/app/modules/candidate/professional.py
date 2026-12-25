@@ -137,6 +137,15 @@ def rebase(old: Doc, new: Doc, draft: Doc) -> tuple[Doc, list[str]]:
     return checked(result), conflicts
 
 
+#: Study-time placements. "Trainee" is left out on purpose: a Management or
+#: Graduate Engineer Trainee holds a full-time first job.
+_INTERNSHIP = re.compile(r"\b(interns?|internships?|apprentice(ship)?s?|articleship)\b", re.I)
+
+
+def is_internship(job: Doc) -> bool:
+    return bool(_INTERNSHIP.search(f"{job['job_title']} {job['employment_type']}"))
+
+
 def summary_index(jobs: list[Doc]) -> int:
     return next((i for i, job in enumerate(jobs) if job["is_current"]), 0)
 
@@ -242,7 +251,12 @@ def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
         data["key_skills"] = list(dict.fromkeys(s.strip() for s in doc["skills"] if s.strip()))
     if "experience" in changed:
         jobs = doc["experience"]
-        if jobs:
+        # An internship alone is not work experience: it would demand a salary
+        # and shut a graduate out of "freshers only" jobs. Someone who says
+        # they are experienced is believed.
+        if jobs and (
+            details.work_status == "EXPERIENCED" or not all(is_internship(job) for job in jobs)
+        ):
             job = jobs[summary_index(jobs)]
             data.update(
                 work_status="EXPERIENCED",

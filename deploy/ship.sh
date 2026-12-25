@@ -45,6 +45,9 @@ REMOTE='set -euo pipefail
 cd /opt/bharatpath
 rm -rf .incoming && mkdir .incoming && tar -xzf - -C .incoming
 find .incoming -type f \( -name "*.sh" -o -name "*.sql" -o -name Caddyfile -o -name "*.yml" \) -exec sed -i "s/\r\$//" {} +
+# A mistake in the Caddyfile would take the site down, so it is read first.
+docker run --rm -e API_DOMAIN=localhost -v "$PWD/.incoming/Caddyfile:/etc/caddy/Caddyfile:ro" \
+  caddy:2 caddy validate --config /etc/caddy/Caddyfile
 rm -rf backend.previous resume-renderer.previous
 [ -d backend ] && mv backend backend.previous
 [ -d resume-renderer ] && mv resume-renderer resume-renderer.previous
@@ -58,7 +61,16 @@ docker build -q -t bharatpath-backend:latest backend
 docker build -q -t bharatpath-resume-renderer:latest resume-renderer
 if [ ! -f .env ]; then echo "image built; no .env yet, so the stack was not started"; exit 0; fi
 if grep -q "<SET_BY_INIT_RDS>" .env; then echo "image built; run init_rds.sh before starting the stack"; exit 0; fi
+# So would a setting the new code refuses: the old stack stops first and the new
+# one never starts. Correct .env and ship again; until then nothing has changed.
+docker compose -f docker-compose.prod.yml run --rm --no-deps -T api \
+  python scripts/check_settings.py < /dev/null
 docker compose -f docker-compose.prod.yml up -d --remove-orphans
+# Caddy goes on with the file it started with: `up` does not see a new one.
+if ! docker compose -f docker-compose.prod.yml exec -T caddy cat /etc/caddy/Caddyfile \
+  < /dev/null | cmp -s - Caddyfile; then
+  docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate caddy
+fi
 docker compose -f docker-compose.prod.yml ps'
 
 tar -C "$STAGE" -czf - . | "${SSH[@]}" "$REMOTE"

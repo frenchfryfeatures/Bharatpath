@@ -133,6 +133,16 @@ data "aws_iam_policy_document" "app" {
     ]
   }
 
+  dynamic "statement" {
+    for_each = local.feedback_enabled ? [1] : []
+    content {
+      sid       = "ReceiveMailFeedback"
+      effect    = "Allow"
+      actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage"]
+      resources = [aws_sqs_queue.feedback[0].arn]
+    }
+  }
+
   # Notifications by email (`NOTIFICATIONS_EMAIL_PROVIDER=ses`). Scoped to the
   # one identity that exists -- the client's domain, or the single verified
   # mailbox standing in for it (E38). Absent until one of them is set, so a
@@ -143,7 +153,7 @@ data "aws_iam_policy_document" "app" {
       sid       = "SendEmail"
       effect    = "Allow"
       actions   = ["ses:SendEmail"]
-      resources = [local.email_identity_arn]
+      resources = concat([local.email_identity_arn], aws_sesv2_configuration_set.feedback[*].arn)
     }
   }
 }

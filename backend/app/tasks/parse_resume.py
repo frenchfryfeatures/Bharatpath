@@ -19,7 +19,7 @@ CV we cannot read waits on an endpoint that never changes.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from app.core.logging import get_logger
 from app.tasks.async_runner import run_async
@@ -27,8 +27,29 @@ from app.worker import celery_app
 
 logger = get_logger(__name__)
 
+#: How long one parse may run before its process is stopped (2026-12-24): more
+#: than its waits together, 120 seconds for Textract and 180 for the model. A
+#: `--pool=solo` worker, which is how it runs on Windows, stops nothing.
+TIME_LIMIT_SECONDS: Final = 480
 
-@celery_app.task(name="resume.parse", bind=True, max_retries=3)
+#: Celery puts a parse back in the queue when the process doing it dies or runs
+#: out of time, every time. A file started this often without an end is the
+#: reason itself, and is marked FAILED instead of started again.
+MAX_STARTS: Final = 3
+#: Longer than that many starts can take: the broker waits an hour before it
+#: hands on what a lost worker held.
+STARTS_KEPT_SECONDS: Final = 86_400
+
+
+@celery_app.task(
+    name="resume.parse",
+    bind=True,
+    max_retries=3,
+    time_limit=TIME_LIMIT_SECONDS,
+    # Out of time counts as a lost worker. Acknowledged, which is what Celery
+    # does unless told, the upload would stay QUEUED with nothing to move it.
+    acks_on_failure_or_timeout=False,
+)
 def parse_resume(self: Any, resume_file_id: str) -> dict[str, Any]:
     """Entry point. Retries on infrastructure failure, never on a bad file.
 
@@ -39,6 +60,13 @@ def parse_resume(self: Any, resume_file_id: str) -> dict[str, Any]:
     from app.tasks.retry_policy import retry_or_raise
 
     try:
+        if run_async(_count_start(resume_file_id)) > MAX_STARTS:
+            from app.modules.resume.parser import UnreadableDocumentError
+
+            logger.error("parse_gave_up_never_ended", resume_file_id=resume_file_id)
+            # Advice about the file: sent again, it would do the same.
+            run_async(_mark_unavailable(resume_file_id, UnreadableDocumentError.code))
+            return {"status": "gave_up"}
         return run_async(_parse(resume_file_id))
     except ScanStillPendingError as exc:
         retry_or_raise(self, exc, also=(ScanStillPendingError,))
@@ -56,6 +84,9 @@ def parse_resume(self: Any, resume_file_id: str) -> dict[str, Any]:
         logger.error("parse_gave_up", resume_file_id=resume_file_id, error=type(exc).__name__)
         run_async(_mark_unavailable(resume_file_id))
         raise
+    finally:
+        # Not reached by a process that was killed, which is what is counted.
+        run_async(_forget_starts(resume_file_id))
 
 
 class ScanStillPendingError(Exception):
@@ -68,7 +99,31 @@ class ScanStillPendingError(Exception):
 PARSE_UNAVAILABLE = "resume_parse_unavailable"
 
 
-async def _mark_unavailable(resume_file_id: str) -> None:
+async def _count_start(resume_file_id: str) -> int:
+    """How often this file was started since it last came to an end, this time
+    included. With no Redis there is no count, and the parse goes ahead."""
+    from app.core.cache import get_redis
+
+    key = f"resume-parse-starts:{resume_file_id}"
+    try:
+        starts = int(await get_redis().incr(key))
+        await get_redis().expire(key, STARTS_KEPT_SECONDS)
+        return starts
+    except Exception:
+        logger.warning("parse_start_not_counted", resume_file_id=resume_file_id)
+        return 0
+
+
+async def _forget_starts(resume_file_id: str) -> None:
+    from app.core.cache import get_redis
+
+    try:
+        await get_redis().delete(f"resume-parse-starts:{resume_file_id}")
+    except Exception:
+        logger.warning("parse_starts_not_forgotten", resume_file_id=resume_file_id)
+
+
+async def _mark_unavailable(resume_file_id: str, code: str = PARSE_UNAVAILABLE) -> None:
     import uuid
 
     from app.core.db import get_session_factory
@@ -80,10 +135,32 @@ async def _mark_unavailable(resume_file_id: str) -> None:
             if await repository.latest_version_for_file(session, resume_file_id=file_id):
                 return  # an earlier attempt finished after all
             await repository.set_parse_status(
-                session, resume_file_id=file_id, status="FAILED", error_code=PARSE_UNAVAILABLE
+                session, resume_file_id=file_id, status="FAILED", error_code=code
             )
     except Exception:  # the database may be what is down
         logger.exception("parse_status_not_recorded", resume_file_id=resume_file_id)
+
+
+async def _unparseable(session: Any, row: Any, *, code: str) -> dict[str, Any]:
+    """A file we cannot read is a final answer, not a transient fault."""
+    from app.core.outbox import emit
+    from app.modules.resume import repository
+    from app.modules.resume.events import MODULE
+
+    logger.warning("parse_failed", resume_file_id=str(row.id), code=code)
+    # Written on the same transaction as the event, so a candidate can
+    # never poll a QUEUED that the worker has already given up on.
+    await repository.set_parse_status(
+        session, resume_file_id=row.id, status="FAILED", error_code=code
+    )
+    await emit(
+        session,
+        event_type=f"{MODULE}.parse_failed",
+        aggregate_type="resume_file",
+        aggregate_id=row.id,
+        payload={"user_id": str(row.user_id), "code": code},
+    )
+    return {"status": "unparseable", "code": code}
 
 
 async def _parse(resume_file_id: str) -> dict[str, Any]:
@@ -96,7 +173,7 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
     from app.modules.resume import repository
     from app.modules.resume.events import MODULE
     from app.modules.resume.models import ResumeFile
-    from app.modules.resume.parser import get_resume_parser
+    from app.modules.resume.parser import get_resume_parser, readable
     from app.modules.resume.scanner import get_document_scanner, may_process
     from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
     from app.modules.resume.structuring import structure_resume
@@ -144,7 +221,14 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
             await repository.set_parse_status(session, resume_file_id=file_id, status="BLOCKED")
             return {"status": "blocked", "scan_status": row.scan_status}
 
-        content = await storage.read_whole_object(bucket=settings.s3_bucket_resumes, key=row.s3_key)
+        try:
+            content = await storage.read_whole_object(
+                bucket=settings.s3_bucket_resumes,
+                key=row.s3_key,
+                max_bytes=settings.resume_max_upload_bytes,
+            )
+        except storage.ObjectTooLargeError:
+            return await _unparseable(session, row, code="upload_too_large")
         if not content:
             logger.warning("parse_object_missing", key=row.s3_key)
             # A missing object is a parse failure, not a scan one. The earlier
@@ -165,28 +249,16 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
             # else on its event loop, and both pypdf and Textract's poller are
             # blocking. Wrapping them in threads here would add machinery for
             # no concurrency that anyone benefits from.
-            extracted = parser.extract(
-                content=content,
-                mime=row.mime,
-                bucket=settings.s3_bucket_resumes,
-                key=row.s3_key,
+            extracted = readable(
+                parser.extract(
+                    content=content,
+                    mime=row.mime,
+                    bucket=settings.s3_bucket_resumes,
+                    key=row.s3_key,
+                )
             )
         except AppError as exc:
-            # A file we cannot read is a final answer, not a transient fault.
-            logger.warning("parse_failed", resume_file_id=resume_file_id, code=exc.code)
-            # Written on the same transaction as the event, so a candidate can
-            # never poll a QUEUED that the worker has already given up on.
-            await repository.set_parse_status(
-                session, resume_file_id=file_id, status="FAILED", error_code=exc.code
-            )
-            await emit(
-                session,
-                event_type=f"{MODULE}.parse_failed",
-                aggregate_type="resume_file",
-                aggregate_id=file_id,
-                payload={"user_id": str(row.user_id), "code": exc.code},
-            )
-            return {"status": "unparseable", "code": exc.code}
+            return await _unparseable(session, row, code=exc.code)
 
         # Display only, never scored, and never fatal: a model that is down
         # leaves a FAILED status beside a perfectly good version.

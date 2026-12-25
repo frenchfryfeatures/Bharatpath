@@ -11,24 +11,34 @@ bite somebody holding a phone:
 * a week between reminders, four in one quiet spell, and doing anything at all
   starts a new spell;
 * buying, finishing, losing access, a closed account or an opt-out ends it.
+
+The inbox is where everybody gets them. On a phone they are one of the optional
+alerts, so _On a phone_ below holds them to the same yes, the same daily room
+and the same last look before sending as a job suggestion.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
+from app.core.db import set_transaction_user
 from app.core.entitlements import has_active_college_seat, has_active_subscription
-from app.modules.notifications import push, service
+from app.modules.notifications import delivery, marketing, push, service
 from app.modules.notifications.domain import DEFAULT_COURSE_NUDGE_RULES, IST
+from app.modules.notifications.models import Notification, PushDevice
 from app.tasks.course_nudges import sweep
 from tests.conftest import config_row, sessions
 from tests.integration.test_assessment_schema import APP_URL, _Course, _run, _user
 from tests.integration.test_college import _allocate, _code, _college, _lapse, _link
+from tests.integration.test_communications import _provider
 from tests.integration.test_course_assessments_authoring import _all
 from tests.integration.test_course_lessons import COURSES
 from tests.integration.test_payments import _candidate
@@ -519,14 +529,24 @@ async def test_the_task_walks_every_page(monkeypatch: pytest.MonkeyPatch) -> Non
 # ===========================================================================
 # The person's own choices, the clock and the config row
 # ===========================================================================
-async def _prefer(user_id: uuid.UUID, *, push_on: bool, nudges: bool) -> None:
+async def _prefer(
+    user_id: uuid.UUID, *, push_on: bool, nudges: bool, agreed: str | None = None
+) -> None:
+    """`agreed` is the promotions wording they said yes to, if they did."""
     await _run(
         "INSERT INTO notification_preferences (user_id, sms_enabled, email_enabled, "
-        "push_enabled, nudges_enabled) VALUES (:u, true, true, :p, :n)",
+        "push_enabled, nudges_enabled, options) VALUES (:u, true, true, :p, :n, "
+        "CAST(:o AS jsonb)) ON CONFLICT (user_id) DO UPDATE SET push_enabled = :p, "
+        "nudges_enabled = :n, options = CAST(:o AS jsonb)",
         u=str(user_id),
         p=push_on,
         n=nudges,
+        o=json.dumps({"marketing": True, "consent_version": agreed} if agreed else {}),
     )
+
+
+#: Everyone given a phone by the test now running.
+_PHONES: list[str] = []
 
 
 async def _with_phone(user_id: uuid.UUID) -> None:
@@ -536,9 +556,26 @@ async def _with_phone(user_id: uuid.UUID) -> None:
         u=str(user_id),
         t=f"ExponentPushToken[{uuid.uuid4().hex}]",
     )
+    _PHONES.append(str(user_id))
+
+
+@pytest.fixture(autouse=True)
+async def _phones_off_afterwards() -> AsyncIterator[None]:
+    """A push left waiting here would go out first in the next file's tests,
+    and the sweep in this one reaches everybody."""
+    yield
+    for user_id in _PHONES:
+        await _run("UPDATE push_devices SET active = false WHERE user_id = :u", u=user_id)
+    _PHONES.clear()
 
 
 async def _pushes(user_id: uuid.UUID) -> list[tuple[str, str | None]]:
+    # Each reminder is stamped with the simulated moment; the queue reads the
+    # real clock, which may not have reached it yet.
+    await _run(
+        "UPDATE notifications SET push_after = now() WHERE user_id = :u AND push_after IS NOT NULL",
+        u=str(user_id),
+    )
     async with sessions(APP_URL)() as session, session.begin():
         await push.queue(session)
     rows = await _all(
@@ -567,29 +604,227 @@ async def test_nudges_disabled_writes_nothing() -> None:
     assert await _claims(user_id) == [] and await _messages(user_id) == []
 
 
-async def test_a_push_is_queued_for_an_opted_in_device() -> None:
-    user_id, _ = await _idle_buyer()
+# ===========================================================================
+# On a phone: the same yes, room and last look as any other optional alert
+# ===========================================================================
+async def _never_send(user_id: uuid.UUID) -> None:
+    # `push.send_one` takes the oldest delivery waiting, whoever's it is, and
+    # `push.queue` makes a deleted one again.
+    await _run(
+        "UPDATE push_deliveries SET state = 'FAILED' WHERE state = 'PENDING' AND "
+        "notification_id IN (SELECT id FROM notifications WHERE user_id = :u)",
+        u=str(user_id),
+    )
+
+
+async def _reachable_buyer(*, agreed: str = "jobs-v3") -> tuple[uuid.UUID, _Sale]:
+    """An idle buyer with a phone, who said yes to optional alerts."""
+    user_id, course = await _idle_buyer()
     await _with_phone(user_id)
+    await _prefer(user_id, push_on=True, nudges=True, agreed=agreed)
+    return user_id, course
+
+
+async def _last_look(user_id: uuid.UUID, now: datetime) -> str | None:
+    """What the check just before sending says of their newest message. None
+    sends it."""
+    async with sessions(APP_URL)() as session, session.begin():
+        message = await session.scalar(
+            select(Notification)
+            .where(Notification.user_id == user_id)
+            .order_by(Notification.created_at.desc())
+            .limit(1)
+        )
+        phone = await session.scalar(select(PushDevice).where(PushDevice.user_id == user_id))
+        return await delivery.check_push(session, message, phone, now)
+
+
+async def _promoted(user_id: uuid.UUID, *, at: datetime, sent: bool = True, **about: Any) -> None:
+    """A promotion from the message library, accepted by the push provider."""
+    message_id = str(uuid.uuid4())
+    await _run(
+        "INSERT INTO notifications (id, user_id, channel, category, template_code, locale, "
+        "templates_version, body, state, sent_at, dedupe_key, policy, push_after, expires_at) "
+        "VALUES (:i, :u, 'PUSH', 'NUDGE', 'PUSH_JOB_SUGGESTION', 'en', 'test', 'Test', "
+        "'DELIVERED', :at, :key, CAST(:p AS jsonb), :at, CAST(:at AS timestamptz) "
+        "+ interval '1 day')",
+        i=message_id,
+        key=f"test:{message_id}",
+        u=str(user_id),
+        at=at,
+        p=json.dumps({"topic": "marketing", **about}),
+    )
+    if sent:
+        await _run(
+            "INSERT INTO push_deliveries (notification_id, device_id, state, attempts, "
+            "ticket_id, attempted_at) SELECT CAST(:i AS uuid), id, 'SENT', 1, 'ticket', "
+            "CAST(:at AS timestamptz) FROM push_devices WHERE user_id = :u",
+            i=message_id,
+            u=str(user_id),
+            at=at,
+        )
+
+
+async def test_a_push_is_queued_for_an_opted_in_device() -> None:
+    user_id, _ = await _reachable_buyer()
     await _nudge(user_id, NOON)
     try:
         assert await _pushes(user_id) == [("PENDING", None)]
     finally:
-        # `push.send_one` takes the oldest delivery waiting, whoever's it is, and
-        # `push.queue` makes a deleted one again.
-        await _run(
-            "UPDATE push_deliveries SET state = 'FAILED' WHERE notification_id IN "
-            "(SELECT id FROM notifications WHERE user_id = :u)",
-            u=str(user_id),
-        )
+        await _never_send(user_id)
+
+
+async def test_without_a_yes_to_promotions_the_reminder_stays_in_the_inbox() -> None:
+    """Registering a phone is not a yes, and neither is leaving reminders on."""
+    user_id, _ = await _idle_buyer()
+    await _with_phone(user_id)
+    await _prefer(user_id, push_on=True, nudges=True)
+    await _nudge(user_id, NOON)
+    assert len(await _messages(user_id)) == 1
+    assert await _pushes(user_id) == []
 
 
 async def test_push_disabled_writes_the_in_app_row_and_queues_no_push() -> None:
-    user_id, _ = await _idle_buyer()
-    await _with_phone(user_id)
-    await _prefer(user_id, push_on=False, nudges=True)
+    user_id, _ = await _reachable_buyer()
+    await _prefer(user_id, push_on=False, nudges=True, agreed="jobs-v3")
     await _nudge(user_id, NOON)
     assert len(await _messages(user_id)) == 1
-    assert await _pushes(user_id) == [("FAILED", "opted_out")]
+    assert await _pushes(user_id) == [("SKIPPED", "opted_out")]
+
+
+async def test_what_reaches_the_phone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Which kind of reminder, never which course, silently, and a tap opens it."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return NOON + timedelta(minutes=5)
+
+    submitted = _provider(monkeypatch)
+    monkeypatch.setattr(push, "datetime", Clock)
+    user_id, course = await _reachable_buyer()
+    await _nudge(user_id, NOON)
+    assert await _pushes(user_id) == [("PENDING", None)]
+    async with sessions(APP_URL)() as session, session.begin():
+        for _ in range(200):
+            if await push.send_one(session) == "EMPTY":
+                break
+    opens = {"kind": "COURSE", "id": str(course.ids[0])}
+    [sent] = [message for message in submitted if message["data"]["destination"] == opens]
+    assert (sent["title"], sent["body"]) == ("Your course", "Pick up where you left off.")
+    assert (sent["channelId"], sent["priority"], "sound" in sent) == ("optional", "normal", False)
+
+
+async def test_a_reminder_already_answered_is_not_sent() -> None:
+    """It may wait hours for a phone's quiet hours to end. By then they may have
+    done what it asks."""
+    learner, course = await _reachable_buyer()
+    await _nudge(learner, NOON)
+    assert await _last_look(learner, _day(0.05)) is None
+    await _watched(learner, course.videos[1], at=_day(0.05))
+    assert await _last_look(learner, _day(0.1)) == "completed"
+
+    for before, after in (("checkout", "bought"), ("looked", "checkout")):
+        course, user_id = await _Sale().on_sale(), await _member()
+        await _with_phone(user_id)
+        await _prefer(user_id, push_on=True, nudges=True, agreed="jobs-v3")
+        if before == "checkout":
+            await _checkout(user_id, course, status="FAILED", at=_day(-2))
+        else:
+            await _view(user_id, course, at=_day(-3))
+        await _nudge(user_id, NOON)
+        assert await _last_look(user_id, _day(0.05)) is None, before
+        if after == "bought":
+            await _buy(user_id, course, at=_day(0.05))
+        else:
+            await _checkout(user_id, course, status="PENDING", at=_day(0.05))
+        assert await _last_look(user_id, _day(0.1)) == "completed", after
+
+
+async def test_a_change_of_mind_stops_a_reminder_already_written() -> None:
+    user_id, _ = await _reachable_buyer()
+    await _nudge(user_id, NOON)
+    for choice in ({"nudges": False, "agreed": "jobs-v3"}, {"nudges": True, "agreed": None}):
+        await _prefer(user_id, push_on=True, **choice)  # type: ignore[arg-type]
+        assert await _last_look(user_id, _day(0.05)) == "opted_out", choice
+
+
+async def test_switching_them_off_stops_one_already_written() -> None:
+    """And a row nobody can read drops this reminder, not the whole phone queue:
+    an interview alert may be next in it."""
+    user_id, _ = await _reachable_buyer()
+    await _nudge(user_id, NOON)
+    for row in ({"enabled": False}, {"interval_days": 1}):
+        async with config_row(CONFIG, row):
+            assert await _last_look(user_id, _day(0.05)) == "disabled", row
+    assert await _last_look(user_id, _day(0.05)) is None
+
+
+async def test_a_reminder_takes_its_turn_among_the_promotions() -> None:
+    user_id, _ = await _reachable_buyer()
+    await _nudge(user_id, NOON)
+    await _promoted(user_id, at=NOON - timedelta(hours=1), destination="JOBS")
+    reminder = NOON + timedelta(minutes=29)
+    # Newest first, so the reminder must be the newest message again.
+    await _run(
+        "UPDATE notifications SET created_at = now() + interval '1 minute' "
+        "WHERE user_id = :u AND template_code = 'IN_APP_COURSE_CONTINUE'",
+        u=str(user_id),
+    )
+    assert await _last_look(user_id, reminder) == "frequency", "89 minutes after a job"
+    assert await _last_look(user_id, reminder + timedelta(minutes=2)) is None
+
+    twice, _ = await _reachable_buyer(agreed="jobs-v2")
+    await _promoted(twice, at=NOON - timedelta(hours=1), destination="JOBS")
+    await _promoted(twice, at=NOON - timedelta(minutes=59), destination="JOBS")
+    await _nudge(twice, NOON)
+    assert await _last_look(twice, _day(0.2)) == "limit", "they agreed to two a day"
+
+
+async def test_a_promotion_takes_its_turn_after_a_reminder() -> None:
+    user_id, _ = await _reachable_buyer()
+    await _nudge(user_id, NOON)
+    await _run(
+        "INSERT INTO push_deliveries (notification_id, device_id, state, attempts, ticket_id, "
+        "attempted_at) SELECT n.id, d.id, 'SENT', 1, 'ticket', CAST(:at AS timestamptz) "
+        "FROM notifications n "
+        "JOIN push_devices d ON d.user_id = n.user_id WHERE n.user_id = :u",
+        u=str(user_id),
+        at=NOON,
+    )
+    await _promoted(user_id, at=NOON, sent=False, destination="JOBS")
+    assert await _last_look(user_id, NOON + timedelta(minutes=89)) == "frequency"
+    assert await _last_look(user_id, NOON + timedelta(minutes=91)) is None
+
+
+async def test_one_course_is_not_on_a_phone_twice_in_a_week() -> None:
+    """The message library also says "pick up where you left off". Whichever
+    spoke first, the other leaves that course alone for seven days."""
+
+    async def suggested(user_id: uuid.UUID, now: datetime) -> bool:
+        async with sessions(APP_URL)() as session, session.begin():
+            await set_transaction_user(session, user_id)
+            found = await marketing.opportunities(session, user_id, now, now.astimezone(IST))
+        return any(item.kind == "continueCourse" for item in found)
+
+    user_id, course = await _reachable_buyer()
+    await _run(
+        "UPDATE course_lesson_progress SET first_opened_at = :at WHERE user_id = :u",
+        at=_day(-8),
+        u=str(user_id),
+    )
+    assert await suggested(user_id, NOON)
+    await _nudge(user_id, NOON)
+    assert not await suggested(user_id, _day(6.9))
+    assert await suggested(user_id, _day(7.1))
+
+    other, course = await _reachable_buyer()
+    about = {"destination": "COURSES", "variant": "continueCourse", "target_id": str(course.ids[0])}
+    await _promoted(other, at=_day(-6), **about)
+    await _nudge(other, NOON)
+    assert len(await _messages(other)) == 2, "it is in the inbox all the same"
+    assert await _last_look(other, _day(0.05)) == "frequency"
+    assert await _last_look(other, _day(1)) in (None, "stale"), "seven days on"
 
 
 async def test_the_config_row_changes_the_cadence() -> None:

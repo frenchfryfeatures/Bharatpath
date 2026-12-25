@@ -11,6 +11,7 @@ export type NotificationType =
 export interface Notification {
   id: string;
 
+  heading?: string | null;
   templateCode: string;
 
   type: NotificationType;
@@ -42,9 +43,36 @@ export interface NotificationResponse {
 export interface NotificationInboxItem {
   id: string;
 
+  heading?: string | null;
   template_code: string;
+  subject?: string | null;
 
-  destination?: { kind: "APPLICATION" | "APPLICATIONS" | "JOB" | "AI_INTERVIEW" | "INTERVIEW_REPORT" | "SUBSCRIPTION" | "PROFILE" | "STREAK" | "SUPPORT" | "COURSE" | "INBOX"; id?: string | null } | null;
+  destination?: {
+    kind:
+      | "JOBS"
+      | "COLLEGE_INVITATIONS"
+      | "INVITES"
+      | "INTERVIEWS"
+      | "COURSES"
+      | "COURSE"
+      | "PRIVACY"
+      | "ROSTER"
+      | "STAFF_SUPPORT"
+      | "DISPUTES"
+      | "HIRING"
+      | "VERIFICATION"
+      | "APPLICATION"
+      | "APPLICATIONS"
+      | "JOB"
+      | "AI_INTERVIEW"
+      | "INTERVIEW_REPORT"
+      | "SUBSCRIPTION"
+      | "PROFILE"
+      | "STREAK"
+      | "SUPPORT"
+      | "INBOX";
+    id?: string | null;
+  } | null;
 
   body: string;
 
@@ -71,11 +99,13 @@ export interface NotificationPreferences {
   push_enabled: boolean;
 
   nudges_enabled: boolean;
+  options?: Record<string, boolean | string | number>;
+  devices?: number;
 }
 
 export type NotificationPreferenceChanges = Partial<
   Pick<
     NotificationPreferences,
-    "locale" | "sms_enabled" | "email_enabled" | "push_enabled" | "nudges_enabled"
+    "locale" | "sms_enabled" | "email_enabled" | "push_enabled" | "nudges_enabled" | "options"
   >
 >;

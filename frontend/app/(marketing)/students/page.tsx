@@ -22,7 +22,7 @@ import { STUDENT_FAQ } from "@/content/faq";
 export const metadata: Metadata = {
   title: "For students and job seekers",
   description:
-    "Build or upload your CV, check what we read, strengthen your readiness profile, apply to roles across India and follow every application. In your language.",
+    "Build or upload your CV, check what we read, apply to roles across India and follow every application.",
   alternates: { canonical: "/students/" },
 };
 
@@ -37,7 +37,7 @@ const READINESS_CRUX = [
   },
   {
     title: "Grow with every step you take",
-    body: "BharatPath helps you build skills, confidence and habits that last. As you grow, your Bharatpath Score grows with you, and so do your chances of landing the right job.",
+    body: "BharatPath helps you build skills, confidence and habits that last. Add what you learn to your CV, have it scored again, and employers see where you are now.",
   },
   {
     title: "Seen for your skills and experience",
@@ -46,18 +46,18 @@ const READINESS_CRUX = [
 ];
 
 const FREE_ITEMS = [
-  "Create your candidate account in 9 Indian languages",
+  "Create your candidate account with your email address",
   "Upload an existing PDF or Word CV (including scanned CVs)",
   "Build a clean CV from 13 professional templates & download as PDF",
   "Review and edit every extracted detail before confirmation",
   "Link to your college via referral code or invitation",
   "Track or withdraw your existing job applications anytime",
-  "Browse the official Government Jobs Bulletin",
+  "Browse government job notices, each linked to its official source",
 ];
 
 const UNLOCKED_ITEMS = [
   "Generate and refresh your Readiness Profile & Band",
-  "Apply in one tap to verified roles across India",
+  "Apply to roles across India and follow every stage",
   "Use the conversational AI Job-Search Assistant",
   "See which employers opened your profile in the last 90 days",
   "Receive direct Shortlist Invitations from hiring teams",
@@ -69,7 +69,7 @@ export default function StudentsPage() {
     <>
       <PageHero
         lines={["Your first job,", "or your next."]}
-        lead="Freshers, ITI and diploma holders, graduates and people changing careers: put a verified CV in front of employers hiring near you, strengthen your readiness profile, and see every stage of every application."
+        lead="Freshers, ITI and diploma holders, graduates and people changing careers: put a CV you have checked in front of employers hiring near you, and see every stage of every application."
         primary={{ href: "/signup/student/", label: "Create free account" }}
         secondary={{ href: "/jobs/", label: "Browse jobs" }}
         photography="students"
@@ -115,7 +115,7 @@ export default function StudentsPage() {
                 </h2>
               </div>
               <p className="max-w-[58ch] text-[16px] leading-relaxed text-body">
-                Turn your confirmed skills, experience and preparation into a clear readiness profile. Employers see your readiness band and Bharatpath Score, so the right roles can find you.
+                Turn your confirmed skills and experience into a clear readiness profile. Employers see your readiness band and Bharatpath Score, so the right roles can find you.
               </p>
             </div>
           <div className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_1fr] lg:items-stretch lg:gap-6">
@@ -139,7 +139,7 @@ export default function StudentsPage() {
         id="students-how"
         eyebrow="Candidate Toolkit"
         heading="Everything you need to *get hired*"
-        lead="Every tool is designed to work smoothly on your phone or browser in nine Indian languages - from building your first CV to confirming a job offer."
+        lead="Every tool works on your phone and in your browser, from building your first CV to confirming a job offer."
       >
         <SplitRow
           step="01"
@@ -163,9 +163,9 @@ export default function StudentsPage() {
         <SplitRow
           step="03"
           eyebrow="Voice Mock Interviews"
-          title="Practise interviews out loud, in your language"
+          title="Practise interviews out loud"
           body="Questions written for your CV, spoken aloud, with clear feedback on every answer."
-          points={["Your language", "Built from your CV", "Answer feedback"]}
+          points={["Real spoken practice", "Built from your CV", "Answer feedback"]}
           fragment={<InterviewFragment />}
           stage="gold"
         />

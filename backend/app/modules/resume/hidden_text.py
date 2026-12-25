@@ -110,6 +110,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Any, Final
 
 from app.core.logging import get_logger
@@ -656,7 +657,7 @@ def find_hidden_text(pages: Sequence[Any], content: bytes | None = None) -> Hidd
         try:
             from app.modules.resume.hidden_text_render import render_hidden_text
 
-            return render_hidden_text(content)
+            return render_hidden_text(content, len(pages))
         except Exception as exc:
             logger.warning("hidden_text_render_failed", error=str(exc))
     try:
@@ -861,23 +862,41 @@ def _own_background(element: Any, properties: str) -> _Behind:
     return None if shd is None else _shading(shd)
 
 
-def _style_background(style: Any) -> _Behind:
-    """A paragraph or table style, and those it is based on. A style's
-    shading may apply only to some rows or conditions, which we do not
-    resolve, so any painted shading anywhere in it is UNKNOWN."""
-    for _ in range(_MAX_STYLE_DEPTH):
-        if style is None:
-            return None
-        element = getattr(style, "element", None)
-        if element is not None:
-            for shd in element.iter(_w("shd")):
-                if _shading(shd) is not None:
-                    return UNKNOWN
-            for highlight in element.iter(_w("highlight")):
-                if highlight.get(_w("val")) != "none":
-                    return UNKNOWN
-        style = getattr(style, "base_style", None)
-    return None
+def _style_paints(style: Any) -> bool:
+    """Whether a `w:style` shades or highlights anything. It may do so only for
+    some rows or conditions, which we do not resolve."""
+    return any(_shading(shd) is not None for shd in style.iter(_w("shd"))) or any(
+        highlight.get(_w("val")) != "none" for highlight in style.iter(_w("highlight"))
+    )
+
+
+def _style_backgrounds(document: Any) -> Callable[[str | None, Any], _Behind]:
+    """What a paragraph or table style paints, with those it is based on, by
+    its id and kind: UNKNOWN when any of them paints anything.
+
+    The file's styles are read once here (2026-12-24). python-docx goes through
+    all of them again for every paragraph, which was nearly all the time this
+    pass took. As there, an id the file does not define is the default style.
+    """
+    styles = list(document.styles.element.style_lst)
+    by_id = {style.styleId: style for style in reversed(styles) if style.styleId}
+    default = {style.type: style for style in styles if style.default}
+    paints = cache(_style_paints)
+
+    @cache
+    def background(style_id: str | None, kind: Any) -> _Behind:
+        style = by_id.get(style_id)
+        if style is None or style.type != kind:
+            style = default.get(kind)
+        for _ in range(_MAX_STYLE_DEPTH):
+            if style is None:
+                return None
+            if paints(style):
+                return UNKNOWN
+            style = by_id.get(style.basedOn_val)
+        return None
+
+    return background
 
 
 def _page_background(document: Any) -> _Behind:
@@ -907,20 +926,24 @@ def _over(top: _Behind, below: _Behind) -> _Behind:
 
 
 def _find_runs(document: Any) -> HiddenTextReport:
+    from docx.enum.style import WD_STYLE_TYPE
+
     found: list[_Chunk] = []
     chunks = 0
     page = _over(_safely(_page_background, document), _WHITE)
+    style_background = _style_backgrounds(document)
 
     def walk(paragraphs: Any, *, behind: _Behind) -> None:
         nonlocal chunks
         for paragraph in paragraphs:
+            runs = [run for run in paragraph.runs if run.text.strip()]
+            if not runs:
+                continue  # nothing to judge, so what is behind it does not matter
+            style = _safely(style_background, paragraph._p.style, WD_STYLE_TYPE.PARAGRAPH)
             paragraph_behind = _over(
-                _safely(_own_background, paragraph._p, "pPr"),
-                _over(_safely(_style_background, getattr(paragraph, "style", None)), behind),
+                _safely(_own_background, paragraph._p, "pPr"), _over(style, behind)
             )
-            for run in paragraph.runs:
-                if not run.text or not run.text.strip():
-                    continue
+            for run in runs:
                 chunks += 1
                 if getattr(run.font, "hidden", None) is True:
                     found.append(_Chunk(run.text.strip(), INVISIBLE_RENDER_MODE))
@@ -941,10 +964,8 @@ def _find_runs(document: Any) -> HiddenTextReport:
 
     walk(document.paragraphs, behind=page)
     for table in document.tables:
-        table_behind = _over(
-            _safely(_own_background, table._tbl, "tblPr"),
-            _over(_safely(_style_background, getattr(table, "style", None)), page),
-        )
+        style = _safely(style_background, table._tbl.tblStyle_val, WD_STYLE_TYPE.TABLE)
+        table_behind = _over(_safely(_own_background, table._tbl, "tblPr"), _over(style, page))
         for row in table.rows:
             for cell in row.cells:
                 cell_behind = _over(_safely(_own_background, cell._tc, "tcPr"), table_behind)

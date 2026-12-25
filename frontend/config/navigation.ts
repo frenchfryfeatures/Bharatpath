@@ -8,6 +8,7 @@ import {
   BriefcaseBusiness,
   Grid2X2,
   UserRoundSearch,
+  Sparkles,
   ClipboardList,
   ShieldCheck,
   LayoutDashboard,
@@ -15,7 +16,7 @@ import {
   ListTree,
   BadgePercent,
   BookOpen,
-  LifeBuoy,
+  LifeBuoy, Send,
 } from "lucide-react";
 
 export const employerNavigation = [
@@ -36,6 +37,12 @@ export const employerNavigation = [
     label: "Candidates",
     href: "/employer/candidates",
     icon: UserRoundSearch,
+  },
+  {
+    key: "ai-search",
+    label: "AI Candidate Search",
+    href: "/employer/ai-search",
+    icon: Sparkles,
   },
   {
     key: "applications",
@@ -99,5 +106,6 @@ export const adminNavigation = [
   { key: "courses", group: "Content", label: "Courses", href: "/admin/courses", icon: BookOpen },
   { key: "discount-codes", group: "Content", label: "Discount codes", href: "/admin/discount-codes", icon: BadgePercent },
   { key: "access", group: "Admin", label: "Staff & roles", href: "/admin/access", icon: UserCog },
+  { key: "communications", group: "Admin", label: "Communications", href: "/admin/communications", icon: Send },
   { key: "settings", group: "Admin", label: "Settings", href: "/admin/settings", icon: Settings },
 ] as const;

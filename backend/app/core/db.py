@@ -16,7 +16,7 @@ from __future__ import annotations
 import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import text
@@ -86,6 +86,8 @@ def get_engine() -> AsyncEngine:
             max_overflow=settings.database_max_overflow,
             pool_pre_ping=True,
             echo=settings.database_echo,
+            # A failed statement names its values in the error, and so in the log.
+            hide_parameters=True,
             connect_args=connect_args_for(str(settings.database_url)),
         )
     return _engine
@@ -111,7 +113,10 @@ def get_admin_engine() -> AsyncEngine:
         settings = get_settings()
         url = settings.database_admin_url or settings.database_url
         _admin_engine = create_async_engine(
-            str(url), pool_pre_ping=True, connect_args=connect_args_for(str(url))
+            str(url),
+            pool_pre_ping=True,
+            hide_parameters=True,
+            connect_args=connect_args_for(str(url)),
         )
     return _admin_engine
 
@@ -123,6 +128,20 @@ def get_admin_session_factory() -> async_sessionmaker[AsyncSession]:
             get_admin_engine(), expire_on_commit=False, autoflush=False
         )
     return _admin_session_factory
+
+
+#: Keys of `session.info`: whether this session may be paused, and which
+#: settings it has bound.
+_MAY_PAUSE: Final = "may_pause"
+_BOUND: Final = "bound"
+
+
+async def _bind(session: AsyncSession, setting: str, value: str) -> None:
+    """`set_config(..., is_local => true)`, remembered for `connection_given_back`."""
+    session.info.setdefault(_BOUND, {})[setting] = value
+    await session.execute(
+        text("SELECT set_config(:setting, :value, true)"), {"setting": setting, "value": value}
+    )
 
 
 async def set_transaction_tenant(session: AsyncSession, tenant_id: UUID) -> None:
@@ -143,10 +162,7 @@ async def set_transaction_tenant(session: AsyncSession, tenant_id: UUID) -> None
     setting dies with the transaction, so a pooled connection cannot carry one
     request's tenancy into the next.
     """
-    await session.execute(
-        text("SELECT set_config('app.tenant_id', :tid, true)"),
-        {"tid": str(tenant_id)},
-    )
+    await _bind(session, "app.tenant_id", str(tenant_id))
 
 
 async def clear_transaction_tenant(session: AsyncSession) -> None:
@@ -156,7 +172,7 @@ async def clear_transaction_tenant(session: AsyncSession) -> None:
     transaction: every policy reads an empty setting as unbound (`NULLIF`),
     so this restores exactly what was there before the bind.
     """
-    await session.execute(text("SELECT set_config('app.tenant_id', '', true)"))
+    await _bind(session, "app.tenant_id", "")
 
 
 async def set_transaction_user(session: AsyncSession, user_id: UUID) -> None:
@@ -171,10 +187,45 @@ async def set_transaction_user(session: AsyncSession, user_id: UUID) -> None:
     token, never from a request, and `set_config(..., true)` keeps it from
     outliving the transaction on a pooled connection.
     """
-    await session.execute(
-        text("SELECT set_config('app.user_id', :uid, true)"),
-        {"uid": str(user_id)},
-    )
+    await _bind(session, "app.user_id", str(user_id))
+
+
+@asynccontextmanager
+async def connection_given_back(session: AsyncSession) -> AsyncIterator[None]:
+    """Hand this request's connection back while something slow is awaited: a
+    model, a voice, the resume renderer (2026-12-24).
+
+    A request keeps one of fifteen connections from its first query to its
+    answer. A model may take a minute, so fifteen people reading a resume at
+    once used to leave none for anybody else.
+
+    The transaction ends here and a new one begins after:
+
+    * what was written so far is saved, and locks are let go. So wait before
+      the first write, never between two that stand or fall together;
+    * whatever was checked before the wait and can change is checked again
+      after it. Rows loaded before are copies now: read them, never change them;
+    * who is asking is bound again, or row-level security shows them nothing.
+
+    Only the session `get_db` gave a request is paused. A background task's
+    keeps its transaction whole.
+    """
+    if session.info.get(_MAY_PAUSE) is not True:
+        yield
+        return
+    await session.commit()
+    session.expunge_all()
+    try:
+        yield
+    except Exception:
+        await _bind_again(session)
+        raise
+    await _bind_again(session)
+
+
+async def _bind_again(session: AsyncSession) -> None:
+    for setting, value in dict(session.info.get(_BOUND, {})).items():
+        await _bind(session, setting, value)
 
 
 @asynccontextmanager
@@ -193,10 +244,17 @@ async def tenant_session(tenant_id: UUID | None) -> AsyncIterator[AsyncSession]:
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency for routes with no tenant scope (auth, public)."""
-    factory = get_session_factory()
-    async with factory() as session, session.begin():
+    """FastAPI dependency: one session for one request, saved when its route
+    returns and rolled back when it raises.
+
+    Not `session.begin()`, which allows one transaction only: a request that
+    waits for a model ends one before the wait and begins another after it
+    (`connection_given_back`).
+    """
+    async with get_session_factory()() as session:
+        session.info[_MAY_PAUSE] = True
         yield session
+        await session.commit()
 
 
 async def check_database_liveness() -> dict[str, Any]:

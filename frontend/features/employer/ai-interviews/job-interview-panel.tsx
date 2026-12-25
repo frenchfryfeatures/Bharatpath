@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { Button } from "@/components/ui/button";
+import { givesWay } from "@/lib/api/error-message";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { useGetJobInterviewQuery } from "@/store/employer/ai-interviews";
 
@@ -22,15 +23,14 @@ export function JobInterviewPanel({
   jobId,
   framed = true,
 }: Readonly<{ jobId: string; /** False inside a form section, which draws its own box. */ framed?: boolean }>) {
-  const { data: view, isError, refetch } = useGetJobInterviewQuery(jobId, {
-    refetchOnMountOrArgChange: true,
-  });
+  const interview = useGetJobInterviewQuery(jobId, { refetchOnMountOrArgChange: true });
+  const { data: view, refetch } = interview;
   const role = useSessionIdentity().user?.backendRole ?? "";
   const canManage = HIRING_ROLES.includes(role);
   const payment = usePackagePayment({ jobId, onPaid: refetch });
   const [buying, setBuying] = useState(false);
 
-  if (isError && !view) {
+  if (givesWay(interview)) {
     return (
       <Frame framed={framed}>
         <p className="text-[13px] text-[#4f5969]">AI Interviews for this job could not be loaded.</p>

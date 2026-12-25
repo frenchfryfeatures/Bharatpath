@@ -33,16 +33,16 @@ import {
   useGetStudentApplicationQuery,
   useWithdrawStudentApplicationMutation,
 } from "@/store/student";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   employerMonogram,
   formatDateTime,
 } from "@/features/student/formatters";
 import {
-  EmptyState,
   MonogramTile,
   PillButton,
   StudentCard,
+  StudentErrorState,
 } from "@/features/student/components";
 import { StudentApplicationDetailSkeleton } from "@/features/student/loading";
 import { ApplicationInterview } from "@/features/student/ai-interviews/ways-in";
@@ -74,16 +74,15 @@ export function ApplicationDetail() {
     return <StudentApplicationDetailSkeleton />;
   }
 
-  if (!application.data || application.error) {
+  if (!application.data || givesWay(application)) {
     return (
       <StudentPage>
         <StudentTopBar title="Application" />
-        <EmptyState
+        <StudentErrorState
           title="Application unavailable"
-          message={getApiErrorMessage(
-            application.error,
-            "This application is no longer available.",
-          )}
+          error={application.error}
+          fallback="This application could not be loaded."
+          onRetry={application.refetch}
         />
       </StudentPage>
     );
@@ -388,6 +387,12 @@ export function ApplicationDetail() {
                 })}
               </ol>
             </StudentCard>
+          ) : givesWay(messages) ? (
+            <StudentErrorState
+              variant="inline"
+              message="Messages from the employer could not be loaded."
+              onRetry={messages.refetch}
+            />
           ) : null}
           {!closed ? (
             <StudentCard className="!border-[#E9E3D9] !bg-[#FFFCF7]">
@@ -471,19 +476,18 @@ function AppliedJobDescription({ jobId }: { jobId: string }) {
         <h2 className="text-[16px] font-semibold text-[#0A1931]">
           Job description
         </h2>
-        <p className="mt-2 text-[13px] text-[#5F6B80]">
-          {closed
-            ? "This job is no longer published, so its description is not available."
-            : "The job description could not be loaded."}
-        </p>
-        {!closed && (
-          <button
-            type="button"
-            onClick={() => void job.refetch()}
-            className="mt-2 text-[13px] font-semibold text-[#5F4DB2] underline"
-          >
-            Try again
-          </button>
+        {closed ? (
+          <p className="mt-2 text-[13px] text-[#5F6B80]">
+            This job is no longer published, so its description is not available.
+          </p>
+        ) : (
+          <StudentErrorState
+            variant="inline"
+            className="mt-2"
+            error={job.error}
+            message="The job description could not be loaded."
+            onRetry={job.refetch}
+          />
         )}
       </section>
     );

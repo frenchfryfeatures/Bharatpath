@@ -14,10 +14,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -295,7 +295,7 @@ export function InvitesScreen({
               <View style={[s.row, s.search]}>
                 <MagnifyingGlass size={18} color="#52657B" />
                 <TextInput
-                  style={{ flex: 1, minHeight: 42, color: '#0A1931' }}
+                  style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular' }}
                   maxLength={120}
                   accessibilityLabel="Search invitations"
                   placeholder="Search by role or company"
@@ -307,7 +307,7 @@ export function InvitesScreen({
                   }}
                 />
                 {!!search && (
-                  <Pressable hitSlop={8} accessibilityLabel="Clear search" onPress={() => setSearch('')}>
+                  <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')}>
                     <X size={16} />
                   </Pressable>
                 )}

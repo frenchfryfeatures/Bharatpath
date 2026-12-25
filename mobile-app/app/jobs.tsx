@@ -19,9 +19,9 @@ export default function JobsRoute() {
     navigateToTab(router, 'jobs', tab, href);
   };
 
-  const handleJobPress = (jobId: string) => {
+  const handleJobPress = (jobId: string, exposure?: string) => {
     // One detail screen now handles all eligibility states (S18).
-    router.push({ pathname: '/job-detail', params: { id: jobId } } as any);
+    router.push({ pathname: '/job-detail', params: { id: jobId, exposure } } as any);
   };
 
   return (
@@ -29,7 +29,7 @@ export default function JobsRoute() {
       activeTab="jobs"
       onTabPress={handleTabPress}
       onJobPress={handleJobPress}
-      onExternalJobPress={(id) => router.push({ pathname: '/external-jobs', params: { id } })}
+      onExternalJobPress={(id, exposure) => router.push({ pathname: '/external-jobs', params: { id, exposure } })}
       candidateCity={profile?.city ?? null}
     />
   );

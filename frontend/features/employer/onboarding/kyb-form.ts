@@ -157,7 +157,7 @@ function formatHint(field: KybField | undefined): string {
     case "gstin":
       return "Enter a 15-character GSTIN, e.g. 29ABCDE1234F1Z5.";
     case "cin":
-      return "Enter a 21-character CIN or LLPIN, e.g. U72900KA2020PTC123456.";
+      return "Enter a 21-character CIN, e.g. U72900KA2020PTC123456, or an LLPIN, e.g. AAB-1234.";
     case "tan":
       return "Enter a 10-character TAN, e.g. BLRB12345C.";
     case "pincode":
@@ -176,6 +176,10 @@ function formatHint(field: KybField | undefined): string {
 
   if (field?.type === "DATE") {
     return "Enter a valid date.";
+  }
+
+  if (field?.type === "NUMBER") {
+    return "Enter 0 or more.";
   }
 
   return "This value is not in the expected format.";
@@ -201,9 +205,9 @@ export function validateField(
   }
 
   if (field.type === "NUMBER") {
-    return Number.isInteger(Number(value))
-      ? undefined
-      : issueMessage(field, "wrong_type");
+    const count = Number(value);
+    if (!Number.isInteger(count)) return issueMessage(field, "wrong_type");
+    return count < 0 ? issueMessage(field, "invalid_format") : undefined;
   }
 
   if (field.type === "SELECT" || field.type === "MULTISELECT") {

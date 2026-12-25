@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -39,6 +40,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,6 +70,21 @@ class Notification(Base, UUIDPrimaryKey):
     roster_entry_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("roster_entries.id", ondelete="CASCADE"), index=True
     )
+    conversions: Mapped[dict[str, str]] = mapped_column(JSONB, server_default="{}")
+    experiment_action_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_key: Mapped[str | None] = mapped_column(String(64))
+    email_feedback: Mapped[str | None] = mapped_column(String(20))
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    policy: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    push_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    displayed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    push_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    group_key: Mapped[str | None] = mapped_column(Text)
     template_code: Mapped[str] = mapped_column(String(64), nullable=False)
     channel: Mapped[str] = mapped_column(String(8), nullable=False)
     category: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -130,6 +147,8 @@ class NotificationPreference(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
+    options: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    consent_history: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
     sms_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     email_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     push_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -143,6 +162,7 @@ class NotificationPreference(Base):
 
 class PushDevice(Base, UUIDPrimaryKey):
     __tablename__ = "push_devices"
+    foreground_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
@@ -179,7 +199,9 @@ class PushDelivery(Base):
     receipt_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        CheckConstraint("state IN ('PENDING', 'SENT', 'FAILED')", name="ck_push_deliveries_state"),
+        CheckConstraint(
+            "state IN ('PENDING', 'SENT', 'FAILED', 'SKIPPED')", name="ck_push_deliveries_state"
+        ),
         Index("ix_push_deliveries_pending", "attempted_at", postgresql_where="state = 'PENDING'"),
     )
 

@@ -18,6 +18,7 @@ text that came from a CV.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 from typing import Final, Literal
@@ -95,6 +96,26 @@ def displayable_skills(skills: Iterable[object]) -> list[str]:
         if len(shown) == MAX_CARD_SKILLS:
             break
     return shown
+
+
+#: Where the steps of expected pay end, in rupees a year. The numbers are ours, not
+#: the client's. Up to a crore every step holds at least two whole lakhs, because that is
+#: how people state their pay: a step holding one of them would name it.
+PAY_STEP_ENDS: Final = (
+    *(lakhs * 100_000 for lakhs in (2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 200)),
+    1_000_000_000,
+)
+
+
+def pay_step(rupees: int) -> tuple[int, int]:
+    """The step of expected pay an amount lies in, first and last rupee.
+
+    A search limit moves out to the end of its step, so results never say more than
+    which step somebody's figure lies in. Amounts at an end belong to the step below
+    it, so "up to 12 LPA" means exactly that.
+    """
+    index = bisect_left(PAY_STEP_ENDS, rupees)
+    return (PAY_STEP_ENDS[index - 1] + 1 if index else 1), PAY_STEP_ENDS[index]
 
 
 def experience_years(months: int) -> int:

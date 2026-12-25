@@ -32,7 +32,7 @@ function invitation(view, { start, decline } = {}) {
         useStartAiInterviewMutation: () => [(args) => { calls.started.push(plain(args)); return start?.() ?? later({ ...now.view, state: "STARTED", can_continue: true, kind: args.kind }); }, {}],
         useDeclineAiInterviewMutation: () => [() => { calls.declined++; return decline?.() ?? later({}); }, { isLoading: false }],
       },
-      "@/lib/api/error-message": { getApiErrorCode: (e) => e?.data?.code, getApiErrorMessage: (_, words) => words },
+      "@/lib/api/error-message": { getApiErrorCode: (e) => e?.data?.code, getApiErrorMessage: (_, words) => words, givesWay: () => false },
     },
   });
   page.draw("AiInterviewPage", { id: "i1" });
@@ -294,7 +294,7 @@ test("an interview that did not start gives the screen back", async () => {
 test("the list opens each interview, those waiting for an answer first", () => {
   const items = [interview({ id: "old", state: "SUBMITTED", submitted_at: "2026-12-20T10:00:00Z" }), interview({ id: "new" })];
   const page = drawer("../features/student/ai-interviews/my-interviews.tsx", {
-    modules: { ...monogram, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({ data: items, isLoading: false, isError: false }) } },
+    modules: { ...monogram, "@/lib/api/error-message": { givesWay: () => false }, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({ data: items, isLoading: false, isError: false }) } },
   });
   page.draw("MyAiInterviews");
   const links = all(page.tree, (n) => typeof n.props?.href === "string" && n.props.href.startsWith("/student/ai-interviews/"));
@@ -303,7 +303,7 @@ test("the list opens each interview, those waiting for an answer first", () => {
 
 test("the page's name is said once, by the header above it", () => {
   const page = drawer("../features/student/ai-interviews/my-interviews.tsx", {
-    modules: { ...monogram, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({ data: [], isLoading: false, isError: false }) } },
+    modules: { ...monogram, "@/lib/api/error-message": { givesWay: () => false }, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({ data: [], isLoading: false, isError: false }) } },
   });
   page.draw("MyAiInterviews");
   assert.equal(named(page.tree, "StudentTopBar").length, 0);
@@ -311,7 +311,7 @@ test("the page's name is said once, by the header above it", () => {
 
 test("with no invitations, the list says how one comes", () => {
   const page = drawer("../features/student/ai-interviews/my-interviews.tsx", {
-    modules: { ...monogram, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({ data: [], isLoading: false, isError: false }) } },
+    modules: { ...monogram, "@/lib/api/error-message": { givesWay: () => false }, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({ data: [], isLoading: false, isError: false }) } },
   });
   page.draw("MyAiInterviews");
   assert.match(named(page.tree, "EmptyState")[0].props.message, /shortlist/);

@@ -1,8 +1,8 @@
-/** A question as shown: without the label a stand-in question writer adds. */
+/** A question as shown: every word the server sent, its first letter raised. */
 export function formatQuestionPrompt(raw: string): string {
   if (!raw) return '';
-  const cleaned = raw.replace(/^Stub question \d+ \([a-f0-9]+\):\s*/i, '').trim();
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  const words = raw.trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function formatTime(milliseconds: number): string {

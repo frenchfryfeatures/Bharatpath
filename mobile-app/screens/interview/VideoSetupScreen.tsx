@@ -52,6 +52,7 @@ import { useLiveCamera, useLiveTipsSwitch } from '@/hooks/useLiveCamera';
 import { useScreenRefresh } from '@/hooks/useScreenRefresh';
 import { PaymentSheet } from '@/screens/subscription/PaymentSheet';
 import { ApiError } from '@/services/api/client';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import {
   agreeToInterview,
   checkoutInterviewSession,
@@ -100,6 +101,7 @@ export function VideoSetupScreen({ onBack }: { onBack: () => void }) {
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [planEnded, setPlanEnded] = useState(false);
   const [, askForCamera] = useCameraPermissions();
   const [tipsOn, setTipsOn] = useLiveTipsSwitch();
 
@@ -111,6 +113,14 @@ export function VideoSetupScreen({ onBack }: { onBack: () => void }) {
     maxPhotos: 0,
     maxBytes: 0,
   });
+
+  /** Says what went wrong, and whether only a plan can put it right. */
+  const say = useCallback((caught: unknown, fallback: string) => {
+    setPlanEnded(isSubscriptionRequiredError(caught));
+    setError(interviewErrorMessage(caught, fallback));
+  }, []);
+  // Takes the place of a button that cannot work without a plan.
+  const seePlans = error && planEnded ? () => router.push('/subscription') : null;
 
   const load = useCallback(async () => {
     setError(null);
@@ -129,9 +139,9 @@ export function VideoSetupScreen({ onBack }: { onBack: () => void }) {
         if (first.terms || first.score) setStep('agree');
       }
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not load the video interview.'));
+      say(caught, 'Could not load the video interview.');
     }
-  }, []);
+  }, [say]);
   // Coming back from the device check reads its result.
   useScreenRefresh(load, { focusGapMs: 0 });
   useEffect(() => {
@@ -204,7 +214,7 @@ export function VideoSetupScreen({ onBack }: { onBack: () => void }) {
       setStep('agree');
       await load();
     }
-    setError(interviewErrorMessage(caught, fallback));
+    say(caught, fallback);
   };
 
   const start = async () => {
@@ -273,9 +283,9 @@ export function VideoSetupScreen({ onBack }: { onBack: () => void }) {
           </View>
           {error ? <Text style={styles.glassError} accessibilityRole="alert">{error}</Text> : null}
           <GlassButton
-            label="Start interview"
+            label={seePlans ? 'See membership plans' : 'Start interview'}
             busy={busy}
-            onPress={() => void start()}
+            onPress={seePlans ?? (() => void start())}
           />
           <Text style={styles.onPhone}>Preview checks stay on your device and are discarded.</Text>
         </GlassPanel>
@@ -346,7 +356,9 @@ export function VideoSetupScreen({ onBack }: { onBack: () => void }) {
             {boxes.length === 1 ? 'Tick the box to continue.' : 'Tick every box to continue.'}
           </Text>
         ) : null}
-        {last ? (
+        {seePlans ? (
+          <Primary label="See membership plans" onPress={seePlans} />
+        ) : last ? (
           <>
             <Text style={styles.itemBody}>
               {paidFor ? 'Payment confirmed. You can now preview your camera.'

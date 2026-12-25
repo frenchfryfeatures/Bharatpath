@@ -2,6 +2,7 @@
 
 import { useStudentHasAccess } from "../use-student-access";
 import { useState } from "react";
+import { StudentErrorState } from "@/features/student/components";
 import { StudentBackButton } from "@/features/student/components/student-back-button";
 import {
   ArrowRight,
@@ -13,9 +14,11 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { DiscountCodeField } from "@/components/billing/discount-code-field";
+import { APPLY_CODE_FIRST } from "@/components/billing/checkout-dialog";
+import { DiscountCodeField, type DiscountPreview } from "@/components/billing/discount-code-field";
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { getApiErrorMessage } from "@/lib/api/error-message";
+import { formatMinor } from "@/lib/format/money";
 import { isCompleteWithoutPayment, isStubPaymentUrl } from "@/store/api/payment.api";
 import {
   useCheckoutCandidateSubscriptionMutation,
@@ -23,14 +26,9 @@ import {
   usePreviewCandidateDiscountMutation,
   type CandidateCheckout,
 } from "@/store/student";
-import { PillButton, StepHeader } from "./ui";
+import { planStatus } from "@/features/student/subscription/plan-status";
 
-const money = (amount: number) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amount / 100);
+import { PillButton, StepHeader } from "./ui";
 
 export function SubscriptionStep({
   onContinue,
@@ -45,14 +43,18 @@ export function SubscriptionStep({
     isError,
     refetch: refetchPlans,
   } = useGetCandidatePlansQuery(undefined, { refetchOnMountOrArgChange: true });
-  const { subscription, hasAccess, seated } = useStudentHasAccess();
+  const { subscription, hasAccess } = useStudentHasAccess();
+  const status = planStatus(subscription.data);
   const [preview] = usePreviewCandidateDiscountMutation();
   const [checkout, checkoutState] = useCheckoutCandidateSubscriptionMutation();
   const [selected, setSelected] = useState("");
   const [payment, setPayment] = useState<CandidateCheckout | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [typedCode, setTypedCode] = useState("");
+  const [discount, setDiscount] = useState<{ code: string; price: DiscountPreview } | null>(null);
 
   const selectedPlan = plans.find((plan) => plan.code === selected) ?? plans[0];
+  const amount = discount?.price.amount_minor ?? selectedPlan?.price_minor ?? 0;
 
   if (hasAccess) {
     return (
@@ -60,7 +62,7 @@ export function SubscriptionStep({
         <StepHeader
           step="subscription"
           title="You’re a member"
-          subtitle={seated && !subscription.data?.has_access ? "Your college seat gives you access. Continue to get your resume scored." : "Your membership is active. Continue to get your resume scored."}
+          subtitle={!status.ownPlan ? "Your college seat gives you access. Continue to get your resume scored." : "Your membership is active. Continue to get your resume scored."}
         />
         <section className="flex items-start gap-3 rounded-[20px] border border-[#B8D9C8] bg-[#EEF7F1] p-5">
           <ShieldCheck
@@ -70,7 +72,7 @@ export function SubscriptionStep({
           />
           <div>
             <h2 className="text-[15px] font-semibold text-[#174C33]">
-              {seated && !subscription.data?.has_access ? "Access through your college" : "Membership active"}
+              {status.ownPlan ? "Membership active" : status.access}
             </h2>
             <p className="mt-1 text-[13px] leading-5 text-[#35624A]">
               Your access is ready. We will score the resume you already added.
@@ -108,8 +110,12 @@ export function SubscriptionStep({
 
   async function continueToPayment() {
     if (!selectedPlan) return;
+    if (typedCode.trim()) {
+      setError(APPLY_CODE_FIRST);
+      return;
+    }
     try {
-      await createCheckout(selectedPlan.code);
+      await createCheckout(selectedPlan.code, discount?.code);
     } catch (checkoutError) {
       setError(
         getApiErrorMessage(checkoutError, "Checkout could not be started."),
@@ -122,7 +128,7 @@ export function SubscriptionStep({
       <StepHeader
         step="subscription"
         title="Choose your membership"
-        subtitle="Membership opens your Bharatpath Score, job matches and member pricing. Pick a length and pay once for it."
+        subtitle="Membership opens your Bharatpath Score and the jobs you can apply for. Pick a length and pay once for it."
       />
 
       <section
@@ -143,12 +149,12 @@ export function SubscriptionStep({
           {
             icon: Mic,
             title: "Mock interviews",
-            detail: "Bought per session, at member prices",
+            detail: "Spoken practice, bought per session",
           },
           {
             icon: GraduationCap,
             title: "Courses",
-            detail: "The catalogue, and what each one adds",
+            detail: "Short video courses, bought one at a time",
           },
         ].map(({ icon: Icon, title, detail }) => (
           <div key={title} className="flex items-center gap-3 py-2.5">
@@ -174,12 +180,11 @@ export function SubscriptionStep({
         <p className="text-sm text-[#5F6B80]">Loading membership plans…</p>
       ) : null}
       {isError ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          Membership plans could not be loaded. Please try again later.
-        </p>
+        <StudentErrorState
+          variant="inline"
+          message="Membership plans could not be loaded."
+          onRetry={() => void refetchPlans()}
+        />
       ) : null}
       {!isLoading && !isError && plans.length === 0 && (
         <div
@@ -204,7 +209,12 @@ export function SubscriptionStep({
               key={plan.code}
               type="button"
               aria-pressed={active}
-              onClick={() => setSelected(plan.code)}
+              onClick={() => {
+                setSelected(plan.code);
+                // Each plan has its own price, so its code is asked for again.
+                setDiscount(null);
+                setTypedCode("");
+              }}
               className={`flex items-center gap-3 rounded-[18px] border-2 px-4 py-3 text-left transition ${active ? "border-[#5F4DB2] bg-[#F7F4FC]" : "border-[#E7E0D4] bg-white hover:border-[#C9C0E4]"}`}
             >
               <span
@@ -217,17 +227,31 @@ export function SubscriptionStep({
                   {plan.months === 1 ? "Monthly" : `${plan.months} months`}
                 </span>
                 <span className="mt-0.5 block text-[12px] text-[#5F6B80]">
-                  {money(plan.price_minor / plan.months)} a month
+                  {formatMinor(Math.round(plan.price_minor / plan.months))} a month
                   {plan.months > 1 ? ` · ${plan.months} months up front` : ""}
                 </span>
               </span>
               <span className="shrink-0 text-[16px] font-bold text-[#0A1931]">
-                {money(plan.price_minor)}
+                {formatMinor(plan.price_minor)}
               </span>
             </button>
           );
         })}
       </div>
+
+      {selectedPlan ? (
+        <DiscountCodeField
+          key={selectedPlan.code}
+          tone="student"
+          planCode={selectedPlan.code}
+          preview={(args) => preview(args).unwrap()}
+          onTyping={(text) => {
+            setTypedCode(text);
+            setError(null);
+          }}
+          onChange={(code, price) => setDiscount(code && price ? { code, price } : null)}
+        />
+      ) : null}
 
       {error ? (
         <p
@@ -246,14 +270,14 @@ export function SubscriptionStep({
         ) : null}
         <PillButton
           disabled={!selectedPlan || checkoutState.isLoading || isLoading}
-          onClick={() => void continueToPayment()}
+          onClick={continueToPayment}
           className="min-w-0 flex-1"
         >
           {checkoutState.isLoading ? (
             "Opening checkout…"
           ) : selectedPlan ? (
             <>
-              Continue · {money(selectedPlan.price_minor)}{" "}
+              {amount === 0 ? "Start now, nothing to pay" : `Continue · ${formatMinor(amount)}`}{" "}
               <ArrowRight size={17} />
             </>
           ) : (
@@ -262,23 +286,12 @@ export function SubscriptionStep({
         </PillButton>
       </div>
 
-      {payment && selectedPlan ? (
+      {payment ? (
         <SimulatedPaymentDialog
           paymentId={payment.payment_id}
           amountMinor={payment.amount_minor}
           currency={payment.currency}
           title="BharatPath membership"
-          checkoutContent={
-            <DiscountCodeField
-              key={selectedPlan.code}
-              tone="student"
-              planCode={selectedPlan.code}
-              preview={(args) => preview(args).unwrap()}
-              onChange={(code) =>
-                createCheckout(selectedPlan.code, code ?? undefined)
-              }
-            />
-          }
           onComplete={async () => {
             for (let attempt = 0; attempt < 6; attempt++) {
               const current = await subscription.refetch().unwrap();

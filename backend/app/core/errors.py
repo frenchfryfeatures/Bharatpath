@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 PROBLEM_JSON = "application/problem+json"
@@ -118,6 +119,14 @@ class ConsentRequiredError(AppError):
     title = "Student consent required"
 
 
+class CallerGoneError(AppError):
+    """Whoever asked has hung up, so nobody reads this answer."""
+
+    status_code = status.HTTP_408_REQUEST_TIMEOUT
+    code = "caller_gone"
+    title = "Nobody is waiting for this any more"
+
+
 class RateLimitedError(AppError):
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     code = "rate_limited"
@@ -138,13 +147,32 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     if request_id := getattr(request.state, "request_id", None):
         body["request_id"] = request_id
     headers: dict[str, str] = {}
-    # RFC 9110. A client that honours this backs off by exactly the window
+    # RFC 9110. A client that honours this backs off until the window ends
     # rather than retrying in a loop and extending its own lockout.
     if isinstance(exc, RateLimitedError) and "retry_after_seconds" in exc.params:
         headers["Retry-After"] = str(exc.params["retry_after_seconds"])
     return JSONResponse(
         status_code=exc.status_code, content=body, media_type=PROBLEM_JSON, headers=headers
     )
+
+
+#: More than any form has fields.
+MAX_VALIDATION_ISSUES = 50
+
+
+async def request_validation_handler(request: Request, exc: Exception) -> JSONResponse:
+    """FastAPI's own 422 shape: what is wrong, and never what was sent.
+
+    Its default repeats every refused value (`input`). That sends a password
+    or a CV back out and into whatever logs the answer, turns one small
+    request into a far larger reply, and crashed on bytes that are not text.
+    """
+    assert isinstance(exc, RequestValidationError)
+    issues = [
+        {"type": issue["type"], "loc": issue["loc"], "msg": issue["msg"]}
+        for issue in exc.errors()[:MAX_VALIDATION_ISSUES]
+    ]
+    return JSONResponse(status_code=422, content={"detail": issues})
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:

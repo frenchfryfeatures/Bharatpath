@@ -17,7 +17,6 @@ import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   Image,
@@ -26,6 +25,7 @@ import {
   Platform,
   type AlertButton,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import * as ImagePicker from 'expo-image-picker';
 import {
   Camera,
@@ -246,7 +246,7 @@ export function ProfilePhotoModal({
       onRequestClose={handleClose}
     >
       <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={handleClose} />
+        <Pressable accessible={false} style={styles.backdrop} onPress={handleClose} />
 
         <View style={styles.sheet}>
           {/* Header */}
@@ -261,14 +261,14 @@ export function ProfilePhotoModal({
                   styles.closeButton,
                   pressed && styles.buttonPressed,
                 ]}
-                accessibilityLabel="Close"
+                accessibilityRole="button" accessibilityLabel="Close"
               >
                 <X size={20} color={Colors.navy} weight="bold" />
               </Pressable>
             </View>
             <Text style={styles.subtitle}>
               Your photo is private to you and BharatPath staff. Employers and
-              colleges cannot see your photo.
+              colleges see it only if you choose to show it on a resume you build.
             </Text>
           </View>
 

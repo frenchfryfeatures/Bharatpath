@@ -33,3 +33,13 @@ export function fieldLabel(code: string): string {
 export function choiceLabel(value: string): string {
   return /^[A-Z][A-Z0-9_]*$/.test(value) ? humanizeCode(value) : value;
 }
+
+/** "1 lesson", "2 lessons", "1,200 applications". */
+export function countOf(count: number, one: string): string {
+  return `${count.toLocaleString("en-IN")} ${one}${count === 1 ? "" : "s"}`;
+}
+
+/** "a skill", "an interest". */
+export function withArticle(word: string): string {
+  return `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+}

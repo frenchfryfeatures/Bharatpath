@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/marketing/marketing-link";
-import { ArrowRight, Check, Database, Eye, Globe, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Database, Eye, Handshake, Lock, ShieldCheck, Sparkles } from "lucide-react";
 
 import { CtaOpen } from "@/components/marketing/cta-open";
 import { SectionHeading } from "@/components/marketing/ui";
@@ -44,12 +44,12 @@ const AI_PRINCIPLES = [
   {
     step: "Principle 1",
     title: "AI reads facts; deterministic code scores",
-    body: "Language models are great at reading diverse CVs across nursing, manufacturing, accounting and software - but a language model should never invent a person's score. On BharatPath, AI extracts structured facts after you confirm your CV, and versioned, deterministic rules compute the readiness profile.",
+    body: "Language models are great at reading diverse CVs across nursing, manufacturing, accounting and software - but a language model should never invent a person's score. On BharatPath, AI reads your CV into facts that you check, and versioned, deterministic rules compute the readiness profile.",
   },
   {
     step: "Principle 2",
     title: "No accent, speed or fluency penalties",
-    body: "When candidates practise voice interviews in English, Hindi, Bengali, Kannada, Marathi or Punjabi, our evaluation looks strictly at what was said and how it answered the question - never penalizing regional accents, speaking pace or filler words.",
+    body: "When candidates practise voice interviews, in English, Hindi or a mix of both, our evaluation looks strictly at what was said and how it answered the question - never penalizing regional accents, speaking pace or filler words.",
   },
   {
     step: "Principle 3",
@@ -84,16 +84,16 @@ const BELIEFS = [
     guardrail: "Enforced: Period-based access & self-serve job composer",
   },
   {
-    icon: Globe,
-    title: "Your language, not ours.",
-    body: "The platform speaks English, Hindi, Bengali, Kannada, Marathi and Punjabi throughout, plus Gujarati, Tamil and Telugu for core flows - including spoken interview questions.",
-    guardrail: "Enforced: 9 Indian locales across mobile and web",
+    icon: Handshake,
+    title: "A hire takes both sides.",
+    body: "An employer cannot mark you as hired on their own. You confirm it too, and you can tell us if it is not right.",
+    guardrail: "Enforced: No hire is recorded without both confirmations",
   },
   {
     icon: Database,
-    title: "Data stays in India, under your control.",
-    body: "Accounts, CVs and voice recordings are hosted in Mumbai (AWS ap-south-1). Every candidate can export a complete archive of their data or request full account erasure with a 24-hour cooling-off window.",
-    guardrail: "Enforced: Mumbai data residency & DPDP export/erasure",
+    title: "Your data, under your control.",
+    body: "Accounts, CVs and voice recordings are stored in Mumbai (AWS ap-south-1). AI services, some outside India, read parts of them to do their work, and our privacy page names each one. Every candidate can export a complete archive of their data or request full account erasure with a 24-hour cooling-off window.",
+    guardrail: "Enforced: Storage in Mumbai & DPDP export/erasure",
   },
 ];
 
@@ -122,7 +122,7 @@ export default function AboutPage() {
               Hiring across India still runs on fragmented referrals, notice boards and CVs sent into silence. Most job portals were designed around metro tech parks and white-collar corporate roles - leaving the machinist in Coimbatore, the staff nurse in Nagpur and the textile exporter in Ludhiana to figure it out alone.
             </p>
             <p>
-              We built BharatPath for them first. A candidate gets a structured CV, a verified readiness band and live visibility into every application. An employer of any size gets fast, merit-first shortlisting. A college gets a year-round placement desk for its entire batch.
+              We built BharatPath for them first. A candidate gets a structured CV, a readiness band and live visibility into every application. An employer of any size gets fast, merit-first shortlisting. A college gets a year-round placement desk for its entire batch.
             </p>
           </div>
         </div>

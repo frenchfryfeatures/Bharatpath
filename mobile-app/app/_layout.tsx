@@ -94,6 +94,7 @@ export default function RootLayout() {
             <Stack.Screen name="who-has-seen-me" />
             <Stack.Screen name="support" />
             <Stack.Screen name="privacy-policy" />
+            <Stack.Screen name="terms" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="streak" />
             <Stack.Screen name="work-details" />

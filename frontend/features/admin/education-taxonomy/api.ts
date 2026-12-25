@@ -18,6 +18,6 @@ export const educationAdminApi = baseApi.injectEndpoints({endpoints: (builder) =
     query: ({path, method = "POST", body}) => ({url: `/admin/education-taxonomy/${path}`, method, body}), invalidatesTags: [{type: "Admin", id: "EDUCATION"}],
   }),
   exportEducation: builder.mutation<Blob, {level: Level; format: "csv" | "xlsx"}>({
-    query: ({level, format}) => ({url: `/admin/education-taxonomy/${level}/export?format=${format}`, responseHandler: (response: Response) => response.blob()}),
+    query: ({level, format}) => ({url: `/admin/education-taxonomy/${level}/export?format=${format}`, responseHandler: (response: Response) => (response.ok ? response.blob() : response.json())}),
   }),
 })});

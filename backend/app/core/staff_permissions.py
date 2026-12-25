@@ -163,6 +163,35 @@ PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     # --- support
     _p("disputes.view", "Support", "See disputes"),
     _p("disputes.resolve", "Support", "Assign and resolve disputes"),
+    _p("communications.view", "Communications", "View campaign history and totals"),
+    _p(
+        "communications.compose",
+        "Communications",
+        "Compose and test notifications",
+        "HIGH",
+        requires=("communications.view",),
+    ),
+    _p(
+        "communications.approve",
+        "Communications",
+        "Approve campaigns",
+        "HIGH",
+        requires=("communications.view",),
+    ),
+    _p(
+        "communications.send",
+        "Communications",
+        "Publish or stop notifications",
+        "HIGH",
+        requires=("communications.view",),
+    ),
+    _p(
+        "communications.recipients",
+        "Communications",
+        "Inspect individual notification engagement",
+        "HIGH",
+        requires=("communications.view", "candidate_contact.view"),
+    ),
     _p("notifications.suppress", "Support", "Stop messages to a person"),
     _p(
         "support.view",

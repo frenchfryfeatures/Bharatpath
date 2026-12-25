@@ -11,6 +11,7 @@ through the stub gateway's signed callbacks (`test_payments.py` helpers).
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from typing import Any
@@ -21,6 +22,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from app.modules.interview import service as interview_service
 from app.modules.interview.bank import QUESTIONS_PER_SESSION
+from app.modules.interview.domain import answer_key
 from app.modules.scoring import service as scoring_service
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_payments import _candidate, _scalar, _settle
@@ -48,11 +50,8 @@ async def _catalogue() -> None:
 
 @pytest.fixture
 def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
-    from app.core import storage
-
     fake = FakeS3()
-    for name in ("head_object", "read_head_bytes", "delete_object", "presign_put"):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 
@@ -117,8 +116,7 @@ async def _answer(
         f"{BASE}/sessions/{session_id}/answers/{index}/upload", headers=me["headers"]
     )
     assert ticket.status_code == 201, ticket.text
-    key = ticket.json()["url"].split("bharatpath-interview-audio/", 1)[1].split("?", 1)[0]
-    fake.objects[key] = blob
+    fake.send(ticket.json()["url"], blob)
     return await client.post(
         f"{BASE}/sessions/{session_id}/answers/{index}/complete",
         json={"duration_ms": duration_ms},
@@ -337,10 +335,16 @@ async def test_answers_upload_one_at_a_time_and_an_interrupted_session_resumes(
     assert rerecord.status_code == 409
     assert rerecord.json()["code"] == "interview_answer_already_stored"
 
-    # Not audio: refused, and the object is deleted.
-    rejected = await _answer(client, fake_s3, me, session_id, 1, blob=b"%PDF-1.7" + b"\x00" * 4096)
-    assert rejected.status_code == 422 and rejected.json()["code"] == "answer_not_audio"
-    assert fake_s3.deleted and fake_s3.deleted[-1].endswith(f"{session_id}/1")
+    # Not audio, or too much of it: refused, and nothing of it is kept.
+    from app.modules.interview.domain import MAX_ANSWER_BYTES
+
+    for blob, code in (
+        (b"%PDF-1.7" + b"\x00" * 4096, "answer_not_audio"),
+        (OGG + b"\x00" * MAX_ANSWER_BYTES, "answer_too_large"),
+    ):
+        rejected = await _answer(client, fake_s3, me, session_id, 1, blob=blob)
+        assert rejected.status_code == 422 and rejected.json()["code"] == code
+        assert not [key for key in fake_s3.objects if key.endswith(f"{session_id}/1")]
 
     early = await client.post(f"{BASE}/sessions/{session_id}/complete", headers=me["headers"])
     assert early.status_code == 409 and early.json()["code"] == "interview_answers_missing"
@@ -353,6 +357,59 @@ async def test_answers_upload_one_at_a_time_and_an_interrupted_session_resumes(
         headers=me["headers"],
     )
     assert out_of_range.status_code == 422
+
+
+async def test_what_a_link_writes_later_never_reaches_the_kept_answer(
+    client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The link lives on for a while after the answer is stored (2026-12-24).
+    What is transcribed and played back must be what was checked."""
+    me = await _paying(client, mint_token)
+    await _checked(client, me, fake_s3)
+    await _buy(client, me)
+    session_id = (await client.post(f"{BASE}/sessions", headers=me["headers"])).json()["id"]
+    path = f"{BASE}/sessions/{session_id}/answers/0"
+    url = (await client.post(f"{path}/upload", headers=me["headers"])).json()["url"]
+    kept = answer_key(user_id=me["id"], session_id=uuid.UUID(session_id), question_index=0)
+    second: list[asyncio.Task[Any]] = []
+
+    def complete() -> Any:
+        return client.post(f"{path}/complete", json={"duration_ms": 30_000}, headers=me["headers"])
+
+    async def arrives() -> None:
+        fake_s3.send(url, OGG + b"another answer")
+        second.append(asyncio.create_task(complete()))
+        await asyncio.sleep(0.3)
+
+    # While the first is being checked, a second one waits; afterwards a
+    # repeat is the same answer. Neither changes what is kept.
+    fake_s3.send(url, OGG)
+    fake_s3.during_the_check(monkeypatch, arrives)
+    first = await complete()
+    assert first.status_code == 200, first.text
+    assert (await second[0]).json() == first.json()
+    fake_s3.send(url, b"<html>not an answer</html>")
+    assert (await complete()).json() == first.json()
+    assert fake_s3.objects[kept] == OGG
+
+
+async def test_an_answer_sent_but_never_finished_is_erased_too(
+    client: Any, mint_token: Any, fake_s3: FakeS3
+) -> None:
+    """A recording of somebody's voice, still where its upload link put it."""
+    from app.modules.privacy import repository as privacy_repository
+
+    me = await _paying(client, mint_token)
+    await _checked(client, me, fake_s3)
+    await _buy(client, me)
+    session_id = (await client.post(f"{BASE}/sessions", headers=me["headers"])).json()["id"]
+    ticket = await client.post(
+        f"{BASE}/sessions/{session_id}/answers/0/upload", headers=me["headers"]
+    )
+    sent = fake_s3.send(ticket.json()["url"], OGG)
+    async with sessions(_seed_url())() as session:
+        keys = await privacy_repository.erasable_object_keys(session, user_id=me["id"])
+    assert ("interview_audio", sent) in keys
 
 
 async def test_another_candidates_session_is_a_404(

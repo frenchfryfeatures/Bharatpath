@@ -12,7 +12,8 @@ import { AppSelect } from "@/components/ui/app-select";
 import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { hasPhoneMask, indianMobileError } from "@/lib/phone/indian-mobile";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { withArticle } from "@/lib/format/labels";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { OUTLINE_BUTTON } from "./ui";
 import {
@@ -172,7 +173,6 @@ export function ResumeBuilderStep({
   const [resolution,setResolution] = useState<"draft" | "profile">();
   const loaded = useRef(false);
   const lastAutosave = useRef("");
-  const [autosaveError, setAutosaveError] = useState(false);
   const previewSequence = useRef(0);
   const focusedSection = useRef<string | null>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
@@ -261,10 +261,6 @@ export function ResumeBuilderStep({
   }, [content, focusSection]);
 
   useEffect(() => {
-    if (draftQuery.isError) showErrorFeedback("We could not load your resume details.");
-  }, [draftQuery.isError]);
-
-  useEffect(() => {
     if (!draftQuery.isError && templates.isError) showErrorFeedback("Templates could not be loaded.");
   }, [draftQuery.isError, templates.isError]);
 
@@ -293,7 +289,6 @@ export function ResumeBuilderStep({
       setTemplate(result.template_key);
       setStyle(result.style);
       setShowValidation(false);
-      setAutosaveError(false);
       if (announce) showSuccessFeedback(profileMode
         ? "Draft saved. Press Save resume to use it on your profile."
         : "Draft saved.");
@@ -324,10 +319,9 @@ export function ResumeBuilderStep({
         const result = await saveDraft({expected_updated_at: revision.current, expected_profile_revision: profileRevision.current, template_key: selectedTemplate, content, style}).unwrap();
         revision.current = result.updated_at;
         setSavedSnapshot(value);
-        setAutosaveError(false);
         // Autosave persists the draft without consuming the pending preview.
       } catch {
-        setAutosaveError(true);
+        // `saveState` keeps the reason, and the line under the title gives it.
       }
     }, 1200);
     return () => window.clearTimeout(timer);
@@ -408,12 +402,14 @@ export function ResumeBuilderStep({
     setContent((current) => (current ? { ...current, ...changes } : current));
   };
   const contacts = useMemo(() => content?.contacts, [content]);
-  const entryTemplateNeedsSave = profileMode && initialTemplate && draftQuery.data
-    && initialTemplate !== draftQuery.data.template_key && entryTemplateSave !== "done";
+  const savedDraft = draftQuery.data;
+  const entryTemplateNeedsSave = profileMode && initialTemplate && savedDraft
+    && initialTemplate !== savedDraft.template_key && entryTemplateSave !== "done";
 
-  if (draftQuery.isError)
+  if (givesWay(draftQuery))
     return (
-      <div className="mx-auto max-w-lg p-8 text-center">
+      <div role="alert" className="mx-auto max-w-lg p-8 text-center">
+        <p className="text-sm text-[#3A4761]">Your resume details could not be loaded. Check your connection and try again.</p>
         <button type="button" className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 font-semibold text-white" onClick={() => void draftQuery.refetch()}>Try again</button>
         <div className="mt-3"><button type="button" className="text-sm underline" onClick={onBack}>Back</button></div>
       </div>
@@ -422,7 +418,7 @@ export function ResumeBuilderStep({
   if (entryTemplateNeedsSave) {
     return entryTemplateSave === "error" ? (
       <div className="mx-auto max-w-lg p-8 text-center">
-        <button type="button" onClick={() => void saveEntryTemplate(draftQuery.data.content, initialTemplate, draftQuery.data.style ?? DEFAULT_BUILDER_STYLE)} className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 text-sm font-semibold text-white">Try again</button>
+        <button type="button" onClick={() => void saveEntryTemplate(savedDraft.content, initialTemplate, savedDraft.style ?? DEFAULT_BUILDER_STYLE)} className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 text-sm font-semibold text-white">Try again</button>
         <button type="button" onClick={onBack} className="ml-3 text-sm underline">Back to profile</button>
       </div>
     ) : <div className="grid min-h-[60dvh] place-items-center gap-2 text-sm text-[#5F4DB2]"><Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" /> Saving your template…</div>;
@@ -442,10 +438,12 @@ export function ResumeBuilderStep({
   const previewPages = <>
     {pages && <ResumePreviewViewer pages={pages.pages} mime={pages.mime} />}
     {previewState.isError ? (
-      <button type="button" onClick={() => void draw(content, selectedTemplate, style)}
-        className="mx-auto py-3 text-sm text-[#5F4DB2] underline">
-        Preview could not be updated. Retry
-      </button>
+      <p className="mx-auto max-w-md py-3 text-center text-sm text-[#3A4761]">
+        {getApiErrorMessage(previewState.error, "Preview could not be updated.")}{" "}
+        <button type="button" onClick={() => void draw(content, selectedTemplate, style)} className="text-[#5F4DB2] underline">
+          Retry
+        </button>
+      </p>
     ) : previewState.isLoading && (
       <p role="status" className="text-center text-xs text-[#5F6B80]">
         {pages ? "Updating preview…" : "Drawing your resume…"}
@@ -461,8 +459,8 @@ export function ResumeBuilderStep({
         </button>
         <div className="mr-auto min-w-0">
           <h1 className="truncate text-[16px] font-semibold leading-5">{profileMode ? "Update your resume" : "Generate your resume"}</h1>
-          <p role="status" className="text-[12px] text-[#5F6B80]">
-            {saveState.isLoading ? "Saving draft…" : !needsSave ? "Draft saved" : autosaveError ? "Draft not saved. Check your entries and try again." : "Unsaved draft"}
+          <p role="status" className="max-w-md text-[12px] text-[#5F6B80]">
+            {saveState.isLoading ? "Saving draft…" : !needsSave ? "Draft saved" : saveState.isError ? `Draft not saved. ${getApiErrorMessage(saveState.error)}` : "Unsaved draft"}
           </p>
         </div>
         <button
@@ -509,7 +507,7 @@ export function ResumeBuilderStep({
       )}
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-2">
-        <div ref={editorScrollRef} className={`min-h-0 overflow-y-auto px-4 py-5 sm:px-6 ${showMobilePreview ? "hidden lg:block" : ""}`}>
+        <div ref={editorScrollRef} className={`min-h-0 overflow-y-auto px-4 pb-24 pt-5 sm:px-6 ${showMobilePreview ? "hidden lg:block" : ""}`}>
           <div key={editorKey} className="mx-auto flex max-w-xl flex-col gap-6">
             <p className="text-[13px] leading-5 text-[#3A4761]">
               {profileMode ? "Save draft keeps your edits private. Save resume updates your profile and PDF." : "We filled this in from your onboarding answers. Correct anything, add your projects, then press Save to keep your changes."}
@@ -885,8 +883,9 @@ function BadgeListField({ label, singular, value, onChange, maxItems, maxLength,
     <div className="flex flex-col gap-2">
       <label htmlFor={inputId} className="text-[12px] font-semibold text-[#3A4761]">{label}</label>
       <div className="relative">
-        <input id={inputId} className={`${input} w-full`} value={draft} maxLength={maxLength}
-          placeholder={suggest ? `Search or type a ${singular}, then press Enter` : `Type a ${singular} and press Enter`}
+        {/* No `maxLength`: it is one item's limit, and a pasted list would be cut in silence. `add` checks each. */}
+        <input id={inputId} className={`${input} w-full`} value={draft}
+          placeholder={suggest ? `Search or type ${withArticle(singular)}, then press Enter` : `Type ${withArticle(singular)} and press Enter`}
           role={suggest ? "combobox" : undefined} aria-autocomplete={suggest ? "list" : undefined}
           aria-expanded={suggest ? suggestions.length > 0 : undefined} aria-controls={suggest ? listId : undefined}
           aria-activedescendant={suggestions[active] ? `${listId}-${active}` : undefined}

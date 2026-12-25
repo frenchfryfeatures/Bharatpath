@@ -8,7 +8,7 @@ import {
   useGetStudentScoreQuery,
   useGetStudentScoreScaleQuery,
 } from "@/store/student";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { Skeleton } from "@/components/common/loading";
 import {
   EmptyState,
@@ -19,16 +19,16 @@ import {
   StudentErrorState,
 } from "@/features/student/components";
 import { ScoreRing } from "@/features/student/components/score-ring";
-import { bandLabel } from "@/features/student/formatters";
+import { bandLabel, UI_SCORE_MAX } from "@/features/student/formatters";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
-
-/** The scale is shown out of 1000 in the UI, whatever the API's top score is. */
-const UI_SCORE_MAX = 1000;
+import { missingScore } from "./missing-score";
 
 export function ScoreReveal() {
   const router = useRouter();
   const score = useGetStudentScoreQuery();
   const scale = useGetStudentScoreScaleQuery();
+  const gone = givesWay(score);
+  const noScore = missingScore(gone ? null : score.data?.status, score.error);
 
   return (
     <StudentPage>
@@ -46,14 +46,14 @@ export function ScoreReveal() {
             <Skeleton className="mt-7" width="100%" height={48} radius={12} />
           </div>
         </div>
-      ) : score.error ? (
+      ) : gone && noScore.kind === "unavailable" ? (
         <StudentErrorState
           title="Bharatpath Score unavailable"
           error={score.error}
           fallback="Could not load your Bharatpath Score."
           onRetry={() => void score.refetch()}
         />
-      ) : score.data?.status === "READY" && score.data.value != null ? (
+      ) : !gone && score.data?.status === "READY" && score.data.value != null ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col items-center gap-5 rounded-[24px] bg-[#5F4DB2] p-6">
             {scale.isLoading ? (
@@ -137,8 +137,15 @@ export function ScoreReveal() {
         </div>
       ) : (
         <EmptyState
-          title="Your Bharatpath Score is being prepared"
-          message="Once your confirmed resume has been scored, it will appear here."
+          title={noScore.title}
+          message={noScore.message}
+          action={
+            noScore.action ? (
+              <PillButton onClick={() => (noScore.href ? router.push(noScore.href) : void score.refetch())}>
+                {noScore.action}
+              </PillButton>
+            ) : undefined
+          }
         />
       )}
     </StudentPage>

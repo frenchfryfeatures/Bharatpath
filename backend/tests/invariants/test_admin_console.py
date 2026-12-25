@@ -113,7 +113,7 @@ async def test_each_console_route_admits_exactly_its_staff_roles(
     # Who may call a route is the question here, not S3.
     from app.core import storage
 
-    async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
+    async def presign_get(*, bucket: str, key: str, **_: Any) -> str:
         return f"https://signed.example/{bucket}/{key}"
 
     monkeypatch.setattr(storage, "presign_get", presign_get)
@@ -215,6 +215,22 @@ ROUTE_PERMISSION: dict[str, frozenset[str]] = {
         "candidate_ai_interview_recordings": {"ai_interviews.watch"},
         "employer_drilldown": {"employers.view"},
         "college_drilldown": {"institutes.view"},
+        "notification_outcomes": {"communications.view"},
+        "campaign_history": {"communications.view"},
+        "campaign_people": {"communications.compose"},
+        "campaign_preview": {"communications.compose"},
+        "automation_library": {"communications.view"},
+        "automation_edit": {"communications.compose"},
+        "automation_review": {"communications.approve"},
+        "automation_release": {"communications.send"},
+        "campaign_create": {"communications.compose"},
+        "campaign_test": {"communications.compose"},
+        "campaign_recipients": {"communications.recipients", "candidate_contact.view"},
+        "campaign_approve": {"communications.approve"},
+        "campaign_publish": {"communications.send"},
+        "campaign_pause": {"communications.send"},
+        "campaign_resume": {"communications.send"},
+        "campaign_cancel": {"communications.send"},
         "suppress_notifications": {"notifications.suppress"},
         "dispute_queue": {"disputes.view"},
         "open_dispute": {"disputes.view"},

@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-25 — Video interviews and AI Interviews brought together with `uat`
+
+`uat` at `98eed895` joined to this branch, for a pull request into `uat`. The entries of 23 to
+25 December below about interviews that say *Not committed* are committed with it.
+
+- **Our database updates have new numbers.** `uat` had used 0048 to 0051 meanwhile, so ours are
+  `0052_video_interviews`, `0053_interview_agreements`, `0054_ai_interviews` and
+  `0055_interview_language`, after `0051_merge_employer_searches`. **A database that ran them under
+  the old numbers cannot go on from there**: rebuild it. No shared database did.
+- **`uat`'s newer rules hold for the new screens too.** Uploads land under `uploads/` first; slow
+  calls give their database connection back; there are no stand-in AI providers in the app, so a
+  `.env` that still says `stub` for one stops the API from starting. An ended plan leads to
+  the plans, also in the middle of an interview; feedback that failed opens its page; a failed
+  refresh leaves the page where it is.
+- **After an answer is recorded the question can be played again**, by pressing it. It never starts
+  by itself a second time.
+- **Both features are still off** (`interview.video`, `ai_interviews.sale`). What they wait for is
+  `blockers.md` E46 and E47. The new recordings bucket is in Terraform and **not applied**.
+
 ## 2026-12-25 — Leaving an interview is asked in our own dialog
 
 The client sent a picture of the browser's own pop-up ("localhost:3000 says") over a mock
@@ -28,7 +47,7 @@ Asked whether the video interview handles all three, the honest answer was "answ
 no": the question's language was the account's, and nobody could pick Hinglish. **Not committed.**
 
 - **The choice** is on the audio page and in the video set-up, on the website and in the phone app,
-  with the last one selected first. One small dropdown, on the client's word: it was three cards. Migration `0051_interview_language`; tried on a database with
+  with the last one selected first. One small dropdown, on the client's word: it was three cards. Migration `0055_interview_language`; tried on a database with
   55 interviews, which keep the account's language. A session's language never changes.
 - **Three faults found on the way, and fixed.** Quotes were missing from the feedback because the
   model puts quotation marks round them. Hindi questions mixed alphabets. Repeats in Hindi and
@@ -42,7 +61,6 @@ no": the question's language was the account's, and nobody could pick Hinglish. 
   screens have only been tested by their tests**, and nobody has listened to Ishita speak Hinglish
   except a machine, which understood her.
 - **A Hinglish answer is transcribed in Hindi letters**, so its "better answer" is too.
-- **At merge**: `0051` joins `0048` to `0050` in needing a new number.
 
 ## 2026-12-25 — More live tips, better flags, 2-minute answers, analytics apart
 
@@ -66,13 +84,13 @@ face filling the picture, both with four green ticks. **Not committed.**
   Interviews beside them, each with a CSV. Employers' package payments were being counted as
   money from candidates; fixed before any was taken.
 - **Checks**: server suite, website (290) and phone (280) tests, types, lint, import rules, both
-  invariant scripts, the sound tests with a real `ffmpeg`, and 0049 → 0050 on a database with
+  invariant scripts, the sound tests with a real `ffmpeg`, and 0053 → 0054 on a database with
   rows. One failure, `test_cors.py` for `localhost:5173`, comes from this computer's own `.env`.
 
 ## 2026-12-24 — AI Interview for employers: built, not yet on a phone
 
 The client said yes to the plan, with the suggested answers. `ai_interviews` module, migration
-`0050_ai_interviews`, website and phone app. **Not committed. Off until its sale switch is on.**
+`0054_ai_interviews`, website and phone app. **Not committed. Off until its sale switch is on.**
 
 - **Server and website**: built and tried in a browser against a real server, from buying seats to
   an employer playing a student's recording.
@@ -82,7 +100,6 @@ The client said yes to the plan, with the suggested answers. `ai_interviews` mod
   a video interview, where the question may come quietly from the earpiece.
 - **Guide**: `backend-guide/21-ai-interviews-apis.md`. What the client still owes is
   `blockers.md` E47.
-- **At merge**: `0048` to `0050` clash with `0048_employer_searches` on `uat`; renumber them.
 
 ## 2026-12-24 — The interviewer is Ishita
 
@@ -104,8 +121,7 @@ and video mock interviews. **Not committed.**
 The client asked for a paid AI interview employers can add to a job. **No code then.** The review of
 what exists, the plan and ten open questions are in
 `superpowers/specs/2026-12-24-employer-ai-interview-design.md`. Two things hold it back: no real
-payment provider (D3), and the uncommitted video interview work, whose `0048`/`0049` clash with
-`uat`.
+payment provider (D3), and the video interview work, which was not on `uat` then.
 
 ## 2026-12-24 — The room comes after privacy, and a box is ticked once
 
@@ -116,7 +132,7 @@ The client's two requests, on the website and in the app. **Not committed.**
   still needed are shown.
 - **A box ticked once is not shown again**: privacy for each format, the recording terms and
   the score line. Going ahead saves it with the database's own time in `interview_agreements`
-  (`0049`); the first time is kept. The server side was already written and nothing called it.
+  (`0053`); the first time is kept. The server side was already written and nothing called it.
   Asked again only when the wording changes or a failed camera was turned off.
 - **Fixed on the way:** `interview_agreements` was missing from the baseline's table list, which
   failed two schema tests. The website briefly showed the consent page again after "Start
@@ -125,7 +141,7 @@ The client's two requests, on the website and in the app. **Not committed.**
   deleted after processing (`privacy-2`, so video asks once more). The audio answers are kept
   for the student to replay, and the page says so. **Live tips may go over three**, by the
   client's choice: one a question at most.
-- **Any database at `0048` needs `alembic upgrade head`** before this code: the offer reads the
+- **A database before `0053` needs `alembic upgrade head`** before this code: the offer reads the
   new table.
 
 **Checked.** Server: the whole suite on a database built from scratch, 4,984 passed (one of them,
@@ -176,7 +192,7 @@ with the app's (`interview.video`). No migration, and one new package.
   now `placeholder-4-2026-12-24`), every screen, the report and the iPhone camera prompt. The
   corners no longer blink with each photo. The button that turned the camera off, "Do an
   audio interview instead" and the choices to leave out posture or eye contact are gone,
-  the last from the server too (`leave_out` was dropped from `0048` before it ran anywhere
+  the last from the server too (`leave_out` was dropped from `0052` before it ran anywhere
   but a developer's machine). A camera that fails still offers audio. Counsel's points
   are in `blockers.md` E46.
 
@@ -225,7 +241,7 @@ eyes, a real phone, Firefox or Safari, a whole video interview to its report, or
 ## 2026-12-23 — Video interviews, and answers of 3 minutes
 
 `superpowers/specs/2026-12-23-video-interview-design.md`, all tasks of its plan.
-Migration `0048`. **Not committed. Switched off.** The client reversed "Audio only.
+Migration `0052`. **Not committed. Switched off.** The client reversed "Audio only.
 No video." and asked for the student's own face on screen, the question on black glass
 over it, a photo every 5 seconds, and a higher price than audio.
 
@@ -259,6 +275,708 @@ real model, `terraform validate` (not installed here), or UAT.
 completion` in `frontend/tests/bugfix-web-parity.test.mjs` (not part of `npm test`), and
 `check_api_guide.py`, which will not rewrite the checklist until the job and education
 list routes have a section, so the four new routes were added to it by hand.
+
+## 2026-12-25 — Pay limits in the employer AI search are rounded to steps
+
+A limit on expected pay moves out to the end of a wide step (2, 4, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 75, 100, 200 lakh; `discovery.domain.pay_step`), so the results say which step a
+candidate's figure lies in and nothing finer. "Under 12 LPA" and "up to 12 LPA" are now the
+same search. "At least 12 LPA" is "over 10 LPA". The page names the limit that was used.
+
+- **It is done where the filters are read**, so a search kept before this is rounded too, and
+  there is no migration.
+- **The steps are ours, not the client's.** Up to a crore each holds at least two whole lakhs,
+  because that is how people state their pay; a unit test holds that.
+
+**Checked:** the new test in `test_ai_search.py` failed first. One line of an older test there
+changed with the rule: a candidate asking exactly 12 LPA is now found by "under 12 LPA".
+
+---
+
+## 2026-12-24 — `uat` merged into this branch, for the UAT release
+
+`uat` at `a5f08545` brought one feature this branch did not have, the AI Candidate
+Search (its entry is below). The entries of 22 to 24 December below that say
+*Not committed* are committed now, on `Rishabh/SecurityChecks`.
+
+- **Migration `0051_merge_employer_searches`** joins `0048_employer_searches` to
+  `0050_merge_communications` and does nothing else. Nothing was renumbered.
+- **The search follows this branch's rules.** It asks the model inside
+  `connection_given_back` and checks the employer's approval again after; its limit is
+  `discovery.ai_search` in `core/ratelimit.py`; its refusals say what to do next.
+- **One candidate list.** `uat` had moved it into `candidate-list.tsx`, so what this branch
+  changed in the old one went with it: cards stay on screen while the list is asked for again,
+  and on the AI search too.
+
+**Released to UAT the same day** (pull request 119, `0f528a04` on the host): six database
+steps, `0046_communications` to `0051_merge_employer_searches`. Before it, the host kept a
+database backup and the settings in `/opt/bharatpath/backups` (`*before-0051*`) and the old
+images as `before-0051`. Tried there: the move of an uploaded file, reading and drawing a CV
+in its own process, the resume renderer, the AI search's model, and the console signed in.
+**The Terraform part is not applied** (its settings files were not on the PC that deployed),
+and production is untouched.
+
+---
+
+## 2026-12-24 — The alert an hour before an interview
+
+- **103.** An invitation and a booking for the same time are one message. The one-hour alert
+  was written only together with the booking's own message, so a student who was invited
+  first never got it. It is written for every booking now, once for each time.
+- **104.** An interview moved from Tuesday to Wednesday and back to Tuesday told the student
+  nothing the third time: Tuesday had been said before. A booking that moved says so
+  (`moved` in the event) and is always its own message.
+
+An invitation without a booking still rings nobody. Not committed.
+
+**Checked:** two new tests in `test_notification_choice.py` failed first, then passed, and the
+notification, pipeline, unit and invariant tests with them.
+
+---
+
+## 2026-12-24 — Security checks: what was repaired
+
+On `Rishabh/SecurityChecks`, which comes out of `Rishabh/MajorUatChanges` and is meant for
+`uat` only. Not committed. **The full list of findings, with what is still open, is with the
+owner and not here: this repository is public.** The rules the next change has to keep are in
+`CLAUDE.md`, _One request, one connection_ and _What comes in from outside_.
+
+**Answers and failures**
+
+- A change is saved before its answer is sent (`DbSession`, `scope="function"`). A save that
+  failed used to be answered as done.
+- An unexpected failure is answered inside CORS and logged with its request number. Both
+  clients show that number and ask people to give it to Support.
+- 154 refusals had no words of their own on either client. Every code now says what happened
+  and what to do next, and `frontend/tests/error-words.test.mjs` fails on a new code without.
+- `POST /candidate/profile/prefill/{id}` answers 503, not 500, when the CV cannot be read
+  right now (flag 57), and a date the CV has wrong no longer stops the rest from filling in.
+
+**Signing in**
+
+- Only a contact its owner has confirmed opens or joins an account (`core/auth/cognito.py`):
+  `account_email_unverified` (403), `sign_in_unavailable` (503).
+- A password change or reset signs out every device, within the hour a token already handed
+  out still works, and the screens say when it failed. Signing out of the app cancels the
+  phone's own token.
+- Changing the password leaves the page, so a page with unsaved details asks about them first.
+  A sign-in error that names Support shows the address.
+- Settings meant for a laptop stop the server from starting anywhere else.
+
+**Limits**
+
+- The overall request limit is on by default, 3,000 a minute per address because a college
+  hall is one address, and a body over 2 MB (12 MB for a résumé) is refused. Every limit is in
+  the table in `docs/APIs.md`.
+- A file is measured before a library opens it, so a small crafted file can no longer use up
+  the server's memory. The API and both workers have a memory ceiling in
+  `deploy/docker-compose.prod.yml`, and a parse that never ends is given up after three starts.
+- A CV is read and drawn in a process of its own (`resume/apart.py`): 20 seconds of work, a
+  minute in all, three at once and two for one sender. A file whose sender hung up while
+  waiting is not read and not paid for. One server reads about one CV a second.
+- Requests at the same moment pay once for an interview question, for hearing an answer and
+  for the voice (`interview.service._one_request_pays`), and 60 questions an hour is the limit.
+- A college sends at most 5,000 invitations a day, counted from the invitations themselves.
+- Slow calls to an AI service, a voice or the renderer hold no database connection.
+
+**What comes in**
+
+- An upload is moved to its own key once it was checked, so it cannot be swapped afterwards.
+- A null character or half an emoji in a search box, a form or a file no longer fails the server.
+- Screening questions about age, gender, marriage, pregnancy or family are refused by their
+  words; LLP numbers are accepted; job links must be plain `https`; an organisation's name
+  holds no web or email address. An unpaid internship can still be posted. The honest uses of
+  the same words are in `tests/fixtures/`: add a wrongly refused one there first.
+- A page larger than A3 is drawn smaller, and words hidden on it are still found.
+- Both clients check the same limits as the server, and say them beside the box.
+
+**Headers and logs**
+
+- Safety headers on every answer of the API and the website; `/docs` and `openapi.json` on a
+  laptop only (`API_DOCS_ENABLED=true` opens them elsewhere).
+- Logs keep no personal details, and the host's access log hides what staff type in a search.
+
+**Before this goes to a server**
+
+1. No host's `.env` may say `RATE_LIMIT_GLOBAL_ENABLED=false`, `AUTH_ALLOW_LOCAL_TOKENS=true` or
+   `STAFF_MFA_REQUIRED=false`. `deploy/ship.sh` now checks the settings before it stops
+   anything, and reads the Caddyfile first.
+2. `terraform plan`, read it, then apply: Cognito (confirmed addresses, cancelled tokens) and
+   the one-day expiry on `uploads/`. Terraform was not run here.
+3. Deploy the website and the API together: a click on a company listing is now sent by the
+   visitor's browser.
+4. On UAT, once: a PDF and a Word résumé, a KYB document and one interview answer, each opened
+   afterwards; then sign out, a password change and a reset with a test account. The copy
+   between storage keys and Cognito's sign-out were only tested against stand-ins.
+
+What the extra protections would cost is in `docs/worst-case-cost-analysis.md` §8.
+
+**Checked:** 6,217 server tests, 679 for the website and 495 for the app; types, style, module
+rules and both CI invariants; the website build and the Android export. The 82 tests that need
+the résumé renderer passed in a run of their own, before the last changes, which do not touch
+it. Four tests of the reader's limits run on Linux only, so CI is the first to run them.
+**Not run:** `pytest -m contract`, and anything against a real Cognito or S3.
+
+---
+
+## 2026-12-24 — Score out of 1000, and ticket numbers on the website's Support
+
+Two of the points left for the owner below, decided by the user the same day.
+
+- **The score's top is 1000 everywhere a student looks.** The server's scale stops at 990,
+  and the website's score page printed that in the last band's label. The one number for
+  this is `UI_SCORE_MAX` (`frontend/features/student/formatters.ts`, and
+  `mobile-app/services/api/scoring.ts` for the app). Nothing on the server changed.
+- **The website's Support has the ticket number and *My issue is solved*,** as the app
+  has. The number is in the list and at the top of an open ticket, where one click selects
+  it. When a ticket was opened, closed and reopened is told between the messages. The words
+  are the app's, so the website says *ticket* now where it said *conversation*.
+
+**Checked:** two new test files (`score-out-of-1000`, `support-ticket`) failed first, then
+passed; types and lint are clean.
+
+## 2026-12-24 — The student website and the app, compared point by point
+
+Not committed. Asked for by the user: is what this branch changed really there, and
+right, on both the student website and the app? 95 points were compared, and a second
+reader checked every gap. Most of the branch was in place on both. About 45 small gaps
+were not, and a review of the fixes found 11 more. They are fixed; what was left alone
+is at the end.
+
+**Flag 70: what this computer shows is not this branch.** The website on port 3000 and
+the server on 8099 run from the `VideoInterview` folder. The app on 8081 is this
+branch's, but it talks to that same server. Before judging a change by eye, check which
+folder the program was started from.
+
+**Money**
+
+- **82.** Closing the payment window in the app after paying could offer the interview or
+  the plan for sale again. It now asks the server what is owned first.
+- **76.** The payment box and course prices dropped the paise: ₹319.20 read ₹319.
+- **78.** A student whose plan had ended was told *Try again*, which could never work.
+  Score, jobs, courses, interviews and the chat now lead to the plans.
+- **85.** The website's sign-up could reach payment without a resume file.
+- **79.** Two prices on the website's Home were typed in. They come from the server now.
+- The app's pretend payment window spoke of a "stub gateway". Both sides now say *This is
+  a test payment. No money will be charged.*
+
+**A lost connection**
+
+- **77.** 21 website pages were replaced by an error when a refresh failed, with the
+  answers on them already loaded. `givesWay` (`frontend/lib/api/error-message.ts`) is the
+  rule: a page gives way only when it has nothing to show or the server said no. Use it
+  on a new page instead of `isError`.
+- **81, 90.** A signed-in student was sent to the login page while the server restarted,
+  and the employer and college sign-ups showed an empty new-account form. All say *We
+  could not reach BharatPath. Your sign-in is safe.* and can be tried again.
+- **88.** An app with no connection asked for the next page of jobs without end.
+- **89.** A refused resume download lost its reason.
+
+**Words and small things**
+
+- **80.** "Parsing failed", "scoring engine" and payment codes are gone from the app. The
+  sentence for a server code is the same in `frontend/lib/api/error-message.ts` and
+  `mobile-app/services/api/errorMessages.ts`: a new code goes in both.
+- **83.** The app greeted a student with no name as "Priya". **84.** It refused a resume
+  over 5 MB; the limit is 10 MB, as on the website and the server.
+- **86.** *Contact support* in the app vanished with the apply window, or opened behind the
+  chat. **87.** A deletion the student withdrew was called "Declined".
+- **91.** *Your data is ready* named a page that does not exist. It is *Your data, on the
+  Privacy Policy page* now, in all nine languages.
+- **71 to 75**, told to the user as they were found, are part of the same list.
+- **Students now read our answer to a dispute** on Support, on both. The words staff
+  write when they close one are shown to the student as *Our reply*. The console's box is
+  now labelled *Reply to the person who raised this*; it said *Resolution note*.
+
+**Left alone, for the owner to decide**
+
+- *Interview adjustments* is only on the website; it was taken out of the app on 18 Dec.
+- Small differences that mislead nobody stay: *Salary not disclosed* against *Not
+  disclosed*, the city under the app's Jobs title, a course price on the website's Home
+  only.
+
+**Checked:** each new test failed first, then passed. All 585 website tests and all 79 app
+test files pass, with types clean on both and the 499 server tests about wording and
+notifications. The changes made after that one full round had their own tests run again.
+By eye with test students, on both: the plan page, an ended plan, Support, Your data and
+the server switched off. On the website only: a discount in paise and the interview list.
+In the app only: a course bought through a college seat and a resume that cannot be read.
+**Not checked:** a real phone.
+
+---
+
+## 2026-12-23 — One switch for offers, in the Privacy Policy, and a box at sign-up
+
+Not committed. Asked for by the user: one switch instead of the notification
+settings card, inside the Privacy Policy above *Your data*, a clause for it, and a
+box at sign-up if the app stores require one.
+
+- **Now.** A student has one switch, *Job suggestions, reminders and offers*,
+  directly above *Your data* in the Privacy Policy (the app's You tab, the website's
+  Profile), under a new clause, *Notifications and offers*. One tap, and it works at
+  once. The settings card is gone from all four portals. An employer's owner keeps
+  the daily applicant email. Interviews, hiring, messages, payments, support and
+  account messages have no switch and always go.
+- **The box is there for Apple, not for Google.** App Review Guideline 4.5.4 wants a
+  yes inside the app before promotional alerts, and a way inside the app to take it
+  back. So the box beside *Allow notifications* starts empty, and it says where the
+  switch is. From 13 May 2027 India's data protection law wants taking a yes back to
+  be as easy as giving it, so **the switch must not move any deeper**. Name the place
+  in the App Review notes: You tab, Privacy Policy, the switch above Your data.
+- **Flag 62, fixed.** After *Not now* on a phone that already allows alerts, the app
+  never asked again. The Notifications page now asks whenever alerts are off,
+  whatever the reason.
+- **Flag 63, fixed.** A renewal that fails the day before access ends, and an
+  interview booked at night for before 9 am, now reach the phone.
+  `billing.payment_failed` carries `access_until` for the first.
+- **A yes now draws on all sixteen kinds of message in the library**, where it used
+  to draw on five. Still at most two a day.
+
+**What a review of the change found, all fixed:**
+
+- **Flag 66, would have blocked the launch.** Chrome and Edge in India call the clock
+  `Asia/Calcutta`. Debian 13, under the server's image, knows only `Asia/Kolkata`, so
+  every yes from them would have been refused on the live server and nowhere else:
+  Windows knows both. `tzdata` is a dependency now. **It takes effect when the image
+  is rebuilt**, which the next deploy does.
+- **Flag 67.** A yes given while the phone refused alerts, or *Not now* after a
+  refusal, left the phone silent for good, even once alerts were allowed in its
+  settings.
+- **Flag 68.** Turning the switch off did not stop the course and profile reminders in
+  the Notifications list. It now sets `nudges_enabled` both ways.
+- **Flag 69.** Recruiters and view-only members could ask for the daily applicant
+  email, which only the owner is ever sent. Only the owner sees it now.
+- Smaller: a ticked box was lost when the phone could not be set up; the switch could
+  show the opposite of what was saved after a lost answer; two links were too small to
+  tap; two staff texts still spoke of the old choices.
+- One of the new tests left phones waiting for alerts, which made
+  `test_notifications.py` fail when it ran after it, as it does in CI. Fixed.
+
+**Not built.** Students who signed up before this are not asked, so the switch is the
+only place they can say yes. The website's sign-up has no box. Neither was asked for.
+
+**Checked:** each new test failed first, then passed; all 2,959 unit and 740 rule
+tests, and the 97 notification tests against a database, the new file before the
+older one as in CI; all 69 app test files and all 467 website tests; types, style and import rules. By eye: both
+app screens at a small phone's size, and the website's switch with real clicks. The
+missing clock name was reproduced on Debian 12 with the system's own names hidden,
+and the package fixed it. **Not checked:** a real phone, and the server's own image.
+
+---
+
+## 2026-12-23 — The mock interview has no stubs any more
+
+Not committed. Asked for by the user after the chatbot's. The interview's
+questions, transcription, feedback and voice now come from OpenAI and Sarvam or
+from nobody.
+
+- **What was wrong (flag 59).** Four stubs were part of the product, refused in
+  staging and prod only, while both live hosts run `ENVIRONMENT=dev`.
+- **It had already happened once, locally.** One interview from 2026-12-18 was
+  asked all six questions by the stub, because the local settings still said
+  `stub`; they were corrected that day. That interview is still in the local
+  database, untouched. The live databases were not looked at.
+- **The phone app hid it (flag 60).** `formatQuestionPrompt` cut "Stub question
+  1 (…):" off the front, so a made-up question looked real. It now shows the
+  server's own words.
+- **Now** each of the four is the real provider or `none`, and `stub` stops the
+  API from starting, in every environment. With `none`: no interview is sold or
+  started and nothing is spent, a report stays pending, a question is text only.
+- **Two gaps closed on the way.** With no model the shop would have gone on
+  selling interviews that cannot start; it now says `on_sale: false` and the
+  checkout answers 404 `interview_not_on_sale`. Coming back to an open interview
+  no longer needs a model.
+- **The tests keep their stand-ins**, in `tests/fake_interview.py`.
+  `tests/invariants/test_no_stand_ins.py` holds the rule for the chat and the
+  interview together: the allowed settings, every environment, and that no other
+  class in `app/` can answer, under any name. It also fails on **any** new
+  setting that offers `stub`, payments and email/SMS excepted.
+- **Before the next deploy:** if a host's `.env` says `stub` for any
+  `INTERVIEW_…_PROVIDER` or `ASSISTANT_PROVIDER`, change it, or the API will not
+  start. The hosts' settings template says `openai` or `none`. The hosts
+  themselves were not looked at.
+- **Checked:** the new tests failed first, then passed; every interview test,
+  all unit and invariant tests, types, style and import rules; the app's
+  interview tests and types; and one real question from OpenAI for a made-up CV.
+
+**Merge order, decided by the user (2026-12-23), flag 61.** This branch
+(`Rishabh/MajorUatChanges`) goes into `uat` before the video interview, and
+whoever merges that fixes these there, not here:
+
+- `Rishabh/VideoInterview` still has the old stubs and adds one of its own
+  (`StubVisionProvider`, `INTERVIEW_VISION_PROVIDER=stub`). The test above fails
+  until they are gone.
+- `0048_video_interviews` follows `0047_course_engagement`, as this branch's own
+  `0048_evening_marketing` does (0049 and 0050 after it). It must be renumbered to
+  follow whatever is last in `uat` by then, or `alembic upgrade head` stops on
+  several heads.
+
+**Overtaken the same day for NL2SQL, flag 65.** It was to come after this branch too,
+but it is already in `uat`: the AI candidate search, pull request 118 (`a5f08545`),
+with `0048_employer_searches` after `0047_course_engagement`. So this branch takes
+`uat` in **before** it is pushed, and one small migration joins
+`0048_employer_searches` with `0050_merge_communications`. Nothing is renumbered,
+because a database may already have run either.
+
+**Still stubs, on purpose:** the payment gateway (none is chosen, D3), and email
+and SMS (`NOTIFICATIONS_…_PROVIDER=stub` records a message nobody received). The
+hosts' template uses the payment stub, real email and no SMS.
+
+---
+
+## 2026-12-23 — The chatbot has no stub any more
+
+Not committed. Asked for by the user: no stub assistant in the chatbot, ever.
+BharatPath Saathi is now answered by OpenAI or by nobody.
+
+- **What was wrong (flag 58).** A stub that matched a few English words ("Stub:
+  here are some jobs.") was part of the product, for work without a key.
+  `Settings` refused it in staging and prod only, and both live hosts run
+  `ENVIRONMENT=dev`, so nothing would have refused it there. `.test-env.sh`
+  also switched it on for anyone who sourced that file and then started the API
+  without the start scripts.
+- **Where it was switched on.** Not in the local `.env` (`openai`), and neither
+  `deploy/` nor `infra/` names the setting, so both hosts should be on the
+  default, `openai`. The hosts themselves were not looked at.
+- **Now** `ASSISTANT_PROVIDER` is `openai` or `none`. `stub` stops the API from
+  starting, in every environment. `none` (tests, CI, work without a key) answers
+  503 `assistant_unavailable`, which both clients already show as "unavailable".
+- **The tests keep their stand-in**, in `tests/fake_planner.py`, out of any
+  setting's reach. One test fails if a second planner appears in `app/`, under
+  any name; another drives the chat through HTTP with no model and expects 503.
+- **Before the next deploy:** if a host's `.env` does say
+  `ASSISTANT_PROVIDER=stub`, change it to `openai`, or the API will not start.
+- **Checked:** the new tests failed first (the chat answered 200 with the stub's
+  own line), then passed; two real questions to OpenAI on a separate copy.
+
+**Flag 59**, the same gap in the mock interview, was closed the same day: see
+the entry above.
+
+---
+
+## 2026-12-23 — Similar jobs are shown only when there are some
+
+Not committed. Asked for by the user: no empty "Similar jobs" box. The section,
+heading included, now appears once there is a job to put in it, on Home and on a
+job's page, on the website and in the app. It is not there while it loads, when
+there are none, when the call fails or without a membership. "Jobs for your
+profile" still says what is missing, and the full page of similar jobs is never
+blank.
+
+- **The website's job page loses its side column with the section**, so the job
+  uses the full width instead of leaving an empty strip. The column is kept while
+  similar jobs load, or the page would narrow when they arrive.
+- **In the app** `RecommendedJobsSection` draws its heading with its jobs.
+  Similar means `similar-to-applied`, or any list with an `excludeJobId`.
+- **Tests:** `similar-jobs.test.mjs` (website) and `similar-jobs.cjs` (app).
+  `ended-membership.test.mjs` expected a message in this section on Home; that
+  message is gone on purpose, so the check now covers the profile section only.
+- **Checked:** the tests that load these screens, types and lint, and both
+  clients in a browser before and after applying to a job. The full suites were
+  not run again.
+
+**Noticed (flag 57, small; fixed on 2026-12-24):** `POST /candidate/profile/prefill/{id}`
+answered 500 instead of 503 when the AI service could not be reached. Both clients
+already told the student to type the details instead.
+
+---
+
+## 2026-12-23 — The latest `uat` merged into this work, and two app screens fixed
+
+Not committed. The branch moved up to GitHub's `uat` (`a0692674`); everything
+that was uncommitted is still uncommitted, now on top of it. What came in:
+course assessments, a workspace and analytics per course, who looked but did
+not buy, weekly course reminders, a lesson counting after 10 seconds.
+
+**How the 13 clashing files were settled.** Both sides kept, except: the staff
+course list is `uat`'s new one, and the tests keep running by pattern
+(`npm test`), which picks up `uat`'s new files by itself. No migration was
+renamed: `0050_merge_communications` joins `0047_course_engagement` and
+`0049_push_library`. A new database, `main`, `uat`, this branch and a copy of
+the local database all reach it, with the same functions and no row lost.
+
+**What did not clash but would have gone wrong**
+
+- **Course reminders reached phones without a yes.** They were written before
+  the consent rules existed. On a phone one is now a promotion: only after a
+  yes to promotions, silent, no course name, inside the daily room, and one
+  course at most once in seven days across reminders and the message library.
+  The inbox still gets every one. `CLAUDE.md` holds the rule.
+- **The new staff course pages lost typing** when a refresh failed, and a failed
+  video upload followed by Save added the lesson twice. Both fixed.
+- **A student whose onboarding status could not be reached** was sent to
+  onboarding. The page stays now.
+- **"Watch most of it"** was still the message for a lesson that counts after 10
+  seconds. Both clients say 10 seconds. The count runs from the *first* opening,
+  so coming back later finishes a lesson with no press of Complete. That is the
+  rule as decided, not an effect of the merge.
+
+**Fixed on request, in the app:** no "Dismiss" under a notification (the
+website's small x inside the row stays), and the password rules wrap instead of
+running off, on sign-up and on Change password; sign-up scrolls the whole box
+above the keyboard. Also the closed settings card is centred, and the two wide
+tables in the console's Communications page scroll instead of splitting words.
+Seen in a browser at phone size, not on a phone.
+
+**Tests on the merged code:** backend 5,195, website 440, app 67 files, all
+passing; types, import rules and both legal checks pass. One backend test
+failed first: the reminder tests left pushes waiting that the next file then
+sent. They put their phones away now.
+
+**Watch out**
+
+- **A local database must be upgraded before the new code runs on it.**
+  `scripts/dev_all.sh` and `dev_api.sh` do it; starting `uvicorn` directly does
+  not. `python -m scripts.upgrade_local` alone does nothing: it reads the
+  database from the environment, so load `backend/.env` first, as they do.
+  This machine's was upgraded to `0050` on 23 Dec, with no row lost, and the
+  API, worker and relay restarted on the merged code.
+- **On Windows, ending `scripts/dev_workers.sh` from outside leaves its relay
+  loop running** (a bare `python.exe -`). Eleven had piled up. They only repeat
+  work, but they fill the queue whenever no worker runs.
+- **Course reminders start with the first deploy**, and the first run reaches
+  everybody who ever went quiet on a course.
+- Assessments stay off until `courses.assessments` is switched on.
+
+## 2026-12-22 and 23 — Launch test: what was fixed, and what still blocks a launch
+
+Not committed. Every change of behaviour has a test that failed before it; a
+few changes of wording do not. Nothing was deployed, and production was only
+read (public GETs).
+
+**Fixed (API, website and app unless one is named)**
+
+- **Paying for a score and not getting one.** The apps now tell "not asked
+  for", "being worked out" and "could not be worked out" apart:
+  `GET /candidate/score/me` has a third status, `NOT_REQUESTED`, and its 402
+  covers no plan. An empty answer from the model is refused, not stored as 700.
+- **A college seat is a plan.** `GET /candidate/subscription` counts the seat
+  in `has_access` and says so in `through_college`; the app no longer shows
+  those students a paywall. **Deploy the API before the website.**
+- **Claims that were not true:** "+30 score" on courses, "28 more to next
+  band", languages the product does not offer, "free for every candidate",
+  score speedometers (design system §1), and a public privacy page that named
+  no processor (that page only: see flag 56). Courses and interviews have added
+  nothing to the score since 2026-12-04; `CLAUDE.md` and `interview/bank.py`
+  still say they do.
+- **Discount codes** are applied in the checkout dialog itself on all four
+  payment pages, so they no longer depend on the pretend payment window. A code
+  typed but not applied stops the payment. A 100% code needs no gateway.
+- **Unfinished employer and college accounts** return to the organisation step
+  instead of an empty dashboard.
+- **New jobs start with no minimum score** (they started at 750) and the
+  slider ends at 900, the most a resume can earn.
+- **College figures the server withholds are "—", never 0.** This was fixed on
+  2026-10-09 and undone the same day by a bulk revert (`5261c9d`).
+- **Resume reading:** a file with no readable text is refused with a reason; an
+  internship counts as experience; names, dates and symbols the renderer drew
+  as "?" are fixed for the scripts it has fonts for (not Malayalam, Odia or
+  Urdu). `TEMPLATES_VERSION` moved.
+- **Limits:** request bodies are capped (`core/body_limit.py`); reading a CV is
+  300 an hour per address before sign-up (a campus shares one) and 60 an hour
+  per person after it (`resume.read`); a referral code 1,000 an hour per
+  address. Five routes that answered 500 to hostile numbers answer 422.
+- **Job list:** 230 ms to about 80 ms, one query per page instead of one per
+  company listing.
+- **App:** the guided chat survives closing the app; someone whose plan ended
+  is no longer sent back through sign-up; Terms page, and the sign-up notice
+  links to it.
+- **Website:** real company jobs no longer say "Example listing"; security
+  headers; sign-up shows the terms; `npm test` runs every test file, not 9.
+- **On phones the floating assistant covered Apply** on every job page and the
+  last plan's pay button. `usePinnedBar` (`components/assistant/pinned-bar.ts`)
+  tells it how tall a pinned bar is. A new pinned bar needs that hook and
+  `data-pinned-bar`; `assistant-clearance.test.mjs` fails without them.
+- **A college plan that ended could never be bought again** (website).
+- **"Use sample CV" is development-only** in both clients: one tap put an
+  invented person's work history into a real, scored profile.
+- **A student who only needs a CV** comes back to "Add your resume", not to
+  step 1 of 4 (website).
+- Failure messages in plain words in both clients.
+- **A dropped connection no longer throws away typing** (both clients, 23 Dec).
+  A page swaps to its error only through `givesWay` (`lib/api/error-message.ts`):
+  refused, or nothing loaded yet. A form is never refilled over unsaved typing.
+  `typing-survives.test.mjs` scans every page for the old habit; the app's twin
+  is `kept-on-refresh.cjs`. Lists no longer blank out on return to a tab.
+- **Applying from the chat** asks the employer's questions (both clients), and an
+  interrupted application is not offered to the next person on a shared
+  computer (website).
+- **An ended plan leads to the plans**, never to "Try again" (both clients; the
+  app's job page and the description under an application were the last two).
+- **The app stuck new sign-ups on step 1** after the email code; a lost upload
+  showed raw technical text.
+- **In the app, the interviewer's voice cut recordings short** (iPhone) or was
+  recorded into them (Android). The question is not played while recording.
+- **The app's photo window promised employers never see the photo, and the
+  resume builder then printed it.** Only the candidate switches it on now, as
+  the rule of 2026-12-03 says, and the window says so (`photo-promise.cjs`).
+- **An application filed from an accepted invitation** showed the employer
+  different experience and skills from search and the shortlist; it reads the
+  same facts now (`discovery/repository.py`).
+- **Freshers:** senior roles ("General Manager" included) no longer come first,
+  nor read "Low match" for want of data.
+- **App details:** one font everywhere (`components/AppText.tsx`), every icon
+  button named for screen readers, unused phone permissions removed, a real
+  page for a lost link, and the contact address is a setting
+  (`EXPO_PUBLIC_CONTACT_EMAIL`; the website's is `NEXT_PUBLIC_CONTACT_EMAIL`).
+- **Website details:** the live job form says at the top why it is locked, with
+  "Pause job" beside it; no "0 applications" while loading, nor "0 jobs" above
+  the renew box; made-up phone alerts, stray black borders and developer words
+  removed.
+- `infra/terraform/cognito.tf`: deletion protection is `ACTIVE`. **Not
+  applied.**
+
+**Tests whose expected answer changed:** `save-and-continue.cjs` §3,
+`job-application-flow.cjs` (label), `invites-and-score.cjs` (reads one more
+file), `bugfix-web-parity.test.mjs` (course banner words) and the download
+name of "D'Souza" in `test_resume_domain.py`.
+
+**Website moved from Next.js 16.3.4 to 16.5.3** (23 Dec), and `sharp` to 0.35.6
+with it. 17 published advisories applied to 16.3.4, three of them critical;
+`npm audit` lists none for 16.5.3.
+
+- The exposure was small. The site uses neither `next/og`, `use cache` nor
+  Server Actions, and SVG is off in its image service; the published way round
+  that switch is for self-hosted sites, and the live one is on Vercel.
+- The move itself changed no application code. A Linux install from the lock
+  file works. Opened after it: the 12 public pages, sign-in, the not-found page
+  and 68 portal pages, with no script error. `next dev` starts.
+- **13 more listed packages updated**, `zod` 4.5.4 to 4.6.7 among them, with
+  `npm audit fix --before=2026-12-16`: the plain command would have brought in
+  releases made the same day. Only the lock file changed. The site's own
+  sign-in and listing rules gave the same verdict and words under both `zod`
+  versions, on 4,670 made-up entries and on 602 listings.
+- **Nine are left**, all from `cheerio`, which only the government-jobs scripts
+  use. No fix exists yet: do not run `npm audit fix --force`, it goes back to
+  `cheerio` 0.22.
+
+**A shared company job now says which job it is** (flag 53). Every
+`/jobs/external/{id}` page showed "BharatPath · Jobs, hiring … · BharatPath" in
+its tab and in a WhatsApp preview. The page now asks the API for the job (three
+seconds at most, kept five minutes) and falls back to "Company job listing".
+The public layout's own title is `absolute`: the root layout adds the name to a
+`default`, which is where the second one came from.
+
+**Last run (23 Dec):** backend 4,649 pass, none fail, and 82 of 82 against the
+real resume renderer; website 397 of 397 and a clean production build, both on
+Next.js 16.5.3; app 64 of 64 files. Types and lint have no errors.
+`check_api_guide.py` still fails: at least 60 routes are described in no guide.
+
+**Tried on screen** in the website and in the app's browser build: sign-up,
+CV, free-code checkout, score, jobs, applying, the paid interview, courses, an
+ended plan, a college seat, the employer, college and staff portals, and
+checkout with payments off. **Not tried, and needs a real phone:** push
+notifications, a real microphone (interview audio on an iPhone above all), the
+camera, and the store build.
+
+**Still blocks a launch (decisions or accounts, not code)**
+
+1. Production runs `ENVIRONMENT=dev`: the stub gateway and
+   `POST /billing/dev/payments/{id}/simulate` are live. Set
+   `PAYMENTS_PROVIDER=none` until a gateway exists.
+2. Employer approval is off by default (R15; the client accepted the risk on
+   2026-09-15, with payment as the gate). A stranger can create an "employer",
+   use a free plan and open candidates' contact details. **The home page says
+   the opposite** (flag 54): "Only verified employers", "Reviewed by our team"
+   (`trust-grid.tsx`, `trust-demos.tsx`). The colleges page, onboarding and
+   "who saw me", on the web and in the app, say "verified" too. The live site
+   does not say it yet. Before the next website deploy, switch approval on or
+   reword these.
+3. The GitHub repository is public, with personal email addresses in
+   `mobile-app/services/api/auth.ts`. **Make it private before this entry is
+   pushed**: it says what is open in production.
+4. Email still goes out through Cognito's own sender (about 50 a day) and
+   SES is in its sandbox (E38).
+5. No refund policy, registered office, grievance officer or account-deletion
+   page.
+6. The live website is an old build: `/signup`, `/privacy`, `/terms` and
+   `/jobs` answer 404. Deploy the API first.
+7. The published contact address cannot receive mail: `bharatpath.com` has no
+   mail record.
+
+**Before launch, not blockers:** the store app would be tied to the free
+DuckDNS address; nothing reports an outage or a crash; the AWS account is on
+the Free plan; customers get no invoice or receipt; OpenAI needs a spending
+limit, and the voice balance covers about 30 interviews
+(`docs/worst-case-cost-analysis.md`).
+
+**Privacy pages that disagree** (flag 56, not fixed). The public page (22 Dec)
+says OpenAI reads CV text outside India and Sarvam hears interview answers. The
+one inside the student portal and the app (20 Nov) names neither, nor says that
+anything leaves India (`policy-content.ts`, `PrivacyPolicyScreen.tsx`).
+
+**Waiting for a decision** (besides flag 54)
+
+- Should courses and interviews raise the score again? They add nothing today.
+- Should the score still say "out of 1000"? 900 is the most anyone can reach.
+- Should members keep their courses and interview reports after a plan ends?
+  They lose both today.
+- How long are interview recordings kept? There is no limit today (E22).
+
+**The 26 design try-out pages stay** (decided 23 Dec): `app/(c2)`, `app/(t2)`,
+`test01`, `test02`, `colorsheet02`. Each is marked do-not-index, none is in the
+sitemap and no real page links to one; the live site gets them with its next
+deploy. Two said interviews are "in your own language" (flag 55, fixed), and
+`public-site.test.mjs` now holds them to the same claims as the real pages.
+
+**Watch out**
+
+- `backend/alembic/assets/push_v1.json` is untracked and `0049` reads it:
+  commit them together.
+- The first `npm run dev` on Next.js 16.5.3 rewrites the tool's own block in
+  `frontend/AGENTS.md` and adds one about security-upgrade reminders. Expected.
+- GitHub's `uat` was ten commits ahead of this copy. It is merged now: see the
+  entry above.
+
+**Smaller, found and not fixed**
+
+- 11 backend tests pass only when another file has loaded the prices first: ten
+  in `test_interview_questions.py`, one in `test_email_case.py`.
+- The website has no checks on GitHub; the API and the app have.
+- ~~The API host's access log keeps whole URLs, so what staff type in the search
+  box~~ (hidden since 2026-12-24, `deploy/Caddyfile`).
+- ~~The website sends no Content-Security-Policy, and the API no safety headers at
+  all~~ (both do since 2026-12-24).
+- `docs/push-notifications-setup.md` names a different Expo project from
+  `mobile-app/app.json`. Settle which is right before a push build.
+- `supportsTablet` is on, so the App Store needs iPad screenshots, and the iPad
+  layout is untested.
+- Only 3 of the 83 portal pages have a browser-tab title of their own, and both
+  clients spell the name two ways, "BharatPath" and "Bharatpath".
+
+---
+
+## 2026-12-23 — AI Candidate Search in the Employer Portal
+
+Owners and recruiters can use `/employer/ai-search` to describe a search, refine it,
+save its filters or run it again. Each page uses discovery’s live subscription,
+KYB and integrity checks, masked cards, impression receipts and audited profile opening.
+Match order uses the public band, then whole years of experience and a stable ID.
+A request can specify a top limit up to 100. Page size is independent.
+
+The search page uses a responsive prompt with editable examples, search tips and
+separate history and saved-search dialogs. Results keep the refinement field and
+applied filters above the shared candidate list. The prompt and results share a
+wider layout. Back to search restores the original draft in memory and New search
+clears it. Sorting uses the employer portal's AppSelect. Browser tests with simulated
+responses covered navigation, sorting, refinement, saving, reopening and deletion
+at widths from 320 to 1905 pixels.
+
+Apply Alembic revision `0048_employer_searches` before serving this version.
+The backend uses the existing `OPENAI_API_KEY`, `OPENAI_BASE_URL` and
+`CANDIDATE_SEARCH_MODEL_ID` (default `gpt-6-luna`) for structured output.
+Only the request and previous filters
+go to the model. The service validates its output and binds values to fixed SQL.
+New requests are limited to 60 per organisation per hour. Reruns and pagination
+do not call OpenAI. The usual discovery page limits still apply. A missing key or
+provider failure leaves manual search and existing saved filters available.
+
+History holds up to 30 recent unsaved plans and 30 saved plans per recruiter and
+organisation. Row-level security enforces both identifiers. No prompts or result
+pages are stored. Expected pay uses a completed profile’s preferred annual INR
+amount. Company type is unavailable as a structured field, so the product company
+filter requires a literal mention in published work history. It cannot verify a
+company’s business model.
 
 ## 2026-12-22 — Course reminders, and who looked but did not buy
 
@@ -8387,3 +9105,15 @@ Branch `rishabh/enhancements`, into `uat`, then the UAT host.
   API still accepts the `reset` event.
 - **Mobile:** long chips on the job page wrap inside their card, and a two-button
   popup stacks its buttons when a label is too long for half its width.
+
+## 2026-12-18 — Sample employers and jobs added to the UAT database
+
+UAT data only; no code changed.
+
+- **Five made-up employers, 30 published jobs** (6 each): Nimbus Codeworks
+  (software), Saffron Ledger (accounting and HR), GreenLeaf Health (healthcare),
+  Vayu Engineering (manufacturing), Marigold Retail (retail and online). Loaded
+  through the app's services; KYB marked approved with no documents; an
+  EMPLOYER_ANNUAL subscription row inserted with no payment.
+- Their `hiring@….example.invalid` accounts **cannot sign in**, so nobody can
+  work their applications until a real address is attached.

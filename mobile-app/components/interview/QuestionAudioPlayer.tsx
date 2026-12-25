@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { Text } from '@/components/AppText';
 import { Play, Pause, SpeakerHigh, ArrowClockwise } from 'phosphor-react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { getInterviewQuestionAudio } from '@/services/api/interview';
@@ -8,6 +9,8 @@ import { Radii } from '@/theme/tokens';
 interface QuestionAudioPlayerProps {
   sessionId: string;
   index: number;
+  /** Off once an answer was recorded: the question is not read out over the review. */
+  autoPlay?: boolean;
   /** On the black glass of a video interview: one button to hear it again. */
   glass?: boolean;
   /** Where the voice comes from, when it is not a mock interview's. */
@@ -26,6 +29,7 @@ const clock = (seconds: number) => {
 export function QuestionAudioPlayer({
   sessionId,
   index,
+  autoPlay = true,
   glass = false,
   load = getInterviewQuestionAudio,
   keepMicrophone = false,
@@ -60,6 +64,7 @@ export function QuestionAudioPlayer({
         if (cancelled) return;
 
         player.replace({ uri: res.url });
+        if (!autoPlay) return;
 
         // Autoplay question audio
         try {
@@ -194,6 +199,7 @@ export function QuestionAudioPlayer({
           </View>
 
           <Pressable
+            accessible={false}
             style={styles.trackContainer}
             onPress={handleSeek}
             onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
@@ -205,7 +211,7 @@ export function QuestionAudioPlayer({
 
           <View style={styles.timerRow}>
             <Text style={styles.timeText}>
-              {durationSec > 0 ? `${clock(currentSec)} / ${clock(durationSec)}` : 'Playing…'}
+              {durationSec > 0 ? `${clock(currentSec)} / ${clock(durationSec)}` : status.playing ? 'Playing…' : '0:00'}
             </Text>
           </View>
         </View>

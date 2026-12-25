@@ -31,8 +31,8 @@ from app.modules.interview.domain import (
 from app.modules.interview.questions import (
     AskedInThisSession,
     QuestionContext,
-    StubQuestionProvider,
 )
+from tests.fake_interview import FakeQuestionWriter
 
 GOOD = {
     "kind": KIND_OPENING,
@@ -190,27 +190,8 @@ def test_the_default_is_the_model_and_there_is_no_fixed_question_option() -> Non
 
     field = Settings.model_fields["interview_question_provider"]
     assert field.default == "openai"
-    assert set(get_args(field.annotation)) == {"openai", "stub"}
+    assert set(get_args(field.annotation)) == {"openai", "none"}
     assert Settings.model_fields["interview_question_model_id"].default.startswith("gpt-")
-
-
-@pytest.mark.parametrize("environment", ["staging", "prod"])
-def test_the_stub_is_refused_where_candidates_are(environment: str) -> None:
-    from pydantic import ValidationError
-
-    from app.settings import Settings
-
-    with pytest.raises(ValidationError, match="INTERVIEW_QUESTION_PROVIDER=stub"):
-        Settings(
-            environment=environment,  # type: ignore[arg-type]
-            interview_question_provider="stub",
-            interview_evaluation_provider="none",
-            payments_provider="none",
-            database_url="postgresql+asyncpg://u:p@localhost/db",  # type: ignore[arg-type]
-            redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
-            auth_allow_local_tokens=False,
-            cognito_candidate_pool_id="ap-south-1_x",
-        )
 
 
 def test_a_session_from_before_stored_questions_reads_its_bank_set() -> None:
@@ -245,12 +226,12 @@ def _context(**overrides: object) -> QuestionContext:
     return QuestionContext(**values)  # type: ignore[arg-type]
 
 
-async def test_the_stub_opens_follows_up_what_it_heard_and_otherwise_moves_on() -> None:
-    stub = StubQuestionProvider()
-    opening = await stub.draft(context=_context())
+async def test_the_fake_opens_follows_up_what_it_heard_and_otherwise_moves_on() -> None:
+    fake = FakeQuestionWriter()
+    opening = await fake.draft(context=_context())
     assert opening["kind"] == KIND_OPENING
     heard = _context(index=1, this_session=(AskedInThisSession("Q1", "I ran the night shift."),))
-    assert (await stub.draft(context=heard))["kind"] == KIND_FOLLOW_UP
+    assert (await fake.draft(context=heard))["kind"] == KIND_FOLLOW_UP
     unheard = _context(index=1, this_session=(AskedInThisSession("Q1", None),))
-    assert (await stub.draft(context=unheard))["kind"] == KIND_NEW_TOPIC
+    assert (await fake.draft(context=unheard))["kind"] == KIND_NEW_TOPIC
     assert parse_drafted_question(opening, index=0, already_asked=())

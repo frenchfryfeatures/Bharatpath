@@ -83,6 +83,7 @@ export function FixSuggestionModal({
                 <Text style={styles.headerTitle}>Review spelling</Text>
               </View>
               <Pressable
+                accessibilityRole="button" accessibilityLabel="Close"
                 style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
                 onPress={onClose}
                 disabled={isSubmitting}

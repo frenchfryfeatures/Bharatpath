@@ -431,6 +431,8 @@ function choosing(offer, keep = []) {
   const query = (data) => () => ({ data, isLoading: false, isError: false, refetch: async () => ({ data }) });
   const mutation = (log, result) => () => [(body) => { log.push(plain(body)); return { unwrap: async () => result }; }, { isLoading: false }];
   const screen = stage("app/(portal)/student/interview/page.tsx", "default", {}, {
+    "@/lib/api/error-message": { givesWay: () => false },
+    "@/lib/format/money": load("lib/format/money.ts"),
     "next/navigation": { useRouter: () => ({ push: (path) => calls.went.push(path), replace: (path) => calls.went.push(path) }) },
     "@/features/student/addons/interview-device-probes": { interviewDeviceScope: () => "scope" },
     "@/features/student/interview/privacy": load(`${FEATURE}privacy.ts`),
@@ -627,7 +629,8 @@ function settingUp({ offer = {}, start = [], pay = [], keep = [] } = {}) {
   const screen = stage(`${FEATURE}video-setup.tsx`, "VideoSetup", {}, {
     "next/navigation": { useRouter: () => router },
     "@/features/student/addons/interview-device-probes": { interviewDeviceScope: () => "scope" },
-    "@/lib/api/error-message": { getApiErrorCode: (error) => error.code, getApiErrorMessage: (_, words) => words },
+    "@/lib/api/error-message": { getApiErrorCode: (error) => error.code, getApiErrorMessage: (_, words) => words, givesWay: () => false },
+    "@/lib/format/money": load("lib/format/money.ts"),
     "./privacy": load(`${FEATURE}privacy.ts`),
     "./use-agreements": kept.module,
     "./use-camera": { useCamera: () => ({ state: "on", video: null }) },

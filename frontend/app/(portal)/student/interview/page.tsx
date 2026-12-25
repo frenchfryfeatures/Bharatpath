@@ -27,6 +27,8 @@ import { interviewDeviceScope } from "@/features/student/addons/interview-device
 import { LanguagePicker } from "@/features/student/interview/language-picker";
 import type { InterviewLanguage } from "@/features/student/interview/languages";
 import { ModeCards } from "@/features/student/interview/mode-cards";
+import { givesWay } from "@/lib/api/error-message";
+import { formatMinor } from "@/lib/format/money";
 import { useGetInterviewOfferQuery } from "@/store/student";
 import {
   useCheckoutInterviewMutation,
@@ -39,12 +41,15 @@ import {
   type InterviewMode,
 } from "@/store/student/learning.api";
 
-const inRupees = (minor: number, currency: string) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 0, maximumFractionDigits: 2,
-  }).format(minor / 100);
+/** What became of a past interview. The app says the same words. */
+const STATE_LABELS: Record<string, string> = {
+  CREATED: "Not started",
+  IN_PROGRESS: "In progress",
+  COMPLETED: "Feedback pending",
+  EVALUATED: "Feedback ready",
+  FAILED: "Feedback could not be prepared",
+  ABANDONED: "Abandoned",
+};
 
 export default function StudentInterviewPage() {
   const router = useRouter();
@@ -89,7 +94,8 @@ export default function StudentInterviewPage() {
   const [confirming, setConfirming] = useState(false);
   const [complete, completing] = useCompleteInterviewMutation();
   const [endEarly, ending] = useFinishInterviewEarlyMutation();
-  const offerData = offer.data;
+  const offerGone = givesWay(offer);
+  const offerData = offerGone ? undefined : offer.data;
   const saved = offerData?.answersSaved;
   const total = offerData?.questionsTotal;
   const finishing = completing.isLoading || ending.isLoading;
@@ -146,10 +152,10 @@ export default function StudentInterviewPage() {
   };
   const mode = picked && available[picked] ? picked : null;
   const language = pickedLanguage ?? offerData?.language;
-  const choosing = Boolean(offerData && !offer.isError && !scopeError && !offerData.openSessionId);
+  const choosing = Boolean(offerData && !scopeError && !offerData.openSessionId);
   const hasPurchasedSession = (videoAsAudio ? videoPaidFor : audioPaidFor) > 0;
   const priceOf = (minor: number | null | undefined) =>
-    offerData && minor != null ? inRupees(minor, offerData.currency) : null;
+    offerData && minor != null ? formatMinor(minor, offerData.currency) : null;
   const price = priceOf(offerData?.priceMinor);
   // A box ticked once is not shown again: the server says which were.
   const privacyAgreed = (format: InterviewMode) => Boolean(offerData?.agreements[`${format}_PRIVACY`]);
@@ -261,6 +267,8 @@ export default function StudentInterviewPage() {
   const canBuy = Boolean(
     choosing && mode && accepted && !hasPurchasedSession,
   );
+  // Nothing to buy, and nothing already paid for.
+  const offSale = choosing && !available.AUDIO && !available.VIDEO;
 
   if (offerData?.openSessionId && resuming) {
     return (
@@ -312,7 +320,7 @@ export default function StudentInterviewPage() {
     </>
   );
 
-  const checkHint = !hasPassedCheck && !offer.isLoading && !offer.isError && !offerData?.openSessionId && (
+  const checkHint = !hasPassedCheck && !offerData?.openSessionId && (
     <p className="mt-2 text-center text-[10px] leading-5 text-[#5F6B80]">
       Complete the device check to enable {hasPurchasedSession ? "your interview" : "payment"}.
     </p>
@@ -334,6 +342,7 @@ export default function StudentInterviewPage() {
               <p className="mt-2 text-[13px] leading-6 text-[#5F6B80]">
                 {offerData?.openSessionId
                   ? "Finish your current interview before choosing a new one."
+                  : offSale ? "Practise with six questions, then review your feedback."
                   : "Choose a format, check your device and answer six questions. Review your feedback when you finish."}
               </p>
               {canBuy && price && !offerData?.video && (
@@ -344,7 +353,7 @@ export default function StudentInterviewPage() {
             </div>
           </div>
 
-          {offerData && !offer.isError && !scopeError && (audioPaidFor > 0 || videoPaidFor > 0) && (
+          {offerData && !scopeError && (audioPaidFor > 0 || videoPaidFor > 0) && (
             <ul aria-label="Paid interviews" className="space-y-3 px-5 pt-5 lg:px-7">
               {paidRows.map(({ format, count, title, Icon }) => {
                 if (!count) return null;
@@ -386,7 +395,13 @@ export default function StudentInterviewPage() {
             </ul>
           )}
 
-          {choosing && offerData && (
+          {offSale && (
+            <p className="p-5 text-[13px] leading-6 text-[#3A4761] lg:p-7">
+              New interview sessions are not available right now.
+            </p>
+          )}
+
+          {choosing && offerData && !offSale && (
             <div className="p-5 lg:p-7">
               <ModeCards
                 value={mode}
@@ -425,7 +440,7 @@ export default function StudentInterviewPage() {
                     <Skeleton width="78%" height={13} radius={6} />
                     <Skeleton className="mt-3" width={150} height={40} radius={999} />
                   </div>
-                ) : offer.isError ? (
+                ) : offerGone ? (
                   <StudentErrorState
                     error={offer.error}
                     title="Interview details could not be loaded"
@@ -584,7 +599,7 @@ export default function StudentInterviewPage() {
               </p>
             </div>
           </div>
-          {history.isError ? (
+          {givesWay(history) ? (
             <StudentErrorState
               error={history.error}
               title="Interview history could not be loaded"
@@ -600,13 +615,9 @@ export default function StudentInterviewPage() {
                 <button
                   key={session.id}
                   type="button"
-                  disabled={session.report_status !== "READY"}
+                  disabled={!["READY", "FAILED"].includes(session.report_status)}
                   onClick={() => router.push(`/student/interview/${session.id}/feedback`)}
-                  className={`block w-full rounded-xl border p-3.5 text-left transition-colors ${
-                    session.report_status === "READY"
-                      ? "cursor-pointer border-[#E7E0D4] bg-white hover:bg-[#FFFCF7]"
-                      : "cursor-not-allowed border-[#E7E0D4] bg-[#FAF8F3] opacity-70"
-                  }`}
+                  className="block w-full rounded-xl border border-[#E7E0D4] bg-white p-3.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-[#FFFCF7] disabled:cursor-not-allowed disabled:bg-[#FAF8F3] disabled:opacity-70"
                 >
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[12px] font-bold text-[#3A4761]">
@@ -617,12 +628,12 @@ export default function StudentInterviewPage() {
                       </span>
                     </span>
                     <span className="rounded-full bg-[#F1EAF7] px-2.5 py-1 text-[10px] font-semibold text-[#4A3E8F]">
-                      {session.state}
+                      {STATE_LABELS[session.state]}
                     </span>
                   </span>
                   <span className="mt-1 block text-[11px] text-[#5F6B80]">
                     {session.answers_stored}/{total ?? session.questions_asked} answers
-                    {session.report_status === "READY" ? " · View feedback" : " · Feedback not ready yet"}
+                    {session.report_status === "READY" && " · View feedback"}
                   </span>
                 </button>
               ))}
@@ -638,7 +649,7 @@ export default function StudentInterviewPage() {
               <h3 className="text-[13px] font-semibold text-[#0A1931]">
                 Session review
               </h3>
-              {recordings.isError ? (
+              {givesWay(recordings) ? (
                 <StudentErrorState
                   error={recordings.error}
                   title="Recordings could not be loaded"
@@ -668,7 +679,7 @@ export default function StudentInterviewPage() {
                 </p>
               )}
 
-              {report.isError ? (
+              {givesWay(report) ? (
                 <StudentErrorState
                   error={report.error}
                   title="Session feedback could not be loaded"

@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
-  Text,
   TextInput,
   Pressable,
   ScrollView,
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { BookmarkSimple, ArrowLeft } from 'phosphor-react-native';
@@ -576,6 +576,7 @@ const s = StyleSheet.create({
     borderColor: '#DAD1F6',
   },
   input: {
+    fontFamily: 'GeneralSans-Regular',
     padding: 12,
     borderWidth: 1,
     borderColor: '#DAD1F6',

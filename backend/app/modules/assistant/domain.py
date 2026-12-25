@@ -285,19 +285,48 @@ class PlanRefusedError(ValueError):
 
 
 _URL = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Bounded, so a long text without an address costs no more than reading it.
+_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
+#: The usual endings of a web address (2026-12-24). A list, because "word.word"
+#: is also Node.js, Socket.io and B.Tech. In small letters or capitals, never
+#: "In": that is a new sentence with its space missing.
+_ENDINGS = (
+    "com|co|in|org|info|biz|xyz|online|site|website|shop|store|app|page|link|click|live|club"
+    "|top|vip|icu|work|jobs|careers|me|ly|gle?|cc|tk"
+)
+#: ".NET" is a skill and ".net" a web address, except in the names listed here.
+#: The name before the ending has two letters or more: B.Com is a degree.
+_SITE = re.compile(
+    r"(?<![\w.-])(?!(?i:asp|vb|ado|ml|dot)\.net\b)(?:[\w-]{1,63}\.){0,9}"
+    rf"(?:[\w-]{{2,63}}\.(?:net|{_ENDINGS}|{_ENDINGS.upper()}|Com)|t\.me)"
+    r"(?![\w-])(?::\d+)?(?:[/?#]\S*)?"
+)
+#: Ten digits or more are a phone number, however they are spaced. A date beside
+#: a time, or two sums or years together, can hold as many: those are matched
+#: first and put back.
+_DASH = r"\u2010-\u2015-"
+_JOIN = rf"(?:[^\S\n]|[().{_DASH}])"
+_DATE = rf"(?:\d\d?([./{_DASH}])\d\d?\2(?:19|20)\d\d|20\d\d([./{_DASH}])\d\d?\3\d\d?)"
+_SUM_OR_YEAR = r"(?:\d{2,7}[05]0(?:\.00)?|(?:19|20)\d\d)"
+_PHONE = re.compile(
+    rf"(\b(?:{_DATE}|{_SUM_OR_YEAR}(?:{_JOIN}{{1,3}}{_SUM_OR_YEAR})+)\b)"
+    rf"|(?<!\d)(?<!\d,)[+(]{{0,2}}\d(?:{_JOIN}{{0,3}}\d){{9,}}"
+)
 
 
 def scrub(text: str) -> str:
-    """Links and email addresses removed from what the model says.
+    """Links, web and email addresses, and phone numbers removed from what the
+    model says.
 
     A job description is written by an employer and read by the model; one
-    written to make the chat say "apply at this link" must not get a link on
-    screen in our voice. A job's real link is on its card, for a candidate
-    allowed to use it.
+    written to make the chat say "apply at this link" or "call this number"
+    must not get it on screen in our voice. A job's real link is on its card,
+    for a candidate allowed to use it.
     """
     text = _URL.sub("", text)
     text = _EMAIL.sub("", text)
+    text = _SITE.sub("", text)
+    text = _PHONE.sub(lambda found: found[1] or "", text)
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 

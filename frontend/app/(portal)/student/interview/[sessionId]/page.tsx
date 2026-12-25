@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { StudentPage } from "@/features/student/shell";
 import { Skeleton } from "@/components/common/loading";
 import { ConfirmModal } from "@/components/ui";
+import { givesWay } from "@/lib/api/error-message";
 import { Brain, Clock, Mic, Sparkles, Square, VideoOff } from "lucide-react";
 import { MeterBar, PillButton, SectionEyebrow, StatusChip, StudentAudioPlayer, StudentCard, StudentErrorState } from "@/features/student/components";
 import { QuestionAudio } from "@/features/student/interview/question-audio";
@@ -73,6 +74,7 @@ function InterviewSession({ id }: { id: string }) {
     }} />;
   }
 
+  const endedEarly = session.data?.state === "ABANDONED";
   return <StudentPage>
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
     {session.isLoading ? (
@@ -80,7 +82,7 @@ function InterviewSession({ id }: { id: string }) {
         <StudentCard className="!p-5"><Skeleton width="35%" height={14} radius={6} /><Skeleton className="mt-4" width="100%" height={6} radius={999} /></StudentCard>
         <StudentCard className="!p-5"><Skeleton width="75%" height={24} radius={8} /><Skeleton className="mt-3" width="52%" height={13} radius={6} /><Skeleton className="mt-7" width="100%" height={88} radius={15} /></StudentCard>
       </div>
-    ) : session.error ? (
+    ) : givesWay(session) ? (
       <StudentErrorState title="Interview unavailable" error={session.error} fallback="We could not load this interview." onRetry={() => void session.refetch()} />
     ) : session.data ? <>
       <StudentCard className="!p-5">
@@ -122,9 +124,11 @@ function InterviewSession({ id }: { id: string }) {
           <PillButton onClick={() => void interview.send()} disabled={busy} className="w-full !py-3.5 !text-[14px]">Keep and send answer</PillButton>
         </div> : null}
       </StudentCard> : done ? <StudentCard className="!p-6 text-center">
-        <h2 className="text-[20px] font-semibold text-[#0A1931]">{session.data.state === "ABANDONED" ? "Interview finished early" : "Interview completed"}</h2>
-        <p className="mt-1 text-[13px] text-[#5F6B80]">{session.data.state === "ABANDONED" ? "This attempt has ended." : "Your report appears in your interview history."}</p>
-        <Link href="/student/interview" className="mt-4 inline-block text-[13px] font-semibold text-[#5F4DB2] hover:underline">View interview history</Link>
+        <h2 className="text-[20px] font-semibold text-[#0A1931]">{endedEarly ? "Interview finished early" : "Interview completed"}</h2>
+        <p className="mt-1 text-[13px] text-[#5F6B80]">{endedEarly ? "This attempt has ended." : "Nice work. Your answers are saved."}</p>
+        <Link href={endedEarly ? "/student/interview" : `/student/interview/${id}/feedback`} className="mt-4 inline-block text-[13px] font-semibold text-[#5F4DB2] hover:underline">
+          {endedEarly ? "View interview history" : "View interview feedback"}
+        </Link>
       </StudentCard> : allStored ? <StudentCard className="!p-6 text-center">
         <h2 className="text-[20px] font-semibold text-[#0A1931]">All answers saved</h2>
         <p className="mt-1 text-[13px] text-[#5F6B80]">Finish to complete the session.</p>

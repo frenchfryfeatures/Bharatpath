@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
+import { Text } from '@/components/AppText';
 import { Play, Pause } from 'phosphor-react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { Radii } from '@/theme/tokens';
@@ -90,6 +91,7 @@ export function StudentAudioPlayer({
         </View>
 
         <Pressable
+          accessible={false}
           style={styles.trackContainer}
           onPress={handleSeek}
           onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}

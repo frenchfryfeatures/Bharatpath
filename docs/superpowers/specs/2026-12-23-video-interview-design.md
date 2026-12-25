@@ -513,7 +513,7 @@ Examples of the fixed advice:
 
 ## 12. Database and APIs
 
-### 12.1 Database (migration `0048_video_interviews`)
+### 12.1 Database (migration `0052_video_interviews`)
 
 | Change | Holds |
 |---|---|

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from docx import Document
+from fastapi import UploadFile
 
 from app.modules.candidate.extraction import ExtractedCareer
 from app.modules.resume import onboarding_service
@@ -19,6 +20,10 @@ def document_bytes():
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue()
+
+
+def uploaded(content: bytes) -> UploadFile:
+    return UploadFile(io.BytesIO(content))
 
 
 @pytest.mark.asyncio
@@ -40,7 +45,7 @@ async def test_preview_returns_facts_without_database_or_storage(monkeypatch):
     monkeypatch.setattr(onboarding_service.storage, "get_s3_client", store)
     event = AsyncMock()
     monkeypatch.setattr(onboarding_service, "emit", event)
-    result = await onboarding_service.preview(document_bytes())
+    result = await onboarding_service.preview(uploaded(document_bytes()), sender="203.0.113.7")
     assert result["full_name"] == "Priya Sharma"
     assert result["details"]["phone"] == "+919876543210"
     assert "full_name" not in result["details"]
@@ -51,7 +56,7 @@ async def test_preview_returns_facts_without_database_or_storage(monkeypatch):
 @pytest.mark.asyncio
 async def test_non_resume_bytes_are_refused():
     with pytest.raises(UploadRejectedError):
-        await onboarding_service.preview(b"not a PDF or DOCX")
+        await onboarding_service.preview(uploaded(b"not a PDF or DOCX"), sender="203.0.113.7")
 
 
 @pytest.mark.asyncio
@@ -71,7 +76,9 @@ async def test_verified_intake_stores_owner_file_and_never_scores(monkeypatch):
     monkeypatch.setattr(onboarding_service.repository, "set_parse_status", AsyncMock())
     events = AsyncMock()
     monkeypatch.setattr(onboarding_service, "emit", events)
-    result = await onboarding_service.intake(AsyncMock(), user_id=uid, content=document_bytes())
+    result = await onboarding_service.intake(
+        AsyncMock(info={}), user_id=uid, file=uploaded(document_bytes())
+    )
     assert result.id == version.id
     assert create_file.call_args.kwargs["user_id"] == uid
     assert str(uid) in client.put_object.call_args.kwargs["Key"]

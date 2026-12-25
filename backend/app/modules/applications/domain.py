@@ -27,7 +27,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Final, Literal
-from urllib.parse import urlsplit
+
+from app.core.links import is_shareable_link
 
 #: PRD section 9 / SRS 1.20.5. A fixed set, not a configurable pipeline.
 STAGES: Final = (
@@ -142,18 +143,7 @@ def _refuse_time(moment: datetime, *, now: datetime) -> str | None:
 
 
 def _refuse_link(url: str) -> str | None:
-    if len(url) > MAX_MEETING_URL_LENGTH or any(
-        ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url
-    ):
-        return "meeting_url_invalid"
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname
-    except ValueError:
-        return "meeting_url_invalid"
-    if parts.scheme != "https" or not host or "." not in host:
-        return "meeting_url_invalid"
-    if parts.username is not None or parts.password is not None:
+    if len(url) > MAX_MEETING_URL_LENGTH or not is_shareable_link(url):
         return "meeting_url_invalid"
     return None
 

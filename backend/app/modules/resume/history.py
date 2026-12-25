@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import connection_given_back
 from app.core.entitlements import has_active_college_seat, has_active_subscription
 from app.core.errors import ConflictError, NotFoundError
 from app.core.ratelimit import enforce
@@ -188,7 +190,8 @@ async def compare(
     left, right = content(old, a), content(current, b)
     if explain:
         await enforce("resume.compare_ai", subject=str(uid))
-        return (await comparison.advice(left, right)).model_dump()
+        async with connection_given_back(session):
+            return (await comparison.advice(left, right)).model_dump()
     complete = bool(structured_view(a.parsed)[0] and structured_view(b.parsed)[0])
     if not complete:
         # Do not report every field as added or removed when extraction failed.
@@ -197,7 +200,9 @@ async def compare(
         if not left["document"] or not right["document"]:
             left.pop("document")
             right.pop("document")
-    return {"rows": comparison.compare(left, right), "structured": complete}
+    # In a thread, so a slow pair of texts holds up nobody else's request.
+    rows = await asyncio.to_thread(comparison.compare, left, right)
+    return {"rows": rows, "structured": complete}
 
 
 async def preview(session: AsyncSession, uid: uuid.UUID, id: uuid.UUID) -> dict[str, Any]:

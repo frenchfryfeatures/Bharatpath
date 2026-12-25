@@ -1,14 +1,14 @@
 import { useScreenRefresh } from '@/hooks/useScreenRefresh';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { useRouter } from 'expo-router';
@@ -32,10 +32,10 @@ import { AssessmentSummary, CourseDetail, CourseLesson } from '@/types/course';
 import {
   checkoutCourse,
   coursesErrorMessage,
-  formatCourseDuration,
   formatPriceINR,
   formatTimerSeconds,
   getCourseDetail,
+  isSubscriptionRequiredError,
   recordLessonProgress,
 } from '@/services/api/courses';
 import { PaymentSheet } from '@/screens/subscription/PaymentSheet';
@@ -168,10 +168,10 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [membershipNeeded, setMembershipNeeded] = useState(false);
 
   // Video playback state
   const [activeLesson, setActiveLesson] = useState<CourseLesson | null>(null);
-  const [videoLoading, setVideoLoading] = useState(true);
   const [markingComplete, setMarkingComplete] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [playerAttempt, setPlayerAttempt] = useState(0);
@@ -194,6 +194,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       const data = await getCourseDetail(courseId);
       setCourse(data);
     } catch (caught) {
+      setMembershipNeeded(isSubscriptionRequiredError(caught));
       setError(coursesErrorMessage(caught, 'Could not load course details.'));
     } finally {
       setLoading(false);
@@ -207,7 +208,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
   }, [load]);
 
   // Find flattened list of all lessons
-  const allLessons = course?.modules.flatMap((m) => m.lessons) || [];
+  const allLessons = useMemo(() => course?.modules.flatMap((m) => m.lessons) ?? [], [course]);
 
   // Auto-select first lesson when course is unlocked and none is active
   useEffect(() => {
@@ -236,6 +237,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     else if (router.canGoBack()) router.back();
     else router.replace('/home');
   };
+  const seePlans = () => router.push('/subscription');
 
   const getNextLesson = (currentId: string): CourseLesson | null => {
     const idx = allLessons.findIndex((l) => l.id === currentId);
@@ -251,7 +253,6 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       return;
     }
     setActiveLesson(lesson);
-    setVideoLoading(true);
     setVideoError(false);
   };
 
@@ -260,7 +261,6 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     const next = getNextLesson(activeLesson.id);
     if (next) {
       setActiveLesson(next);
-      setVideoLoading(true);
     setVideoError(false);
     }
   };
@@ -275,11 +275,11 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     setMarkingComplete(true);
     try {
       // The real position the player reached, never the lesson's length:
-      // the server decides "watched" from it (BP-07).
+      // the server keeps it, to show how far they got (BP-07).
       const reached = furthestRef.current.get(lesson.id) ?? lesson.position_seconds ?? 0;
       const result = await recordLessonProgress(course.id, lesson.id, reached);
-      // The server decides "watched" (most of it, and long enough since it
-      // was opened) because a finished course adds to the Bharatpath Score.
+      // The server decides "watched" (long enough since it was opened)
+      // because finishing a course is kept on their record.
       // Move on only when it agreed; before, the screen skipped ahead as if
       // every press counted and nothing was recorded.
       const fresh = await getCourseDetail(course.id);
@@ -290,7 +290,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
         setActiveLesson(current);
         AppAlert.alert(
           'Keep watching',
-          'This lesson counts as complete once you have watched most of it. Keep the video playing and try again.',
+          'You can complete a lesson 10 seconds after opening it. Try again in a moment.',
         );
         return;
       }
@@ -300,11 +300,16 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       const index = refreshed.findIndex((l) => l.id === lesson.id);
       const next = refreshed.slice(index + 1).find((l) => !l.completed) ?? null;
       setActiveLesson(next ?? current);
-      if (next) setVideoLoading(true);
     setVideoError(false);
     } catch (err) {
       console.warn('[Courses] Failed to record lesson progress:', err);
-      AppAlert.alert('Could not save progress', coursesErrorMessage(err, 'Check your connection and try again.'));
+      AppAlert.alert(
+        'Could not save progress',
+        coursesErrorMessage(err, 'Check your connection and try again.'),
+        isSubscriptionRequiredError(err)
+          ? [{ text: 'See membership plans', onPress: seePlans }, { text: 'Not now', style: 'cancel' }]
+          : undefined,
+      );
     } finally {
       completingRef.current = null;
       setMarkingComplete(false);
@@ -326,13 +331,15 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
         redirect_url: result.redirect_url,
       });
     } catch (caught) {
+      setMembershipNeeded(isSubscriptionRequiredError(caught));
       setError(coursesErrorMessage(caught, 'Could not start payment.'));
     } finally {
       setPurchasing(false);
     }
   };
 
-  const handlePaymentSuccess = () => {
+  // Paid or not: the bank may have answered just before they closed the window.
+  const closePayment = () => {
     setCheckout(null);
     load();
   };
@@ -343,11 +350,6 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     try { msg = JSON.parse(raw); } catch { return; }
     if (msg.type === 'error') {
       setVideoError(true);
-      setVideoLoading(false);
-      return;
-    }
-    if (msg.type === 'ready') {
-      setVideoLoading(false);
       return;
     }
     if (msg.type !== 'position' || typeof msg.t !== 'number' || !Number.isFinite(msg.t)) return;
@@ -365,7 +367,6 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
 
   const retryPlayer = async () => {
     setVideoError(false);
-    setVideoLoading(true);
     // An upload's link is presigned and may have expired: fetch fresh ones.
     try {
       const fresh = await getCourseDetail(courseId);
@@ -394,15 +395,15 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       {/* Top Header */}
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={goBack}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={goBack}>
           <ArrowLeft size={18} color={Colors.navy} weight="bold" />
         </Pressable>
         <View style={styles.headerTextCol}>
           <Text style={styles.headerTitle} numberOfLines={1}>
-            {course?.title || 'Certified Course'}
+            {course?.title || 'Skill course'}
           </Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {course ? `${course.lessons_total} ${course.lessons_total === 1 ? 'Lesson' : 'Lessons'} • Readiness-building course` : 'BharatPath Learning'}
+            {course ? `${course.lessons_total} ${course.lessons_total === 1 ? 'Lesson' : 'Lessons'} • Self-paced videos` : 'BharatPath Learning'}
           </Text>
         </View>
       </View>
@@ -417,7 +418,8 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
             </View>
             <Text style={styles.lockedHeadline}>Unlock to Stream All Lessons</Text>
             <Text style={styles.lockedSub}>
-              Purchase once to watch every lesson and save your progress.
+              Buy it once and watch every lesson while your BharatPath plan is
+              active. A course does not change your Bharatpath Score.
             </Text>
             <Pressable
               style={({ pressed }) => [
@@ -440,7 +442,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
         ) : activeLesson && (videoError || !activePlayer) ? (
           <View style={styles.idlePlayer} accessibilityRole="alert">
             <WarningCircle size={36} color="#F4D685" weight="fill" />
-            <Text style={styles.idleText}>This lesson's video could not be loaded.</Text>
+            <Text style={styles.idleText}>This lesson&apos;s video could not be loaded.</Text>
             <Pressable
               style={({ pressed }) => [styles.playerUnlockBtn, pressed && styles.btnPressed]}
               onPress={() => void retryPlayer()}
@@ -464,8 +466,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
               originWhitelist={['*']}
               startInLoadingState={true}
               onMessage={(event) => handlePlayerMessage(event.nativeEvent.data)}
-              onError={() => { setVideoError(true); setVideoLoading(false); }}
-              onLoadEnd={() => setVideoLoading(false)}
+              onError={() => setVideoError(true)}
               renderLoading={() => (
                 <View style={styles.videoLoader}>
                   <ActivityIndicator size="large" color="#F4D685" />
@@ -553,8 +554,8 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
           <View style={styles.errorContainer}>
             <WarningCircle size={28} color={Colors.red.fg} weight="fill" />
             <Text style={styles.errorTitle}>{error}</Text>
-            <Pressable style={styles.retryBtn} onPress={load}>
-              <Text style={styles.retryBtnText}>Try Again</Text>
+            <Pressable style={styles.retryBtn} onPress={membershipNeeded ? seePlans : load} accessibilityRole="button">
+              <Text style={styles.retryBtnText}>{membershipNeeded ? 'See membership plans' : 'Try Again'}</Text>
             </Pressable>
           </View>
         ) : course ? (
@@ -563,6 +564,9 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
               <View style={styles.inlineError} accessibilityRole="alert">
                 <WarningCircle size={16} color={Colors.red.fg} weight="fill" />
                 <Text style={styles.inlineErrorText}>{error}</Text>
+                {membershipNeeded ? (
+                  <Text accessibilityRole="button" onPress={seePlans} style={styles.inlineErrorLink}>See membership plans</Text>
+                ) : null}
               </View>
             ) : null}
             {/* Course Summary & Progress Card */}
@@ -723,7 +727,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
       {course?.locked && (
         <View style={styles.bottomBar}>
           <View style={styles.bottomPriceCol}>
-            <Text style={styles.bottomPriceLabel}>One-time Certification Access</Text>
+            <Text style={styles.bottomPriceLabel}>One-time price</Text>
             <Text style={styles.bottomPriceValue}>
               {formatPriceINR(course.price_minor)}
             </Text>
@@ -761,8 +765,9 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
         <PaymentSheet
           checkout={checkout}
           planLabel={`Course: ${course.title}`}
-          onPaid={handlePaymentSuccess}
-          onClose={() => setCheckout(null)}
+          kind="course"
+          onPaid={closePayment}
+          onClose={closePayment}
         />
       )}
     </SafeAreaView>
@@ -780,6 +785,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.red.bg,
   },
   inlineErrorText: { flex: 1, color: Colors.red.fg, fontSize: 13 },
+  inlineErrorLink: { paddingVertical: 6, fontFamily: 'GeneralSans-Semibold', fontSize: 13, color: '#5F4DB2' },
   safe: {
     flex: 1,
     backgroundColor: '#FFFCF7',

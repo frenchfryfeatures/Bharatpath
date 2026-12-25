@@ -28,8 +28,7 @@ on 2026-12-24 with the suggested answers in section 11.
 - Off by config `ai_interviews.sale` (`{"enabled": bool}`, seeded off). Off stops selling and hides
   the label. **What was already sold keeps working.**
 - Students are told they are recorded, who will watch, and when it is deleted.
-- Migration `0050_ai_interviews`, after 0049. `uat` has its own 0048, so 0048 to 0050 are
-  renumbered together when this branch merges.
+- Migration `0054_ai_interviews`, after 0053. (Planned as 0050; renumbered at the merge into `uat`.)
 
 ## Decisions made while planning
 

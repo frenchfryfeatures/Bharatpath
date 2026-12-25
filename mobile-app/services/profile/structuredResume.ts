@@ -262,12 +262,25 @@ export function sanitizeCity(raw: unknown): string {
   return trimmed;
 }
 
+/**
+ * A study-time placement, by the server's rule (`professional.is_internship`).
+ * "Trainee" is left out on purpose: a Management Trainee holds a full-time job.
+ */
+const INTERNSHIP = /\b(interns?|internships?|apprentice(ship)?s?|articleship)\b/i;
+
 /** Map a READY structured resume directly into the server-driven career form. */
 export function structuredResumeCareerDetails(
   resume: ParsedStructuredResume,
   current: CareerDetails,
 ): CareerDetails {
-  const latestRole = resume.experience?.[0];
+  const roles = resume.experience ?? [];
+  // An internship alone leaves a fresher a fresher; someone who says they are
+  // experienced is believed.
+  const onlyInternships =
+    roles.length > 0 &&
+    current.work_status !== 'EXPERIENCED' &&
+    roles.every((role) => INTERNSHIP.test(`${role.job_title ?? ''} ${role.employment_type ?? ''}`));
+  const latestRole = onlyInternships ? undefined : roles[0];
   const education = resume.education?.[0];
   const parsed: CareerDetails = {
     phone:
@@ -278,11 +291,11 @@ export function structuredResumeCareerDetails(
     // school may be in a different city, so only use a role marked current as
     // a fallback when the header has no location.
     current_city: sanitizeCity(
-      resume.location || (latestRole?.is_current ? latestRole.location : '') || '',
+      resume.location || (roles[0]?.is_current ? roles[0].location : '') || '',
     ),
     headline: resume.headline || resume.summary || '',
     key_skills: resume.skills ?? [],
-    work_status: latestRole ? 'EXPERIENCED' : '',
+    work_status: onlyInternships ? 'FRESHER' : latestRole ? 'EXPERIENCED' : '',
     currently_employed: latestRole
       ? latestRole.is_current
         ? 'YES'
@@ -300,9 +313,11 @@ export function structuredResumeCareerDetails(
     institution: education?.institution || '',
     starting_year: yearValue(education?.start_date),
     passing_year: yearValue(education?.end_date),
-    ...(resume.experience?.length
-      ? experienceDuration(resume.experience)
-      : {}),
+    ...(onlyInternships
+      ? { experience_years: 0, experience_months: 0, currently_employed: 'NO' }
+      : roles.length
+        ? experienceDuration(roles)
+        : {}),
   };
   return {
     ...current,

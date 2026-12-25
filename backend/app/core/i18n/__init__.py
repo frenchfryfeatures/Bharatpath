@@ -10,7 +10,7 @@ needs a native-speaker pass before launch.**
 
 Nine locales. The client named six -- English, Hindi, Bengali, Kannada,
 Marathi and Punjabi -- and those are `PRIORITY_LOCALES`, held to full coverage
-by a test. Gujarati, Tamil and Telugu are kept with the core strings only;
+by a test. Gujarati, Tamil and Telugu are kept with core and notification strings;
 every other key falls back to English.
 
 **A language is supported only if it is in `SUPPORTED_LOCALES` and has a
@@ -75,7 +75,7 @@ LOCALE_CODES: Final[frozenset[str]] = frozenset(loc.code for loc in SUPPORTED_LO
 #:
 #: The other three shipped before that list existed. They are kept -- removing
 #: a language somebody may already have chosen is a product decision, not a
-#: tidy-up -- but they carry the core strings only, and fall back to English
+#: tidy-up -- but they carry core and notification strings, and fall back to English
 #: per key for the rest. `missing_keys(locale)` says exactly what is absent.
 #:
 #: A code here needs both a bundle and a `SUPPORTED_LOCALES` entry; without

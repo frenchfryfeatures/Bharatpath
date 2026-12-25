@@ -238,16 +238,15 @@ export function ApplicationsBrowse({
             error={invitations.pages.error}
             onRetry={invitations.pages.retry}
           />
-        ) : loading ? (
+        ) : null}
+        {loading ? (
           <BrowseSkeleton view={view} />
-        ) : entries.length === 0 ? (
+        ) : entries.length ? (
+          view === "grid" ? <CandidateGrid entries={entries} /> : <CandidateList entries={entries} />
+        ) : invitations?.pages.error ? null : (
           <p className="rounded-[12px] border border-dashed border-[#d9dee7] bg-white px-4 py-12 text-center text-[13px] text-[#777f90]">
             {emptyMessage}
           </p>
-        ) : view === "grid" ? (
-          <CandidateGrid entries={entries} />
-        ) : (
-          <CandidateList entries={entries} />
         )}
 
         {!loading && hasMore ? (

@@ -5,7 +5,8 @@
  */
 import { ScreenSkeleton } from '@/components/feedback/ScreenSkeleton';
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -219,8 +220,8 @@ export default function ResumeDetailsRoute() {
 
         const preferred = pickCurrentVersion(list);
         if (!preferred) {
-          setError('No resume found on your profile yet.');
-          setIsLoading(false);
+          setVersionId(undefined);
+          setVersionDetails(null);
           return;
         }
 
@@ -233,7 +234,10 @@ export default function ResumeDetailsRoute() {
         hasLoadedResume.current = true;
       } catch (err: any) {
         if (cancelled) return;
-        setError(err?.message || 'Could not load your resume details.');
+        const reason = err?.message || 'Could not load your resume details.';
+        // A resume already on the page stays there.
+        if (hasLoadedResume.current) AppToast.error(reason);
+        else setError(reason);
       } finally {
         if (!cancelled) {
           setIsLoading(false);
@@ -474,8 +478,10 @@ export default function ResumeDetailsRoute() {
           refreshScore();
           setStep('score-reveal');
         }}
-        onContinueWithoutScore={() => {
+        onContinueWithoutScore={(failed) => {
           refreshScore();
+          // Nothing is running in the background when the request failed.
+          if (failed) return handleBack();
           AppAlert.alert(
             'Resume Saved',
             'Your updated resume is confirmed. Your Bharatpath Score is being updated in the background.',
@@ -490,10 +496,9 @@ export default function ResumeDetailsRoute() {
   if (step === 'score-reveal') {
     return (
       <ScoreRevealScreen
-        mode="initial"
         score={candidateScore?.value ?? undefined}
         band={candidateScore?.band}
-        onSave={() => {
+        onContinue={() => {
           if (candidateScore?.value != null) {
             setCandidateScore(candidateScore);
             updateCandidateScore(candidateScore.value, candidateScore.band, candidateScore.computed_at);
@@ -520,16 +525,22 @@ export default function ResumeDetailsRoute() {
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.errorContainer}>
         <StatusBar style="dark" />
         <View style={styles.errorHeader}>
-          <Pressable style={styles.backButton} onPress={handleBack}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.backButton} onPress={handleBack}>
             <ArrowLeft size={18} color="#0A1931" weight="bold" />
           </Pressable>
           <Text style={styles.headerTitle}>Your resume</Text>
         </View>
         <View style={styles.errorContent}>
-          <Text style={styles.errorText}>{error || 'Unable to load resume details.'}</Text>
-          <Pressable style={styles.primaryButton} onPress={handleUploadNewPress}>
-            <Text style={styles.primaryButtonText}>Upload a Resume</Text>
-          </Pressable>
+          <Text style={styles.errorText}>{error || 'No resume found on your profile yet.'}</Text>
+          {error ? (
+            <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => setResumeRevision((value) => value + 1)}>
+              <Text style={styles.primaryButtonText}>Try again</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={handleUploadNewPress}>
+              <Text style={styles.primaryButtonText}>Upload a Resume</Text>
+            </Pressable>
+          )}
           <Pressable style={[styles.primaryButton, styles.secondaryButton]} onPress={handleBack}>
             <Text style={styles.secondaryButtonText}>Return to Profile</Text>
           </Pressable>

@@ -1,6 +1,7 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
 import { getFreshToken } from "@/lib/auth/refresh-session";
+import { PROFILE_REVIEW_SUPPORT_HREF } from "@/features/student/support/links";
 
 import type {
   Notification,
@@ -12,8 +13,7 @@ import type {
   NotificationType,
 } from "@/features/notifications/types/notification.types";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "https://bharatpath-api.duckdns.org/api/v1";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://bharatpath-api.duckdns.org/api/v1";
 
 function notificationType(templateCode: string): NotificationType {
   if (templateCode.includes("SHORTLIST_INVITED")) return "JOB";
@@ -32,9 +32,10 @@ function notificationType(templateCode: string): NotificationType {
 function toNotification(item: NotificationInboxItem): Notification {
   return {
     id: item.id,
+    heading: item.heading,
     templateCode: item.template_code,
     type: notificationType(item.template_code),
-    title: item.body,
+    title: item.subject ? `${item.subject} — ${item.body}` : item.body,
     timestamp: item.created_at,
     read: item.read_at !== null,
     href: notificationHref(item),
@@ -63,20 +64,53 @@ export function notificationHref(
   if (portal === "employer" && destination?.kind === "APPLICATION") {
     return id ? `/employer/applications?application=${id}` : "/employer/applications";
   }
+  if (portal === "student" && templateCode === "IN_APP_PROFILE_UNDER_REVIEW")
+    return PROFILE_REVIEW_SUPPORT_HREF;
+  if (portal === "admin" && templateCode === "IN_APP_INTEGRITY_REVIEW")
+    return "/admin/queue?tab=integrity";
+  if (portal === "admin" && templateCode === "IN_APP_SUPPORT_ESCALATION") return "/admin/support";
+  if (portal === "admin" && destination?.kind === "STAFF_SUPPORT")
+    return id ? `/admin/support?thread=${id}` : "/admin/support";
+  if (portal === "admin" && destination?.kind === "DISPUTES") return "/admin/disputes";
+  if (portal === "college" && destination?.kind === "ROSTER") return "/college/students";
+  if (portal === "employer" && destination?.kind === "HIRING") return "/employer/applications";
   // Every other server destination is a candidate's screen.
   if (portal !== "student" && destination && destination.kind !== "INBOX") return undefined;
   // Business templates keep their portal routes even when the server sends INBOX.
   if (destination && destination.kind !== "INBOX") {
     switch (destination.kind) {
-      case "APPLICATION": return id ? `/student/board/${id}` : "/student/board";
-      case "APPLICATIONS": return "/student/board";
-      case "JOB": return id ? `/student/jobs/${id}` : "/student/jobs";
-      case "AI_INTERVIEW": return id ? `/student/ai-interviews/${id}` : "/student/ai-interviews";
-      case "INTERVIEW_REPORT": return id ? `/student/interview/${id}/feedback` : "/student/interview";
-      case "PROFILE": return "/student/profile";
-      case "STREAK": return "/student/streak";
-      case "SUPPORT": return id ? `/student/support?thread=${id}` : "/student/support";
-      case "COURSE": return id ? `/student/courses/${id}` : "/student/courses";
+      case "JOBS":
+        return "/student/jobs";
+      case "COLLEGE_INVITATIONS":
+        return "/student/college";
+      case "INVITES":
+        return "/student/invites";
+      case "COURSES":
+        return "/student/courses";
+      case "COURSE":
+        return id ? `/student/courses/${id}` : "/student/courses";
+      case "INTERVIEWS":
+        return "/student/interview";
+      case "PRIVACY":
+        return "/student/profile/privacy-policy#your-data";
+      case "DISPUTES":
+        return "/student/support";
+      case "APPLICATION":
+        return id ? `/student/board/${id}` : "/student/board";
+      case "APPLICATIONS":
+        return "/student/board";
+      case "JOB":
+        return id ? `/student/jobs/${id}` : "/student/jobs";
+      case "AI_INTERVIEW":
+        return id ? `/student/ai-interviews/${id}` : "/student/ai-interviews";
+      case "INTERVIEW_REPORT":
+        return id ? `/student/interview/${id}/feedback` : "/student/interview";
+      case "PROFILE":
+        return "/student/profile";
+      case "STREAK":
+        return "/student/streak";
+      case "SUPPORT":
+        return id ? `/student/support?thread=${id}` : "/student/support";
     }
   }
   if (destination?.kind === "INBOX" && !templateCode.startsWith("IN_APP_KYB_")) return undefined;
@@ -88,6 +122,7 @@ export function notificationHref(
     case "IN_APP_KYB_RESUBMITTED":
       return "/admin/queue?tab=kyb";
     // Owner: sent back or rejected, the fix happens on the verification page.
+    case "IN_APP_KYB_APPROVED":
     case "IN_APP_KYB_NEEDS_INFO":
     case "IN_APP_KYB_REJECTED":
       return "/employer/settings";
@@ -104,8 +139,7 @@ const rawBaseQuery = fetchBaseQuery({
   prepareHeaders: async (headers) => {
     headers.set("Accept", "application/json");
 
-    const bearerToken =
-      (await getFreshToken()) ?? process.env.NEXT_PUBLIC_API_BEARER_TOKEN;
+    const bearerToken = (await getFreshToken()) ?? process.env.NEXT_PUBLIC_API_BEARER_TOKEN;
     if (bearerToken) {
       headers.set("Authorization", `Bearer ${bearerToken}`);
     }
@@ -151,17 +185,29 @@ export const notificationApi = createApi({
       providesTags: ["Notifications"],
     }),
 
-    markNotificationRead: builder.mutation<
+    readThrough: builder.mutation<void, string>({
+      query: (through) => ({ url: "/notifications/read-all", method: "POST", params: { through } }),
+      invalidatesTags: ["Notifications"],
+    }),
+    engageNotice: builder.mutation<
       Notification,
-      string
+      { id: string; action: "OPEN" | "DISMISS" | "DISPLAY" }
     >({
+      query: ({ id, action }) => ({
+        url: `/notifications/${id}/engagement`,
+        method: "POST",
+        params: { action },
+      }),
+      transformResponse: (response: NotificationInboxItem) => toNotification(response),
+      invalidatesTags: (_, __, { action }) => (action === "DISPLAY" ? [] : ["Notifications"]),
+    }),
+    markNotificationRead: builder.mutation<Notification, string>({
       query: (notificationId) => ({
         url: `/notifications/${notificationId}/read`,
         method: "POST",
       }),
 
-      transformResponse: (response: NotificationInboxItem) =>
-        toNotification(response),
+      transformResponse: (response: NotificationInboxItem) => toNotification(response),
 
       invalidatesTags: ["Notifications"],
     }),
@@ -186,11 +232,23 @@ export const notificationApi = createApi({
       }),
 
       invalidatesTags: ["NotificationPreferences"],
+
+      // A switch moves at once, and moves back when it was not saved.
+      async onQueryStarted(changes, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          notificationApi.util.updateQueryData("getNotificationPreferences", undefined, (draft) => {
+            Object.assign(draft, changes, { options: { ...draft.options, ...changes.options } });
+          }),
+        );
+        await queryFulfilled.catch(patch.undo);
+      },
     }),
   }),
 });
 
 export const {
+  useEngageNoticeMutation,
+  useReadThroughMutation,
   useGetNotificationsQuery,
   useGetNotificationPreferencesQuery,
   useLazyGetNotificationsQuery,

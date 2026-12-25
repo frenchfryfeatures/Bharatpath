@@ -16,9 +16,10 @@ from app.core import openai_responses as oa
 from app.core.storage import _purge_prefix, delete_prefix
 from app.modules.interview import openai_vision
 from app.modules.interview.openai_vision import INSTRUCTIONS, OpenAIVisionProvider
-from app.modules.interview.vision import Photo, StubVisionProvider, VisionUnavailableError
+from app.modules.interview.vision import Photo, VisionUnavailableError
 from app.modules.interview.visual_domain import PHOTO_FIELDS, parse_observations
 from app.settings import Settings, get_settings
+from tests.fake_interview import FakeLooker
 from tests.unit.test_release_audit_fixes import _VersionedBucket
 
 PHOTOS = [Photo("Q2-1", b"\xff\xd8one"), Photo("Q2-2", b"\xff\xd8two")]
@@ -63,7 +64,7 @@ def _response(text: str) -> httpx.Response:
 async def test_photos_go_as_data_after_their_ids_and_nothing_else_does(
     monkeypatch: pytest.MonkeyPatch, sent: list[httpx.Request]
 ) -> None:
-    described = await StubVisionProvider().describe(photos=PHOTOS)
+    described = await FakeLooker().describe(photos=PHOTOS)
     _answers(monkeypatch, sent, _response(json.dumps(described.raw)))
     reply = await OpenAIVisionProvider(model_id="gpt-6-luna").describe(photos=PHOTOS)
     assert len(parse_observations(reply.raw, photo_ids=("Q2-1", "Q2-2"))) == 2
@@ -120,29 +121,12 @@ async def test_an_outage_is_unavailable_and_a_bad_answer_is_empty(
     assert (await provider.describe(photos=PHOTOS)).raw == {}
 
 
-def test_the_photo_review_needs_a_key_and_is_never_a_stub_for_students() -> None:
+def test_the_photo_review_needs_a_key() -> None:
     base = get_settings().model_dump()
     with pytest.raises(ValidationError, match="INTERVIEW_VISION_PROVIDER=openai needs"):
         Settings(**{**base, "interview_vision_provider": "openai", "openai_api_key": None})
     own = {"interview_vision_provider": "openai", "interview_vision_api_key": "k"}
     assert Settings(**{**base, **own}).interview_vision_model_id == "gpt-6-luna"
-    for environment in ("staging", "prod"):
-        with pytest.raises(ValidationError, match="INTERVIEW_VISION_PROVIDER=stub"):
-            Settings(
-                environment=environment,  # type: ignore[arg-type]
-                interview_vision_provider="stub",
-                interview_question_speech_provider="none",
-                interview_question_provider="openai",
-                interview_transcription_provider="none",
-                assistant_provider="openai",
-                interview_evaluation_provider="none",
-                openai_api_key="k",  # type: ignore[arg-type]
-                payments_provider="none",
-                database_url="postgresql+asyncpg://u:p@localhost/db",  # type: ignore[arg-type]
-                redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
-                auth_allow_local_tokens=False,
-                cognito_candidate_pool_id="ap-south-1_x",
-            )
 
 
 async def test_a_text_only_request_is_unchanged(
@@ -169,22 +153,32 @@ def _deleted(bucket: Any) -> list[dict[str, Any]]:
 
 async def test_deleting_a_prefix_takes_every_version_in_one_listing() -> None:
     entries: list[dict[str, str]] = [
-        {"Key": "interview-photos/u/s/0/0", "VersionId": "v1"},
-        {"Key": "interview-photos/u/s/0/1", "VersionId": "v1"},
-        {"Key": "interview-photos/u/s/0/1", "VersionId": "m1", "marker": "1"},
+        {"Key": "uploads/interview-photos/u/s/0/0", "VersionId": "v1"},
+        {"Key": "uploads/interview-photos/u/s/0/1", "VersionId": "v1"},
+        {"Key": "uploads/interview-photos/u/s/0/1", "VersionId": "m1", "marker": "1"},
     ]
     bucket = _VersionedBucket(entries)
-    _purge_prefix(bucket, "b", "interview-photos/u/s/0/", [])
+    _purge_prefix(bucket, "b", "uploads/interview-photos/u/s/0/", [])
     assert sorted((d["Key"][-1], d["VersionId"]) for d in _deleted(bucket)) == [
         ("0", "v1"),
         ("1", "m1"),
         ("1", "v1"),
     ]
     with pytest.raises(ValueError):
-        await delete_prefix(bucket="b", prefix="interview-photos/u/s/0", keys=[])
+        await delete_prefix(bucket="b", prefix="uploads/interview-photos/u/s/0", keys=[])
 
 
 def test_a_role_that_cannot_list_versions_still_deletes_the_known_photos() -> None:
     bucket = _VersionedBucket([], deny_listing=True)
     _purge_prefix(bucket, "b", "p/", ["p/0", "p/1"])
     assert _deleted(bucket) == [{"Key": "p/0"}, {"Key": "p/1"}]
+
+
+def test_a_role_that_cannot_remove_versions_still_deletes_every_photo() -> None:
+    """Each one, not only the last: the plain delete is all such a role has."""
+    keys = [f"p/{slot}" for slot in range(3)]
+    bucket = _VersionedBucket(
+        [{"Key": key, "VersionId": "v1"} for key in keys], deny_version_delete=True
+    )
+    _purge_prefix(bucket, "b", "p/", keys)
+    assert bucket.plain_deletes == keys

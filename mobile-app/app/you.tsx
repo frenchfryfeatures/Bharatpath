@@ -33,6 +33,8 @@ import {
   CandidateScoreResponse,
   bandLabel,
 } from '@/services/api/scoring';
+import { planStatus } from '@/services/profile/planStatus';
+import { missingScore, scoreRoute } from '@/screens/score/score-view';
 import { resolveCandidateFullName } from '@/services/profile/name';
 import { initialsFromName, nameFromEmail } from '@/services/profile/display';
 import {
@@ -89,6 +91,8 @@ export default function YouRoute() {
   const youFresh = isScreenCacheFresh(YOU_CACHE_KEY, 60_000);
   const [locationLabel, setLocationLabel] = useState<string>(cachedYou?.locationLabel ?? '');
   const score = candidateScore;
+  // The last read of the score failed, so there is nothing to wait for.
+  const [scoreUnread, setScoreUnread] = useState(false);
   const [activeApplications, setActiveApplications] = useState<ActiveApplicationCount | null>(
     cachedYou?.activeApplications ?? null,
   );
@@ -181,7 +185,7 @@ export default function YouRoute() {
   // Re-fetches on focus so edits, recalculated score and subscriptions immediately reflect.
   useFocusEffect(
     useCallback(() => {
-      refreshScore();
+      refreshScore().then((read) => setScoreUnread(read === null));
       refreshSubscription();
     }, [refreshScore, refreshSubscription])
   );
@@ -207,9 +211,16 @@ export default function YouRoute() {
     navigateToTab(router, 'you', tab, href);
   };
 
+  // An old score is not shown once the membership that opens it has ended.
+  const membershipEnded = subscription != null && !subscription.has_access;
   const scoreValue =
-    score?.status === 'READY' && score.value != null ? score.value : undefined;
-  const bandName = bandLabel(score?.band) || undefined;
+    !membershipEnded && score?.status === 'READY' && score.value != null ? score.value : undefined;
+  const noScore =
+    scoreValue != null ? null
+      : membershipEnded ? missingScore(null, { status: 402 })
+        : score ? missingScore(score.status)
+          : scoreUnread ? missingScore(null) : null;
+  const bandName = scoreValue != null ? bandLabel(score?.band) || undefined : undefined;
 
   return (
     <>
@@ -224,13 +235,13 @@ export default function YouRoute() {
       locationLabel={locationLabel || undefined}
       bandName={bandName}
       score={scoreValue}
-      scorePending={score == null || score.status !== 'READY'}
+      missingScore={noScore}
       activeApplications={activeApplications ? formatActiveApplicationCount(activeApplications) : undefined}
-      subscriptionState={subscription?.state}
+      subscriptionState={subscription ? planStatus(subscription).label : undefined}
       hasSubscriptionAccess={!!subscription?.has_access}
       activeTab="you"
       onTabPress={handleTabPress}
-      onScorePress={() => router.push('/score' as any)}
+      onScorePress={() => router.push(scoreRoute(noScore) as any)}
       onActiveApplicationsPress={() => router.push({ pathname: '/board', params: { view: 'applications' } } as any)}
       onAddonsPress={() => router.push('/addons' as any)}
       onResumeDetailsPress={() => router.push('/profile-details' as any)}

@@ -17,11 +17,13 @@ import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
+from app.core.db import connection_given_back
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.tenant import TenantContext
@@ -297,10 +299,13 @@ def _recording_key(row: Any, index: int) -> str:
     return recording_key(candidate_id=row.candidate_id, interview_id=row.id, question_index=index)
 
 
-async def _hear(session: AsyncSession, *, row: Any, answers: list[Any], now: datetime) -> None:
+async def _hear(
+    session: AsyncSession, *, ctx: TenantContext, row: Any, answers: list[Any], now: datetime
+) -> None:
     """Turn stored answers into text, newest first, so the next question can
     follow them up. **Best effort**: one that fails or is slow is simply not
-    heard, and the interview goes on."""
+    heard, and the interview goes on. `row` and `answers` are only read: no
+    database connection is held while listening."""
     transcriber = get_transcription_provider()
     if transcriber.name == "none":
         return
@@ -309,7 +314,9 @@ async def _hear(session: AsyncSession, *, row: Any, answers: list[Any], now: dat
         if answer.state != "STORED" or answer.heard_at is not None:
             continue
         try:
-            async with asyncio.timeout_at(give_up_at):
+            # The time limit is inside: it ends as an ordinary failure there, and
+            # the connection comes back knowing who is asking.
+            async with connection_given_back(session), asyncio.timeout_at(give_up_at):
                 sound = await sound_of(
                     bucket=_bucket(),
                     key=_recording_key(row, answer.question_index),
@@ -322,12 +329,18 @@ async def _hear(session: AsyncSession, *, row: Any, answers: list[Any], now: dat
         except TimeoutError:
             logger.warning("ai_interview_answer_too_slow", index=answer.question_index)
             return
-        except EvaluationUnavailableError:
+        except (EvaluationUnavailableError, storage.ObjectTooLargeError):
             logger.warning("ai_interview_answer_not_heard", index=answer.question_index)
             continue
-        await repository.save_answer(
-            session, answer=answer, transcript=heard.text[:20_000] or None, heard_at=now
+        # Withdrawn while we listened, and nothing of it may be written down.
+        await _open(session, ctx=ctx, interview_id=row.id, now=now, for_update=True)
+        kept = await repository.lock_answer(
+            session, interview_id=row.id, question_index=answer.question_index
         )
+        if kept is not None:
+            await repository.save_answer(
+                session, answer=kept, transcript=heard.text[:20_000] or None, heard_at=now
+            )
 
 
 async def _context(
@@ -359,6 +372,20 @@ async def _context(
     )
 
 
+async def _next_place(
+    session: AsyncSession, *, ctx: TenantContext, interview_id: uuid.UUID, now: datetime
+) -> tuple[Any, list[Any]] | None:
+    """The interview and what it has asked, when it is time to ask another.
+    What it answers stays true until the next wait."""
+    row = await _open(session, ctx=ctx, interview_id=interview_id, now=now)
+    # Not the row's own lock: an answer may finish uploading while this writes.
+    await repository.lock_interview(session, interview_id=row.id, purpose="next")
+    answers = await repository.answers(session, interview_id=row.id)
+    if len(answers) == QUESTIONS or any(a.state == "ASKED" for a in answers):
+        return None
+    return row, answers
+
+
 async def next_question(
     session: AsyncSession,
     *,
@@ -372,12 +399,11 @@ async def next_question(
     is safe. It waits for the last answer to be *recorded*, not uploaded: a
     slow connection never leaves somebody looking at an empty screen."""
     now = _now(now)
-    row = await _open(session, ctx=ctx, interview_id=interview_id, now=now)
-    # Not the row's own lock: an answer may finish uploading while this writes.
-    await repository.lock_interview(session, interview_id=row.id, purpose="next")
-    answers = await repository.answers(session, interview_id=row.id)
-    if len(answers) == QUESTIONS or any(a.state == "ASKED" for a in answers):
+    look = partial(_next_place, session, ctx=ctx, interview_id=interview_id, now=now)
+    place = await look()
+    if place is None:
         return
+    row, answers = place
     index = len(answers)
     prompt: str | None = row.plan["places"][index]
     if prompt is not None:
@@ -392,27 +418,46 @@ async def next_question(
             priority=True,
         )
         return
-    await _hear(session, row=row, answers=answers, now=now)
     provider = get_employer_question_provider()
-    context = await _context(session, ctx=ctx, row=row, answers=answers)
-    drafted = await draft_question(
-        provider,
-        context=context,
-        already_asked=[*context.earlier_questions, *(a.prompt for a in answers)],
-    )
-    await repository.insert_answer(
-        session,
-        interview_id=row.id,
-        tenant_id=row.tenant_id,
-        candidate_id=row.candidate_id,
-        question_index=index,
-        prompt=drafted.prompt,
-        source=SOURCE_AI,
-        priority=False,
-        model_id=provider.model_id,
-        prompt_version=provider.prompt_version,
-    )
-    logger.info("ai_interview_question_written", index=index, kind=drafted.kind)
+    async with interview_service.one_request_pays(
+        session, user_id=row.candidate_id, what="employer-question"
+    ):
+        place = await look()
+        if place is None or len(place[1]) != index:
+            return
+        await _hear(session, ctx=ctx, row=place[0], answers=place[1], now=now)
+        place = await look()
+        if place is None or len(place[1]) != index:
+            return
+        row, answers = place
+        context = await _context(session, ctx=ctx, row=row, answers=answers)
+        async with connection_given_back(session):
+            drafted = await draft_question(
+                provider,
+                context=context,
+                already_asked=[
+                    *context.earlier_questions,
+                    *(q.prompt for q in context.this_session),
+                ],
+            )
+        # The model was waited for without the lock, so it is looked at again.
+        place = await look()
+        if place is None or len(place[1]) != index:
+            return
+        row, _ = place
+        await repository.insert_answer(
+            session,
+            interview_id=row.id,
+            tenant_id=row.tenant_id,
+            candidate_id=row.candidate_id,
+            question_index=index,
+            prompt=drafted.prompt,
+            source=SOURCE_AI,
+            priority=False,
+            model_id=provider.model_id,
+            prompt_version=provider.prompt_version,
+        )
+        logger.info("ai_interview_question_written", index=index, kind=drafted.kind)
 
 
 async def question_audio(
@@ -426,6 +471,8 @@ async def question_audio(
     if asked is None or row.recordings_deleted_at is not None:
         raise QuestionNotAskedError()
     return await interview_service.spoken(
+        session,
+        user_id=row.candidate_id,
         bucket=_bucket(),
         key=question_audio_key(
             candidate_id=row.candidate_id, interview_id=row.id, question_index=question_index
@@ -516,7 +563,9 @@ async def upload(
     ttl = get_settings().presigned_url_ttl_seconds
     return UploadTicket(
         url=await storage.presign_put(
-            bucket=_bucket(), key=_recording_key(row, question_index), expires_in=ttl
+            bucket=_bucket(),
+            key=storage.incoming_key(_recording_key(row, question_index)),
+            expires_in=ttl,
         ),
         expires_in_seconds=ttl,
         max_bytes=max_bytes(row.kind),
@@ -555,12 +604,12 @@ async def store(
         raise NotOpenError(params={"state": closed})
 
     bucket, key = _bucket(), _recording_key(row, question_index)
-    held = await storage.head_object(bucket=bucket, key=key)
-    if held is None:
+    size_bytes = await storage.take_upload(bucket=bucket, key=key, max_bytes=max_bytes(row.kind))
+    if size_bytes is None:
         raise AnswerNotUploadedError()
     head = await storage.read_head_bytes(bucket=bucket, key=key, count=_SNIFF_BYTES)
     refusal = recording_refusal(
-        kind=row.kind, head=head, size_bytes=held["size_bytes"], duration_ms=duration_ms
+        kind=row.kind, head=head, size_bytes=size_bytes, duration_ms=duration_ms
     )
     if refusal is not None:
         await storage.delete_object(bucket=bucket, key=key)
@@ -571,7 +620,7 @@ async def store(
         answer=answer,
         state="STORED",
         mime=stored_mime(kind=row.kind, head=head),
-        size_bytes=held["size_bytes"],
+        size_bytes=size_bytes,
         duration_ms=duration_ms,
         stored_at=now,
     )

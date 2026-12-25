@@ -11,7 +11,7 @@ import {
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ResumePreviewViewer } from "@/features/student/components/resume-preview-viewer";
 import { StudentPage } from "@/features/student/shell";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   showErrorFeedback,
   showSuccessFeedback,
@@ -125,7 +125,7 @@ function Entry({
           }}
         >
           <input
-            className="w-full rounded-lg border p-2"
+            className="w-full rounded-lg border border-[#E7E0D4] p-2"
             aria-label="Version name"
             maxLength={80}
             placeholder="Version name"
@@ -198,8 +198,9 @@ function scoreLabel(item: Checkpoint) {
 }
 
 function Document({ item }: { item: Checkpoint }) {
-  const { currentData: data, isError, refetch } = useSavedPreviewQuery(item.id);
-  if (isError)
+  const preview = useSavedPreviewQuery(item.id);
+  const { currentData: data, refetch } = preview;
+  if (givesWay(preview))
     return (
       <button className={button} onClick={() => refetch()}>
         Retry preview
@@ -347,7 +348,8 @@ function Comparison({
   restore: () => void;
 }) {
   const selection = { id: old.id, current_id: current.id };
-  const { data, error, refetch } = useCompareSavedQuery(selection);
+  const comparison = useCompareSavedQuery(selection);
+  const { data } = comparison;
   const [explain, ai] = useExplainSavedMutation();
   const [all, setAll] = useState(false);
   const [docs, setDocs] = useState(false);
@@ -426,8 +428,8 @@ function Comparison({
       </div>
       {docs ? (
         <Documents old={old} current={current} />
-      ) : error ? (
-        <button className={button} onClick={() => refetch()}>
+      ) : givesWay(comparison) ? (
+        <button className={button} onClick={() => comparison.refetch()}>
           Retry comparison
         </button>
       ) : !rows ? (
@@ -503,9 +505,10 @@ function Comparison({
 }
 
 export function ResumeHistory() {
-  const { data, isError, refetch } = useSavedResumesQuery(undefined, {
+  const saved = useSavedResumesQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
+  const { data, refetch } = saved;
   const [selected, select] = useState("");
   const [pending, confirm] = useState<{
     item: Checkpoint;
@@ -549,7 +552,7 @@ export function ResumeHistory() {
         Your last 10 saved versions, including your current resume. Bookmarks
         stay within this list.
       </p>
-      {isError ? (
+      {givesWay(saved) ? (
         <button className={button} onClick={() => refetch()}>
           Retry history
         </button>

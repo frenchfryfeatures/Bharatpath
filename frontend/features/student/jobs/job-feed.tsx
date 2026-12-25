@@ -52,7 +52,6 @@ export function JobFeed() {
   const [skill, setSkill] = useState("");
   const [minSalaryMinor, setMinSalaryMinor] = useState<number | null>(null);
   const [verifiedOnly,setVerifiedOnly]=useState(false);
-  const [revision,bump]=useState(0);
   const [sort, setSort] = useState<JobSort>("relevant");
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   // How many jobs the feed lists in all, so the label is not just what has loaded so far.
@@ -82,11 +81,12 @@ export function JobFeed() {
       [fetchJobs, debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort, verifiedOnly],
     ),
     // A new order starts again from the first page: a cursor belongs to the order it came from.
-    [debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort, verifiedOnly, revision],
+    [debouncedSearch, location, workMode, skill, minSalaryMinor, qualifiedOnly, sort, verifiedOnly],
     true,
     { keepPreviousData: true, refreshOnFocus: true },
   );
   const loadMoreFromObserver = useEffectEvent(jobs.loadMore);
+  const listed = total.data ?? jobs.items.length;
 
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
@@ -134,7 +134,11 @@ export function JobFeed() {
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <span className="text-[11px] font-bold uppercase leading-4 tracking-[0.12em] text-[#5F6B80]">
-            {jobs.isLoading ? "Finding jobs" : `${number.format(total.data ?? jobs.items.length)} jobs`}
+            {jobs.isLoading
+              ? "Finding jobs"
+              : jobs.error && !jobs.items.length
+                ? ""
+                : `${number.format(listed)} ${listed === 1 ? "job" : "jobs"}`}
           </span>
           <div role="radiogroup" aria-label="Sort jobs" className="flex items-center gap-1.5">
             <span className="mr-0.5 hidden text-[12px] font-medium text-[#5F6B80] sm:inline">Sort by</span>
@@ -169,11 +173,12 @@ export function JobFeed() {
             title="Jobs unavailable"
             error={jobs.error}
             fallback="Could not load jobs."
+            onRetry={jobs.retry}
           />
         ) : jobs.items.length ? (
           <>
             <div aria-busy={jobs.isRefreshing} className={`grid auto-rows-fr gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
-              {jobs.items.map(job=><RankedCard key={job.id} job={job} onChange={()=>{bump(v=>v+1); void total.refetch();}}>
+              {jobs.items.map(job=><RankedCard key={job.id} job={job}>
               {"provider" in job ? <ExternalJobCard job={job}/> : <JobCard job={job} matchReasons={job.fit_reasons}/>}
               </RankedCard>)}
               {jobs.isLoadingMore ? (
@@ -185,18 +190,12 @@ export function JobFeed() {
             </div>
 
             {jobs.error ? (
-              <div className="flex flex-col items-center gap-2 pt-1">
-                <span className="text-[13px] text-[#5F6B80]">
-                  Could not update jobs. Your last results are shown.
-                </span>
-                <button
-                  type="button"
-                  onClick={jobs.retry}
-                  className="rounded-full border border-[#E7E0D4] bg-white px-5 py-2.5 text-[13px] font-semibold text-[#0A1931] transition-colors hover:bg-[#F7F3EC] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Try again
-                </button>
-              </div>
+              <StudentErrorState
+                variant="inline"
+                error={jobs.error}
+                message="Could not update jobs. Your last results are shown."
+                onRetry={jobs.retry}
+              />
             ) : null}
 
             <div
@@ -208,9 +207,9 @@ export function JobFeed() {
         ) : jobs.isRefreshing ? <p role="status">Finding jobs…</p> : (
           <EmptyState
             icon={debouncedSearch.trim() || verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? <Search size={22} /> : <BriefcaseBusiness size={22} />}
-            title={debouncedSearch.trim() ? "No results found" : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "No jobs match these filters" : "No jobs in your area yet"}
-            message={debouncedSearch.trim() ? "Try a different search or clear your search." : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "Try clearing a filter." : "Adjust your filters to explore opportunities in other locations."}
-            action={!debouncedSearch.trim() && !(verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor) ? <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button> : undefined}
+            title={debouncedSearch.trim() ? "No results found" : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "No jobs match these filters" : "No jobs match right now"}
+            message={debouncedSearch.trim() ? "Try a different search or clear your search." : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "Try clearing a filter." : "Change your filters, or check back soon."}
+            action={!debouncedSearch.trim() ? <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button> : undefined}
           />
         )}
       </div>

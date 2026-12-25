@@ -154,11 +154,12 @@ resource "aws_s3_bucket_lifecycle_configuration" "exports" {
 # Add that retention rule to this resource once the policy is decided.
 # The diagnostic payloads have their own prefix and contain no recorded audio.
 #
-# The photos of a video interview (2026-12-23) have one too, and a rule students
-# are promised: deleted once reviewed, always within a day. The API deletes them
-# itself (`interview.visual_service`); this is the floor underneath that. **Both
-# rules must stay in this one resource**: S3 keeps one lifecycle document per
-# bucket, and a second resource would silently replace this one.
+# The photos of a video interview (2026-12-23) are under `uploads/` and never
+# leave it, so the rule for unfinished uploads is theirs too, and it is one
+# students are promised: deleted once reviewed, always within a day. The API
+# deletes them itself (`interview.visual_service`); this is the floor underneath
+# that. **Never lengthen it.** Both rules must stay in this one resource: S3 keeps
+# one lifecycle document per bucket, and a second would silently replace this one.
 resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
   bucket = aws_s3_bucket.this["interview_audio"].id
 
@@ -180,11 +181,11 @@ resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
   }
 
   rule {
-    id     = "expire-interview-photos"
+    id     = "expire-unfinished-uploads"
     status = "Enabled"
 
     filter {
-      prefix = "interview-photos/"
+      prefix = "uploads/"
     }
 
     expiration {
@@ -224,6 +225,24 @@ resource "aws_s3_bucket_lifecycle_configuration" "employer_interviews" {
       days_after_initiation = 1
     }
   }
+
+  # Sent and never confirmed, as in the other buckets.
+  rule {
+    id     = "expire-unfinished-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
 }
 
 # Profile photos and logos (BP-30). A photo is never scored, so invariant 1
@@ -234,6 +253,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "employer_interviews" {
 # score replayable.
 resource "aws_s3_bucket_lifecycle_configuration" "profile_images" {
   bucket = aws_s3_bucket.this["profile_images"].id
+
+  rule {
+    id     = "expire-unfinished-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+  }
 
   rule {
     id     = "expire-replaced-images"
@@ -247,6 +279,35 @@ resource "aws_s3_bucket_lifecycle_configuration" "profile_images" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
+    }
+  }
+}
+
+# A file somebody began to send and never finished (2026-12-24). An upload
+# lands under `uploads/` and the API moves it to its own key when the sender
+# says it is complete (`storage.take_upload`), so what is still here a day later
+# belongs to nobody: no row names it, and no erasure would find it. The other
+# two buckets that take uploads have the same rule above; a bucket holds one
+# lifecycle configuration, so it cannot be repeated for them here.
+resource "aws_s3_bucket_lifecycle_configuration" "unfinished_uploads" {
+  for_each = toset(["resumes", "kyb_documents", "course_media"])
+
+  bucket = aws_s3_bucket.this[each.key].id
+
+  rule {
+    id     = "expire-unfinished-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
     }
   }
 }

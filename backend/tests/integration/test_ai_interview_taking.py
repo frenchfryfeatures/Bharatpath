@@ -1,7 +1,7 @@
 """The student's side of an employer's AI Interview: the invitation, the consent,
 six questions, and what happens when something goes wrong half way.
 
-The stub writer, transcriber and speaker stand in for the real ones, patched
+The fake writer, transcriber and speaker stand in for the real ones, patched
 where the module looks them up. S3 is `FakeS3`.
 """
 
@@ -15,14 +15,10 @@ import pytest
 from app.modules.ai_interviews import taking
 from app.modules.ai_interviews.domain import QUESTIONS
 from app.modules.interview.domain import normalise_prompt
-from app.modules.interview.evaluation import StubTranscriptionProvider, Transcript
-from app.modules.interview.questions import (
-    QuestionContext,
-    QuestionUnavailableError,
-    StubQuestionProvider,
-)
-from app.modules.interview.speech import StubSpeechProvider
+from app.modules.interview.evaluation import Transcript
+from app.modules.interview.questions import QuestionContext, QuestionUnavailableError
 from app.modules.subscriptions.catalogue import AI_INTERVIEW_PRODUCTS
+from tests.fake_interview import FakeQuestionWriter, FakeSpeaker, FakeTranscriber
 from tests.integration.ai_interview_helpers import (
     BASE,
     DUTIES,
@@ -59,8 +55,8 @@ PRIORITY = "How would you close the books when an invoice is missing?"
 IDEA = "Which accounting software have you used the most?"
 
 
-class Writer(StubQuestionProvider):
-    """The stub, keeping every context it was shown."""
+class Writer(FakeQuestionWriter):
+    """The fake writer, keeping every context it was shown."""
 
     def __init__(self) -> None:
         self.contexts: list[QuestionContext] = []
@@ -100,8 +96,8 @@ def s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
 def writer(monkeypatch: pytest.MonkeyPatch) -> Writer:
     provider = Writer()
     monkeypatch.setattr(taking, "get_employer_question_provider", lambda: provider)
-    monkeypatch.setattr(taking, "get_transcription_provider", lambda: StubTranscriptionProvider())
-    monkeypatch.setattr(taking, "get_speech_provider", lambda: StubSpeechProvider())
+    monkeypatch.setattr(taking, "get_transcription_provider", lambda: FakeTranscriber())
+    monkeypatch.setattr(taking, "get_speech_provider", lambda: FakeSpeaker())
     return provider
 
 
@@ -416,7 +412,7 @@ async def test_a_question_is_read_aloud_and_paid_for_once(
 ) -> None:
     said: list[str] = []
 
-    class Speaker(StubSpeechProvider):
+    class Speaker(FakeSpeaker):
         async def speak(self, *, text: str, language: str) -> Any:
             said.append(text)
             return await super().speak(text=text, language=language)
@@ -581,7 +577,7 @@ async def test_answers_arriving_out_of_order_still_submit_once(
     states = []
     for index in reversed(range(QUESTIONS)):
         ticket = (await act(client, a, interview_id, index, "upload")).json()
-        s3.objects[ticket["url"].split("/", 4)[4].split("?")[0]] = SPOKEN
+        s3.send(ticket["url"], SPOKEN)
         states.append((await confirm(client, a, interview_id, index)).json()["state"])
     assert states == ["STARTED"] * 5 + ["SUBMITTED"]
 
@@ -628,7 +624,7 @@ async def test_a_video_answer_is_stored_as_video_and_only_its_sound_is_heard(
 ) -> None:
     heard: list[tuple[int, str]] = []
 
-    class Listener(StubTranscriptionProvider):
+    class Listener(FakeTranscriber):
         async def transcribe(self, *, audio: bytes, mime: str) -> Transcript:
             heard.append((len(audio), mime))
             return await super().transcribe(audio=audio, mime=mime)

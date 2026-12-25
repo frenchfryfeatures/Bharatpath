@@ -64,6 +64,26 @@ def test_a_complete_valid_submission_has_no_issues() -> None:
     assert _codes(VALID, complete=True, uploaded=frozenset({"doc"})) == set()
 
 
+@pytest.mark.parametrize("number", ["U72900KA2020PTC123456", "AAB-1234", "AAB1234", "aab-1234"])
+def test_an_llps_own_number_is_as_good_as_a_companys(number: str) -> None:
+    """The box is called "CIN or LLPIN" and took only the first (2026-12-24)."""
+    assert not validate_answers(KYB_FORM, {"cin": number}, options={}, complete=False)
+
+
+@pytest.mark.parametrize(
+    "number", ["AAB-12345", "AAB-123", "AA-1234", "AAB--1234", "xAAB-1234", "U72900KA2020PTC12345"]
+)
+def test_a_number_that_is_neither_is_refused(number: str) -> None:
+    [issue] = validate_answers(KYB_FORM, {"cin": number}, options={}, complete=False)
+    assert (issue.field, issue.code) == ("cin", "invalid_format")
+
+
+def test_a_count_is_never_negative() -> None:
+    """College sign-up accepted "-5 students finish each year"."""
+    assert _codes({"staff": -5}) == {("staff", "invalid_format")}
+    assert _codes({"staff": 0}) == set()
+
+
 def test_a_draft_may_be_saved_half_finished() -> None:
     assert _codes({"name": "Acme"}) == set()
 

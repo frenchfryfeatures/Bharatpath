@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { ADMIN_STYLE, useAdminHeader } from "@/features/admin/shared/layout";
+import { givesWay } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { baseApi } from "@/store/api/base-api";
 
@@ -115,7 +116,7 @@ export function AdminGovernmentSourcesPage() {
 
   return (
     <div className="space-y-4">
-      {sources.isError ? <ErrorState error={sources.error} variant="block" onRetry={sources.refetch} /> : (
+      {givesWay(sources) ? <ErrorState error={sources.error} variant="block" onRetry={sources.refetch} /> : (
         <DataTable columns={columns} data={rows} keyExtractor={(row) => row.id} searching={Boolean(search.trim())}
           isLoading={sources.isLoading} itemLabel="websites" emptyTitle="No recruitment websites"
           header={<div className="border-b border-[#e5e8ee] p-4">

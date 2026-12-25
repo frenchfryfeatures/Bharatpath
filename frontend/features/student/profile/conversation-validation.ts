@@ -1,7 +1,11 @@
 import type { CareerDetails, CareerField } from "./career-api";
+import type { ConversationAnswer } from "./conversation-questions";
 import { isProfileSalary, parseSalaryLpa } from "../salary";
 
 export type ParsedAnswer = { value: CareerDetails[string]; error?: never } | { error: string; value?: never };
+
+/** The oldest year of study the server takes (`career.py`). */
+export const OLDEST_STUDY_YEAR = 1950;
 
 const normalise = (text: string) => text.toLowerCase().replace(/[’']/g, "").replace(/[_-]/g, " ").replace(/\s+/g, " ").trim();
 
@@ -19,6 +23,21 @@ export function applyCareerAnswer(details: CareerDetails, key: string, value: Ca
   }
   if (key === 'currently_employed' && value === 'NO') next.notice_period = 'IMMEDIATE';
   return next;
+}
+
+/**
+ * The server starts every profile at 0 years and 0 months. From someone experienced that pair is a question not asked
+ * yet, not an answer; and once they have typed the years, the months are still to be asked.
+ */
+export function experienceNotAsked(
+  key: string,
+  details: CareerDetails,
+  history: Pick<ConversationAnswer, "key">[],
+): boolean {
+  const answered = (field: string) => history.some((item) => item.key === field);
+  if (details.work_status !== "EXPERIENCED" || Number(details[key]) || answered(key)) return false;
+  if (key === "experience_years") return !Number(details.experience_months);
+  return key === "experience_months" && (answered("experience_years") || !Number(details.experience_years));
 }
 
 export function parseMonthInput(raw: string): string | null {
@@ -97,7 +116,7 @@ export function parseConversationAnswer(field: CareerField, raw: string, require
     if (!/^\d+$/.test(text)) return { error: "Please enter a whole number using digits." };
     const value = Number(text);
     const currentYear = new Date().getFullYear();
-    const min = field.key === "starting_year" ? currentYear - 100 : field.key.endsWith("year") ? 1900 : 0;
+    const min = field.key.endsWith("year") ? OLDEST_STUDY_YEAR : 0;
     const max = field.key === "experience_months" ? 11 : field.key === "experience_years" ? 60 : field.key === "starting_year" ? currentYear : field.key === "passing_year" ? currentYear + 7 : 1_000_000_000;
     if (field.key === "starting_year" && value > currentYear) return { error: "The starting year cannot be in the future. Till current year allowed only." };
     if (!Number.isSafeInteger(value) || value < min || value > max) return { error: `Please enter a whole number from ${min} to ${max}.` };

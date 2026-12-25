@@ -45,6 +45,7 @@ import {
 } from '@/services/api/interview';
 import { CheckoutResponse, formatMinor } from '@/services/api/subscription';
 import { ApiError } from '@/services/api/client';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { PaymentSheet } from '@/screens/subscription/PaymentSheet';
 import type { InterviewLanguage } from '@/utils/interviewLanguages';
 
@@ -59,6 +60,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
   const [starting, setStarting] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [membershipNeeded, setMembershipNeeded] = useState(false);
 
   // Payment checkout state
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
@@ -74,6 +76,12 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
   const ackTop = useRef(0);
   const insets = useSafeAreaInsets();
 
+  /** Says what went wrong, and whether only a plan can put it right. */
+  const say = useCallback((caught: unknown, fallback: string) => {
+    setMembershipNeeded(isSubscriptionRequiredError(caught));
+    setError(interviewErrorMessage(caught, fallback));
+  }, []);
+
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -84,11 +92,11 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       }
       setOffer(data);
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not load interview offer.'));
+      say(caught, 'Could not load interview offer.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [say]);
   // Pull-to-refresh, and a quiet refetch on every return (2026-11-23).
   const { refreshing: pulling, onRefresh: pullToRefresh } = useScreenRefresh(load, { focusGapMs: 0 });
 
@@ -131,7 +139,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       await agreeToInterview(`${format}_PRIVACY`, AGREEMENT_WORDS[`${format}_PRIVACY`]);
       goOn();
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not go on. Check your connection and try again.'));
+      say(caught, 'Could not go on. Check your connection and try again.');
     } finally {
       setAgreeing(false);
     }
@@ -176,14 +184,15 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       if (caught instanceof ApiError && caught.code === 'interview_device_check_required') {
         router.push('/device-check');
       } else {
-        setError(interviewErrorMessage(caught, 'Could not start purchase checkout.'));
+        say(caught, 'Could not start purchase checkout.');
       }
     } finally {
       setPurchasing(false);
     }
   };
 
-  const handlePaymentSuccess = () => {
+  // Paid or not: the bank may have answered in the seconds before they closed it.
+  const closePayment = () => {
     setCheckout(null);
     void load();
   };
@@ -211,15 +220,19 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       if (caught instanceof ApiError && caught.code === 'interview_device_check_required') {
         router.push('/device-check');
       } else {
-        setError(interviewErrorMessage(caught, 'Could not start the interview session.'));
+        say(caught, 'Could not start the interview session.');
       }
     } finally {
       setStarting(false);
     }
   };
 
+  // Takes the place of a button that cannot work without a plan.
+  const seePlans = error && membershipNeeded ? () => router.push('/subscription') : null;
   const hasPurchasedSessions = sessionsReady > 0;
   const hasOpenSession = Boolean(offer?.open_session_id);
+  // Nothing to buy, and nothing already paid for.
+  const offSale = !hasOpenSession && !audioOffered && !offer?.video;
   const paidRows = [
     { format: 'AUDIO', count: audioPaidFor, title: 'Audio interview', Icon: Microphone },
     { format: 'VIDEO', count: videoPaidFor, title: 'Video interview', Icon: VideoCamera },
@@ -255,7 +268,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
       }
     } catch (cause) {
       await load();
-      setError(interviewErrorMessage(cause, 'Could not finish the interview. Check your progress and try again.'));
+      say(cause, 'Could not finish the interview. Check your progress and try again.');
     } finally {
       setStarting(false);
     }
@@ -284,7 +297,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       {/* Top Header */}
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={goBack}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={goBack}>
           <ArrowLeft size={18} color="#0A1931" weight="bold" />
         </Pressable>
         <Text style={styles.headerTitle}>Mock Interview</Text>
@@ -306,8 +319,12 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
           <View style={styles.errorCard}>
             <WarningCircle size={28} color="#993A22" weight="fill" />
             <Text style={styles.errorText}>{error}</Text>
-            <Pressable style={styles.retryBtn} onPress={load}>
-              <Text style={styles.retryBtnText}>Try Again</Text>
+            <Pressable
+              style={styles.retryBtn}
+              onPress={seePlans ?? load}
+              accessibilityRole="button"
+            >
+              <Text style={styles.retryBtnText}>{seePlans ? 'See membership plans' : 'Try Again'}</Text>
             </Pressable>
           </View>
         ) : offer ? (
@@ -330,8 +347,8 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   {saved != null && total ? `${saved} of ${total} questions answered and saved` : 'Continue your saved session.'}
                 </Text>
                 {error ? <Text style={styles.actionError}>{error}</Text> : null}
-                <Pressable style={styles.resumeBtn} disabled={starting} onPress={() => (privacyAgreed(openFormat) ? resume() : setResuming(true))}>
-                  <Text style={styles.resumeBtnText}>Continue interview</Text>
+                <Pressable style={styles.resumeBtn} disabled={starting} onPress={seePlans ?? (() => (privacyAgreed(openFormat) ? resume() : setResuming(true)))}>
+                  <Text style={styles.resumeBtnText}>{seePlans ? 'See membership plans' : 'Continue interview'}</Text>
                   <ArrowRight size={16} color="#FFFFFF" weight="bold" />
                 </Pressable>
                 {saved != null && total ? (
@@ -377,7 +394,9 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
               );
             })}
 
-            {!hasOpenSession && (
+            {offSale ? (
+              <Text style={styles.openSessionDesc}>New interview sessions are not available right now.</Text>
+            ) : !hasOpenSession && (
               <ModePicker
                 choices={[
                   { mode: 'AUDIO', price: videoAsAudio ? 'Use video credit' : priceText(offer.price_minor, audioPaidFor),
@@ -405,7 +424,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                 <View style={styles.heroCard}>
                   <Text style={styles.heroTitle}>Practise Before It Counts</Text>
                   <Text style={styles.heroSubtitle}>
-                    Answer 6 adaptive questions with real-time speech evaluation, instant feedback, and candidate Bharatpath Score calibration.
+                    Answer 6 spoken questions written for your resume, and get feedback on every answer.
                   </Text>
                   {priceMinor != null ? (
                     <Text style={styles.heroPrice}>{priceDisplay} per practice session</Text>
@@ -423,7 +442,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                     <View style={styles.featureContent}>
                       <Text style={styles.featureTitle}>Role-Specific Audio Questions</Text>
                       <Text style={styles.featureDesc}>
-                        Adaptive questions calibrated to your resume and technical domain.
+                        Questions about your own work, each one following your last answer.
                       </Text>
                     </View>
                   </View>
@@ -433,9 +452,9 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                       <Lightning size={20} color="#5F4DB2" weight="duotone" />
                     </View>
                     <View style={styles.featureContent}>
-                      <Text style={styles.featureTitle}>Real Voice & Hinglish Analysis</Text>
+                      <Text style={styles.featureTitle}>Speak Naturally, Hinglish Included</Text>
                       <Text style={styles.featureDesc}>
-                        Natural speech evaluation, pacing, clarity, and keyword analysis.
+                        Feedback looks at what you say, never at your accent, speed or vocabulary.
                       </Text>
                     </View>
                   </View>
@@ -457,11 +476,11 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                       <ShieldCheck size={20} color="#5F4DB2" weight="duotone" />
                     </View>
                     <View style={styles.featureContent}>
-                      <Text style={styles.featureTitle}>Bharatpath Score calibration</Text>
+                      <Text style={styles.featureTitle}>A Safe Place to Practise</Text>
                       <Text style={styles.featureDesc}>
                         {offer.will_increase_score
-                          ? 'Successful completion moves you toward the next readiness band.'
-                          : 'Full comprehensive feedback report (practice mode).'}
+                          ? 'Finishing a session can raise your Bharatpath Score.'
+                          : 'Your Bharatpath Score does not change, so mistakes here cost nothing.'}
                       </Text>
                     </View>
                   </View>
@@ -526,7 +545,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                   <Text style={styles.readySubtitle}>
                     {videoAsAudio
                       ? 'Starting this audio interview will use one paid video session.'
-                      : 'You have a paid practice session waiting. Check your device before beginning.'}
+                      : 'You have a paid practice interview waiting. Check your microphone and sound before you begin.'}
                   </Text>
 
                   <View style={styles.readyDivider} />
@@ -549,7 +568,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                       pressed && styles.btnPressed,
                       starting && styles.btnDisabled,
                     ]}
-                    onPress={handleStartSession}
+                    onPress={seePlans ?? handleStartSession}
                     disabled={starting}
                   >
                     {starting ? (
@@ -557,7 +576,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
                     ) : (
                       <>
                         <Text style={styles.startBtnText}>
-                          {!devicePassed ? 'Check device before starting' : 'Start Interview'}
+                          {seePlans ? 'See membership plans' : devicePassed ? 'Start Interview' : 'Check device before starting'}
                         </Text>
                         <ArrowRight size={16} color="#FFFFFF" weight="bold" />
                       </>
@@ -610,7 +629,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
               pressed && styles.btnPressed,
               purchasing && styles.btnDisabled,
             ]}
-            onPress={handlePurchase}
+            onPress={seePlans ?? handlePurchase}
             disabled={purchasing}
           >
             {purchasing ? (
@@ -618,7 +637,7 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
             ) : (
               <>
                 <Text style={styles.purchaseBtnText}>
-                  {!devicePassed ? 'Check device to proceed' : 'Proceed'}
+                  {seePlans ? 'See membership plans' : devicePassed ? 'Proceed' : 'Check device to proceed'}
                 </Text>
                 <ArrowRight size={16} color="#FFFFFF" weight="bold" />
               </>
@@ -633,8 +652,8 @@ export function MockInterviewIntroScreen({ onBack }: Props) {
           checkout={checkout}
           planLabel="Single practice session"
           kind="interview"
-          onPaid={handlePaymentSuccess}
-          onClose={() => setCheckout(null)}
+          onPaid={closePayment}
+          onClose={closePayment}
         />
       )}
     </SafeAreaView>

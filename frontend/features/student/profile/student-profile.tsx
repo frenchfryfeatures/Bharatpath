@@ -9,7 +9,6 @@ import { useAppSelector } from "@/store/hooks";
 import {
   Bookmark,
   BookOpen,
-  Building2,
   ChevronRight,
   CreditCard,
   Eye,
@@ -29,19 +28,14 @@ import {
   useGetStudentApplicationCountQuery,
   useGetStudentCoursesQuery,
   useGetStudentProfileQuery,
-  useGetStudentProfileViewsQuery,
   useGetStudentScoreQuery,
 } from "@/store/student";
-import { employerMonogram, formatDateTime } from "@/features/student/formatters";
-import {
-  interactiveCardClass,
-  MonogramTile,
-  StudentCard,
-  StudentErrorState,
-} from "@/features/student/components";
-import { Skeleton } from "@/components/common/loading";
+import { interactiveCardClass } from "@/features/student/components";
 import { StudentProfileSkeleton } from "@/features/student/loading";
+import { missingScore } from "@/features/student/score/missing-score";
+import { givesWay } from "@/lib/api/error-message";
 import { StudentPage } from "@/features/student/shell";
+import { planStatus } from "@/features/student/subscription/plan-status";
 
 const profileReturnScrollKey = "student-profile-return-scroll";
 
@@ -50,7 +44,13 @@ export function StudentProfile() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const accountEmail = useAppSelector((state) => state.auth.user?.email ?? "");
   const profile = useGetStudentProfileQuery();
-  const score = useGetStudentScoreQuery();
+  const scoreQuery = useGetStudentScoreQuery();
+  // Refused, as when the membership has ended, the score from before is not shown.
+  const score = { ...scoreQuery, data: givesWay(scoreQuery) ? undefined : scoreQuery.data };
+  const noScore =
+    score.data?.status === "READY" && score.data.value != null
+      ? null
+      : missingScore(score.error ? null : score.data?.status, score.error);
   const applications = useGetStudentApplicationCountQuery("ACTIVE");
   const courses = useGetStudentCoursesQuery();
   // The plan badge on the Subscription card. Not part of `isLoading`: a failed
@@ -103,8 +103,9 @@ export function StudentProfile() {
                     : "-"
                 }
                 label="Bharatpath Score"
+                note={noScore?.title}
                 tone="indigo"
-                onClick={() => router.push("/student/score")}
+                onClick={() => router.push(noScore?.href ?? "/student/score")}
               />
               <StatTile
                 value={`${applications.data?.count ?? 0}${applications.data?.hasMore ? "+" : ""}`}
@@ -142,7 +143,7 @@ export function StudentProfile() {
                 <ProfileAction
                   icon={Gift}
                   title="Add-ons"
-                  detail="Ways to earn rewards: courses, mock interviews, daily streak"
+                  detail="Courses, mock interviews and your daily streak"
                   tone="gold"
                   onClick={() => openReportsPage("/student/profile/addons")}
                 />
@@ -189,10 +190,10 @@ export function StudentProfile() {
                   detail="Your plan, renewal and billing"
                   tone="green"
                   badge={
-                    subscription.data?.state
+                    subscription.data
                       ? {
-                          text: subscription.data.state,
-                          active: Boolean(subscription.data.has_access),
+                          text: planStatus(subscription.data).label,
+                          active: planStatus(subscription.data).open,
                         }
                       : undefined
                   }
@@ -351,90 +352,17 @@ function ProfileAction({
   );
 }
 
-/**
- * `GET /candidate/profile/views`: the organisations that opened this profile
- * in the last 90 days, latest first. The organisation only - never the
- * recruiter in it, and never a count of opens, which is what the API itself
- * is limited to.
- */
-function ProfileViewsCard() {
-  const views = useGetStudentProfileViewsQuery({ limit: 10 });
-
-  return (
-    <StudentCard className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <Building2 size={20} className="text-[#5F4DB2]" />
-        <span className="flex flex-1 flex-col">
-          <span className="text-[15px] font-medium text-[#0A1931]">
-            Profile views
-          </span>
-          <span className="text-[12px] text-[#5F6B80]">
-            {views.isLoading
-              ? "Loading…"
-              : views.isError
-                ? "Could not load who viewed your profile"
-                : "Organisations that opened your profile"}
-          </span>
-        </span>
-      </div>
-
-      {views.isLoading ? (
-        <div className="flex flex-col gap-2" aria-label="Loading profile views">
-          {[0, 1, 2].map((row) => (
-            <Skeleton key={row} width="100%" height={14} radius={6} />
-          ))}
-        </div>
-      ) : views.isError ? (
-        <StudentErrorState
-          variant="inline"
-          error={views.error}
-          fallback="We could not load your profile views."
-          onRetry={() => void views.refetch()}
-        />
-      ) : views.data?.items.length ? (
-        <>
-          <ul className="flex flex-col divide-y divide-[#F0EBDF]">
-            {views.data.items.map((view) => (
-              <li
-                key={`${view.employerName}-${view.lastViewedAt}`}
-                className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <MonogramTile size={28} logoUrl={view.employerLogoUrl}>
-                    <span className="text-[10px]">{employerMonogram(view.employerName)}</span>
-                  </MonogramTile>
-                  <span className="min-w-0 truncate text-[13px] font-medium text-[#0A1931]">
-                    {view.employerName}
-                  </span>
-                </span>
-                <span className="shrink-0 text-[11px] text-[#5F6B80]">
-                  {formatDateTime(view.lastViewedAt)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-[11px] leading-4 text-[#5F6B80]">
-            Last 90 days, most recent first. Which organisation looked - never
-            which person, and never how many times.
-          </p>
-        </>
-      ) : (
-        <p className="text-[12px] leading-5 text-[#5F6B80]">
-          No organisation has opened your profile in the last 90 days.
-        </p>
-      )}
-    </StudentCard>
-  );
-}
-
 function StatTile({
   value,
   label,
+  note,
   tone = "cream",
   onClick,
 }: {
   value: string;
   label: string;
+  /** Under the indigo tile's number, in place of the usual line. */
+  note?: string;
   tone?: "cream" | "indigo";
   onClick?: () => void;
 }) {
@@ -463,7 +391,7 @@ function StatTile({
           indigo ? "text-[12px] text-[#E0DBF4]" : "text-[12px] text-[#5F6B80]"
         }
       >
-        {indigo ? value === "-" ? "Your Bharatpath Score is being prepared" : "Explore your readiness band" : label}
+        {indigo ? note ?? "Explore your readiness band" : label}
       </span>
     </button>
   );

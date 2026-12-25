@@ -2,6 +2,7 @@
 
 import { JobCreatePage } from "@/features/employer/jobs/create";
 import { mapApiJobToFormValues } from "@/features/employer/jobs/create/job-form-values";
+import { givesWay } from "@/lib/api/error-message";
 import { useGetEmployerJobQuery } from "@/store/employer/jobs";
 import { EmployerErrorState } from "@/features/employer/components/employer-error-state";
 import { JobFormSkeleton } from "../../components/job-form-skeleton";
@@ -15,8 +16,8 @@ export interface JobEditPageProps {
 export function JobEditPage({ jobId, step }: JobEditPageProps) {
   const {
     data: job,
+    currentData,
     isLoading,
-    isError,
     error,
   } = useGetEmployerJobQuery(jobId);
 
@@ -24,7 +25,7 @@ export function JobEditPage({ jobId, step }: JobEditPageProps) {
     return <JobFormSkeleton />;
   }
 
-  if (isError || !job) {
+  if (!job || givesWay({ currentData, error })) {
     return (
       <main className="grid min-h-full place-items-center bg-[#f7f8fa] p-6">
         <EmployerErrorState

@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from app.core import i18n
-from app.modules.notifications import push
+from app.modules.notifications import copy, policy, push
 from app.modules.notifications.domain import (
     NOTIFYING_EVENTS,
     Destination,
@@ -89,6 +90,37 @@ def test_the_push_says_which_reminder_without_naming_the_course() -> None:
         "IN_APP_COURSE_FINISH_CHECKOUT": ("Your course", "Your course is waiting for you."),
         "IN_APP_COURSE_VIEWED": ("Your course", "A course you looked at is still waiting."),
     }
+
+
+@pytest.mark.parametrize("locale", sorted(i18n.LOCALE_CODES - {"en"}))
+def test_the_phone_says_it_in_their_language_too(locale: str) -> None:
+    """Each kind has its own line, as in English, and none names the course."""
+    said = {code: copy.phone(code.removeprefix("IN_APP_"), locale) for code in CODES}
+    english = {code: copy.phone(code.removeprefix("IN_APP_"), "en") for code in CODES}
+    assert len({body for _, body in said.values()}) == len(CODES)
+    for code, (title, body) in said.items():
+        assert title == _bundle(locale)["notice.course"]
+        assert title != english[code][0] and body != english[code][1], f"{code} is still English"
+        assert body != _bundle(locale)["notice.alert"] and "{" not in body
+        assert not any(FORBIDDEN.search(words) for words in (title, body))
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_a_phone_is_only_for_someone_who_agreed_to_promotions(code: str) -> None:
+    """The same yes as a job suggestion."""
+    kind = code.removeprefix("IN_APP_")
+    now = datetime(2026, 12, 23, 6, 30, tzinfo=UTC)
+    yes = {"marketing": True, "consent_version": "jobs-v3"}
+
+    def due(**opts: object) -> datetime | None:
+        found: datetime | None = policy.timing(kind, now, {}, opts, True)["push_after"]
+        return found
+
+    assert due(**yes) == now
+    assert due(**{**yes, "consent_version": "jobs-v2"}) == now
+    for no in ({}, {"marketing": True}, {**yes, "marketing": False}):
+        assert due(**no) is None, no
+    assert policy.topic(kind) != "marketing", "or it is counted as a promotion's result"
 
 
 @pytest.mark.parametrize("code", CODES)

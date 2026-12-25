@@ -30,6 +30,7 @@ const site = load(
   {
     '@reduxjs/toolkit/query/react': { createApi: () => ({}), fetchBaseQuery: () => () => ({}) },
     '@/lib/auth/refresh-session': { getFreshToken: async () => null },
+    '@/features/student/support/links': load('features/student/support/links.ts', {}, web),
   },
   web,
 );

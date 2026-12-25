@@ -4,10 +4,11 @@ import { AccentTitle } from "@/components/marketing/accent-title";
 import { AppBadges } from "@/components/marketing/app-badges";
 import { Photo, type PhotoName } from "@/components/marketing/photography";
 
+/** Alerts the app really sends, in its own words: a test holds them to `in_app.*`. */
 const NOTES = [
-  { when: "2 min ago", text: "Your application for Staff nurse moved to Shortlisted." },
-  { when: "Yesterday", text: "A healthcare diagnostics network opened your profile." },
-  { when: "Mon", text: "3 new roles in Nagpur match your skills." },
+  { when: "2 min ago", text: "A hospital in Nagpur would like to interview you on 14 January." },
+  { when: "Yesterday", text: "A hospital in Nagpur shortlisted your application." },
+  { when: "Mon", text: "A diagnostics company has shortlisted you for a job. Accept or decline." },
 ];
 
 /** The app band: download links, and what the app is for, shown rather than listed. */
@@ -20,7 +21,7 @@ export function AppDownload({ photo }: { photo: PhotoName }) {
             <AccentTitle text="Your job search, *in your pocket*" />
           </h2>
           <p className="mt-4 max-w-[46ch] text-[17px] text-white/90">
-            Apply in a tap, hear the moment an application moves, practise interviews out loud and keep your streak going. In English, Hindi, Bengali, Kannada, Marathi, Punjabi and more.
+            Apply from your phone, hear the moment an application moves, practise interviews out loud and keep your streak going.
           </p>
           <div className="mt-6">
             <AppBadges tone="light" />

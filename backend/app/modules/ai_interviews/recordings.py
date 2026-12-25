@@ -236,7 +236,8 @@ async def due_for_deletion(
 
 async def delete_files(*, interview_id: uuid.UUID, candidate_id: uuid.UUID) -> None:
     """Everything stored for one interview: the answers and the spoken
-    questions. By folder, so an upload that was never confirmed goes too."""
+    questions. By folder, and where uploads land too, so one that was never
+    confirmed goes with them."""
     named = {
         "candidate_id": candidate_id,
         "interview_id": interview_id,
@@ -246,11 +247,14 @@ async def delete_files(*, interview_id: uuid.UUID, candidate_id: uuid.UUID) -> N
         for build in (recording_key, question_audio_key)
         for index in range(QUESTIONS)
     ]
-    await storage.delete_prefix(
-        bucket=get_settings().s3_bucket_employer_interviews,
-        prefix=f"ai-interviews/{candidate_id}/{interview_id}/",
-        keys=keys,
-    )
+    folder = f"ai-interviews/{candidate_id}/{interview_id}/"
+    for prefix, held in (
+        (folder, keys),
+        (storage.incoming_key(folder), [storage.incoming_key(key) for key in keys]),
+    ):
+        await storage.delete_prefix(
+            bucket=get_settings().s3_bucket_employer_interviews, prefix=prefix, keys=held
+        )
 
 
 async def mark_deleted(

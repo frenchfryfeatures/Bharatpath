@@ -230,7 +230,10 @@ def test_a_long_name_with_no_extension_is_cut() -> None:
         ("Priya Sharma", None, "Priya_Sharma_BharatPath.pdf"),
         ("priya kumari sharma", "application/pdf", "Priya_Sharma_BharatPath.pdf"),
         ("  Ravi  ", DOCX, "Ravi_BharatPath.docx"),
-        ("Anaïs D'Souza", LEGACY_DOC, "Anais_Souza_BharatPath.doc"),
+        # An apostrophe is inside a surname, not between two words: this one
+        # used to reach employers as "Souza".
+        ("Anaïs D'Souza", LEGACY_DOC, "Anais_DSouza_BharatPath.doc"),
+        ("Anaïs D\u2019Souza", LEGACY_DOC, "Anais_DSouza_BharatPath.doc"),
         ("प्रिया शर्मा", None, "Resume_BharatPath.pdf"),
         (None, None, "Resume_BharatPath.pdf"),
         ("", "text/plain", "Resume_BharatPath.pdf"),

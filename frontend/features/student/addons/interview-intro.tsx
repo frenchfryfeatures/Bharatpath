@@ -3,7 +3,9 @@
 import { Clock, EyeOff, Info, MicVocal, ShieldCheck } from "lucide-react";
 
 import { useGetInterviewOfferQuery } from "@/store/student";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { countOf } from "@/lib/format/labels";
+import { formatMinor } from "@/lib/format/money";
 import {
   CommerceBadge,
   EmptyState,
@@ -17,11 +19,7 @@ export function InterviewIntro() {
   const price =
     !offer.data?.onSale || offer.data.priceMinor == null
       ? "Unavailable"
-      : new Intl.NumberFormat("en-IN", {
-          style: "currency",
-          currency: offer.data.currency || "INR",
-          minimumFractionDigits: 0, maximumFractionDigits: 2,
-        }).format(offer.data.priceMinor / 100);
+      : formatMinor(offer.data.priceMinor, offer.data.currency);
 
   return (
     <StudentPage>
@@ -35,7 +33,7 @@ export function InterviewIntro() {
 
         {offer.isLoading ? (
           <StudentCard>Loading interview offer…</StudentCard>
-        ) : offer.error ? (
+        ) : givesWay(offer) ? (
           <EmptyState
             title="Interview unavailable"
             message={getApiErrorMessage(
@@ -49,7 +47,7 @@ export function InterviewIntro() {
               <span className="text-[15px] font-semibold text-[#4A3E8F]">
                 {offer.data?.openSessionId
                   ? "A session is ready to continue"
-                  : `${offer.data?.sessionsAvailable ?? 0} sessions available`}
+                  : `${countOf(offer.data?.sessionsAvailable ?? 0, "session")} available`}
               </span>
             </div>
             <div className="flex flex-col gap-1">

@@ -32,14 +32,8 @@ export interface DownloadUrlResponse {
 }
 
 export async function fetchPrivacyRequests(): Promise<PrivacyRequest[]> {
-  try {
-    const data = await apiRequest<PrivacyRequestsResponse>('/privacy/requests');
-    return data?.items || [];
-  } catch (err: any) {
-    console.warn('[Privacy API] fetchPrivacyRequests failed:', err?.message);
-    // Return empty list on network/api error so UI remains functional
-    return [];
-  }
+  const data = await apiRequest<PrivacyRequestsResponse>('/privacy/requests');
+  return data.items;
 }
 
 export async function requestPrivacyExport(): Promise<PrivacyRequest> {

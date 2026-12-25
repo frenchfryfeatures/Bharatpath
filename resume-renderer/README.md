@@ -27,6 +27,7 @@ Changing anything here changes what employers receive: bump
   Never edit `vendor/` by hand; put changes in `patches/*.patch`.
 - **Fonts**: `npm run fonts` re-records every file the catalogue needs into
   `fonts/` (needs network once). The mirror is committed and shipped in the
-  image.
+  image. A character none of them has never fails a resume: common symbols
+  become a plain one (`PLAIN` in `src/adapter.ts`), the rest print as "?".
 - **A new font or layout**: `catalogue.json` and `domain.py` together; a
   backend test holds them equal.

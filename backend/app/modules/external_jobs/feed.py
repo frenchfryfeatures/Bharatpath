@@ -12,9 +12,11 @@ already in that order. Each source continues from where it stopped (BharatPath's
 offset, company listings by position), so a page never repeats a job or skips one.
 """
 
+from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
 from itertools import zip_longest
+from typing import Any
 from uuid import UUID
 
 from pydantic import ValidationError as PydanticError
@@ -39,6 +41,7 @@ from app.settings import get_settings
 
 from . import repository
 from .domain import Position
+from .models import ExternalJob, ExternalSource
 from .schemas import JobSummary
 from .service import OrderedListings, count_public_jobs, job_summary, ordered_public_jobs
 
@@ -411,6 +414,63 @@ async def candidate_feed_count(
     return own + company
 
 
+#: Every listing now shown, as the ranking reads them, and the version they were read at.
+#: Reading them unpacks each posting's whole text, which was most of a page's time, and they
+#: change a few times a day. Replaced whole, never edited.
+_shown: tuple[tuple[Any, ...], list[Listing]] | None = None
+
+
+async def _company_listings(
+    session: AsyncSession, *, location: str, work_mode: str | None, salary: int | None
+) -> list[Listing]:
+    global _shown
+    # Asked before the rows are read: a change in between is then read twice, never missed.
+    version = await repository.listings_version(session)
+    if _shown is None or _shown[0] != version:
+        rows = await repository.public_rows(session, None)
+        _shown = (version, [_listing(row, source) for row, source in rows])
+    listings = _shown[1]
+    if location or work_mode or salary:
+        wanted = await repository.matching_ids(
+            session, location=location, work_mode=work_mode, min_salary_minor=salary
+        )
+        listings = [listing for listing in listings if listing.id in wanted]
+    # Copies: the ranking writes each candidate's own group on them.
+    return [replace(listing) for listing in listings]
+
+
+def _listing(row: ExternalJob, source: ExternalSource) -> Listing:
+    card = job_summary(row, source)
+    pay = card.compensation
+    facts = JobFacts(
+        title=card.title,
+        skills=card.skills,
+        places=card.locations,
+        location=next(iter(card.locations), None),
+        work_mode=(card.work_mode or "").upper(),
+        employment_type=(card.employment_type or "").upper(),
+        experience_min_months=card.experience_min_years * 12
+        if card.experience_min_years is not None
+        else None,
+        experience_max_months=card.experience_max_years * 12
+        if card.experience_max_years is not None
+        else None,
+        description=row.payload.get("description") or "",
+        salary_max_minor=pay.maximum_minor if pay else None,
+        salary_period=(pay.period or "").upper() if pay else "",
+    )
+    return Listing(
+        card.id,
+        card.company,
+        sha256((source.company_key or card.company.casefold()).encode()).hexdigest(),
+        card.posted_at or row.first_seen_at,
+        facts,
+        card,
+        0,
+        True,
+    )
+
+
 async def _mixed(
     session: AsyncSession,
     ctx: TenantContext,
@@ -425,42 +485,11 @@ async def _mixed(
     exclude: bool,
     sort: str,
 ) -> list[Ranked]:
-    listings = []
+    listings: list[Listing] = []
     if not (verified or eligible):
-        for row, source in await repository.public_rows(
-            session, None, location=location or "", work_mode=work_mode, min_salary_minor=salary
-        ):
-            card = job_summary(row, source)
-            pay = card.compensation
-            facts = JobFacts(
-                title=card.title,
-                skills=card.skills,
-                places=card.locations,
-                location=next(iter(card.locations), None),
-                work_mode=(card.work_mode or "").upper(),
-                employment_type=(card.employment_type or "").upper(),
-                experience_min_months=card.experience_min_years * 12
-                if card.experience_min_years is not None
-                else None,
-                experience_max_months=card.experience_max_years * 12
-                if card.experience_max_years is not None
-                else None,
-                description=row.payload.get("description") or "",
-                salary_max_minor=pay.maximum_minor if pay else None,
-                salary_period=(pay.period or "").upper() if pay else "",
-            )
-            listings.append(
-                Listing(
-                    card.id,
-                    card.company,
-                    sha256((source.company_key or card.company.casefold()).encode()).hexdigest(),
-                    card.posted_at or row.first_seen_at,
-                    facts,
-                    card,
-                    0,
-                    True,
-                )
-            )
+        listings = await _company_listings(
+            session, location=location or "", work_mode=work_mode, salary=salary
+        )
     ranked, _ = await engine.collect(
         session,
         ctx,

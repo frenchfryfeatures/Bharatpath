@@ -10,7 +10,7 @@ function problemCode(data: unknown): string | undefined {
   }
   return undefined;
 }
-import { httpErrorMessage, validationErrorMessage } from './errorMessages';
+import { httpErrorMessage, refusalMessage, validationErrorMessage } from './errorMessages';
 
 export interface ProblemDetails {
   type: string;
@@ -126,6 +126,30 @@ export interface ApiRequestOptions {
   timeoutMs?: number;
   expectedProblems?: readonly Pick<ProblemDetails, 'status' | 'code'>[];
   _isRetry?: boolean;
+}
+
+/**
+ * A file going straight to or from file storage, not through `apiRequest`.
+ * When the connection drops, what the phone says ("Unable to resolve host
+ * ...") is for the log; the person is told what to do about it.
+ */
+export async function storageTransfer<T>(
+  transfer: () => Promise<T>,
+  title = 'Your file could not be sent. Check your connection and try again.',
+): Promise<T> {
+  try {
+    return await transfer();
+  } catch (cause) {
+    logger.warn('Storage', 'A file transfer did not finish', {
+      error: cause instanceof Error ? cause.message : String(cause),
+    });
+    throw new ApiError({
+      type: 'https://bharatpath.example/problems/network_error',
+      title,
+      status: 0,
+      code: 'network_error',
+    });
+  }
 }
 
 export async function apiRequest<T>(
@@ -356,7 +380,7 @@ export async function apiRequest<T>(
       if (data.code || data.title || detailMsg) {
         throw new ApiError({
           type: data.type || 'https://bharatpath.example/problems/http_error',
-          title: detailMsg || data.title || httpErrorMessage(response.status),
+          title: detailMsg || refusalMessage(data.code, data.title, response.status, data),
           status: response.status,
           code: data.code || `http_${response.status}`,
           params: data.params || { detail: data.detail },

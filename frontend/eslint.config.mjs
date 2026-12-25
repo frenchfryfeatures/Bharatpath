@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // A library's own files, copied in by scripts/copy-face-detection.mjs.
+    "public/face-detection/**",
   ]),
 ]);
 

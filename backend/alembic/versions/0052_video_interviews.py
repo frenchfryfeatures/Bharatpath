@@ -25,8 +25,8 @@ from pathlib import Path
 
 from alembic import op
 
-revision = "0048_video_interviews"
-down_revision = "0047_course_engagement"
+revision = "0052_video_interviews"
+down_revision = "0051_merge_employer_searches"
 branch_labels = None
 depends_on = None
 

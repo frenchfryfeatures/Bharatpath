@@ -26,6 +26,11 @@ export function formatIndianNumber(value: number): string {
   return value.toLocaleString('en-IN');
 }
 
+/** "1 character", "1,250 characters". */
+export function characters(count: number): string {
+  return `${formatIndianNumber(count)} ${count === 1 ? 'character' : 'characters'}`;
+}
+
 /** Format a monetary value in INR with the ₹ symbol. */
 export function formatINR(value: number): string {
   return `₹${formatIndianNumber(value)}`;

@@ -55,7 +55,7 @@ are kept with the purchase.
 **Seats:** `total`, `used` (started or submitted), `reserved` (invited, not
 opened), `remaining`. They are counted from the interviews and never stored.
 
-A question about age, gender or marriage is refused by its words
+A question about age, gender, marriage, pregnancy or family is refused by its words
 (`422 ai_interview_questions_invalid`, `params.problems`).
 
 ---
@@ -70,11 +70,11 @@ A question about age, gender or marriage is refused by its words
 | `GET /candidate/ai-interviews/{interview_id}` | One of them: what is agreed to, the questions so far, and `resume_at` |
 | `POST /candidate/ai-interviews/{interview_id}/decline` | The application stays where it is; the employer is told |
 | `POST /candidate/ai-interviews/{interview_id}/start` | `{"kind": "VIDEO", "consent_version": "…"}`. Test the camera and microphone **before** this: it starts the 24 hours |
-| `POST /candidate/ai-interviews/{interview_id}/next-question` | Safe to repeat. `503 interview_question_unavailable`: nothing is lost, try again |
+| `POST /candidate/ai-interviews/{interview_id}/next-question` | Safe to repeat. `429 rate_limited` after 60 in an hour, practice interviews included. `503 interview_question_unavailable`: nothing is lost, try again |
 | `GET /candidate/ai-interviews/{interview_id}/questions/{question_index}/audio` | The question read aloud. `503`: show the words and carry on |
 | `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/begin` | Recording starts |
 | `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/recorded` | Recording is done; the next question can be asked while it uploads |
-| `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/upload` | Where to PUT the recording |
+| `POST /candidate/ai-interviews/{interview_id}/questions/{question_index}/upload` | Where to PUT the recording. `429 rate_limited` after 120 upload links of any kind in an hour |
 | `PUT /candidate/ai-interviews/{interview_id}/questions/{question_index}` | It has been sent: keep it. **Final.** The sixth submits the interview |
 
 **Losing the internet:** keep the recording on the device and carry on.

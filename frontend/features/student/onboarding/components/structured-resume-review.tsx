@@ -12,6 +12,7 @@ import contract from "@/lib/resume/editor-contract.json";
 import { AppSelect } from "@/components/ui/app-select";
 import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
+import { usePinnedBar } from "@/components/assistant/pinned-bar";
 import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import { useConfirmResumeVersionMutation, useEditResumeVersionMutation, useSubmitResumeDocumentMutation, useRenderResumeDocumentMutation, usePreviewResumeDocumentMutation, useLazyGetResumeVersionQuery, type ResumeScoringWindow, type ResumeVersionDetail } from "@/store/student";
 import {ResumeBuilderStep} from "./resume-builder-step";
@@ -239,6 +240,7 @@ export function StructuredResumeReview({ hideScoreAction = false, version, onCon
   const errorRef = useRef<HTMLDivElement>(null);
   const drawerTriggerRef = useRef<HTMLElement | null>(null);
   const drawerTitleId = useId();
+  const pinnedBar = usePinnedBar();
   const busy = editState.isLoading || submitTextState.isLoading || confirmState.isLoading;
   const savingResume = editState.isLoading || submitTextState.isLoading;
   const [saved, setSaved] = useState(false);
@@ -447,7 +449,7 @@ export function StructuredResumeReview({ hideScoreAction = false, version, onCon
           );
         })}
       </div>
-      <div className="sticky bottom-0 -mx-1 flex flex-col gap-3 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 px-1 pb-3.5 pt-4 backdrop-blur">
+      <div ref={pinnedBar} data-pinned-bar className="sticky bottom-0 -mx-1 flex flex-col gap-3 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 px-1 pb-3.5 pt-4 backdrop-blur">
         {!hideScoreAction && scoringWindow?.remaining != null &&
           <p className="text-center text-xs text-[#5F6B80]">{scoringWindow.remaining} of 10 score updates remaining{scoringWindow.resetsAt ? ` · Resets ${formatScoringTimeInIst(scoringWindow.resetsAt)}` : ""}</p>}
         {!hideScoreAction && hasScoreAction && !saved && <PillButton onClick={() => void confirm()} isLoading={confirmState.isLoading} disabled={busy || !canConfirm} className="w-full py-[18px] lg:py-3 lg:text-[14px]">

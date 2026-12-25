@@ -132,9 +132,14 @@ async def main(apply: bool, reviewer_email: str | None, show_emails: bool) -> in
         before = (row["evidence"] or {}).get("hidden_chars")
         verdict, now_hidden, reasons = "KEEP (no file)", None, []
         if row["s3_key"]:
-            content = await storage.read_whole_object(
-                bucket=settings.s3_bucket_resumes, key=row["s3_key"]
-            )
+            try:
+                content = await storage.read_whole_object(
+                    bucket=settings.s3_bucket_resumes,
+                    key=row["s3_key"],
+                    max_bytes=settings.resume_max_upload_bytes,
+                )
+            except storage.ObjectTooLargeError:
+                content = b""
             report = _report(content, row["mime"]) if content else None
             if report is None or not report.analysed:
                 verdict = "KEEP (unreadable)"

@@ -14,6 +14,7 @@ import {
   renderFieldLabel,
 } from "@/features/employer/onboarding/components/kyb-field";
 import { StepCard } from "@/features/employer/onboarding/components/signup-shell";
+import { NAME_PROBLEM, holdsAnAddress } from "@/lib/https-link";
 import { useCreateCollegeOrganisationMutation } from "@/store/college/settings/settings.api";
 
 import { INSTITUTION_TYPES } from "../institution-types";
@@ -46,7 +47,9 @@ export function InstitutionStep({ onCreated }: Readonly<InstitutionStepProps>) {
           ? "Enter your institution's registered name."
           : cleaned.length > 255
             ? "Use 255 characters or fewer."
-            : undefined,
+            : holdsAnAddress(cleaned)
+              ? NAME_PROBLEM
+              : undefined,
       institutionType: institutionType ? undefined : "Choose what kind of institution this is.",
     };
     setErrors(next);

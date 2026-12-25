@@ -23,8 +23,8 @@ import {
   Clock3,
   Handshake,
   IndianRupee,
+  Info,
   Laptop,
-  Loader2,
   MapPin,
   Star,
   XCircle,
@@ -44,6 +44,7 @@ import {
   type CandidateJobDetails,
 } from "@/features/jobs";
 import { formatSalary, stageLabel } from "@/features/student/formatters";
+import type { scoreForJob } from "@/features/student/score/missing-score";
 import type { ApplicationStatus, JobListing } from "@/features/student/types";
 
 import { JobBriefcaseArt, JobHeroBackdrop } from "./job-hero-art";
@@ -52,6 +53,7 @@ import { uniqueLocations } from "./job-locations";
 export function JobHero({
   listing,
   details,
+  noScore,
   applied,
   applicationStage,
   saved,
@@ -63,6 +65,8 @@ export function JobHero({
 }: {
   listing: JobListing;
   details: CandidateJobDetails;
+  /** What to say when the candidate has no score. */
+  noScore: ReturnType<typeof scoreForJob>;
   applied: boolean;
   applicationStage: ApplicationStatus | null | undefined;
   saved: boolean;
@@ -73,22 +77,16 @@ export function JobHero({
   onApply?: () => void;
   onViewApplication: () => void;
 }) {
-  const [logoFailed, setLogoFailed] = useState(false);
-  const employerName = listing.employerName ?? "Employer";
   const jobType = labelOf(JOB_TYPE_LABELS, details.basics.job_type);
   const employmentType = labelOf(EMPLOYMENT_TYPE_LABELS, details.basics.employment_type);
   const department = details.basics.department?.trim() || null;
   const urgent = details.hiring.priority === "URGENT";
 
   return (
-    <section className="relative overflow-hidden rounded-[28px] border border-[#EFEBF7] bg-[#FFFCF7]">
-      <JobHeroBackdrop />
-      <JobBriefcaseArt className="absolute right-2 top-14 h-[150px] w-[166px] sm:right-8 sm:top-10 sm:h-[180px] sm:w-[200px]" />
-
-      <div className="relative flex items-center justify-between px-5 pt-5 sm:px-7">
-        <RoundButton label="Back to jobs" onClick={onBack}>
-          <ArrowLeft size={22} strokeWidth={2.4} />
-        </RoundButton>
+    <JobHeroFrame
+      listing={listing}
+      onBack={onBack}
+      action={
         <RoundButton
           label={saved ? "Remove from saved jobs" : "Save this job"}
           pressed={saved}
@@ -102,6 +100,54 @@ export function JobHero({
             className={saved ? "fill-[#5F4DB2] text-[#5F4DB2]" : undefined}
           />
         </RoundButton>
+      }
+    >
+      {jobType || employmentType || department || urgent ? (
+        <div className="mt-3.5 flex flex-wrap gap-2.5">
+          {jobType ? <HeroChip icon={<BriefcaseBusiness size={17} />}>{jobType}</HeroChip> : null}
+          {employmentType ? <HeroChip icon={<Handshake size={17} />}>{employmentType}</HeroChip> : null}
+          {department ? <HeroChip icon={<Building2 size={17} />}>{department}</HeroChip> : null}
+          {urgent ? (
+            <HeroChip icon={<Zap size={16} />} className="bg-[rgba(244,214,133,0.22)] text-[#8A5A00]">
+              Hiring urgently
+            </HeroChip>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-5">
+        <EligibilityBanner
+          eligibility={listing.eligibility}
+          noScore={noScore}
+          experienceMet={listing.experienceMet}
+          applied={applied}
+          stage={applicationStage ?? null}
+          onApply={onApply}
+          onViewApplication={onViewApplication}
+        />
+      </div>
+    </JobHeroFrame>
+  );
+}
+
+export function JobHeroFrame({ listing, onBack, action, children }: {
+  listing: Pick<JobListing, "title" | "employerName" | "employerLogoUrl">;
+  onBack: () => void;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const employerName = listing.employerName ?? "Employer";
+  return (
+    <section className="relative overflow-hidden rounded-[28px] border border-[#EFEBF7] bg-[#FFFCF7]">
+      <JobHeroBackdrop />
+      <JobBriefcaseArt className="absolute right-2 top-14 h-[150px] w-[166px] sm:right-8 sm:top-10 sm:h-[180px] sm:w-[200px]" />
+
+      <div className="relative flex items-center justify-between px-5 pt-5 sm:px-7">
+        <RoundButton label="Back to jobs" onClick={onBack}>
+          <ArrowLeft size={22} strokeWidth={2.4} />
+        </RoundButton>
+        {action}
       </div>
 
       <div className="relative flex flex-col gap-1.5 px-6 pb-6 pt-8 sm:px-8">
@@ -119,34 +165,12 @@ export function JobHero({
             </span>
           )}
         </div>
-        <h1 className="max-w-[70%] text-[28px] font-semibold leading-[34px] tracking-[-0.02em] text-[#0A1931]">
+        <h1 className="max-w-[70%] break-words text-[28px] font-semibold leading-[34px] tracking-[-0.02em] text-[#0A1931]">
           {listing.title}
         </h1>
         <p className="text-[17px] leading-6 text-[#5F6B80]">{employerName}</p>
 
-        {jobType || employmentType || department || urgent ? (
-          <div className="mt-3.5 flex flex-wrap gap-2.5">
-            {jobType ? <HeroChip icon={<BriefcaseBusiness size={17} />}>{jobType}</HeroChip> : null}
-            {employmentType ? <HeroChip icon={<Handshake size={17} />}>{employmentType}</HeroChip> : null}
-            {department ? <HeroChip icon={<Building2 size={17} />}>{department}</HeroChip> : null}
-            {urgent ? (
-              <HeroChip icon={<Zap size={16} />} className="bg-[rgba(244,214,133,0.22)] text-[#8A5A00]">
-                Hiring urgently
-              </HeroChip>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="mt-5">
-          <EligibilityBanner
-            eligibility={listing.eligibility}
-            experienceMet={listing.experienceMet}
-            applied={applied}
-            stage={applicationStage ?? null}
-            onApply={onApply}
-            onViewApplication={onViewApplication}
-          />
-        </div>
+        {children}
       </div>
     </section>
   );
@@ -193,26 +217,34 @@ export function JobFacts({
   const deadline = formatJobDate(details.application.deadline);
 
   return (
+    <JobFactsFrame deadline={deadline}>
+      {typeLine ? <DetailRow icon={<Laptop size={22} />}>{typeLine}</DetailRow> : null}
+      {experience ? (
+        <DetailRow icon={<Clock3 size={22} />}>
+          {experience === "Fresher" ? "Freshers welcome" : `${experience} experience`}
+        </DetailRow>
+      ) : null}
+      {openings ? (
+        <DetailRow icon={<Star size={22} />}>
+          {openings} {openings === 1 ? "opening" : "openings"}
+        </DetailRow>
+      ) : null}
+      {places.length ? <DetailRow icon={<MapPin size={22} />}>{places.join(" · ")}</DetailRow> : null}
+      <DetailRow icon={<IndianRupee size={22} />}>{salary}</DetailRow>
+      {field ? <DetailRow icon={<BarChart3 size={22} />}>{field}</DetailRow> : null}
+    </JobFactsFrame>
+  );
+}
+
+export function JobFactsFrame({ deadline, children }: { deadline: string | null; children: ReactNode }) {
+  return (
     <>
       <section className="rounded-[24px] border border-[#EFEBF7] bg-white px-5 pb-2 pt-5 shadow-[0_6px_18px_rgba(95,77,178,0.07)] sm:px-6">
         <div className="mb-1.5 flex items-center gap-4">
           <BriefcaseBusiness size={28} className="text-[#5F4DB2]" aria-hidden="true" />
           <h2 className="text-[21px] font-semibold leading-7 text-[#0A1931]">Job details</h2>
         </div>
-        {typeLine ? <DetailRow icon={<Laptop size={22} />}>{typeLine}</DetailRow> : null}
-        {experience ? (
-          <DetailRow icon={<Clock3 size={22} />}>
-            {experience === "Fresher" ? "Freshers welcome" : `${experience} experience`}
-          </DetailRow>
-        ) : null}
-        {openings ? (
-          <DetailRow icon={<Star size={22} />}>
-            {openings} {openings === 1 ? "opening" : "openings"}
-          </DetailRow>
-        ) : null}
-        {places.length ? <DetailRow icon={<MapPin size={22} />}>{places.join(" · ")}</DetailRow> : null}
-        <DetailRow icon={<IndianRupee size={22} />}>{salary}</DetailRow>
-        {field ? <DetailRow icon={<BarChart3 size={22} />}>{field}</DetailRow> : null}
+        {children}
       </section>
 
       {deadline ? (
@@ -230,6 +262,7 @@ export function JobFacts({
 
 function EligibilityBanner({
   eligibility,
+  noScore,
   experienceMet,
   applied,
   stage,
@@ -237,6 +270,7 @@ function EligibilityBanner({
   onViewApplication,
 }: {
   eligibility: JobListing["eligibility"];
+  noScore: ReturnType<typeof scoreForJob>;
   experienceMet?: boolean;
   applied: boolean;
   stage: ApplicationStatus | null;
@@ -301,17 +335,17 @@ function EligibilityBanner({
   return (
     <div className={`${base} items-start border border-[#E7E0D4] bg-[#F7F4EC]`}>
       {pending ? (
-        <Loader2 size={24} className="mt-0.5 shrink-0 text-[#5F6B80]" aria-hidden="true" />
+        <Info size={24} className="mt-0.5 shrink-0 text-[#5F6B80]" aria-hidden="true" />
       ) : (
         <XCircle size={24} className="mt-0.5 shrink-0 text-[#5F6B80]" aria-hidden="true" />
       )}
       <span className="flex flex-col">
         <span className="text-[17px] font-semibold leading-6 text-[#0A1931]">
-          {pending ? "We're still reading your resume" : "Not eligible for this job yet"}
+          {pending ? noScore.title : "Not eligible for this job yet"}
         </span>
         <span className="text-[13px] leading-5 text-[#5F6B80]">
           {pending
-            ? "Once your Bharatpath Score is ready we'll tell you whether you can apply."
+            ? noScore.message
             : "Keep building your profile and check back. You can still see the details."}
         </span>
       </span>
@@ -350,7 +384,7 @@ function RoundButton({
   );
 }
 
-function HeroChip({
+export function HeroChip({
   icon,
   children,
   className = "bg-[#EFEBFA] text-[#4A3E8F]",
@@ -367,7 +401,7 @@ function HeroChip({
   );
 }
 
-function DetailRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+export function DetailRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <p className="flex items-center gap-4 py-2.5 text-[16px] leading-[22px] text-[#0A1931]">
       <span aria-hidden="true" className="grid w-[28px] shrink-0 place-items-center text-[#4A3E8F]">

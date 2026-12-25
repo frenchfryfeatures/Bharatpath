@@ -70,6 +70,7 @@ async function openScreen({ offer = offerAtCap, checkout, start, keep, os = 'and
       interviewErrorMessage: (error, fallback) => error?.message || fallback,
       resetInterviewDeviceScope() {},
     },
+    '@/services/api/courses': { isSubscriptionRequiredError: () => false },
     '@/services/api/subscription': { formatMinor: (minor) => `₹${minor / 100}` },
     '@/services/api/client': { ApiError },
     '@/screens/subscription/PaymentSheet': { PaymentSheet: 'PaymentSheet' },

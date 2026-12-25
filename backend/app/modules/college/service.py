@@ -31,6 +31,7 @@ reaches the college tables through the narrow functions in the baseline.
 from __future__ import annotations
 
 import dataclasses
+import math
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -43,7 +44,12 @@ from app.core import ratelimit, storage
 from app.core.audit import AuditAction, audit_event
 from app.core.db import set_transaction_tenant, set_transaction_user
 from app.core.deps import CANDIDATE, COLLEGE_ADMIN, PLATFORM_STAFF
-from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
+from app.core.errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    RateLimitedError,
+)
 from app.core.errors import ValidationError as AppValidationError
 from app.core.forms import staff_fillable_sections, validate_answers, validate_staff_answers
 from app.core.logging import get_logger
@@ -61,6 +67,7 @@ from app.modules.college.domain import (
     INDIVIDUAL,
     INDIVIDUAL_CONSENT_VERSION,
     INVITATION_VALID_FOR,
+    INVITATIONS_DAY,
     INVITE_ACCEPTED,
     INVITE_DECLINED,
     INVITE_EXPIRED,
@@ -77,6 +84,7 @@ from app.modules.college.domain import (
     code_from_bytes,
     code_state,
     invitation_state,
+    invitations_today,
     mark_already_on_roster,
     normalise_code,
     parse_roster_csv,
@@ -200,6 +208,14 @@ class RosterImportClosedError(ConflictError):
 
     code = "roster_import_closed"
     title = "This import can no longer change"
+
+
+class InvitationsDailyLimitError(RateLimitedError):
+    """More invitations than this college may still send today. `params.left`
+    is how many it may, so a smaller file can go now."""
+
+    code = "college_invitations_daily_limit"
+    title = "More invitations than are left for today"
 
 
 def _now(now: datetime | None) -> datetime:
@@ -582,7 +598,12 @@ async def allocate_seats(
         event_type=SEATS_ALLOCATED,
         aggregate_type="tenant",
         aggregate_id=tenant_id,
-        payload={"seats_allocated": seats, "seats_used": row.seats_used, "filled": filled},
+        payload={
+            "tenant_id": str(tenant_id),
+            "seats_allocated": seats,
+            "seats_used": row.seats_used,
+            "filled": filled,
+        },
     )
     return Allocation(allocated=row.seats_allocated, used=row.seats_used, filled=filled)
 
@@ -1204,7 +1225,7 @@ async def commit_import(
         event_type=ROSTER_IMPORT_COMMITTED,
         aggregate_type="roster_import",
         aggregate_id=record.id,
-        payload={"tenant_id": str(tenant_id), "committed": committed},
+        payload={"tenant_id": str(tenant_id), "committed": committed, "user_id": str(ctx.user_id)},
     )
     return await _view(session, record, now=now)
 
@@ -1246,6 +1267,8 @@ async def send_invitations(
     """
     tenant_id = await _bind(session, ctx)
     now = _now(now)
+    # One sending at a time, so two at once cannot both fit in the same day.
+    await repository.lock_roster(session, tenant_id=tenant_id)
     record = await repository.get_import(
         session, tenant_id=tenant_id, import_id=import_id, lock=True
     )
@@ -1253,7 +1276,18 @@ async def send_invitations(
         raise RosterImportNotFoundError()
     if record.state != "COMMITTED":
         raise RosterImportClosedError(params={"state": record.state})
+    # The invitations are the count, so one that was undone was never counted.
+    earlier = await repository.invitations_sent_since(
+        session, tenant_id=tenant_id, since=now - INVITATIONS_DAY
+    )
     sent = await repository.send_pending(session, tenant_id=tenant_id, import_id=import_id, now=now)
+    left, wait = invitations_today(earlier, more=len(sent), now=now)
+    if sent and wait:
+        # The refusal undoes the sending, so the whole file is still there.
+        logger.warning("college_invitations_limited", pending=len(sent), left=left)
+        raise InvitationsDailyLimitError(
+            params={"left": left, "retry_after_seconds": math.ceil(wait.total_seconds())}
+        )
     for entry_id in sent:
         # Ids only. The notification consumer reads the contact from the row,
         # so no phone number or address ever sits in the outbox.
@@ -1904,6 +1938,8 @@ async def open_student_resume(
                 bucket=settings.s3_bucket_resumes,
                 key=row.resume_s3_key,
                 expires_in=settings.presigned_url_ttl_seconds,
+                content_type=row.resume_mime,
+                filename="resume",
             )
             if row.resume_s3_key
             else None

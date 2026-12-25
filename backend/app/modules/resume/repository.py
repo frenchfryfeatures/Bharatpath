@@ -50,6 +50,16 @@ async def create_resume_file(
     return row
 
 
+async def lock_upload(session: AsyncSession, *, upload_id: uuid.UUID) -> None:
+    """Serialise the completions of one upload. There is no row to lock yet,
+    and side by side a second one could move another file over the one the
+    first has just checked."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"resume-upload:{upload_id}"},
+    )
+
+
 async def get_resume_file(
     session: AsyncSession, *, resume_file_id: uuid.UUID, user_id: uuid.UUID
 ) -> ResumeFile | None:

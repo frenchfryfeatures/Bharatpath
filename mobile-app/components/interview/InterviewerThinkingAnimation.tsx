@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { View, StyleSheet, Animated, Easing } from 'react-native';
+import { Text } from '@/components/AppText';
 import { Brain, QuestionMark, Sparkle } from 'phosphor-react-native';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 

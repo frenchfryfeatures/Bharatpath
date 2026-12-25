@@ -167,6 +167,16 @@ async def documents(session: AsyncSession, *, submission_id: uuid.UUID) -> list[
     return list(result.scalars().all())
 
 
+async def lock_upload(session: AsyncSession, *, upload_id: uuid.UUID) -> None:
+    """Serialise the completions of one upload. There is no row to lock yet,
+    and side by side a second one could move another file over the one the
+    first has just checked."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"kyb-upload:{upload_id}"},
+    )
+
+
 async def document_by_key(session: AsyncSession, *, s3_key: str) -> KybDocument | None:
     result = await session.execute(select(KybDocument).where(KybDocument.s3_key == s3_key))
     return result.scalar_one_or_none()

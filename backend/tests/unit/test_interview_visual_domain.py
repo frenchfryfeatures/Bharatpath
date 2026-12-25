@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from app.core.storage import UPLOAD_PREFIX
 from app.modules.interview import visual_copy as copy
 from app.modules.interview.bank import ANSWER_SECONDS, QUESTIONS_PER_SESSION
 from app.modules.interview.visual_domain import (
@@ -84,7 +85,8 @@ def test_photo_sizes_are_bounded() -> None:
 
 def test_a_photo_key_sits_under_its_answers_prefix() -> None:
     key = photo_key(user_id="u", session_id="s", question_index=2, slot=7)
-    assert key == "interview-photos/u/s/2/7"
+    assert key == "uploads/interview-photos/u/s/2/7"
+    assert key.startswith(UPLOAD_PREFIX), "where the bucket itself deletes within a day"
     assert key.startswith(photo_prefix(user_id="u", session_id="s", question_index=2))
 
 

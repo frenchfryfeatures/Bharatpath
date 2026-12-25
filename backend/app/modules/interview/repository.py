@@ -382,10 +382,11 @@ async def insert_question(
 
 
 async def earlier_sessions(
-    session: AsyncSession, *, user_id: uuid.UUID, before_session_id: uuid.UUID
+    session: AsyncSession, *, user_id: uuid.UUID, before_session_id: uuid.UUID | None
 ) -> list[InterviewSession]:
     """Every other session this candidate has started, abandoned ones too:
-    a question put to them once is not to be put again."""
+    a question put to them once is not to be put again. All of them when the
+    new one has no id yet."""
     result = await session.execute(
         select(InterviewSession)
         .where(InterviewSession.user_id == user_id, InterviewSession.id != before_session_id)

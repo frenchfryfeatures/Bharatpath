@@ -722,7 +722,11 @@ body {
   .bp-marketing :is(.bp-btn, .bp-signup-continue, .bp-jobs-browse, .bp-job-apply) > svg { transform: none !important; }
 }
 
-/* A page with its own pinned button: the assistant sits above it, not over it. */
+/* A page with its own pinned button: the assistant sits above it, not over it.
+   `usePinnedBar` measures the bar; the interview page's is a fixed height. */
+:root[style*="--pinned-bar"] .bp-assistant-launcher {
+  bottom: calc(var(--pinned-bar) + .75rem);
+}
 @media (max-width: 1023.98px) {
   body:has([data-sticky-cta]) .bp-assistant-launcher {
     bottom: 6rem;

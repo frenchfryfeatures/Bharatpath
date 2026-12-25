@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { FormSkeleton } from "@/components/common/loading";
+import { ErrorState } from "@/components/ui";
 import { PORTAL_TYPES, type PortalType } from "@/config/portal";
 import { authService } from "@/features/auth/services/auth.service";
 import type { LoginResponse } from "@/features/auth/types";
+import { givesWay } from "@/lib/api/error-message";
 import { clearStoredToken, setStoredToken } from "@/lib/auth/token";
 import { baseApi } from "@/store/api/base-api";
 import { clearUser, setUser } from "@/store/common/slices/auth.slice";
@@ -20,16 +22,23 @@ import { SignupShell, StepCard, type SignupStep } from "./signup-shell";
 
 type Stage =
   | { name: "booting" }
+  | { name: "unreachable" }
   | { name: "account" }
   | { name: "organisation" }
   | { name: "kyb" }
   | { name: "blocked"; title: string; message: string; href: string; cta: string };
 
 const OWNER_ROLE = "EMPLOYER_OWNER";
+/** Signed up, but the organisation was never created. */
+const NO_MEMBERSHIP = "NO_ACTIVE_MEMBERSHIP";
 
 function stageFor(identity: { backendRole: string; path: string }): Stage {
   if (identity.backendRole === OWNER_ROLE) {
     return { name: "kyb" };
+  }
+
+  if (identity.backendRole === NO_MEMBERSHIP) {
+    return { name: "organisation" };
   }
 
   if (identity.backendRole.startsWith("EMPLOYER_")) {
@@ -61,6 +70,7 @@ export function EmployerSignup() {
   const dispatch = useAppDispatch();
   const [stage, setStage] = useState<Stage>({ name: "booting" });
   const [email, setEmail] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const remember = (identity: LoginResponse, knownEmail?: string | null) => {
     dispatch(
@@ -85,7 +95,7 @@ export function EmployerSignup() {
     );
   };
 
-  // Resume an owner who is already signed in (a refresh, a return visit).
+  // Resume someone who is already signed in (a refresh, a return visit).
   useEffect(() => {
     let cancelled = false;
 
@@ -93,24 +103,25 @@ export function EmployerSignup() {
       .me()
       .then((identity) => {
         if (cancelled) return;
-        if (identity.backendRole === OWNER_ROLE) {
+        if (identity.backendRole === OWNER_ROLE || identity.backendRole === NO_MEMBERSHIP) {
           remember(identity);
           setEmail(identity.user.email || null);
-          setStage({ name: "kyb" });
+          setStage(stageFor(identity));
         } else {
           setStage({ name: "account" });
         }
       })
-      .catch(() => {
-        if (!cancelled) setStage({ name: "account" });
+      .catch((error) => {
+        // With no answer the sign-in may still be good: never ask for a second account.
+        if (!cancelled) setStage(givesWay({ currentData: null, error }) ? { name: "account" } : { name: "unreachable" });
       });
 
     return () => {
       cancelled = true;
     };
-    // Runs once on mount; `remember` only dispatches.
+    // Runs on mount, and again on "Try again"; `remember` only dispatches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   const signOut = async () => {
     try {
@@ -126,7 +137,7 @@ export function EmployerSignup() {
     setStage({ name: "account" });
   };
 
-  const accountDone = stage.name !== "account" && stage.name !== "booting";
+  const accountDone = !["account", "booting", "unreachable"].includes(stage.name);
   const organisationDone = stage.name === "kyb";
 
   const leadingSteps: SignupStep[] = [
@@ -167,6 +178,17 @@ export function EmployerSignup() {
     >
       {stage.name === "booting" && <FormSkeleton fields={2} />}
 
+      {stage.name === "unreachable" && (
+        <ErrorState
+          variant="block"
+          message="We could not reach BharatPath. Your sign-in is safe."
+          onRetry={() => {
+            setStage({ name: "booting" });
+            setAttempt((count) => count + 1);
+          }}
+        />
+      )}
+
       {stage.name === "account" && (
         <AccountStep
           onSignedUp={(result, signedUpEmail) => {
@@ -177,26 +199,28 @@ export function EmployerSignup() {
             dispatch(baseApi.util.resetApiState());
             remember(result, signedUpEmail);
             setEmail(signedUpEmail);
-
-            if (result.needsOrganisation) {
-              setStage({ name: "organisation" });
-              return;
-            }
-
             setStage(stageFor(result));
           }}
         />
       )}
 
       {stage.name === "organisation" && (
-        <OrganisationStep
-          onCreated={async () => {
-            // The owner membership now exists; read it back for the tenant id.
-            const identity = await authService.me();
-            remember(identity, email);
-            setStage(stageFor(identity));
-          }}
-        />
+        <>
+          <OrganisationStep
+            onCreated={async () => {
+              // The owner membership now exists; read it back for the tenant id.
+              const identity = await authService.me();
+              remember(identity, email);
+              setStage(stageFor(identity));
+            }}
+          />
+          <p className="mt-4 text-center text-xs text-[#5F6B80]">
+            Registering a college or university instead?{" "}
+            <Link href="/signup/college" className="font-semibold text-[#3566b8] hover:text-[#254f96]">
+              Go to college sign-up
+            </Link>
+          </p>
+        </>
       )}
 
       {stage.name === "blocked" && (

@@ -7,7 +7,7 @@ import {
   useSaveCollegeOnboardingMutation,
   useSubmitCollegeOnboardingMutation,
 } from "@/store/college/settings/settings.api";
-import { getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 
 /** One `{ field, code }` problem returned by the server's 422. */
 interface OnboardingIssue {
@@ -118,6 +118,7 @@ export function useCollegeOnboarding() {
   }, [saveOnboarding, submitOnboarding, answers, applyIssues]);
 
   const submittedAt = data?.submittedAt ?? null;
+  const unavailable = givesWay(onboardingQuery);
 
   return useMemo(
     () => ({
@@ -126,7 +127,7 @@ export function useCollegeOnboarding() {
       answers,
       setAnswer,
       isLoading: onboardingQuery.isLoading,
-      isError: onboardingQuery.isError,
+      unavailable,
       submittedAt,
       fieldErrors,
       formError,
@@ -141,7 +142,7 @@ export function useCollegeOnboarding() {
       answers,
       setAnswer,
       onboardingQuery.isLoading,
-      onboardingQuery.isError,
+      unavailable,
       submittedAt,
       fieldErrors,
       formError,

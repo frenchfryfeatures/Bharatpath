@@ -26,6 +26,7 @@ import {
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { forgotPassword, confirmForgotPassword } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
+import { SupportLink } from './SupportLink';
 
 export interface ForgotPasswordScreenProps {
   initialEmail?: string;
@@ -54,6 +55,7 @@ export function ForgotPasswordScreen({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const [othersSignedOut, setOthersSignedOut] = useState(true);
   const [resendCooldown, setResendCooldown] = useState(30);
 
   const emailRef = useRef<TextInput>(null);
@@ -134,12 +136,9 @@ export function ForgotPasswordScreen({
       setErrorMsg('Password must be at least 8 characters long.');
       return;
     }
-    const hasUpper = /[A-Z]/.test(newPassword);
-    const hasLower = /[a-z]/.test(newPassword);
-    const hasNumber = /[0-9]/.test(newPassword);
-    const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
-    if (!hasUpper || !hasLower || !hasNumber || !hasSpecial) {
-      setErrorMsg('Password must include uppercase, lowercase, numbers, and special characters (!@#$%^&*).');
+    // The same rule and the same words as sign-up.
+    if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setErrorMsg('Password must include uppercase, lowercase and a number. Symbols are optional.');
       return;
     }
 
@@ -150,7 +149,7 @@ export function ForgotPasswordScreen({
 
     setIsLoading(true);
     try {
-      await confirmForgotPassword(email.trim().toLowerCase(), cleanedCode, newPassword);
+      setOthersSignedOut(await confirmForgotPassword(email.trim().toLowerCase(), cleanedCode, newPassword));
       setStep(3);
     } catch (err: any) {
       console.error('[Confirm Forgot Password Error]:', err);
@@ -233,6 +232,7 @@ export function ForgotPasswordScreen({
                     <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
                   </View>
                 ) : null}
+                <SupportLink error={errorMsg} />
 
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>Email Address</Text>
@@ -322,6 +322,7 @@ export function ForgotPasswordScreen({
                     <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="assertive">{errorMsg}</Text>
                   </View>
                 ) : null}
+                <SupportLink error={errorMsg} />
 
                 {/* 6-Digit Code Representation */}
                 <View style={styles.codeSection}>
@@ -435,7 +436,7 @@ export function ForgotPasswordScreen({
                     </Pressable>
                   </Pressable>
                   <Text style={styles.inputHint}>
-                    Must be at least 8 characters with uppercase, lowercase, number & symbol.
+                    Must be at least 8 characters with uppercase, lowercase, and a number. Symbols are optional.
                   </Text>
                 </View>
 
@@ -517,7 +518,10 @@ export function ForgotPasswordScreen({
                 </View>
                 <Text style={styles.title}>Password Reset!</Text>
                 <Text style={styles.subtitle}>
-                  Your password has been reset successfully. You can now log into your account using your new password.
+                  Your password has been reset. Sign in with your new password.{' '}
+                  {othersSignedOut
+                    ? 'Your other devices will be signed out within an hour.'
+                    : 'We could not sign out your other devices. To sign them out, change your password again after you sign in.'}
                 </Text>
 
                 <Pressable

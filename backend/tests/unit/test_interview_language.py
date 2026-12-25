@@ -23,9 +23,10 @@ from app.modules.interview.domain import (
     in_the_wrong_letters,
     parse_drafted_question,
 )
-from app.modules.interview.questions import QuestionContext, StubQuestionProvider, draft_question
+from app.modules.interview.questions import QuestionContext, draft_question
 from app.modules.interview.sarvam import tts_language
 from app.modules.interview.schemas import InterviewLanguage
+from tests.fake_interview import FakeQuestionWriter
 
 ENGLISH = "Tell me about the warehouse you ran in Pune."
 HINDI = "पुणे में आपने जो गोदाम चलाया, उसके बारे में बताइए।"
@@ -114,7 +115,7 @@ def test_two_different_hinglish_questions_are_not_called_a_repeat() -> None:
 
 
 # --- a paid interview is never stopped by it ----------------------------------------
-class WrongLetters(StubQuestionProvider):
+class WrongLetters(FakeQuestionWriter):
     def __init__(self) -> None:
         self.told: list[tuple[str, ...]] = []
 

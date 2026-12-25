@@ -21,6 +21,8 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
     title: `${job.title}, ${job.mode === "Remote" ? "Remote" : job.city}`,
     description: `Example listing: ${job.title} at a ${job.organisation.toLowerCase()} in ${job.city}. ${job.experience}, ${formatPay(job.payFrom, job.payTo)}.`,
     alternates: { canonical: `/jobs/${job.id}/` },
+    // An invented job is for looking at here, never for a search result.
+    robots: { index: false, follow: true },
   };
 }
 

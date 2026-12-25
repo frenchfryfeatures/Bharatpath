@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import {
   View,
-  Text,
   Pressable,
   FlatList,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { CaretDown, Check, X } from 'phosphor-react-native';
 
 export interface SelectOption {
@@ -120,6 +120,7 @@ export function DropdownSelect({
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{modalTitle}</Text>
               <Pressable
+                accessibilityRole="button" accessibilityLabel="Close"
                 onPress={() => setOpen(false)}
                 hitSlop={12}
                 style={styles.closeBtn}
@@ -129,7 +130,7 @@ export function DropdownSelect({
             </View>
 
             {searchable && <TextInput accessibilityLabel={`Search ${modalTitle}`} placeholder="Type to search" value={query} onChangeText={setQuery}
-              autoCorrect={false} style={[styles.trigger, {margin: 14}]} />}
+              autoCorrect={false} style={[styles.trigger, { margin: 14, fontFamily: 'GeneralSans-Regular' }]} />}
             <FlatList
               data={searchable ? options.filter((o) => o.value === '__other__' || o.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : options}
               keyExtractor={(item) => item.value}

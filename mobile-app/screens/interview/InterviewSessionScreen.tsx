@@ -7,9 +7,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -46,9 +46,12 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     clipUri,
     durationMs,
     error,
+    planEnded,
+    seePlans,
     finishing,
     current,
     questionAudioOffered,
+    questionHeard,
     savedCount,
     totalQuestions,
     allStored,
@@ -105,16 +108,18 @@ export function InterviewSessionScreen({ sessionId }: Props) {
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       {/* Header bar */}
       <View style={styles.header}>
-        <Pressable onPress={interview.leave} style={styles.backBtn} accessibilityLabel="Back">
+        <Pressable onPress={interview.leave} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back">
           <ArrowLeft size={20} color="#0A1931" weight="bold" />
         </Pressable>
         <View style={styles.headerTitleWrap}>
           <Text style={styles.headerEyebrow}>
             {current ? `QUESTION ${current.index + 1} OF ${totalQuestions}` : 'MOCK INTERVIEW'}
           </Text>
-          <Text style={styles.headerSubtitle}>
-            {savedCount} of {totalQuestions} answers saved
-          </Text>
+          {session ? (
+            <Text style={styles.headerSubtitle}>
+              {savedCount} of {totalQuestions} answers saved
+            </Text>
+          ) : null}
         </View>
         <View style={styles.headerRightSpacer} />
       </View>
@@ -132,14 +137,29 @@ export function InterviewSessionScreen({ sessionId }: Props) {
             stage={saveStage}
           />
         </View>
-      ) : loading ? (
+      ) : loading || (!session && !error) ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#5F4DB2" />
           <Text style={styles.loadingText}>Loading your interview session…</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          {current ? (
+          {!session ? (
+            <View style={[styles.card, styles.centerCard]}>
+              <WarningCircle size={44} color="#993A22" weight="fill" />
+              <Text style={styles.doneTitle}>
+                {planEnded ? 'Your membership is not active' : 'Interview unavailable'}
+              </Text>
+              <Text style={styles.doneSubtitle}>{error}</Text>
+              <Pressable
+                style={({ pressed }) => [styles.primaryBtn, styles.mt16, pressed && styles.btnPressed]}
+                onPress={planEnded ? seePlans : interview.reload}
+                accessibilityRole="button"
+              >
+                <Text style={styles.primaryBtnText}>{planEnded ? 'See membership plans' : 'Try again'}</Text>
+              </Pressable>
+            </View>
+          ) : current ? (
             <View style={styles.card}>
               {/* Question text */}
               <Text style={styles.questionPrompt}>{formatQuestionPrompt(current.prompt)}</Text>
@@ -149,6 +169,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
                   key={`${sessionId}-${current.index}`}
                   sessionId={sessionId}
                   index={current.index}
+                  autoPlay={!questionHeard}
                 />
               )}
 
@@ -298,10 +319,13 @@ export function InterviewSessionScreen({ sessionId }: Props) {
           )}
 
           {/* Error Banner */}
-          {error && (
+          {session && error && (
             <View style={styles.errorBanner}>
               <WarningCircle size={18} color="#993A22" weight="fill" />
               <Text style={styles.errorText}>{error}</Text>
+              {planEnded ? (
+                <Text accessibilityRole="button" onPress={seePlans} style={styles.plansLink}>See membership plans</Text>
+              ) : null}
             </View>
           )}
         </ScrollView>
@@ -631,5 +655,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     color: '#993A22',
+  },
+  plansLink: {
+    paddingVertical: 6,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#5F4DB2',
   },
 });

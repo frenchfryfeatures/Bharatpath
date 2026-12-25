@@ -11,6 +11,7 @@ import { INDIAN_STATES } from "@/features/student/onboarding/constants";
 import { KybFieldInput } from "@/features/employer/onboarding/components/kyb-field";
 import { problemParam, validateField, wireValue } from "@/features/employer/onboarding/kyb-form";
 import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { NAME_PROBLEM, holdsAnAddress } from "@/lib/https-link";
 import { showAdminFeedback } from "@/store/admin";
 import {
   useProvisionAdminCandidateMutation,
@@ -124,7 +125,9 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
         }
         found.city ??= validateOptionalText(city, 100);
       } else {
-        found.name = validateName(name, segment === "employers" ? "Legal name" : "Institution name");
+        found.name =
+          validateName(name, segment === "employers" ? "Legal name" : "Institution name") ??
+          (holdsAnAddress(name) ? NAME_PROBLEM : undefined);
       }
       if (segment === "institutions" && !institutionType) found.institutionType = "Select the institution type.";
       for (const section of prefillForm?.sections ?? []) {
@@ -409,7 +412,6 @@ export function CreateUserDrawer({ segment, mode, onClose }: CreateUserDrawerPro
                 form={segment === "employers" ? accountForms.data?.employer : accountForms.data?.college}
                 answers={draftAnswers}
                 loading={accountForms.isLoading}
-                error={accountForms.isError}
                 menuPlacement={segment === "institutions" ? "top" : "bottom"}
                 excludedCodes={PREFILL_EXCLUDED[segment]}
                 errorFor={(code) => shown(`answer:${code}`)}
@@ -449,7 +451,6 @@ function AdminPrefillFields({
   form,
   answers,
   loading,
-  error,
   menuPlacement,
   excludedCodes,
   errorFor,
@@ -459,7 +460,6 @@ function AdminPrefillFields({
   form?: AdminAccountForm;
   answers: Record<string, unknown>;
   loading: boolean;
-  error: boolean;
   menuPlacement: "top" | "bottom";
   excludedCodes: ReadonlySet<string>;
   errorFor: (code: string) => string | undefined;
@@ -469,7 +469,7 @@ function AdminPrefillFields({
   if (loading) {
     return <p className="text-[12px] text-[#7b8494]">Loading profile fields…</p>;
   }
-  if (error || !form) {
+  if (!form) {
     return (
       <p role="alert" className="rounded-lg border border-[#f1c0c0] bg-[#fff5f5] px-3 py-2 text-[12px] text-[#9f2d2d]">
         Profile fields could not be loaded. Close the drawer and try again.

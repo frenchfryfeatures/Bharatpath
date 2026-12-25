@@ -339,6 +339,17 @@ async def test_recordings_go_thirty_days_after_the_decision(
     assert (await _sweep(a, now=decided + timedelta(days=31)))["deleted"] == 0
 
 
+async def test_a_file_sent_and_never_confirmed_goes_with_them(
+    client: Any, mint_token: Any, s3: FakeS3
+) -> None:
+    a = await _submitted(client, mint_token, s3)
+    folder = f"ai-interviews/{a['candidate']['id']}/{a['interview']}/"
+    s3.objects[f"uploads/{folder}5"] = b"sent twice, confirmed once"
+    after = datetime.now(UTC) + timedelta(days=180, minutes=1)
+    assert (await _sweep(a, now=after))["deleted"] == 1
+    assert [key for key in s3.objects if folder in key] == []
+
+
 async def test_recordings_never_outlive_six_months(
     client: Any, mint_token: Any, s3: FakeS3
 ) -> None:

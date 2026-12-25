@@ -238,6 +238,8 @@ async def export_download(
         bucket=get_settings().s3_bucket_exports,
         key=row.export_s3_key,
         expires_in=EXPORT_URL_TTL_SECONDS,
+        content_type="application/zip",
+        filename="bharatpath-data",
     )
     await audit_event(
         session,
@@ -326,6 +328,13 @@ async def finish_export(
         state="COMPLETED",
         completed_at=now,
         export_s3_key=key,
+    )
+    await emit(
+        session,
+        event_type="privacy.export_ready",
+        aggregate_type="data_request",
+        aggregate_id=dsr_id,
+        payload={"user_id": str(user_id)},
     )
     await audit_event(
         session,

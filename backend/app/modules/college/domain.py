@@ -29,6 +29,7 @@ import csv
 import hashlib
 import io
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Final, Literal
@@ -135,7 +136,9 @@ MAX_CODE_USES: Final = 10_000
 #: Entry attempts. Wrong and right attempts both count: the limit is on
 #: guessing, and a guesser does not know which of theirs were right.
 LINK_ATTEMPTS_PER_USER_PER_HOUR: Final = 10
-LINK_ATTEMPTS_PER_IP_PER_HOUR: Final = 30
+#: An address is a whole campus typing one code in the same hour, so this is
+#: no guard against guessing; the person's own limit and the 60 bits are.
+LINK_ATTEMPTS_PER_IP_PER_HOUR: Final = 1_000
 
 #: Typed codes arrive with the confusions a person makes reading one aloud.
 _LOOKALIKES: Final = str.maketrans({"O": "0", "I": "1", "L": "1"})
@@ -191,6 +194,11 @@ def code_state(
 #: Bounded so a preview is one request, not a job: parsing and checking 5,000
 #: rows is milliseconds. A larger cohort is split across files.
 MAX_ROSTER_ROWS: Final = 5_000
+#: Invitations one college sends in any 24 hours (2026-12-24). A spam control:
+#: each is an email to somebody who never asked for it. One full file, so a
+#: file always goes on a quiet day. Ours, not the client's.
+MAX_INVITATIONS_A_DAY: Final = MAX_ROSTER_ROWS
+INVITATIONS_DAY: Final = timedelta(days=1)
 MAX_ROSTER_BYTES: Final = 1_000_000
 MAX_NAME_CHARS: Final = 200
 MAX_STUDENT_REF_CHARS: Final = 64
@@ -405,6 +413,24 @@ def invitation_state(*, stored: str | None, sent_at: datetime | None, now: datet
     if stored == INVITE_SENT and sent_at is not None and now >= sent_at + INVITATION_VALID_FOR:
         return INVITE_EXPIRED
     return stored
+
+
+def invitations_today(
+    sent: Sequence[tuple[datetime, int]], *, more: int, now: datetime
+) -> tuple[int, timedelta]:
+    """How many invitations may still go out, and how long until `more` may.
+
+    `sent` is what went out in the last day, newest first, a row for each
+    sending. The wait is zero when they fit now; otherwise it ends as soon as
+    enough of the older ones are a day old.
+    """
+    left = max(0, MAX_INVITATIONS_A_DAY - sum(count for _, count in sent))
+    kept = more
+    for sent_at, count in sent:
+        kept += count
+        if kept > MAX_INVITATIONS_A_DAY:
+            return left, sent_at + INVITATIONS_DAY - now
+    return left, timedelta(0)
 
 
 # ---------------------------------------------------------------------------

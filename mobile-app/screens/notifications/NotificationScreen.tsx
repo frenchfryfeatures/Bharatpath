@@ -2,8 +2,8 @@
  * BharatPath - NotificationScreen
  *
  * Shows the candidate's real in-app inbox from `GET /api/v1/notifications`
- * (newest first, cursor-paginated) and marks items read on tap via
- * `POST /notifications/{id}/read`.
+ * (newest first, cursor-paginated). Explicit opens are distinct from
+ * campaign displays and marking a page read.
  *
  * Backend contract (`backend/app/modules/notifications/schemas.py`):
  *   - `InboxPage`: items[], next_cursor, unread
@@ -17,10 +17,12 @@
  * The "Can we message you?" onboarding card collapses to a small banner once
  * notifications have been allowed, so the inbox is the main content.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
+  Linking,
+  Platform,
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Pressable,
@@ -28,13 +30,14 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { Text } from '@/components/AppText';
+import { AppToast } from '@/components/feedback/AppToast';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
-import { useFocusEffect } from 'expo-router';
-import { Linking, Platform } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ArrowLeft,
+  BellSimple,
   BellSimpleRinging,
   CheckCircle,
   ChatCircleText,
@@ -45,7 +48,6 @@ import {
   Clock,
   MicrophoneStage,
   ShieldCheck,
-  Question,
   UserMinus,
   Scales,
   FileText,
@@ -56,12 +58,18 @@ import { Colors, Spacing, Radii } from '@/theme/tokens';
 import {
   InboxItem,
   getInbox,
-  markNotificationRead,
+  notificationAction,
+  markInboxRead,
   getNotificationPreferences,
   noteUnreadCount,
 } from '@/services/api/notifications';
+import { OffersCheckbox, keepOffers } from '@/components/notifications/OffersCheckbox';
 import { routeForInboxItem } from '@/services/notifications/destination';
-import { enablePushNotifications, getDeviceNotificationStatus } from '@/services/notifications/device';
+import {
+  enablePushNotifications,
+  getDeviceNotificationStatus,
+  thisPhoneDisabled,
+} from '@/services/notifications/device';
 
 export interface NotificationScreenProps {
   onBack?: () => void;
@@ -79,66 +87,83 @@ export function NotificationScreen({
   const router = useRouter();
   const [isEnabled, setIsEnabled] = useState(initialEnabled);
   const [permissionGranted, setPermissionGranted] = useState(initialEnabled);
-  const [accountPushDisabled, setAccountPushDisabled] = useState(false);
+  const [offersAgreed, setOffersAgreed] = useState(false);
+  const [offers, setOffers] = useState(false);
   const [checkingPermission, setCheckingPermission] = useState(true);
   const [requestingPermission, setRequestingPermission] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [openSettings, setOpenSettings] = useState(false);
+  const visibility = useInboxVisibility();
   const [items, setItems] = useState<InboxItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const shown = useRef(false); // For a refresh that fails.
 
   const load = useCallback(async () => {
     setError(null);
+    setLoading(true); // Seen only while there is nothing to show.
     try {
       const page = await getInbox(null, 30);
+      visibility.retain(page.items);
       setItems(page.items);
+      shown.current = true;
       setUnread(page.unread);
       noteUnreadCount(page.unread);
       setCursor(page.next_cursor);
       setHasMore(page.next_cursor != null);
     } catch {
-      setError('Could not load your notifications.');
+      if (shown.current) AppToast.error('Could not refresh your notifications.');
+      else setError('Could not load your notifications.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [visibility]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    getDeviceNotificationStatus()
-      .then(async (permission) => {
-        if (!active) return;
-        const granted = permission.status === 'granted';
-        setPermissionGranted(granted);
-        setOpenSettings(permission.status === 'denied' && !permission.canAskAgain);
-        try {
-          const preference = await getNotificationPreferences();
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getDeviceNotificationStatus()
+        .then(async (permission) => {
           if (!active) return;
-          setAccountPushDisabled(granted && !preference.push_enabled);
-          setIsEnabled(granted && preference.push_enabled);
-        } catch {
-          // The phone's granted permission remains true while offline.
-          if (active) setIsEnabled(granted);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setIsEnabled(false);
-          setPermissionGranted(false);
-        }
-      })
-      .finally(() => { if (active) setCheckingPermission(false); });
-    return () => { active = false; };
-  }, []));
+          const granted = permission.status === 'granted';
+          setPermissionGranted(granted);
+          setOpenSettings(permission.status === 'denied' && !permission.canAskAgain);
+          try {
+            const [preference, disabled] = await Promise.all([
+              getNotificationPreferences(),
+              thisPhoneDisabled(),
+            ]);
+            if (!active) return;
+            setOffersAgreed(preference.options?.marketing === true);
+            setIsEnabled(granted && preference.push_enabled && !disabled);
+          } catch {
+            // The phone's granted permission remains true while offline.
+            if (active) setIsEnabled(granted);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setIsEnabled(false);
+            setPermissionGranted(false);
+          }
+        })
+        .finally(() => {
+          if (active) setCheckingPermission(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMore) return;
@@ -156,22 +181,26 @@ export function NotificationScreen({
   }, [cursor, loadingMore]);
 
   const handleTap = async (item: InboxItem) => {
+    if (item.read_at) void notificationAction(item.id, 'OPEN').catch(() => undefined);
     // Mark read optimistically.
     if (!item.read_at) {
       setItems((prev) =>
-        prev.map((n) =>
-          n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n,
-        ),
+        prev.map((n) => (n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n)),
       );
-      setUnread((u) => { const next = Math.max(0, u - 1); noteUnreadCount(next); return next; });
+      setUnread((u) => {
+        const next = Math.max(0, u - 1);
+        noteUnreadCount(next);
+        return next;
+      });
       try {
-        await markNotificationRead(item.id);
+        await notificationAction(item.id, 'OPEN');
       } catch {
         // Revert on failure.
-        setItems((prev) =>
-          prev.map((n) => (n.id === item.id ? { ...n, read_at: null } : n)),
-        );
-        setUnread((u) => { noteUnreadCount(u + 1); return u + 1; });
+        setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, read_at: null } : n)));
+        setUnread((u) => {
+          noteUnreadCount(u + 1);
+          return u + 1;
+        });
       }
     }
     const dest = routeForInboxItem(item);
@@ -190,20 +219,26 @@ export function NotificationScreen({
     setPermissionError(null);
     try {
       const result = await enablePushNotifications();
+      // Kept before delivery is looked at: the box is not shown a second time.
+      if (result.status === 'granted' && offers && !offersAgreed && (await keepOffers()))
+        setOffersAgreed(true);
       if (result.status === 'granted' && result.remotePushAvailable && !result.registered) {
         // The phone allowed notifications but this device could not be
         // registered for them: say so, rather than showing them as on (BP-11).
         setPermissionGranted(true);
-        setPermissionError('Notifications are allowed on this phone, but we could not set up delivery. Check your connection and try again.');
+        setPermissionError(
+          'Notifications are allowed on this phone, but we could not set up delivery. Check your connection and try again.',
+        );
       } else if (result.status === 'granted') {
         setIsEnabled(true);
         setPermissionGranted(true);
-        setAccountPushDisabled(false);
         setOpenSettings(false);
         onAllow?.();
       } else if (result.status === 'denied') {
         setOpenSettings(!result.canAskAgain);
-        setPermissionError('Notifications are blocked. Allow them in your phone settings, then return here.');
+        setPermissionError(
+          'Notifications are blocked. Allow them in your phone settings, then return here.',
+        );
       } else {
         setPermissionError('Phone notifications require an installed Android or iOS app build.');
       }
@@ -237,10 +272,7 @@ export function NotificationScreen({
         {/* Top Bar */}
         <View style={styles.topBar}>
           <Pressable
-            style={({ pressed }) => [
-              styles.backButton,
-              pressed && styles.buttonPressed,
-            ]}
+            style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]}
             onPress={goBack}
             accessibilityRole="button"
             accessibilityLabel="Back"
@@ -260,49 +292,68 @@ export function NotificationScreen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={
-            <RefreshControl
-              refreshing={loading && items.length === 0}
-              onRefresh={load}
-            />
+            <RefreshControl refreshing={loading && items.length === 0} onRefresh={load} />
           }
+          onLayout={({ nativeEvent }) => visibility.viewport(nativeEvent.layout.height)}
           onScroll={({ nativeEvent }) => {
-            const { layoutMeasurement, contentOffset, contentSize } =
-              nativeEvent;
+            visibility.scroll(nativeEvent.contentOffset.y);
+            const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
             if (
               hasMore &&
               !loadingMore &&
-              layoutMeasurement.height + contentOffset.y >=
-                contentSize.height - 200
+              layoutMeasurement.height + contentOffset.y >= contentSize.height - 200
             ) {
               loadMore();
             }
           }}
           scrollEventThrottle={16}
         >
+          {actionError !== '' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setActionError('');
+                void load();
+              }}
+            >
+              <Text>{actionError} Refresh</Text>
+            </Pressable>
+          )}
+          {unread > 0 && items.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              style={{ paddingVertical: 14 }}
+              onPress={() =>
+                void markInboxRead(items[0].created_at)
+                  .then(load)
+                  .catch(() => setActionError('Could not update read status.'))
+              }
+            >
+              <Text style={{ color: Colors.indigo, fontWeight: '600' }}>Mark all as read</Text>
+            </Pressable>
+          )}
           {!checkingPermission && permissionGranted && permissionError && (
             <View style={styles.onboardingCard}>
               <Text style={styles.onboardingTitle}>Phone permission is on</Text>
               <Text style={styles.onboardingSubtitle}>{permissionError}</Text>
-              <Pressable style={styles.allowButton} onPress={handleAllow} disabled={requestingPermission} accessibilityRole="button">
-                <Text style={styles.allowButtonText}>{requestingPermission ? 'Trying...' : 'Retry connection'}</Text>
+              <Pressable
+                style={styles.allowButton}
+                onPress={handleAllow}
+                disabled={requestingPermission}
+                accessibilityRole="button"
+              >
+                <Text style={styles.allowButtonText}>
+                  {requestingPermission ? 'Trying...' : 'Retry connection'}
+                </Text>
               </Pressable>
             </View>
           )}
-          {/* Onboarding banner - only when notifications not yet allowed */}
-          {!checkingPermission && permissionGranted && accountPushDisabled && !permissionError && (
-            <View style={styles.onboardingCard}>
-              <Text style={styles.onboardingTitle}>Account alerts are paused</Text>
-              <Text style={styles.onboardingSubtitle}>Phone permission is on. Enable alerts for your BharatPath account.</Text>
-              <Pressable style={styles.allowButton} onPress={handleAllow} disabled={requestingPermission} accessibilityRole="button">
-                <Text style={styles.allowButtonText}>{requestingPermission ? 'Enabling...' : 'Enable account alerts'}</Text>
-              </Pressable>
-            </View>
-          )}
-          {!checkingPermission && !permissionGranted && (
+          {/* Whenever alerts are off, whatever turned them off: this is the way back. */}
+          {!checkingPermission && !isEnabled && !(permissionGranted && permissionError) && (
             <View style={styles.onboardingCard}>
               <Text style={styles.onboardingTitle}>Can we message you?</Text>
               <Text style={styles.onboardingSubtitle}>
-                About your job search only. Never marketing.
+                So you never miss the news that matters in your job search.
               </Text>
               <View style={styles.onboardingPoints}>
                 <View style={styles.onboardingPoint}>
@@ -312,14 +363,8 @@ export function NotificationScreen({
                   </Text>
                 </View>
                 <View style={styles.onboardingPoint}>
-                  <ChatCircleText
-                    size={16}
-                    color={Colors.navy}
-                    weight="duotone"
-                  />
-                  <Text style={styles.onboardingPointText}>
-                    Your application moved forward
-                  </Text>
+                  <ChatCircleText size={16} color={Colors.navy} weight="duotone" />
+                  <Text style={styles.onboardingPointText}>Time-sensitive hiring updates</Text>
                 </View>
                 <View style={styles.onboardingPoint}>
                   <Target size={16} color={Colors.navy} weight="duotone" />
@@ -335,17 +380,27 @@ export function NotificationScreen({
                   resizeMode="contain"
                 />
               </View>
+              {!offersAgreed && (
+                <OffersCheckbox
+                  checked={offers}
+                  disabled={requestingPermission}
+                  onChange={setOffers}
+                />
+              )}
               <Pressable
-                style={({ pressed }) => [
-                  styles.allowButton,
-                  pressed && styles.buttonPressed,
-                ]}
+                style={({ pressed }) => [styles.allowButton, pressed && styles.buttonPressed]}
                 onPress={handleAllow}
                 disabled={requestingPermission}
                 accessibilityRole="button"
               >
-                {requestingPermission ? <ActivityIndicator color="#FFFFFF" /> : <BellSimpleRinging size={18} color="#FFFFFF" weight="bold" />}
-                <Text style={styles.allowButtonText}>{requestingPermission ? 'Enabling...' : 'Allow notifications'}</Text>
+                {requestingPermission ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <BellSimpleRinging size={18} color="#FFFFFF" weight="bold" />
+                )}
+                <Text style={styles.allowButtonText}>
+                  {requestingPermission ? 'Enabling...' : 'Allow notifications'}
+                </Text>
               </Pressable>
               {permissionError && <Text style={styles.onboardingSubtitle}>{permissionError}</Text>}
               {openSettings && Platform.OS !== 'web' && (
@@ -354,10 +409,7 @@ export function NotificationScreen({
                 </Pressable>
               )}
               <Pressable
-                style={({ pressed }) => [
-                  styles.notNowButton,
-                  pressed && styles.buttonPressed,
-                ]}
+                style={({ pressed }) => [styles.notNowButton, pressed && styles.buttonPressed]}
                 onPress={handleNotNow}
                 accessibilityRole="button"
               >
@@ -383,26 +435,30 @@ export function NotificationScreen({
             </View>
           ) : items.length === 0 ? (
             <View style={styles.centerState}>
-              <BellSimpleRinging
-                size={44}
-                color={Colors.indigo}
-                weight="duotone"
-              />
+              <BellSimpleRinging size={44} color={Colors.indigo} weight="duotone" />
               <Text style={styles.centerTitle}>No notifications yet</Text>
               <Text style={styles.centerBody}>
-                When an employer invites or messages you, your application
-                moves forward, or your interview feedback is ready, it will
-                show up here.
+                When an employer invites or messages you, your application moves forward, or your
+                interview feedback is ready, it will show up here.
               </Text>
             </View>
           ) : (
-            <View style={styles.inboxList}>
+            <View
+              style={styles.inboxList}
+              onLayout={({ nativeEvent }) => visibility.origin(nativeEvent.layout.y)}
+            >
               {items.map((item) => (
-                <NotificationRow
+                <View
                   key={item.id}
-                  item={item}
-                  onPress={() => handleTap(item)}
-                />
+                  onLayout={
+                    item.template_code === 'IN_APP_ADMIN_SERVICE'
+                      ? ({ nativeEvent: { layout } }) =>
+                          visibility.row(item.id, layout.y, layout.height)
+                      : undefined
+                  }
+                >
+                  <NotificationRow item={item} onPress={() => handleTap(item)} />
+                </View>
               ))}
               {loadingMore && (
                 <View style={styles.loadingMoreRow}>
@@ -426,13 +482,7 @@ export function NotificationScreen({
 }
 
 /** A single notification row. Unread items get a stronger visual weight. */
-function NotificationRow({
-  item,
-  onPress,
-}: {
-  item: InboxItem;
-  onPress: () => void;
-}) {
+function NotificationRow({ item, onPress }: { item: InboxItem; onPress: () => void }) {
   const isUnread = !item.read_at;
   const icon = iconFor(item.template_code);
   return (
@@ -445,14 +495,10 @@ function NotificationRow({
       onPress={onPress}
       accessibilityRole="button"
     >
-      <View style={[styles.rowIcon, { backgroundColor: icon.bg }]}>
-        {icon.node}
-      </View>
+      <View style={[styles.rowIcon, { backgroundColor: icon.bg }]}>{icon.node}</View>
       <View style={styles.rowCopy}>
-        <Text
-          style={[styles.rowBody, isUnread && styles.rowBodyUnread]}
-          numberOfLines={3}
-        >
+        <Text style={[styles.rowBody, isUnread && styles.rowBodyUnread]} numberOfLines={3}>
+          {item.subject || item.heading ? (item.subject ?? item.heading) + ' — ' : ''}
           {item.body}
         </Text>
         <Text style={styles.rowTime}>{formatRelative(item.created_at)}</Text>
@@ -469,6 +515,7 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
   const green = '#DFF2E6';
   const amber = '#F4EFD8';
   const red = '#F8E2DC';
+  if (code.startsWith('IN_APP_STAGE_')) code = 'IN_APP_APPLICATION_UPDATE';
   switch (code) {
     case 'IN_APP_APPLICATION_SENT':
       return {
@@ -481,6 +528,7 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
         bg: navy,
       };
     case 'IN_APP_PAYMENT_RECEIVED':
+    case 'IN_APP_ACCESS_GRANTED':
       return {
         node: <CreditCard size={18} color="#1F7A4D" weight="duotone" />,
         bg: green,
@@ -491,6 +539,8 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
         bg: red,
       };
     case 'IN_APP_ACCESS_ENDED':
+    case 'IN_APP_EXPIRED':
+    case 'IN_APP_MANUAL_RENEWAL':
       return {
         node: <Clock size={18} color="#7A5C0E" weight="duotone" />,
         bg: amber,
@@ -512,10 +562,9 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
       };
     case 'IN_APP_INTERVIEW_FEEDBACK_READY':
     case 'IN_APP_INTERVIEW_INVITATION':
+    case 'IN_APP_INTERVIEW_BOOKED':
       return {
-        node: (
-          <MicrophoneStage size={18} color={Colors.indigo} weight="duotone" />
-        ),
+        node: <MicrophoneStage size={18} color={Colors.indigo} weight="duotone" />,
         bg: indigo,
       };
     case 'IN_APP_ASSESSMENT_INVITATION':
@@ -524,6 +573,8 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
         bg: indigo,
       };
     case 'IN_APP_EMPLOYER_MESSAGE':
+    case 'IN_APP_SHORTLIST_INVITED':
+    case 'IN_APP_HIRE_PROPOSED':
       return {
         node: <ChatCircleText size={18} color="#1F7A4D" weight="duotone" />,
         bg: green,
@@ -559,7 +610,7 @@ function iconFor(code: string): { node: React.ReactNode; bg: string } {
       };
     default:
       return {
-        node: <Question size={18} color={Colors.navy} weight="duotone" />,
+        node: <BellSimple size={18} color={Colors.navy} weight="duotone" />,
         bg: navy,
       };
   }
@@ -574,16 +625,8 @@ function formatRelative(iso: string): string {
   const diffMs = now.getTime() - d.getTime();
   const diffMin = Math.floor(diffMs / 60_000);
   const diffHr = Math.floor(diffMs / 3_600_000);
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const startOfThat = new Date(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate(),
-  ).getTime();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfThat = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const dayDiff = Math.round((startOfThat - startOfToday) / 86_400_000);
   if (diffMin < 1) return 'Just now';
   if (diffMin < 60) return `${diffMin}m ago`;
@@ -833,3 +876,82 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
 });
+
+// Measure the row relative to the ScrollView, not the whole phone screen.
+// A render or background refresh alone is never evidence of an impression.
+function useInboxVisibility() {
+  const [tracker] = useState(() => {
+    const rows = new Map<string, { y: number; height: number }>();
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const recorded = new Set<string>();
+    let height = 0,
+      top = 0,
+      origin: number | undefined,
+      active = false;
+    function cancel(id: string) {
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+    }
+    function check() {
+      for (const [id, row] of rows) {
+        if (recorded.has(id)) continue;
+        const y = (origin ?? 0) + row.y - top;
+        const visible = Math.min(height, y + row.height) - Math.max(0, y);
+        if (!active || origin === undefined || row.height <= 0 || visible < row.height / 2) {
+          cancel(id);
+        } else if (!timers.has(id)) {
+          timers.set(
+            id,
+            setTimeout(() => {
+              timers.delete(id);
+              if (!active || AppState.currentState !== 'active') return;
+              recorded.add(id);
+              void notificationAction(id, 'DISPLAY').catch(() => recorded.delete(id));
+            }, 1000),
+          );
+        }
+      }
+    }
+    return {
+      retain(items: InboxItem[]) {
+        const ids = new Set(items.map((item) => item.id));
+        for (const id of rows.keys())
+          if (!ids.has(id)) {
+            cancel(id);
+            rows.delete(id);
+          }
+      },
+      active(value: boolean) {
+        active = value;
+        check();
+      },
+      viewport(value: number) {
+        height = value;
+        check();
+      },
+      scroll(value: number) {
+        top = value;
+        check();
+      },
+      origin(value: number) {
+        origin = value;
+        check();
+      },
+      row(id: string, y: number, height: number) {
+        rows.set(id, { y, height });
+        check();
+      },
+    };
+  });
+  useFocusEffect(
+    useCallback(() => {
+      tracker.active(AppState.currentState === 'active');
+      const sub = AppState.addEventListener('change', (s) => tracker.active(s === 'active'));
+      return () => {
+        tracker.active(false);
+        sub.remove();
+      };
+    }, [tracker]),
+  );
+  return tracker;
+}

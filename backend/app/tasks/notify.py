@@ -93,9 +93,11 @@ def push_pending(self: Any) -> dict[str, int]:
 
 async def run_push() -> dict[str, int]:
     from app.core.db import get_session_factory
-    from app.modules.notifications import push
+    from app.modules.notifications import campaigns, push
 
     factory = get_session_factory()
+    async with factory() as session, session.begin():
+        await campaigns.release(session)
     async with factory() as session, session.begin():
         queued = await push.queue(session)
     counts = {"queued": queued, "sent": 0, "failed": 0}
@@ -113,3 +115,34 @@ async def run_push() -> dict[str, int]:
     async with factory() as session, session.begin():
         counts["receipts_checked"] = await push.check_receipts(session)
     return counts
+
+
+@celery_app.task(name="notifications.marketing")
+def marketing() -> None:
+    run_async(run_marketing())
+
+
+async def run_marketing() -> None:
+    from datetime import UTC, datetime
+
+    from app.core.db import get_session_factory
+    from app.modules.notifications.delivery import marketing_page
+    from app.modules.notifications.service import work_summaries
+
+    now = datetime.now(UTC)
+    async with get_session_factory()() as session, session.begin():
+        emails = await work_summaries(session, now)
+    await send_all(emails)
+    after = None
+    while True:
+        async with get_session_factory()() as session, session.begin():
+            after = await marketing_page(session, now, after)
+        if not after:
+            break
+
+
+@celery_app.task(name="notifications.ses_feedback")
+def ses_feedback() -> dict[str, int]:
+    from app.modules.notifications.feedback import poll
+
+    return run_async(poll())

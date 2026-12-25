@@ -178,7 +178,7 @@ Android, phone-first, low-end devices, slow networks.
 | Mock interview "Resume score: Not affected" | **A completed session adds +20** to the score, up to +60 across three sessions. From the fourth session on, say clearly *before payment* that it will not increase the score | R1, R10 |
 | Interview "Audio or video", camera and lighting checks | **Audio, or video on the phone** (2026-12-23). Checks for both: microphone, audio output, network, storage, quiet room. The camera has its own set-up step | Decided |
 | "One retake per question" | A retake is allowed **only before the answer is submitted**. Once `/complete` is called, the answer is final | A stored answer never changes |
-| "Your session waits 30 days", "deleted after 90 days", "report under 10 min" | Don't promise durations. The session stays open until finished. **Audio retention is undecided** (E22) and evaluation is stubbed | Open items |
+| "Your session waits 30 days", "deleted after 90 days", "report under 10 min" | Don't promise durations. The session stays open until finished. **Audio retention is undecided** (E22), and with no feedback provider set up the report stays pending | Open items |
 | Privacy "Who has seen me · unlocked your contact" | No unlocks exist. Employers can open any profile with an active subscription. **"Who has seen me" is `GET /candidate/profile/views`**: organisation name and last viewed time, last 90 days. No recruiter name and no view count | R14 |
 | "Let employers find me" toggle | **Not built.** Leave it out | — |
 | Application detail: "Reschedule" | Not built. The candidate can **Withdraw**, and at a proposed hire, **Confirm hire** or **Dispute**. Both are missing from the mockup and must be added | Pipeline API |
@@ -694,8 +694,9 @@ answer was already saved, so mark it as sent.
 
 **S21i · Processing:** after the last answer, `POST .../sessions/{id}/complete`.
 409 `interview_answers_missing` → go back to the queue. Then: "All answers
-received. We'll notify you when your report is ready." **Evaluation is a stub
-today.** Show this state and a Home card; do not promise a time.
+received. We'll notify you when your report is ready." **With no feedback
+provider set up the report stays pending.** Show this state and a Home card; do
+not promise a time.
 
 **S21v · Video set-up** (app `/video-setup`, website `/student/interview/video`): choosing Video opens
 **Interview privacy**, and **Get your room ready** comes straight after it (light, background,
@@ -1347,7 +1348,7 @@ invent the API shape without checking with backend.
 | **College seat covering a student's subscription** | Student paywall | Planned, Day 17 |
 | **Notifications** (in-app list, preferences, push) | Bells everywhere, S7, settings | Module stub; SMS also needs DLT registration |
 | **Privacy: data export and account deletion** | Student You › Privacy | Module stub; retention period owed by counsel |
-| **Interview evaluation report** | S21j, S21k | Transcription and evaluation are stubs |
+| **Interview evaluation report** | S21j, S21k | Transcription and evaluation need their providers (Sarvam, OpenAI) set up; there are no stubs (2026-12-23) |
 | **Course player and lessons media** | S27 purchased state | No media exists (`HAS_MEDIA = false`) |
 | **Manual-form CVs never score** | S9 "Fill a form" | Blocker E6 |
 | **Google sign-in** | S4 | Not configured on the candidate pool |

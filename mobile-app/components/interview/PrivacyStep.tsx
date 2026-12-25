@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ArrowLeft, CaretDown, CaretUp, Check, FileText } from 'phosphor-react-native';
 import { Colors } from '@/theme/tokens';
+import { CONTACT_EMAIL } from '@/utils/contact';
 import { interviewPrivacy, privacySummary } from '@/utils/interviewPrivacy';
 
 type Props = {
@@ -42,7 +43,7 @@ export function PrivacyStep({ video, busy = false, error = null, onBack, onConti
             <Text style={styles.detailLabel}>Recording and data details</Text>
             {expanded ? <CaretUp size={16} color={Colors.brandAccent} /> : <CaretDown size={16} color={Colors.brandAccent} />}
           </Pressable>
-          {expanded && interviewPrivacy(video).map(([title, ...points]) => (
+          {expanded && interviewPrivacy(video, CONTACT_EMAIL).map(([title, ...points]) => (
             <View key={title} style={styles.detail}>
               <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               {points.map((point) => (

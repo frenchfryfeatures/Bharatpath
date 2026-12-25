@@ -189,9 +189,13 @@ class, one `Literal`, no route or schema change.
   by default since 2026-10-07, closing E37; the API never checks it). **No phone OTP and no SMS** (client,
   2026-09-18) — see _Sign-up, accounts and discount codes_ below. A token from
   the wrong pool is rejected, not half-trusted.
+- **Only a contact Cognito marks verified opens or joins an account**
+  (`core/auth/cognito.py`, 2026-12-24). A `users` row is found by its email or
+  phone, so an unverified one would hand somebody else's row to whoever typed it.
 - `AUTH_ALLOW_LOCAL_TOKENS=true` enables a dev-only provider that mints real
-  RS256 tokens locally. `Settings` refuses to boot with it set outside local/CI.
-  **CI needs it set** — with no Cognito pool configured, `Settings` otherwise
+  RS256 tokens locally. `Settings` refuses to start with it, or with
+  `STAFF_MFA_REQUIRED=false`, unless `ENVIRONMENT=local`: **both servers say
+  `dev`**, so `dev` is a server. **CI needs it set** — with no Cognito pool configured, `Settings` otherwise
   refuses to construct and even Alembic fails.
 
 ## The confirm gate — and the Day 8 trap under it
@@ -347,8 +351,9 @@ judging shading it cannot resolve; `DOCX_MIN_VISIBLE_DIFFERENCE` is held
 equal to the PDF line by a test.
 
 - **pdfium is not thread-safe**: every use takes `resume/pdfium_lock.py`'s
-  `PDFIUM_LOCK` (the parser and `preview.py` both run in the API's thread
-  pool).
+  `PDFIUM_LOCK` (the builder's previews are drawn in the API's thread pool).
+- A page larger than A3 is drawn smaller (`MAX_PAGE_PIXELS`), never left to
+  the operator pass: on a dark panel that is wrong both ways.
 - **A changed detector is not a re-check.** Versions analysed by an earlier
   revision keep their stored analysis and signals; re-running over live
   candidates is a decision, not a migration.
@@ -548,6 +553,12 @@ PUBLIC jobs are listed on the board (`repository._listed`).
 The candidate home screen's two sections, `/candidate/recommended-jobs/
 similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
 
+- **Similar jobs are drawn only when there are some** (the user, 2026-12-23),
+  heading included, on Home and on a job's page, in both clients: not while
+  they load, when there are none or when the call fails. The profile section
+  still says what is missing. The website's job page drops its side column
+  with them, but keeps it while they load, or the page would narrow when they
+  arrive.
 - **One rule, two sources of terms.** `jobs.domain.match` ranks; the
   `candidate` module serves the routes because only it reads the career
   profile, and `jobs` may not import `candidate` (`candidate.service ->
@@ -600,7 +611,7 @@ written question in the account's locale; the app plays a presigned link.
 ## Interview language — 2026-12-25
 
 `domain.INTERVIEW_LANGUAGES` = `en`, `hi`, `hi-Latn` (Hinglish in English letters),
-migration `0051`, `backend-guide/09` §5 and §8. A student chooses before each mock
+migration `0055`, `backend-guide/09` §5 and §8. A student chooses before each mock
 interview, audio or video. Employers' interviews have no choice.
 
 - **`interview_sessions.language` decides the questions and the voice, and never
@@ -641,9 +652,15 @@ and reports applications.
   candidate's own binding, so it can show them only what they could search
   for. Persisting chats would be new personal data with no retention rule:
   a client decision, and a table for `privacy/domain.py` and `erase_candidate`.
-- `ASSISTANT_PROVIDER` `openai` (default) or `stub` (tests, CI, keyless
-  local; refused in staging/prod). Messages are never logged. Rate limit
-  `assistant.message`, 120/hour per user, fails closed.
+- **There is no stub, in any environment** (the user, 2026-12-23).
+  `ASSISTANT_PROVIDER` is `openai` (default) or `none` (tests, CI, work without
+  a key), and with `none` every message is 503 `assistant_unavailable`.
+  `Settings` refuses `stub` everywhere: the old rule covered staging and prod
+  only, and both live hosts run `ENVIRONMENT=dev`. The tests' own planner is
+  `tests/fake_planner.py`; a second planner in `app/`, whatever its name, fails
+  `tests/invariants/test_no_stand_ins.py`, which also covers the mock interview.
+- Messages are never logged. Rate limit `assistant.message`, 120/hour per
+  user, fails closed.
 - Searches leave out jobs already applied to and treat place, work mode,
   salary and stated experience as hard filters, ranking by `jobs.domain.match`.
 - **Every list is ELIGIBLE jobs only, rated at least `min_relevance`**
@@ -792,6 +809,9 @@ college admin to change).
 - **The document never decides visibility.** Search joins it through
   `VISIBLE_CANDIDATES_CTE` on `(user_id, resume_version_id)`, so a suppressed
   candidate keeps a document and still never appears.
+- **An employer never learns a candidate's exact expected pay.** The AI
+  search's pay limits move out to the end of a wide step (`domain.pay_step`,
+  2026-12-25). Never add a filter, sort or label on the exact amount.
 - **Location is candidate-declared** (`candidate_profiles`, `PUT
 /candidate/profile/location`) — nothing else in the schema has one. A city
   refuses digits and `@` because every employer sees it; no address or PIN.
@@ -971,8 +991,9 @@ the `ingest` queue.
   row from the read, `deleted_at` is a soft delete the read never undoes. The read
   reconciles `origin = 'import'` rows only. Manual rows must be India, https and
   not on `BLOCKED_LINK_HOSTS`, and still pass the age/gender screen (invariant 5).
-- **A route must not `commit()`** (`get_db` holds the transaction). Import therefore
-  queues no reads; `POST /sources/sync` does.
+- **A route must not `commit()`**: `get_db` saves once, when the route returns.
+  Import therefore queues no reads; `POST /sources/sync` does. The one exception is
+  `db.connection_given_back` (_One request, one connection_ below).
 - Workday could not be read from the Windows dev machine on 2026-12-15 (HTTP 429
   to the Python client, 200 to curl). It is tested against recorded responses
   only: check one real board from the server before relying on it.
@@ -1113,8 +1134,8 @@ _Course reminders and the funnel_ below.
   with a tolerance, parsed as `Decimal`), graded by code on the server. **An open
   attempt is graded on the version and pass line it opened with**; someone who
   has not passed takes the newest version; a pass survives a new one.
-  `AssessmentDefinition` strips control characters itself because `ApiSchema` does
-  not reach into a nested plain model (a NUL reached JSONB and answered 500).
+  `AssessmentDefinition` also strips control characters itself, from before
+  `ApiSchema` reached into a nested plain model (2026-12-24).
 - **No answer or reason reaches a learner early.** `learner_questions` carries
   neither; the review comes only as `review_policy` allows
   (`tests/invariants/test_assessment_never_leaks_answers.py` walks every learner
@@ -1211,6 +1232,11 @@ reminders_) and `13` (_Who looked and who bought_), plan
   course list.
 - **A push never names the course** (a locked phone shows it), and no reminder says
   anything about the score or what finishing is worth.
+- **On a phone it is a promotion** (2026-12-23, topic `courses`): only with the
+  promotions consent, silent, and sharing their daily room and spacing
+  (`notifications.policy.PROMOTIONS`). One course is pushed at most once in seven
+  days, the message library included. The inbox copy needs only `nudges_enabled`,
+  which the one switch sets both ways.
 - **`course_views` is one row per person and course code**, written by the course
   page only while they do not own it, at most hourly. Never a count of opens.
 - **Live as soon as `0047` and the Beat entry are deployed**, whatever
@@ -1221,6 +1247,60 @@ reminders_) and `13` (_Who looked and who bought_), plan
   STALLED and "being reminded" are the same people.
 - **The funnel counts people per step in the window, not a cohort**
   (`course_funnel_repository._STEPS_CTE`; the counts and the lists read the same CTE).
+
+## One switch for notifications — 2026-12-23
+
+`notifications/policy.py`, guide `14` (_The one switch_),
+`docs/notifications-rollout.md`. The settings card is gone from all four portals.
+
+- **`policy.permitted` is the only rule and `policy.ASKED_FIRST` the only list.** Job
+  suggestions, career tips, course and interview practice reminders, staff offers, and
+  the profile and streak reminders reach a phone only with the one yes. Everything
+  else always goes: do not add a switch for it.
+- **The switch is in the Privacy Policy, directly above Your data** (the app's You tab,
+  the website's Profile), and works in one tap. **Never move it deeper or make it
+  slower**: Apple 4.5.4 wants a way to stop inside the app, and from 13 May 2027 the
+  data protection law wants taking a yes back to be as easy as giving it.
+- **The yes is an empty box beside _Allow notifications_**, saved only with that button.
+  A push token, a sign-in or an older reminders flag is never a yes.
+- **The words are the consent** (`jobs-v2`: `mobile-app/utils/offers.ts` and the
+  website's `policy-content.ts`, held equal by a test). A message they do not cover
+  needs new words and a new version. `jobs-v3` is accepted and no screen sends it.
+- **The switch sets the older flags too.** On: `nudges_enabled` and `push_enabled`,
+  because an older app turned the whole account off on _Not now_. Off:
+  `nudges_enabled`, so the reminders in the Notifications list stop as well.
+  `push_enabled` stays, so interviews still ring.
+- **`tzdata` is a dependency because of this.** Chrome in India says `Asia/Calcutta`;
+  Debian 13, under the image, knows only `Asia/Kolkata`. Without it every yes from
+  Chrome is a 422 on the live server and works on Windows.
+- An employer's **owner** keeps `options.digest`, the daily applicant email. The other
+  old options are a 422.
+- **A test that registers a phone puts it away again** (`_phones_put_away`):
+  `push.queue` takes what waits for any phone in the shared database, so the next
+  file's count is wrong.
+
+## The student website and the app say the same — 2026-12-24
+
+- **The sentence for a server code lives twice**: `frontend/lib/api/error-message.ts` and
+  `mobile-app/services/api/errorMessages.ts`. One a student can meet goes in both, in the same
+  words (`same-error-words.cjs`); employer, college and staff ones are on the website only.
+  **A new code fails `frontend/tests/error-words.test.mjs` until it has words**, or a reason there
+  for having none. Say what happened and what to do next. App screens show `problem.title`, which
+  is already that sentence, and keep no list of codes of their own.
+- **The number a failure asks people to tell Support** is the first 8 characters of the request
+  number in our logs (for the app's, the 8 after `req_`).
+- **A website page gives way to an error only through `givesWay(query)`**: nothing to
+  show, or the server said no. `isError` alone blanks a page that already has its data
+  whenever a refresh fails.
+- **The score is out of 1000** (`UI_SCORE_MAX`, once on each side). The server's scale stops
+  at 990: never print its `highest`.
+- **A 402 leads to the plans, never to *Try again*** (`StudentErrorState`; the app's
+  `isSubscriptionRequiredError`). A lost connection is never called signed out.
+- **Closing a payment window asks the server what is owned** before offering it again.
+- **The words staff write when they close a dispute are read by the person who raised it**
+  (`GET /disputes`, Support on both).
+- What localhost shows can be another checkout: look at the path of the program on the
+  port before judging a change by eye.
 
 ## Questionnaire and mock interview — Day 16
 
@@ -1258,7 +1338,7 @@ reminders_) and `13` (_Who looked and who bought_), plan
 ## Video interviews — 2026-12-23
 
 A second kind of mock interview: the audio one plus photos from the front camera.
-`interview/visual_*.py`, `vision.py`, `openai_vision.py`, migration `0048`,
+`interview/visual_*.py`, `vision.py`, `openai_vision.py`, migration `0052`,
 `app/tasks/review_interview_photos.py`, `backend-guide/09` §15, design in
 `docs/superpowers/specs/2026-12-23-video-interview-design.md`. This **reverses
 "Audio only. No video."** (client, 2026-08-24). In the phone app and on the student
@@ -1363,7 +1443,7 @@ website, which reads the same routes.
 
 ## AI Interviews for employers — 2026-12-24
 
-`app/modules/ai_interviews`, migration `0050`, `app/tasks/ai_interviews.py`,
+`app/modules/ai_interviews`, migration `0054`, `app/tasks/ai_interviews.py`,
 `docs/backend-guide/21`, design
 `docs/superpowers/specs/2026-12-24-employer-ai-interview-design.md`. An employer pays
 for seats on one job, invites applicants they passed, and watches six answers.
@@ -1387,7 +1467,7 @@ for seats on one job, invites applicants they passed, and watches six answers.
   `ai_interviews.watch` (Super Admin only as shipped). Each opening is an audit row, so
   a screen opens one on a press, never on load.
 - **Deleted** 30 days after the decision or the job closing, 180 at most, and at once
-  when the student withdraws or is erased. The CHECKs in 0050 hold both numbers.
+  when the student withdraws or is erased. The CHECKs in 0054 hold both numbers.
 - **Answers last 2 minutes** (`ai_interviews.domain.ANSWER_SECONDS`, 3 until
   2026-12-25). It is its own number, not the mock interview's, because an employer is
   told it before paying. The words also say it, typed by hand: `EMPLOYER_INSTRUCTIONS`
@@ -1403,11 +1483,14 @@ for seats on one job, invites applicants they passed, and watches six answers.
   `interview_evaluations` row. **The report carries no number about the
   candidate** — ratings are stored, levels (STRONG / DEVELOPING / FOCUS_AREA)
   are shown. `test_questionnaire_never_scores.py` walks the interview schemas.
-- **No provider by default, and no fallback.** `INTERVIEW_EVALUATION_PROVIDER`
-  is `none` (session stays COMPLETED, report PENDING) or `stub` (refused in
-  staging/prod). Tests pass providers to `transcribe_session` /
-  `evaluate_session` explicitly rather than setting the env. The stub hears
-  audio of ≤2 KB as silence — that is how tests reach `no_speech`.
+- **No provider by default, no fallback and no stub.**
+  `INTERVIEW_EVALUATION_PROVIDER` is `none` (session stays COMPLETED, report
+  PENDING) or `openai`. **Questions, transcription, feedback and voice are the
+  real provider or `none`** (the user, 2026-12-23): `stub` stops the API from
+  starting in every environment. The tests' own are in
+  `tests/fake_interview.py`, passed to `transcribe_session` /
+  `evaluate_session` explicitly; its transcriber hears audio of ≤2 KB as
+  silence — that is how tests reach `no_speech`.
 - Evaluator output that does not fit the rubric exactly is FAILED
   `evaluation_invalid`, never repaired. The evaluator is given the question,
   `looking_for` and the transcript — nothing about the person.
@@ -1632,6 +1715,9 @@ counts cover the whole shared database.
   SMS drafts stay, unregistered. Providers default to `none`; tests use the
   `stub_email` fixture (`test_notifications.py`). Only the UPI pre-debit
   notice (now `EMAIL_MANDATE_PRE_DEBIT`) ignores an opt-out.
+- **An invitation and the booking for the same time are one message**; a booking
+  that moved (`moved` in its payload) is its own. The one-hour alarm is owed to
+  the booking whether or not that wrote a message (flag 103).
 - **No template may carry the score**: no variable for it, and
   `notifications-never-import-scoring` in `.importlinter`.
 - **A message to a college about a revocation never names the student** (E28).
@@ -1640,6 +1726,77 @@ counts cover the whole shared database.
   nudge number is claimed first (`uq_profile_nudges_sequence`) -- that is the
   cap and the concurrency guard. Tests inject `now` and page with
   `after_id = uuid - 1, limit = 1` to examine one person in a shared database.
+
+## One request, one connection — 2026-12-24
+
+- **An answer is sent after its save** (`DbSession`, `scope="function"`). FastAPI's
+  default commits after the answer has gone, so a save that failed was still
+  reported as done.
+- **A request holds one of fifteen connections** from its first query to its
+  answer. Anything slow -- a model, a voice, the resume renderer -- is awaited
+  inside `db.connection_given_back(session)`, which ends the transaction, waits,
+  and begins another with the same tenant and user bound. So **wait before the
+  first write**, check again after the wait whatever can have changed, and only
+  read rows loaded before it. `test_slow_calls_hold_no_connection.py` holds the
+  ten places; a new slow call belongs there. Tasks keep one transaction.
+- **What an interview pays for per call is asked for inside
+  `interview.service._one_request_pays`**: one request at a time per person, and
+  the others look again when their turn comes. It saves money and nothing else,
+  so without Redis the work goes on.
+- **Not in the builder's `push`**: its drawing and its rows stand or fall together.
+- **An unexpected failure is answered inside CORS**, with the request number that
+  is on its log line (`main.py`). Every answer carries `SAFETY_HEADERS`; one that
+  was asked for with a token is `no-store`.
+- **`/docs` and `openapi.json` exist on a laptop only** (`API_DOCS_ENABLED=true`
+  opens them elsewhere). Client teams take the file CI publishes.
+- **Somebody else's id is a 404**, held by `test_another_persons_rows.py` for a
+  person's rows and `test_cross_tenant_routes.py` for an organisation's. A new
+  route with an id fails the build until it is added to one of them.
+
+## What comes in from outside — 2026-12-24
+
+- **An upload lands under `uploads/` and is moved once it was checked**
+  (`storage.take_upload`: a copy held to the bytes that were read, then the
+  delete), so nobody can swap a file after its check. Its caller holds a lock:
+  never inside `connection_given_back`. Expiry rules go on `uploads/` alone,
+  never on the prefixes files are kept under.
+- **`presign_get` is told the type found in the bytes**, never the one the
+  sender named, and `read_whole_object` a maximum. Neither has a default.
+- **Text is cleaned where it enters**: `core.schemas.cleaned` for bodies and AI
+  answers, `resume.parser._storable` for files, `main.py` for addresses. A null
+  character or half an emoji is a 500 in Postgres anywhere past those.
+- **A file is judged by what it unpacks to before a library opens it**: the
+  `MAX_*` limits in `resume/parser.py`, `taxonomy/tabular.py`,
+  `resume/hidden_text_render.py` and `resume/preview.py`. A new kind of file
+  needs its own. A parse that never ends is given up after `MAX_STARTS`.
+- **An uploaded CV is read and drawn only through `resume/apart.py`**, in a
+  process of its own: 20 seconds of the processor's time, a memory of its own,
+  three at once in the API and two for one sender (`turns.take`). Never call
+  `LocalResumeParser` or `render_pdf` from a route, a service or a task. One
+  server reads about one a second, so a hall that uploads all at once waits, and
+  a file nobody waits for any more is dropped (`deps.stop_if_gone`).
+- **Every limit is in `core/ratelimit.py` and in the table in `docs/APIs.md`**;
+  add to both. `RATE_LIMIT_GLOBAL_ENABLED=false` belongs on a laptop only. A
+  college's invitations are counted from the sent rows instead
+  (`college.domain.invitations_today`): a sending that failed uses none up.
+- **A link one person sends another is held to `core/links.py`**, and so is an
+  organisation's name, because our emails open with it.
+- **Questions about age, gender, marriage, pregnancy or family are refused by
+  wording** (`jobs/details.py`), and a CV's personal line by what it *states*
+  (`resume_builder.domain.without_personal_details`), one rule for reading, the
+  review screen and the builder. Stored jobs still open: these are save rules.
+  A wrongly refused one goes into `tests/fixtures/screening_questions.json`
+  first: the server and the website each hold a copy of the rule.
+- **A CV's date that a save would refuse is left empty**
+  (`career.without_refused_dates`): one refusal used to lose the whole form.
+- **A password change or reset ends every session.** Both clients ask Cognito's
+  `GlobalSignOut` themselves, because Amplify hides its failure, and say so when
+  it failed. A token already handed out works until it expires.
+- **The website's CSP has three rules and no script rule**
+  (`frontend/next.config.ts`): Next.js writes scripts into every page, and one
+  would stop the site from starting.
+- **A click on a company listing counts once a day per address**, so the
+  visitor's browser sends it. Deploy the website and the API together.
 
 ## The API has two error shapes, and the schema says so
 
@@ -1719,8 +1876,9 @@ bouncing off `current_user`.
   it would admit a forgotten binding. Every repository reader takes `user_id`,
   and a test asserts it.
 - **Every rate limit is in `app/core/ratelimit.py`.** The global tier (per IP
-  in middleware, per user and per tenant in `current_user`) **fails open**; the
-  specific ones **fail closed**. OTP and the threshold preview must stay the
+  in middleware, per user and per tenant in `current_user`) **fails open** and
+  is **on unless switched off** (2026-12-24; 3,000 a minute per address, because
+  a college hall is one address); the specific ones **fail closed**. OTP and the threshold preview must stay the
   tightest — `tests/unit/test_rate_limit_policies.py` fails on a new limit that
   is tighter, so it is a decision rather than an accident.
 - **The index review is a test, not a one-off.** `test_index_review.py` plans
@@ -1784,8 +1942,10 @@ Client requests for all four portals (answers-log Round 11); migration
 
 - **Every interview question is written by the model -- no fixed questions**
   (client: "only ai"). `INTERVIEW_QUESTION_PROVIDER` is `openai` (the
-  default) or `stub` (tests, CI, and keyless local work; refused in
-  staging/prod), so **the API refuses to boot without `OPENAI_API_KEY`**.
+  default, so **the API refuses to boot without `OPENAI_API_KEY`**) or `none`
+  (tests, CI, work without a key): then no interview is sold or started, and
+  one already open can still be reopened. Tests start interviews through the
+  autouse `fake_question_writer` fixture.
   `interview/questions.py`. The first at session start,
   each next one at `POST …/next-question` after the previous answer is stored
   and **transcribed in-session** (best effort -- a failed transcription just

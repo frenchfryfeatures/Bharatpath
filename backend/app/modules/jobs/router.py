@@ -38,6 +38,7 @@ from app.core.pagination import MAX_PAGE_SIZE, Page
 from app.modules.jobs import engine, service
 from app.modules.jobs.domain import THRESHOLD_STEP
 from app.modules.jobs.schemas import (
+    MAX_SALARY_MINOR,
     BoardJobDetail,
     BoardJobSummary,
     BoardSkillOptions,
@@ -295,7 +296,9 @@ async def search_board(
     location: Annotated[str | None, Query(max_length=300)] = None,
     work_mode: WorkMode | None = None,
     skill: Annotated[str | None, Query(max_length=300)] = None,
-    min_salary_minor: Annotated[int | None, Query(ge=0, description="Paise")] = None,
+    min_salary_minor: Annotated[
+        int | None, Query(ge=0, le=MAX_SALARY_MINOR, description="Paise")
+    ] = None,
     eligible_only: bool = False,
     exclude_applied: Annotated[
         bool,

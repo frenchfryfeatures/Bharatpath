@@ -16,22 +16,22 @@ from pathlib import Path
 
 from alembic import op
 
-revision = "0051_interview_language"
-down_revision = "0050_ai_interviews"
+revision = "0055_interview_language"
+down_revision = "0054_ai_interviews"
 branch_labels = None
 depends_on = None
 
 
 def _guard_before() -> str:
-    path = Path(__file__).with_name("0048_video_interviews.py")
-    spec = importlib.util.spec_from_file_location("_bp_0048_guard", path)
+    path = Path(__file__).with_name("0052_video_interviews.py")
+    spec = importlib.util.spec_from_file_location("_bp_0052_guard", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.guard_with_mode()
 
 
 def guard_with_language() -> str:
-    """0048's guard, holding the language too. A later revision builds on this."""
+    """0052's guard, holding the language too. A later revision builds on this."""
     held = "OR NEW.mode <> OLD.mode"
     guard = _guard_before()
     assert guard.count(held) == 1

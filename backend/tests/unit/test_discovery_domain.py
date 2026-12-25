@@ -8,15 +8,19 @@ can still be handed a phone number inside a string.
 
 from __future__ import annotations
 
+import itertools
+
 import pytest
 
 from app.modules.candidate.domain import STATE_CODES, normalise_city
 from app.modules.discovery.domain import (
     MAX_CARD_SKILLS,
     MAX_EXPERIENCE_YEARS,
+    PAY_STEP_ENDS,
     displayable_skills,
     experience_years,
     looks_like_contact,
+    pay_step,
     skill_key,
 )
 
@@ -112,3 +116,35 @@ def test_a_city_that_could_carry_anything_else_is_refused(raw: str) -> None:
 def test_state_codes_are_the_reference_list() -> None:
     assert len(STATE_CODES) == 36
     assert {"MH", "KA", "DL", "LA"} <= STATE_CODES
+
+
+LAKH = 100_000
+
+
+@pytest.mark.parametrize(
+    ("rupees", "step"),
+    [
+        (1, (1, 2 * LAKH)),
+        (12 * LAKH - 1, (10 * LAKH + 1, 12 * LAKH)),
+        (12 * LAKH, (10 * LAKH + 1, 12 * LAKH)),
+        (12 * LAKH + 1, (12 * LAKH + 1, 15 * LAKH)),
+        (1_000_000_000, (200 * LAKH + 1, 1_000_000_000)),
+    ],
+)
+def test_an_amount_lies_in_one_step_of_pay(rupees: int, step: tuple[int, int]) -> None:
+    assert pay_step(rupees) == step
+
+
+def test_the_steps_of_pay_leave_no_gap_and_rounding_twice_changes_nothing() -> None:
+    steps = [pay_step(end) for end in PAY_STEP_ENDS]
+    assert steps[0][0] == 1
+    for (_, last), (first, _) in itertools.pairwise(steps):
+        assert first == last + 1
+    for step in steps:
+        assert pay_step(step[0]) == pay_step(step[1]) == step
+
+
+def test_no_step_of_pay_holds_a_single_whole_lakh() -> None:
+    """People state their pay in whole lakhs, so a narrower step would name it."""
+    for first, last in (pay_step(end) for end in PAY_STEP_ENDS):
+        assert last // LAKH - (first - 1) // LAKH >= 2

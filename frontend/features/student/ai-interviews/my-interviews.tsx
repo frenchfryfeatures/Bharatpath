@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/common/loading";
 import { EmptyState, interactiveCardClass, MonogramTile, StatusChip, StudentErrorState } from "@/features/student/components";
 import { employerMonogram } from "@/features/student/formatters";
 import { StudentPage } from "@/features/student/shell";
+import { givesWay } from "@/lib/api/error-message";
 import { useGetMyAiInterviewsQuery } from "@/store/student/ai-interviews.api";
 
 import { company, standing } from "./interview-words";
@@ -27,7 +28,7 @@ export function MyAiInterviews() {
           <div role="status" aria-label="Loading your interviews" className="space-y-3">
             {[0, 1, 2].map((n) => <Skeleton key={n} width="100%" height={92} radius={20} />)}
           </div>
-        ) : list.isError ? (
+        ) : givesWay(list) ? (
           <StudentErrorState title="Your interviews could not be loaded" error={list.error}
             fallback="Check your connection and try again." onRetry={() => void list.refetch()} />
         ) : items.length === 0 ? (

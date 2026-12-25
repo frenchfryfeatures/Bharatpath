@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -100,6 +102,16 @@ def test_a_question_about_the_persons_private_life_is_refused(text: str) -> None
 )
 def test_a_question_about_the_work_is_allowed(text: str) -> None:
     assert domain.question_refusal(text) is None
+
+
+def test_whatever_a_screening_question_may_not_ask_an_interview_may_not_either() -> None:
+    """One list of examples for everything an employer writes to applicants."""
+    path = Path(__file__).parents[1] / "fixtures" / "screening_questions.json"
+    listed = json.loads(path.read_text("utf-8"))
+    refused = listed["refused_words"] + listed["refused"]
+    assert [q for q in refused if domain.question_refusal(q) is None] == []
+    too_personal = "question_too_personal"
+    assert [q for q in listed["accepted"] if domain.question_refusal(q) == too_personal] == []
 
 
 def test_a_question_too_short_to_ask_is_refused() -> None:

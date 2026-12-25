@@ -4,10 +4,17 @@ import { useState } from "react";
 
 import { ChangePasswordModal } from "@/components/auth/change-password-modal";
 import { MfaSettingsControl } from "@/components/auth/mfa-settings-control";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 
 /** Account security settings shared by the college and admin consoles. */
-export function AccountSecurityCard() {
+export function AccountSecurityCard({
+  unsaved = false,
+}: Readonly<{
+  /** The page holds details nobody has saved. A changed password leaves the page. */
+  unsaved?: boolean;
+}>) {
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   return (
     <section
@@ -26,7 +33,7 @@ export function AccountSecurityCard() {
       <div className="border-t border-[#eef0f3] pt-4">
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => (unsaved ? setAsking(true) : setOpen(true))}
           className="h-9 cursor-pointer rounded-lg border border-[#d6dbe2] bg-white px-3.5 text-xs font-bold text-[#172033] transition hover:bg-[#f9fafb]"
         >
           Change password
@@ -40,6 +47,19 @@ export function AccountSecurityCard() {
         onClose={() => setOpen(false)}
         theme="console"
         pool="BUSINESS"
+      />
+      <ConfirmModal
+        open={asking}
+        title="You have unsaved changes"
+        description="Changing your password signs you out, and the details you have not saved are lost. Save them first to keep them."
+        confirmLabel="Continue without saving"
+        cancelLabel="Go back and save"
+        tone="danger"
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          setOpen(true);
+        }}
       />
     </section>
   );

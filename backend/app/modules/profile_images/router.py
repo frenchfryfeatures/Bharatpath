@@ -30,6 +30,7 @@ from app.core.deps import (
     EMPLOYER_VIEWER,
     CurrentUser,
     DbSession,
+    rate_limit,
     require_role,
 )
 from app.modules.profile_images import service
@@ -42,6 +43,8 @@ from app.modules.profile_images.schemas import (
 router = APIRouter()
 employer_router = APIRouter()
 college_router = APIRouter()
+
+UploadLimited = Depends(rate_limit("uploads.link"))
 
 _CONFIRM_DOC = (
     "Call after PUTting the file to the ticket's `url`. The file is checked "
@@ -69,6 +72,7 @@ async def get_photo(user: CurrentUser, session: DbSession) -> ImageResponse:
     "/photo/upload",
     response_model=UploadTicketResponse,
     status_code=201,
+    dependencies=[UploadLimited],
     summary="Start uploading a profile photo",
 )
 async def upload_photo(user: CurrentUser) -> UploadTicketResponse:
@@ -114,7 +118,7 @@ def _logo_routes(target: APIRouter, *, readers: object, writers: object, who: st
         "/upload",
         response_model=UploadTicketResponse,
         status_code=201,
-        dependencies=[writers],  # type: ignore[list-item]
+        dependencies=[writers, UploadLimited],  # type: ignore[list-item]
         summary=f"Start uploading the organisation's logo ({who})",
     )
     async def upload_logo(user: CurrentUser) -> UploadTicketResponse:

@@ -40,16 +40,24 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, Final
 
+from fastapi import status
+from redis.asyncio.lock import Lock
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
 from app.core.audit import AuditAction, audit_event
+from app.core.cache import get_redis
+from app.core.db import connection_given_back
 from app.core.deps import CANDIDATE
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.errors import ValidationError as AppValidationError
 from app.core.logging import get_logger
 from app.core.outbox import emit
@@ -82,12 +90,14 @@ from app.modules.interview.domain import (
     INTERVIEW_LANGUAGES,
     MAX_ANSWER_BYTES,
     MAX_ANSWER_MS,
+    MAX_EVALUATION_ATTEMPTS,
     MAX_RESUME_CHARS_FOR_QUESTIONS,
     OPEN_STATES,
     POINTS_PER_SESSION,
     REPORT_VERSION,
     SOURCE_MODEL,
     DeviceReadings,
+    DraftedQuestion,
     InterviewReport,
     QuestionEvaluation,
     answer_key,
@@ -131,10 +141,15 @@ from app.modules.interview.questions import (
     AskedInThisSession,
     QuestionContext,
     QuestionProvider,
+    QuestionUnavailableError,
     draft_question,
     get_question_provider,
 )
-from app.modules.interview.speech import SpeechProvider, get_speech_provider
+from app.modules.interview.speech import (
+    QuestionAudioUnavailableError,
+    SpeechProvider,
+    get_speech_provider,
+)
 from app.modules.interview.visual_domain import MODE_AUDIO, MODE_VIDEO
 from app.modules.resume import service as resume_service
 from app.modules.subscriptions.catalogue import (
@@ -149,6 +164,14 @@ logger = get_logger(__name__)
 #: in the first dozen.
 _SNIFF_BYTES: Final = 64
 
+#: How long one request may keep a person's others waiting
+#: (`one_request_pays`). Longer than hearing an answer and writing a question
+#: normally take; when a server stops half-way, this is what ends it.
+CLAIM_SECONDS: Final = 90.0
+#: How long the others wait. The app gives up on us after 30 seconds, and
+#: would then blame the connection.
+CLAIM_WAIT_SECONDS: Final = 25.0
+
 
 class AgreementChangedError(ConflictError):
     code = "interview_agreement_changed"
@@ -160,6 +183,14 @@ class DeviceCheckRequiredError(ConflictError):
 
     code = "interview_device_check_required"
     title = "Run the device check first"
+
+
+class DeviceCheckStorageUnavailableError(AppError):
+    """S3 could not verify the uploaded connection probe right now."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "interview_storage_unavailable"
+    title = "Could not verify the connection check right now. Please try again."
 
 
 class InterviewUnavailableError(NotFoundError):
@@ -266,17 +297,30 @@ async def probe_network_kbps(
     probe_id: uuid.UUID | None,
     elapsed_ms: int | None,
 ) -> int | None:
-    if device_scope is None or probe_id is None or elapsed_ms is None:
+    if device_scope is None or probe_id is None or elapsed_ms is None or elapsed_ms <= 0:
         return None
     bucket = get_settings().s3_bucket_interview_audio
     key = _probe_key(user_id, device_scope, probe_id)
-    meta = await storage.head_object(bucket=bucket, key=key)
+    try:
+        meta = await storage.head_object(bucket=bucket, key=key)
+    except Exception as exc:
+        logger.error("interview_device_probe_head_failed", error_type=type(exc).__name__)
+        raise DeviceCheckStorageUnavailableError() from exc
     if meta is None or meta["size_bytes"] != DEVICE_PROBE_BYTES:
         return None
     modified = meta["last_modified"]
-    if modified is None or modified < _now(None) - timedelta(seconds=DEVICE_PROBE_TTL_SECONDS):
+    if modified is None:
         return None
-    await storage.delete_object(bucket=bucket, key=key)
+    if modified.tzinfo is None:
+        modified = modified.replace(tzinfo=UTC)
+    if modified < _now(None) - timedelta(seconds=DEVICE_PROBE_TTL_SECONDS):
+        return None
+    try:
+        await storage.delete_object(bucket=bucket, key=key)
+    except Exception as exc:
+        # The probe is 16 KB of zero bytes and has a 1-day S3 lifecycle rule
+        # (`expire-device-probes`), so cleanup failure must never fail the check.
+        logger.warning("interview_device_probe_delete_failed", error_type=type(exc).__name__)
     return DEVICE_PROBE_BYTES * 8 // elapsed_ms
 
 
@@ -397,6 +441,16 @@ async def accept_agreement(
     await repository.save_agreement(session, user_id=user_id, kind=kind, version=version)
 
 
+async def _product_on_sale(session: AsyncSession, *, mode: str) -> InterviewProduct | None:
+    """The session on sale, or None. **Nothing is sold while nobody can write
+    the questions**: the candidate would pay for an interview that cannot start."""
+    try:
+        get_question_provider()
+    except QuestionUnavailableError:
+        return None
+    return await repository.active_product(session, code=_product_code(mode))
+
+
 async def offer(
     session: AsyncSession,
     *,
@@ -408,14 +462,14 @@ async def offer(
     must show "this session will not increase your score" when
     `will_increase_score` is false, before the payment screen."""
     now = _now(now)
-    product = await repository.active_product(session, code=INTERVIEW_SESSION_PRODUCT.code)
+    product = await _product_on_sale(session, mode=MODE_AUDIO)
     held = await _sessions_held(session, user_id=user_id)
     open_row = await repository.open_session(session, user_id=user_id)
     unstarted = await repository.unstarted_purchases(session, user_id=user_id)
     answers = await repository.answers_for(session, session_id=open_row.id) if open_row else []
     video_product = None
     if await visual_service.video_is_on(session, now=now):
-        video_product = await repository.active_product(session, code=VIDEO_INTERVIEW_PRODUCT.code)
+        video_product = await _product_on_sale(session, mode=MODE_VIDEO)
     agreements = await repository.active_agreements(session, user_id=user_id)
     return Offer(
         agreements={
@@ -483,7 +537,7 @@ async def checkout_terms(
     check = await _fresh_passed_check(session, user_id=user_id, device_scope=device_scope, now=now)
     if check is None:
         raise DeviceCheckRequiredError()
-    product = await repository.active_product(session, code=_product_code(mode))
+    product = await _product_on_sale(session, mode=mode)
     if product is None:
         raise InterviewUnavailableError()
     earns = purchase_earns_points(sessions_held=await _sessions_held(session, user_id=user_id))
@@ -591,6 +645,96 @@ class StartedSession:
     created: bool
 
 
+@dataclass(frozen=True, slots=True)
+class _Start:
+    """What a new session would be started with."""
+
+    purchase_id: uuid.UUID
+    device_check_id: uuid.UUID
+    number: int
+    language: str
+
+
+async def _open_session_or_start(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    device_scope: uuid.UUID | None,
+    now: datetime,
+    mode: str,
+    consent_version: str | None,
+    use_video_purchase: bool,
+    language: str | None,
+) -> StartedSession | _Start:
+    """The session already open, or what a new one starts with. Holds the
+    candidate's lock, so what it answers stays true until the next wait."""
+    await repository.lock_candidate(session, user_id=user_id)
+    existing = await repository.open_session(session, user_id=user_id)
+    if existing is not None:
+        return StartedSession(await _view(session, existing), created=False)
+    if mode == MODE_VIDEO:
+        await visual_service.require_video(session, consent_version=consent_version, now=now)
+    check = await _fresh_passed_check(session, user_id=user_id, device_scope=device_scope, now=now)
+    if check is None:
+        raise DeviceCheckRequiredError()
+    spend = MODE_VIDEO if use_video_purchase else mode
+    purchase = await repository.oldest_unstarted_purchase(
+        session, user_id=user_id, product_code=_product_code(spend)
+    )
+    if purchase is None:
+        raise InterviewPurchaseRequiredError()
+    # Every session ever started counts, abandoned ones included, so a
+    # candidate who abandons one is not handed the same questions again.
+    number = await repository.count_sessions(session, user_id=user_id) + 1
+    return _Start(
+        purchase.id,
+        check.id,
+        number,
+        language or await _account_language(session, user_id=user_id),
+    )
+
+
+def _claim(user_id: uuid.UUID, what: str = "question") -> Lock:
+    return get_redis().lock(
+        f"interview-{what}:{user_id}", timeout=CLAIM_SECONDS, blocking_timeout=CLAIM_WAIT_SECONDS
+    )
+
+
+@asynccontextmanager
+async def one_request_pays(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    what: str = "question",
+    too_long: type[AppError] = QuestionUnavailableError,
+) -> AsyncIterator[None]:
+    """One request at a time has an answer heard, a question written or one
+    spoken for this person: all are paid for (2026-12-24). The others wait
+    here, without a database connection, and **look again inside**: what they
+    came for is usually there by then.
+
+    Only money hangs on this. The database keeps a second session or question
+    out, so without Redis, or after `CLAIM_SECONDS`, the work simply goes on.
+    """
+    claim, token = _claim(user_id, what), uuid.uuid4().hex.encode()
+    try:
+        async with connection_given_back(session):
+            try:
+                if not await claim.acquire(token=token):
+                    raise too_long()
+            except RedisError as exc:
+                logger.warning("interview_claim_unavailable", error_type=type(exc).__name__)
+        yield
+        # Saved before it is let go, or the next request looks too early.
+        async with connection_given_back(session):
+            pass
+    finally:
+        # By our own token, because Redis may have taken the claim and its answer
+        # been lost. Raises when it is not ours: never taken, or run out.
+        with suppress(RedisError):
+            await claim.do_release(token)
+
+
 async def start_session(
     session: AsyncSession,
     *,
@@ -608,9 +752,9 @@ async def start_session(
     calls this again and resumes, and no purchase is spent twice.
 
     The session opens with its first question written by the model for this
-    candidate, and the rest come one at a time from `next_question`. **If the
-    first question cannot be written the whole start rolls back** -- no
-    purchase is spent -- and the app retries.
+    candidate, and the rest come one at a time from `next_question`. **Nothing
+    is written until that question exists**: if it cannot be written, no
+    purchase is spent, and the app retries.
 
     **Video needs the current consent**, which is recorded with the session.
     Someone who bought video and would rather not be on camera says so with
@@ -621,54 +765,77 @@ async def start_session(
     ask for one gets the account's.
     """
     now = _now(now)
-    provider = question_provider or get_question_provider()
-    await repository.lock_candidate(session, user_id=user_id)
-    existing = await repository.open_session(session, user_id=user_id)
-    if existing is not None:
-        return StartedSession(await _view(session, existing), created=False)
-
-    if mode == MODE_VIDEO:
-        await visual_service.require_video(session, consent_version=consent_version, now=now)
-    check = await _fresh_passed_check(session, user_id=user_id, device_scope=device_scope, now=now)
-    if check is None:
-        raise DeviceCheckRequiredError()
-    spend = MODE_VIDEO if use_video_purchase else mode
-    purchase = await repository.oldest_unstarted_purchase(
-        session, user_id=user_id, product_code=_product_code(spend)
-    )
-    if purchase is None:
-        raise InterviewPurchaseRequiredError()
-
-    # Every session ever started counts, abandoned ones included, so a
-    # candidate who abandons one is not handed the same questions again.
-    number = await repository.count_sessions(session, user_id=user_id) + 1
-    row = await repository.insert_session(
+    look = partial(
+        _open_session_or_start,
         session,
         user_id=user_id,
-        purchase_id=purchase.id,
-        device_check_id=check.id,
-        session_number=number,
-        question_set_code=ADAPTIVE_SET_CODE,
-        question_set_version=provider.prompt_version[:32],
-        language=language or await _account_language(session, user_id=user_id),
+        device_scope=device_scope,
+        now=now,
         mode=mode,
+        consent_version=consent_version,
+        use_video_purchase=use_video_purchase,
+        language=language,
     )
-    if mode == MODE_VIDEO:
-        await visual_service.record_consent(session, row=row, now=now)
-    await _write_question(session, row, index=0, provider=provider)
-    logger.info("interview_session_started", session_number=number, mode=mode)
-    return StartedSession(await _view(session, row), created=True)
+    start = await look()
+    if isinstance(start, StartedSession):
+        return start
+    provider = question_provider or get_question_provider()
+    async with one_request_pays(session, user_id=user_id):
+        start = await look()
+        if isinstance(start, StartedSession):
+            return start
+        drafted = await _draft_question(
+            session,
+            _Interview(user_id, start.number, start.language),
+            index=0,
+            asked_here=[],
+            provider=provider,
+        )
+        # The model was waited for without the lock, so everything is looked
+        # at again.
+        start = await look()
+        if isinstance(start, StartedSession):
+            return start
+        row = await repository.insert_session(
+            session,
+            user_id=user_id,
+            purchase_id=start.purchase_id,
+            device_check_id=start.device_check_id,
+            session_number=start.number,
+            question_set_code=ADAPTIVE_SET_CODE,
+            question_set_version=provider.prompt_version[:32],
+            language=start.language,
+            mode=mode,
+        )
+        if mode == MODE_VIDEO:
+            await visual_service.record_consent(session, row=row, now=now)
+        await _store_question(session, row, index=0, drafted=drafted, provider=provider)
+        from app.modules.notifications.outcomes import record as record_marketing_action
+
+        await record_marketing_action(session, user_id, "interview")
+        logger.info("interview_session_started", session_number=start.number, mode=mode)
+        return StartedSession(await _view(session, row), created=True)
 
 
 # ---------------------------------------------------------------------------
 # 4b. Questions written for the candidate (2026-09-29)
 # ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class _Interview:
+    """Whose interview a question is for. No id while it is being started."""
+
+    user_id: uuid.UUID
+    session_number: int
+    language: str
+    session_id: uuid.UUID | None = None
+
+
 async def _earlier_questions(
-    session: AsyncSession, row: InterviewSession
+    session: AsyncSession, interview: _Interview
 ) -> list[InterviewQuestion]:
     """Every question this candidate was asked in any other session."""
     others = await repository.earlier_sessions(
-        session, user_id=row.user_id, before_session_id=row.id
+        session, user_id=interview.user_id, before_session_id=interview.session_id
     )
     stored = await repository.questions_for_sessions(session, session_ids=[o.id for o in others])
     with_rows = {q.session_id for q in stored}
@@ -720,25 +887,30 @@ async def resume_for_questions(
 
 async def _question_context(
     session: AsyncSession,
-    row: InterviewSession,
+    interview: _Interview,
     *,
     index: int,
     asked_here: list[InterviewQuestion],
     earlier: list[InterviewQuestion],
 ) -> QuestionContext:
-    contact = (await identity_service.contacts(session, user_ids=[row.user_id])).get(row.user_id)
+    user_id = interview.user_id
+    contact = (await identity_service.contacts(session, user_ids=[user_id])).get(user_id)
     known = (contact.phone, contact.email) if contact is not None else ()
-    onboarding = await interview_view.interview_details(session, user_id=row.user_id)
-    heard = {
-        t.question_index: t.text
-        for t in await repository.transcripts_for(session, session_id=row.id)
-    }
+    onboarding = await interview_view.interview_details(session, user_id=user_id)
+    heard = (
+        {
+            t.question_index: t.text
+            for t in await repository.transcripts_for(session, session_id=interview.session_id)
+        }
+        if interview.session_id is not None
+        else {}
+    )
     return QuestionContext(
-        session_number=row.session_number,
+        session_number=interview.session_number,
         index=index,
         total=QUESTIONS_PER_SESSION,
-        language=await _language_of(session, row),
-        resume_text=await resume_for_questions(session, user_id=row.user_id, known=known),
+        language=interview.language,
+        resume_text=await resume_for_questions(session, user_id=user_id, known=known),
         onboarding=onboarding,
         earlier_questions=tuple(q.prompt for q in earlier),
         this_session=tuple(
@@ -780,9 +952,13 @@ async def _hear_stored_answers(
         if answer.upload_state != "STORED" or answer.id in done or answer.s3_key is None:
             continue
         try:
-            async with asyncio.timeout_at(give_up_at):
+            # The time limit is inside: it ends as an ordinary failure there, and
+            # the connection comes back knowing who is asking.
+            async with connection_given_back(session), asyncio.timeout_at(give_up_at):
                 audio = await storage.read_whole_object(
-                    bucket=settings.s3_bucket_interview_audio, key=answer.s3_key
+                    bucket=settings.s3_bucket_interview_audio,
+                    key=answer.s3_key,
+                    max_bytes=MAX_ANSWER_BYTES,
                 )
                 if not audio:
                     continue
@@ -790,7 +966,7 @@ async def _hear_stored_answers(
         except TimeoutError:
             logger.warning("interview_answer_too_slow_in_session", index=answer.question_index)
             return
-        except EvaluationUnavailableError:
+        except (EvaluationUnavailableError, storage.ObjectTooLargeError):
             logger.warning("interview_answer_not_heard_in_session", index=answer.question_index)
             continue
         await repository.insert_transcript(
@@ -805,14 +981,16 @@ async def _hear_stored_answers(
         )
 
 
-async def _write_question(
+async def _draft_question(
     session: AsyncSession,
-    row: InterviewSession,
+    interview: _Interview,
     *,
     index: int,
+    asked_here: list[InterviewQuestion],
     provider: QuestionProvider,
-) -> None:
-    """Write question `index` for this session, by the model. Exactly one row.
+) -> DraftedQuestion:
+    """Question `index` for this interview, by the model. Writes nothing, and
+    holds no database connection while the model is thinking.
 
     A draft that may not be asked -- a repeat of anything the candidate has
     been asked in any interview, audio or video, in the same words or in
@@ -820,22 +998,32 @@ async def _write_question(
     refused and the model is asked again, told what was refused and why, up
     to `MAX_DRAFT_ATTEMPTS`. **There is no fixed-question fallback** (client,
     2026-09-29): if no usable question comes back, this raises
-    `QuestionUnavailableError` (503), nothing is written, and the app retries.
+    `QuestionUnavailableError` (503) and the app retries.
     """
-    asked_here = list((await _questions_of(session, row)).questions)
-    if row.question_set_code != ADAPTIVE_SET_CODE or index < len(asked_here):
-        return
-    earlier = await _earlier_questions(session, row)
+    earlier = await _earlier_questions(session, interview)
     every_question = (*earlier, *asked_here)
     context = await _question_context(
-        session, row, index=index, asked_here=asked_here, earlier=earlier
+        session, interview, index=index, asked_here=asked_here, earlier=earlier
     )
-    drafted = await draft_question(
-        provider,
-        context=context,
-        already_asked=[q.prompt for q in every_question],
-        asked_in_english=[q.in_english or q.prompt for q in every_question],
-    )
+    async with connection_given_back(session):
+        return await draft_question(
+            provider,
+            context=context,
+            already_asked=[q.prompt for q in every_question],
+            asked_in_english=[q.in_english or q.prompt for q in every_question],
+        )
+
+
+async def _store_question(
+    session: AsyncSession,
+    row: InterviewSession,
+    *,
+    index: int,
+    drafted: DraftedQuestion,
+    provider: QuestionProvider,
+) -> None:
+    """Exactly one row. The caller holds the lock and has just checked that
+    this position is the next one."""
     await repository.insert_question(
         session,
         session_id=row.id,
@@ -851,6 +1039,32 @@ async def _write_question(
         prompt_version=provider.prompt_version,
     )
     logger.info("interview_question_written", index=index, kind=drafted.kind)
+
+
+async def _next_position(
+    session: AsyncSession, *, user_id: uuid.UUID, session_id: uuid.UUID
+) -> tuple[InterviewSession, SessionView, int | None]:
+    """The open session, locked, and the position whose question is still to
+    be written; None when there is nothing to write."""
+    row = await repository.get_session(session, user_id=user_id, session_id=session_id, lock=True)
+    if row is None:
+        raise InterviewSessionNotFoundError()
+    if row.state not in OPEN_STATES:
+        raise InterviewSessionNotOpenError()
+    view = await _view(session, row)
+    index = len(view.question_set.questions)
+    if index >= QUESTIONS_PER_SESSION or row.question_set_code != ADAPTIVE_SET_CODE:
+        return row, view, None
+    missing = [
+        i for i in range(index) if i not in view.answers or view.answers[i].upload_state != "STORED"
+    ]
+    if missing == [index - 1]:
+        # The latest question is still waiting for its answer: this is a
+        # retry, and the question to answer is the one already written.
+        return row, view, None
+    if missing:
+        raise InterviewPreviousAnswerMissingError(params={"missing": missing})
+    return row, view, index
 
 
 async def next_question(
@@ -873,31 +1087,32 @@ async def next_question(
     all six questions and is returned as it is.
     """
     settings = settings or get_settings()
-    row = await repository.get_session(session, user_id=user_id, session_id=session_id, lock=True)
-    if row is None:
-        raise InterviewSessionNotFoundError()
-    if row.state not in OPEN_STATES:
-        raise InterviewSessionNotOpenError()
-    view = await _view(session, row)
-    index = len(view.question_set.questions)
-    if index >= QUESTIONS_PER_SESSION or row.question_set_code != ADAPTIVE_SET_CODE:
+    look = partial(_next_position, session, user_id=user_id, session_id=session_id)
+    row, view, index = await look()
+    if index is None:
         return view
-    missing = [
-        i for i in range(index) if i not in view.answers or view.answers[i].upload_state != "STORED"
-    ]
-    if missing == [index - 1]:
-        # The latest question is still waiting for its answer: this is a
-        # retry, and the question to answer is the one already written.
-        return view
-    if missing:
-        raise InterviewPreviousAnswerMissingError(params={"missing": missing})
-    await _hear_stored_answers(
-        session, row, transcriber=transcriber or get_transcription_provider(), settings=settings
-    )
-    await _write_question(
-        session, row, index=index, provider=question_provider or get_question_provider()
-    )
-    return await _view(session, row)
+    provider = question_provider or get_question_provider()
+    async with one_request_pays(session, user_id=user_id):
+        row, view, index = await look()
+        if index is None:
+            return view
+        await _hear_stored_answers(
+            session, row, transcriber=transcriber or get_transcription_provider(), settings=settings
+        )
+        drafted = await _draft_question(
+            session,
+            _Interview(row.user_id, row.session_number, view.language, row.id),
+            index=index,
+            asked_here=list(view.question_set.questions),
+            provider=provider,
+        )
+        # Looked at again, because the lock was let go while the model was
+        # waited for: the session may have been closed.
+        row, view, still = await look()
+        if still != index:
+            return view
+        await _store_question(session, row, index=index, drafted=drafted, provider=provider)
+        return await _view(session, row)
 
 
 async def get_session(
@@ -971,6 +1186,8 @@ async def question_audio(
         raise InterviewQuestionAudioNotOfferedError()
 
     return await spoken(
+        session,
+        user_id=user_id,
         bucket=settings.s3_bucket_interview_audio,
         key=question_audio_key(
             user_id=row.user_id, session_id=row.id, question_index=question_index
@@ -983,25 +1200,42 @@ async def question_audio(
 
 
 async def spoken(
-    *, bucket: str, key: str, text: str, language: str, speaker: SpeechProvider, ttl: int
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    bucket: str,
+    key: str,
+    text: str,
+    language: str,
+    speaker: SpeechProvider,
+    ttl: int,
 ) -> QuestionAudio:
-    """The kept clip, or a new one if none was made by today's voice."""
+    """The kept clip, or a new one if none was made by today's voice. No
+    database connection is held while the voice is speaking."""
     held = await storage.head_object(bucket=bucket, key=key)
-    if held is not None and held["metadata"].get(QUESTION_VOICE) == speaker.version:
-        mime = held.get("content_type") or "application/octet-stream"
-    else:
-        speech = await speaker.speak(text=text, language=language)
-        await storage.put_object(
-            bucket=bucket,
-            key=key,
-            body=speech.audio,
-            content_type=speech.mime,
-            metadata={QUESTION_VOICE: speaker.version},
-        )
-        mime = speech.mime
-        logger.info("interview_question_spoken", provider=speaker.name)
+    if held is None or held["metadata"].get(QUESTION_VOICE) != speaker.version:
+        # Its own claim: a slow voice must not hold up the next question.
+        async with one_request_pays(
+            session, user_id=user_id, what="voice", too_long=QuestionAudioUnavailableError
+        ):
+            held = await storage.head_object(bucket=bucket, key=key)
+            if held is None or held["metadata"].get(QUESTION_VOICE) != speaker.version:
+                async with connection_given_back(session):
+                    speech = await speaker.speak(text=text, language=language)
+                    await storage.put_object(
+                        bucket=bucket,
+                        key=key,
+                        body=speech.audio,
+                        content_type=speech.mime,
+                        metadata={QUESTION_VOICE: speaker.version},
+                    )
+                held = {"content_type": speech.mime}
+                logger.info("interview_question_spoken", provider=speaker.name)
+    # No row keeps the type. It is what this server wrote with the audio: no
+    # upload link is ever signed for a question.
+    mime = held.get("content_type") or "application/octet-stream"
     return QuestionAudio(
-        url=await storage.presign_get(bucket=bucket, key=key, expires_in=ttl),
+        url=await storage.presign_get(bucket=bucket, key=key, expires_in=ttl, content_type=mime),
         expires_in_seconds=ttl,
         mime=mime,
     )
@@ -1073,7 +1307,7 @@ async def issue_answer_upload(
 
     url = await storage.presign_put(
         bucket=settings.s3_bucket_interview_audio,
-        key=key,
+        key=storage.incoming_key(key),
         expires_in=settings.presigned_url_ttl_seconds,
     )
     return AnswerUploadTicket(
@@ -1100,8 +1334,10 @@ async def complete_answer(
 
     Nothing is trusted from the client but the duration, which is bounded:
     the key is rebuilt from ids we issued, the size is read from S3, and the
-    format is sniffed from the stored bytes. A rejected object is deleted --
-    audio of a person's voice we have decided not to keep is not ours to hold.
+    format is sniffed from the stored bytes, once they are out of the upload
+    link's reach (the session's lock, taken first, is what `take_upload` asks
+    for). A rejected object is deleted -- audio of a person's voice we have
+    decided not to keep is not ours to hold.
     """
     settings = settings or get_settings()
     now = _now(now)
@@ -1120,11 +1356,11 @@ async def complete_answer(
 
     bucket = settings.s3_bucket_interview_audio
     key = answer_key(user_id=user_id, session_id=row.id, question_index=question_index)
-    meta = await storage.head_object(bucket=bucket, key=key)
-    if meta is None:
+    size_bytes = await storage.take_upload(bucket=bucket, key=key, max_bytes=MAX_ANSWER_BYTES)
+    if size_bytes is None:
         raise InterviewAnswerNotUploadedError()
     head = await storage.read_head_bytes(bucket=bucket, key=key, count=_SNIFF_BYTES)
-    rejection = validate_answer(head=head, size_bytes=meta["size_bytes"], duration_ms=duration_ms)
+    rejection = validate_answer(head=head, size_bytes=size_bytes, duration_ms=duration_ms)
     if rejection is not None:
         await storage.delete_object(bucket=bucket, key=key)
         logger.info("interview_answer_rejected", reason=rejection.code)
@@ -1134,7 +1370,7 @@ async def complete_answer(
         session,
         answer,
         mime=sniff_audio(head) or "application/octet-stream",
-        size_bytes=meta["size_bytes"],
+        size_bytes=size_bytes,
         duration_ms=duration_ms,
         uploaded_at=now,
     )
@@ -1253,6 +1489,9 @@ async def complete_session(
             "points_awarded": POINTS_PER_SESSION,
         },
     )
+    from app.modules.notifications.outcomes import record as record_marketing_action
+
+    await record_marketing_action(session, user_id, "completed_mock", target=row.id)
     logger.info("interview_session_completed", session_number=row.session_number)
     return CompletedSession(replace(view, session=row), created=True)
 
@@ -1313,9 +1552,14 @@ async def transcribe_session(
     for answer in await repository.answers_for(session, session_id=row.id):
         if answer.upload_state != "STORED" or answer.id in done or answer.s3_key is None:
             continue
-        audio = await storage.read_whole_object(
-            bucket=settings.s3_bucket_interview_audio, key=answer.s3_key
-        )
+        try:
+            audio = await storage.read_whole_object(
+                bucket=settings.s3_bucket_interview_audio,
+                key=answer.s3_key,
+                max_bytes=MAX_ANSWER_BYTES,
+            )
+        except storage.ObjectTooLargeError:
+            audio = b""  # not the recording we accepted
         if not audio:
             # The completion guard proved it was stored. Missing now means S3
             # is unreachable or the object was removed; neither is the
@@ -1351,8 +1595,9 @@ async def evaluate_session(
       * **EVALUATED** -- the evaluator's ratings fit the rubric exactly.
       * **FAILED** `no_speech` -- nothing was said in any answer. The evaluator
         is not called; there is nothing to rate. **The +20 stays** (E19).
-      * **FAILED** `evaluation_invalid` -- the evaluator answered, and not in
-        the rubric's shape. Recorded, never repaired.
+      * **FAILED** `evaluation_invalid` -- the evaluator answered
+        `MAX_EVALUATION_ATTEMPTS` times, never in the rubric's shape. A bad
+        answer is asked for again whole, never repaired; the last is recorded.
 
     A provider that is missing or failing transiently raises
     `EvaluationUnavailableError` and records nothing, so the task retries.
@@ -1390,35 +1635,40 @@ async def evaluate_session(
     else:
         if provider.name == "none":
             raise EvaluationUnavailableError()
-        response = await provider.evaluate(
-            answers=[
-                AnswerForEvaluation(
-                    question_code=question.code,
-                    prompt=question.prompt,
-                    looking_for=question.looking_for,
-                    transcript=heard[index].strip(),
-                )
-                for index, question in spoken
-            ]
-        )
-        raw = response if isinstance(response, dict) else None
-        try:
-            evaluations = parse_evaluation(
-                response,
-                question_codes=tuple(question.code for _, question in spoken),
-                dimension_codes=DIMENSION_CODES,
+        answers = [
+            AnswerForEvaluation(
+                question_code=question.code,
+                prompt=question.prompt,
+                looking_for=question.looking_for,
+                transcript=heard[index].strip(),
             )
-            if raw is not None and ("coaching" in raw or provider.name == "openai"):
-                coaching = Coaching.model_validate(raw.get("coaching"))
-                coaching.verify({q.code: heard[i].strip() for i, q in spoken})
-        except ValueError as exc:
-            logger.warning("interview_evaluation_invalid", error=type(exc).__name__)
-            failure = FAILURE_EVALUATION_INVALID
-        else:
-            ratings = [
-                {"question_code": e.question_code, "ratings": e.ratings, "comment": e.comment}
-                for e in evaluations
-            ]
+            for index, question in spoken
+        ]
+        for attempt in range(1, MAX_EVALUATION_ATTEMPTS + 1):
+            response = await provider.evaluate(answers=answers)
+            raw = response if isinstance(response, dict) else None
+            coaching = None
+            try:
+                evaluations = parse_evaluation(
+                    response,
+                    question_codes=tuple(question.code for _, question in spoken),
+                    dimension_codes=DIMENSION_CODES,
+                )
+                if raw is not None and ("coaching" in raw or provider.name == "openai"):
+                    coaching = Coaching.model_validate(raw.get("coaching"))
+                    coaching.verify({q.code: heard[i].strip() for i, q in spoken})
+            except ValueError as exc:
+                logger.warning(
+                    "interview_evaluation_invalid", attempt=attempt, error=type(exc).__name__
+                )
+                failure = FAILURE_EVALUATION_INVALID
+            else:
+                failure = None
+                ratings = [
+                    {"question_code": e.question_code, "ratings": e.ratings, "comment": e.comment}
+                    for e in evaluations
+                ]
+                break
 
     outcome = "FAILED" if failure else "EVALUATED"
     await repository.insert_evaluation(
@@ -1554,7 +1804,10 @@ async def _recordings(
                 question_code=answer.question_code,
                 prompt=question.prompt if question is not None else "",
                 url=await storage.presign_get(
-                    bucket=settings.s3_bucket_interview_audio, key=answer.s3_key, expires_in=ttl
+                    bucket=settings.s3_bucket_interview_audio,
+                    key=answer.s3_key,
+                    expires_in=ttl,
+                    content_type=answer.mime,
                 ),
                 expires_in_seconds=ttl,
                 mime=answer.mime,

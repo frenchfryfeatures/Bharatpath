@@ -104,8 +104,12 @@ PAN_PATTERN: Final = r"^[A-Z]{5}[0-9]{4}[A-Z]$"
 GSTIN_PATTERN: Final = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$"
 
 #: Corporate Identity Number, for companies registered with the MCA. Twenty-one
-#: characters. An LLP has an LLPIN instead, and a proprietorship has neither.
-CIN_PATTERN: Final = r"^[LUu][0-9]{5}[A-Za-z]{2}[0-9]{4}[A-Za-z]{3}[0-9]{6}$"
+#: characters. An LLP has an LLPIN instead -- three letters and four digits,
+#: usually with a hyphen between -- and a proprietorship has neither. One box
+#: takes either number.
+CIN_OR_LLPIN_PATTERN: Final = (
+    r"^(?:[LUu][0-9]{5}[A-Za-z]{2}[0-9]{4}[A-Za-z]{3}[0-9]{6}|[A-Za-z]{3}-?[0-9]{4})$"
+)
 
 #: Tax Deduction Account Number.
 TAN_PATTERN: Final = r"^[A-Z]{4}[0-9]{5}[A-Z]$"
@@ -205,7 +209,10 @@ def _check_value(
         return "must_be_accepted" if spec.required and value is not True else None
 
     if spec.type == "NUMBER":
-        return None if isinstance(value, int) and not isinstance(value, bool) else "wrong_type"
+        if not isinstance(value, int) or isinstance(value, bool):
+            return "wrong_type"
+        # Every number these forms ask for is a count of something.
+        return "invalid_format" if value < 0 else None
 
     if spec.type in ("SELECT", "MULTISELECT"):
         if spec.options_source is None:

@@ -19,13 +19,10 @@ held here for every writer:
   the day its recordings are deleted forward, whoever wrote it.
 * `ai_interview_questions_for`, `jobs_with_ai_interview` -- the two things a
   student may read of what the employer set up, and nothing else.
-* `erase_candidate` -- replaced again, on 0049's version.
+* `erase_candidate` -- replaced again, on 0053's version.
 
-`uat` has its own 0048, so 0048 to 0050 are renumbered together when this branch
-merges.
-
-Revision ID: 0050_ai_interviews
-Revises: 0049_interview_agreements
+Revision ID: 0054_ai_interviews
+Revises: 0053_interview_agreements
 Create Date: 2026-12-24
 """
 
@@ -37,8 +34,8 @@ from types import ModuleType
 
 from alembic import op
 
-revision = "0050_ai_interviews"
-down_revision = "0049_interview_agreements"
+revision = "0054_ai_interviews"
+down_revision = "0053_interview_agreements"
 branch_labels = None
 depends_on = None
 
@@ -78,6 +75,15 @@ ONE_OFF_PURPOSES = ("COURSE", "INTERVIEW_SESSION")
 NEW_PURPOSE = "AI_INTERVIEW_PACKAGE"
 
 NEW_PERMISSION = "ai_interviews.watch"
+
+#: Added by `0046_communications`, which read them from the code of the day.
+COMMUNICATIONS = (
+    "communications.approve",
+    "communications.compose",
+    "communications.recipients",
+    "communications.send",
+    "communications.view",
+)
 
 _TABLES = (
     """
@@ -375,15 +381,19 @@ def _payment_purposes(purposes: tuple[str, ...], one_off: tuple[str, ...]) -> No
     )
 
 
-def _staff_permission(new: tuple[str, ...]) -> None:
+def grantable(new: tuple[str, ...] = (NEW_PERMISSION,)) -> tuple[str, ...]:
     before = _load("0040_job_listing_permissions")
+    return (*before.BEFORE, *before.NEW_KEYS, *COMMUNICATIONS, *new)
+
+
+def _staff_permission(new: tuple[str, ...]) -> None:
     op.execute(
         "ALTER TABLE staff_role_permissions "
         "DROP CONSTRAINT IF EXISTS ck_staff_role_permissions_grantable"
     )
     op.execute(
         "ALTER TABLE staff_role_permissions ADD CONSTRAINT ck_staff_role_permissions_grantable "
-        f"CHECK (permission IN ({_quoted((*before.BEFORE, *before.NEW_KEYS, *new))}))"
+        f"CHECK (permission IN ({_quoted(grantable(new))}))"
     )
 
 
@@ -847,7 +857,7 @@ _INTERVIEWS_DELETE = """DELETE FROM ai_interview_answers WHERE candidate_id = p_
 
 
 def _previous_erase() -> str:
-    return _load("0049_interview_agreements").erase_with_agreements()
+    return _load("0053_interview_agreements").erase_with_agreements()
 
 
 def erase_with_ai_interviews() -> str:

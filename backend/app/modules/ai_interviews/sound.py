@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.core import storage
 from app.core.logging import get_logger
+from app.modules.ai_interviews.domain import KIND_AUDIO, max_bytes
 from app.settings import get_settings
 
 logger = get_logger(__name__)
@@ -31,7 +32,9 @@ _CONTAINERS = {
 async def sound_of(*, bucket: str, key: str, mime: str) -> tuple[bytes, str] | None:
     """`(audio, mime)`, or None when there is nothing to hear or no tool."""
     if mime not in _CONTAINERS:
-        audio = await storage.read_whole_object(bucket=bucket, key=key)
+        audio = await storage.read_whole_object(
+            bucket=bucket, key=key, max_bytes=max_bytes(KIND_AUDIO)
+        )
         return (audio, mime) if audio else None
     with tempfile.TemporaryDirectory(prefix="ai-interview-") as folder:
         video = Path(folder) / "answer"

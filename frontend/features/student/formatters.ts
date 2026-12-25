@@ -33,6 +33,12 @@ export function employerMonogram(name: string | null): string {
   return initials(name || "Employer");
 }
 
+/**
+ * The score is shown out of 1000, in the app and here. The scale the server
+ * sends stops at 990: use this wherever its top would be printed.
+ */
+export const UI_SCORE_MAX = 1000;
+
 /** "SOLID" -> "Solid". The band code itself comes from the backend. */
 export function bandLabel(band: string | null | undefined): string {
   if (!band) return "Not available";

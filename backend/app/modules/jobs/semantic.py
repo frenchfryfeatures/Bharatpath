@@ -27,9 +27,10 @@ DIM = 768
 
 def clean(value: str) -> str:
     # Never submit a resume, identity fields, full chat conversation or contact links.
-    return re.sub(r"https?://\S+|\S+@\S+|\+?\d[\d ().-]{7,}\d", " ", value, flags=re.I).strip()[
-        :3000
-    ]
+    # The name before the @ is bounded, or a long text with no space takes seconds.
+    return re.sub(
+        r"https?://\S+|\S{1,64}@\S+|\+?\d[\d ().-]{7,}\d", " ", value, flags=re.I
+    ).strip()[:3000]
 
 
 async def embed(values: list[str], seconds: float = 15) -> list[str]:

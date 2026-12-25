@@ -30,8 +30,8 @@ change what gets built are repeated in section 11.
 
 1. **There is no real payment provider yet** (`blockers.md` D3). Only the test one exists, and
    production refuses it. Employers cannot pay for real until one is chosen.
-2. **The mock video interview is not committed**, and its database changes 0048 and 0049 clash
-   with a 0048 already on `uat`. That work has to land first.
+2. **The mock video interview was not on `uat`** when this was written. It lands together with this
+   (database updates 0052 to 0055).
 
 ## 2. Ways to build it
 

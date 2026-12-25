@@ -30,7 +30,6 @@ const valCompiled = ts.transpileModule(valSource, {
 }).outputText;
 const valModule = new Module(valFilename, module);
 valModule._compile(valCompiled, valFilename);
-const { parseConversationAnswer, formatSalaryDisplay } = valModule.exports;
 
 const careerFilename = path.resolve(__dirname, '../services/api/career.ts');
 const careerSource = fs.readFileSync(careerFilename, 'utf8')
@@ -136,38 +135,9 @@ function conversationalFieldVisible(field, details) {
   return fieldVisible(field, details);
 }
 
-function isFieldUnanswered(field, details, history) {
-  const value = details[field.key];
-  const skipped = history.some(
-    (item) => item.key === field.key && item.answer === 'Skipped for now',
-  );
-  if (skipped && !fieldRequired(field, details)) return false;
-  if (
-    value === null ||
-    value === undefined ||
-    value === '' ||
-    (Array.isArray(value) && !value.length)
-  ) {
-    return true;
-  }
-  const answer =
-    field.key === 'annual_salary' || field.key === 'preferred_salary'
-      ? typeof value === 'number'
-        ? formatSalaryDisplay(value)
-        : String(value)
-      : Array.isArray(value)
-        ? value.join(', ')
-        : String(value);
-
-  return Boolean(
-    parseConversationAnswer(
-      field,
-      answer,
-      fieldRequired(field, details),
-      details,
-    ).error,
-  );
-}
+// The screen's own rule, not a copy of it.
+const isFieldUnanswered = (field, details, history) =>
+  valModule.exports.isFieldUnanswered(field, details, history, fieldRequired(field, details));
 
 // 3. Test: Pre-filled work_status = 'EXPERIENCED' from signup
 console.log('Testing: Pre-filled work_status skips question 0 and seeds history...');
@@ -187,6 +157,29 @@ assert.equal(
   true,
   'experience_years is missing, should be unanswered',
 );
+
+// The server sends 0 years and 0 months for someone who was never asked.
+assert.equal(
+  isFieldUnanswered(
+    mockFields.find((f) => f.key === 'experience_years'),
+    { ...draftExperienced, experience_years: 0, experience_months: 0 },
+    [],
+  ),
+  true,
+  'the 0 the server starts everyone at is not an answer',
+);
+// A salary already saved is not asked again, in either currency.
+for (const annual_salary_currency of ['INR', 'USD']) {
+  assert.equal(
+    isFieldUnanswered(
+      mockFields.find((f) => f.key === 'annual_salary'),
+      { ...draftExperienced, annual_salary: 75000, annual_salary_currency },
+      [],
+    ),
+    false,
+    `a saved ${annual_salary_currency} salary is an answer`,
+  );
+}
 
 // 4. Test: Pre-filled resume data skips filled fields and advances directly to Education
 console.log('Testing: Extracted resume data is not asked again...');

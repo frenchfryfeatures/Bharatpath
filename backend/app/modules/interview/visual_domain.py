@@ -50,7 +50,9 @@ VISUAL_RULES_VERSION: Final = "camera-3-2026-12-25"
 
 
 def photo_prefix(*, user_id: object, session_id: object, question_index: int) -> str:
-    return f"interview-photos/{user_id}/{session_id}/{question_index}/"
+    """Under `core.storage.UPLOAD_PREFIX`, and never moved out of it: a photo is
+    read once and deleted, and what lies there goes within a day whatever we do."""
+    return f"uploads/interview-photos/{user_id}/{session_id}/{question_index}/"
 
 
 def photo_key(*, user_id: object, session_id: object, question_index: int, slot: int) -> str:

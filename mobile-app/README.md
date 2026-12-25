@@ -147,7 +147,7 @@ mobile-app/
 │   ├── interview-session.tsx         # Active interview route (audio, or video with the camera on)
 │   ├── interview-sessions.tsx        # Completed interview sessions list route
 │   ├── interview-report.tsx          # Interview scoring report route
-│   ├── notifications.tsx             # Notification settings & communication toggles route
+│   ├── notifications.tsx             # Notification inbox route
 │   └── +not-found.tsx                # Fallback route for invalid URLs
 │
 ├── screens/                          # Feature-specific screen components
@@ -458,7 +458,7 @@ device. An unfinished session shows Resume instead. The Expo web preview support
 audio only. Use a native build with ML Kit to test live face detection.
 
 If Video says **Currently unavailable**, check the local API's
-`/candidate/interview/offer` response. A video offer needs migration `0048`, an
+`/candidate/interview/offer` response. A video offer needs migration `0052`, an
 active `VIDEO_INTERVIEW_SESSION` product, an enabled `interview.video` config
 version, and a vision provider. For local testing only, set
 `INTERVIEW_VISION_PROVIDER=stub` in `backend/.env` and restart the API and worker.

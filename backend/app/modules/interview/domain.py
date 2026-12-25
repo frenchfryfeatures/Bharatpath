@@ -504,6 +504,10 @@ MAX_LOOKING_FOR_CHARS: Final = 600
 #: retries. Each retry is told what was refused and why.
 MAX_DRAFT_ATTEMPTS: Final = 3
 
+#: Whole answers asked of the evaluator before a report is FAILED. That is
+#: final and the session was paid for, so one slip must not decide it.
+MAX_EVALUATION_ATTEMPTS: Final = 3
+
 #: How much CV the model is shown. A long CV is mostly repetition, and the
 #: prompt is paid per token on every question of every session.
 MAX_RESUME_CHARS_FOR_QUESTIONS: Final = 12_000
@@ -512,7 +516,8 @@ _NON_WORD = re.compile(r"[^\w\s]", re.UNICODE)
 _SPACES = re.compile(r"\s+")
 # The same shapes the log redactor catches, applied to a CV before it leaves
 # for a model. The question writer needs someone's work, not how to reach them.
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+# Bounded, so a long text without an address costs no more than reading it.
+_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
 _PHONE = re.compile(r"\+?\d[\d\s\-()]{8,14}\d")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 REDACTED: Final = "[removed]"

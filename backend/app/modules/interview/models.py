@@ -586,7 +586,7 @@ class InterviewPhotoSet(Base, UUIDPrimaryKey):
             name="ck_interview_photo_sets_index",
         ),
         CheckConstraint(
-            # Room for a three-minute answer, as in 0048; the limit itself is the code's.
+            # Room for a three-minute answer, as in 0052; the limit itself is the code's.
             "photo_count BETWEEN 0 AND 36",
             name="ck_interview_photo_sets_count",
         ),

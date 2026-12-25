@@ -1,11 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { CollegeLogoCard } from "./college-logo-card";
 
 import { BadgeCheck, Loader2 } from "lucide-react";
 
 import { Skeleton } from "@/components/common/loading";
 import { Dropdown } from "@/components/ui/dropdown";
+import { getApiErrorMessage } from "@/lib/api/error-message";
+import { NAME_PROBLEM, holdsAnAddress } from "@/lib/https-link";
 
 import { useSettings } from "../hooks/use-settings";
 import { INSTITUTION_TYPE_OPTIONS } from "../types";
@@ -26,7 +30,12 @@ function formatDate(iso: string): string {
   });
 }
 
-export function CollegeProfile() {
+export function CollegeProfile({
+  onUnsaved,
+}: Readonly<{
+  /** Told whether the form holds something that is not saved. */
+  onUnsaved?: (unsaved: boolean) => void;
+}>) {
   const {
     organisation,
     isLoadingProfile,
@@ -37,6 +46,36 @@ export function CollegeProfile() {
     saveProfile,
     isSavingProfile,
   } = useSettings("profile");
+  const [nameError, setNameError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  // One saved before spaces were taken off may still end in one.
+  const savedName = (organisation?.name ?? "").trim();
+
+  const unsaved =
+    !isLoadingProfile &&
+    (draftName.trim() !== savedName ||
+      draftInstitutionType !== (organisation?.institutionType ?? null));
+  useEffect(() => onUnsaved?.(unsaved), [onUnsaved, unsaved]);
+
+  const save = async () => {
+    const name = draftName.trim();
+    // A name saved before this rule stands until somebody changes it.
+    const renamed = name !== savedName;
+    const problem =
+      name.length < 2 || name.length > 255
+        ? "Use 2 to 255 characters."
+        : renamed && holdsAnAddress(name)
+          ? NAME_PROBLEM
+          : "";
+    setNameError(problem);
+    setSaveError("");
+    if (problem) return;
+    try {
+      await saveProfile();
+    } catch (failure) {
+      setSaveError(getApiErrorMessage(failure, "We could not save your college profile. Please try again."));
+    }
+  };
 
   if (isLoadingProfile) {
     return (
@@ -92,9 +131,19 @@ export function CollegeProfile() {
           value={draftName}
           placeholder="Sinhgad Technical Education Society"
           aria-label="Institution name"
-          onChange={(event) => setDraftName(event.target.value)}
+          aria-invalid={Boolean(nameError)}
+          aria-describedby={nameError ? "institution-name-error" : undefined}
+          onChange={(event) => {
+            setDraftName(event.target.value);
+            setNameError("");
+          }}
           className="w-full rounded-[10px] border border-[#e1e5eb] bg-white px-4 py-3 text-[14px] font-medium leading-5 text-[#131A26] outline-none transition placeholder:text-[#64748b] focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
         />
+        {nameError && (
+          <span id="institution-name-error" role="alert" className="text-[12px] font-medium text-[#c43d3d]">
+            {nameError}
+          </span>
+        )}
       </label>
 
       {/* Institution type */}
@@ -131,11 +180,17 @@ export function CollegeProfile() {
         </div>
       )}
 
+      {saveError && (
+        <p role="alert" className="text-[12px] font-medium text-[#c43d3d]">
+          {saveError}
+        </p>
+      )}
+
       {/* Save */}
       <button
         type="button"
         disabled={isSavingProfile || !draftName.trim()}
-        onClick={saveProfile}
+        onClick={() => void save()}
         aria-busy={isSavingProfile || undefined}
         className="inline-flex items-center justify-center gap-1.5 self-start rounded-[8px] border-0 bg-[#5a4bd6] px-4 py-[10px] text-[13px] font-semibold leading-[17px] text-white transition hover:bg-[#4f41c8] disabled:cursor-not-allowed disabled:opacity-60"
       >

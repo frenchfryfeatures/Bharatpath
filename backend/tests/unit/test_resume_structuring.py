@@ -266,6 +266,18 @@ async def test_personal_details_the_model_let_through_are_dropped(
     assert data["education"][0]["institution"] == "VIT Vellore"
 
 
+async def test_a_line_that_only_uses_one_of_those_words_is_kept(
+    keyed: Settings, transport: Callable[[Handler], list[httpx.Request]]
+) -> None:
+    """The builder's own rule: a stated detail goes, a subject stays."""
+    kept = ["Taught at an old age home in Pune", "Gender equality workshop, UN Women"]
+    section = {"heading": "Volunteering", "items": [*kept, "Date of birth: 01/01/1990"]}
+    transport(lambda _: _answer({**ANSWER, "other_sections": [section], "interests": kept}))
+    data = (await structure_resume(CV, settings=keyed))["data"]
+    assert data["other_sections"] == [{"heading": "Volunteering", "items": kept}]
+    assert data["interests"] == kept
+
+
 # --- reading it back ----------------------------------------------------------
 async def test_a_stored_document_reads_back_as_written(
     keyed: Settings, transport: Callable[[Handler], list[httpx.Request]]

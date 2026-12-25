@@ -364,7 +364,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
           }catch{/* Open the signed original when storage blocks a cross-origin read. */}
           return {data:{url:file.url,filename:name}};
         }
-        const result=await baseQuery({url:`/candidate/resume/versions/${key}/render`,responseHandler:(response:Response)=>response.blob()});
+        const result=await baseQuery({url:`/candidate/resume/versions/${key}/render`,responseHandler:(response: Response) => (response.ok ? response.blob() : response.json())});
         if(result.error)return {error:result.error};
         return {data:{url:URL.createObjectURL(result.data as Blob),filename:name.replace(/\.[^.]+$/,".pdf")}};
       },

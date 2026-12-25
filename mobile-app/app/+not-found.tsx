@@ -1,33 +1,25 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Text } from '@/components/AppText';
+import { PrimaryButton } from '@/components/buttons/PrimaryButton';
+import { Colors, Typography } from '@/theme/tokens';
 
+/** Where an old or mistyped link lands. */
 export default function NotFoundScreen() {
+  const router = useRouter();
   return (
-    <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.text}>This screen does not exist.</Text>
-        <Link href="/" style={styles.link}>
-          <Text>Go to home screen!</Text>
-        </Link>
-      </View>
-    </>
+    <View style={styles.page}>
+      <Text accessibilityRole="header" style={styles.title}>We can’t find that page</Text>
+      <Text style={styles.body}>The link may be old, or part of it may be missing.</Text>
+      <PrimaryButton label="Go to Home" onPress={() => router.replace('/')} style={styles.button} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  text: {
-    fontSize: 20,
-    fontWeight: 600,
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
+  page: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#FFFCF7' },
+  title: { ...Typography.screenTitle, color: Colors.navy },
+  body: { ...Typography.body, color: Colors.text.muted, marginTop: 8 },
+  button: { marginTop: 24 },
 });

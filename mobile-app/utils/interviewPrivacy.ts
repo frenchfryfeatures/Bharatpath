@@ -11,7 +11,8 @@
  */
 export const AGREEMENT_WORDS = { AUDIO_PRIVACY: 'privacy-1', VIDEO_PRIVACY: 'privacy-2', SCORE_NOTICE: 'score-1' };
 
-export const interviewPrivacy = (video: boolean) => [
+/** `contact` is the address people write to, which each client holds once. */
+export const interviewPrivacy = (video: boolean, contact: string) => [
   ['Device checks',
     'We check your microphone, playback, storage, connection and room noise.',
     'Sound samples stay on your device. The upload check sends a test file.'],
@@ -29,7 +30,7 @@ export const interviewPrivacy = (video: boolean) => [
   ['Your choices',
     'Speech and AI providers may process your answers. Avoid sharing sensitive details.',
     'Leaving may discard an unsaved answer. You can return to saved progress or end the attempt early.',
-    'Manage your data in Profile or contact hello@bharatpath.com.'],
+    `Manage your data in Profile or contact ${contact}.`],
 ];
 
 export const privacySummary = (video: boolean) => [

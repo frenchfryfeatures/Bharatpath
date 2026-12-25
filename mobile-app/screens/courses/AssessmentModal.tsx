@@ -7,17 +7,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { CheckCircle, CheckSquare, CircleIcon, RadioButton, Square, X, XCircle } from 'phosphor-react-native';
 
 import { AssessmentWait } from '@/components/courses/AssessmentWait';
 import { AppModal as Modal } from '@/components/layout/AppModal';
 import { ProgressMeter } from '@/components/ProgressMeter';
-import { assessmentProblem, attemptIsOver, startAssessmentAttempt, submitAssessmentAttempt } from '@/services/api/courses';
+import { assessmentProblem, attemptIsOver, isSubscriptionRequiredError, startAssessmentAttempt, submitAssessmentAttempt } from '@/services/api/courses';
 import { Colors, Radii } from '@/theme/tokens';
 import type { AssessmentQuestion, AssessmentSummary, AttemptQuestions, AttemptResult } from '@/types/course';
 import { answerText, attemptsLabel, buildSubmission, isAnswered, toggleChoice, unansweredKeys, type AnswerValue, type DraftAnswers } from '@/utils/assessmentAnswers';
 
-type Problem = { questionKey: string | null; message: string };
+type Problem = { questionKey: string | null; message: string; planEnded: boolean };
+const problemOf = (caught: unknown): Problem => ({ ...assessmentProblem(caught), planEnded: isSubscriptionRequiredError(caught) });
 
 export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
   courseId: string;
@@ -27,6 +29,7 @@ export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
   onChanged: () => void;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [attempt, setAttempt] = useState<AttemptQuestions | null>(null);
   const [draft, setDraft] = useState<DraftAnswers>({});
   const [result, setResult] = useState<AttemptResult | null>(null);
@@ -66,7 +69,7 @@ export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
         setOver(assessmentProblem(caught).message);
         onChanged();
       } else {
-        setProblem(assessmentProblem(caught));
+        setProblem(problemOf(caught));
       }
     }
   }, [assessmentId, courseId, onChanged]);
@@ -105,7 +108,7 @@ export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
       scroller.current?.scrollTo({ y: 0, animated: false });
       onChanged();
     } catch (caught) {
-      const failed = assessmentProblem(caught);
+      const failed = problemOf(caught);
       if (attemptIsOver(caught)) {
         setOver(failed.message);
         onChanged();
@@ -126,6 +129,10 @@ export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
   const close = () => {
     if (!sending) onClose();
   };
+  const seePlans = () => {
+    close(); // Or it covers the plans.
+    router.push('/subscription');
+  };
   const canRetry = result !== null && !result.passed && result.attempts_left > 0;
 
   return (
@@ -144,7 +151,13 @@ export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
         {over ? (
           <Message text={over} action="Back to course" onAction={close} />
         ) : !attempt ? (
-          problem ? <Message text={problem.message} action="Try again" onAction={() => void begin()} /> : (
+          problem ? (
+            <Message
+              text={problem.message}
+              action={problem.planEnded ? 'See membership plans' : 'Try again'}
+              onAction={problem.planEnded ? seePlans : () => void begin()}
+            />
+          ) : (
             <View style={styles.center}>
               <ActivityIndicator size="large" color={Colors.brandAccent} />
               <Text style={styles.sub}>Opening the assessment…</Text>
@@ -198,7 +211,9 @@ export function AssessmentModal({ courseId, assessment, onChanged, onClose }: {
                 <>
                   <Text style={styles.count}>{questions.length - unanswered.length} of {questions.length} answered</Text>
                   <View style={styles.actions}>
-                    <Action label="Submit answers" busy={sending} onPress={() => (unanswered.length ? setAsking(true) : void send())} />
+                    {problem?.planEnded
+                      ? <Action label="See membership plans" onPress={seePlans} />
+                      : <Action label="Submit answers" busy={sending} onPress={() => (unanswered.length ? setAsking(true) : void send())} />}
                   </View>
                 </>
               )}

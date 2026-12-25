@@ -32,7 +32,7 @@ from __future__ import annotations
 from typing import Final
 
 from app.core.forms import (
-    CIN_PATTERN,
+    CIN_OR_LLPIN_PATTERN,
     GSTIN_PATTERN,
     INDIAN_MOBILE_PATTERN,
     PAN_PATTERN,
@@ -148,7 +148,7 @@ IDENTIFIERS = FormSection(
             "kyb.cin",
             "CIN or LLPIN",
             "TEXT",
-            pattern=CIN_PATTERN,
+            pattern=CIN_OR_LLPIN_PATTERN,
             max_length=21,
             help_text="Only companies and LLPs have one. Leave blank otherwise.",
         ),

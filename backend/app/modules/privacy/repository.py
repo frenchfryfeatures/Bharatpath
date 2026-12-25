@@ -36,6 +36,7 @@ from typing import Any
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import storage
 from app.modules.privacy.models import DsrRequest
 
 
@@ -277,11 +278,15 @@ async def erasable_object_keys(
     the erasure destroys, so collecting them afterwards collects nothing and
     the objects stay in S3 with nothing pointing at them -- worse than before,
     because now nobody knows they are there.
+
+    What the person sent themselves (`sent`) is asked for under both its keys:
+    an upload never finished, or sent once more, is still where its link wrote
+    it (`storage.take_upload`).
     """
     rows = await session.execute(
         text(
             """
-            SELECT 'resumes' AS bucket, s3_key
+            SELECT 'resumes' AS bucket, s3_key, true AS sent
               FROM resume_files
              WHERE user_id = :user_id
             UNION ALL
@@ -289,12 +294,12 @@ async def erasable_object_keys(
             -- object. Leaving it behind for the expiry sweep to find would
             -- leave a complete copy of somebody we have just erased sitting
             -- in a bucket -- and that sweep has no schedule yet (E4).
-            SELECT 'exports', d.export_s3_key
+            SELECT 'exports', d.export_s3_key, false
               FROM dsr_requests d
              WHERE d.user_id = :user_id
                AND d.export_s3_key IS NOT NULL
             UNION ALL
-            SELECT 'interview_audio', a.s3_key
+            SELECT 'interview_audio', a.s3_key, true
               FROM interview_answers a
               JOIN interview_sessions s ON s.id = a.session_id
              WHERE s.user_id = :user_id
@@ -307,7 +312,8 @@ async def erasable_object_keys(
             -- that is not there is something S3 answers without complaint.
             SELECT 'interview_audio',
                    'interview-audio/' || s.user_id || '/' || q.session_id
-                   || '/questions/' || q.question_index
+                   || '/questions/' || q.question_index,
+                   false
               FROM interview_session_questions q
               JOIN interview_sessions s ON s.id = q.session_id
              WHERE s.user_id = :user_id
@@ -315,10 +321,12 @@ async def erasable_object_keys(
             UNION ALL
             -- A video interview's photos (2026-12-23), for the few minutes one
             -- may still exist. `interview.visual_domain.photo_key` builds the
-            -- same keys, and a test holds the two equal.
+            -- same keys, and a test holds the two equal. They never leave the
+            -- folder uploads land in, so there is no second key to ask for.
             SELECT 'interview_audio',
-                   'interview-photos/' || s.user_id || '/' || c.session_id
-                   || '/' || c.question_index || '/' || slot
+                   'uploads/interview-photos/' || s.user_id || '/' || c.session_id
+                   || '/' || c.question_index || '/' || slot,
+                   false
               FROM interview_photo_sets c
               JOIN interview_sessions s ON s.id = c.session_id
               CROSS JOIN LATERAL generate_series(0, c.photo_count - 1) AS slot
@@ -333,21 +341,27 @@ async def erasable_object_keys(
             -- still a file.
             SELECT 'employer_interviews',
                    'ai-interviews/' || w.candidate_id || '/' || w.interview_id
-                   || '/' || part || '/' || w.question_index
+                   || '/' || part || '/' || w.question_index,
+                   part = 'answers'
               FROM ai_interview_answers w
               JOIN ai_interviews i ON i.id = w.interview_id
               CROSS JOIN (VALUES ('answers'), ('questions')) AS parts (part)
              WHERE w.candidate_id = :user_id
                AND i.recordings_deleted_at IS NULL
             UNION ALL
-            SELECT 'profile_images', p.s3_key
+            SELECT 'profile_images', p.s3_key, false
               FROM user_photos p
              WHERE p.user_id = :user_id
             """
         ),
         {"user_id": user_id},
     )
-    return [(r[0], r[1]) for r in rows.all()]
+    keys: list[tuple[str, str]] = []
+    for bucket, key, sent in rows.all():
+        keys.append((bucket, key))
+        if sent:
+            keys.append((bucket, storage.incoming_key(key)))
+    return keys
 
 
 async def erase_candidate(

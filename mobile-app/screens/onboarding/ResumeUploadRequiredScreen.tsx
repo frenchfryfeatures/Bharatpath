@@ -26,7 +26,7 @@ export function ResumeUploadRequiredScreen({
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
           <ArrowLeft size={20} color={Colors.navy} />
         </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header" accessibilityLabel="Complete your profile">Complete your profile</Text>
+        <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header" accessibilityLabel="Complete your profile">Complete your profile</Text>
         <Pressable onPress={() => void logout()} accessibilityRole="button" accessibilityLabel="Sign out" style={styles.back}><LogOut size={20} color={Colors.navy} /></Pressable>
       </View>
 

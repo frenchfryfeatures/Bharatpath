@@ -255,6 +255,9 @@ async def add_team_member(
     """
     if role not in team_roles:
         raise CannotAddMemberError()
+    # Here rather than on the routes: employers, colleges and our own console
+    # all add people through this, and the organisation shares one allowance.
+    await enforce("team.invite", subject=str(tenant_id))
 
     address = normalise_email(email)
     user = await repository.user_by_email(session, email=address)

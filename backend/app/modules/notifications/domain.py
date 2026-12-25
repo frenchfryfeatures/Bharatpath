@@ -69,6 +69,7 @@ Audience = Literal[
     "SUBSCRIBER",
     #: the roster entry `aggregate_id` names, which may have no account
     "ROSTER_CONTACT",
+    "ROSTER_ACCOUNT",
     #: `payload.raised_by`
     "DISPUTE_RAISER",
     #: whoever at `payload.tenant_id` sent the AI Interview (`invited_by`)
@@ -79,6 +80,8 @@ Audience = Literal[
     "KYB_REVIEWERS",
     #: our staff who answer support: active staff holding `SUPPORT_PERMISSION`
     "SUPPORT_AGENTS",
+    "DISPUTE_AGENTS",
+    "INTEGRITY_AGENTS",
 ]
 
 #: The staff a submission waiting for review is announced to. The roles
@@ -125,6 +128,16 @@ NOTIFIED_STAGES: Final = frozenset({"SHORTLISTED", "INTERVIEW", "DECISION", "REJ
 #: dispatch task to exactly these, so the list and the routing cannot drift.
 NOTIFYING_EVENTS: Final = frozenset(
     {
+        "subscriptions.fell_back_to_manual",
+        "applications.application_withdrawn",
+        "applications.shortlist_answered",
+        "applications.hire_confirmed",
+        "applications.hire_disputed",
+        "college.roster_import_committed",
+        "college.seats_allocated",
+        "admin.dispute_opened",
+        "integrity.version_evaluated",
+        "privacy.export_ready",
         "applications.application_submitted",
         "applications.stage_changed",
         "applications.interview_scheduled",
@@ -206,14 +219,16 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
     **Email and in-app only** (2026-09-18): no SMS is sent until the client
     has DLT and a sender, and a unit test holds that nothing here names one.
     """
-    candidate_update = Planned(
-        "CANDIDATE", ("EMAIL_APPLICATION_UPDATE", "IN_APP_APPLICATION_UPDATE"), ("employer",)
-    )
+    if event_type == "integrity.version_evaluated":
+        return (
+            (Planned("INTEGRITY_AGENTS", ("IN_APP_INTEGRITY_REVIEW",)),)
+            if payload.get("suppresses")
+            else ()
+        )
     if event_type == "applications.application_submitted":
         return (
-            Planned(
-                "CANDIDATE", ("EMAIL_APPLICATION_SENT", "IN_APP_APPLICATION_SENT"), ("employer",)
-            ),
+            Planned("CANDIDATE", ("IN_APP_APPLICATION_SENT",), ("employer",)),
+            Planned("EMPLOYER_OWNERS", ("IN_APP_TEAM_APPLICANTS",)),
         )
     if event_type.startswith("ai_interviews."):
         return _ai_interview_plan(event_type, payload)
@@ -221,13 +236,40 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
         if payload.get("told_by") == "AI_INTERVIEW":
             # The invitation that moved it says so, and says what to do.
             return ()
-        return (candidate_update,) if payload.get("to_stage") in NOTIFIED_STAGES else ()
-    if event_type in (
-        "applications.interview_scheduled",
-        "applications.hire_proposed",
-        "applications.application_expired",
-    ):
-        return (candidate_update,)
+        stage = str(payload.get("to_stage"))
+        return (
+            (Planned("CANDIDATE", ("IN_APP_STAGE_" + stage,), ("employer",)),)
+            if stage in NOTIFIED_STAGES
+            else ()
+        )
+    simple = {
+        "applications.application_expired": Planned(
+            "CANDIDATE", ("IN_APP_EXPIRED",), ("employer",)
+        ),
+        "applications.hire_proposed": Planned(
+            "CANDIDATE", ("IN_APP_HIRE_PROPOSED", "EMAIL_HIRE_PROPOSED"), ("employer",)
+        ),
+        "applications.interview_scheduled": Planned(
+            "CANDIDATE", ("IN_APP_INTERVIEW_BOOKED", "EMAIL_INTERVIEW_BOOKED"), ("employer", "when")
+        ),
+        "applications.application_withdrawn": Planned(
+            "EMPLOYER_OWNERS", ("IN_APP_TEAM_WITHDRAWN",)
+        ),
+        "applications.shortlist_answered": Planned("EMPLOYER_OWNERS", ("IN_APP_TEAM_ANSWERED",)),
+        "applications.hire_confirmed": Planned("EMPLOYER_OWNERS", ("IN_APP_TEAM_CONFIRMED",)),
+        "applications.hire_disputed": Planned(
+            "EMPLOYER_OWNERS", ("IN_APP_TEAM_DISPUTED", "EMAIL_TEAM_DISPUTED")
+        ),
+        "subscriptions.fell_back_to_manual": Planned(
+            "SUBSCRIBER", ("IN_APP_MANUAL_RENEWAL", "EMAIL_MANUAL_RENEWAL")
+        ),
+        "college.roster_import_committed": Planned("USER", ("IN_APP_COLLEGE_IMPORT",)),
+        "college.seats_allocated": Planned("COLLEGE_ADMINS", ("IN_APP_COLLEGE_SEATS",)),
+        "admin.dispute_opened": Planned("DISPUTE_AGENTS", ("IN_APP_DISPUTE_OPENED",)),
+        "privacy.export_ready": Planned("USER", ("IN_APP_EXPORT_READY", "EMAIL_EXPORT_READY")),
+    }
+    if event_type in simple:
+        return (simple[event_type],)
     if event_type == "applications.message_sent":
         return (message_plan(payload),)
     if event_type == "applications.shortlist_invited":
@@ -239,10 +281,28 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
             ),
         )
     if event_type == "billing.payment_succeeded":
-        return (Planned("USER", ("IN_APP_PAYMENT_RECEIVED",)),)
+        return (
+            Planned(
+                "USER",
+                (
+                    "IN_APP_ACCESS_GRANTED"
+                    if payload.get("complimentary")
+                    else "IN_APP_PAYMENT_RECEIVED",
+                ),
+            ),
+        )
     if event_type == "billing.payment_failed":
-        return (Planned("USER", ("EMAIL_PAYMENT_FAILED", "IN_APP_PAYMENT_FAILED")),)
+        return (
+            Planned(
+                "USER",
+                ("EMAIL_PAYMENT_FAILED", "IN_APP_PAYMENT_FAILED")
+                if payload.get("purpose") == "MANDATE_DEBIT"
+                else ("IN_APP_PAYMENT_FAILED",),
+            ),
+        )
     if event_type == "subscriptions.state_changed":
+        if payload.get("to_state") == "CANCELLED":
+            return (Planned("SUBSCRIBER", ("IN_APP_ACCESS_ENDED",)),)
         if payload.get("to_state") != "LAPSED":
             return ()
         return (Planned("SUBSCRIBER", ("EMAIL_ACCESS_ENDED", "IN_APP_ACCESS_ENDED")),)
@@ -296,18 +356,17 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
         return (
             Planned(
                 "ROSTER_CONTACT",
-                # Email only. A roster contact given by phone alone hears
-                # nothing until SMS returns.
                 ("EMAIL_COLLEGE_INVITATION",),
                 ("college",),
             ),
+            Planned("ROSTER_ACCOUNT", ("IN_APP_COLLEGE_INVITATION",)),
         )
     if event_type == "interview.session_evaluated":
         if payload.get("outcome") != "EVALUATED":
             return ()
         return (Planned("USER", ("IN_APP_INTERVIEW_FEEDBACK_READY",)),)
     if event_type == "admin.dispute_closed":
-        return (Planned("DISPUTE_RAISER", ("IN_APP_DISPUTE_ANSWERED",)),)
+        return (Planned("DISPUTE_RAISER", ("IN_APP_DISPUTE_ANSWERED", "EMAIL_DISPUTE_ANSWERED")),)
     if event_type == "applications.apply_held_for_review":
         # Never names the rule, the signal or the job (2026-11-26).
         return (
@@ -477,17 +536,14 @@ def roster_invitation_contact_fields() -> frozenset[str]:
 # ---------------------------------------------------------------------------
 # Incomplete-profile nudges (R9)
 # ---------------------------------------------------------------------------
-NUDGE_TEMPLATES: Final = (
-    "IN_APP_PROFILE_INCOMPLETE",
-    "EMAIL_PROFILE_INCOMPLETE",
-)
+NUDGE_TEMPLATES: Final = ("IN_APP_PROFILE_INCOMPLETE",)
 
 #: The end-of-day reminder (2026-11-23): in-app, and so a push to every
 #: device the person has opted in. One per person per IST day, by its
 #: dedupe key; sent no earlier than this hour IST, whenever beat runs it.
 DAILY_REMINDER_TEMPLATE: Final = "IN_APP_DAILY_REMINDER"
-DAILY_REMINDER_FROM_HOUR_IST: Final = 20
-DAILY_REMINDER_UNTIL_HOUR_IST: Final = 23
+DAILY_REMINDER_FROM_HOUR_IST: Final = 19
+DAILY_REMINDER_UNTIL_HOUR_IST: Final = 21
 
 
 def daily_reminder_due(now: datetime) -> bool:
@@ -772,6 +828,17 @@ def message_plan(payload: dict[str, object]) -> Planned:
 #: from the template and the ids on the event that caused it -- never from
 #: the rendered text, which is translated.
 DestinationKind = Literal[
+    "COLLEGE_INVITATIONS",
+    "INVITES",
+    "JOBS",
+    "COURSES",
+    "INTERVIEWS",
+    "STAFF_SUPPORT",
+    "DISPUTES",
+    "VERIFICATION",
+    "ROSTER",
+    "HIRING",
+    "PRIVACY",
     "APPLICATION",
     "APPLICATIONS",
     "JOB",
@@ -853,7 +920,42 @@ def destination_for(
     message itself.
     """
     data = payload or {}
-    if template_code in _APPLICATION_TEMPLATES:
+    if (
+        template_code == "IN_APP_SHORTLIST_INVITED"
+        and aggregate_type == "shortlist"
+        and aggregate_id
+    ):
+        return Destination("INVITES", _uuid_text(aggregate_id))
+    if template_code == "IN_APP_SUPPORT_MESSAGE":
+        return Destination(
+            "STAFF_SUPPORT", _uuid_text(data.get("thread_id")) or _uuid_text(aggregate_id)
+        )
+    if (
+        template_code in ("IN_APP_DISPUTE_OPENED", "IN_APP_DISPUTE_ANSWERED")
+        and aggregate_type == "dispute"
+    ):
+        return Destination("DISPUTES", _uuid_text(aggregate_id))
+    if template_code == "IN_APP_COLLEGE_INVITATION":
+        return Destination("COLLEGE_INVITATIONS")
+    if template_code.startswith("IN_APP_COLLEGE_"):
+        return Destination("ROSTER")
+    if template_code.startswith("IN_APP_TEAM_"):
+        return Destination("HIRING", _uuid_text(data.get("job_id")))
+    if template_code == "IN_APP_EXPORT_READY":
+        return Destination("PRIVACY")
+    if (
+        template_code in ("IN_APP_MANUAL_RENEWAL", "IN_APP_ACCESS_GRANTED")
+        or template_code in _SUBSCRIPTION_TEMPLATES
+    ):
+        if data.get("purpose") in ("COURSE", "INTERVIEW_SESSION"):
+            return Destination("COURSES" if data["purpose"] == "COURSE" else "INTERVIEWS")
+        return Destination("SUBSCRIPTION")
+    if (
+        template_code == "PUSH_INTERVIEW_ALARM"
+        or template_code in _APPLICATION_TEMPLATES
+        or template_code.startswith("IN_APP_STAGE_")
+        or template_code in ("IN_APP_HIRE_PROPOSED", "IN_APP_INTERVIEW_BOOKED", "IN_APP_EXPIRED")
+    ):
         app_id = _uuid_text(data.get("application_id")) or (
             _uuid_text(aggregate_id) if aggregate_type == "application" else None
         )

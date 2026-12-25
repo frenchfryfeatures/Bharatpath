@@ -30,21 +30,11 @@ const COLLEGE_ROLE_LABELS: Record<string, string> = {
 };
 
 function notificationPreferenceMessage(args: unknown): string {
-  const labels: Array<[string, string]> = [
-    ["push_enabled", "Push notifications"],
-    ["email_enabled", "Email notifications"],
-    ["sms_enabled", "SMS notifications"],
-    ["nudges_enabled", "Reminders"],
-  ];
-  const changed = labels.filter(
-    ([key]) => typeof argField(args, key) === "boolean",
-  );
-
-  if (changed.length === 1) {
-    const [key, label] = changed[0];
-    return `${label} turned ${argField(args, key) ? "on" : "off"}.`;
-  }
-  return "Notification preferences updated.";
+  const options = argField(args, "options");
+  const offers = argField(options, "marketing");
+  return typeof offers === "boolean"
+    ? `Job suggestions, reminders and offers turned ${offers ? "on" : "off"}.`
+    : `Daily email summary turned ${argField(options, "digest") ? "on" : "off"}.`;
 }
 
 export const SUCCESS_MESSAGES: Record<string, SuccessMessage> = {
@@ -92,6 +82,11 @@ export const SUCCESS_MESSAGES: Record<string, SuccessMessage> = {
   commitRosterImport: "Roster committed.",
   discardRosterImport: "Roster import discarded.",
   sendRosterInvitations: "Invitations sent.",
+
+  /* Candidate results and the bookmark already reflect these actions. */
+  createCandidateSearch: null,
+  updateCandidateSearch: (args) =>
+    argField(args, "saved") === null ? "Search deleted." : null,
 
   /* Employer applications */
   moveEmployerApplication: (args) =>

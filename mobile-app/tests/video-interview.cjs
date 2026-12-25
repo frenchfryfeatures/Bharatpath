@@ -20,6 +20,7 @@ test('privacy is initially unchecked and the policy link does not accept on the 
       'phosphor-react-native': names,
       '@/theme/tokens': load('theme/tokens.ts', {}),
       '@/utils/interviewPrivacy': load('utils/interviewPrivacy.ts', {}),
+      '@/utils/contact': { CONTACT_EMAIL: 'help@example.test' },
     });
     function find(node, role) {
       if (Array.isArray(node)) return node.map((part) => find(part, role)).find(Boolean);
@@ -82,8 +83,9 @@ async function openInterview({ store, next } = {}) {
       completeInterviewSession: async () => {},
       interviewErrorMessage: (error, fallback) => error?.message || fallback,
     },
+    '@/services/api/courses': { isSubscriptionRequiredError: (error) => error?.status === 402 },
   }).useInterviewSession;
-  app.router = { replace: (to) => log.push(to) };
+  app.router = { replace: (to) => log.push(to), push: (to) => log.push(to) };
   app.draw();
   await app.settle();
   return { app, log };
@@ -99,6 +101,8 @@ async function answer(app, onStored) {
   await app.settle();
 }
 
+const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
 test('photos are handed over once the answer is safe, before the next question', async () => {
   const { app, log } = await openInterview();
   await answer(app, (index) => log.push(`photos ${index}`));
@@ -112,7 +116,7 @@ test('an answer that did not save sends no photos and keeps the recording', asyn
   assert.ok(!log.includes('photos'));
   assert.equal(app.out.clipUri, 'answer.m4a');
   assert.equal(app.out.error, 'offline');
-  assert.equal(app.out.questionAudioOffered, false);
+  assert.equal(app.out.questionHeard, true);
 });
 
 test('the screen stays on for a three-minute answer, and only for that', async () => {
@@ -133,18 +137,32 @@ test('turning the camera off holds, even when the server has not heard yet', asy
   assert.equal(app.out.session.camera, null, 'a refresh does not bring it back');
 });
 
-test('stop and retake never replay the prompt, a new question can play', async () => {
+test('stop and retake never replay the prompt by themselves, a new question can play', async () => {
   const { app } = await openInterview();
-  assert.equal(app.out.questionAudioOffered, true);
+  const voice = () => [app.out.questionAudioOffered, app.out.questionHeard];
+  assert.deepEqual(voice(), [true, false], 'read out when it appears');
   await app.out.record(); await app.settle();
-  assert.equal(app.out.questionAudioOffered, false);
+  assert.deepEqual(voice(), [false, true], 'silent while they answer');
   await app.out.stop(); await app.settle();
-  assert.equal(app.out.questionAudioOffered, false);
+  assert.deepEqual(voice(), [true, true], 'there to be pressed again');
   app.out.retake(); await app.settle();
-  assert.equal(app.out.questionAudioOffered, false);
+  assert.deepEqual(voice(), [true, true]);
   await answer(app);
   assert.equal(app.out.current.index, 1);
-  assert.equal(app.out.questionAudioOffered, true);
+  assert.deepEqual(voice(), [true, false]);
+  for (const file of ['InterviewSessionScreen', 'VideoInterviewScreen']) {
+    assert.match(source(`screens/interview/${file}.tsx`), /autoPlay=\{!(interview\.)?questionHeard\}/, file);
+  }
+});
+
+test('a plan that ends during a video interview leads to the plans', async () => {
+  const { app, log } = await openInterview({ next: () => { throw Object.assign(new Error('Your membership has ended.'), { status: 402 }); } });
+  await answer(app);
+  assert.equal(app.out.planEnded, true);
+  assert.equal(app.out.error, 'Your answer is saved. Your membership has ended.');
+  app.out.seePlans();
+  assert.ok(log.includes('/subscription'));
+  assert.match(source('screens/interview/VideoInterviewScreen.tsx'), /planEnded \? <GlassButton label="See membership plans" onPress=\{interview\.seePlans\}/);
 });
 
 test('back warns and backgrounding stops an answer and warns on return', async () => {
@@ -162,7 +180,7 @@ function sessionScreen(session, os) {
   const { InterviewSessionScreen } = load('screens/interview/InterviewSessionScreen.tsx', {
     react: { useRef: (current) => ({ current }), useEffect() {} },
     'react-native': { Animated: { Value: class {} }, Platform: { OS: os }, StyleSheet: { create: (styles) => styles } },
-    'react-native-safe-area-context': names, 'phosphor-react-native': names,
+    'react-native-safe-area-context': names, 'phosphor-react-native': names, '@/components/AppText': names,
     'expo-router': { useRouter: () => ({}) },
     '@/hooks/useInterviewSession': { useInterviewSession: () => ({ session, elapsedMs: 0, totalQuestions: 6, savedCount: 0 }) },
     '@/theme/tokens': { Radii: {} },
@@ -186,7 +204,7 @@ const CONSENT = { version: 'v1', statements: ['You are recorded.'], confirmation
 class ApiError extends Error {
   constructor(code) { super(code); this.code = code; }
 }
-async function openSetup({ paid = 0, start, checkout, keep, more = {} } = {}) {
+async function openSetup({ paid = 0, read, start, checkout, keep, more = {} } = {}) {
   const log = { asked: [], checkout: [], started: [], went: [], alerts: [], kept: [], running: null };
   let Screen;
   const app = mount(() => Screen({ onBack: () => log.went.push('back') }));
@@ -217,8 +235,9 @@ async function openSetup({ paid = 0, start, checkout, keep, more = {} } = {}) {
     },
     '@/screens/subscription/PaymentSheet': { PaymentSheet: 'PaymentSheet' },
     '@/services/api/client': { ApiError },
+    '@/services/api/courses': { isSubscriptionRequiredError: (error) => error?.code === 'subscription_required' },
     '@/services/api/interview': {
-      getInterviewOffer: async () => ({ ...offer }),
+      getInterviewOffer: async () => { if (read) read(); return { ...offer }; },
       agreeToInterview: async (...said) => { log.kept.push(plain(said)); if (keep) keep(); },
       getVideoConsent: async () => CONSENT,
       checkoutInterviewSession: async (...args) => { log.checkout.push(plain(args)); if (checkout) checkout(); offer.video_sessions_available = 1; return { payment_id: 'p' }; },
@@ -279,6 +298,23 @@ test('with everything agreed to before, the room leads to the camera or to payme
   await unpaid.press('Pay ₹499 to continue');
   assert.deepEqual(unpaid.log.checkout, [[false, { consentVersion: 'v1' }]]);
   assert.doesNotMatch(unpaid.text(), /What you are agreeing to/);
+});
+test('a plan that has ended leads to the plans, wherever in the set-up it is found out', async () => {
+  const ended = () => { throw new ApiError('subscription_required'); };
+  const places = {
+    'reading the page': [{ read: ended }, []],
+    'paying': [{ checkout: ended, more: { agreements: AGREED } }, ['Pay ₹499 to continue']],
+    'starting': [{ paid: 1, start: ended, more: { agreements: AGREED } }, ['Turn on the camera', 'Start interview']],
+  };
+  for (const [place, [server, presses]] of Object.entries(places)) {
+    const page = await openSetup(server);
+    for (const label of presses) await page.press(label);
+    await page.press('See membership plans');
+    assert.deepEqual(page.log.went, [['push', '/subscription']], place);
+  }
+  const busy = await openSetup({ read: () => { throw new ApiError('unavailable'); } });
+  assert.doesNotMatch(busy.text(), /See membership plans/);
+  assert.match(busy.text(), /Try again/);
 });
 test('older wording of the recording terms is asked for again', async () => {
   const page = await openSetup({ paid: 1, more: { agreements: { VIDEO_RECORDING: 'v0' } } });
@@ -477,9 +513,9 @@ test('switching to audio is only offered as a fallback', () => {
 test('no mock interview screen promises more than two minutes', () => {
   const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   assert.match(source('screens/interview/PracticeAnswer.tsx'), /120_000\);[^]*up to two minutes/);
-  assert.match(source('services/api/interview.ts'), /between 1 second and 2 minutes long/);
+  assert.match(source('services/api/errorMessages.ts'), /between 1 second and 2 minutes long/);
   assert.match(source('screens/interview/VideoSetupScreen.tsx'), /A short tip every minute or two while you answer\./);
-  for (const file of ['screens/interview/VideoSetupScreen.tsx', 'hooks/useInterviewSession.ts', 'services/api/interview.ts']) {
+  for (const file of ['screens/interview/VideoSetupScreen.tsx', 'hooks/useInterviewSession.ts', 'services/api/interview.ts', 'services/api/errorMessages.ts']) {
     assert.doesNotMatch(source(file), /(3|three) minutes|\b180\b/, file);
   }
 });

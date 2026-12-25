@@ -2410,7 +2410,13 @@ async def resume_version_view(row: Any, *, bucket: str, ttl: int) -> ResumeVersi
         structured_resume=structured,
         structured_status=structured_status,
         file_url=(
-            await storage.presign_get(bucket=bucket, key=row["s3_key"], expires_in=ttl)
+            await storage.presign_get(
+                bucket=bucket,
+                key=row["s3_key"],
+                expires_in=ttl,
+                content_type=row["mime"],
+                filename="resume",
+            )
             if row["s3_key"]
             else None
         ),

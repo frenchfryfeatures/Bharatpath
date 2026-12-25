@@ -154,7 +154,8 @@ export function VideoInterviewScreen({ interview, camera }: {
         maxHeight={Math.round(height * (short ? 0.2 : 0.28))}
         short={short}
         audio={current && interview.questionAudioOffered && !isRecording && !busy
-          ? <QuestionAudioPlayer key={`${sessionId}-${current.index}`} sessionId={sessionId} index={current.index} glass />
+          ? <QuestionAudioPlayer key={`${sessionId}-${current.index}`} sessionId={sessionId} index={current.index} glass
+              autoPlay={!interview.questionHeard} />
           : null}
       />
 
@@ -171,6 +172,7 @@ export function VideoInterviewScreen({ interview, camera }: {
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
+        {interview.planEnded ? <GlassButton label="See membership plans" onPress={interview.seePlans} /> : null}
         {busy ? (
           <View style={styles.wait} accessibilityLiveRegion="polite">
             <ActivityIndicator color={Glass.text} />

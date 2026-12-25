@@ -51,10 +51,11 @@ os.environ["INTERVIEW_EVALUATION_PROVIDER"] = "none"
 os.environ["INTERVIEW_TRANSCRIPTION_PROVIDER"] = "none"
 os.environ["INTERVIEW_QUESTION_SPEECH_PROVIDER"] = "none"
 os.environ["INTERVIEW_VISION_PROVIDER"] = "none"
-# The question writer has no "none": tests use the stub, never the model.
-os.environ["INTERVIEW_QUESTION_PROVIDER"] = "stub"
-# Nor the chat assistant: the stub reads keywords, never a model.
-os.environ["ASSISTANT_PROVIDER"] = "stub"
+# Interview questions come from the `fake_question_writer` fixture below.
+os.environ["INTERVIEW_QUESTION_PROVIDER"] = "none"
+# Nor the chat assistant: `none` answers 503. A test that needs answers puts
+# `tests/fake_planner.KeywordPlanner` in itself.
+os.environ["ASSISTANT_PROVIDER"] = "none"
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["SARVAM_API_KEY"] = ""
 # Presigning a URL is local signing, never a request, but botocore still
@@ -471,6 +472,20 @@ async def _dispose_process_clients() -> AsyncIterator[None]:
     await dispose_engines()
     while _TEST_ENGINES:
         await _TEST_ENGINES.pop().dispose()
+
+
+@pytest.fixture(autouse=True)
+def fake_question_writer(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """An interview started in a test is asked by `tests/fake_interview`. The
+    product has no stand-in to switch on, so without this none would start."""
+    from app.modules.ai_interviews import taking
+    from app.modules.interview import service
+    from tests.fake_interview import FakeQuestionWriter
+
+    fake = FakeQuestionWriter()
+    monkeypatch.setattr(service, "get_question_provider", lambda: fake)
+    monkeypatch.setattr(taking, "get_employer_question_provider", lambda: fake)
+    return fake
 
 
 @pytest.fixture(autouse=True)

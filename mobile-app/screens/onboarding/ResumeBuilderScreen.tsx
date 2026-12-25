@@ -10,7 +10,7 @@ import { TemplateSelector } from '@/components/resume-builder/TemplateSelector';
 import { ResumeStylePanel } from '@/components/resume-builder/ResumeStylePanel';
 import { DraftChanges } from '@/components/resume-builder/DraftChanges';
 import { draftChanges, type ComparedResume } from '@/services/profile/draftChanges';
-import { useResumeBuilderDraft, type ResumeBuilderApi } from './resume-builder/useResumeBuilderDraft';
+import { builderProblem, useResumeBuilderDraft, type ResumeBuilderApi } from './resume-builder/useResumeBuilderDraft';
 import * as defaultApi from '@/services/api/resumeBuilder';
 import { contacts, steps, stepErrors, finalErrors, validationMessage, type Row } from './resume-builder/model';
 import type { ResumeBuilderContent, ResumePushResponse } from '@/services/api/resumeBuilder';
@@ -77,11 +77,11 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       await builder.flush();
       action();
     }
-    catch {
+    catch (error) {
       AppAlert.alert('Leave Resume Builder?', 'Your changes are kept on this device. Retry before leaving, or come back later to restore them.', [
         { text: 'Leave and keep on device', style: 'secondary', onPress: action },
         { text: 'Retry', onPress: () => void flushAndLeave(action) },
-      ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true, onShow: () => AppToast.error('Your changes could not be saved.') });
+      ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true, onShow: () => AppToast.error(builderProblem(error, 'Your changes could not be saved.')) });
     }
     finally {
       leaving.current = false;
@@ -152,6 +152,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const next = async () => {
     if (active || !draft)
       return;
+    if (step === 3 && skill.trim())
+      addSkills();
     const latest = builder.getLatest()!;
     const validation = selecting ? [] : stepErrors(step, latest.content);
     if (validation.length) {
@@ -159,8 +161,6 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       AppToast.error(validationMessage(validation));
       return;
     }
-    if (step === 3 && skill.trim())
-      addSkills();
     setOperation('next');
     try {
       await builder.flush();
@@ -172,8 +172,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         setStep(index => Math.min(5, index + 1));
       }
     }
-    catch {
-      AppToast.error('Your changes could not be saved. Check your connection and retry.');
+    catch (error) {
+      AppToast.error(builderProblem(error, 'Your changes could not be saved. Check your connection and retry.'));
     }
     finally {
       setOperation(null);
@@ -230,8 +230,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         await onDone(result.resume_version_id, result);
       }
     }
-    catch {
-      AppToast.error(kind === 'preview' ? 'Your resume preview could not be opened. Check your details and connection, then try again.' : kind === 'download' ? 'Your PDF could not be downloaded. Your edits are still here; please try again.' : 'Your resume could not be finalized. Check your details and retry.');
+    catch (error) {
+      AppToast.error(builderProblem(error, kind === 'preview' ? 'Your resume preview could not be opened. Check your details and connection, then try again.' : kind === 'download' ? 'Your PDF could not be downloaded. Your edits are still here; please try again.' : 'Your resume could not be finalized. Check your details and retry.'));
     }
     finally {
       setOperation(null);
@@ -248,8 +248,8 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       await builder.flush();
       AppToast.success(profile ? 'Draft saved. Press Save resume to use it on your profile.' : 'Draft saved.');
     }
-    catch {
-      AppToast.error('Your changes could not be saved. Check your connection and retry.');
+    catch (error) {
+      AppToast.error(builderProblem(error, 'Your changes could not be saved. Check your connection and retry.'));
     }
     finally {
       setOperation(null);
@@ -323,9 +323,10 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const stylePanel = builder.styleSupported ? <ResumeStylePanel template={currentTemplate} fonts={builder.fonts} accents={builder.accents} style={draft.style} photoAvailable={builder.photoAvailable} candidateName={content.full_name || undefined} onPhotoChanged={available => {
     builder.setPhotoAvailable(available);
     const latest = builder.getLatest();
-    // A photo just added is switched on; a photo removed cannot be printed.
-    if (latest && latest.style.show_photo !== available)
-      builder.update({ ...latest, style: { ...latest.style, show_photo: available } });
+    // Employers open this resume, so only the candidate switches a photo on.
+    // A photo removed cannot be printed.
+    if (latest?.style.show_photo && !available)
+      builder.update({ ...latest, style: { ...latest.style, show_photo: false } });
   }} disabled={active} onChange={style => {
     if (!active)
       builder.update({ ...builder.getLatest()!, style });
@@ -335,7 +336,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={active} onPress={back} style={styles.icon}><ArrowLeft size={22} color="#0A1931" /></Pressable>
         <View style={styles.headerTitleRow}><Text style={styles.headerTitle} numberOfLines={1}>Resume Builder</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={builder.status === 'saving' ? 'Saving resume' : builder.status === 'saved' ? 'Resume saved' : builder.status === 'error' ? 'Save failed. Tap to retry' : 'Resume save status'} disabled={builder.status !== 'error' || active} onPress={() => void builder.flush().catch(() => AppToast.error('Your changes could not be saved. Check your connection and retry.'))} style={styles.saveStatus}>
+          <Pressable accessibilityRole="button" accessibilityLabel={builder.status === 'saving' ? 'Saving resume' : builder.status === 'saved' ? 'Resume saved' : builder.status === 'error' ? 'Save failed. Tap to retry' : 'Resume save status'} disabled={builder.status !== 'error' || active} onPress={() => void builder.flush().catch((error) => AppToast.error(builderProblem(error, 'Your changes could not be saved. Check your connection and retry.')))} style={styles.saveStatus}>
             {builder.status === 'saving' ? <ActivityIndicator size="small" color="#5F4DB2" /> : builder.status === 'saved' ? <Check size={18} color="#1F6B45" weight="bold" /> : builder.status === 'error' ? <CloudWarning size={20} color="#993A22" /> : <Cloud size={19} color="#A8AFBC" />}
           </Pressable>
         </View>
@@ -367,7 +368,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
           if (!active)
             builder.update({ ...builder.getLatest()!, template_key });
         }} /></View>
-        <View style={styles.selectionIntro}><Text style={styles.subheading}>{templateName}</Text><Text style={styles.body}>{currentTemplate?.description ?? ''}</Text><Text style={styles.muted}>Your existing resume details are ready to edit.</Text></View>
+        <View style={styles.selectionIntro}><Text style={styles.subheading}>{templateName}</Text><Text style={styles.body}>{currentTemplate?.description ?? ''}</Text><Text style={styles.muted}>You can change every detail in the next steps.</Text></View>
         {stylePanel}
       </ScrollView> : <>
         <View style={styles.progressHeader}><Text style={styles.progressText}>Step {step + 1} of 6</Text><Pressable disabled={active} accessibilityRole="button" accessibilityLabel="Change resume template" onPress={() => setTemplateModal(true)} style={styles.templateButton}><Text style={styles.linkText}>{templateName} · Change template</Text></Pressable></View>
@@ -412,7 +413,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
             {step === 1 && repeater('experience')}
             {step === 2 && repeater('education')}
             {step === 3 && <><Text style={styles.body}>Add skills that reflect your experience. Separate several skills with commas.</Text>
-              <BuilderField field={{ key: 'new_skill', label: 'Add skills' }} value={skill} onChange={value => setSkill(String(value))} />
+              <BuilderField field={{ key: 'new_skill', label: 'Add skills', several: true }} value={skill} onChange={value => setSkill(String(value))} />
               <SkillSuggestions typed={skill.split(',').pop() ?? ''} exclude={[...(content.skills || []), ...skill.split(',').slice(0, -1)]} onPick={name => addSkills([...skill.split(',').slice(0, -1), name].join(','))} />
               <Pressable accessibilityRole="button" onPress={() => addSkills()} style={styles.secondary}><Plus size={17} color="#5F4DB2" /><Text style={styles.linkText}>Add skills</Text></Pressable>
               <View style={styles.skillList}>{(content.skills || []).map((value, index) => <View key={`${value}-${index}`} style={styles.skill}><Text style={styles.skillText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Remove skill ${value}`} hitSlop={8} onPress={() => patch({ skills: (content.skills || []).filter((_, i) => i !== index) })}><X size={15} color="#5F4DB2" /></Pressable></View>)}</View>

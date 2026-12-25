@@ -55,8 +55,18 @@ REDACTION = "[redacted]"
 
 # Belt and braces: catch a phone number or email that arrives inside a string
 # rather than under one of the keys above.
-_PHONE_RE = re.compile(r"\+?\d[\d\s\-]{8,14}\d")
-_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+#
+# Our own ids and dates are matched first and put back: one id in six holds ten
+# digits in a row, and a log without its dates and reference numbers cannot
+# answer the question it was kept for.
+_ID_OR_DATE = (
+    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+    r"|\b[0-9a-f]{32}\b"
+    r"|\b20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])"
+)
+_PHONE_RE = re.compile(rf"({_ID_OR_DATE})|\+?\d[\d\s\-]{{8,14}}\d")
+# Bounded, so a long text without an address costs no more than reading it.
+_EMAIL_RE = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}\.[\w.]{1,190}")
 
 
 def _scrub(value: Any, depth: int = 0) -> Any:
@@ -71,8 +81,7 @@ def _scrub(value: Any, depth: int = 0) -> Any:
         return type(value)(_scrub(v, depth + 1) for v in value)
     if isinstance(value, str):
         value = _EMAIL_RE.sub(REDACTION, value)
-        value = _PHONE_RE.sub(REDACTION, value)
-        return value
+        return _PHONE_RE.sub(lambda found: found.group(1) or REDACTION, value)
     return value
 
 
@@ -81,6 +90,17 @@ def redact_pii(_logger: WrappedLogger, _method: str, event_dict: EventDict) -> E
     return {
         k: (REDACTION if k.lower() in REDACTED_KEYS else _scrub(v)) for k, v in event_dict.items()
     }
+
+
+class _PathOnly(logging.Filter):
+    """The web server's own access line, without the query: a staff search
+    carries the name, email or phone that was looked for."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            record.args = (*args[:2], str(args[2]).partition("?")[0], *args[3:])
+        return True
 
 
 def configure_logging(*, debug: bool = False) -> None:
@@ -104,14 +124,19 @@ def configure_logging(*, debug: bool = False) -> None:
         "watchfiles",
     ):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(known, _PathOnly) for known in access.filters):
+        access.addFilter(_PathOnly())
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            redact_pii,
+            # Before the filter, so a failure's own words pass through it too:
+            # a database error quotes the value it refused.
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
+            redact_pii,
+            structlog.processors.TimeStamper(fmt="iso", utc=True),
             (structlog.dev.ConsoleRenderer() if debug else structlog.processors.JSONRenderer()),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { FormSkeleton } from "@/components/common/loading";
+import { ErrorState } from "@/components/ui";
 import { PORTAL_TYPES } from "@/config/portal";
 import { AccountStep } from "@/features/employer/onboarding/components/account-step";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/features/employer/onboarding/components/signup-shell";
 import { authService } from "@/features/auth/services/auth.service";
 import type { LoginResponse } from "@/features/auth/types";
+import { givesWay } from "@/lib/api/error-message";
 import { clearStoredToken, setStoredToken } from "@/lib/auth/token";
 import { baseApi } from "@/store/api/base-api";
 import { clearUser, setUser } from "@/store/common/slices/auth.slice";
@@ -24,6 +26,7 @@ import { InstitutionStep } from "./institution-step";
 
 type Stage =
   | { name: "booting" }
+  | { name: "unreachable" }
   | { name: "account" }
   | { name: "institution" }
   | { name: "details" }
@@ -80,6 +83,7 @@ export function CollegeSignup() {
   const dispatch = useAppDispatch();
   const [stage, setStage] = useState<Stage>({ name: "booting" });
   const [email, setEmail] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const remember = (identity: LoginResponse, knownEmail?: string | null) => {
     dispatch(
@@ -120,16 +124,17 @@ export function CollegeSignup() {
           setStage({ name: "account" });
         }
       })
-      .catch(() => {
-        if (!cancelled) setStage({ name: "account" });
+      .catch((error) => {
+        // With no answer the sign-in may still be good: never ask for a second account.
+        if (!cancelled) setStage(givesWay({ currentData: null, error }) ? { name: "account" } : { name: "unreachable" });
       });
 
     return () => {
       cancelled = true;
     };
-    // Runs once on mount; `remember` only dispatches.
+    // Runs on mount, and again on "Try again"; `remember` only dispatches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   const signOut = async () => {
     try {
@@ -145,7 +150,7 @@ export function CollegeSignup() {
     setStage({ name: "account" });
   };
 
-  const accountDone = stage.name !== "account" && stage.name !== "booting";
+  const accountDone = !["account", "booting", "unreachable"].includes(stage.name);
 
   const leadingSteps: SignupStep[] = [
     {
@@ -190,6 +195,17 @@ export function CollegeSignup() {
     >
       {stage.name === "booting" && <FormSkeleton fields={2} />}
 
+      {stage.name === "unreachable" && (
+        <ErrorState
+          variant="block"
+          message="We could not reach BharatPath. Your sign-in is safe."
+          onRetry={() => {
+            setStage({ name: "booting" });
+            setAttempt((count) => count + 1);
+          }}
+        />
+      )}
+
       {stage.name === "account" && (
         <AccountStep
           copy={ACCOUNT_COPY}
@@ -215,6 +231,15 @@ export function CollegeSignup() {
             setStage(stageFor(identity));
           }}
         />
+      )}
+
+      {stage.name === "institution" && (
+        <p className="mt-4 text-center text-xs text-[#5F6B80]">
+          Hiring for a company instead?{" "}
+          <Link href="/signup/employer" className="font-semibold text-[#3566b8] hover:text-[#254f96]">
+            Go to employer sign-up
+          </Link>
+        </p>
       )}
 
       {stage.name === "blocked" && (

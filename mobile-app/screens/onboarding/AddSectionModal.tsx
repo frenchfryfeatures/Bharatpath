@@ -91,6 +91,7 @@ export function AddSectionModal({
               </Text>
             </View>
             <Pressable
+              accessibilityRole="button" accessibilityLabel="Close"
               style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
               onPress={onClose}
               disabled={isSubmitting}

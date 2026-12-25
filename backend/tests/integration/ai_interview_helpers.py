@@ -25,21 +25,8 @@ DUTIES = ["Close the monthly books for three clients", "Reconcile bank statement
 
 
 def fake_storage(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
-    from app.core import storage
-
     fake = FakeS3()
-    for name in (
-        "head_object",
-        "read_head_bytes",
-        "read_whole_object",
-        "download_object",
-        "delete_object",
-        "delete_prefix",
-        "presign_put",
-        "presign_get",
-        "put_object",
-    ):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
+    fake.install(monkeypatch)
     return fake
 
 
@@ -236,8 +223,7 @@ async def answer(
         assert done.status_code == 200, done.text
     ticket = await act(client, a, interview_id, index, "upload")
     assert ticket.status_code == 201, ticket.text
-    key = ticket.json()["url"].split("/", 4)[4].split("?")[0]
-    s3.objects[key] = body
+    s3.send(ticket.json()["url"], body)
     return await confirm(client, a, interview_id, index, duration_ms)
 
 

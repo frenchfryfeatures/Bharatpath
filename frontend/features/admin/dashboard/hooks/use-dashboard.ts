@@ -213,7 +213,7 @@ function toIntakeCleared(
  * GET /api/v1/admin/dashboard, mapped here into the shapes each panel renders.
  */
 export function useDashboard() {
-  const { data, isLoading, isFetching, error, refetch } =
+  const { data, isFetching, error, refetch } =
     useGetAdminDashboardQuery();
 
   return {
@@ -221,7 +221,7 @@ export function useDashboard() {
     oldestItems: data ? toOldestItems(data.oldest_waiting) : EMPTY_OLDEST,
     platformTotals: data ? toPlatformTotals(data.platform_totals) : EMPTY_TOTALS,
     intakeCleared: data ? toIntakeCleared(data.throughput) : EMPTY_INTAKE,
-    isLoading: isLoading || isFetching,
+    isLoading: isFetching && !data,
     error,
     refetch,
   };

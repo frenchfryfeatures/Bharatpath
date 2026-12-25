@@ -166,7 +166,7 @@ export function useApplicationsPage(view: ApplicationsView) {
   const isSelectedJobTitleLoading =
     Boolean(selectedJobId) &&
     !selectedJobTitle &&
-    (selectedJobQuery.isLoading || selectedJobQuery.isFetching);
+    selectedJobQuery.isFetching;
 
   const jobOptions = useMemo(() => {
     const jobs = new Map<string, string>();

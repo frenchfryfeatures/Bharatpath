@@ -11,27 +11,55 @@ definitions.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any, Final
 
+import structlog
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core import ratelimit
 from app.core.auth import dispose_identity_provider
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.cache import dispose_redis
 from app.core.db import dispose_engines
 from app.core.deps import client_ip
-from app.core.errors import AppError, app_error_handler, unhandled_error_handler
+from app.core.errors import (
+    AppError,
+    app_error_handler,
+    request_validation_handler,
+    unhandled_error_handler,
+)
 from app.core.logging import configure_logging, get_logger
 from app.core.metadata import load_all_models
+from app.core.schemas import strip_control_characters
 from app.settings import Settings, get_settings
 
 logger = get_logger(__name__)
+
+#: A request number a client may choose: the app's `req_...` or a UUID. It is
+#: logged, repeated in the answer and read out to support, so nothing else.
+_REQUEST_ID: Final = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
+#: `schemas.CONTROL_CHARACTERS` as an address spells them.
+_HIDDEN_IN_QUERY: Final = re.compile(rb"%(?:0[0-8bcef]|1[0-9a-f]|7f)", re.IGNORECASE)
+
+#: On every answer. This API answers with JSON and files, never with a page
+#: that loads anything, so a browser is told to run nothing it receives here.
+#: The laptop-only `/docs` page is the exception (`create_app`).
+SAFETY_HEADERS: Final[dict[str, str]] = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+}
 
 
 @asynccontextmanager
@@ -65,40 +93,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "One shared backend for the candidate, employer, college and admin "
             "surfaces. See docs/plan.md for the invariants this service enforces."
         ),
-        openapi_url=f"{settings.api_v1_prefix}/openapi.json",
-        docs_url="/docs" if not settings.is_production else None,
+        # The map of every route, the staff ones included: on a laptop only,
+        # unless a setting says otherwise (`publishes_api_docs`).
+        openapi_url=(
+            f"{settings.api_v1_prefix}/openapi.json" if settings.publishes_api_docs else None
+        ),
+        docs_url="/docs" if settings.publishes_api_docs else None,
         redoc_url=None,
         lifespan=lifespan,
     )
 
-    # CORS. The three web consoles are served from different hosts than this
-    # API, so a browser treats every call as cross-origin and blocks it unless
-    # the server says otherwise. The mobile app is unaffected -- CORS is a
-    # browser mechanism and native clients ignore it.
-    #
-    # `allow_credentials=True` with `allow_origins=["*"]` is refused by every
-    # browser and is a real vulnerability besides, so origins are always an
-    # explicit list, set per environment.
+    # Middleware added later wraps what was added before it, so this is the
+    # innermost and CORS, at the end, the outermost.
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_allowed_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        # X-Access-Reason: why a member of staff is using a HIGH or CRITICAL
-        # console permission (`app.core.deps.require_permission`, 2026-11-19).
-        allow_headers=[
-            "Authorization",
-            "Content-Type",
-            "Idempotency-Key",
-            "X-Request-ID",
-            "X-Access-Reason",
-            "X-Interview-Device",
-        ],
-        # Without this the browser hides these from JavaScript, so clients
-        # cannot read the correlation id to quote in a bug report, or a
-        # download's file name (`First_Last_BharatPath.pdf`, 2026-11-30).
-        expose_headers=["X-Request-ID", "Content-Disposition"],
-        max_age=600,  # cache the preflight, so OPTIONS is not sent every call
+        BodyLimitMiddleware,
+        max_bytes=settings.request_max_bytes,
+        max_upload_bytes=settings.request_max_upload_bytes,
     )
 
     @app.middleware("http")
@@ -126,13 +136,79 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def correlation_id(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        """One number for this request: in the answer, in every log line, and
+        what a customer reads out to support.
+
+        An unexpected failure is answered here, inside CORS. Left to
+        Starlette it is answered outside, so a browser may not read it and the
+        website tells people to check their own connection.
+
+        Invisible characters are dropped from the address, as `ApiSchema`
+        drops them from a body: Postgres cannot store a NUL, so one in a
+        search box was a 500 (2026-12-24).
+        """
+        request.scope["path"] = strip_control_characters(request.scope["path"])
+        request.scope["query_string"] = _HIDDEN_IN_QUERY.sub(b"", request.scope["query_string"])
+        sent = request.headers.get("X-Request-ID", "")
+        rid = sent if _REQUEST_ID.fullmatch(sent) else str(uuid.uuid4())
         request.state.request_id = rid
-        response = await call_next(request)
+        with structlog.contextvars.bound_contextvars(
+            # Never the query: what somebody searched for travels there.
+            request_id=rid,
+            method=request.method,
+            path=request.url.path,
+        ):
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                # Named as well as bound, so the line stands on its own.
+                logger.error("unhandled_error", request_id=rid, path=request.url.path, exc_info=exc)
+                response = await unhandled_error_handler(request, exc)
         response.headers["X-Request-ID"] = rid
+        for name, value in SAFETY_HEADERS.items():
+            if name == "Content-Security-Policy" and request.url.path == app.docs_url:
+                continue  # the docs page loads its scripts from elsewhere
+            response.headers.setdefault(name, value)
+        if "Authorization" in request.headers:
+            # About one person, so no copy stays in a shared computer's browser.
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
+    # CORS. The three web consoles are served from different hosts than this
+    # API, so a browser treats every call as cross-origin and blocks it unless
+    # the server says otherwise. The mobile app is unaffected -- CORS is a
+    # browser mechanism and native clients ignore it.
+    #
+    # `allow_credentials=True` with `allow_origins=["*"]` is refused by every
+    # browser and is a real vulnerability besides, so origins are always an
+    # explicit list, set per environment.
+    #
+    # Outermost, so a refusal from the middleware above (413, 429) carries the
+    # CORS header too. Without it a browser reports a network failure instead.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        # X-Access-Reason: why a member of staff is using a HIGH or CRITICAL
+        # console permission (`app.core.deps.require_permission`, 2026-11-19).
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Request-ID",
+            "X-Access-Reason",
+            "X-Interview-Device",
+        ],
+        # Without this the browser hides these from JavaScript, so clients
+        # cannot read the correlation id to quote in a bug report, or a
+        # download's file name (`First_Last_BharatPath.pdf`, 2026-11-30).
+        expose_headers=["X-Request-ID", "Content-Disposition"],
+        max_age=600,  # cache the preflight, so OPTIONS is not sent every call
+    )
+
     app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(RequestValidationError, request_validation_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)

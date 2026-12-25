@@ -56,6 +56,7 @@ from app.modules.interview.vision import (
 )
 from app.modules.interview.visual_copy import VIDEO_CONSENT_VERSION
 from app.modules.interview.visual_domain import (
+    MAX_PHOTO_BYTES,
     MAX_PHOTOS_PER_ANSWER,
     MODE_VIDEO,
     PHOTOS_KEPT_HOURS,
@@ -373,12 +374,15 @@ async def _delete_photos(photos: InterviewPhotoSet, *, user_id: uuid.UUID, now: 
 
 
 async def _read_photos(photos: InterviewPhotoSet, *, user_id: uuid.UUID) -> list[Photo]:
-    """What arrived, in time order. A photo that is missing or is not a
+    """What arrived, in time order. A photo that is missing, too large or not a
     picture is left out."""
     bucket = get_settings().s3_bucket_interview_audio
     found = []
     for slot, key in enumerate(_keys(photos, user_id=user_id)):
-        raw = await storage.read_whole_object(bucket=bucket, key=key)
+        try:
+            raw = await storage.read_whole_object(bucket=bucket, key=key, max_bytes=MAX_PHOTO_BYTES)
+        except storage.ObjectTooLargeError:
+            continue
         jpeg = prepare_photo(raw) if raw else None
         if jpeg is not None:
             found.append(Photo(photo_id(photos.question_index, slot), jpeg))

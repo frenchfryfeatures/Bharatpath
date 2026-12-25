@@ -11,9 +11,9 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Path, Request, status
 
 from app.core.deps import (
     CANDIDATE,
@@ -23,6 +23,7 @@ from app.core.deps import (
     CurrentUser,
     DbSession,
     get_request_id,
+    rate_limit,
     require_active_subscription,
     require_role,
 )
@@ -61,6 +62,8 @@ from app.modules.billing.schemas import CheckoutResponse
 from app.modules.subscriptions.catalogue import PLACEHOLDER_PRICING
 
 router = APIRouter()
+
+QuestionIndex = Annotated[int, Path(ge=0, lt=QUESTIONS)]
 
 #: The student's side, mounted at `/candidate/ai-interviews` (see `__init__.py`).
 candidate_router = APIRouter()
@@ -271,6 +274,9 @@ async def interview_recordings(
 # The student
 # ---------------------------------------------------------------------------
 Student = [Depends(require_role(CANDIDATE))]
+# The same two limits as a practice interview's, counted together with it.
+QuestionLimited = Depends(rate_limit("interview.question"))
+UploadLimited = Depends(rate_limit("uploads.link"))
 
 
 def _mine(view: taking.MyInterview) -> dict[str, Any]:
@@ -385,7 +391,7 @@ async def start_interview(
 @candidate_router.post(
     "/{interview_id}/next-question",
     response_model=MyInterviewResponse,
-    dependencies=Student,
+    dependencies=[*Student, QuestionLimited],
     summary="Ask the next question",
 )
 async def next_question(
@@ -404,7 +410,7 @@ async def next_question(
     summary="The question, read aloud",
 )
 async def question_audio(
-    interview_id: uuid.UUID, question_index: int, user: CurrentUser, session: DbSession
+    interview_id: uuid.UUID, question_index: QuestionIndex, user: CurrentUser, session: DbSession
 ) -> SpokenQuestion:
     """503 `interview_question_audio_unavailable`: show the words and carry on."""
     clip = await taking.question_audio(
@@ -420,7 +426,7 @@ async def question_audio(
     summary="Recording has started",
 )
 async def begin_answer(
-    interview_id: uuid.UUID, question_index: int, user: CurrentUser, session: DbSession
+    interview_id: uuid.UUID, question_index: QuestionIndex, user: CurrentUser, session: DbSession
 ) -> MyInterviewResponse:
     await taking.begin(session, ctx=user, interview_id=interview_id, question_index=question_index)
     return await _detail(session, user, interview_id)
@@ -433,7 +439,7 @@ async def begin_answer(
     summary="Recording has finished",
 )
 async def answer_recorded(
-    interview_id: uuid.UUID, question_index: int, user: CurrentUser, session: DbSession
+    interview_id: uuid.UUID, question_index: QuestionIndex, user: CurrentUser, session: DbSession
 ) -> MyInterviewResponse:
     """The next question can be asked while this one uploads."""
     await taking.recorded(
@@ -446,11 +452,11 @@ async def answer_recorded(
     "/{interview_id}/questions/{question_index}/upload",
     response_model=RecordingUpload,
     status_code=status.HTTP_201_CREATED,
-    dependencies=Student,
+    dependencies=[*Student, UploadLimited],
     summary="Where to send the recording",
 )
 async def upload_answer(
-    interview_id: uuid.UUID, question_index: int, user: CurrentUser, session: DbSession
+    interview_id: uuid.UUID, question_index: QuestionIndex, user: CurrentUser, session: DbSession
 ) -> RecordingUpload:
     ticket = await taking.upload(
         session, ctx=user, interview_id=interview_id, question_index=question_index
@@ -472,7 +478,7 @@ async def upload_answer(
 )
 async def store_answer(
     interview_id: uuid.UUID,
-    question_index: int,
+    question_index: QuestionIndex,
     payload: ConfirmRecordingRequest,
     user: CurrentUser,
     session: DbSession,

@@ -11,7 +11,7 @@ import { MonogramTile, PillButton, StudentCard, StudentErrorState } from "@/feat
 import { employerMonogram } from "@/features/student/formatters";
 import { SetupActions, SetupLayout } from "@/features/student/interview/setup-layout";
 import { StudentPage } from "@/features/student/shell";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
   useDeclineAiInterviewMutation,
   useGetMyAiInterviewQuery,
@@ -36,12 +36,14 @@ export function AiInterviewPage({ id }: { id: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  const interview = mine.data;
+  // An answer being recorded cannot be given again, so the room is never taken away.
+  const gone = step !== "room" && givesWay(mine);
+  const interview = gone ? undefined : mine.data;
 
   if (!interview) {
     return (
       <StudentPage>
-        {mine.isError ? (
+        {gone ? (
           <StudentErrorState title="This interview could not be opened" error={mine.error}
             fallback="It may no longer be available." onRetry={() => void mine.refetch()} />
         ) : (

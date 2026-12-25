@@ -226,6 +226,10 @@ when the scan refuses the file (the stored object is deleted).
 
 Requires: `CANDIDATE` role. No file, no scan, no async wait.
 
+Pasting, completing an upload, `/intake` and an edit share one limit of 60 an
+hour **per person** (`resume.read`, 429 `rate_limited`): each is a paid model
+call. Reading and confirming are not counted.
+
 **Request body** (`PasteTextRequest`):
 ```json
 { "text": "John Doe\nSoftware Engineer at Acme...\n(at least 50 characters)" }
@@ -563,6 +567,14 @@ missing resource):
 { "status": "PENDING", "value": null, "band": null, "computed_at": null }
 ```
 
+**Response when nobody has asked for a score** — `200 OK`:
+```json
+{ "status": "NOT_REQUESTED", "value": null, "band": null, "computed_at": null }
+```
+No resume was ever confirmed, or the request failed for good and its update
+was given back. **Nothing is coming**, so never show "being prepared": show
+where to ask for it (§9). Nobody can apply to a job without a score.
+
 **Response once scored** — `200 OK`:
 ```json
 { "status": "READY", "value": 812, "band": "SOLID", "computed_at": "2026-09-17T11:05:00Z" }
@@ -637,4 +649,5 @@ that is how an Indian bureau score is drawn.
         │
         ▼
    GET /candidate/score/me → PENDING, then READY
+   (NOT_REQUESTED before any confirm, or after a request failed for good)
 ```

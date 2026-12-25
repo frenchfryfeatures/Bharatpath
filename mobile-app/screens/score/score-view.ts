@@ -20,6 +20,92 @@ export const SCORE_PENDING_TITLE = 'Your Bharatpath Score is being prepared';
 export const SCORE_PENDING_MESSAGE =
   'Once your confirmed resume has been scored, it will appear here.';
 
+export type MissingScoreKind = 'pending' | 'ask' | 'membership' | 'unavailable';
+
+export interface MissingScore {
+  kind: MissingScoreKind;
+  title: string;
+  message: string;
+  /** What the button says; null when there is nothing to do but wait. */
+  action: string | null;
+}
+
+/**
+ * What to say when there is no number (2026-12-22). Only PENDING is a score on
+ * its way. NOT_REQUESTED is nobody's: the candidate has not asked for one, or
+ * the request failed for good, so "being prepared" would have them wait for
+ * ever. The same words are in the website's `missing-score.ts`; a test holds
+ * the two equal.
+ */
+export function missingScore(status: string | null | undefined, error?: unknown): MissingScore {
+  if (status === 'PENDING') {
+    return { kind: 'pending', title: SCORE_PENDING_TITLE, message: SCORE_PENDING_MESSAGE, action: null };
+  }
+  if (status === 'NOT_REQUESTED') {
+    return {
+      kind: 'ask',
+      title: 'Get your Bharatpath Score',
+      message: 'Your resume has not been scored yet. You need a Bharatpath Score to apply for jobs.',
+      action: 'Get my Bharatpath Score',
+    };
+  }
+  if ((error as { status?: unknown } | null | undefined)?.status === 402) {
+    return {
+      kind: 'membership',
+      title: 'Your membership is not active',
+      message: 'You need an active membership to see your Bharatpath Score and apply for jobs.',
+      action: 'See membership plans',
+    };
+  }
+  return {
+    kind: 'unavailable',
+    title: 'Bharatpath Score unavailable',
+    message: 'We could not load your Bharatpath Score just now.',
+    action: 'Try again',
+  };
+}
+
+/** For a job in a list, where all we know is that there is no score. */
+export const SCORE_NEEDED_LABEL = 'Needs a Bharatpath Score';
+
+/** The waiting page, when the request has failed for good. */
+export const SCORE_FAILED =
+  'We could not score your resume this time. Your score update was given back, so you can ask again in Resume details.';
+
+/** What a job page says to someone who cannot apply for want of a score. */
+export function scoreForJob(status: string | null | undefined): {
+  title: string;
+  message: string;
+  action: string | null;
+} {
+  if (status === 'NOT_REQUESTED') {
+    return {
+      title: 'Get your Bharatpath Score to apply',
+      message: 'Your resume has not been scored yet.',
+      action: 'Get my Bharatpath Score',
+    };
+  }
+  if (status === 'PENDING') {
+    return {
+      title: SCORE_PENDING_TITLE,
+      message: 'Check back in a few minutes to see whether you can apply.',
+      action: null,
+    };
+  }
+  return {
+    title: 'You need a Bharatpath Score to apply',
+    message: 'You can apply once your resume has been scored.',
+    action: null,
+  };
+}
+
+/** Where pressing the score goes. The score page has its own "Try again". */
+export function scoreRoute(missing: MissingScore | null | undefined): '/score' | '/resume-details' | '/subscription' {
+  if (missing?.kind === 'ask') return '/resume-details';
+  if (missing?.kind === 'membership') return '/subscription';
+  return '/score';
+}
+
 export const SCORE_DETAILS = {
   title: 'Bharatpath Score details',
   heading: 'Your Bharatpath Score stays private and consistent',

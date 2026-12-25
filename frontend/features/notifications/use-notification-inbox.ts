@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import {
   notificationHref,
   useGetNotificationsQuery,
   useLazyGetNotificationsQuery,
-  useMarkNotificationReadMutation,
+  useEngageNoticeMutation,
+  useReadThroughMutation,
   type NotificationPortal,
 } from "@/store/api/notification-api";
 import { useAppDispatch } from "@/store/hooks";
@@ -23,17 +24,13 @@ export function portalOf(pathname: string): NotificationPortal {
   return first === "employer" || first === "college" || first === "admin" ? first : "student";
 }
 
-function mergeNotifications(
-  current: Notification[],
-  incoming: Notification[],
-): Notification[] {
+function mergeNotifications(current: Notification[], incoming: Notification[]): Notification[] {
   const byId = new Map(current.map((notification) => [notification.id, notification]));
   incoming.forEach((notification) => {
     byId.set(notification.id, notification);
   });
   return Array.from(byId.values()).sort(
-    (left, right) =>
-      new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime(),
+    (left, right) => new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime(),
   );
 }
 
@@ -56,40 +53,71 @@ export function useNotificationInbox(pageSize: number, options: { onNavigate?: (
 
   const { data, isLoading, isError, refetch } = useGetNotificationsQuery({ limit: pageSize });
   const [getNotifications] = useLazyGetNotificationsQuery();
-  const [markNotificationRead] = useMarkNotificationReadMutation();
+  const [engage] = useEngageNoticeMutation();
+  const observeNotice = useCallback(
+    (node: HTMLElement | null) => {
+      const id = node?.dataset.campaignNotice;
+      if (!node || !id || typeof IntersectionObserver === "undefined") return;
+      let visible = false;
+      let sent = false;
+      let timer: number | undefined;
+      function track() {
+        window.clearTimeout(timer);
+        if (!visible || document.hidden || sent) return;
+        timer = window.setTimeout(() => {
+          if (!id || document.hidden || !node?.isConnected) return;
+          sent = true;
+          void engage({ id, action: "DISPLAY" });
+        }, 1000);
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          visible = entries[entries.length - 1].intersectionRatio >= 0.5;
+          track();
+        },
+        { threshold: 0.5 },
+      );
+      observer.observe(node);
+      document.addEventListener("visibilitychange", track);
+      return () => {
+        observer.disconnect();
+        window.clearTimeout(timer);
+        document.removeEventListener("visibilitychange", track);
+      };
+    },
+    [engage],
+  );
+  const [readThrough] = useReadThroughMutation();
 
-  const all: Notification[] = mergeNotifications(data?.notifications ?? [], additional).map((notification) => ({
-    ...notification,
-    read: notification.read || readIds.has(notification.id),
-    href: notificationHref(
-      { template_code: notification.templateCode, destination: notification.destination },
-      portal,
-    ),
-  }));
-  const nextCursor = cursorOverride === undefined ? data?.nextCursor ?? null : cursorOverride;
+  const all: Notification[] = mergeNotifications(data?.notifications ?? [], additional).map(
+    (notification) => ({
+      ...notification,
+      read: notification.read || readIds.has(notification.id),
+      href: notificationHref(
+        { template_code: notification.templateCode, destination: notification.destination },
+        portal,
+      ),
+    }),
+  );
+  const nextCursor = cursorOverride === undefined ? (data?.nextCursor ?? null) : cursorOverride;
 
   const open = async (notification: Notification) => {
-    const go = () => {
-      if (!notification.href) return;
+    setReadIds((current) => new Set(current).add(notification.id));
+    if (notification.href) {
       options.onNavigate?.();
       // Employer settings keeps its open tab in the store, not in the address.
       if (portal === "employer" && notification.href === "/employer/settings") {
-        dispatch(setActiveTab(
-          notification.destination?.kind === "SUBSCRIPTION" ? "subscription" : "company",
-        ));
+        dispatch(
+          setActiveTab(
+            notification.destination?.kind === "SUBSCRIPTION" ? "subscription" : "company",
+          ),
+        );
       }
       router.push(notification.href);
-    };
-
-    if (notification.read) {
-      go();
-      return;
     }
 
-    setReadIds((current) => new Set(current).add(notification.id));
     try {
-      await markNotificationRead(notification.id).unwrap();
-      go();
+      await engage({ id: notification.id, action: "OPEN" }).unwrap();
     } catch (error) {
       setReadIds((current) => {
         const updated = new Set(current);
@@ -105,24 +133,9 @@ export function useNotificationInbox(pageSize: number, options: { onNavigate?: (
     setIsMarkingAllRead(true);
 
     try {
-      let everything = all;
-      let cursor = nextCursor;
-
-      while (cursor) {
-        const page = await getNotifications({ limit: 100, cursor }).unwrap();
-        everything = mergeNotifications(everything, page.notifications);
-        cursor = page.nextCursor;
-      }
-
-      setAdditional(everything);
-      setReadIds(new Set(everything.map((notification) => notification.id)));
-      setCursorOverride(null);
-
-      await Promise.all(
-        everything
-          .filter((notification) => !notification.read)
-          .map((notification) => markNotificationRead(notification.id).unwrap()),
-      );
+      if (!all.length) return;
+      await readThrough(all[0].timestamp).unwrap();
+      setReadIds(new Set(all.map((item) => item.id)));
       showSuccessFeedback("All notifications marked as read.");
     } catch (error) {
       console.error("Failed to mark all notifications as read:", error);
@@ -132,16 +145,12 @@ export function useNotificationInbox(pageSize: number, options: { onNavigate?: (
   };
 
   const dismiss = async (notificationId: string) => {
-    const notification = all.find((item) => item.id === notificationId);
-    dismissNotification(notificationId);
-    showSuccessFeedback("Notification dismissed.");
-
-    if (notification && !notification.read) {
-      try {
-        await markNotificationRead(notificationId).unwrap();
-      } catch (error) {
-        console.error("Failed to mark dismissed notification as read:", error);
-      }
+    try {
+      await engage({ id: notificationId, action: "DISMISS" }).unwrap();
+      dismissNotification(notificationId);
+      showSuccessFeedback("Notification dismissed.");
+    } catch {
+      void refetch();
     }
   };
 
@@ -154,7 +163,10 @@ export function useNotificationInbox(pageSize: number, options: { onNavigate?: (
       const page = await getNotifications({ limit: pageSize, cursor: nextCursor }).unwrap();
       // Keep the first page too: a new arrival would otherwise push its last row out.
       setAdditional((current) =>
-        mergeNotifications(mergeNotifications(current, data?.notifications ?? []), page.notifications),
+        mergeNotifications(
+          mergeNotifications(current, data?.notifications ?? []),
+          page.notifications,
+        ),
       );
       setCursorOverride(page.nextCursor);
     } catch (error) {
@@ -178,6 +190,7 @@ export function useNotificationInbox(pageSize: number, options: { onNavigate?: (
     isLoadingMore,
     loadMoreFailed,
     open,
+    observeNotice,
     markAllRead,
     isMarkingAllRead,
     dismiss,

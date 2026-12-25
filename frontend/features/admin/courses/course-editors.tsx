@@ -161,6 +161,9 @@ export function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId:
   const [draft, setDraft] = useState<LessonDraft>(lesson ? lessonDraft(lesson) : emptyLesson());
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
+  // A lesson is added before its video is sent. If the video fails, saving
+  // again carries on with that lesson; it used to add a second one.
+  const [savedId, setSavedId] = useState(lesson?.id ?? null);
   const [create, createState] = useCreateAdminCourseLessonMutation();
   const [update, updateState] = useUpdateAdminCourseLessonMutation();
   const [issueUpload, issueState] = useIssueAdminLessonUploadMutation();
@@ -173,8 +176,9 @@ export function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId:
     if (!ticket.accepted_types.includes(file.type)) throw new Error(`Choose one of: ${ticket.accepted_types.join(", ")}.`);
     if (file.size > ticket.max_bytes) throw new Error(`The video must be smaller than ${Math.floor(ticket.max_bytes / 1024 / 1024)} MB.`);
     setUploadProgress("Uploading video…");
-    const response = await fetch(ticket.url, { method: ticket.method, body: file, headers: { "Content-Type": file.type } });
-    if (!response.ok) throw new Error("The video upload did not finish. Please try again.");
+    // A dropped connection throws the browser's own words ("Failed to fetch").
+    const response = await fetch(ticket.url, { method: ticket.method, body: file, headers: { "Content-Type": file.type } }).catch(() => null);
+    if (!response?.ok) throw new Error("The video upload did not finish. Check your connection and try again.");
     setUploadProgress("Checking video…");
     await confirmUpload(lessonId).unwrap();
   }
@@ -192,15 +196,16 @@ export function LessonEditor({ moduleId, lesson, onClose, onError }: { moduleId:
     const length = toSeconds(draft.minutes, draft.seconds);
     if (length === null) return setFormError(`Enter the video length, from 1 second to ${MAX_LESSON_SECONDS / 60} minutes.`);
     try {
-      let lessonId = lesson?.id;
+      let lessonId = savedId;
       const body = { title, description: description || null, duration_seconds: length };
-      if (lesson) {
-        await update({ lessonId: lesson.id, body: { ...body, ...(draft.media === "YOUTUBE" ? { youtube_url: draft.youtubeUrl.trim() } : {}) } }).unwrap();
+      if (lessonId) {
+        await update({ lessonId, body: { ...body, ...(draft.media === "YOUTUBE" ? { youtube_url: draft.youtubeUrl.trim() } : {}) } }).unwrap();
       } else {
         const created = await create({ moduleId, body: { ...body, youtube_url: draft.media === "YOUTUBE" ? draft.youtubeUrl.trim() : null } }).unwrap();
         lessonId = created.id;
+        setSavedId(lessonId);
       }
-      if (draft.media === "UPLOAD" && draft.file && lessonId) await uploadVideo(lessonId, draft.file);
+      if (draft.media === "UPLOAD" && draft.file) await uploadVideo(lessonId, draft.file);
       dispatch(showAdminFeedback(lesson ? "Lesson updated." : "Lesson added."));
       onClose();
     } catch (error) {

@@ -45,7 +45,7 @@
 
 ### Task 2: Mode, price, consent
 
-**Files:** create `interview/visual_domain.py`, `alembic/versions/0048_video_interviews.py`; modify `interview/{models,repository,service,schemas,router}.py`, `subscriptions/catalogue.py`, `billing/service.py`, `alembic/versions/0001_baseline_schema.py`, `privacy/{domain,repository}.py`, `scripts/seed_config.py`. Tests: `tests/unit/test_interview_visual_domain.py`, `tests/integration/test_video_interview.py`.
+**Files:** create `interview/visual_domain.py`, `alembic/versions/0052_video_interviews.py`; modify `interview/{models,repository,service,schemas,router}.py`, `subscriptions/catalogue.py`, `billing/service.py`, `alembic/versions/0001_baseline_schema.py`, `privacy/{domain,repository}.py`, `scripts/seed_config.py`. Tests: `tests/unit/test_interview_visual_domain.py`, `tests/integration/test_video_interview.py`.
 
 **Produces:**
 - `VIDEO_INTERVIEW_PRODUCT = ProductEntry("VIDEO_INTERVIEW_SESSION", 49_900)`

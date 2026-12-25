@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { component } from "./support/component.mjs";
 
 const offerAtCap = {
   requiresAcknowledgement: true,
@@ -43,6 +44,8 @@ async function openPage({ offer = offerAtCap, checkout } = {}) {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/features/student/addons/interview-device-probes": { interviewDeviceScope: () => "scope" },
+    "@/lib/api/error-message": component("lib/api/error-message.ts", { "./errors": { ApiError: class extends Error {} } }).exports,
+    "@/lib/format/money": component("lib/format/money.ts", {}).exports,
     "@/store/student": { useGetInterviewOfferQuery: query(offer) },
     "@/store/student/learning.api": {
       useCheckoutInterviewMutation: () => [

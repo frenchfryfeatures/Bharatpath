@@ -6,8 +6,15 @@ from typing import Annotated, Any, Final
 
 from pydantic import Field, ValidationError
 
+from app.core.errors import AppError
 from app.core.logging import get_logger
-from app.core.openai_responses import create_json_response, output_json, strict_schema
+from app.core.openai_responses import (
+    OpenAIOutputInvalidError,
+    OpenAIUnavailableError,
+    create_json_response,
+    output_json,
+    strict_schema,
+)
 from app.modules.candidate.career import CareerDetails
 from app.settings import get_settings
 
@@ -26,6 +33,12 @@ _CROSS_FIELD: Final = (
     "experience_years",
     "experience_months",
 )
+
+
+class ResumePrefillUnavailableError(AppError):
+    status_code = 503
+    code = "resume_prefill_unavailable"
+    title = "Your resume could not be read automatically. Try again or enter your details."
 
 
 class ExtractedCareer(CareerDetails):
@@ -69,6 +82,17 @@ def extraction_schema() -> dict[str, Any]:
 
 
 async def extract_career(text: str, parsed: dict[str, Any] | None = None) -> ExtractedCareer:
+    """The facts a CV states. 503 when the model could not be used, for both
+    the pre-account reading and the signed-in one."""
+    try:
+        return await _read(text, parsed)
+    except (OpenAIUnavailableError, OpenAIOutputInvalidError) as exc:
+        # The reason only (`max_output_tokens`, `http_429`, ...), never the CV.
+        logger.warning("resume_prefill_unavailable", reason=exc.reason)
+        raise ResumePrefillUnavailableError() from exc
+
+
+async def _read(text: str, parsed: dict[str, Any] | None) -> ExtractedCareer:
     settings = get_settings()
     if settings.openai_api_key:
         body = await create_json_response(

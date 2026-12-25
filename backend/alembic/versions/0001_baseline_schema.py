@@ -107,6 +107,10 @@ RLS_EXEMPT: dict[str, str] = {
         "resolved membership, and every read and write filters on tenant_id "
         "(2026-10-09)."
     ),
+    "employer_searches": (
+        "0048 requires both tenant and recruiter in its RLS policy. "
+        "A parallel tenant-only policy would expose colleagues' search histories."
+    ),
     "profile_insight_events": (
         "Not exempt from RLS: migration 0026 gives it its own policy, which "
         "admits the row's tenant OR the candidate it is about (through "
@@ -347,6 +351,7 @@ def _create_employer_tables() -> None:
         "candidate_view_events",
         # 2026-10-05, also created by 0010 on a database built before it.
         "employer_shortlists",
+        "employer_searches",
         # 2026-12-01, also created by 0033 on a database built before it.
         "saved_jobs",
         # Migration 0045 also creates these on existing installations.

@@ -80,7 +80,7 @@ local process at a deployed database, and you never point one at production.
 | **S3** | **LocalStack** — `AWS_ENDPOINT_URL` points boto3 at the container | Presigned URLs and multipart uploads are close enough to be worth exercising |
 | **Email** | `NOTIFICATIONS_EMAIL_PROVIDER=stub`, or **Mailhog** at :8025 | |
 | **Cognito** | ⚠️ **Cannot be emulated.** `AUTH_ALLOW_LOCAL_TOKENS=true` mints real RS256 tokens locally | Never point a local process at a production pool |
-| **OpenAI / Sarvam / Textract** | Behind provider interfaces with `stub` implementations, refused in staging and production | Real calls only with your own key; `scripts/smoke_interview_live.py` exercises the live interview loop |
+| **OpenAI / Sarvam / Textract** | Behind provider interfaces. Without a key the setting is `none` and the feature says it is unavailable. **The chat and the mock interview have no stub** (2026-12-23); the tests' own are in `tests/fake_planner.py` and `tests/fake_interview.py` | Real calls only with your own key; `scripts/smoke_interview_live.py` exercises the live interview loop |
 | **Payment gateway** | `PAYMENTS_PROVIDER=stub` — signs callbacks with a real HMAC, takes no money ([`../docs/payments-bypass.md`](../docs/payments-bypass.md)) | No gateway is chosen yet (blockers D3) |
 
 **Nobody connects a local process to production.** Not to debug, not "just to

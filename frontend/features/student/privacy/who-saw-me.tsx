@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/common/loading";
 import { EmptyState, MonogramTile, NoteStrip, StudentErrorState } from "@/features/student/components";
 import { formatDateTime } from "@/features/student/formatters";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
+import { givesWay } from "@/lib/api/error-message";
 import { useGetStudentProfileViewsQuery } from "@/store/student";
 
 export function WhoSawMe() {
@@ -38,7 +39,7 @@ export function WhoSawMe() {
                   </div>
                 ))}
               </div>
-            ) : views.isError ? (
+            ) : givesWay(views) ? (
               <StudentErrorState variant="inline" error={views.error} fallback="We could not load who viewed your profile." onRetry={() => void views.refetch()} />
             ) : views.data?.items.length ? (
               <ul className="flex flex-col divide-y divide-[#F0EBDF]">

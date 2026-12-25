@@ -3,7 +3,7 @@
 An employer's recorded interviews (2026-12-24). **Kept apart from the mock
 interview on purpose**: a student's practice is private from employers and
 these recordings exist to be watched by one, so they share no table and no
-bucket. Rules, grants and triggers are migration `0050_ai_interviews`.
+bucket. Rules, grants and triggers are migration `0054_ai_interviews`.
 
 * `ai_interview_products` -- the price list. Versioned, never edited.
 * `ai_interview_checkouts` -- what an employer was shown before paying. The
@@ -372,7 +372,7 @@ class AiInterviewAnswer(Base, UUIDPrimaryKey):
             f"size_bytes IS NULL OR size_bytes BETWEEN 1 AND {MAX_VIDEO_BYTES}",
             name="ck_ai_interview_answers_size",
         ),
-        # The ceiling of 0050, not the limit: `domain.MAX_ANSWER_MS` is below it,
+        # The ceiling of 0054, not the limit: `domain.MAX_ANSWER_MS` is below it,
         # so the limit can change without a migration.
         CheckConstraint(
             "duration_ms IS NULL OR duration_ms BETWEEN 1 AND 185000",

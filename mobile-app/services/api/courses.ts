@@ -3,7 +3,8 @@
  * Integrates with Backend /api/v1/candidate/courses endpoints.
  *
  * The catalogue lists courses on sale and which the candidate owns and has
- * completed. A completed course contributes +30 to the score (capped).
+ * completed. A course does not change the Bharatpath Score: since 2026-12-04
+ * the score is read from the resume alone (backend scoring `ADDON_FORMULA`).
  *
  * Pay-first (R13): the catalogue, lesson playback, and checkout need an active
  * subscription. A lapsed subscriber gets 402 ("subscription_required").
@@ -72,17 +73,13 @@ export function assessmentErrorCode(caught: unknown): string | null {
   return caught instanceof ApiError ? caught.code ?? null : null;
 }
 
-const ASSESSMENT_MESSAGES: Record<string, string> = {
-  assessment_locked: 'Watch the lessons before this assessment first.',
-  assessment_cooldown: 'You have used your attempts for now. You can try again when the wait is over.',
-  assessment_already_passed: 'You have already passed this assessment.',
-  assessment_attempt_not_open: 'This attempt was already submitted. The result is shown with the course.',
-  assessment_not_found: 'This assessment no longer exists.',
-};
-
 /** Refusals that mean this attempt is over, so the questions close and the course is read again. */
+const ATTEMPT_OVER = [
+  'assessment_locked', 'assessment_cooldown', 'assessment_already_passed', 'assessment_attempt_not_open', 'assessment_not_found',
+];
+
 export function attemptIsOver(caught: unknown): boolean {
-  return (assessmentErrorCode(caught) ?? '') in ASSESSMENT_MESSAGES;
+  return ATTEMPT_OVER.includes(assessmentErrorCode(caught) ?? '');
 }
 
 /** What went wrong with a start or a submit, and the question to fix when the server named one. */
@@ -99,15 +96,14 @@ export function assessmentProblem(caught: unknown): { questionKey: string | null
   }
   return {
     questionKey: null,
-    message: ASSESSMENT_MESSAGES[code ?? '']
-      ?? coursesErrorMessage(caught, 'Could not reach the server. Your answers are still here, so please try again.'),
+    message: coursesErrorMessage(caught, 'Could not reach the server. Your answers are still here, so please try again.'),
   };
 }
 
 /**
  * Report watching progress for a lesson.
  * Send every ~15 seconds while playing, and on pause/close.
- * The server decides when a lesson counts as watched (reaches 90% and half duration elapsed).
+ * The server decides when a lesson counts as watched (10 seconds after it was first opened).
  */
 export async function recordLessonProgress(
   courseId: string,
@@ -173,8 +169,8 @@ export function formatTimerSeconds(seconds: number): string {
 
 /** Format paise to INR currency string (e.g. 49900 -> "₹499"). */
 export function formatPriceINR(paise: number): string {
-  const rupees = Math.round(paise / 100);
-  return `₹${rupees.toLocaleString('en-IN')}`;
+  const digits = paise % 100 ? 2 : 0;
+  return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** Check if an error is 402 Subscription Required */
@@ -185,21 +181,7 @@ export function isSubscriptionRequiredError(error: unknown): boolean {
   return false;
 }
 
-/** Human-friendly error translation for Courses API failures */
+/** What a refusal says: the client has already put it in the words every screen uses. */
 export function coursesErrorMessage(caught: unknown, fallback: string): string {
-  if (caught instanceof ApiError) {
-    if (caught.status === 402 || caught.code === 'subscription_required') {
-      return 'An active BharatPath subscription is required to access courses.';
-    }
-    if (caught.code === 'course_not_purchased') {
-      return 'Please unlock this course to access the lessons.';
-    }
-    if (caught.code === 'course_already_purchased') {
-      return 'You already own this course.';
-    }
-    if (caught.problem?.title) {
-      return caught.problem.title;
-    }
-  }
-  return fallback;
+  return (caught instanceof ApiError && caught.problem?.title) || fallback;
 }

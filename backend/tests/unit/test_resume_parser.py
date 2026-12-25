@@ -10,24 +10,36 @@ from __future__ import annotations
 
 import io
 import zipfile
+import zlib
 
 import docx
 import pypdf
 import pytest
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.core.errors import AppError
 from app.modules.resume.domain import DOCX
+from app.modules.resume.hidden_text import HiddenTextReport
 from app.modules.resume.parser import (
+    MAX_DOCX_BYTES,
+    MAX_DOCX_PARAGRAPHS,
+    MAX_DOCX_PARTS,
+    MAX_DOCX_READS,
+    MAX_DOCX_TAGS,
+    MAX_DOCX_XML_BYTES,
     MAX_PAGES,
+    MAX_PDF_STREAM_BYTES,
     MAX_TEXT_CHARS,
     DocumentTooLongError,
     EncryptedDocumentError,
+    ExtractedDocument,
     LegacyDocUnsupportedError,
     LocalResumeParser,
     ResumeParser,
     UnreadableDocumentError,
     UnsupportedDocumentError,
     get_resume_parser,
+    readable,
 )
 
 parser = LocalResumeParser()
@@ -50,8 +62,6 @@ def _text_page(text: str) -> pypdf.PageObject:
     """A page carrying a real text-drawing operator, so extract_text sees it."""
     stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
     page = pypdf.PageObject.create_blank_page(width=612, height=792)
-    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-
     content = DecodedStreamObject()
     content.set_data(stream)
     page[NameObject("/Contents")] = content
@@ -167,6 +177,162 @@ def test_ocr_refuses_no_more_pages_than_the_local_parser() -> None:
     assert Settings.model_fields["resume_textract_max_pages"].default == MAX_PAGES
 
 
+def test_a_document_past_the_length_limit_is_not_searched_for_hidden_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It is refused either way, and drawing its pages is the slow part."""
+    from app.modules.resume import parser as module
+
+    searched: list[object] = []
+    for search in ("find_hidden_text", "find_hidden_runs"):
+        monkeypatch.setattr(module, search, lambda *args, **_: searched.append(args))
+    long = "Led a team of eight engineers. " * (MAX_TEXT_CHARS // 30)
+    for content, mime in ((_pdf([long]), "application/pdf"), (_docx_bytes([long]), DOCX)):
+        with pytest.raises(DocumentTooLongError):
+            parser.extract(content=content, mime=mime)
+    assert searched == []
+
+
+def test_a_pdf_page_that_unpacks_too_large_is_refused() -> None:
+    """What a page unpacks to is held in memory whole, and the size of the file
+    says little about it."""
+    page = _text_page("Rahul Verma, Backend Engineer, Pune")
+    stream = DecodedStreamObject()
+    stream.set_data(page["/Contents"].get_data() + b" " * MAX_PDF_STREAM_BYTES)
+    page[NameObject("/Contents")] = stream.flate_encode()
+    writer = pypdf.PdfWriter()
+    writer.add_page(page)
+    buf = io.BytesIO()
+    writer.write(buf)
+    with pytest.raises(UnreadableDocumentError):
+        parser.extract(content=buf.getvalue(), mime="application/pdf")
+
+
+# --- how much one Word file may ask of the server (2026-12-24) --------------------
+def _word(body: str = "", extra: dict[str, bytes] | None = None) -> bytes:
+    """An ordinary Word file, with `body` (raw XML) put before its one paragraph."""
+    source = zipfile.ZipFile(io.BytesIO(_docx_bytes(["Rahul Verma, Backend Engineer, Pune"])))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "word/document.xml":
+                data = data.replace(b"<w:body>", b"<w:body>" + body.encode(), 1)
+            out.writestr(name, data)
+        for name, data in (extra or {}).items():
+            out.writestr(name, data)
+    return buf.getvalue()
+
+
+def _table(*rows: str) -> str:
+    return "<w:tbl>" + "".join(f"<w:tr>{row}</w:tr>" for row in rows) + "</w:tbl>"
+
+
+def _cell(properties: str = "", content: str = "<w:p/>") -> str:
+    return f"<w:tc><w:tcPr>{properties}</w:tcPr>{content}</w:tc>"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<w:p/>" * (MAX_DOCX_PARAGRAPHS + 1),
+        _table(_cell(content="<w:p/>" * (MAX_DOCX_PARAGRAPHS + 1))),
+        "<w:p>" + "<w:r/>" * (MAX_DOCX_READS + 1) + "</w:p>",
+        _table(_cell(f'<w:gridSpan w:val="{MAX_DOCX_READS + 1}"/>')),
+        _table(_cell('<w:vMerge w:val="restart"/>'), *[_cell("<w:vMerge/>")] * 400),
+        _table(_cell('<w:vMerge w:val="restart"/>') * 600, *[_cell("<w:vMerge/>") * 600] * 3),
+    ],
+    ids=[
+        "paragraphs",
+        "paragraphs in a cell",
+        "runs",
+        "a very wide cell",
+        "a very tall cell",
+        "a very wide row of tall cells",
+    ],
+)
+def test_a_docx_with_more_in_it_than_any_cv_is_too_long(body: str) -> None:
+    """The text alone does not show it: these hold hardly a word, and python-docx
+    reads a merged cell again for every column and row it covers."""
+    with pytest.raises(DocumentTooLongError) as exc:
+        parser.extract(content=_word(body), mime=DOCX)
+    assert exc.value.params == {"max_pages": MAX_PAGES}
+
+
+@pytest.mark.parametrize(
+    ("body", "extra"),
+    [
+        ("", {"word/media/image1.bmp": b"\0" * (MAX_DOCX_BYTES + 1)}),
+        ("<!--" + " " * MAX_DOCX_XML_BYTES + "-->", {}),
+        ("<w:x/>" * (MAX_DOCX_TAGS + 1), {}),
+        ("", {f"customXml/part{n}.xml": b"" for n in range(MAX_DOCX_PARTS)}),
+    ],
+    ids=["a part", "the text's own part", "tags", "the number of parts"],
+)
+def test_a_docx_that_unpacks_too_large_is_refused_unopened(
+    body: str, extra: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the refusal a file we cannot use already gets, which says to paste
+    the text instead."""
+    content = _word(body, extra)
+    opened: list[object] = []
+    monkeypatch.setattr(docx, "Document", opened.append)
+    with pytest.raises(UnreadableDocumentError) as exc:
+        parser.extract(content=content, mime=DOCX)
+    assert exc.value.code == "resume_unreadable_document"
+    assert opened == []
+
+
+def test_the_size_a_part_states_is_not_taken_for_its_size() -> None:
+    """A zip says how large each part is; what counts is how much comes out."""
+    name, said = "word/media/image1.bmp", 10
+    content = bytearray(_word(extra={name: b"\0" * (MAX_DOCX_BYTES + 1)}))
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        listed = content.rindex(name.encode()) - 46  # its entry in the list at the end
+        local = archive.getinfo(name).header_offset
+    for start in (listed + 16, local + 14):  # checksum, packed size, size
+        content[start : start + 4] = zlib.crc32(b"\0" * said).to_bytes(4, "little")
+        content[start + 8 : start + 12] = said.to_bytes(4, "little")
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        assert archive.getinfo(name).file_size == said
+
+    with pytest.raises(UnreadableDocumentError):
+        parser.extract(content=bytes(content), mime=DOCX)
+
+
+def test_a_picture_is_not_counted_as_tags() -> None:
+    """A dark grey picture is the same byte as `<`, over and over."""
+    content = _word(extra={"word/media/image1.bmp": b"BM" + b"<" * (MAX_DOCX_TAGS + 1)})
+    assert "Rahul Verma" in parser.extract(content=content, mime=DOCX).text
+
+
+def test_a_cv_laid_out_in_merged_cells_reads_as_it_always_did() -> None:
+    """The ceilings refuse; they never change the text of a file they let through."""
+    side = "<w:p><w:r><w:t>Skills</w:t></w:r></w:p>"
+    jobs = [f"<w:p><w:r><w:t>{name}</w:t></w:r></w:p>" for name in ("Infosys", "Wipro", "TCS")]
+    body = _table(
+        _cell('<w:gridSpan w:val="3"/>', "<w:p><w:r><w:t>Work</w:t></w:r></w:p>"),
+        _cell('<w:vMerge w:val="restart"/>', side) + _cell('<w:gridSpan w:val="2"/>', jobs[0]),
+        _cell("<w:vMerge/>") + _cell('<w:gridSpan w:val="2"/>', jobs[1]),
+        _cell("<w:vMerge/>") + _cell('<w:gridSpan w:val="2"/>', jobs[2]),
+    )
+    result = parser.extract(content=_word(body), mime=DOCX)
+    assert result.text.splitlines() == [
+        "Rahul Verma, Backend Engineer, Pune",
+        "Work",
+        "Skills | Infosys",
+        "Skills | Wipro",
+        "Skills | TCS",
+    ]
+
+
+def test_a_docx_whose_table_makes_no_sense_is_refused_not_crashed() -> None:
+    """Opened without complaint, and only found damaged while it is read."""
+    content = _word(_table(_cell("<w:vMerge/>")))  # continues a cell that is not there
+    with pytest.raises(UnreadableDocumentError):
+        parser.extract(content=content, mime=DOCX)
+
+
 # --- docx -----------------------------------------------------------------
 def test_docx_paragraphs_are_extracted() -> None:
     result = parser.extract(content=_docx_bytes(["Rahul Verma", "Backend Engineer"]), mime=DOCX)
@@ -200,6 +366,35 @@ def test_a_corrupt_docx_is_refused_not_crashed() -> None:
 
 
 # --- unsupported ----------------------------------------------------------
+@pytest.mark.parametrize(
+    ("read", "kept"),
+    [
+        (chr(0xD83D) + chr(0xDCDE), chr(0x1F4DE)),
+        (chr(0xD83D), ""),
+        (chr(0xDCDE), ""),
+        (chr(0), ""),
+        (chr(1) + chr(12), chr(1) + chr(12)),
+    ],
+    ids=["two-halves", "first-half", "second-half", "nul", "storable"],
+)
+def test_what_a_file_gives_can_always_be_saved(read: str, kept: str) -> None:
+    """Some PDFs give each half of an emoji, a phone icon say, as a character
+    of its own. Postgres stores neither half and no NUL, so such a resume was
+    read and then never saved (2026-12-24). **Nothing else may change**: this
+    is the text a score is computed from."""
+    line = "Priya Sharma, analyst. Five years with SQL and reporting in Pune. "
+    document = ExtractedDocument(
+        text=f"{read} 98\n{line * 4}",
+        page_count=1,
+        parser="local",
+        parser_version="x",
+        hidden=HiddenTextReport(text=f"SQL{read}"),
+    )
+    accepted = readable(document)
+    assert accepted.text == f"{kept} 98\n{line * 4}"
+    assert accepted.hidden == HiddenTextReport(text=f"SQL{kept}")
+
+
 def test_legacy_doc_is_refused_with_an_actionable_code() -> None:
     with pytest.raises(LegacyDocUnsupportedError) as exc:
         parser.extract(content=b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", mime="application/msword")

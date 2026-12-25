@@ -32,6 +32,7 @@ from app.core.deps import (
     CurrentUser,
     DbSession,
     get_request_id,
+    rate_limit,
     require_permission,
     require_role,
 )
@@ -148,6 +149,7 @@ from app.modules.ai_interviews.schemas import RecordingsResponse
 from app.modules.billing.domain import DiscountStatus
 from app.modules.courses.domain import LearnerStatus
 from app.modules.kyb.schemas import KybSubmissionResponse
+from app.modules.notifications import automations, campaigns, outcomes
 from app.modules.notifications import service as notifications_service
 from app.modules.notifications.schemas import SuppressRequest, SuppressResponse
 from app.modules.support import service as support_service
@@ -2119,7 +2121,7 @@ async def update_course_lesson(
 @router.post(
     "/course-lessons/{lesson_id}/upload",
     response_model=LessonUploadResponse,
-    dependencies=can("courses.manage"),
+    dependencies=[*can("courses.manage"), Depends(rate_limit("uploads.link"))],
     summary="A presigned URL to PUT a lesson's video (MP4 or WebM)",
 )
 async def issue_lesson_upload(lesson_id: uuid.UUID, session: DbSession) -> LessonUploadResponse:
@@ -2166,6 +2168,131 @@ async def publish_course(
         published=payload.published,
         request_id=get_request_id(request),
     )
+
+
+@router.get("/notification-automations", dependencies=can("communications.view"))
+async def automation_library(
+    session: DbSession,
+    user: CurrentUser,
+    code: str | None = Query(None, pattern=r"^[a-z][a-z0-9-]{2,63}$"),
+) -> Any:
+    return await automations.catalogue(session, user, code)
+
+
+@router.post("/notification-automations/edit", dependencies=can("communications.compose"))
+async def automation_edit(session: DbSession, user: CurrentUser, payload: automations.Edit) -> Any:
+    return await automations.change(session, user, payload)
+
+
+@router.post("/notification-automations/review", dependencies=can("communications.approve"))
+async def automation_review(
+    session: DbSession, user: CurrentUser, payload: automations.Review
+) -> Any:
+    return await automations.change(session, user, payload)
+
+
+@router.post("/notification-automations/release", dependencies=can("communications.send"))
+async def automation_release(
+    session: DbSession, user: CurrentUser, payload: automations.Release
+) -> Any:
+    return await automations.change(session, user, payload)
+
+
+@router.get("/communications", dependencies=can("communications.view"))
+async def campaign_history(
+    session: DbSession, user: CurrentUser, offset: int = Query(0, ge=0, le=100_000)
+) -> Any:
+    return await campaigns.history(session, user, offset)
+
+
+@router.get("/communications/outcomes", dependencies=can("communications.view"))
+async def notification_outcomes(
+    session: DbSession, user: CurrentUser, days: int = Query(28, ge=1, le=90)
+) -> Any:
+    await campaigns.audit(session, user, "outcomes", days=days)
+    return await outcomes.summary(session, days)
+
+
+@router.get("/communications/people", dependencies=can("communications.compose"))
+async def campaign_people(
+    session: DbSession, user: CurrentUser, q: str = Query(min_length=3, max_length=256)
+) -> Any:
+    return await campaigns.people(session, user, q)
+
+
+@router.post("/communications/preview", dependencies=can("communications.compose"))
+async def campaign_preview(
+    session: DbSession, user: CurrentUser, payload: campaigns.Compose
+) -> Any:
+    return await campaigns.compose(session, user, payload, True)
+
+
+@router.post("/communications", dependencies=can("communications.compose"))
+async def campaign_create(session: DbSession, user: CurrentUser, payload: campaigns.Compose) -> Any:
+    return await campaigns.compose(session, user, payload)
+
+
+@router.post("/communications/{cid}/test", dependencies=can("communications.compose"))
+async def campaign_test(
+    session: DbSession, user: CurrentUser, cid: uuid.UUID, payload: campaigns.TestTarget
+) -> Any:
+    return await campaigns.test_send(session, user, cid, payload.user_id, payload.locale)
+
+
+@router.get(
+    "/communications/{cid}/recipients",
+    dependencies=can("communications.recipients", also=("candidate_contact.view",)),
+)
+async def campaign_recipients(
+    session: DbSession,
+    user: CurrentUser,
+    cid: uuid.UUID,
+    view: Literal[
+        "ALL",
+        "OPENED",
+        "NO_OPEN",
+        "TAPPED",
+        "DELIVERED",
+        "FAILED",
+        "EXCLUDED",
+        "READ_ONLY",
+        "UNREAD",
+        "ACCEPTED_NO_OPEN",
+        "CONVERTED",
+        "TAP_WITHOUT_ACTION",
+        "NO_ACTIVITY",
+        "DISPLAYED",
+        "DISPLAY_ONLY",
+    ] = "ALL",
+    offset: int = Query(0, ge=0, le=100_000),
+    q: str = Query("", max_length=256),
+) -> Any:
+    return await campaigns.recipients(session, user, cid, view, offset, q)
+
+
+@router.post("/communications/{cid}/approve", dependencies=can("communications.approve"))
+async def campaign_approve(session: DbSession, user: CurrentUser, cid: uuid.UUID) -> Any:
+    return await campaigns.transition(session, user, cid, "approve")
+
+
+@router.post("/communications/{cid}/publish", dependencies=can("communications.send"))
+async def campaign_publish(session: DbSession, user: CurrentUser, cid: uuid.UUID) -> Any:
+    return await campaigns.transition(session, user, cid, "publish")
+
+
+@router.post("/communications/{cid}/pause", dependencies=can("communications.send"))
+async def campaign_pause(session: DbSession, user: CurrentUser, cid: uuid.UUID) -> Any:
+    return await campaigns.transition(session, user, cid, "pause")
+
+
+@router.post("/communications/{cid}/resume", dependencies=can("communications.send"))
+async def campaign_resume(session: DbSession, user: CurrentUser, cid: uuid.UUID) -> Any:
+    return await campaigns.transition(session, user, cid, "resume")
+
+
+@router.post("/communications/{cid}/cancel", dependencies=can("communications.send"))
+async def campaign_cancel(session: DbSession, user: CurrentUser, cid: uuid.UUID) -> Any:
+    return await campaigns.transition(session, user, cid, "cancel")
 
 
 # ---------------------------------------------------------------------------

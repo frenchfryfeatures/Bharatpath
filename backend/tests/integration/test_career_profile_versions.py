@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import datetime
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
+from app.core.openai_responses import OpenAIUnavailableError
+from app.core.pagination import IST
+from app.modules.candidate import career_service, extraction
+from app.modules.candidate.extraction import ExtractedCareer
+from app.settings import get_settings
+from tests.conftest import _seed_url, sessions
 from tests.integration.test_candidate_marketplace import _candidate
 
 pytestmark = pytest.mark.integration
@@ -157,3 +166,173 @@ async def test_resume_edit_does_not_overwrite_profile_answers(client: Any, mint_
     assert edited.status_code == 201, edited.text
     profile = (await client.get(DETAILS, headers=me["headers"])).json()
     assert profile["details"] == saved.json()["details"]
+
+
+# ---------------------------------------------------------------------------
+# What a save refuses that a profile already saved may hold (2026-12-24)
+# ---------------------------------------------------------------------------
+async def _stored(me: dict[str, Any], **details: Any) -> None:
+    """Answers as an older save left them, past the rules of today's."""
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE candidate_profiles SET career = jsonb_set(career, '{details}', "
+                "career->'details' || cast(:details AS jsonb)) WHERE user_id = :user_id"
+            ),
+            {"details": json.dumps(details), "user_id": me["id"]},
+        )
+
+
+async def test_a_date_that_has_not_come_yet_is_refused_and_named(
+    client: Any, mint_token: Any
+) -> None:
+    me, version = await _student(client, mint_token)
+    today = datetime.now(IST).date()
+    working = {
+        "work_status": "EXPERIENCED",
+        "currently_employed": "YES",
+        "experience_years": 1,
+        "company_name": "Reliance Retail",
+        "job_title": "Data Analyst",
+        "annual_salary": 500_000,
+        "notice_period": "30_DAYS",
+    }
+    for changes, field in (
+        ({**working, "employment_start": f"{today.year + 1}-12"}, "employment_start"),
+        ({"starting_year": today.year + 1, "passing_year": today.year + 4}, "starting_year"),
+    ):
+        refused = await _save(client, me, version, **changes)
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["code"] == "profile_date_in_future"
+        assert refused.json()["params"] == {"fields": [field]}
+    saved = await _save(client, me, version, **working, employment_start=f"{today:%Y-%m}")
+    assert saved.status_code == 200, saved.text
+
+
+async def test_an_answer_of_only_spaces_is_still_missing(client: Any, mint_token: Any) -> None:
+    me, version = await _student(client, mint_token)
+    blank = await _save(client, me, version, institution="   ", key_skills=["  "])
+    assert blank.status_code == 422, blank.text
+    assert blank.json()["code"] == "career_profile_incomplete"
+    assert blank.json()["params"] == {"fields": ["institution"]}
+
+    saved = await _save(client, me, version, institution=" Fergusson College ")
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["details"]["institution"] == "Fergusson College"
+
+
+async def test_a_profile_saved_before_these_rules_still_opens_and_stays_complete(
+    client: Any, mint_token: Any
+) -> None:
+    me, version = await _student(client, mint_token)
+    assert (await _save(client, me, version)).status_code == 200
+    await _stored(me, institution="Fergusson College ", starting_year=2095, passing_year=2099)
+
+    profile = await client.get(DETAILS, headers=me["headers"])
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["details"]["starting_year"] == 2095
+
+    # A partial save that changes nothing but the spaces leaves it complete.
+    await _stored(me, starting_year=2021, passing_year=2024)
+    again = await client.put(
+        DETAILS,
+        json={"details": _details(), "resume_version_id": version, "complete": False},
+        headers=me["headers"],
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["completed"] is True
+
+
+async def test_an_impossible_date_read_from_a_cv_is_left_for_them_to_fill(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def read(*_: Any) -> ExtractedCareer:
+        return ExtractedCareer(
+            work_status="EXPERIENCED",
+            currently_employed="NO",
+            company_name="Reliance Retail",
+            employment_start="2019-06",
+            employment_end="2098-06",
+            starting_year=2095,
+            passing_year=2098,
+        )
+
+    monkeypatch.setattr(career_service, "extract_career", read)
+    me, version = await _student(client, mint_token)
+    drafted = await client.post(f"{API}/candidate/profile/prefill/{version}", headers=me["headers"])
+    assert drafted.status_code == 200, drafted.text
+    details = drafted.json()["details"]
+    assert (details["company_name"], details["employment_start"]) == ("Reliance Retail", "2019-06")
+    assert (details["employment_end"], details["starting_year"], details["passing_year"]) == (
+        "",
+        None,
+        None,
+    )
+
+
+async def test_dates_a_save_would_refuse_do_not_stop_a_cv_filling_the_profile(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A one-month internship and a degree that took nine years are both real,
+    and neither was typed by the person: the rest of the CV still fills in."""
+
+    async def read(*_: Any) -> ExtractedCareer:
+        return ExtractedCareer(
+            work_status="EXPERIENCED",
+            currently_employed="NO",
+            company_name="Reliance Retail",
+            employment_start="2024-06",
+            employment_end="2024-06",
+            starting_year=2012,
+            passing_year=2021,
+        )
+
+    monkeypatch.setattr(career_service, "extract_career", read)
+    me, version = await _student(client, mint_token)
+    drafted = await client.post(f"{API}/candidate/profile/prefill/{version}", headers=me["headers"])
+    assert drafted.status_code == 200, drafted.text
+    details = drafted.json()["details"]
+    assert (details["company_name"], details["employment_start"]) == ("Reliance Retail", "2024-06")
+    assert details["starting_year"] == 2012
+    assert (details["employment_end"], details["passing_year"]) == ("", None)
+
+
+async def test_a_typed_start_is_never_paired_with_the_end_an_older_cv_gives(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Studying for a second degree, with a CV that stops at the first."""
+
+    async def read(*_: Any) -> ExtractedCareer:
+        return ExtractedCareer(headline="Accountant", starting_year=2015, passing_year=2018)
+
+    monkeypatch.setattr(career_service, "extract_career", read)
+    me, version = await _student(client, mint_token)
+    typed = await client.put(
+        DETAILS,
+        json={"details": {"starting_year": 2025}, "complete": False},
+        headers=me["headers"],
+    )
+    assert typed.status_code == 200, typed.text
+    drafted = await client.post(f"{API}/candidate/profile/prefill/{version}", headers=me["headers"])
+    assert drafted.status_code == 200, drafted.text
+    details = drafted.json()["details"]
+    assert (details["starting_year"], details["passing_year"]) == (2025, None)
+    assert details["headline"] == "Accountant"
+
+
+async def test_a_cv_nobody_could_read_right_now_is_said_so(
+    client: Any, mint_token: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(**_: Any) -> Any:
+        raise OpenAIUnavailableError("http_503")
+
+    me, version = await _student(client, mint_token)
+    monkeypatch.setattr(extraction, "create_json_response", down)
+    monkeypatch.setattr(
+        extraction,
+        "get_settings",
+        lambda: get_settings().model_copy(update={"openai_api_key": "k"}),
+    )
+    drafted = await client.post(f"{API}/candidate/profile/prefill/{version}", headers=me["headers"])
+    assert drafted.status_code == 503, drafted.text
+    assert drafted.json()["code"] == "resume_prefill_unavailable"

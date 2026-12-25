@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { ApiError } from '@/services/api/client';
 import { recordDeviceCheck, testInterviewUpload } from '@/services/api/interview';
 import type { DeviceCheckReadings } from '@/services/api/interview';
 import { discardSample, useDeviceCheckAudio, verifyStorage } from './deviceCheckAudio';
@@ -12,7 +13,7 @@ import type { Sample } from './deviceCheckAudio';
 const STEPS = [
   { title: 'Microphone', prompt: 'Speak for two seconds after tapping Test microphone.', action: 'Test microphone' },
   { title: 'Audio output', prompt: 'Play a tone and confirm whether you heard it.', action: 'Play test tone' },
-  { title: 'Connection', prompt: 'Upload a small test file to interview storage.', action: 'Test upload' },
+  { title: 'Connection', prompt: 'Send a small test file to check your connection.', action: 'Test upload' },
   { title: 'Storage', prompt: 'Write a temporary recording and measure available storage.', action: 'Test storage' },
   { title: 'Background noise', prompt: 'Stay quiet for two seconds while we measure background noise.', action: 'Measure noise' },
 ];
@@ -20,6 +21,16 @@ const STEPS = [
 const INITIAL: DeviceCheckReadings = {
   mic_ok: false, audio_out_ok: false, storage_mb: null, quiet_env_ok: false,
 };
+
+/**
+ * Our own advice, or the service's; never the phone's own words. A fault from
+ * the phone carries a `code` or its own kind of error.
+ */
+function plainReason(caught: unknown, fallback: string): string {
+  if (caught instanceof ApiError) return caught.message;
+  const ours = caught instanceof Error && caught.name === 'Error' && !('code' in caught);
+  return ours ? caught.message : fallback;
+}
 
 export function DeviceCheckScreen({ onBack }: { onBack?: () => void }) {
   const router = useRouter();
@@ -106,7 +117,20 @@ export function DeviceCheckScreen({ onBack }: { onBack?: () => void }) {
         case 4: {
           await discardSample(await sampleAudio(true));
           if (!active.current) return;
-          const result = await recordDeviceCheck({ ...readings.current, quiet_env_ok: true });
+          let result;
+          try {
+            result = await recordDeviceCheck({ ...readings.current, quiet_env_ok: true });
+          } catch (saveError) {
+            if (!active.current) return;
+            const message =
+              saveError instanceof Error &&
+              saveError.message &&
+              saveError.message !== 'Internal error'
+                ? saveError.message
+                : 'Could not verify and save your device check right now. Check your connection and tap Test again.';
+            setError(message);
+            return;
+          }
           if (!active.current) return;
           if (!result.passed) {
             setStep(2);
@@ -122,10 +146,10 @@ export function DeviceCheckScreen({ onBack }: { onBack?: () => void }) {
     } catch (caught) {
       const fallback = step === 0 ? 'Allow microphone access and try recording again.'
         : step === 1 ? 'Audio playback failed. Check your output device and retry.'
-        : step === 2 ? 'Could not upload to interview storage. Check your connection and retry.'
+        : step === 2 ? 'The test file did not go through. Check your connection and retry.'
         : step === 3 ? 'Could not verify device storage. Check available space and retry.'
         : 'The quiet-room check could not finish. Check microphone access and retry.';
-      await fail(caught instanceof Error ? caught.message : fallback);
+      await fail(plainReason(caught, fallback));
     } finally {
       inFlight.current = false;
       if (active.current) setBusy(false);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Camera, CameraOff, ChevronDown, FileText, Mic, ShieldCheck } from "lucide-react";
 import { StudentErrorState } from "@/features/student/components";
+import { CONTACT_EMAIL } from "@/lib/site";
 import { interviewPrivacy, privacySummary } from "./privacy";
 import { SetupActions, SetupLayout } from "./setup-layout";
 
@@ -47,7 +48,7 @@ export function PrivacyStep({ video, busy = false, error = null, onBack, onConti
             <ChevronDown aria-hidden size={17} className="ml-auto shrink-0 transition-transform group-open:rotate-180" />
           </summary>
           <div className="divide-y divide-[#EEEAF6] border-t border-[#E3DCF3] px-4 sm:px-5">
-            {interviewPrivacy(video).map(([title, ...points]) => (
+            {interviewPrivacy(video, CONTACT_EMAIL).map(([title, ...points]) => (
               <section key={title} className="py-4">
                 <h2 className="font-semibold text-[#0A1931]">{title}</h2>
                 <ul className="mt-2 list-disc space-y-1.5 pl-4 leading-[21px] text-[#3A4761] marker:text-[#8B7ECC]">

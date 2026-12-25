@@ -556,11 +556,20 @@ async def test_a_seat_replaces_the_students_subscription_while_the_college_pays(
     code = await _code(client, college)
     student = await _candidate(mint_token)
     paid_tool = f"{API}/candidate/questionnaire"
+
+    async def membership() -> tuple[str, bool, bool]:
+        """What the apps read to decide between the product and the payment page."""
+        seen = await client.get(f"{API}/candidate/subscription", headers=student["headers"])
+        body = seen.json()
+        return body["state"], body["has_access"], body["through_college"]
+
     assert (await client.get(paid_tool, headers=student["headers"])).status_code == 402
+    assert await membership() == ("NONE", False, False)
 
     linked = await _link(client, student, code["code"])
     assert linked.status_code == 201 and linked.json()["seat_held"] is True
     assert (await client.get(paid_tool, headers=student["headers"])).status_code == 200
+    assert await membership() == ("NONE", True, True), "the app must not ask them to pay"
     seats = (await client.get(f"{COLLEGE}/seats", headers=college["headers"])).json()
     assert (seats["seats_used"], seats["seats_available"]) == (1, 9)
 
@@ -569,6 +578,7 @@ async def test_a_seat_replaces_the_students_subscription_while_the_college_pays(
     await _lapse(college["subscription_id"])
     assert (await client.get(paid_tool, headers=student["headers"])).status_code == 402
     assert (await client.get(STUDENT, headers=student["headers"])).json()[0]["seat_held"] is True
+    assert await membership() == ("NONE", False, False), "a seat nobody pays for opens nothing"
 
 
 async def test_the_seat_cap_is_held_by_the_database(client: Any, mint_token: Any) -> None:

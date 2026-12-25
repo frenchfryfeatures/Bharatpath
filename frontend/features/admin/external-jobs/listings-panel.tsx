@@ -12,6 +12,7 @@ import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { formatAdminDateTime } from "@/features/admin/shared/layout";
+import { givesWay } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 
 import { ListingForm } from "./listing-form";
@@ -143,7 +144,7 @@ export function ListingsPanel({ sourceId, company, onClose, onChanged }: Props) 
         </div>
         {requestError ? <div className="mt-3"><ErrorState error={requestError} fallback="The listing request failed." /></div> : null}
         <div className="mt-3">
-          {page.isError ? <ErrorState error={page.error} title="Listings could not be loaded" variant="block"
+          {givesWay(page) ? <ErrorState error={page.error} title="Listings could not be loaded" variant="block"
             onRetry={() => void page.refetch()} /> : (
             <DataTable
               columns={columns}

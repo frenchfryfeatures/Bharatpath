@@ -1,6 +1,7 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 const INDIAN_MOBILE_LENGTH = 10;
+const ACCEPTED_INDIAN_PHONE_TYPES = new Set(['MOBILE', 'FIXED_LINE_OR_MOBILE', 'FIXED_LINE']);
 
 export function hasPhoneMask(value: string) {
   return /[xX*\u2022]/.test(value) && /^[+\d().\s\-xX*\u2022]+$/.test(value);
@@ -26,5 +27,8 @@ export function indianMobileError(value: string | null | undefined) {
   const error = 'Enter a valid 10-digit Indian mobile number.';
   if (!/^(?:\+91)?[6-9][0-9]{9}$/.test(compact)) return error;
   const phone = parsePhoneNumberFromString(compact, 'IN');
-  return phone?.country === 'IN' && phone.isValid() && phone.getType() === 'MOBILE' ? '' : error;
+  const type = phone?.getType();
+  return phone?.country === 'IN' && phone.isValid() && type !== undefined && ACCEPTED_INDIAN_PHONE_TYPES.has(type)
+    ? ''
+    : error;
 }

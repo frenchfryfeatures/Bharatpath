@@ -95,20 +95,23 @@ def _bucket() -> str:
     return get_settings().s3_bucket_profile_images
 
 
-async def _url(key: str) -> str:
-    return await storage.presign_get(
-        bucket=_bucket(), key=key, expires_in=get_settings().presigned_url_ttl_seconds
-    )
-
-
 Stored = UserPhoto | OrganisationLogo
+
+
+async def _url(row: Stored) -> str:
+    return await storage.presign_get(
+        bucket=_bucket(),
+        key=row.s3_key,
+        expires_in=get_settings().presigned_url_ttl_seconds,
+        content_type=row.mime,
+    )
 
 
 async def _view(row: Stored | None) -> ImageResponse:
     if row is None:
         return ImageResponse()
     return ImageResponse(
-        url=await _url(row.s3_key),
+        url=await _url(row),
         mime=row.mime,
         width=row.width,
         height=row.height,
@@ -164,9 +167,14 @@ async def confirm_upload(
         reason = upload_rejection(size=size, mime=mime)
         if reason is not None:
             raise ProfileImageRejectedError(params={"reason": reason})
-        raw = await storage.read_whole_object(bucket=bucket, key=raw_key)
         try:
+            # Bounded again: the link may have written since the size was read.
+            raw = await storage.read_whole_object(
+                bucket=bucket, key=raw_key, max_bytes=MAX_UPLOAD_BYTES
+            )
             image = await asyncio.to_thread(normalise, raw)
+        except storage.ObjectTooLargeError:
+            raise ProfileImageRejectedError(params={"reason": "too_large"}) from None
         except ImageRejectedError as exc:
             raise ProfileImageRejectedError(params={"reason": exc.reason}) from None
     finally:
@@ -232,7 +240,7 @@ async def logo_urls(session: AsyncSession, *, tenant_ids: list[uuid.UUID]) -> di
     itself, and to staff. A logo is the organisation's own face, shown on
     purpose; a person's photo is not (`photo_url`)."""
     rows = await repository.logos(session, tenant_ids=sorted(set(tenant_ids)))
-    return {row.tenant_id: await _url(row.s3_key) for row in rows}
+    return {row.tenant_id: await _url(row) for row in rows}
 
 
 async def logo_url(session: AsyncSession, *, tenant_id: uuid.UUID | None) -> str | None:
@@ -246,7 +254,7 @@ async def own_photo_url(session: AsyncSession, *, ctx: TenantContext) -> str | N
     """The caller's own photo, for their own screens. The id is the verified
     caller's, so this cannot be pointed at anyone else."""
     row = await repository.photo(session, user_id=ctx.user_id)
-    return await _url(row.s3_key) if row is not None else None
+    return await _url(row) if row is not None else None
 
 
 async def has_own_photo(session: AsyncSession, *, ctx: TenantContext) -> bool:
@@ -264,7 +272,10 @@ async def own_photo_bytes(session: AsyncSession, *, ctx: TenantContext) -> tuple
     row = await repository.photo(session, user_id=ctx.user_id)
     if row is None:
         return None
-    return await storage.read_whole_object(bucket=_bucket(), key=row.s3_key), row.mime
+    body = await storage.read_whole_object(
+        bucket=_bucket(), key=row.s3_key, max_bytes=MAX_UPLOAD_BYTES
+    )
+    return body, row.mime
 
 
 async def photo_url(session: AsyncSession, *, user_id: uuid.UUID) -> str | None:
@@ -272,7 +283,7 @@ async def photo_url(session: AsyncSession, *, user_id: uuid.UUID) -> str | None:
     page, which audits the read). A student's photo is never shown to an
     employer or a college; see `domain`."""
     row = await repository.photo(session, user_id=user_id)
-    return await _url(row.s3_key) if row is not None else None
+    return await _url(row) if row is not None else None
 
 
 async def photo_urls(session: AsyncSession, *, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -280,4 +291,4 @@ async def photo_urls(session: AsyncSession, *, user_ids: list[uuid.UUID]) -> dic
     name a person, read inside the audited bypass session. The same rule as
     `photo_url`, and the same invariant test holds its callers."""
     rows = await repository.photos(session, user_ids=sorted(set(user_ids)))
-    return {row.user_id: await _url(row.s3_key) for row in rows}
+    return {row.user_id: await _url(row) for row in rows}

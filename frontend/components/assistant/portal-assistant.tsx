@@ -12,12 +12,14 @@ import {
 } from "lucide-react";
 
 import { useScrollLock } from "@/hooks/use-scroll-lock";
-import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
+import { getApiErrorCode, getApiErrorMessage, getApiErrorParams, getApiErrorStatus } from "@/lib/api/error-message";
 import { formatSalary, stageLabel, workModeLabel } from "@/features/student/formatters";
 import type { JobApplication, JobListing, RecommendedJob } from "@/features/student/types";
 import { useApplyToStudentJobMutation } from "@/store/student";
 import { useSendAssistantMessageMutation, type AssistantReply, type AssistantTurn } from "@/store/student/assistant.api";
 import { hasActiveApplication } from "@/features/jobs/apply-batch";
+import { classifyApplyError } from "@/features/student/jobs/screening-controls";
+import { SCORE_NEEDED_LABEL } from "@/features/student/score/missing-score";
 import {
   BatchJobStatusCard,
   BatchSummary,
@@ -34,6 +36,9 @@ type Entry =
   | { id: number; kind: "assistant"; response: AssistantReply }
   | ({ id: number } & BatchEntry);
 
+/** How a Confirm went. "membership": it has ended, so the plans are the way on. */
+type ApplyStatus = "loading" | "done" | "error" | "membership";
+
 const STARTERS = [
   {
     title: "Find my best matches",
@@ -43,7 +48,7 @@ const STARTERS = [
   },
   {
     title: "Explore remote jobs",
-    description: "Discover flexible roles on the board",
+    description: "Open jobs you can do from home",
     prompt: "Remote jobs",
     icon: MapPin,
   },
@@ -62,7 +67,7 @@ export function PortalAssistant() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; message: string; code?: string } | null>(null);
-  const [applied, setApplied] = useState<Record<string, "loading" | "done" | "error">>({});
+  const [applied, setApplied] = useState<Record<string, ApplyStatus>>({});
   const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
   // Jobs ticked for "Apply to selected jobs", in the order ticked; the
   // batch itself runs in the order the jobs are shown.
@@ -189,9 +194,11 @@ export function PortalAssistant() {
       const retryAfter = getApiErrorParams(caught)?.retry_after_seconds;
       const messageText = code === "assistant_unavailable"
         ? "BharatPath Saathi is unavailable right now. Please try again."
-        : code === "rate_limited" && typeof retryAfter === "number"
-          ? `You've reached the chat limit. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`
-          : getApiErrorMessage(caught, "Could not send your message. Try again.");
+        : code === "subscription_required"
+          ? "You need an active membership to ask Saathi."
+          : code === "rate_limited" && typeof retryAfter === "number"
+            ? `You've reached the chat limit. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`
+            : getApiErrorMessage(caught, "Could not send your message. Try again.");
       setError({ text: message, message: messageText, code });
     } finally {
       setBusy(false);
@@ -253,8 +260,15 @@ export function PortalAssistant() {
     void send("Jobs that suit my profile");
   };
 
-  const confirmApply = async (jobId: string) => {
-    if (applied[jobId] === "loading" || applied[jobId] === "done") return;
+  /** Where a Confirm stands, whether it went straight in or by way of questions. */
+  const applyStatusOf = (jobId: string) => {
+    if (batch.applyingJobId === jobId) return "loading";
+    const outcome = batch.settledOutcomes[jobId]?.kind;
+    return outcome === "applied" || outcome === "already_applied" ? "done" : applied[jobId];
+  };
+
+  const confirmApply = async ({ jobId, jobTitle, employerName }: NonNullable<AssistantReply["apply"]>) => {
+    if (batch.running || applyStatusOf(jobId) === "loading" || applyStatusOf(jobId) === "done") return;
     setApplied((current) => ({ ...current, [jobId]: "loading" }));
     setApplyErrors((current) => ({ ...current, [jobId]: "" }));
     try {
@@ -262,8 +276,15 @@ export function PortalAssistant() {
       setApplied((current) => ({ ...current, [jobId]: "done" }));
       setEntries((current) => [...current, { id: ++nextId.current, kind: "note", text: "Applied ✓ - you can track it on your Application Board." }]);
     } catch (caught) {
-      setApplied((current) => ({ ...current, [jobId]: "error" }));
-      setApplyErrors((current) => ({ ...current, [jobId]: getApiErrorMessage(caught, "Could not apply to this job.") }));
+      const failure = classifyApplyError(caught);
+      setApplied((current) => ({ ...current, [jobId]: getApiErrorStatus(caught) === 402 ? "membership" : "error" }));
+      if (failure.kind === "questions_changed") {
+        // The job asks something only the candidate can answer. The steps of
+        // "Apply to selected jobs" ask it here, then send both together.
+        void batch.start([{ id: jobId, title: jobTitle, employerName }]);
+        return;
+      }
+      setApplyErrors((current) => ({ ...current, [jobId]: failure.kind === "failed" ? failure.message : getApiErrorMessage(caught, "Could not apply to this job.") }));
     }
   };
 
@@ -356,7 +377,7 @@ export function PortalAssistant() {
                 if (entry.kind === "note") return <p key={entry.id} className="mx-auto max-w-[90%] rounded-xl bg-[var(--assistant-soft)] px-3 py-2 text-center text-[11px] font-semibold text-[var(--assistant-accent)]">{entry.text}</p>;
                 if (entry.kind === "batch-job") return <BatchJobStatusCard key={entry.id} entry={entry} onClose={close} />;
                 if (entry.kind === "batch-ask") return <ScreeningChatStep key={entry.id} entry={entry} active={batch.activeToken === entry.token} onAnswer={batch.answer} />;
-                if (entry.kind === "batch-summary") return <BatchSummary key={entry.id} entry={entry} running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onViewJobsLeft={handleViewJobsLeft} onSuggestion={(prompt) => void send(prompt)} />;
+                if (entry.kind === "batch-summary") return <BatchSummary key={entry.id} entry={entry} running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onViewJobsLeft={handleViewJobsLeft} onSuggestion={(prompt) => void send(prompt)} onClose={close} />;
                 if (entry.kind === "batch-recover") return <BatchSummary key={entry.id} entry={entry} recovering running={batch.running} onRetry={(jobs, outcomes) => void batch.start(jobs, outcomes)} onDismiss={batch.discard} />;
                 const response = entry.response;
                 return (
@@ -366,8 +387,8 @@ export function PortalAssistant() {
                     scrollRoot={listRef}
                     onSuggestion={(text) => void send(text)}
                     onClose={close}
-                    onApply={() => response.apply && void confirmApply(response.apply.jobId)}
-                    applyStatus={response.apply ? applied[response.apply.jobId] : undefined}
+                    onApply={() => response.apply && void confirmApply(response.apply)}
+                    applyStatus={response.apply ? applyStatusOf(response.apply.jobId) : undefined}
                     applyError={response.apply ? applyErrors[response.apply.jobId] : undefined}
                     selection={{ selected, onToggle: toggleSelected, disabled: batch.running }}
                     applyingJobId={batch.applyingJobId}
@@ -377,7 +398,7 @@ export function PortalAssistant() {
                 );
               })}
               {busy && <div className="flex items-end gap-2" role="status" aria-label="BharatPath Saathi is typing"><span className="grid size-7 place-items-center rounded-lg bg-[var(--assistant-soft)] text-[var(--assistant-accent)]"><Sparkles size={13} /></span><span className="flex gap-1 rounded-2xl rounded-bl-[5px] border border-[#E7E9EE] bg-white px-4 py-3"><i className="bp-assistant-dot" /><i className="bp-assistant-dot" /><i className="bp-assistant-dot" /></span></div>}
-              {error && <div className="rounded-2xl border border-[#E9C7BF] bg-[#FFF5F2] p-3 text-[12px] text-[#8D3926]" role="alert"><p>{error.message}</p><div className="mt-2 flex gap-3"><button type="button" onClick={() => void send(error.text, true)} disabled={busy || error.code === "rate_limited"} className="font-bold underline underline-offset-2 disabled:opacity-50">Try again</button>{error.code === "subscription_required" && <Link href="/student/subscription" onClick={close} className="font-bold underline underline-offset-2">View plans</Link>}</div></div>}
+              {error && <div className="rounded-2xl border border-[#E9C7BF] bg-[#FFF5F2] p-3 text-[12px] text-[#8D3926]" role="alert"><p>{error.message}</p><div className="mt-2 flex gap-3">{error.code === "subscription_required" ? <Link href="/student/subscription" onClick={close} className="font-bold underline underline-offset-2">See membership plans</Link> : <button type="button" onClick={() => void send(error.text, true)} disabled={busy || error.code === "rate_limited"} className="font-bold underline underline-offset-2 disabled:opacity-50">Try again</button>}</div></div>}
             </div>
 
             <form onSubmit={submit} className="bp-assistant-composer shrink-0 border-t border-[#EEE8E0] bg-white px-4 pb-[max(15px,env(safe-area-inset-bottom))] pt-3.5 sm:px-5">
@@ -423,12 +444,12 @@ function AssistantAnswer({
   onSuggestion: (text: string) => void;
   onClose: () => void;
   onApply: () => void;
-  applyStatus?: "loading" | "done" | "error";
+  applyStatus?: ApplyStatus;
   applyError?: string;
   selection: Selection;
   applyingJobId: string | null;
   settledJobOutcomes: Record<string, { kind: string }>;
-  singleApplyMap: Record<string, "loading" | "done" | "error">;
+  singleApplyMap: Record<string, ApplyStatus>;
 }) {
   const [shown, setShown] = useState(0);
   const characters = Array.from(response.reply);
@@ -467,7 +488,7 @@ function AssistantAnswer({
         {response.jobs.length > 0 && <div className="space-y-2">{response.jobs.map((job) => <RankedCard key={job.id} job={job}><AssistantJobCard job={job} onClose={onClose} selection={selection} isApplying={isJobApplying(job.id)} isApplied={isJobApplied(job)} /></RankedCard>)}</div>}
         {response.job && <AssistantJobCard job={response.job} onClose={onClose} selection={selection} isApplying={isJobApplying(response.job.id)} isApplied={isJobApplied(response.job)} />}
         {response.applications.length > 0 && <div className="space-y-2">{response.applications.map((application) => <ApplicationMiniCard key={application.id} application={application} onClose={onClose} />)}</div>}
-        {response.apply && (response.apply.inApp ? <div className="rounded-2xl border border-[var(--assistant-border)] bg-[var(--assistant-soft)] p-3"><p className="text-[12px] font-semibold text-[#0A1931]">Apply to {response.apply.jobTitle}?</p><p className="mt-0.5 text-[11px] text-[#647087]">{response.apply.employerName ?? "Employer"}</p><button type="button" onClick={onApply} disabled={applyStatus === "loading" || applyStatus === "done"} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--assistant-accent)] px-4 py-2 text-[12px] font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-60">{applyStatus === "done" ? <><Check size={14} /> Applied</> : applyStatus === "loading" ? "Applying…" : "Confirm application"}</button>{applyError && <p role="alert" className="mt-2 text-[11px] text-[#993A22]">{applyError}</p>}</div> : <Link href={`/student/jobs/${response.apply.jobId}`} onClick={onClose} className="bp-assistant-card-link inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--assistant-accent)]">Open job <ExternalLink size={13} /></Link>)}
+        {response.apply && (response.apply.inApp ? <div className="rounded-2xl border border-[var(--assistant-border)] bg-[var(--assistant-soft)] p-3"><p className="text-[12px] font-semibold text-[#0A1931]">Apply to {response.apply.jobTitle}?</p><p className="mt-0.5 text-[11px] text-[#647087]">{response.apply.employerName ?? "Employer"}</p><button type="button" onClick={onApply} disabled={selection.disabled || applyStatus === "loading" || applyStatus === "done"} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--assistant-accent)] px-4 py-2 text-[12px] font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-60">{applyStatus === "done" ? <><Check size={14} /> Applied</> : applyStatus === "loading" ? "Applying…" : "Confirm application"}</button>{applyError && <p role="alert" className="mt-2 text-[11px] text-[#993A22]">{applyError}{applyStatus === "membership" && <Link href="/student/subscription" onClick={onClose} className="ml-1.5 font-bold underline underline-offset-2">See membership plans</Link>}</p>}</div> : <Link href={`/student/jobs/${response.apply.jobId}`} onClick={onClose} className="bp-assistant-card-link inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--assistant-accent)]">Open job <ExternalLink size={13} /></Link>)}
         {response.hasMore && !response.suggestions.some((item) => /show more/i.test(item)) && <button type="button" onClick={() => onSuggestion("Show more")} className="bp-assistant-chip rounded-xl">Show more <ArrowRight size={13} /></button>}
         {response.suggestions.length > 0 && <div className="flex flex-wrap gap-1.5">{response.suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => onSuggestion(suggestion)} className="bp-assistant-chip rounded-xl">{suggestion}<ChevronRight size={12} /></button>)}</div>}
       </>}
@@ -555,7 +576,7 @@ function AssistantJobCard({
             : job.eligibility === "ELIGIBLE"
               ? "Eligible to apply"
               : job.eligibility === "SCORE_PENDING"
-                ? "Bharatpath Score pending"
+                ? SCORE_NEEDED_LABEL
                 : "Not eligible"}
         </p>
       </Link>

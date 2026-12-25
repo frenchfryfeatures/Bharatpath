@@ -73,6 +73,7 @@ function render() {
     '@/components/interview/OnCameraReport': { OnCameraReport: 'OnCameraReport' },
     '@/utils/interviewText': { formatQuestionPrompt: (prompt) => prompt },
     '@/theme/tokens': { Radii: { card: 16, pill: 999 } },
+    '@/services/api/courses': { isSubscriptionRequiredError: () => false },
     '@/services/api/interview': { getInterviewReport: async () => REPORT, interviewErrorMessage: () => '' },
   });
   const root = screen.InterviewReportScreen({ sessionId: 's' });

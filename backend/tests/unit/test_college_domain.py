@@ -213,6 +213,27 @@ def test_invitations_only_move_forward() -> None:
     assert all(b != "EXPIRED" for _, b in domain.INVITE_TRANSITIONS)
 
 
+def test_a_day_of_invitations_says_what_is_left_and_when_the_rest_fits() -> None:
+    """Five thousand in any 24 hours, so a full file always goes on a quiet day."""
+
+    def hours_ago(hours: int) -> datetime:
+        return NOW - timedelta(hours=hours)
+
+    def hours_to_wait(sent: list[tuple[datetime, int]], more: int) -> float:
+        return domain.invitations_today(sent, more=more, now=NOW)[1] / timedelta(hours=1)
+
+    assert MAX_ROSTER_ROWS == domain.MAX_INVITATIONS_A_DAY == 5_000
+    assert domain.invitations_today([], more=5_000, now=NOW) == (5_000, timedelta(0))
+    # Newest first, as the database gives them.
+    sent = [(hours_ago(1), 1_000), (hours_ago(20), 3_000)]
+    assert domain.invitations_today(sent, more=1_000, now=NOW) == (1_000, timedelta(0))
+    assert domain.invitations_today(sent, more=1_001, now=NOW)[0] == 1_000
+    # Only as long as it takes: the older ones make room first.
+    assert hours_to_wait(sent, 1_001) == 4
+    assert hours_to_wait(sent, 4_000) == 4
+    assert hours_to_wait(sent, 4_001) == 23
+
+
 @pytest.mark.parametrize(
     ("requested", "used", "allowance", "refusal"),
     [

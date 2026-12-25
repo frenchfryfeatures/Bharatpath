@@ -25,6 +25,7 @@ import {
   issueAnswerUpload,
   putInterviewAudio,
 } from '@/services/api/interview';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 
 const MIN_ANSWER_MS = 1000;
 const KEEP_AWAKE = 'interview-recording';
@@ -40,9 +41,16 @@ export function useInterviewSession(sessionId: string) {
   const [saveStage, setSaveStage] = useState<'saving' | 'preparing'>('saving');
   const [clipUri, setClipUri] = useState<string | null>(null);
   const [durationMs, setDurationMs] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ message: string; planEnded: boolean } | null>(null);
+  const setError = useCallback((message: string | null, cause?: unknown) => {
+    setProblem(message ? { message, planEnded: isSubscriptionRequiredError(cause) } : null);
+  }, []);
   const [finishing, setFinishing] = useState(false);
 
+  // From the press on Record until the recording ends. The interviewer's voice
+  // is off the page for all of it: on an iPhone, playing it ends the recording,
+  // and elsewhere it is recorded into the answer.
+  const [answering, setAnswering] = useState(false);
   const [answered, setAnswered] = useState<number | null>(null);
   const [savedThrough, setSavedThrough] = useState(-1);
   const startedAt = useRef(0);
@@ -59,17 +67,18 @@ export function useInterviewSession(sessionId: string) {
         router.replace('/mock-interview');
         return;
       }
-      if (['COMPLETED', 'EVALUATED'].includes(data.state)) {
+      // FAILED is about the feedback: the answers were all given.
+      if (['COMPLETED', 'EVALUATED', 'FAILED'].includes(data.state)) {
         router.replace({ pathname: '/interview-report', params: { sessionId } });
         return;
       }
       setSession(cameraDropped.current ? { ...data, camera: null } : data);
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not load this interview session.'));
+      setError(interviewErrorMessage(caught, 'Could not load this interview session.'), caught);
     } finally {
       setLoading(false);
     }
-  }, [router, sessionId]);
+  }, [router, sessionId, setError]);
 
   useEffect(() => {
     fetchSession();
@@ -86,10 +95,12 @@ export function useInterviewSession(sessionId: string) {
     );
   }, [session, savedThrough]);
 
-  const questionAudioOffered = current != null && !clipUri && !recorderState.isRecording &&
-    answered !== current.index && (
+  const questionAudioOffered = current != null && !answering && !recorderState.isRecording && (
     current.audio_offered ?? (session?.question_set_code === 'ADAPTIVE' && current.key == null)
   );
+
+  // Answered once already: the voice can be pressed again, and never starts by itself.
+  const questionHeard = current != null && answered === current.index;
 
   const savedCount = useMemo(() => {
     if (!session) return 0;
@@ -118,7 +129,8 @@ export function useInterviewSession(sessionId: string) {
   // Recording controls
   const record = async () => {
     if (!current || busy || recorderState.isRecording) return;
-    // Unmount the player before requesting recording mode. Never remount it for a retake.
+    // Unmount the player before requesting recording mode.
+    setAnswering(true);
     setAnswered(current.index);
     setError(null);
     setClipUri(null);
@@ -134,6 +146,7 @@ export function useInterviewSession(sessionId: string) {
       startedAt.current = Date.now();
       recorder.record({ forDuration: Math.ceil(maxDurationMs / 1000) });
     } catch (caught) {
+      setAnswering(false);
       setError(interviewErrorMessage(caught, 'Microphone permission or recording is not available.'));
     }
   };
@@ -161,7 +174,7 @@ export function useInterviewSession(sessionId: string) {
     } finally {
       stopping.current = false;
     }
-  }, [maxDurationMs, recorder, recorderState.isRecording]);
+  }, [maxDurationMs, recorder, recorderState.isRecording, setError]);
 
   // BP-08: `record({ forDuration })` stops natively at the limit, sometimes
   // before `durationMillis` reaches it, so the effect below never fires and
@@ -172,6 +185,7 @@ export function useInterviewSession(sessionId: string) {
     const was = wasRecording.current;
     wasRecording.current = recorderState.isRecording;
     if (!was || recorderState.isRecording) return;
+    setAnswering(false);
     if (stopping.current || stoppedByUser.current) {
       stoppedByUser.current = false; // stop() already kept the clip
       return;
@@ -185,7 +199,7 @@ export function useInterviewSession(sessionId: string) {
     void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
     setDurationMs(Math.min(elapsed, maxDurationMs));
     setClipUri(uri);
-  }, [maxDurationMs, recorder, recorderState.isRecording]);
+  }, [maxDurationMs, recorder, recorderState.isRecording, setError]);
 
   // Auto-stop when max duration reached
   useEffect(() => {
@@ -225,7 +239,7 @@ export function useInterviewSession(sessionId: string) {
 
       await completeInterviewAnswer(sessionId, current.index, durationMs);
     } catch (cause) {
-      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
+      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'), cause);
       setBusy(false);
       return;
     }
@@ -236,19 +250,23 @@ export function useInterviewSession(sessionId: string) {
     // about the next question, never a reason to record this one again.
     setClipUri(null);
     setDurationMs(0);
-    let nextError: string | null = null;
+    let nextError: unknown = null;
     try {
       if (current.index + 1 < totalQuestions) {
         setSaveStage('preparing');
         await getNextInterviewQuestion(sessionId);
       }
     } catch (cause) {
-      nextError = `Your answer is saved. ${interviewErrorMessage(cause, 'The next question could not be loaded.')} Tap below to try again.`;
+      nextError = cause;
     }
     // Refresh so a stored answer is shown as stored even when the next
     // question failed: the screen then offers "get next question".
     await fetchSession();
-    if (nextError) setError(nextError);
+    if (nextError) {
+      const reason = interviewErrorMessage(nextError, 'The next question could not be loaded.');
+      const again = isSubscriptionRequiredError(nextError) ? '' : ' Tap below to try again.';
+      setError(`Your answer is saved. ${reason}${again}`, nextError);
+    }
     setBusy(false);
   };
 
@@ -258,8 +276,8 @@ export function useInterviewSession(sessionId: string) {
       setBusy(true);
       await getNextInterviewQuestion(sessionId);
       await fetchSession();
-    } catch {
-      setError('Could not prepare the next question. Please retry.');
+    } catch (caught) {
+      setError(interviewErrorMessage(caught, 'Could not prepare the next question. Please retry.'), caught);
     } finally {
       setBusy(false);
     }
@@ -273,8 +291,8 @@ export function useInterviewSession(sessionId: string) {
       await completeInterviewSession(sessionId);
       router.replace({ pathname: '/interview-report', params: { sessionId } });
     } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not finish the interview. Please try again.'));
-      await fetchSession();
+      await fetchSession(); // First: reading it again clears what is said.
+      setError(interviewErrorMessage(caught, 'Could not finish the interview. Please try again.'), caught);
     } finally {
       setFinishing(false);
     }
@@ -315,6 +333,14 @@ export function useInterviewSession(sessionId: string) {
     return () => sub?.remove();
   }, [session, isDone, recorderState.isRecording, stop]);
 
+  // An unsent recording waits here for them. With no interview loaded, there is nothing to come back to.
+  const seePlans = () => (session ? router.push('/subscription') : router.replace('/subscription'));
+
+  const reload = () => {
+    setLoading(true);
+    void fetchSession();
+  };
+
   /** From here on this is an audio interview, whatever the server still says. */
   const dropCamera = useCallback(() => {
     cameraDropped.current = true;
@@ -329,10 +355,13 @@ export function useInterviewSession(sessionId: string) {
     saveStage,
     clipUri,
     durationMs,
-    error,
+    error: problem?.message ?? null,
+    planEnded: problem?.planEnded ?? false,
+    seePlans,
     finishing,
     current,
     questionAudioOffered,
+    questionHeard,
     savedCount,
     totalQuestions,
     allStored,
@@ -348,7 +377,7 @@ export function useInterviewSession(sessionId: string) {
     finish,
     leave,
     dropCamera,
-    reload: fetchSession,
+    reload,
   };
 }
 

@@ -29,7 +29,7 @@ from app.modules.interview.domain import (
     MIN_PROMPT_CHARS,
     sniff_audio,
 )
-from app.modules.jobs.personal_questions import asks_about_age_or_gender
+from app.modules.jobs.personal_questions import asks_about_age_or_gender, asks_about_the_person
 
 Kind = Literal["AUDIO", "VIDEO"]
 KIND_AUDIO: Final = "AUDIO"
@@ -42,7 +42,7 @@ QUESTIONS: Final = QUESTIONS_PER_SESSION
 #: `openai_questioner.EMPLOYER_INSTRUCTIONS` says it in words.
 ANSWER_SECONDS: Final = 120
 #: A few seconds of slack for the container and a clock that started late. The
-#: database's own ceiling (0050) is higher on purpose.
+#: database's own ceiling (0054) is higher on purpose.
 MAX_ANSWER_MS: Final = (ANSWER_SECONDS + 5) * 1000
 #: How long a student reads a question before recording starts by itself.
 READ_SECONDS: Final = 30
@@ -52,7 +52,7 @@ FINISH_HOURS: Final = 24
 #: When the student is reminded, counted back from the last day.
 REMIND_HOURS_BEFORE: Final = 24
 #: Recordings go this long after the decision or the job closing, and never
-#: later than the second. Migration 0050 holds both for every writer.
+#: later than the second. Migration 0054 holds both for every writer.
 KEEP_AFTER_DECISION_DAYS: Final = 30
 KEEP_AT_MOST_DAYS: Final = 180
 
@@ -71,7 +71,7 @@ SUBMITTED: Final = "SUBMITTED"
 STATES: Final = ("INVITED", "STARTED", "SUBMITTED", "DECLINED", "CANCELLED", "EXPIRED")
 #: At most one of these per application at a time.
 LIVE_STATES: Final = frozenset({"INVITED", "STARTED", "SUBMITTED"})
-#: Compiled into the database guard (migration 0050), which also says who may
+#: Compiled into the database guard (migration 0054), which also says who may
 #: make each move.
 TRANSITIONS: Final[frozenset[tuple[str, str]]] = frozenset(
     {
@@ -153,32 +153,24 @@ def question_plan(priority: Sequence[str]) -> tuple[str | None, ...]:
     return tuple(places)
 
 
-#: Marriage, children, religion, caste, health and disability. Age and gender
-#: are `jobs.personal_questions`' own list, which written screening questions already use.
-#: Phrases rather than single words wherever the word also has a working
-#: meaning: a support engineer has parent tickets and a family can run a shop.
+#: Religion, caste, health and disability, and the words about a family that have
+#: no working meaning. Age, gender, marriage, pregnancy and family are
+#: `jobs.personal_questions`, which every written screening question answers to.
 _PRIVATE_LATIN: Final = re.compile(
     r"\b("
-    r"married|unmarried|marital|marriage|spouse|husband|wife|wedding|"
-    r"your\s+children|have\s+(?:any\s+)?(?:children|kids)|pregnan\w*|"
-    r"planning\s+a\s+family|start\s+a\s+family|family\s+plan\w*|"
+    r"unmarried|your\s+(?:spouse|children)|"
     r"religion|religious|caste|sub-?caste|gotra|"
     r"disabilit\w*|disabled|handicap\w*|illness\w*|your\s+health|"
     r"medical\s+(?:condition|history|problem)s?|"
-    r"shaadi|shadi|shaadishuda|shadishuda|bachche|bacche|dharm|jaati|jati|garbhvati"
+    r"aapke\s+(?:bachche|bacche)|dharm|jaati|jati"
     r")\b",
     re.IGNORECASE,
 )
-#: Escaped so the source stays ASCII, as in `jobs.personal_questions`: shaadi, vivah
-#: (marriage), patni (wife), dharm (religion), jaati (caste), garbhvati
-#: (pregnant), viklang, divyang (disabled), bimari (illness).
+#: Escaped so the source stays ASCII, as in `jobs.personal_questions`: dharm
+#: (religion), jaati (caste), viklang, divyang (disabled), bimari (illness).
 _PRIVATE_DEVANAGARI: Final = (
-    "\u0936\u093e\u0926\u0940",
-    "\u0935\u093f\u0935\u093e\u0939",
-    "\u092a\u0924\u094d\u0928\u0940",
     "\u0927\u0930\u094d\u092e",
     "\u091c\u093e\u0924\u093f",
-    "\u0917\u0930\u094d\u092d\u0935\u0924\u0940",
     "\u0935\u093f\u0915\u0932\u093e\u0902\u0917",
     "\u0926\u093f\u0935\u094d\u092f\u093e\u0902\u0917",
     "\u092c\u0940\u092e\u093e\u0930\u0940",
@@ -195,6 +187,7 @@ def question_refusal(text: str) -> str | None:
         return "question_too_long"
     if (
         asks_about_age_or_gender(words)
+        or asks_about_the_person(words)
         or _PRIVATE_LATIN.search(words)
         or any(word in words for word in _PRIVATE_DEVANAGARI)
     ):

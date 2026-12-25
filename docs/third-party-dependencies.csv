@@ -5,7 +5,7 @@ frontend,dependencies,@tanstack/react-query,^5.102.8
 frontend,dependencies,aws-amplify,^6.16.0
 frontend,dependencies,libphonenumber-js,^1.13.15
 frontend,dependencies,lucide-react,^1.43.0
-frontend,dependencies,next,16.3.4
+frontend,dependencies,next,16.5.3
 frontend,dependencies,qrcode,^1.5.4
 frontend,dependencies,react,19.2.8
 frontend,dependencies,react-dom,19.2.8
@@ -18,7 +18,7 @@ frontend,devDependencies,@types/qrcode,^1.5.5
 frontend,devDependencies,@types/react,^19
 frontend,devDependencies,@types/react-dom,^19
 frontend,devDependencies,eslint,^9
-frontend,devDependencies,eslint-config-next,16.3.4
+frontend,devDependencies,eslint-config-next,16.5.3
 frontend,devDependencies,tailwindcss,^4
 frontend,devDependencies,typescript,^5
 mobile-app,dependencies,@expo-google-fonts/inter,^0.4.2

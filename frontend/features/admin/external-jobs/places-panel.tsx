@@ -10,6 +10,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type ColumnDef } from "@/components/ui/table";
 import { INPUT_HEIGHT, inputClass } from "@/features/admin/shared/form";
+import { givesWay } from "@/lib/api/error-message";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 
 import { listingsApi, type Place } from "./listings-api";
@@ -111,7 +112,7 @@ export function PlacesPanel({ onClose }: { onClose: () => void }) {
           placeholder="Search cities" aria-label="Search cities" />
       </div>
       <div className="mt-3">
-        {places.isError ? <ErrorState error={places.error} title="Cities could not be loaded" variant="block"
+        {givesWay(places) ? <ErrorState error={places.error} title="Cities could not be loaded" variant="block"
           onRetry={() => void places.refetch()} /> : (
           <DataTable
             columns={columns}

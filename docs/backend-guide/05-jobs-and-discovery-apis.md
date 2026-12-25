@@ -71,12 +71,24 @@ rather than being told to go pay for something they could never use anyway).
 ```
 | Field | Rule |
 |---|---|
-| `title` | 3–255 chars |
-| `description` | 20–20,000 chars |
-| `salary_min_minor` / `salary_max_minor` | **Mandatory**, integer paise (₹80,000/mo = `8000000`). Max can't be below min. A job with no salary range is refused — both here and by a `NOT NULL` in the database itself. |
+| `title` | 3–255 chars, counted without the spaces around it |
+| `description` | 20–20,000 chars, counted the same way |
+| `salary_min_minor` / `salary_max_minor` | **Mandatory**, integer paise (₹80,000/mo = `8000000`). Max can't be below min. A job with no salary range is refused — both here and by a `NOT NULL` in the database itself. `0` to `0` is accepted for an internship or an `INCENTIVE_ONLY` role, and refused for any other. |
 | `experience_min_months` | Months of experience, **never an age or a birth year** — invariant 5 forbids age as a proxy for anything. |
 | `min_score` | Optional, 700–990. The minimum score to be "eligible." `700` is the floor everyone already has, so setting it there filters nobody. |
 | `work_mode` | `ONSITE` \| `HYBRID` \| `REMOTE` |
+
+**`422 job_details_invalid`** (create and edit, 2026-12-24) says what to
+change in `params.reason`, in words an employer can be shown:
+
+- a screening question, or one of its answer options, that asks about age,
+  gender, marriage, pregnancy or family;
+- an external application link that is not a full `https://` address, or that
+  hides its site behind a user name;
+- pay of 0 to 0 where it is not allowed.
+
+A job stored before a rule still opens, and an edit is judged only on what it
+sends, so its title can be corrected without rewriting an old question.
 
 **Response** — `201 Created` (`JobResponse`):
 ```json
@@ -477,10 +489,13 @@ shares (in the job's spelling), for a "Matches: Python, SQL" line:
 ```
 
 - **`has_basis: false`** means there is nothing to match on yet: no
-  applications, or a profile with no skill and no role. Draw a prompt
-  ("Apply to a job" / "Add your skills") instead of an empty list. An
-  empty `items` with `has_basis: true` means nothing on the board matches
-  right now.
+  applications, or a profile with no skill and no role. An empty `items`
+  with `has_basis: true` means nothing on the board matches right now.
+- **Draw similar jobs only when there are some** (2026-12-23), on Home and
+  on a job's page (`GET /candidate/jobs/{id}/similar`). The section, heading
+  included, is not on the page while it loads, when `items` is empty or when
+  the call fails. For *Fits your profile*, draw a prompt ("Add your skills",
+  or "Check back as new jobs are posted") instead of an empty list.
 - **Jobs already applied to never appear**, in either section.
 - **Jobs asking for more experience than the profile states never appear**
   either (2026-12-16): apply would answer `403 experience_requirement`. A
@@ -885,6 +900,12 @@ never scored, never an employer filter, never a matching term).
 - A fresher declaring experience, an end before a start, or a malformed
   date or phone is `422` from validation. `currently_employed: "NO"` clears
   the current-job fields.
+- `422 profile_date_in_future` names in `params.fields` a work date after this
+  month, or a study year further ahead than a course can run (2026-12-24).
+  `422 education_years_invalid` is a course longer than seven years, and
+  `422 employment_dates_invalid` a job that ends in the month it began.
+  **Filling the profile from a CV never answers these**: a date the CV has
+  wrong is left empty and everything else is kept.
 - `resume_version_id` may be **any version of the caller's CV**: the save
   follows it to the newest version in its chain and links that (since
   2026-10-13; before, an older one was refused `409 resume_version_superseded`
@@ -971,7 +992,7 @@ See [External jobs](../external-jobs.md) for source setup and the sync lifecycle
 | GET | /candidate/job-feed/count | How many jobs the feed lists for the same filters, for the filter sheet's button |
 | GET | /public/external-jobs | Public summaries with optional title/company, location and cursor filters |
 | GET | /public/external-jobs/{job_id} | Public listing details and original application destination |
-| POST | /public/external-jobs/{job_id}/apply-click | Count an outbound click without a candidate identifier |
+| POST | /public/external-jobs/{job_id}/apply-click | Count an outbound click, once a day per job and network address, without a candidate identifier. The visitor's own browser calls it: through a website's server, every visitor is one address. 204 whether it was counted or not |
 | GET | /admin/external-jobs/analytics | Read daily totals, portal-surface counts, and the most-clicked listings |
 | GET | /admin/external-jobs/sources | List career sites |
 | POST | /admin/external-jobs/sources | Save a career site in paused status |

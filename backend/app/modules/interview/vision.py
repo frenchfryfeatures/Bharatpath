@@ -6,7 +6,8 @@ answer, no score, nothing about the person.
 
 **No provider by default, and no fallback.** With none configured, video is not
 offered at all (`visual_service.video_is_on`), so nobody pays for a review that
-cannot run.
+cannot run. **There is no stub**, as for the questions; the tests' own is in
+`tests/fake_interview.py`.
 """
 
 from __future__ import annotations
@@ -79,41 +80,6 @@ class UnconfiguredVisionProvider:
         raise VisionUnavailableError("unconfigured")
 
 
-class StubVisionProvider:
-    """Describes every photo the same way: fine, but with a window behind the
-    student, so a report has something to show. Local work and tests only."""
-
-    name = "stub"
-    model_id = "stub-vision"
-    prompt_version = "stub-1"
-
-    async def describe(self, *, photos: Sequence[Photo]) -> VisionReply:
-        return VisionReply(
-            {
-                "photos": [
-                    {
-                        "photo_id": photo.photo_id,
-                        "unusable_reason": "none",
-                        "other_faces": "none",
-                        "real_people": "one",
-                        "posture": "upright",
-                        "facing": "towards_camera",
-                        "eyes": "towards_screen",
-                        "framing": "good",
-                        "camera_height": "eye_level",
-                        "lighting": "bright_behind",
-                        "background": "tidy",
-                        "attire": "ready",
-                        "distractions": [],
-                        "detail": "Bright window behind the chair",
-                        "confidence": "high",
-                    }
-                    for photo in photos
-                ]
-            }
-        )
-
-
 @lru_cache(maxsize=1)
 def get_vision_provider() -> VisionProvider:
     settings = get_settings()
@@ -122,6 +88,4 @@ def get_vision_provider() -> VisionProvider:
         from app.modules.interview.openai_vision import OpenAIVisionProvider
 
         return OpenAIVisionProvider(model_id=settings.interview_vision_model_id)
-    if settings.interview_vision_provider == "stub":
-        return StubVisionProvider()
     return UnconfiguredVisionProvider()

@@ -2,9 +2,8 @@
 (2026-09-29), and questions read aloud (2026-10-16), through HTTP and the
 database.
 
-The stub question writer stands in for the model, and the stub transcriber
-and speaker for Sarvam, patched where the service looks them up. S3 is
-`FakeS3`.
+`tests/fake_interview.py` stands in for the model and for Sarvam's ear and
+voice, patched where the service looks them up. S3 is `FakeS3`.
 """
 
 from __future__ import annotations
@@ -14,26 +13,29 @@ import uuid
 from typing import Any
 
 import pytest
+from redis.asyncio import from_url
+from redis.exceptions import TimeoutError as NoAnswerError
 
+from app.core import db
+from app.core.cache import get_redis
 from app.modules.interview import service as interview_service
 from app.modules.interview.bank import QUESTIONS_PER_SESSION
 from app.modules.interview.domain import (
+    MAX_ANSWER_BYTES,
     MAX_DRAFT_ATTEMPTS,
+    answer_key,
     normalise_prompt,
     question_audio_key,
 )
-from app.modules.interview.evaluation import (
-    StubEvaluationProvider,
-    StubTranscriptionProvider,
-    Transcript,
-)
+from app.modules.interview.evaluation import Transcript
 from app.modules.interview.questions import (
     QuestionContext,
     QuestionUnavailableError,
-    StubQuestionProvider,
+    get_question_provider,
 )
-from app.modules.interview.speech import Speech, StubSpeechProvider, UnconfiguredSpeechProvider
+from app.modules.interview.speech import Speech, UnconfiguredSpeechProvider
 from tests.conftest import _seed_url, sessions
+from tests.fake_interview import FakeEvaluator, FakeQuestionWriter, FakeSpeaker, FakeTranscriber
 from tests.integration.test_interview import (
     BASE,
     _answer,
@@ -42,16 +44,16 @@ from tests.integration.test_interview import (
     _paying,
 )
 from tests.integration.test_payments import _scalar
-from tests.integration.test_resume_intake import FakeS3
+from tests.integration.test_resume_intake import FakeS3, opens_as
 
 pytestmark = pytest.mark.integration
 
-#: Heard by the stub transcriber as speech (it hears 2 KB or less as silence).
+#: Heard by the fake transcriber as speech (it hears 2 KB or less as silence).
 SPOKEN = b"OggS\x00\x02" + b"\x07" * 4096
 
 
-class RecordingProvider(StubQuestionProvider):
-    """The stub, keeping every context it was shown."""
+class RecordingProvider(FakeQuestionWriter):
+    """The fake, keeping every context it was shown."""
 
     def __init__(self) -> None:
         self.contexts: list[QuestionContext] = []
@@ -61,7 +63,7 @@ class RecordingProvider(StubQuestionProvider):
         return await super().draft(context=context)
 
 
-class RepeatingProvider(StubQuestionProvider):
+class RepeatingProvider(FakeQuestionWriter):
     """A model that ignores the instruction not to repeat itself -- until it
     is told its draft was refused."""
 
@@ -77,7 +79,7 @@ class RepeatingProvider(StubQuestionProvider):
         return drafted
 
 
-class RewordingProvider(StubQuestionProvider):
+class RewordingProvider(FakeQuestionWriter):
     """A model that puts an earlier question in other words, `times` over."""
 
     AGAIN = "Which warehouse stock counting system did you build in Pune, and what was your part?"
@@ -99,30 +101,15 @@ class RewordingProvider(StubQuestionProvider):
         return drafted
 
 
-class UnreachableProvider(StubQuestionProvider):
+class UnreachableProvider(FakeQuestionWriter):
     async def draft(self, *, context: QuestionContext) -> dict[str, Any]:
         raise QuestionUnavailableError()
 
 
 @pytest.fixture
 def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
-    from app.core import storage
-
     fake = FakeS3()
-    for name in (
-        "head_object",
-        "read_head_bytes",
-        "read_whole_object",
-        "delete_object",
-        "presign_put",
-        "put_object",
-    ):
-        monkeypatch.setattr(storage, name, getattr(fake, name))
-
-    async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
-        return f"https://s3.example/{bucket}/{key}?get&ttl={expires_in}"
-
-    monkeypatch.setattr(storage, "presign_get", presign_get)
+    fake.install(monkeypatch)
     return fake
 
 
@@ -130,14 +117,12 @@ def fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3:
 def writer(monkeypatch: pytest.MonkeyPatch) -> RecordingProvider:
     provider = RecordingProvider()
     monkeypatch.setattr(interview_service, "get_question_provider", lambda: provider)
-    monkeypatch.setattr(
-        interview_service, "get_transcription_provider", lambda: StubTranscriptionProvider()
-    )
+    monkeypatch.setattr(interview_service, "get_transcription_provider", lambda: FakeTranscriber())
     return provider
 
 
-class CountingSpeaker(StubSpeechProvider):
-    """The stub speaker, keeping what it was asked to say."""
+class CountingSpeaker(FakeSpeaker):
+    """The fake speaker, keeping what it was asked to say."""
 
     def __init__(self) -> None:
         self.said: list[tuple[str, str]] = []
@@ -166,7 +151,7 @@ async def _next(client: Any, me: dict[str, Any], session_id: str) -> Any:
     return await client.post(f"{BASE}/sessions/{session_id}/next-question", headers=me["headers"])
 
 
-class SlowTranscriber(StubTranscriptionProvider):
+class EndlessTranscriber(FakeTranscriber):
     """Speech to text that takes far longer than a candidate will wait."""
 
     async def transcribe(self, *, audio: bytes, mime: str) -> Transcript:
@@ -239,6 +224,23 @@ async def test_questions_are_written_one_at_a_time_following_what_was_said(
     ), "heard once, and the evaluation will reuse it"
 
 
+async def test_a_recording_too_large_to_read_never_stops_the_next_question(
+    client: Any, mint_token: Any, fake_s3: FakeS3, writer: RecordingProvider
+) -> None:
+    """Not the answer that was accepted, so it goes unheard, as it does when
+    speech-to-text fails."""
+    me = await _paying(client, mint_token)
+    session_id = str((await _start(client, me, fake_s3))["id"])
+    stored = await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+    assert stored.status_code == 200, stored.text
+    key = answer_key(user_id=me["id"], session_id=uuid.UUID(session_id), question_index=0)
+    fake_s3.objects[key] += b"\x00" * MAX_ANSWER_BYTES
+
+    second = await _next(client, me, session_id)
+    assert second.status_code == 200, second.text
+    assert writer.contexts[-1].this_session[0].transcript is None
+
+
 async def test_a_written_session_completes_evaluates_and_reports_its_own_questions(
     client: Any, mint_token: Any, fake_s3: FakeS3, writer: RecordingProvider
 ) -> None:
@@ -248,11 +250,11 @@ async def test_a_written_session_completes_evaluates_and_reports_its_own_questio
 
     async with sessions(_seed_url())() as session, session.begin():
         await interview_service.transcribe_session(
-            session, session_id=session_id, provider=StubTranscriptionProvider()
+            session, session_id=session_id, provider=FakeTranscriber()
         )
     async with sessions(_seed_url())() as session, session.begin():
         outcome = await interview_service.evaluate_session(
-            session, session_id=session_id, provider=StubEvaluationProvider()
+            session, session_id=session_id, provider=FakeEvaluator()
         )
     assert outcome == "EVALUATED"
     report = (
@@ -362,6 +364,205 @@ async def test_a_question_that_cannot_be_written_spends_nothing(
     ), "only the session that was sat"
 
 
+async def test_with_no_model_nothing_is_sold_or_started_and_an_open_interview_is_kept(
+    client: Any, mint_token: Any, fake_s3: FakeS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user, 2026-12-23: no stub asks a candidate anything. The product's
+    own chooser here, with no model set up, as in CI or work without a key."""
+    me = await _paying(client, mint_token)
+    await _checked(client, me, fake_s3)
+    with monkeypatch.context() as no_model:
+        no_model.setattr(interview_service, "get_question_provider", get_question_provider)
+        assert (await client.get(f"{BASE}/offer", headers=me["headers"])).json()["on_sale"] is False
+        sold = await client.post(
+            f"{BASE}/checkout",
+            json={"acknowledge_no_score_increase": True},
+            headers=me["headers"],
+        )
+        assert sold.status_code == 404, sold.text
+        assert sold.json()["code"] == "interview_not_on_sale"
+    await _buy(client, me)
+    with monkeypatch.context() as no_model:
+        no_model.setattr(interview_service, "get_question_provider", get_question_provider)
+        refused = await client.post(f"{BASE}/sessions", headers=me["headers"])
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["code"] == "interview_question_unavailable"
+        offer = (await client.get(f"{BASE}/offer", headers=me["headers"])).json()
+        assert offer["open_session_id"] is None and offer["sessions_available"] == 1
+
+    started = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert started.status_code == 201, started.text
+    session_id = started.json()["id"]
+    monkeypatch.setattr(interview_service, "get_question_provider", get_question_provider)
+    resumed = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert resumed.status_code == 201, "coming back to an open interview needs no model"
+    assert resumed.json()["id"] == session_id
+    await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+    waiting = await _next(client, me, session_id)
+    assert waiting.status_code == 503
+    assert waiting.json()["code"] == "interview_question_unavailable"
+
+
+# ===========================================================================
+# One request at a time pays (2026-12-24)
+# ===========================================================================
+class SlowWriter(FakeQuestionWriter):
+    """Takes half a second, as the model takes several, and keeps how many of
+    the app's database connections were out when it was done. Fails while
+    `failures` lasts."""
+
+    def __init__(self) -> None:
+        self.held: list[int] = []
+        self.failures = 0
+
+    async def draft(self, *, context: QuestionContext) -> dict[str, Any]:
+        await asyncio.sleep(0.5)
+        self.held.append(db.get_engine().pool.checkedout())  # type: ignore[attr-defined]
+        if self.failures:
+            self.failures -= 1
+            raise QuestionUnavailableError()
+        return await super().draft(context=context)
+
+
+class SlowTranscriber(FakeTranscriber):
+    def __init__(self) -> None:
+        self.held: list[int] = []
+
+    async def transcribe(self, *, audio: bytes, mime: str) -> Transcript:
+        await asyncio.sleep(0.5)
+        self.held.append(db.get_engine().pool.checkedout())  # type: ignore[attr-defined]
+        return await super().transcribe(audio=audio, mime=mime)
+
+
+@pytest.fixture
+def slow(monkeypatch: pytest.MonkeyPatch) -> tuple[SlowWriter, SlowTranscriber]:
+    writer, ear = SlowWriter(), SlowTranscriber()
+    monkeypatch.setattr(interview_service, "get_question_provider", lambda: writer)
+    monkeypatch.setattr(interview_service, "get_transcription_provider", lambda: ear)
+    return writer, ear
+
+
+async def _bought(client: Any, mint_token: Any, fake: FakeS3) -> dict[str, Any]:
+    me = await _paying(client, mint_token)
+    await _checked(client, me, fake)
+    await _buy(client, me)
+    return me
+
+
+async def _at_once(client: Any, me: dict[str, Any], path: str, *, times: int) -> list[Any]:
+    return await asyncio.gather(
+        *(client.post(f"{BASE}/sessions{path}", headers=me["headers"]) for _ in range(times))
+    )
+
+
+async def test_requests_at_the_same_moment_share_one_paid_question(
+    client: Any, mint_token: Any, fake_s3: FakeS3, slow: tuple[SlowWriter, SlowTranscriber]
+) -> None:
+    """A double tap, or a retry while the first is still being answered, pays
+    for no question of its own and for hearing nothing again."""
+    writer, ear = slow
+    me = await _bought(client, mint_token, fake_s3)
+
+    started = await _at_once(client, me, "", times=12)
+    assert {r.status_code for r in started} == {201}
+    assert len({r.text for r in started}) == 1, "one interview, the same for all of them"
+    assert writer.held == [0], "asked for once, and those who wait hold no connection"
+
+    session_id = started[0].json()["id"]
+    stored = await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+    assert stored.status_code == 200, stored.text
+    following = await _at_once(client, me, f"/{session_id}/next-question", times=12)
+    assert {r.status_code for r in following} == {200}
+    assert len({r.text for r in following}) == 1
+    assert len(following[0].json()["questions"]) == 2
+    assert (ear.held, writer.held) == ([0], [0, 0]), "heard once, asked for once"
+
+
+async def test_a_request_that_fails_lets_the_next_one_try(
+    client: Any, mint_token: Any, fake_s3: FakeS3, slow: tuple[SlowWriter, SlowTranscriber]
+) -> None:
+    writer, ear = slow
+    me = await _bought(client, mint_token, fake_s3)
+
+    writer.failures = MAX_DRAFT_ATTEMPTS
+    started = await _at_once(client, me, "", times=3)
+    assert sorted(r.status_code for r in started) == [201, 201, 503]
+    assert len(writer.held) == MAX_DRAFT_ATTEMPTS + 1
+    [session_id] = {r.json()["id"] for r in started if r.status_code == 201}
+
+    await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+    writer.failures = MAX_DRAFT_ATTEMPTS
+    following = await _at_once(client, me, f"/{session_id}/next-question", times=3)
+    assert sorted(r.status_code for r in following) == [200, 200, 503]
+    assert len(writer.held) == 2 * (MAX_DRAFT_ATTEMPTS + 1)
+    assert len(ear.held) == 1, "what was heard is kept when the question fails"
+
+
+async def test_waiting_too_long_is_a_retry_and_only_what_is_paid_for_waits(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,
+    slow: tuple[SlowWriter, SlowTranscriber],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writer, _ = slow
+    monkeypatch.setattr(interview_service, "CLAIM_WAIT_SECONDS", 0.3)
+    me = await _bought(client, mint_token, fake_s3)
+    claim = interview_service._claim(me["id"])
+
+    assert await claim.acquire()
+    refused = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["code"] == "interview_question_unavailable"
+    offer = (await client.get(f"{BASE}/offer", headers=me["headers"])).json()
+    assert offer["open_session_id"] is None and offer["sessions_available"] == 1
+    assert writer.held == []
+    await claim.release()
+
+    started = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert started.status_code == 201, started.text
+    session_id = started.json()["id"]
+    # Coming back to an open interview, or to a question already written.
+    assert await claim.acquire()
+    again = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert (again.status_code, again.json()) == (201, started.json())
+    same = await _next(client, me, session_id)
+    assert (same.status_code, same.json()) == (200, started.json())
+    # Somebody else's interview is not held up by this one.
+    other = await _bought(client, mint_token, fake_s3)
+    theirs = await client.post(f"{BASE}/sessions", headers=other["headers"])
+    assert theirs.status_code == 201, theirs.text
+
+
+@pytest.mark.parametrize("lost", ["no redis", "ran out"])
+async def test_a_lost_claim_never_costs_the_candidate_their_question(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,
+    slow: tuple[SlowWriter, SlowTranscriber],
+    monkeypatch: pytest.MonkeyPatch,
+    lost: str,
+) -> None:
+    """It only saves money. Without it both requests pay, and the database
+    still allows one interview and one question."""
+    if lost == "no redis":
+        nowhere = from_url("redis://127.0.0.1:1", socket_connect_timeout=0.2)
+        monkeypatch.setattr(interview_service, "get_redis", lambda: nowhere)
+    else:
+        monkeypatch.setattr(interview_service, "CLAIM_SECONDS", 0.1)
+    me = await _bought(client, mint_token, fake_s3)
+    started = await _at_once(client, me, "", times=2)
+    assert [r.status_code for r in started] == [201, 201]
+    assert started[0].json() == started[1].json()
+    session_id = started[0].json()["id"]
+    await _answer(client, fake_s3, me, session_id, 0, blob=SPOKEN)
+    following = await _at_once(client, me, f"/{session_id}/next-question", times=2)
+    assert [r.status_code for r in following] == [200, 200]
+    assert following[0].json() == following[1].json()
+    assert len(following[0].json()["questions"]) == 2
+    assert len(slow[0].held) == 4
+
+
 # ===========================================================================
 # History and playback
 # ===========================================================================
@@ -383,7 +584,7 @@ async def test_the_candidate_can_go_back_through_their_sessions_and_hear_them(
     rows = recordings.json()
     assert [r["question_index"] for r in rows] == list(range(6))
     assert [r["prompt"] for r in rows] == [q["prompt"] for q in questions]
-    assert all(r["url"].startswith("https://s3.example/") for r in rows)
+    assert all(opens_as(r["url"]) == r["mime"] == "audio/ogg" for r in rows)
     assert all(f"/{me['id']}/{session_id}/" in r["url"] for r in rows)
 
     stranger = await _paying(client, mint_token)
@@ -411,7 +612,7 @@ async def test_staff_hear_a_session_through_an_audited_read_of_its_own(
     assert len(heard.json()) == QUESTIONS_PER_SESSION
     # Each answer is heard when the next question is written; the last one
     # waits for the evaluation.
-    assert all(r["transcript"] for r in heard.json()[:-1]), "heard in-session by the stub"
+    assert all(r["transcript"] for r in heard.json()[:-1]), "heard in-session"
     assert await _audit_rows("admin_interview_recordings_opened", staff["user_id"], session_id) == 1
 
     stranger = await _paying(client, mint_token)
@@ -433,7 +634,9 @@ async def test_a_slow_transcription_never_holds_up_the_next_question(
     question is written without it once the wait is up, and nothing half-heard
     is stored: the evaluation transcribes that answer later."""
     monkeypatch.setattr(interview_service, "IN_SESSION_HEARING_SECONDS", 0.2)
-    monkeypatch.setattr(interview_service, "get_transcription_provider", lambda: SlowTranscriber())
+    monkeypatch.setattr(
+        interview_service, "get_transcription_provider", lambda: EndlessTranscriber()
+    )
     me = await _paying(client, mint_token)
     session = await _start(client, me, fake_s3)
     session_id = str(session["id"])
@@ -472,9 +675,9 @@ async def test_a_question_is_spoken_once_from_its_own_words_and_then_only_linked
     assert heard.status_code == 200, heard.text
     body = heard.json()
     key = question_audio_key(user_id=me["id"], session_id=session["id"], question_index=0)
-    assert body["url"].startswith("https://s3.example/") and key in body["url"]
+    assert key in body["url"] and opens_as(body["url"]) == "audio/wav"
     assert body["mime"] == "audio/wav" and body["expires_in_seconds"] > 0
-    assert fake_s3.objects[key][:4] == b"RIFF", "the stub's silence, as a real WAV"
+    assert fake_s3.objects[key][:4] == b"RIFF", "kept as a real WAV"
     assert speaker.said == [(first["prompt"], "en")], "the stored words, nothing else"
 
     again = await client.get(_audio(session_id, 0), headers=me["headers"])
@@ -576,3 +779,66 @@ async def test_an_erasure_collects_every_spoken_question_under_the_key_it_was_ke
     assert {key for kind, key in keys if "/questions/" in key} == expected, (
         "every written question, spoken or not: deleting one never spoken is harmless"
     )
+
+
+async def test_a_claim_whose_answer_was_lost_is_let_go_all_the_same(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,
+    slow: tuple[SlowWriter, SlowTranscriber],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Redis can take the claim while its answer gets lost on the way. Left
+    there, it refused this candidate's next question for ninety seconds."""
+    redis = get_redis()
+    take = redis.set
+    lost: list[str] = []
+
+    async def loses_one_answer(name: str, *args: Any, **kwargs: Any) -> Any:
+        answer = await take(name, *args, **kwargs)
+        if str(name).startswith("interview-question:") and not lost:
+            lost.append(name)
+            raise NoAnswerError("no answer in time")
+        return answer
+
+    monkeypatch.setattr(redis, "set", loses_one_answer)
+    me = await _bought(client, mint_token, fake_s3)
+    started = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    assert started.status_code == 201, started.text
+    assert await redis.get(lost[0]) is None
+
+
+async def test_a_question_asked_for_aloud_many_times_at_once_is_spoken_once(
+    client: Any,
+    mint_token: Any,
+    fake_s3: FakeS3,
+    slow: tuple[SlowWriter, SlowTranscriber],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The voice costs more than writing the question did."""
+    spoken: list[str] = []
+
+    class SlowSpeaker(FakeSpeaker):
+        async def speak(self, *, text: str, language: str) -> Speech:
+            await asyncio.sleep(0.5)
+            spoken.append(text)
+            return await super().speak(text=text, language=language)
+
+    monkeypatch.setattr(interview_service, "get_speech_provider", SlowSpeaker)
+    me = await _bought(client, mint_token, fake_s3)
+    started = await client.post(f"{BASE}/sessions", headers=me["headers"])
+    url = _audio(started.json()["id"], 0)
+
+    answers = await asyncio.gather(*(client.get(url, headers=me["headers"]) for _ in range(6)))
+    assert [r.status_code for r in answers] == [200] * 6
+    assert spoken == [started.json()["questions"][0]["prompt"]]
+
+    # The wait has an end, and says that it was the voice.
+    monkeypatch.setattr(interview_service, "CLAIM_WAIT_SECONDS", 0.3)
+    fake_s3.objects.clear()
+    claim = interview_service._claim(me["id"], "voice")
+    assert await claim.acquire()
+    refused = await client.get(url, headers=me["headers"])
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["code"] == "interview_question_audio_unavailable"
+    await claim.release()

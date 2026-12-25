@@ -41,6 +41,17 @@ class InboxDestination(_Base):
     from the template and the event behind it, never from the text."""
 
     kind: Literal[
+        "COLLEGE_INVITATIONS",
+        "INVITES",
+        "JOBS",
+        "COURSES",
+        "INTERVIEWS",
+        "STAFF_SUPPORT",
+        "DISPUTES",
+        "VERIFICATION",
+        "ROSTER",
+        "HIRING",
+        "PRIVACY",
         "APPLICATION",
         "APPLICATIONS",
         "JOB",
@@ -57,9 +68,11 @@ class InboxDestination(_Base):
 
 
 class InboxItem(_Base):
+    heading: str | None = None
     id: uuid.UUID
     template_code: str
     body: str
+    subject: str | None = None
     created_at: datetime
     read_at: datetime | None
     destination: InboxDestination = InboxDestination(kind="INBOX")
@@ -71,7 +84,22 @@ class InboxPage(_Base):
     unread: int
 
 
+class TopicOptions(_Base):
+    #: The one yes a student gives: job suggestions, reminders and offers on
+    #: their phone. Interviews, hiring, messages, payments and support have no
+    #: option here, because they are the service (client, 2026-12-23).
+    marketing: bool | None = None
+    consent_version: Literal["jobs-v2", "jobs-v3"] | None = None
+    #: An employer owner's daily email of new applicants.
+    digest: bool | None = None
+    quiet_start: int | None = Field(default=None, ge=18, le=24)
+    quiet_end: int | None = Field(default=None, ge=9, le=11)
+    timezone: str | None = Field(default=None, max_length=64)
+
+
 class PreferencesResponse(_Base):
+    options: dict[str, bool | int | str] = Field(default_factory=dict)
+    devices: int = 0
     locale: str
     sms_enabled: bool
     email_enabled: bool
@@ -85,6 +113,7 @@ class UpdatePreferencesRequest(_Base):
     """Send only what changes. The in-app inbox cannot be turned off: it is
     where a message the law requires still reaches you."""
 
+    options: TopicOptions | None = None
     locale: LocaleCode | None = None
     sms_enabled: bool | None = None
     email_enabled: bool | None = None
@@ -99,6 +128,10 @@ class PushDeviceRequest(_Base):
         pattern=r"^ExponentPushToken\[[A-Za-z0-9_-]+\]$|^ExpoPushToken\[[A-Za-z0-9_-]+\]$",
     )
     platform: Literal["android", "ios"]
+
+
+class ForegroundRequest(_Base):
+    token: str = Field(min_length=20, max_length=256)
 
 
 class PushDeviceDeleteRequest(_Base):

@@ -43,7 +43,7 @@ export function classifyApplyError(error: unknown): ApplyFailure {
   const retryable = status === undefined || status === 429 || status >= 500;
   return {
     kind: "failed",
-    message: getApiErrorMessage(error, "Could not submit this application."),
+    message: status === 402 ? "Membership is required to apply." : getApiErrorMessage(error, "Could not submit this application."),
     retryable,
   };
 }

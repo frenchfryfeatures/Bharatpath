@@ -18,6 +18,7 @@ import {
   withJobDetailDefaults,
 } from "@/features/jobs";
 import { AiInterviewLabel } from "@/features/jobs/ai-interview-label";
+import { givesWay } from "@/lib/api/error-message";
 import { useGetEmployerJobQuery } from "@/store/employer/jobs";
 import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
 
@@ -39,8 +40,8 @@ export function JobViewPage({ jobId }: { jobId: string }) {
   const router = useRouter();
   const {
     data: job,
+    currentData,
     isLoading,
-    isError,
     error,
   } = useGetEmployerJobQuery(jobId, {
     // Moving an applicant does not touch the job's cache entry, so the stage
@@ -58,7 +59,7 @@ export function JobViewPage({ jobId }: { jobId: string }) {
     return <JobFormSkeleton />;
   }
 
-  if (isError || !job) {
+  if (!job || givesWay({ currentData, error })) {
     return (
       <main className="grid min-h-full place-items-center bg-[#f7f8fa] p-6">
         <EmployerErrorState

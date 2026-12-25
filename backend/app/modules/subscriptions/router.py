@@ -63,10 +63,15 @@ def _plan_response(plan: Any) -> PlanResponse:
 def _subscription_response(current: service.SubscriptionStatus) -> SubscriptionResponse:
     row = current.subscription
     if row is None:
-        return SubscriptionResponse(state="NONE", has_access=current.has_access)
+        return SubscriptionResponse(
+            state="NONE",
+            has_access=current.has_access,
+            through_college=current.through_college,
+        )
     return SubscriptionResponse(
         state=row.state,
         has_access=current.has_access,
+        through_college=current.through_college,
         plan_code=current.plan.code if current.plan else None,
         period=current.plan.period if current.plan else None,
         current_period_start=row.current_period_start,

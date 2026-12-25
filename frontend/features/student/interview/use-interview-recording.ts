@@ -196,9 +196,9 @@ export function useInterviewRecording(id: string) {
       try {
         response = await fetch(signed.url, { method: "PUT", headers: { "Content-Type": contentType }, body: clip.blob });
       } catch {
-        throw new Error("Your recording could not reach interview storage. Try sending it again.");
+        throw new Error("Your recording did not go through. Check your connection and send it again.");
       }
-      if (!response.ok) throw new Error("Interview storage could not accept your recording. Try sending it again.");
+      if (!response.ok) throw new Error("Your recording was not accepted. Try sending it again.");
       await completeAnswer({ id, index: current.index, durationMs: clip.durationMs }).unwrap();
       setSavedThrough(current.index);
       answerSaved = true;

@@ -106,21 +106,21 @@ export function emptyInviteBody(total: number, searching: boolean): string {
   return searching ? 'Try a different role or company.' : 'Try another invitation status.';
 }
 
-/** What the confirmation says, the web dialog's words. */
+/** What the confirmation says: the web dialog's words, with this app's own tab names. */
 export function confirmInviteText(invitation: Invitation, accept: boolean): { title: string; message: string } {
   return {
     title: accept ? 'Accept invitation?' : 'Decline invitation?',
     message:
       `${invitation.job_title ?? 'Unavailable role'} · ${invitation.employer_name ?? 'Employer'}. ` +
       (accept
-        ? 'Your application will appear under Shortlisted on your board.'
+        ? 'Your application will appear as Shortlisted under Track, Applications.'
         : 'This is final. The employer cannot invite you to this job again.'),
   };
 }
 
-/** The line shown after an answer, the web banner's words. */
+/** The line shown after an answer: the web banner's words, with this app's own tab names. */
 export function answeredInviteText(invitation: Invitation): string {
   return invitation.status === 'ACCEPTED'
-    ? 'Invitation accepted. Your application is on your board.'
+    ? 'Invitation accepted. Your application is under Track, Applications.'
     : 'Invitation declined. The employer cannot invite you to this job again.';
 }

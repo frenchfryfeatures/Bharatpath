@@ -2,6 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { all, button, drawer, named, textOf } from "./draw.mjs";
+import { component } from "./support/component.mjs";
+
+const messages = component("lib/api/error-message.ts", { "./errors": { ApiError: class extends Error {} } }).exports;
 
 const TERMS = ["6 questions in each interview, up to 2 minutes each.", "25 interview seats for this job.", "You can add Priority questions after payment.", "Unused seats are not refunded."];
 const offers = [
@@ -24,6 +27,7 @@ function panel({ view = job(), role = "EMPLOYER_OWNER", outcome = null, ...query
       "@/store/employer/ai-interviews": {
         useGetJobInterviewQuery: () => ({ data: view, isLoading: false, isError: false, refetch: () => { calls.refetched++; }, ...query }),
       },
+      "@/lib/api/error-message": messages,
       "@/lib/auth/use-session-identity": { useSessionIdentity: () => ({ user: { backendRole: role } }) },
       "./use-package-payment": {
         usePackagePayment: () => ({ buy: (kind) => calls.bought.push(kind), busy: false, error: null, outcome, checkAgain() {}, dismiss() {}, testPayment: null }),

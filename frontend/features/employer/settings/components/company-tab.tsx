@@ -3,6 +3,7 @@
 import { EmployerLogoCard } from "./employer-logo-card";
 
 import { choiceLabel, humanizeCode } from "@/lib/format/labels";
+import { NAME_PROBLEM, holdsAnAddress } from "@/lib/https-link";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
@@ -31,6 +32,8 @@ import { KybReviewHistory } from "@/features/employer/onboarding/components/kyb-
 import { useGetEmployerKybFormQuery, useGetEmployerKybQuery } from "@/store/employer/kyb";
 import {
   clearPendingTab,
+  EDITABLE_COMPANY_FIELDS,
+  refreshCompanyProfile,
   replaceCompanyProfile,
   saveCompanyProfile,
   selectCompanyProfile,
@@ -86,20 +89,30 @@ const EMPLOYER_TYPE_MAP: Record<string, string> = {
 
 const URL_REGEX = /^https:\/\/([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/\S*)?$/;
 
-/** The fields this tab saves. Statutory details are KYB's and never sent. */
-const EDITABLE_FIELDS: readonly EditableCompanyField[] = [
-  "tradeName",
-  "industry",
-  "employeeCountBand",
-  "website",
-  "about",
-];
-
 /** "acme.in" becomes "https://acme.in"; the server accepts https only. */
 function normaliseWebsite(value: string): string {
   const trimmed = value.trim();
   if (!trimmed || /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
+}
+
+/** What has to change before the profile can be saved, by field. */
+function companyProblems(
+  company: Pick<CompanyProfile, "website" | "tradeName">,
+  saved: Pick<CompanyProfile, "tradeName"> | null,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const website = normaliseWebsite(company.website);
+  if (website && !URL_REGEX.test(website)) {
+    errors.website = "Enter a website starting with https:// (e.g. https://yourcompany.in).";
+  } else if (website.length > 255) {
+    errors.website = "Use 255 characters or fewer.";
+  }
+  // A name saved before this rule stands until somebody changes it.
+  if (company.tradeName !== saved?.tradeName && holdsAnAddress(company.tradeName)) {
+    errors.tradeName = NAME_PROBLEM;
+  }
+  return errors;
 }
 
 function text(value: unknown): string {
@@ -249,6 +262,9 @@ export function CompanyTab() {
   const [updateOrganisation, { isLoading: isSaving }] =
     useUpdateEmployerOrganisationMutation();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  // A changed password leaves the page, so unsaved details are asked about first.
+  const [passwordAsked, setPasswordAsked] = useState(false);
+  const [kybUnsaved, setKybUnsaved] = useState(false);
 
   const [showUndertakings, setShowUndertakings] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -343,9 +359,12 @@ export function CompanyTab() {
       about: profile(organisation?.about, kybAnswers.about),
     };
 
-    // The dirty-state effect below recomputes from the new profile.
+    // This runs again on every return to the browser tab: the answers are
+    // asked for again and carry freshly signed document links, so they differ
+    // even when nothing has changed. The dirty-state effect below recomputes
+    // from the new profile.
+    dispatch(refreshCompanyProfile({ saved: initialCompany, was: baselineRef.current }));
     baselineRef.current = initialCompany;
-    dispatch(replaceCompanyProfile(initialCompany));
   }, [dispatch, organisation, kyb]);
 
   // Compute dirty state whenever company values change
@@ -353,7 +372,7 @@ export function CompanyTab() {
     if (!baselineRef.current) return;
     const b = baselineRef.current;
 
-    const changed = EDITABLE_FIELDS.some((field) => company[field] !== b[field]);
+    const changed = EDITABLE_COMPANY_FIELDS.some((field) => company[field] !== b[field]);
 
     setIsDirty(changed);
     dispatch(setHasUnsavedChanges(changed));
@@ -400,11 +419,7 @@ export function CompanyTab() {
   };
 
   const validateAll = (): boolean => {
-    const errors: Record<string, string> = {};
-    const website = normaliseWebsite(company.website);
-    if (website && !URL_REGEX.test(website)) {
-      errors.website = "Enter a website starting with https:// (e.g. https://yourcompany.in).";
-    }
+    const errors = companyProblems(company, baselineRef.current);
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -416,7 +431,7 @@ export function CompanyTab() {
 
     // Send only what changed, so a save never clears a field nobody touched.
     const changes: Partial<Pick<CompanyProfile, EditableCompanyField>> = {};
-    for (const field of EDITABLE_FIELDS) {
+    for (const field of EDITABLE_COMPANY_FIELDS) {
       if (next[field] !== baseline[field]) changes[field] = next[field];
     }
 
@@ -452,12 +467,16 @@ export function CompanyTab() {
       const url = pendingNavigationUrl;
       setPendingNavigationUrl(null);
       window.location.href = url;
+    } else if (passwordAsked) {
+      setPasswordAsked(false);
+      setPasswordOpen(true);
     }
   };
 
   const handleStayOnPage = () => {
     dispatch(clearPendingTab());
     setPendingNavigationUrl(null);
+    setPasswordAsked(false);
   };
 
   const industryOptions = [
@@ -475,7 +494,7 @@ export function CompanyTab() {
   const gstDoc = findDocument("doc_gst");
   const authDoc = findDocument("doc_authorisation");
 
-  const showUnsavedDialog = Boolean(pendingTab || pendingNavigationUrl);
+  const showUnsavedDialog = Boolean(pendingTab || pendingNavigationUrl || passwordAsked);
 
   return (
     <div className="w-full space-y-6 pb-24">
@@ -499,7 +518,7 @@ export function CompanyTab() {
       )}
 
       {/* Changes a reviewer asked for, or a rejection to start again from */}
-      {isOwner && kyb && <KybChangesPanel kyb={kyb} />}
+      {isOwner && kyb && <KybChangesPanel kyb={kyb} onUnsaved={setKybUnsaved} />}
 
       {/* 1. PUBLIC PROFILE (Editable directly) */}
       <section className="rounded-xl border border-[#e0e4e9] bg-white p-5 shadow-sm sm:p-6">
@@ -531,8 +550,11 @@ export function CompanyTab() {
                 value={company.tradeName}
                 onChange={update("tradeName")}
                 placeholder="e.g. Acme Tech (leave blank if same as legal name)"
-                className={inputClass}
+                className={`${inputClass} ${validationErrors.tradeName ? "border-[#e5484d] ring-1 ring-[#e5484d]" : ""}`}
               />
+              {validationErrors.tradeName && (
+                <p className="mt-1 text-xs text-[#b42318]">{validationErrors.tradeName}</p>
+              )}
               <p className="mt-1 text-[11px] text-[#718096]">
                 The brand name candidates recognise on listings.
               </p>
@@ -984,7 +1006,7 @@ export function CompanyTab() {
         </p>
         <button
           type="button"
-          onClick={() => setPasswordOpen(true)}
+          onClick={() => (isDirty || kybUnsaved ? setPasswordAsked(true) : setPasswordOpen(true))}
           className="min-h-9 cursor-pointer rounded-lg border border-[#d6dbe2] bg-white px-3.5 text-xs font-bold text-[#172033]"
         >
           Change password
@@ -1005,9 +1027,15 @@ export function CompanyTab() {
       <ConfirmModal
         open={showUnsavedDialog}
         title="You have unsaved changes"
-        description="You have made changes to your company profile that have not been saved yet. If you leave without saving, your changes will be discarded. Please save your changes."
-        confirmLabel="Leave without saving"
-        cancelLabel="Stay and save"
+        description={
+          !passwordAsked
+            ? "You have made changes to your company profile that have not been saved yet. If you leave without saving, your changes will be discarded. Please save your changes."
+            : isDirty
+              ? "Changing your password signs you out, and the details you have not saved are lost. Save them first to keep them."
+              : "Changing your password signs you out, and the verification changes you have not submitted are lost. Submit them for review first to keep them."
+        }
+        confirmLabel={passwordAsked ? "Continue without saving" : "Leave without saving"}
+        cancelLabel={passwordAsked ? "Go back" : "Stay and save"}
         tone="danger"
         onClose={handleStayOnPage}
         onConfirm={handleDiscardAndLeave}

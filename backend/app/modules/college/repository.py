@@ -559,6 +559,19 @@ async def recount(session: AsyncSession, record: RosterImport) -> None:
     await session.flush()
 
 
+async def invitations_sent_since(
+    session: AsyncSession, *, tenant_id: uuid.UUID, since: datetime
+) -> list[tuple[datetime, int]]:
+    """How many went out at each time, newest first. One sending has one time."""
+    result = await session.execute(
+        select(RosterEntry.sent_at, func.count())
+        .where(RosterEntry.tenant_id == tenant_id, RosterEntry.sent_at > since)
+        .group_by(RosterEntry.sent_at)
+        .order_by(RosterEntry.sent_at.desc())
+    )
+    return [(sent_at, count) for sent_at, count in result.all()]
+
+
 async def send_pending(
     session: AsyncSession, *, tenant_id: uuid.UUID, import_id: uuid.UUID, now: datetime
 ) -> list[uuid.UUID]:

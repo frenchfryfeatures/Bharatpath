@@ -226,7 +226,7 @@ export function ApplicationBoard() {
   const error = draft ? dateIssue(draft) : "";
   return (
     <StudentPage className="!pt-0">
-      <div ref={panel} className="mx-auto max-w-[1440px] pb-28">
+      <div ref={panel} className="mx-auto max-w-[1440px]">
         <div className="sticky top-0 z-10 bg-[#FFFCF7] pb-3 pt-2">
           <nav
             aria-label="Application views"

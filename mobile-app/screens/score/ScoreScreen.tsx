@@ -12,7 +12,8 @@
  * it would be an explanation of the score.
  */
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -27,15 +28,17 @@ import {
   type CandidateScoreResponse,
   type ScoreScaleResponse,
 } from '@/services/api/scoring';
+import { isTemporaryFailure } from '@/services/profile/signUpProgress';
 import {
   bandSegments,
   formatComputedAt,
+  missingScore,
   SCORE_NOTE,
   SCORE_PAGE_TITLE,
-  SCORE_PENDING_MESSAGE,
-  SCORE_PENDING_TITLE,
   SCORE_DETAILS,
   SCORE_IMPROVE,
+  scoreRoute,
+  type MissingScore,
 } from './score-view';
 
 export interface ScoreScreenProps {
@@ -43,16 +46,18 @@ export interface ScoreScreenProps {
   /** Opens the shareable card for this score. */
   onShare: (score: CandidateScoreResponse) => void;
   onContinue: () => void;
+  /** Where to ask for a score, or for a membership. */
+  onOpen: (route: string) => void;
   onOpenDetails: () => void;
   onOpenImprove: () => void;
 }
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; error: unknown; message: string }
   | { kind: 'ready'; score: CandidateScoreResponse; scale: ScoreScaleResponse | null };
 
-export function ScoreScreen({ onBack, onShare, onContinue, onOpenDetails, onOpenImprove }: ScoreScreenProps) {
+export function ScoreScreen({ onBack, onShare, onContinue, onOpen, onOpenDetails, onOpenImprove }: ScoreScreenProps) {
   const [state, setState] = useState<Load>({ kind: 'loading' });
   const request = useRef(0);
 
@@ -64,7 +69,9 @@ export function ScoreScreen({ onBack, onShare, onContinue, onOpenDetails, onOpen
       if (request.current === id) setState({ kind: 'ready', score, scale });
     } catch (error) {
       if (request.current === id) {
-        setState({ kind: 'error', message: scoringErrorMessage(error, 'Could not load your Bharatpath Score.') });
+        const message = scoringErrorMessage(error, 'Could not load your Bharatpath Score.');
+        // A dropped connection takes nothing away. A plan that has ended does.
+        setState((was) => (was.kind === 'ready' && isTemporaryFailure(error) ? was : { kind: 'error', error, message }));
       }
     }
   }, []);
@@ -87,22 +94,7 @@ export function ScoreScreen({ onBack, onShare, onContinue, onOpenDetails, onOpen
             <View accessibilityLabel="Loading Bharatpath Score" style={styles.center}>
               <ActivityIndicator color="#5F4DB2" />
             </View>
-          ) : state.kind === 'error' ? (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Bharatpath Score unavailable</Text>
-              <Text style={styles.body}>{state.message}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setState({ kind: 'loading' });
-                  void load();
-                }}
-                style={styles.secondaryButton}
-              >
-                <Text style={styles.secondaryButtonText}>Try again</Text>
-              </Pressable>
-            </View>
-          ) : state.score.status === 'READY' && state.score.value != null ? (
+          ) : state.kind === 'ready' && state.score.status === 'READY' && state.score.value != null ? (
             <ReadyScore
               score={state.score}
               value={state.score.value}
@@ -113,13 +105,45 @@ export function ScoreScreen({ onBack, onShare, onContinue, onOpenDetails, onOpen
               onOpenImprove={onOpenImprove}
             />
           ) : (
-            <View style={[styles.card, { alignItems: 'center' }]}>
-              <Text style={styles.cardTitle}>{SCORE_PENDING_TITLE}</Text>
-              <Text style={[styles.body, { textAlign: 'center' }]}>{SCORE_PENDING_MESSAGE}</Text>
-            </View>
+            <NoScore
+              missing={state.kind === 'error' ? missingScore(null, state.error) : missingScore(state.score.status)}
+              reason={state.kind === 'error' ? state.message : undefined}
+              onAction={(missing) => {
+                if (missing.kind !== 'unavailable') return onOpen(scoreRoute(missing));
+                setState({ kind: 'loading' });
+                void load();
+              }}
+            />
           )}
         </ScrollView>
       </SafeAreaView>
+    </View>
+  );
+}
+
+/** `reason` is what the server said, shown when we cannot say more than that. */
+function NoScore({ missing, reason, onAction }: {
+  missing: MissingScore;
+  reason?: string;
+  onAction: (missing: MissingScore) => void;
+}) {
+  return (
+    <View style={[styles.card, { alignItems: 'center' }]}>
+      <Text style={[styles.cardTitle, { textAlign: 'center' }]}>{missing.title}</Text>
+      <Text style={[styles.body, { textAlign: 'center' }]}>
+        {(missing.kind === 'unavailable' && reason) || missing.message}
+      </Text>
+      {missing.action ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onAction(missing)}
+          style={[missing.kind === 'unavailable' ? styles.secondaryButton : styles.primaryButton, { alignSelf: 'stretch' }]}
+        >
+          <Text style={missing.kind === 'unavailable' ? styles.secondaryButtonText : styles.primaryButtonText}>
+            {missing.action}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

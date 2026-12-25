@@ -82,6 +82,16 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         # next one is thirty seconds away and picks up the same rows.
         "options": {"expires": 25.0},
     },
+    "ses-notification-feedback": {
+        "task": "notifications.ses_feedback",
+        "schedule": schedule(run_every=60.0),
+        "options": {"expires": 55.0},
+    },
+    "marketing-slots": {
+        "task": "notifications.marketing",
+        "schedule": crontab(minute="*/15"),
+        "options": {"expires": 600},
+    },
     "push-pending": {
         "task": "notifications.push_pending",
         "schedule": schedule(run_every=30.0),
@@ -145,22 +155,18 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         "schedule": crontab(minute="15"),
         "options": {"expires": 3000.0},
     },
-    # Messages a crashed worker decided and never sent. The
-    # rows it recovers are ones no redelivery will ever pick up -- a nudge's
-    # sequence number is already claimed, so the nudge sweep will not
-    # generate it a second time. Hourly is ample: `ORPHAN_AFTER_MINUTES` is
-    # fifteen, so nothing here is younger than that anyway.
+    # Recover orphaned work and deliver due conditional emails and retries.
     "orphaned-notifications": {
         "task": "notifications.send_orphaned",
-        "schedule": crontab(minute="55"),
+        "schedule": crontab(minute="*/5"),
         "options": {"expires": 3000.0},
     },
-    # End-of-day reminder (2026-11-23). 14:30-17:00 UTC is 20:00-22:30 IST;
+    # The streak sweep only allows the 19:00 to 21:00 IST window.
     # the task enforces the window itself and sends each person at most one
     # a day, so the repeats only catch anyone a failed tick missed.
     "daily-reminder": {
         "task": "notifications.daily_reminder",
-        "schedule": crontab(hour="14-17", minute="0,30"),
+        "schedule": crontab(hour="13-15", minute="0,30"),
         "options": {"expires": 1500.0},
     },
     # -- daily -------------------------------------------------------------

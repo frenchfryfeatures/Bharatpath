@@ -4,7 +4,8 @@
  * Used by the job screen's form and by Saathi, one question at a time.
  */
 import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { Check } from 'phosphor-react-native';
 
 import {
@@ -102,7 +103,7 @@ const styles = StyleSheet.create({
   markOn: { borderColor: '#5F4DB2', backgroundColor: '#5F4DB2' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
   optionText: { flex: 1, fontSize: 14, color: '#26334B' },
-  input: { borderWidth: 1, borderColor: '#8A80A3', borderRadius: 12, backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: '#0A1931', minHeight: 48 },
+  input: { fontFamily: 'GeneralSans-Regular', borderWidth: 1, borderColor: '#8A80A3', borderRadius: 12, backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: '#0A1931', minHeight: 48 },
   textarea: { minHeight: 120 },
   inputError: { borderColor: '#B42318' },
   error: { color: '#B42318', fontSize: 12, fontWeight: '600' },

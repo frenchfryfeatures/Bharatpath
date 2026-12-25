@@ -7,6 +7,15 @@ import type {
   TeamRole,
 } from "./types";
 
+/** The fields the company tab saves. Statutory details are KYB's and never sent. */
+export const EDITABLE_COMPANY_FIELDS: readonly EditableCompanyField[] = [
+  "tradeName",
+  "industry",
+  "employeeCountBand",
+  "website",
+  "about",
+];
+
 const initialState: EmployerSettingsState = {
   activeTab: "company",
 
@@ -74,6 +83,25 @@ const settingsSlice = createSlice({
       action: PayloadAction<EmployerSettingsState["company"]>,
     ) {
       state.company = action.payload;
+    },
+
+    /**
+     * Takes what the server holds now. A field that no longer reads as it did
+     * in `was`, the last answer, has been typed in and not saved: it stays.
+     */
+    refreshCompanyProfile(
+      state,
+      action: PayloadAction<{
+        saved: EmployerSettingsState["company"];
+        was: EmployerSettingsState["company"] | null;
+      }>,
+    ) {
+      const { saved, was } = action.payload;
+      const typed = state.company;
+      state.company = { ...saved };
+      for (const field of EDITABLE_COMPANY_FIELDS) {
+        if (was && typed[field] !== was[field]) state.company[field] = typed[field];
+      }
     },
 
     replaceTeamMembers(
@@ -235,6 +263,7 @@ const settingsSlice = createSlice({
 
 export const {
   replaceCompanyProfile,
+  refreshCompanyProfile,
   replaceTeamMembers,
   setActiveTab,
   updateCompanyField,

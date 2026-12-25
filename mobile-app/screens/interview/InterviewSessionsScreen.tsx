@@ -3,22 +3,23 @@
  *
  * Lists the candidate's past mock interview sessions from
  * `GET /candidate/interview/sessions` (newest first) and lets them open the
- * feedback report for any completed/evaluated one.
+ * feedback report for any finished one.
  *
  * Backend contract (`backend/app/modules/interview/schemas.py`):
  *   - `SessionSummary`: id, session_number, state, question_set_code,
  *     created_at, completed_at
  *   - `state`: CREATED | IN_PROGRESS | COMPLETED | EVALUATED | ABANDONED | FAILED
  *
- * Only COMPLETED and EVALUATED sessions have a report to read. CREATED and IN_PROGRESS
- * sessions can be resumed (the offer screen already handles the open one).
- * ABANDONED/FAILED are shown greyed out and not tappable.
+ * COMPLETED, EVALUATED and FAILED sessions open their report; for a FAILED one
+ * it says why there is no feedback. CREATED and IN_PROGRESS sessions can be
+ * resumed (the offer screen already handles the open one). ABANDONED is shown
+ * greyed out and not tappable.
  *
  * The score is never shown here (invariant: the report carries no number about
  * the candidate). Each row shows the session number, date, and a status pill.
  */
 import { useScreenRefresh } from '@/hooks/useScreenRefresh';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -40,11 +41,13 @@ import {
   WarningCircle,
 } from 'phosphor-react-native';
 import { Radii } from '@/theme/tokens';
+import { AppToast } from '@/components/feedback/AppToast';
 import {
   InterviewSessionSummary,
   interviewErrorMessage,
   listInterviewSessions,
 } from '@/services/api/interview';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 
 interface Props {
   onBack?: () => void;
@@ -57,18 +60,24 @@ export function InterviewSessionsScreen({ onBack }: Props) {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [membershipNeeded, setMembershipNeeded] = useState(false);
+  const shown = useRef(false); // For a refresh that fails.
 
   const load = useCallback(async () => {
     setError(null);
+    setLoading(true); // Seen only while there is nothing to show.
     try {
       setSessions(await listInterviewSessions());
+      shown.current = true;
     } catch (caught) {
-      setError(
-        interviewErrorMessage(
-          caught,
-          'Could not load your interview sessions.',
-        ),
+      const refused = isSubscriptionRequiredError(caught);
+      const reason = interviewErrorMessage(
+        caught,
+        'Could not load your interview sessions.',
       );
+      setMembershipNeeded(refused);
+      if (shown.current && !refused) AppToast.error(reason);
+      else setError(reason);
     } finally {
       setLoading(false);
     }
@@ -90,21 +99,18 @@ export function InterviewSessionsScreen({ onBack }: Props) {
     router.push({ pathname: '/interview-report', params: { sessionId } });
   };
 
-  const completed = (sessions ?? []).filter(
-    (s) => s.state === 'COMPLETED' || s.state === 'EVALUATED',
+  const completed = (sessions ?? []).filter((s) =>
+    ['COMPLETED', 'EVALUATED', 'FAILED'].includes(s.state),
   );
   const inProgress = (sessions ?? []).filter((s) => s.state === 'IN_PROGRESS' || s.state === 'CREATED');
   const other = (sessions ?? []).filter(
-    (s) =>
-      s.state !== 'COMPLETED' &&
-      s.state !== 'EVALUATED' &&
-      s.state !== 'IN_PROGRESS' && s.state !== 'CREATED',
+    (s) => !completed.includes(s) && !inProgress.includes(s),
   );
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       <View style={styles.header}>
-        <Pressable style={styles.back} onPress={goBack}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={goBack}>
           <ArrowLeft size={18} color="#0A1931" weight="bold" />
         </Pressable>
         <Text style={styles.headerTitle}>Interview reports</Text>
@@ -127,10 +133,14 @@ export function InterviewSessionsScreen({ onBack }: Props) {
         ) : error ? (
           <View style={styles.centerState}>
             <WarningCircle size={42} color="#993A22" weight="fill" />
-            <Text style={styles.centerTitle}>Could not load</Text>
+            <Text style={styles.centerTitle}>{membershipNeeded ? 'Your membership is not active' : 'Could not load'}</Text>
             <Text style={styles.centerBody}>{error}</Text>
-            <Pressable style={styles.primary} onPress={load}>
-              <Text style={styles.primaryText}>Try again</Text>
+            <Pressable
+              style={styles.primary}
+              onPress={membershipNeeded ? () => router.push('/subscription') : load}
+              accessibilityRole="button"
+            >
+              <Text style={styles.primaryText}>{membershipNeeded ? 'See membership plans' : 'Try again'}</Text>
             </Pressable>
           </View>
         ) : (sessions ?? []).length === 0 ? (
@@ -268,7 +278,7 @@ function StatusPill({ state }: { state: InterviewSessionSummary['state'] }) {
     CREATED: { label: 'Not started', bg: '#EFEAE0', fg: '#5F6B80' },
     ABANDONED: { label: 'Abandoned', bg: '#EFEAE0', fg: '#5F6B80' },
     FAILED: {
-      label: 'Failed',
+      label: 'Feedback could not be prepared',
       bg: '#F8E2DC',
       fg: '#993A22',
       icon: <WarningCircle size={11} color="#993A22" weight="fill" />,
@@ -389,6 +399,7 @@ const styles = StyleSheet.create({
   },
   rowBottom: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingLeft: 52,
@@ -408,7 +419,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: Radii.pill,
   },
-  pillText: { fontFamily: 'GeneralSans-Semibold', fontSize: 11 },
+  pillText: { flexShrink: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 11 },
   primary: {
     alignItems: 'center',
     paddingVertical: 14,

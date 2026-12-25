@@ -39,12 +39,14 @@ import hashlib
 import json
 import re
 import uuid
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
+from app.core.links import is_shareable_link
 from app.core.schemas import ApiSchema
-from app.modules.jobs.personal_questions import asks_about_age_or_gender
+from app.modules.jobs.personal_questions import asks_about_age_or_gender, asks_about_the_person
 
 Text = Annotated[str, Field(max_length=200)]
 Line = Annotated[str, Field(min_length=1, max_length=500)]
@@ -537,6 +539,47 @@ def check_against_columns(
     primary = details.skills.primary
     if primary and primary.casefold() not in {s.casefold() for s in skills}:
         return "the primary skill must be one of the required skills"
+    return None
+
+
+#: What an edit has to write before its pay is judged.
+_PAY = {"details", "salary_min_minor", "salary_max_minor"}
+
+
+def save_problem(
+    details: JobDetails, written: Mapping[str, Any], *, low: int, high: int, draft: bool
+) -> str | None:
+    """Why an employer's save is refused, or None (2026-12-24).
+
+    **Newer than some stored jobs, so not on the models above**: `parse_stored`
+    reads every job back through those, and one written before a rule must
+    still open. For the same reason an edit answers only for what it writes:
+    `written` is what this request sends, while `details`, `low` and `high`
+    are the job as it would be saved. An unfinished draft may leave out pay.
+    """
+    if "details" in written:
+        for question in details.screening_questions:
+            if asks_about_the_person(question.question, question.options):
+                return (
+                    f'The question "{question.question}" cannot be used. A screening question '
+                    "and its answers may not be about age, gender, marriage, pregnancy or "
+                    "family. Change it or remove it."
+                )
+        link = details.application.external_url
+        if link and not is_shareable_link(link):
+            return (
+                "Enter the full external application link, starting with https://. "
+                "It cannot have spaces or a user name in it."
+            )
+    if (
+        high == 0
+        and not draft
+        and written.keys() & _PAY
+        and details.compensation.salary_type != "INCENTIVE_ONLY"
+        # An unpaid internship is a real one, and could always be posted.
+        and details.basics.job_type != "INTERNSHIP"
+    ):
+        return "Enter the salary, or choose Incentive only as the salary type."
     return None
 
 

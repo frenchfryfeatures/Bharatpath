@@ -374,7 +374,7 @@ export function IndianCityDropdown({
                 accessibilityLabel="Search Indian cities"
               />
               {query.length > 0 && (
-                <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityRole="button">
+                <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search">
                   <X size={15} color="#5F6B80" weight="bold" />
                 </Pressable>
               )}

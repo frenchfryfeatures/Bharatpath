@@ -7,12 +7,15 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ArrowRight } from 'phosphor-react-native';
 import { JobCard } from '@/components/jobs/JobCard';
 import { RankedItem } from './RankedItem';
 import { rankingEvent,getRelatedJobs,getRecommendedJobs, type RecommendationKind } from '@/services/api/jobs';
+import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { readScreenCache, writeScreenCache } from '@/services/cache/screenCache';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
 import { JOB_CAROUSEL_GAP, jobCarouselLayout } from '@/utils/jobCarouselLayout';
@@ -22,7 +25,7 @@ const ACCENT = '#4B2AC4';
 interface RecommendedJobsSectionProps {
   kind: RecommendationKind;
   variant?: 'home' | 'detail';
-  onJobPress?: (id: string) => void;
+  onJobPress?: (id: string, exposure?: string) => void;
   onBrowseJobs?: () => void;
   limit?: number;
   excludeJobId?: string;
@@ -58,7 +61,21 @@ export function RecommendedJobsSection({
   const cacheKey = `recommended:${kind}:${limit}:${excludeJobId ?? ''}`;
 
   return (
-    <View style={[styles.section, onHome && styles.homeSection]}>
+    <RecommendationResults
+      key={cacheKey}
+      cacheKey={cacheKey}
+      kind={kind}
+      title={onHome ? `${title}. ${subtitle}` : title}
+      availableWidth={availableWidth}
+      cardHeight={cardHeight}
+      onCardHeightChange={onCardHeightChange}
+      limit={limit}
+      excludeJobId={excludeJobId}
+      refreshKey={refreshKey}
+      onJobPress={onJobPress}
+      onlyWithJobs={similar || excludeJobId !== undefined}
+      style={[styles.section, onHome && styles.homeSection]}
+    >
       <View style={styles.intro} onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, onHome && styles.homeTitle]}>
@@ -79,21 +96,7 @@ export function RecommendedJobsSection({
         </View>
         {onHome && <Text style={styles.subtitle}>{subtitle}</Text>}
       </View>
-
-      <RecommendationResults
-        key={cacheKey}
-        cacheKey={cacheKey}
-        kind={kind}
-        title={onHome ? `${title}. ${subtitle}` : title}
-        availableWidth={availableWidth}
-        cardHeight={cardHeight}
-        onCardHeightChange={onCardHeightChange}
-        limit={limit}
-        excludeJobId={excludeJobId}
-        refreshKey={refreshKey}
-        onJobPress={onJobPress}
-      />
-    </View>
+    </RecommendationResults>
   );
 }
 
@@ -109,7 +112,12 @@ interface RecommendationResultsProps {
   limit: number;
   excludeJobId?: string;
   refreshKey: number;
-  onJobPress?: (id: string) => void;
+  onJobPress?: (id: string, exposure?: string) => void;
+  /** Draw nothing, heading included, until there are jobs to show. */
+  onlyWithJobs: boolean;
+  style: StyleProp<ViewStyle>;
+  /** The section's heading. */
+  children: React.ReactNode;
 }
 
 function RecommendationResults({
@@ -123,14 +131,17 @@ function RecommendationResults({
   excludeJobId,
   refreshKey,
   onJobPress,
+  onlyWithJobs,
+  style,
+  children,
 }: RecommendationResultsProps) {
   const [result, setResult] = useState(() => readScreenCache<RecommendationResponse>(cacheKey));
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<false | 'failed' | 'membership'>(false);
   const [revision, setRevision] = useState(0);
   const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
 
-  const tallestCard = error ? 0 : Math.max(0, ...(result?.items.map((job) => measuredHeights[job.id] ?? 0) ?? []));
+  const tallestCard = error === 'membership' ? 0 : Math.max(0, ...(result?.items.map((job) => measuredHeights[job.id] ?? 0) ?? []));
   useEffect(() => {
     onCardHeightChange?.(kind, tallestCard);
   }, [kind, onCardHeightChange, tallestCard]);
@@ -153,8 +164,8 @@ function RecommendationResults({
         setResult(next);
         writeScreenCache(cacheKey, next);
       })
-      .catch(() => {
-        if (active) setError(true);
+      .catch((cause) => {
+        if (active) setError(isSubscriptionRequiredError(cause) ? 'membership' : 'failed');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -162,30 +173,36 @@ function RecommendationResults({
     return () => { active = false; };
   }, [cacheKey, excludeJobId, kind, limit, refreshKey, revision]));
 
+  // Similar jobs are an extra. A page without any does not mention them.
+  if (onlyWithJobs && (error === 'membership' || !result?.items.length)) return null;
+
+  const section = (content: React.ReactNode) => <View style={style}>{children}{content}</View>;
   if (loading && !result) {
-    return <ActivityIndicator color={ACCENT} accessibilityLabel={`Loading ${title}`} />;
+    return section(<ActivityIndicator color={ACCENT} accessibilityLabel={`Loading ${title}`} />);
   }
-  if (error) {
-    return (
+  if (error === 'membership') {
+    return section(<View style={styles.empty}><Text style={styles.body}>You’ll see jobs here when your membership is active.</Text></View>);
+  }
+  // Jobs already on the page stay when a refresh fails.
+  if (error && !result) {
+    return section(
       <View style={styles.empty}>
         <Text style={styles.body}>We couldn’t load these recommendations.</Text>
         <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
           <Text style={styles.link}>Try again</Text>
         </Pressable>
-      </View>
+      </View>,
     );
   }
   if (!result?.items.length) {
     const message = result?.has_basis
       ? 'No matching jobs right now. Check back as new roles are posted.'
-      : kind === 'similar-to-applied'
-        ? 'Apply for a job to see similar opportunities here.'
-        : 'Add your skills, experience and preferences to your profile to see relevant jobs.';
-    return <View style={styles.empty}><Text style={styles.body}>{message}</Text></View>;
+      : 'Add your skills, experience and preferences to your profile to see relevant jobs.';
+    return section(<View style={styles.empty}><Text style={styles.body}>{message}</Text></View>);
   }
 
   const layout = jobCarouselLayout(availableWidth, cardHeight !== undefined || result.items.length > 1);
-  return (
+  return section(
     <ScrollView
       horizontal
       style={styles.carousel}
@@ -204,18 +221,18 @@ function RecommendationResults({
           onContentHeightChange={onCardHeightChange ? (height) => measureCard(job.id, height) : undefined}
           job={job}
           applicationStage={job.application_stage}
-          onPress={() => {if(job.exposure_id) void rankingEvent('open',[job.exposure_id]);onJobPress?.(job.id)}}
+          onPress={() => {if(job.exposure_id) void rankingEvent('open',[job.exposure_id]);onJobPress?.(job.id, job.exposure_id)}}
           matchReason={matchReasonText(job.match_reasons)}
         /></RankedItem>
       ))}
-    </ScrollView>
+    </ScrollView>,
   );
 }
 
 const styles = StyleSheet.create({
   section: {
     gap: 14,
-    marginTop: 24,
+    marginTop: 32,
     alignSelf: 'stretch',
   },
   homeSection: {
