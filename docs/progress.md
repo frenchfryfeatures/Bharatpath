@@ -43,8 +43,11 @@ an interview.**
 
 - **The website goes out by itself when `uat` changes, before the server does.** Vercel does it, and
   only while the repository is public or the author is in its team.
-- **One known false alarm in the server checks**: a test sometimes never starts because its Redis
-  took over a second to answer (pull requests 119 and 121). Run the check again.
+- **A false alarm in the server checks, fixed the same day.** Three runs in two days (pull requests
+  119 and 121, and `uat` after it) failed with one test, a different one each time, that never
+  started. The set-up opens a new Redis connection before each of the 6,692 tests and gave up after
+  the app's own second. It now waits up to 30 (`REDIS_PATIENCE_SECONDS`, `tests/conftest.py`). The
+  app still gives up after one, and `tests/unit/test_suite_setup.py` holds both.
 
 ## 2026-12-25 — Leaving an interview is asked in our own dialog
 
