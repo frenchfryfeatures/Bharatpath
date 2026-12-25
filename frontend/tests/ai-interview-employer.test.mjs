@@ -104,6 +104,11 @@ test("a panel that could not be loaded can be asked for again", () => {
   assert.equal(calls.refetched, 1);
 });
 
+test("a server that does not know about interviews yet draws nothing", () => {
+  const { page } = panel({ data: undefined, isError: true, error: { status: 404, data: { detail: "Not Found" } } });
+  assert.equal(page.draw("JobInterviewPanel", { jobId: "j1" }), null);
+});
+
 // --- before payment -----------------------------------------------------------------
 function buyDialog(props = {}) {
   const calls = [];

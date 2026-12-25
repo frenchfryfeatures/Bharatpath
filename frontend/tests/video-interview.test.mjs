@@ -420,7 +420,10 @@ function keeping(calls, answers) {
   return {
     hook: accept,
     module: load(`${FEATURE}use-agreements.ts`, {
-      "@/lib/api/error-message": { getApiErrorCode: (error) => error.code },
+      "@/lib/api/error-message": {
+        ...load("lib/api/error-message.ts", { "./errors": load("lib/api/errors.ts") }),
+        getApiErrorCode: (error) => error.code,
+      },
       "@/store/student/learning.api": { useAcceptInterviewAgreementMutation: accept },
     }),
   };
@@ -575,6 +578,19 @@ test("nobody goes on until the tick is saved, except on a page older than the wo
   await old.screen.settle();
   await acceptPrivacy(old.screen);
   assert.deepEqual(old.calls.went, ["/student/interview/video"]);
+
+  // The website goes out before the server. One that cannot keep the tick yet
+  // must not stop an interview; a refusal with a reason still does.
+  const early = choosing({}, [{ status: 404, data: { detail: "Not Found" } }]);
+  early.cards()[0].props.onChange("VIDEO");
+  await early.screen.settle();
+  await acceptPrivacy(early.screen);
+  assert.deepEqual(early.calls.went, ["/student/interview/video"]);
+  const no = choosing({}, [{ status: 404, code: "not_found", data: { title: "Not found", code: "not_found" } }]);
+  no.cards()[0].props.onChange("VIDEO");
+  await no.screen.settle();
+  await acceptPrivacy(no.screen);
+  assert.deepEqual(no.calls.went, []);
 });
 
 test("an existing interview shows saved progress and requires confirmation to finish early", async () => {

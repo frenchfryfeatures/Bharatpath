@@ -571,6 +571,14 @@ export function givesWay({ currentData, error }: { currentData?: unknown; error?
 }
 
 /**
+ * The server has no such route: the website went out before it. Its own "not
+ * found" about a thing always carries a code.
+ */
+export function isMissingRoute(error: unknown): boolean {
+  return getApiErrorStatus(error) === 404 && !getApiErrorCode(error);
+}
+
+/**
  * FastAPI's 422 body: `{"detail": [{"loc": [...], "msg": "..."}]}`. Returns the
  * server's reasons as readable sentences, or an empty list when there are none.
  */

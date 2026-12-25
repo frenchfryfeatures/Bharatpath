@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { Button } from "@/components/ui/button";
-import { givesWay } from "@/lib/api/error-message";
+import { givesWay, isMissingRoute } from "@/lib/api/error-message";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { useGetJobInterviewQuery } from "@/store/employer/ai-interviews";
 
@@ -30,6 +30,8 @@ export function JobInterviewPanel({
   const payment = usePackagePayment({ jobId, onPaid: refetch });
   const [buying, setBuying] = useState(false);
 
+  // A server from before AI Interviews: the same as not on sale.
+  if (isMissingRoute(interview.error)) return null;
   if (givesWay(interview)) {
     return (
       <Frame framed={framed}>
