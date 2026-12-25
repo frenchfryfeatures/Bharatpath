@@ -231,6 +231,8 @@ console (`/admin/integrity/*`, listed below).
 | Method | Path | What it's for | Guide |
 |---|---|---|---|
 | GET | `/candidate/interview/offer` | Price, the device check, and whether a session would increase the score | [09](09-questionnaire-and-interview-apis.md) |
+| POST | `/candidate/interview/agreements` | Record an explicitly submitted interview agreement | [09](09-questionnaire-and-interview-apis.md) |
+| GET | `/candidate/interview/video-consent` | What a student agrees to before a video interview | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/device-checks/upload` | Issue an interview upload probe | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/device-checks` | Record a device check (before payment) | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/checkout` | Buy a mock interview session | [09](09-questionnaire-and-interview-apis.md) |
@@ -243,8 +245,28 @@ console (`/admin/integrity/*`, listed below).
 | GET | `/candidate/interview/sessions/{session_id}/recordings` | Play back the candidate's own answers | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/sessions/{session_id}/answers/{question_index}/upload` | Get a presigned URL to upload one answer | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/sessions/{session_id}/answers/{question_index}/complete` | Validate an uploaded answer and store it | [09](09-questionnaire-and-interview-apis.md) |
+| POST | `/candidate/interview/sessions/{session_id}/answers/{question_index}/photos/upload` | Get presigned URLs for the photos taken during one answer | [09](09-questionnaire-and-interview-apis.md) |
+| POST | `/candidate/interview/sessions/{session_id}/answers/{question_index}/photos/complete` | Say that one answer's photos have been sent | [09](09-questionnaire-and-interview-apis.md) |
+| GET | `/candidate/interview/sessions/{session_id}/camera/tips` | Tips from the review of the answers given so far | [09](09-questionnaire-and-interview-apis.md) |
+| DELETE | `/candidate/interview/sessions/{session_id}/camera` | Turn the camera off: delete the photos and carry on with audio | [09](09-questionnaire-and-interview-apis.md) |
+| POST | `/candidate/interview/sessions/{session_id}/finish-early` | End an incomplete interview without a report or score | [09](09-questionnaire-and-interview-apis.md) |
 | POST | `/candidate/interview/sessions/{session_id}/complete` | Finish a session once every answer is stored | [09](09-questionnaire-and-interview-apis.md) |
 | GET | `/candidate/interview/sessions/{session_id}/report` | Feedback on a completed session | [09](09-questionnaire-and-interview-apis.md) |
+
+## Candidate — employers' AI Interviews (`ai_interviews`)
+
+| Method | Path | What it's for | Guide |
+|---|---|---|---|
+| GET | `/candidate/ai-interviews` | My AI Interview invitations | [21](21-ai-interviews-apis.md) |
+| GET | `/candidate/ai-interviews/{interview_id}` | One invitation: the consent, the questions so far, where to carry on | [21](21-ai-interviews-apis.md) |
+| POST | `/candidate/ai-interviews/{interview_id}/decline` | Decline the invitation | [21](21-ai-interviews-apis.md) |
+| POST | `/candidate/ai-interviews/{interview_id}/start` | Agree to being recorded, and start | [21](21-ai-interviews-apis.md) |
+| POST | `/candidate/ai-interviews/{interview_id}/next-question` | Ask the next question | [21](21-ai-interviews-apis.md) |
+| GET | `/candidate/ai-interviews/{interview_id}/questions/{question_index}/audio` | The question, read aloud | [21](21-ai-interviews-apis.md) |
+| POST | `/candidate/ai-interviews/{interview_id}/questions/{question_index}/begin` | Recording has started | [21](21-ai-interviews-apis.md) |
+| POST | `/candidate/ai-interviews/{interview_id}/questions/{question_index}/recorded` | Recording has finished | [21](21-ai-interviews-apis.md) |
+| POST | `/candidate/ai-interviews/{interview_id}/questions/{question_index}/upload` | Where to send the recording | [21](21-ai-interviews-apis.md) |
+| PUT | `/candidate/ai-interviews/{interview_id}/questions/{question_index}` | The recording has been sent: keep it | [21](21-ai-interviews-apis.md) |
 
 ## Candidate — daily streaks (`engagement`)
 
@@ -354,6 +376,19 @@ console (`/admin/integrity/*`, listed below).
 | POST | `/employer/shortlist/{shortlist_id}/cancel` | Withdraw an invitation the candidate has not answered | [06](06-applications-pipeline-apis.md) |
 | DELETE | `/employer/shortlist/{shortlist_id}` | Remove a saved candidate | [06](06-applications-pipeline-apis.md) |
 
+## Employer — AI Interviews (`ai_interviews`)
+
+| Method | Path | What it's for | Guide |
+|---|---|---|---|
+| GET | `/employer/ai-interviews/offers` | What an AI Interview package costs | [21](21-ai-interviews-apis.md) |
+| GET | `/employer/ai-interviews/jobs/{job_id}` | A job's AI Interview package, seats and questions | [21](21-ai-interviews-apis.md) |
+| POST | `/employer/ai-interviews/jobs/{job_id}/checkout` | Pay for an AI Interview package | [21](21-ai-interviews-apis.md) |
+| PUT | `/employer/ai-interviews/jobs/{job_id}/questions` | Replace the employer's own questions | [21](21-ai-interviews-apis.md) |
+| GET | `/employer/ai-interviews/applications/{application_id}` | An applicant's interview, and whether they can be invited | [21](21-ai-interviews-apis.md) |
+| POST | `/employer/ai-interviews/applications/{application_id}/invitation` | Invite an applicant to the AI Interview | [21](21-ai-interviews-apis.md) |
+| DELETE | `/employer/ai-interviews/applications/{application_id}/invitation` | Take back an invitation that has not been opened | [21](21-ai-interviews-apis.md) |
+| GET | `/employer/ai-interviews/applications/{application_id}/recordings` | Play an applicant's recorded answers (audited) | [21](21-ai-interviews-apis.md) |
+
 ## College — organisation, team and logo (`college`, `profile_images`)
 
 | Method | Path | What it's for | Guide |
@@ -439,6 +474,8 @@ console (`/admin/integrity/*`, listed below).
 | GET | `/admin/candidates/{user_id}/score-timeline` | Every change in the candidate's score, oldest first (audited) | [13](13-admin-console-and-disputes-apis.md) |
 | GET | `/admin/candidates/{user_id}/interviews` | The mock interviews the candidate sat (audited) | [13](13-admin-console-and-disputes-apis.md) |
 | GET | `/admin/candidates/{user_id}/interviews/{session_id}/recordings` | Play back one interview's recorded answers (audited) | [13](13-admin-console-and-disputes-apis.md) |
+| GET | `/admin/candidates/{user_id}/ai-interviews` | The AI Interviews employers invited the candidate to (audited) | [21](21-ai-interviews-apis.md) |
+| GET | `/admin/candidates/{user_id}/ai-interviews/{interview_id}/recordings` | Play what an employer's AI Interview recorded (audited) | [21](21-ai-interviews-apis.md) |
 | GET | `/admin/candidates/{user_id}/courses` | The candidate's course purchases and progress (audited) | [13](13-admin-console-and-disputes-apis.md) |
 | GET | `/admin/candidates/{user_id}/applications` | Every job the candidate applied to, its stage, and stage analytics (audited) | [13](13-admin-console-and-disputes-apis.md) |
 | GET | `/admin/employers/{tenant_id}` | One employer across every module (audited) | [13](13-admin-console-and-disputes-apis.md) |

@@ -135,7 +135,7 @@ on top.
 | 2 | Scale is **700–990**; 700 is a base, not a floor *(client, 2026-08-27)* | 700 is added to every score, so the minimum possible value **is** 700 and **stored value == displayed value, always**. The floor machinery stays in the serializer because it is config-driven and free, but it is currently a **no-op** — nothing can fall below it. Ceiling 990 is arithmetic (700+200+30+60), not a clamp. | Property test: no combination of resume points and add-ons produces a value outside 700–990. **An assertion that fires on the ceiling is a bug, not a business rule** — test that it never fires across the corpus. |
 | 3 | Score never human-editable — **directly or indirectly** | No route accepts a score value. DB grant: application role has no `UPDATE` on `scores`. Writes go through `scoring.persist()` only. **New:** writing a `course_completions` or `interview_sessions` row now moves a score, so those writes are role-restricted and audited like a reveal. | Route-table test asserting no endpoint exposes a writable score field; DB permission test; **permission test on every add-on-completion write path**. |
 | **4′** | **Add-on contributions are bounded, typed and versioned** *(replaces rescinded rule 4)* | `scoring` accepts add-on contributions **only** as typed completion events with a `contribution_version`. Caps live in `scoring/domain.py` as pure functions: **one course exists on the platform, purchasable once, +30 total**; interviews **+20 per session to a maximum of +60** (sessions beyond the third may be purchased but earn nothing). `questionnaire` and `interview` still import nothing from `scoring` — the dependency runs the other way, `scoring` reads their events. | Property test: no sequence of add-on completions, in any order or quantity, can push a score past its cap or past 990. `import-linter` contract inverted, still enforced in CI. **Re-verified end to end 2026-09-16**: four mock interview sessions bought, recorded and completed through the real routes give `addon_value` 20, 40, 60, 60; every session is a stored contributing event and the score replays exactly. |
-| 5 | No age-gating | No `date_of_birth` / `age` column anywhere. No validator referencing 18. | Schema scan test failing on any column matching `dob\|date_of_birth\|age`. |
+| 5 | No age-gating | No `date_of_birth` / `age` column anywhere. No validator referencing 18. **One exception, the client's, 2026-12-23:** the consent wording for a *video* mock interview includes "I am 18 or older". It is a declaration inside a versioned consent: nothing asks for, checks or stores an age, and audio interviews and every other screen stay open to all. | Schema scan test failing on any column matching `dob\|date_of_birth\|age`. |
 | 6 | No financial or lending framing | Banned-vocabulary check across source, migrations, schemas, locale files: "credit score", "loan", "creditworth", "eligibility score", "CIBIL". | `scripts/check_vocabulary.py` as a CI gate. |
 | 7 | Employers see masked data **without an active access window** — and never the raw score at all | Discovery returns a `MaskedCandidate` schema that **structurally cannot** hold name, phone, email, or raw score. Revealed reads use a different schema and a different repository method. **Restructured in v6 (R14):** the gate is no longer a per-candidate `unlocks` row but **an active employer access window**. One check, one place: `require_active_access_window` on every revealing route. The revealed schema still carries the display score, never `raw_value`. | Contract test fuzzing discovery responses, asserting no PII field present; JSON shape snapshot; schema test asserting no employer response model has a `raw_value` field; **an expiry test — the window lapses mid-session and the very next read returns masked data**. |
 | **7′** | **Every reveal of candidate PII is audited, even under blanket access** *(new in v6)* | Blanket access removes the natural one-row-per-unlock audit trail, but **PRD §3.9 does not stop applying** — every action revealing private data must be logged. So the audit moves to the read: each candidate profile an employer opens writes an `audit_events` row in the same transaction as the reveal. | Audit-count assertion on every revealing endpoint. **Volume test** — the audit path must survive an employer paging through thousands of profiles without becoming the bottleneck. |
@@ -724,7 +724,8 @@ device_checks(id, user_id, mic_ok, audio_out_ok, network_kbps, storage_mb,
               quiet_env_ok, passed, checked_at)
 ```
 
-No camera field, no video field, no lighting field. See [§13](#resolved).
+No camera field, no video field, no lighting field, and still none since video interviews were
+added (2026-12-23): the camera has its own set-up step. See [§13](#resolved).
 
 **A completed session now contributes +20 to the score, to a maximum of +60 across all
 sessions.** The cap is enforced in `scoring/domain.py`, not here — this table only records that a
@@ -1392,6 +1393,10 @@ maintains the SRS), storage and bandwidth drop by roughly an order of magnitude,
 and evaluation pipeline shrink accordingly. Opus/AAC mono at 16 kHz puts a 30-second answer at
 ~20 KB, which is what makes progressive upload viable on 2G. **Applied:** Day 16; [§3](#3-stack),
 [§6](#6-data-model--the-spine), [§11](#11-performance-budget).
+**Reversed 2026-12-23:** the client agreed to a Video Interview beside the audio one, for adults,
+at a higher price. Answers of both kinds were 3 minutes from then until 2026-12-25, when the
+client put them back to 2.
+[Design](superpowers/specs/2026-12-23-video-interview-design.md).
 
 **D1 — Twilio for OTP and SMS delivery.** *(Client, 2026-08-24)*
 Twilio **Verify** for candidate login OTP, called from the Cognito custom-auth Lambdas; Twilio
@@ -1781,7 +1786,7 @@ machinery either way, but it ships with placeholder numbers unless these land. A
 |---|---|
 | Q1 — in-app recording, not a phone call | Resolved 2026-08-24, **re-confirmed** by R7 |
 | Q2 — which score an employer sees | **Closed** by R4 — the floored one, always |
-| Q3 — audio only, no video | Resolved 2026-08-24, unchanged |
+| Q3 — audio only, no video | Resolved 2026-08-24, **reversed 2026-12-23** |
 | Q4 — Cognito, two user pools | Resolved 2026-08-24, unchanged |
 | Q5 — wallet vs. per-unlock billing | **Superseded** by R5; the employer half survives as `questions.txt` Q8 |
 | Q7 — anonymous session lifetime | **Moot** — R3 deleted the anonymous session |
@@ -1854,7 +1859,7 @@ Resolved by the client's comments and note. Full detail in [§13](#13-decisions-
 | Ref | Subject | Status |
 |---|---|---|
 | Q1 | In-app recording, not phone call | ☑ Resolved 2026-08-24, re-confirmed 08-24 comment |
-| Q3 | Audio only, no video | ☑ Resolved 2026-08-24 |
+| Q3 | Audio only, no video | ☑ Resolved 2026-08-24, reversed 2026-12-23: video is a second option |
 | Q4 | Cognito, two user pools | ☑ Resolved 2026-08-24 |
 | D1 | Twilio Verify for OTP, Messaging for SMS | ☑ Resolved 2026-08-24 |
 | R1 | Paid add-ons DO change the score | ☑ **Resolved 2026-08-27** |

@@ -70,6 +70,7 @@ it). Written as each is covered — not all exist yet.
 | — | `resume_builder` | — | not yet written (APIs: [18](18-resume-builder-apis.md)) |
 | — | `support` | — | not yet written (APIs: [19](19-support-apis.md)) |
 | — | `access` | — | not yet written (APIs: [20](20-access-management-apis.md)) |
+| — | `ai_interviews` | — | not yet written (APIs: [21](21-ai-interviews-apis.md)) |
 
 ## Cross-cutting
 
