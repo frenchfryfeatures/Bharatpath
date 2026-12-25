@@ -65,7 +65,13 @@ def test_a_payment_may_be_for_an_ai_interview_package() -> None:
 def test_a_role_may_still_hold_every_permission_it_could_before() -> None:
     """The rule is written again whole, so a permission added by a revision in
     between would be lost, and the roles that hold it with it."""
-    assert set(_migration().grantable()) == GRANTABLE
+    from alembic.script import ScriptDirectory
+
+    combined = ScriptDirectory(str(ROOT / "alembic")).get_revision(
+        "0056_merge_referrals_interviews"
+    )
+    assert combined is not None
+    assert set(_migration().grantable()) < set(combined.module.grantable()) == GRANTABLE
 
 
 def test_the_storage_rule_never_deletes_before_the_promise_does() -> None:

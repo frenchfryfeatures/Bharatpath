@@ -12,9 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   Bell,
+  Gift,
   ArrowRight,
   TrendUp,
   TrendDown,
@@ -243,6 +244,14 @@ export function HomeScreen({
             </View>
 
             <View style={styles.headerActionsRow}>
+              <Pressable
+                style={({ pressed }) => [styles.iconButton, pressed && styles.buttonPressed]}
+                onPress={() => router.push('/rewards')}
+                accessibilityRole="button"
+                accessibilityLabel="Rewards"
+              >
+                <Gift size={19} color={Colors.purple} weight="duotone" />
+              </Pressable>
               {/* Notification Bell Button with Red Badge */}
               <Pressable
                 style={({ pressed }) => [

@@ -42,6 +42,7 @@ class AuditAction(StrEnum):
     """
 
     INSIGHTS_CONFIG_CHANGED = "insights_config_changed"
+    REFERRAL_CONFIG_CHANGED = "referral_config_changed"
     PROFILE_INSIGHTS_READ = "profile_insights_read"
 
     # Candidate PII reveals - invariant 7'

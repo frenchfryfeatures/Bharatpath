@@ -206,6 +206,9 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     ),
     # -- the person's own content: erased --------------------------------
     "candidate_profiles": _erase("user_id", "Their name, location and career profile details."),
+    "personal_codes": _erase("user_id", "Public invite code."),
+    "referral_journeys": _erase("referrer_id", "Remove tracking for either participant."),
+    "referral_rewards": _retain("Payment-linked reward ledger, without names or tracking."),
     "resume_files": _erase("user_id", "The uploaded CV. The S3 object goes with the row."),
     "resume_checkpoints": _erase("user_id", "Saved profile snapshots, labels and bookmarks."),
     "resume_score_usage": _erase("user_id", "Monthly scoring reservations and outcomes."),

@@ -259,6 +259,8 @@ async function signUpForm(phone, read) {
   shared['@/theme/tokens'] = load('theme/tokens.ts', shared);
   const view = load('screens/auth/SignUpScreen.tsx', {
     ...shared,
+    'expo-router': { useLocalSearchParams: () => ({}) },
+    '@/services/api/referrals': { readInvite: async () => undefined },
     'expo-document-picker': { getDocumentAsync: async () => ({ canceled: false, assets: [phone.chosen] }) },
     '@/utils/logger': { logger: { step() {}, info() {}, warn() {}, error() {} } },
     '@/context/AuthContext': { useAuthContext: () => phone.auth },

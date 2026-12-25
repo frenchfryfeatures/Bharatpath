@@ -95,7 +95,7 @@ export function SignupFrame({
           {aside ?? <JourneyAside phase={phase} />}
         </aside>
         <section aria-label="Student signup form" className={`min-w-0 ${conversationMode ? "flex min-h-0 flex-col overflow-hidden py-6" : "py-8"}`}>
-          <div className={`mx-auto w-full max-w-[600px] lg:mx-0 ${conversationMode ? "flex h-full min-h-0 flex-col" : ""}`}>{children}</div>
+          <div className={`mx-auto w-full ${phase === "start" ? "max-w-[660px]" : "max-w-[600px]"} lg:mx-0 ${conversationMode ? "flex h-full min-h-0 flex-col" : ""}`}>{children}</div>
         </section>
       </main>
     </div>
@@ -386,6 +386,7 @@ interface FieldProps {
   error?: string;
   optional?: boolean;
   loading?: boolean;
+  labelMode?: "visible" | "hidden" | "group";
   children: ReactNode;
 }
 
@@ -395,13 +396,18 @@ export function Field({
   hint,
   error,
   loading = false,
+  labelMode = "visible",
   children,
 }: Readonly<FieldProps>) {
   return (
     <div className="flex flex-col gap-1.5" data-field-invalid={Boolean(error) || undefined}>
-      <label htmlFor={id} className="text-[13px] font-semibold text-[#0A1931]">
-        {label}
-      </label>
+      {labelMode === "group" ? (
+        <span id={`${id}-label`} className="text-[13px] font-semibold text-[#0A1931]">{label}</span>
+      ) : (
+        <label htmlFor={id} className={labelMode === "hidden" ? "sr-only" : "text-[13px] font-semibold text-[#0A1931]"}>
+          {label}
+        </label>
+      )}
       <div className="relative" aria-busy={loading || undefined}>
         <div className={loading ? "invisible" : undefined} inert={loading || undefined}>{children}</div>
         {loading && <div role="status" aria-label={`Reading ${label} from resume`} className="absolute inset-0 min-h-[54px] animate-pulse rounded-[16px] bg-[#EDE8E1]" />}

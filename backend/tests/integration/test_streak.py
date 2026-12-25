@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
-from tests.conftest import _seed_url, sessions
+from tests.conftest import _seed_url, delete_test_subject, delete_test_user, sessions
 
 pytestmark = pytest.mark.integration
 
@@ -46,7 +46,7 @@ async def candidate():
         )
     yield user_id
     async with seed() as session, session.begin():
-        await session.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(user_id)})
+        await delete_test_user(session, user_id)
 
 
 @pytest.fixture
@@ -289,7 +289,7 @@ async def test_the_api_flow_for_a_candidate(client, mint_token) -> None:
         assert history.json() == []
     finally:
         async with sessions(_seed_url())() as session, session.begin():
-            await session.execute(text("DELETE FROM users WHERE cognito_sub = :s"), {"s": subject})
+            await delete_test_subject(session, subject)
 
 
 async def test_a_business_user_has_no_streak(client, mint_token, business_member) -> None:

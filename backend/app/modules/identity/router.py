@@ -26,6 +26,7 @@ from typing import Any
 from fastapi import APIRouter, File, Request, UploadFile, status
 
 from app.core.deps import CurrentUser, DbSession, stop_if_gone
+from app.modules.candidate import referrals
 from app.modules.candidate import service as candidate_service
 from app.modules.identity import service
 from app.modules.identity.schemas import (
@@ -129,6 +130,26 @@ async def me(user: CurrentUser, session: DbSession) -> MeResponse:
             session, tenant_id=user.tenant_id
         ),
     )
+
+
+@router.post("/referrals")
+async def track_referral(
+    payload: referrals.Tracking, request: Request, session: DbSession
+) -> referrals.Ticket:
+    from app.core import ratelimit
+
+    await ratelimit.enforce("referrals.track", subject=_client_ip(request) or "unknown")
+    return await referrals.track(session, payload)
+
+
+@router.post("/referrals/complete")
+async def referred_signup(
+    payload: referrals.Ticket, user: CurrentUser, session: DbSession
+) -> MeResponse:
+    """Resolve the verified identity and consume the invite in the same transaction."""
+    if user.role == "CANDIDATE":
+        await referrals.register(session, user.user_id, payload)
+    return await me(user, session)
 
 
 def _client_ip(request: Request) -> str | None:

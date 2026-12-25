@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { captureInvite } from "@/lib/auth/referral";
 import { useRouter } from "next/navigation";
 
 import { AccountDestinationLoading } from "@/components/common/account-destination-loading";
@@ -205,6 +206,7 @@ export function StudentSignup() {
 
   useEffect(() => {
     let cancelled = false;
+    captureInvite();
 
     authService
       .me()

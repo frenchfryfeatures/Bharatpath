@@ -64,6 +64,7 @@ def _tunables() -> tuple[Tunable, ...]:
     from app.modules.analytics import domain as analytics
     from app.modules.applications import domain as applications
     from app.modules.assistant import domain as assistant
+    from app.modules.candidate import referrals
     from app.modules.courses import assessment_domain as courses_assessments
     from app.modules.discovery import domain as discovery
     from app.modules.engagement import domain as engagement
@@ -131,6 +132,12 @@ def _tunables() -> tuple[Tunable, ...]:
             verify=lambda d: integrity.thresholds_from_config(d, version="seed"),
             note="Tolerances for the eight dishonest-CV rules. Delegated "
             "to us by the client 2026-09-11. Severity policy is NOT config.",
+        ),
+        Tunable(
+            key=referrals.CONFIG_KEY,
+            document=lambda: {"points": referrals.DEFAULT_POINTS},
+            verify=referrals.Settings.model_validate,
+            note="Points per paid referral. Zero pauses awards.",
         ),
         Tunable(
             key="engagement.streak_rules",

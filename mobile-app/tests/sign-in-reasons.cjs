@@ -84,6 +84,8 @@ test('signing up: an email of a business account is not told to sign in, one of 
     }));
     const view = load('screens/auth/SignUpScreen.tsx', {
       ...refusing(page, status, code),
+      'expo-router': { useLocalSearchParams: () => ({}) },
+      '@/services/api/referrals': { readInvite: async () => undefined, beginInvite: async () => {} },
       '@/services/profile/onboarding': load('services/profile/onboarding.ts'),
     });
     await page.settle();

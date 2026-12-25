@@ -377,6 +377,7 @@ class Settings(BaseSettings):
     #: Public origin of this API, e.g. `https://api.bharatpath.in`. No
     #: trailing slash.
     public_api_base_url: str = ""
+    referral_web_origin: str = "https://bharatpath.com"
 
     # -- celery ------------------------------------------------------------
     # Every environment sets this; the deployed host and local development

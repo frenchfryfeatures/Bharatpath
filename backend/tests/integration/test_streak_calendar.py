@@ -20,7 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from app.modules.engagement.domain import ACTIVITY_RETENTION_DAYS
-from tests.conftest import _seed_url, sessions
+from tests.conftest import _seed_url, delete_test_subject, delete_test_user, sessions
 
 pytestmark = pytest.mark.integration
 
@@ -48,7 +48,7 @@ async def candidate():
         )
     yield user_id
     async with seed() as session, session.begin():
-        await session.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(user_id)})
+        await delete_test_user(session, user_id)
 
 
 async def _open(user_id: uuid.UUID, n: int):
@@ -169,7 +169,7 @@ async def test_the_calendar_reads_only_its_own_candidate(candidate) -> None:
         assert view.active_days == 0
     finally:
         async with sessions(_seed_url())() as session, session.begin():
-            await session.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(other)})
+            await delete_test_user(session, other)
 
 
 # --- retention: one year ---------------------------------------------------------
@@ -246,7 +246,7 @@ async def test_the_calendar_over_http(client, mint_token) -> None:
         assert refused.json()["code"] == "streak_calendar_range_invalid"
     finally:
         async with sessions(_seed_url())() as session, session.begin():
-            await session.execute(text("DELETE FROM users WHERE cognito_sub = :s"), {"s": subject})
+            await delete_test_subject(session, subject)
 
 
 async def test_a_business_user_has_no_calendar(client, mint_token, business_member) -> None:

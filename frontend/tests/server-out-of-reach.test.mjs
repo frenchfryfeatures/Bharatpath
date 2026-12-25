@@ -129,6 +129,7 @@ function signUp(answers, saved = { career: { completed: true, details: {}, resum
   const query = (value) => () => [() => ({ unwrap: async () => value })];
   const nothing = () => [() => ({ unwrap: async () => ({}) }), {}];
   const page = component("features/student/onboarding/components/student-signup.tsx", {
+    "@/lib/auth/referral": { captureInvite() {} },
     "next/navigation": { useRouter: () => router },
     "@/config/portal": { PORTAL_TYPES: {} },
     "@/features/auth/services/auth.service": { authService: { me: server(answers) } },

@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -76,5 +76,56 @@ class CandidateProfile(Base):
             "full_name",
             postgresql_using="gin",
             postgresql_ops={"full_name": "gin_trgm_ops"},
+        ),
+    )
+
+
+class PersonalCode(Base):
+    """Public invite, separate from the tenant credential in referral_codes."""
+
+    __tablename__ = "personal_codes"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    code: Mapped[str] = mapped_column(String(12), unique=True)
+
+
+class ReferralJourney(Base):
+    __tablename__ = "referral_journeys"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    referrer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    referred_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), unique=True)
+    clicked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    utm_source: Mapped[str | None] = mapped_column(String(128))
+    utm_medium: Mapped[str | None] = mapped_column(String(128))
+    utm_campaign: Mapped[str | None] = mapped_column(String(128))
+    utm_content: Mapped[str | None] = mapped_column(String(128))
+    utm_term: Mapped[str | None] = mapped_column(String(128))
+
+    __table_args__ = (
+        CheckConstraint("referrer_id <> referred_id", name="ck_referral_other_user"),
+        CheckConstraint(
+            "(registered_at IS NULL) = (referred_id IS NULL) AND "
+            "(registered_at IS NULL OR started_at IS NOT NULL)",
+            name="ck_referral_registration",
+        ),
+        Index("ix_referral_history", "referrer_id", "registered_at", "id"),
+    )
+
+
+class ReferralReward(Base):
+    """The first real settlement, including a zero-point settlement while paused."""
+
+    __tablename__ = "referral_rewards"
+
+    referred_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    referrer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id"), unique=True)
+    paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    points: Mapped[int]
+    __table_args__ = (
+        CheckConstraint(
+            "referrer_id <> referred_id AND points BETWEEN 0 AND 1000000", name="ck_referral_reward"
         ),
     )

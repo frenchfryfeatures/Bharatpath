@@ -14,14 +14,14 @@ import {ProfileInsightsSummary} from "./ProfileInsightsScreen";
  *
  * Sections:
  * - Tiles: Active applications, and Add-ons (2026-12-16)
- * - MY INFORMATION (Profile details, Job preferences, Builder, Saved jobs,
+ * - MY INFORMATION (Profile details, Job preferences, Builder, Refer & Earn, Saved jobs,
  *   Subscription, College, Interview report; Language only when
  *   LANGUAGE_CHOICE_ENABLED). Skill courses are reached through Add-ons.
  * - PRIVACY AND DATA (Change password, Profile views, Contact support,
  *   Privacy Policy, Logout; your data is in the Privacy Policy screen)
  * - Sticky bottom tab bar with "You" tab active
  */
-import {router} from "expo-router";
+import { router } from 'expo-router';
 import React from 'react';
 import {
   View,
@@ -44,9 +44,10 @@ import {
   MicrophoneStage,
   Translate,
   Eye,
-  DownloadSimple,
+
   SignOut,
   GraduationCap,
+  Gift,
   CreditCard,
   PencilSimple,
   SlidersHorizontal,
@@ -332,6 +333,16 @@ export function ProfileScreen({
             >
               <FileText size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.menuItemTitle}>Bharatpath Builder</Text>
+              <CaretRight size={16} color="#5F6B80" weight="bold" />
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [styles.menuItem, pressed && styles.cardPressed]}
+              onPress={() => router.push('/refer-earn')}
+              accessibilityRole="button"
+            >
+              <Gift size={20} color={Colors.navy} weight="duotone" />
+              <Text style={styles.menuItemTitle}>Refer &amp; Earn</Text>
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 
