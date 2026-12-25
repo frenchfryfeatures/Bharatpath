@@ -15,8 +15,9 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /srv
 
+# ffmpeg takes the sound out of a video answer (`ai_interviews/sound.py`).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential libpq5 curl \
+ && apt-get install -y --no-install-recommends build-essential libpq5 curl ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
 # Amazon's RDS CA bundle. RDS forces TLS and its certificates chain to this,

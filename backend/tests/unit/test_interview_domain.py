@@ -9,7 +9,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.modules.interview.bank import QUESTIONS_PER_SESSION, SESSIONS_THAT_EARN_POINTS
+from app.modules.interview.bank import (
+    ANSWER_SECONDS,
+    QUESTIONS_PER_SESSION,
+    SESSIONS_THAT_EARN_POINTS,
+)
 from app.modules.interview.domain import (
     COMPLETED_STATES,
     DEVICE_CHECK_VALID_FOR,
@@ -160,6 +164,18 @@ def test_an_answer_is_judged_on_size_format_and_duration() -> None:
         args.update(override)
         rejection = validate_answer(**args)  # type: ignore[arg-type]
         assert rejection is not None and rejection.code == code
+
+
+def test_an_answer_runs_to_two_minutes() -> None:
+    """The client's limit, 2026-12-25 (it was three for two days). A browser that
+    ignores the bitrate asked for records at 128 kbps: it must pass."""
+    assert ANSWER_SECONDS == 120
+    size = 125 * 128_000 // 8
+    assert validate_answer(head=OGG, size_bytes=size, duration_ms=120_000) is None
+    assert validate_answer(head=OGG, size_bytes=size, duration_ms=125_000) is None
+    late = validate_answer(head=OGG, size_bytes=size, duration_ms=126_000)
+    assert late is not None and late.code == "answer_duration_out_of_range"
+    assert MAX_ANSWER_BYTES == 3 * 1024 * 1024
 
 
 def test_the_key_is_derived_from_issued_ids_only() -> None:

@@ -204,6 +204,52 @@ def _pipeline_case(method: str, suffix: str, body: dict[str, Any] | None = None)
     return case
 
 
+def _ai_interview_job_case(method: str, suffix: str, body: dict[str, Any] | None = None) -> Case:
+    """2026-12-24. The switch is on and the prices are there, so what refuses
+    is the lookup of the job and not a feature that is switched off."""
+
+    async def case(client: Any, attacker: dict, victim: dict) -> Any:
+        from tests.integration.ai_interview_helpers import on_sale
+
+        async with on_sale():
+            response = await client.request(
+                method,
+                f"{API}/employer/ai-interviews/jobs/{victim['job_id']}{suffix}",
+                json=body,
+                headers=attacker["headers"],
+            )
+        async with sessions(_seed_url())() as session:
+            for table in ("ai_interview_checkouts", "ai_interview_questions"):
+                written = await session.scalar(
+                    text(f"SELECT count(*) FROM {table} WHERE job_id = :j"),
+                    {"j": victim["job_id"]},
+                )
+                assert written == 0, table
+        return response
+
+    return case
+
+
+def _ai_interview_applicant_case(method: str, suffix: str) -> Case:
+    async def case(client: Any, attacker: dict, victim: dict) -> Any:
+        application = await _victim_application(victim)
+        response = await client.request(
+            method,
+            f"{API}/employer/ai-interviews/applications/{application}{suffix}",
+            headers=attacker["headers"],
+        )
+        await _assert_untouched(application)
+        async with sessions(_seed_url())() as session:
+            invited = await session.scalar(
+                text("SELECT count(*) FROM ai_interviews WHERE application_id = :a"),
+                {"a": application},
+            )
+        assert invited == 0
+        return response
+
+    return case
+
+
 async def _reveal_other_member(client: Any, attacker: dict, victim: dict) -> Any:
     """A candidate belongs to no tenant, so what this route must protect is the
     other organisation's people: naming tenant B's staff member as a candidate
@@ -410,6 +456,30 @@ CROSS_TENANT_CASES: dict[tuple[str, str], Case] = {
         "POST", "/cancel"
     ),
     ("DELETE", f"{API}/employer/shortlist/{{shortlist_id}}"): _shortlist_case("DELETE", ""),
+    # AI Interviews (2026-12-24).
+    ("GET", f"{API}/employer/ai-interviews/jobs/{{job_id}}"): _ai_interview_job_case("GET", ""),
+    ("POST", f"{API}/employer/ai-interviews/jobs/{{job_id}}/checkout"): _ai_interview_job_case(
+        "POST", "/checkout", {"kind": "AUDIO"}
+    ),
+    ("PUT", f"{API}/employer/ai-interviews/jobs/{{job_id}}/questions"): _ai_interview_job_case(
+        "PUT", "/questions", {"questions": [{"text": "Why us and not them?", "priority": True}]}
+    ),
+    (
+        "GET",
+        f"{API}/employer/ai-interviews/applications/{{application_id}}",
+    ): _ai_interview_applicant_case("GET", ""),
+    (
+        "POST",
+        f"{API}/employer/ai-interviews/applications/{{application_id}}/invitation",
+    ): _ai_interview_applicant_case("POST", "/invitation"),
+    (
+        "DELETE",
+        f"{API}/employer/ai-interviews/applications/{{application_id}}/invitation",
+    ): _ai_interview_applicant_case("DELETE", "/invitation"),
+    (
+        "GET",
+        f"{API}/employer/ai-interviews/applications/{{application_id}}/recordings",
+    ): _ai_interview_applicant_case("GET", "/recordings"),
 }
 
 

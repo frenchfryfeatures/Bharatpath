@@ -47,6 +47,24 @@ forbidden_modules =
     app.modules.scoring
 
 ; ---------------------------------------------------------------------------
+; An employer's AI Interview never scores anybody (2026-12-24).
+;
+; The employer watches six recordings and decides. There is no rating, no
+; summary and no route to the BharatPath Score or to an integrity signal, in
+; either direction. Direct imports only: the module reads applications and
+; jobs through their services, which judge eligibility on the score themselves.
+; ---------------------------------------------------------------------------
+[importlinter:contract:ai-interviews-never-score]
+name = AI Interviews never import scoring or integrity
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    app.modules.ai_interviews
+forbidden_modules =
+    app.modules.scoring
+    app.modules.integrity
+
+; ---------------------------------------------------------------------------
 ; A message never carries the score.
 ;
 ; An SMS is readable by anyone holding the phone, and the score sits behind a
@@ -139,6 +157,7 @@ source_modules =
     app.modules.employer
     app.modules.jobs
     app.modules.applications
+    app.modules.ai_interviews
     app.modules.discovery
     app.modules.college
     app.modules.analytics
@@ -191,6 +210,7 @@ source_modules =
     app.modules.kyb
     app.modules.jobs
     app.modules.applications
+    app.modules.ai_interviews
     app.modules.discovery
     app.modules.billing
     app.modules.subscriptions
@@ -233,6 +253,7 @@ source_modules =
     app.modules.kyb
     app.modules.jobs
     app.modules.applications
+    app.modules.ai_interviews
     app.modules.discovery
     app.modules.billing
     app.modules.subscriptions
@@ -287,6 +308,7 @@ source_modules =
     app.modules.kyb
     app.modules.jobs
     app.modules.applications
+    app.modules.ai_interviews
     app.modules.discovery
     app.modules.billing
     app.modules.subscriptions
@@ -316,6 +338,7 @@ type = forbidden
 source_modules =
     app.modules.*.domain
     app.modules.courses.assessment_domain
+    app.modules.interview.visual_domain
 forbidden_modules =
     sqlalchemy
     redis

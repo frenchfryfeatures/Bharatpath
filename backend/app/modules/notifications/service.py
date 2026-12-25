@@ -106,6 +106,7 @@ NUDGE_CONFIG_KEY: Final = "notifications.nudges"
 COURSE_NUDGE_CONFIG_KEY: Final = "notifications.course_nudges"
 NUDGE_PAGE_SIZE: Final = 500
 EMPLOYER_OWNER_ROLES: Final = frozenset({"EMPLOYER_OWNER"})
+EMPLOYER_HIRING_ROLES: Final = EMPLOYER_OWNER_ROLES | {"EMPLOYER_RECRUITER"}
 COLLEGE_ADMIN_ROLES: Final = frozenset({"COLLEGE_ADMIN"})
 
 
@@ -265,6 +266,14 @@ async def _addressees(
                 session, _uuid(payload.get("tenant_id")), EMPLOYER_OWNER_ROLES
             )
         )
+    elif audience == "AI_INTERVIEW_HOST":
+        tenant_id, host = _uuid(payload.get("tenant_id")), _uuid(payload.get("invited_by"))
+        hiring = await _organisation_members(session, tenant_id, EMPLOYER_HIRING_ROLES)
+        ids = (
+            [host]
+            if host in hiring
+            else list(await _organisation_members(session, tenant_id, EMPLOYER_OWNER_ROLES))
+        )
     elif audience == "COLLEGE_ADMINS":
         ids = list(
             await _organisation_members(
@@ -332,6 +341,8 @@ async def _variables(
             values[name] = int(payload["amount_minor"])
         elif name == "date" and payload.get("debit_not_before"):
             values[name] = datetime.fromisoformat(str(payload["debit_not_before"]))
+        elif name == "when" and payload.get("expires_at"):
+            values[name] = datetime.fromisoformat(str(payload["expires_at"]))
         elif name == "reason":
             tenant_id = _uuid(payload.get("tenant_id"))
             submission_id = _uuid(payload.get("submission_id"))

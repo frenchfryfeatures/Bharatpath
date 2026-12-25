@@ -9,7 +9,8 @@ Three implementations:
 
 * **Unconfigured** -- the default. The audio route answers 503
   `interview_question_audio_unavailable` and the app shows the text alone.
-* **Sarvam** (`sarvam.SarvamSpeechProvider`, `bulbul`) -- the real one. It
+* **Sarvam** (`sarvam.SarvamSpeechProvider`, `bulbul`, voice Ishita) -- the
+  real one. It
   reads every one of our nine locales and processes in India.
 * **Stub** -- half a second of silence as WAV, for tests and local work
   without a key; `Settings` refuses it in staging and production.

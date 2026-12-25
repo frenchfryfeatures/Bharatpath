@@ -2,7 +2,7 @@
 to speech (`bulbul`), for the questions (2026-10-16, at the end).
 
 **The batch API, not the REST one.** Sarvam's synchronous endpoint takes under
-thirty seconds of audio and an answer runs to `bank.ANSWER_SECONDS` (120), so
+thirty seconds of audio and an answer runs to `bank.ANSWER_SECONDS`, so
 a REST call would refuse most real answers. A batch job takes up to two hours
 per file: create the job, PUT the audio to the signed URL it returns, start
 it, poll, then fetch the output JSON through a signed download URL. Latency is
@@ -36,7 +36,7 @@ logger = get_logger(__name__)
 
 TIMEOUT: Final = httpx.Timeout(60.0, connect=10.0)
 POLL_SECONDS: Final = 3.0
-#: A two-minute answer that has not transcribed in five is not going to; the
+#: A three-minute answer that has not transcribed in five is not going to; the
 #: task retries later rather than holding a worker.
 MAX_WAIT_SECONDS: Final = 300.0
 
@@ -198,8 +198,18 @@ def _json(response: httpx.Response) -> dict[str, Any]:
 
 TTS_TIMEOUT: Final = httpx.Timeout(30.0, connect=10.0)
 
+#: **The interviewer is Ishita and nobody else** (client, 2026-12-24). Fixed
+#: here and not a setting, so no host's `.env` can bring another voice back.
+#: Sarvam lists this one for English and Hindi mixed; it was heard reading all
+#: nine of our languages before it was chosen for them. Changing any of these
+#: re-speaks a kept question the next time it is played (`service.question_audio`).
+TTS_MODEL: Final = "bulbul:v4-flash"
+TTS_SPEAKER: Final = "ishita_enhi_companion"
+TTS_PACE: Final = 1
+
 #: Our locale -> Sarvam's language. All nine are spoken; anything else is read
-#: as Indian English, which also reads code-mixed text.
+#: as Indian English, which also reads code-mixed text. The language decides how
+#: numbers are said: an English question sent as `hi-IN` says 2024 in Hindi.
 _TTS_LANGUAGES: Final = {
     code: f"{code}-IN" for code in ("en", "hi", "bn", "kn", "mr", "pa", "gu", "ta", "te")
 }
@@ -218,9 +228,7 @@ class SarvamSpeechProvider:
             raise QuestionAudioUnavailableError()
         self._key = settings.sarvam_api_key.get_secret_value()
         self._base = settings.sarvam_base_url
-        self._model = settings.sarvam_tts_model
-        self._speaker = settings.sarvam_tts_speaker
-        self.version = f"{self._model}/{self._speaker}"
+        self.version = f"{TTS_MODEL}/{TTS_SPEAKER}"
 
     async def speak(self, *, text: str, language: str) -> Speech:
         try:
@@ -235,8 +243,9 @@ class SarvamSpeechProvider:
                     json={
                         "text": text,
                         "language_code": tts_language(language),
-                        "model": self._model,
-                        "speaker": self._speaker,
+                        "model": TTS_MODEL,
+                        "speaker": TTS_SPEAKER,
+                        "pace": TTS_PACE,
                         "output_audio_codec": "mp3",
                     },
                 )

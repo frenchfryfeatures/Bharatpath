@@ -1,7 +1,7 @@
 """One call to the OpenAI Responses API with a strict JSON schema, and nothing else.
 
-Shared by CV extraction (`scoring/openai_extractor.py`) and interview feedback
-(`interview/evaluation.py`). Both want the same thing: JSON shaped by *our*
+Shared by CV extraction (`scoring/openai_extractor.py`), interview feedback
+(`interview/evaluation.py`) and others. All want the same thing: JSON shaped by *our*
 schema or a typed failure -- never prose, never a partial answer.
 
 Plain `httpx`, not the `openai` SDK: the surface used is one endpoint, and a
@@ -19,11 +19,14 @@ we send without calling a model.
 
 from __future__ import annotations
 
+import base64
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from app.core.logging import get_logger
 from app.settings import get_settings
@@ -89,6 +92,23 @@ def _strict(node: Any) -> Any:
     return out
 
 
+@dataclass(frozen=True, slots=True)
+class LabelledImage:
+    label: str
+    jpeg: bytes
+
+
+def _input(user_text: str, images: Sequence[LabelledImage]) -> str | list[dict[str, Any]]:
+    if not images:
+        return user_text
+    content: list[dict[str, Any]] = [{"type": "input_text", "text": user_text}]
+    for image in images:
+        data = base64.b64encode(image.jpeg).decode("ascii")
+        content.append({"type": "input_text", "text": image.label})
+        content.append({"type": "input_image", "image_url": f"data:image/jpeg;base64,{data}"})
+    return [{"role": "user", "content": content}]
+
+
 async def create_json_response(
     *,
     model: str,
@@ -98,15 +118,24 @@ async def create_json_response(
     schema: dict[str, Any],
     max_output_tokens: int,
     reasoning_effort: str,
+    images: Sequence[LabelledImage] = (),
+    api_key: SecretStr | None = None,
+    base_url: str | None = None,
 ) -> dict[str, Any]:
-    """POST /responses. Returns the whole response body as a dict."""
+    """POST /responses. Returns the whole response body as a dict.
+
+    `images` go in the request as data, never as links to our storage, each
+    after its own label. `api_key` and `base_url` are for a caller with an
+    OpenAI project of its own (the photo review); everyone else shares ours.
+    """
     settings = get_settings()
-    if settings.openai_api_key is None:
+    api_key = api_key or settings.openai_api_key
+    if api_key is None:
         raise OpenAIUnavailableError("no_api_key")
     payload = {
         "model": model,
         "instructions": instructions,
-        "input": user_text,
+        "input": _input(user_text, images),
         "reasoning": {"effort": reasoning_effort},
         "text": {
             "format": {"type": "json_schema", "name": schema_name, "schema": schema, "strict": True}
@@ -114,10 +143,10 @@ async def create_json_response(
         "max_output_tokens": max_output_tokens,
         "store": False,
     }
-    headers = {"Authorization": f"Bearer {settings.openai_api_key.get_secret_value()}"}
+    headers = {"Authorization": f"Bearer {api_key.get_secret_value()}"}
     try:
         async with httpx.AsyncClient(
-            base_url=settings.openai_base_url, timeout=TIMEOUT, transport=_transport
+            base_url=base_url or settings.openai_base_url, timeout=TIMEOUT, transport=_transport
         ) as client:
             response = await client.post("/responses", json=payload, headers=headers)
     except httpx.HTTPError as exc:

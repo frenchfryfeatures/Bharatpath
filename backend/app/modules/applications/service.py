@@ -79,6 +79,7 @@ from app.modules.applications.domain import (
     QUIET_JOBS_SHOWN,
     RESPONSE_WINDOW,
     STATUS_STAGES,
+    TERMINAL_STAGES,
     UPCOMING_INTERVIEWS,
     AskedQuestion,
     ExpiryRules,
@@ -352,9 +353,12 @@ async def _change_stage(
     event_type: str,
     now: datetime,
     note: str | None = None,
+    told_by: str | None = None,
     **changes: Any,
 ) -> Any:
     """Move one stage, append its event and emit it -- on the caller's transaction.
+
+    `told_by` names the message that already says it, so that no second one goes.
 
     An employer's move also restarts the expiry clock: acting on an
     application is the opposite of abandoning it.
@@ -387,7 +391,12 @@ async def _change_stage(
         event_type=event_type,
         aggregate_type="application",
         aggregate_id=row.id,
-        payload=_payload(row, from_stage=previous, to_stage=stage),
+        payload=_payload(
+            row,
+            from_stage=previous,
+            to_stage=stage,
+            **({"told_by": told_by} if told_by else {}),
+        ),
     )
     logger.info(
         "application_stage_changed",
@@ -1093,6 +1102,82 @@ async def move_stage(
             note=note if i == len(steps) - 1 else None,
         )
     return await _detail(session, row, ctx, request_id)
+
+
+@dataclass(frozen=True, slots=True)
+class AiInterviewApplication:
+    """What `ai_interviews` needs to know about an application, and no more."""
+
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    job_id: uuid.UUID
+    candidate_id: uuid.UUID
+    stage: str
+    job_status: str
+
+
+async def for_ai_interview(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    application_id: uuid.UUID,
+    for_update: bool = False,
+) -> AiInterviewApplication:
+    """The organisation's own application, or a 404. Locked when it is about
+    to be moved, so an invitation cannot pass a rejection on the way."""
+    row = await _theirs(session, ctx, application_id, for_update=for_update)
+    job = await jobs_service.get_job(session, ctx=ctx, job_id=row.job_id)
+    return AiInterviewApplication(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        job_id=row.job_id,
+        candidate_id=row.candidate_id,
+        stage=row.stage,
+        job_status=job.status,
+    )
+
+
+async def is_closed_for_me(
+    session: AsyncSession, *, ctx: TenantContext, application_id: uuid.UUID
+) -> bool:
+    """Whether the candidate's own application has ended, for an interview they
+    are part way through."""
+    row = await _mine(session, ctx, application_id, for_update=False)
+    return row.stage in TERMINAL_STAGES
+
+
+async def ended_among(session: AsyncSession, *, application_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these have reached an end. For the sweep, which has bound the
+    organisation they belong to."""
+    if not application_ids:
+        return set()
+    return await repository.ids_at_stages(
+        session, application_ids=application_ids, stages=TERMINAL_STAGES
+    )
+
+
+async def enter_ai_interview(
+    session: AsyncSession, *, ctx: TenantContext, application_id: uuid.UUID, now: datetime
+) -> None:
+    """An invitation sent: a shortlisted applicant is now at INTERVIEW, and the
+    clock that releases a candidate from a silent employer starts again.
+
+    The stage event says an AI Interview caused it, so the student gets the
+    invitation and not a second message saying their application moved."""
+    row = await _theirs(session, ctx, application_id, for_update=True)
+    if row.stage == "INTERVIEW":
+        await repository.save(session, application=row, employer_active_at=now)
+        return
+    await _change_stage(
+        session,
+        row=row,
+        stage="INTERVIEW",
+        actor_type="EMPLOYER",
+        actor_id=ctx.user_id,
+        event_type=APPLICATION_STAGE_CHANGED,
+        now=now,
+        told_by="AI_INTERVIEW",
+    )
 
 
 async def schedule_interview(

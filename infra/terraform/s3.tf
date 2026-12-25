@@ -1,6 +1,6 @@
 data "aws_caller_identity" "current" {}
 
-# The seven buckets app/settings.py expects. Names are suffixed with the
+# The eight buckets app/settings.py expects. Names are suffixed with the
 # account id because S3 bucket names are globally unique across all of
 # AWS -- "bharatpath-resumes" was almost certainly taken years ago.
 locals {
@@ -8,6 +8,7 @@ locals {
     resumes         = "Uploaded CVs and their parsed versions."
     kyb_documents   = "Employer verification documents."
     interview_audio = "Voice interview recordings and chunks."
+    employer_interviews = "AI Interview recordings, for one employer, deleted on a promised day."
     exports         = "Generated CSV/PDF exports."
     audit_archive   = "Cold copies of the append-only audit trail."
     course_media    = "Course video and materials (producer still unknown -- plan.md N7)."
@@ -78,7 +79,9 @@ resource "aws_s3_bucket_versioning" "this" {
 # "CORS error" (2026-10-10). The mobile app, which sends no preflight, never
 # saw it.
 resource "aws_s3_bucket_cors_configuration" "uploads" {
-  for_each = toset(["resumes", "kyb_documents", "interview_audio", "profile_images", "course_media"])
+  for_each = toset([
+    "resumes", "kyb_documents", "interview_audio", "employer_interviews", "profile_images", "course_media",
+  ])
 
   bucket = aws_s3_bucket.this[each.key].id
 
@@ -150,6 +153,12 @@ resource "aws_s3_bucket_lifecycle_configuration" "exports" {
 #
 # Add that retention rule to this resource once the policy is decided.
 # The diagnostic payloads have their own prefix and contain no recorded audio.
+#
+# The photos of a video interview (2026-12-23) have one too, and a rule students
+# are promised: deleted once reviewed, always within a day. The API deletes them
+# itself (`interview.visual_service`); this is the floor underneath that. **Both
+# rules must stay in this one resource**: S3 keeps one lifecycle document per
+# bucket, and a second resource would silently replace this one.
 resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
   bucket = aws_s3_bucket.this["interview_audio"].id
 
@@ -167,6 +176,52 @@ resource "aws_s3_bucket_lifecycle_configuration" "interview_device_probes" {
 
     noncurrent_version_expiration {
       noncurrent_days = 1
+    }
+  }
+
+  rule {
+    id     = "expire-interview-photos"
+    status = "Enabled"
+
+    filter {
+      prefix = "interview-photos/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+}
+
+# AI Interview recordings (2026-12-24). A bucket of their own because one
+# employer may play them and because of the promise made to the student: gone 30
+# days after the decision, and never kept longer than 180 days
+# (`ai_interviews.domain.KEEP_AT_MOST_DAYS`). `ai_interviews.sweep` keeps that
+# promise; this is the floor underneath it, five days later so the two never
+# race. **Shorten both together, and never lengthen this one alone.**
+resource "aws_s3_bucket_lifecycle_configuration" "employer_interviews" {
+  bucket = aws_s3_bucket.this["employer_interviews"].id
+
+  rule {
+    id     = "expire-ai-interview-recordings"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = 185
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
     }
   }
 }

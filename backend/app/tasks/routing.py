@@ -32,8 +32,10 @@ RESCORE_FOR_ADDONS_TASK: Final = "scoring.rescore_for_addons"
 DETECT_INTEGRITY_TASK: Final = "integrity.detect"
 PROCESS_PAYMENT_CALLBACK_TASK: Final = "billing.process_callback"
 EVALUATE_INTERVIEW_TASK: Final = "interview.evaluate_session"
+REVIEW_INTERVIEW_PHOTOS_TASK: Final = "interview.review_photos"
 #: Notifications consume every event in `NOTIFYING_EVENTS`, and a
 #: disputed hire is filed in the console's queue.
+AI_INTERVIEW_JOB_CLOSED_TASK: Final = "ai_interviews.job_closed"
 NOTIFY_TASK: Final = "notifications.dispatch"
 OPEN_HIRE_DISPUTE_TASK: Final = "admin.open_hire_dispute"
 #: An export is built when it is asked for. Erasure is a sweep, not a
@@ -76,6 +78,12 @@ _SUBSCRIPTIONS: Final[dict[str, tuple[str, ...]]] = {
     # evaluation task imports nothing that scores.
     "courses.completion_recorded": (RESCORE_FOR_ADDONS_TASK,),
     "interview.session_completed": (RESCORE_FOR_ADDONS_TASK, EVALUATE_INTERVIEW_TASK),
+    # One answer's photos in a video interview. Camera feedback for the student
+    # and nothing else: never a score, an integrity signal or a message.
+    "interview.photos_stored": (REVIEW_INTERVIEW_PHOTOS_TASK,),
+    # Closing a job cancels its unopened AI Interview invitations, in the
+    # database. This tells the students.
+    "jobs.job_closed": (AI_INTERVIEW_JOB_CLOSED_TASK,),
     # A verified gateway callback, stored by the callback route. Settling it
     # grants what was bought; the route itself never does.
     "billing.callback_received": (PROCESS_PAYMENT_CALLBACK_TASK,),
@@ -126,6 +134,11 @@ TASK_ARGUMENTS: Final[dict[str, Callable[[Event], dict[str, str]]]] = {
     PARSE_RESUME_TASK: lambda e: {"resume_file_id": str(e["aggregate_id"])},
     PROCESS_PAYMENT_CALLBACK_TASK: lambda e: {"callback_id": str(e["aggregate_id"])},
     EVALUATE_INTERVIEW_TASK: lambda e: {"session_id": str(e["payload"]["session_id"])},
+    REVIEW_INTERVIEW_PHOTOS_TASK: lambda e: {"photo_set_id": str(e["aggregate_id"])},
+    AI_INTERVIEW_JOB_CLOSED_TASK: lambda e: {
+        "job_id": str(e["aggregate_id"]),
+        "tenant_id": str(e["payload"]["tenant_id"]),
+    },
     NOTIFY_TASK: lambda e: {"event_id": str(e["id"])},
     BUILD_EXPORT_TASK: lambda e: {
         "request_id": str(e["aggregate_id"]),
@@ -139,6 +152,7 @@ TASK_ARGUMENTS: Final[dict[str, Callable[[Event], dict[str, str]]]] = {
 
 #: Every module that registers a task. The worker imports exactly these.
 TASK_MODULES: Final = (
+    "app.tasks.ai_interviews",
     "app.tasks.course_nudges",
     "app.tasks.daily_reminders",
     "app.tasks.detect_integrity",
@@ -155,6 +169,7 @@ TASK_MODULES: Final = (
     "app.tasks.profile_insights",
     "app.tasks.job_index",
     "app.tasks.rescore_addons",
+    "app.tasks.review_interview_photos",
     "app.tasks.score_resume",
     "app.tasks.streak_activity_retention",
     "app.tasks.subscription_renewals",

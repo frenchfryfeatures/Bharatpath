@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)]
 Level = Literal["STRONG", "DEVELOPING", "FOCUS_AREA"]
+#: What the model puts around a quote. The page adds its own marks.
+_AROUND_A_QUOTE = " \t\n\"'“”‘’…."  # noqa: RUF001
 
 
 class CoachingModel(BaseModel):
@@ -74,5 +76,6 @@ class Coaching(CoachingModel):
                 raise ValueError("Unknown evidence reference")
         for answer in self.answers:
             # Drop inexact extracts (including translations) without losing valid feedback.
-            if answer.evidence and answer.evidence not in transcripts[answer.question_code]:
-                answer.evidence = None
+            quote = (answer.evidence or "").strip(_AROUND_A_QUOTE)
+            said = quote and quote in transcripts[answer.question_code]
+            answer.evidence = quote if said else None

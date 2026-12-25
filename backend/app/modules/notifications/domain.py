@@ -71,6 +71,9 @@ Audience = Literal[
     "ROSTER_CONTACT",
     #: `payload.raised_by`
     "DISPUTE_RAISER",
+    #: whoever at `payload.tenant_id` sent the AI Interview (`invited_by`)
+    #: while they still hire there, else the organisation's owners
+    "AI_INTERVIEW_HOST",
     #: our staff who decide KYB: active staff holding `KYB_REVIEWER_PERMISSION`
     #: for every organisation (2026-11-19, was two hardcoded roles)
     "KYB_REVIEWERS",
@@ -143,8 +146,54 @@ NOTIFYING_EVENTS: Final = frozenset(
         "applications.apply_held_for_review",
         "support.user_message",
         "support.staff_replied",
+        "ai_interviews.invited",
+        "ai_interviews.reminded",
+        "ai_interviews.cancelled",
+        "ai_interviews.expired",
+        "ai_interviews.declined",
+        "ai_interviews.submitted",
     }
 )
+
+
+def _ai_interview_plan(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]:
+    """The student hears about their invitation; the employer hears how it
+    ended. Neither message says anything about how the student did."""
+    not_taken = Planned("AI_INTERVIEW_HOST", ("IN_APP_AI_INTERVIEW_NOT_TAKEN",))
+    if event_type == "ai_interviews.invited":
+        return (
+            Planned(
+                "CANDIDATE",
+                ("EMAIL_AI_INTERVIEW_INVITED", "IN_APP_AI_INTERVIEW_INVITED"),
+                ("employer", "when"),
+            ),
+        )
+    if event_type == "ai_interviews.reminded":
+        return (
+            Planned(
+                "CANDIDATE",
+                ("EMAIL_AI_INTERVIEW_REMINDER", "IN_APP_AI_INTERVIEW_REMINDER"),
+                ("employer", "when"),
+            ),
+        )
+    if event_type == "ai_interviews.cancelled":
+        return (
+            Planned(
+                "CANDIDATE",
+                ("EMAIL_AI_INTERVIEW_CANCELLED", "IN_APP_AI_INTERVIEW_CANCELLED"),
+                ("employer",),
+                once_per=("interview_id",),
+            ),
+        )
+    if event_type == "ai_interviews.expired":
+        return (Planned("CANDIDATE", ("IN_APP_AI_INTERVIEW_EXPIRED",), ("employer",)), not_taken)
+    if event_type == "ai_interviews.declined":
+        return (not_taken,)
+    if payload.get("answered") == "0":
+        return (Planned("AI_INTERVIEW_HOST", ("IN_APP_AI_INTERVIEW_UNANSWERED",)),)
+    return (
+        Planned("AI_INTERVIEW_HOST", ("EMAIL_AI_INTERVIEW_READY", "IN_APP_AI_INTERVIEW_READY")),
+    )
 
 
 def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]:
@@ -166,7 +215,12 @@ def plan_for(event_type: str, payload: dict[str, object]) -> tuple[Planned, ...]
                 "CANDIDATE", ("EMAIL_APPLICATION_SENT", "IN_APP_APPLICATION_SENT"), ("employer",)
             ),
         )
+    if event_type.startswith("ai_interviews."):
+        return _ai_interview_plan(event_type, payload)
     if event_type == "applications.stage_changed":
+        if payload.get("told_by") == "AI_INTERVIEW":
+            # The invitation that moved it says so, and says what to do.
+            return ()
         return (candidate_update,) if payload.get("to_stage") in NOTIFIED_STAGES else ()
     if event_type in (
         "applications.interview_scheduled",
@@ -729,8 +783,19 @@ DestinationKind = Literal[
     "SUPPORT",
     #: One course, for a course reminder (2026-12-22).
     "COURSE",
+    #: The student's own AI Interview for an employer (2026-12-24).
+    "AI_INTERVIEW",
     "INBOX",
 ]
+
+_AI_INTERVIEW_STUDENT_TEMPLATES: Final = frozenset(
+    {
+        "IN_APP_AI_INTERVIEW_INVITED",
+        "IN_APP_AI_INTERVIEW_REMINDER",
+        "IN_APP_AI_INTERVIEW_CANCELLED",
+        "IN_APP_AI_INTERVIEW_EXPIRED",
+    }
+)
 
 _APPLICATION_TEMPLATES: Final = frozenset(
     {
@@ -739,6 +804,10 @@ _APPLICATION_TEMPLATES: Final = frozenset(
         "IN_APP_INTERVIEW_INVITATION",
         "IN_APP_ASSESSMENT_INVITATION",
         "IN_APP_EMPLOYER_MESSAGE",
+        # To the employer, about one of their applicants (2026-12-24).
+        "IN_APP_AI_INTERVIEW_READY",
+        "IN_APP_AI_INTERVIEW_NOT_TAKEN",
+        "IN_APP_AI_INTERVIEW_UNANSWERED",
     }
 )
 _SUBSCRIPTION_TEMPLATES: Final = frozenset(
@@ -797,6 +866,13 @@ def destination_for(
             _uuid_text(aggregate_id) if aggregate_type == "interview_session" else None
         )
         return Destination("INTERVIEW_REPORT", session_id)
+    if template_code in _AI_INTERVIEW_STUDENT_TEMPLATES:
+        interview_id = _uuid_text(data.get("interview_id"))
+        return (
+            Destination("AI_INTERVIEW", interview_id)
+            if interview_id
+            else Destination("APPLICATIONS")
+        )
     if template_code in _SUBSCRIPTION_TEMPLATES:
         return Destination("SUBSCRIPTION")
     if template_code == "IN_APP_PROFILE_INCOMPLETE":

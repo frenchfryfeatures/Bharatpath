@@ -50,6 +50,7 @@ class InboxDestination(_Base):
         "STREAK",
         "SUPPORT",
         "COURSE",
+        "AI_INTERVIEW",
         "INBOX",
     ]
     id: uuid.UUID | None = None

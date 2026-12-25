@@ -44,6 +44,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, model_validator
 
 from app.core.schemas import ApiSchema
+from app.modules.jobs.personal_questions import asks_about_age_or_gender
 
 Text = Annotated[str, Field(max_length=200)]
 Line = Annotated[str, Field(min_length=1, max_length=500)]
@@ -92,33 +93,6 @@ CHOICE_TYPES = frozenset({"SINGLE_CHOICE", "MULTIPLE_CHOICE"})
 YES_NO = ("Yes", "No")
 
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-
-#: A screening question about age or gender, in English, romanised Hindi or
-#: Devanagari. Whole words for the Latin script; Devanagari is matched as a
-#: substring, because its vowel signs are not word characters to `\b`.
-#: Deliberately narrow (no "man"/"men": "man-hours" is a fair question), so a
-#: refusal is always about the person and never about the work.
-_PERSONAL_LATIN = re.compile(
-    r"\b(age|aged|ages|how\s+old|years?\s+old|birth\w*|born|d\.?o\.?b|"
-    r"gender|sex|male|males|female|females|woman|women|transgender|"
-    r"umar|umr|umra|ladka|ladki)\b",
-    re.IGNORECASE,
-)
-#: Escaped so the source stays ASCII: umra, umar, aayu (age), janm (birth),
-#: ling (gender), mahila (woman), purush (man).
-_PERSONAL_DEVANAGARI = (
-    "\u0909\u092e\u094d\u0930",
-    "\u0909\u092e\u0930",
-    "\u0906\u092f\u0941",
-    "\u091c\u0928\u094d\u092e",
-    "\u0932\u093f\u0902\u0917",
-    "\u092e\u0939\u093f\u0932\u093e",
-    "\u092a\u0941\u0930\u0941\u0937",
-)
-
-
-def _asks_about_age_or_gender(text: str) -> bool:
-    return bool(_PERSONAL_LATIN.search(text)) or any(w in text for w in _PERSONAL_DEVANAGARI)
 
 
 class _Section(ApiSchema):
@@ -259,7 +233,7 @@ class ScreeningQuestion(_Section):
 
     @model_validator(mode="after")
     def _shape(self) -> ScreeningQuestion:
-        if any(_asks_about_age_or_gender(t) for t in (self.question, *self.options)):
+        if any(asks_about_age_or_gender(t) for t in (self.question, *self.options)):
             # Invariant 5 and C3. A knockout makes it a gate; even without one,
             # the answer sits beside the application.
             raise ValueError("a screening question cannot ask about age or gender")

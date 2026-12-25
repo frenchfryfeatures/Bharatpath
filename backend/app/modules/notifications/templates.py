@@ -730,6 +730,97 @@ IN_APP_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
 )
 
 
+# A paid AI Interview for an employer (2026-12-24). Never an applicant's name
+# to the employer: the message leads to the application, which has it.
+AI_INTERVIEW_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
+    MessageTemplate(
+        "EMAIL_AI_INTERVIEW_INVITED",
+        "EMAIL",
+        "email.ai_interview_invited",
+        "{employer} has shortlisted you and invited you to an AI Interview.\n\nIt "
+        "is a short recorded interview: you hear each question and answer it "
+        "out loud, and {employer} reviews your answers. Take it before {when}, "
+        "in the BharatPath app or on the website.\n\nFind a quiet place first. "
+        "Each question can be answered only once.",
+        ("employer", "when"),
+        subject="You are invited to an AI Interview",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_INVITED",
+        "IN_APP",
+        "in_app.ai_interview_invited",
+        "{employer} has invited you to an AI Interview. Take it before {when}.",
+        ("employer", "when"),
+    ),
+    MessageTemplate(
+        "EMAIL_AI_INTERVIEW_REMINDER",
+        "EMAIL",
+        "email.ai_interview_reminder",
+        "Your AI Interview with {employer} is still waiting for you. The "
+        "invitation ends on {when}. Open BharatPath to take it.",
+        ("employer", "when"),
+        subject="Your AI Interview is still waiting",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_REMINDER",
+        "IN_APP",
+        "in_app.ai_interview_reminder",
+        "Your AI Interview with {employer} is still waiting. The invitation ends on {when}.",
+        ("employer", "when"),
+    ),
+    MessageTemplate(
+        "EMAIL_AI_INTERVIEW_CANCELLED",
+        "EMAIL",
+        "email.ai_interview_cancelled",
+        "Your AI Interview with {employer} has been cancelled. There is nothing you need to do.",
+        ("employer",),
+        subject="Your AI Interview has been cancelled",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_CANCELLED",
+        "IN_APP",
+        "in_app.ai_interview_cancelled",
+        "Your AI Interview with {employer} has been cancelled. There is nothing you need to do.",
+        ("employer",),
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_EXPIRED",
+        "IN_APP",
+        "in_app.ai_interview_expired",
+        "Your invitation to an AI Interview with {employer} has ended because "
+        "it was not taken in time.",
+        ("employer",),
+    ),
+    MessageTemplate(
+        "EMAIL_AI_INTERVIEW_READY",
+        "EMAIL",
+        "email.ai_interview_ready",
+        "An AI Interview you asked for is ready. Open the application in "
+        "BharatPath to go through the applicant's answers.\n\nRecordings are kept "
+        "only for a limited time, so please review them soon.",
+        subject="An AI Interview is ready to review",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_READY",
+        "IN_APP",
+        "in_app.ai_interview_ready",
+        "An AI Interview is ready. Open the application to go through the applicant's answers.",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_NOT_TAKEN",
+        "IN_APP",
+        "in_app.ai_interview_not_taken",
+        "An applicant did not take the AI Interview you invited them to. The seat is free again.",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_UNANSWERED",
+        "IN_APP",
+        "in_app.ai_interview_unanswered",
+        "An applicant opened the AI Interview but recorded no answers. The seat has been used.",
+    ),
+)
+
+
 TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
     AUTH_TEMPLATES
     + CANDIDATE_TEMPLATES
@@ -737,6 +828,7 @@ TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
     + BUSINESS_TEMPLATES
     + EMAIL_TEMPLATES
     + IN_APP_TEMPLATES
+    + AI_INTERVIEW_TEMPLATES
 )
 
 TEMPLATE_CODES: Final[frozenset[str]] = frozenset(t.code for t in TEMPLATES)

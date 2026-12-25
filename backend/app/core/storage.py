@@ -148,12 +148,19 @@ async def presign_put(
     return url
 
 
-async def presign_get(*, bucket: str, key: str, expires_in: int) -> str:
+async def presign_get(
+    *, bucket: str, key: str, expires_in: int, content_type: str | None = None
+) -> str:
+    """`content_type` is what S3 answers with, whatever the uploader claimed:
+    pass the type sniffed from the bytes for anything a stranger uploaded."""
     client = _get_presign_client()
+    params = {"Bucket": bucket, "Key": key}
+    if content_type is not None:
+        params["ResponseContentType"] = content_type
     url: str = await asyncio.to_thread(
         client.generate_presigned_url,
         "get_object",
-        Params={"Bucket": bucket, "Key": key},
+        Params=params,
         ExpiresIn=expires_in,
     )
     return url
@@ -177,6 +184,7 @@ async def head_object(*, bucket: str, key: str) -> dict[str, Any] | None:
         "etag": str(response.get("ETag", "")).strip('"'),
         "content_type": response.get("ContentType"),
         "last_modified": response.get("LastModified"),
+        "metadata": response.get("Metadata") or {},
     }
 
 
@@ -230,6 +238,13 @@ async def read_whole_object(*, bucket: str, key: str) -> bytes:
         await asyncio.to_thread(body.close)
 
 
+async def download_object(*, bucket: str, key: str, path: str) -> None:
+    """The whole object to a file, in pieces: for a video, which is too large
+    to hold in memory beside everybody else's."""
+    client = get_s3_client()
+    await asyncio.to_thread(client.download_file, bucket, key, path)
+
+
 async def delete_object(*, bucket: str, key: str) -> None:
     """Remove an object **and every earlier version of it**.
 
@@ -268,6 +283,39 @@ def _purge_versions(client: Any, bucket: str, key: str) -> None:
     if not targets:
         client.delete_object(Bucket=bucket, Key=key)  # nothing there: idempotent
         return
+    _delete_all(client, bucket, targets)
+
+
+async def delete_prefix(*, bucket: str, prefix: str, keys: list[str]) -> None:
+    """Remove every object under `prefix`, earlier versions included, in one
+    listing rather than one per object. `keys` are the ones known to be there:
+    all that can be deleted when the role may not list versions (as for
+    `delete_object`, which also says why versions matter).
+
+    `prefix` must end with `/`, so it can never match a neighbour's objects.
+    """
+    if not prefix.endswith("/"):
+        raise ValueError("a prefix to delete must end with /")
+    await asyncio.to_thread(_purge_prefix, get_s3_client(), bucket, prefix, keys)
+
+
+def _purge_prefix(client: Any, bucket: str, prefix: str, keys: list[str]) -> None:
+    targets: list[dict[str, str]] = []
+    try:
+        for page in client.get_paginator("list_object_versions").paginate(
+            Bucket=bucket, Prefix=prefix
+        ):
+            for entry in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]:
+                targets.append({"Key": str(entry["Key"]), "VersionId": str(entry["VersionId"])})
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") not in ("AccessDenied", "NotImplemented"):
+            raise
+        logger.error("s3_version_purge_unavailable", bucket=bucket, key=prefix)
+        targets = [{"Key": key} for key in keys]
+    _delete_all(client, bucket, targets)
+
+
+def _delete_all(client: Any, bucket: str, targets: list[dict[str, str]]) -> None:
     for start in range(0, len(targets), 1000):
         result = client.delete_objects(
             Bucket=bucket, Delete={"Objects": targets[start : start + 1000], "Quiet": True}
@@ -286,7 +334,14 @@ async def get_object_tags(*, bucket: str, key: str) -> dict[str, str]:
     return {str(t["Key"]): str(t["Value"]) for t in result.get("TagSet", [])}
 
 
-async def put_object(*, bucket: str, key: str, body: bytes, content_type: str) -> None:
+async def put_object(
+    *,
+    bucket: str,
+    key: str,
+    body: bytes,
+    content_type: str,
+    metadata: dict[str, str] | None = None,
+) -> None:
     """Write an object the server built itself, **encrypted at rest**.
 
     Used for data-subject exports, which are a whole person's data in
@@ -296,6 +351,9 @@ async def put_object(*, bucket: str, key: str, body: bytes, content_type: str) -
     password-protected: a password has to reach the requester by some second
     channel, and every channel we have is the same account the download link
     already goes to.
+
+    `metadata` is kept with the object and comes back from `head_object`: ASCII,
+    and never anything about a person.
     """
     client = get_s3_client()
     await asyncio.to_thread(
@@ -305,4 +363,5 @@ async def put_object(*, bucket: str, key: str, body: bytes, content_type: str) -
         Body=body,
         ContentType=content_type,
         ServerSideEncryption="AES256",
+        **({"Metadata": metadata} if metadata else {}),
     )

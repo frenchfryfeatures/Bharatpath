@@ -56,7 +56,9 @@ RUBRIC_VERSION: Final = "placeholder-1-2026-09-11"
 
 #: Per question. Long enough for a structured answer, short enough that a
 #: dropped connection loses one answer and not a session -- answers upload
-#: progressively for that reason.
+#: progressively for that reason. Two minutes (the client, 2026-12-25, after two
+#: days at three), for audio and video; every app reads it from the session it is
+#: given. An employer's interview has its own (`ai_interviews.domain`).
 ANSWER_SECONDS: Final = 120
 
 #: Before recording starts. A candidate who has never done this needs a moment
@@ -75,6 +77,8 @@ class InterviewQuestion:
     #: the exercise into reading aloud.
     looking_for: str
     audio_offered: bool = False
+    #: The question in English, when it was asked in another language.
+    in_english: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

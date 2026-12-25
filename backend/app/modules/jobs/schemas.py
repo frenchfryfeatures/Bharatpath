@@ -134,6 +134,11 @@ class ChangeEntry(_Base):
     fields: list[str]
 
 
+#: The employer bought an AI Interview for this job, by voice or on camera
+#: (2026-12-24). Only applicants they pass are invited to it.
+AiInterviewKind = Literal["AUDIO", "VIDEO"]
+
+
 class JobResponse(_Base):
     incomplete: bool = False
     missing_pay: list[str] = Field(default_factory=list)
@@ -155,6 +160,7 @@ class JobResponse(_Base):
     published_at: datetime | None = None
     closed_at: datetime | None = None
     created_at: datetime
+    ai_interview: AiInterviewKind | None = None
 
 
 class ApplicationStageCounts(_Base):
@@ -254,6 +260,7 @@ class BoardJobSummary(_Base):
         ]
         | None
     ) = None
+    ai_interview: AiInterviewKind | None = None
     #: The candidate bookmarked this job (2026-12-01). Theirs alone: no
     #: employer is told, and nothing ranks or scores on it.
     saved: bool = False
@@ -349,6 +356,7 @@ class PublicJobSummary(_Base):
     salary_max_minor: int | None = None
     skills: list[str]
     published_at: datetime
+    ai_interview: AiInterviewKind | None = None
 
 
 class SavedJobState(ApiSchema):

@@ -39,6 +39,7 @@ def _bucket(kind: str) -> str:
     return {
         "resumes": settings.s3_bucket_resumes,
         "interview_audio": settings.s3_bucket_interview_audio,
+        "employer_interviews": settings.s3_bucket_employer_interviews,
         "exports": settings.s3_bucket_exports,
         "profile_images": settings.s3_bucket_profile_images,
     }[kind]

@@ -263,7 +263,34 @@ COURSE_PRODUCT: Final = ProductEntry("COURSE_RESUME_FOUNDATION", 49_900)
 #: payment or it becomes a refund request.
 INTERVIEW_SESSION_PRODUCT: Final = ProductEntry("INTERVIEW_SESSION", 34_900)
 
-PRODUCTS: Final[tuple[ProductEntry, ...]] = (COURSE_PRODUCT, INTERVIEW_SESSION_PRODUCT)
+#: The same interview with the camera on (2026-12-23). The client's rule is
+#: that it costs more than audio; **the amount is ours until they give one**.
+VIDEO_INTERVIEW_PRODUCT: Final = ProductEntry("VIDEO_INTERVIEW_SESSION", 49_900)
+
+PRODUCTS: Final[tuple[ProductEntry, ...]] = (
+    COURSE_PRODUCT,
+    INTERVIEW_SESSION_PRODUCT,
+    VIDEO_INTERVIEW_PRODUCT,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PackageEntry:
+    """An employer's AI Interview package for one job (2026-12-24)."""
+
+    code: str
+    kind: str
+    seats: int
+    price_minor: int
+
+
+#: **The seats and both prices are ours until the client gives theirs.** An
+#: interview costs us about Rs 10 in audio and Rs 11.50 in video. Before GST,
+#: like every price an employer sees.
+AI_INTERVIEW_PRODUCTS: Final[tuple[PackageEntry, ...]] = (
+    PackageEntry("AI_INTERVIEW_AUDIO", "AUDIO", seats=25, price_minor=249_900),
+    PackageEntry("AI_INTERVIEW_VIDEO", "VIDEO", seats=25, price_minor=399_900),
+)
 
 
 # ---------------------------------------------------------------------------

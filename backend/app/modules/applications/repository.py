@@ -954,3 +954,14 @@ async def accept_invitation(session: AsyncSession, *, shortlist_id: uuid.UUID) -
         text("SELECT accept_shortlist_invitation(CAST(:s AS uuid))"), {"s": str(shortlist_id)}
     )
     return result.scalar_one_or_none()
+
+
+async def ids_at_stages(
+    session: AsyncSession, *, application_ids: list[uuid.UUID], stages: tuple[str, ...]
+) -> set[uuid.UUID]:
+    result = await session.execute(
+        select(Application.id).where(
+            Application.id.in_(application_ids), Application.stage.in_(stages)
+        )
+    )
+    return set(result.scalars())

@@ -210,6 +210,9 @@ ROUTE_PERMISSION: dict[str, frozenset[str]] = {
         "candidate_onboarding": {"candidate_contact.view"},
         "candidate_resume": {"resume.download"},
         "candidate_interview_recordings": {"recordings.listen"},
+        "candidate_ai_interviews": {"candidates.view"},
+        # A super admin alone, until a role is given it (2026-12-24).
+        "candidate_ai_interview_recordings": {"ai_interviews.watch"},
         "employer_drilldown": {"employers.view"},
         "college_drilldown": {"institutes.view"},
         "suppress_notifications": {"notifications.suppress"},

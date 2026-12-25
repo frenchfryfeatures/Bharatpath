@@ -1191,6 +1191,27 @@ async def score_history(reader: AsyncSession, *, user_id: uuid.UUID) -> list[Row
     )
 
 
+async def candidate_ai_interviews(reader: AsyncSession, *, user_id: uuid.UUID) -> list[RowMapping]:
+    """The AI Interviews employers invited them to, newest first. When and
+    whether, never what was asked or recorded."""
+    return await _rows(
+        reader,
+        """
+        SELECT i.id, i.state, i.expires_at, i.offered_kind, i.kind, i.invited_at, i.started_at,
+               i.submitted_at, i.recordings_delete_after, i.recordings_deleted_at,
+               j.title AS job_title, e.legal_name AS employer_name,
+               (SELECT count(*) FROM ai_interview_answers w
+                 WHERE w.interview_id = i.id AND w.state = 'STORED') AS answered
+          FROM ai_interviews i
+          JOIN jobs j ON j.id = i.job_id
+          LEFT JOIN employers e ON e.tenant_id = i.tenant_id
+         WHERE i.candidate_id = :u
+         ORDER BY i.invited_at DESC, i.id DESC
+        """,
+        u=user_id,
+    )
+
+
 async def candidate_applications(
     reader: AsyncSession, *, user_id: uuid.UUID
 ) -> tuple[list[RowMapping], dict[str, int]]:
