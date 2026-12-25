@@ -9,6 +9,23 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-25 — Pay limits in the employer AI search are rounded to steps
+
+A limit on expected pay moves out to the end of a wide step (2, 4, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 75, 100, 200 lakh; `discovery.domain.pay_step`), so the results say which step a
+candidate's figure lies in and nothing finer. "Under 12 LPA" and "up to 12 LPA" are now the
+same search. "At least 12 LPA" is "over 10 LPA". The page names the limit that was used.
+
+- **It is done where the filters are read**, so a search kept before this is rounded too, and
+  there is no migration.
+- **The steps are ours, not the client's.** Up to a crore each holds at least two whole lakhs,
+  because that is how people state their pay; a unit test holds that.
+
+**Checked:** the new test in `test_ai_search.py` failed first. One line of an older test there
+changed with the rule: a candidate asking exactly 12 LPA is now found by "under 12 LPA".
+
+---
+
 ## 2026-12-24 — `uat` merged into this branch, for the UAT release
 
 `uat` at `a5f08545` brought one feature this branch did not have, the AI Candidate
@@ -23,6 +40,14 @@ Search (its entry is below). The entries of 22 to 24 December below that say
 - **One candidate list.** `uat` had moved it into `candidate-list.tsx`, so what this branch
   changed in the old one went with it: cards stay on screen while the list is asked for again,
   and on the AI search too.
+
+**Released to UAT the same day** (pull request 119, `0f528a04` on the host): six database
+steps, `0046_communications` to `0051_merge_employer_searches`. Before it, the host kept a
+database backup and the settings in `/opt/bharatpath/backups` (`*before-0051*`) and the old
+images as `before-0051`. Tried there: the move of an uploaded file, reading and drawing a CV
+in its own process, the resume renderer, the AI search's model, and the console signed in.
+**The Terraform part is not applied** (its settings files were not on the PC that deployed),
+and production is untouched.
 
 ---
 

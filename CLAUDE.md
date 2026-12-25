@@ -781,6 +781,9 @@ college admin to change).
 - **The document never decides visibility.** Search joins it through
   `VISIBLE_CANDIDATES_CTE` on `(user_id, resume_version_id)`, so a suppressed
   candidate keeps a document and still never appears.
+- **An employer never learns a candidate's exact expected pay.** The AI
+  search's pay limits move out to the end of a wide step (`domain.pay_step`,
+  2026-12-25). Never add a filter, sort or label on the exact amount.
 - **Location is candidate-declared** (`candidate_profiles`, `PUT
 /candidate/profile/location`) — nothing else in the schema has one. A city
   refuses digits and `@` because every employer sees it; no address or PIN.
