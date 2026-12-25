@@ -9,7 +9,7 @@ const filters = {
   badges: [],
   min_months: 36,
   max_months: null,
-  max_salary_inr: 1199999,
+  max_salary_inr: 1200000,
   top: 10,
 };
 
@@ -19,10 +19,19 @@ test("the history summary preserves inclusive limits and city alternatives", () 
     "AWS",
     "Gurgaon or Delhi",
     "At least 3 yr",
-    "Expected pay below 12 LPA",
+    "Expected pay up to 12 LPA",
     "Top 10",
   ]);
-  assert.ok(searchLabels({ ...filters, max_salary_inr: 1200000 }).includes("Expected pay ≤ 12 LPA"));
+});
+
+test("a pay limit is named by the end of its step", () => {
+  const pay = (min_salary_inr, max_salary_inr) =>
+    searchLabels({ ...filters, min_salary_inr, max_salary_inr }).filter((l) => l.includes("pay"));
+  assert.deepEqual(pay(1000001, 1500000), ["Expected pay over 10 LPA", "Expected pay up to 15 LPA"]);
+  assert.deepEqual(pay(1000001, null), ["Expected pay over 10 LPA"]);
+  assert.deepEqual(pay(1, null), ["Expected pay stated in rupees"]);
+  assert.deepEqual(pay(1, 200000), ["Expected pay up to 2 LPA"]);
+  assert.deepEqual(pay(null, null), []);
 });
 
 test("a match shows only card facts and the requested pay threshold", () => {
@@ -39,7 +48,7 @@ test("a match shows only card facts and the requested pay threshold", () => {
     "AWS",
     "Gurugram · HR",
     "4 full years of experience",
-    "Expected pay below 12 LPA",
+    "Expected pay up to 12 LPA",
     "solid band",
   ]);
 });

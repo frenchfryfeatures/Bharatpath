@@ -31,11 +31,11 @@ function duration(months: number) {
   return [years && `${years} yr`, (extra || !years) && `${extra} mo`].filter(Boolean).join(" ");
 }
 
-function pay(rupees: number) {
-  return rupees % 1000 === 0 ? `${rupees / 100000} LPA` : `₹${rupees.toLocaleString("en-IN")}/yr`;
-}
+const pay = (rupees: number) => `${rupees / 100000} LPA`;
 
-// Show only the request's pay bounds. A match never discloses a person's salary.
+// Show only the request's pay bounds. A match never discloses a person's salary: the
+// server moves each bound out to the end of a wide step (`pay_step`), so the first
+// rupee of a step is "over" the one before it.
 export function searchLabels(filters: SearchFilters, candidate?: Candidate): string[] {
   const f = filters;
   const labels = [...f.skills];
@@ -54,13 +54,11 @@ export function searchLabels(filters: SearchFilters, candidate?: Candidate): str
     if (f.min_months !== null) labels.push(`At least ${duration(f.min_months)}`);
     if (f.max_months !== null) labels.push(`Up to ${duration(f.max_months)}`);
   }
-  if (f.min_salary_inr) labels.push(`Expected pay ≥ ${pay(f.min_salary_inr)}`);
-  if (f.max_salary_inr) {
-    const max = f.max_salary_inr;
-    labels.push(
-      (max + 1) % 1000 === 0 ? `Expected pay below ${pay(max + 1)}` : `Expected pay ≤ ${pay(max)}`,
-    );
+  if (f.min_salary_inr && f.min_salary_inr > 1) {
+    labels.push(`Expected pay over ${pay(f.min_salary_inr - 1)}`);
   }
+  if (f.max_salary_inr) labels.push(`Expected pay up to ${pay(f.max_salary_inr)}`);
+  else if (f.min_salary_inr === 1) labels.push("Expected pay stated in rupees");
   if (f.product_company) labels.push("Product company mentioned in work history");
   if (f.bands.length || candidate) {
     labels.push(`${(candidate?.band ?? f.bands.join(" or ")).toLowerCase()} band`);

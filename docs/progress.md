@@ -9,6 +9,23 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-25 — Pay limits in the employer AI search are rounded to steps
+
+A limit on expected pay moves out to the end of a wide step (2, 4, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 75, 100, 200 lakh; `discovery.domain.pay_step`), so the results say which step a
+candidate's figure lies in and nothing finer. "Under 12 LPA" and "up to 12 LPA" are now the
+same search. "At least 12 LPA" is "over 10 LPA". The page names the limit that was used.
+
+- **It is done where the filters are read**, so a search kept before this is rounded too, and
+  there is no migration.
+- **The steps are ours, not the client's.** Up to a crore each holds at least two whole lakhs,
+  because that is how people state their pay; a unit test holds that.
+
+**Checked:** the new test in `test_ai_search.py` failed first. One line of an older test there
+changed with the rule: a candidate asking exactly 12 LPA is now found by "under 12 LPA".
+
+---
+
 ## 2026-12-24 — `uat` merged into this branch, for the UAT release
 
 `uat` at `a5f08545` brought one feature this branch did not have, the AI Candidate

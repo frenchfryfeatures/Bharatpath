@@ -20,6 +20,7 @@ from app.modules.discovery.domain import (
     MAX_SKILL_FILTERS,
     looks_like_contact,
     normalise_option_text,
+    pay_step,
 )
 from app.modules.discovery.schemas import Badge, ScoreBand
 from app.settings import get_settings
@@ -67,6 +68,11 @@ class SearchFilters(ApiSchema):
         ):
             if low is not None and high is not None and low > high:
                 raise ValueError("inverted range")
+        # Here, so that a search kept with exact limits is rounded when it is read.
+        if self.min_salary_inr is not None:
+            self.min_salary_inr = pay_step(self.min_salary_inr)[0]
+        if self.max_salary_inr is not None:
+            self.max_salary_inr = pay_step(self.max_salary_inr)[1]
         return self
 
 
@@ -127,6 +133,8 @@ Use only this searchable projection, never invent fields or values:
   both bounds inclusive. 3+ years -> min_months 36. Under 3 years -> max_months 35.
 - Expected salary = completed career.details.preferred_salary, whole annual INR only.
   Inclusive bounds. 1 LPA = 100000. Below 12 LPA -> max_salary_inr 1199999.
+  Over 12 LPA -> min_salary_inr 1200001. Copy a previous limit exactly, even one
+  like 1000001, unless the message changes it.
 - Document band (any) and completion badges (all) only if explicitly requested.
 - sort defaults to match. top is a requested total limit (1-100), otherwise null.
 Absent lists are [], product_company defaults false, other missing values null.
