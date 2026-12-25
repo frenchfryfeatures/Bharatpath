@@ -23,6 +23,7 @@ from app.modules.scoring.extractor import (
     prompt_hash,
 )
 from tests.conftest import _seed_url, sessions
+from tests.plain_text import without_ids_and_times
 
 pytestmark = pytest.mark.integration
 
@@ -148,7 +149,7 @@ async def test_the_model_is_not_sent_the_name_or_the_graduation_year(
 
     [sent] = recorder.texts
     assert "Ravi Kumar" not in sent
-    assert "2018" not in sent
+    assert "2018" not in without_ids_and_times(sent)
 
 
 def test_rendering_is_deterministic_because_the_cache_is_keyed_on_it() -> None:

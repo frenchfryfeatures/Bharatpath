@@ -68,6 +68,10 @@ an interview.**
   started. The set-up opens a new Redis connection before each of the 6,692 tests and gave up after
   the app's own second. It now waits up to 30 (`REDIS_PATIENCE_SECONDS`, `tests/conftest.py`). The
   app still gives up after one, and `tests/unit/test_suite_setup.py` holds both.
+- **A second false alarm, fixed the next day.** The audit test searched the log entry for the
+  score's digits, and a score of 824 was found inside a random id. It now compares the whole entry,
+  which is stricter. Two other tests could trip on an id or a time in the same way: search for a
+  short number with `tests/plain_text.without_ids_and_times`.
 
 ## 2026-12-25 — Leaving an interview is asked in our own dialog
 
