@@ -28,6 +28,17 @@ states. Newest entries first.
 - **Both features are still off** (`interview.video`, `ai_interviews.sale`). What they wait for is
   `blockers.md` E46 and E47. The new recordings bucket is in Terraform and **not applied**.
 
+**Released to UAT the same day** (pull request 121, `3f911c90` on the host): database steps
+`0052_video_interviews` to `0055_interview_language`, with no account or interview lost. Before it,
+the host kept a database backup and the settings in `/opt/bharatpath/backups` (`*before-0055*`) and
+the old images as `before-0055`. Production is untouched. **Not tried there: signing in and taking
+an interview.**
+
+- **The website goes out by itself when `uat` changes, before the server does.** Vercel does it, and
+  only while the repository is public or the author is in its team.
+- **One known false alarm in the server checks**: a test sometimes never starts because its Redis
+  took over a second to answer (pull requests 119 and 121). Run the check again.
+
 ## 2026-12-25 — Leaving an interview is asked in our own dialog
 
 The client sent a picture of the browser's own pop-up ("localhost:3000 says") over a mock
