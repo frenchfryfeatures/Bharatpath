@@ -417,10 +417,32 @@ async def test_sarvam_speaks_only_the_question_in_the_candidates_language(
     assert json.loads(request.content) == {
         "text": "Apne kaam ke baare mein bataiye.",
         "language_code": "hi-IN",
-        "model": "bulbul:v3",
-        "speaker": "shubh",
+        "model": "bulbul:v4-flash",
+        "speaker": "ishita_enhi_companion",
+        "pace": 1,
         "output_audio_codec": "mp3",
     }, "the words and how to say them; nothing about the person"
+
+
+async def test_the_interviewer_is_ishita_whatever_the_environment_says(
+    keyed: None, transport: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client's choice (2026-12-24): only Ishita. A host that still names the
+    old voice in its `.env` must not bring it back."""
+    monkeypatch.setenv("SARVAM_TTS_MODEL", "bulbul:v3")
+    monkeypatch.setenv("SARVAM_TTS_SPEAKER", "shubh")
+    get_settings.cache_clear()
+    seen = transport(
+        _speech(httpx.Response(200, json={"audios": [base64.b64encode(MP3).decode()]}))
+    )
+    provider = sarvam.SarvamSpeechProvider()
+    for code in ("en", "ta"):
+        await provider.speak(text="Tell me about your work.", language=code)
+    said = [json.loads(request.content) for request in seen]
+    assert {(one["model"], one["speaker"]) for one in said} == {
+        ("bulbul:v4-flash", "ishita_enhi_companion")
+    }
+    assert provider.version == "bulbul:v4-flash/ishita_enhi_companion"
 
 
 @pytest.mark.parametrize(

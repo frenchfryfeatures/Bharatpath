@@ -71,6 +71,11 @@ MODULES: tuple[ModuleSpec, ...] = (
         "Apply, stages, withdraw, expiry, hire confirm.",
     ),
     ModuleSpec(
+        "ai_interviews",
+        "/employer/ai-interviews",
+        "An employer's paid interviews: packages, seats, invitations, recordings.",
+    ),
+    ModuleSpec(
         "discovery",
         "/employer/discovery",
         "Masked search, access-window checks, reveal audit.",

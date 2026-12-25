@@ -45,6 +45,7 @@ import {
   StudentErrorState,
 } from "@/features/student/components";
 import { StudentApplicationDetailSkeleton } from "@/features/student/loading";
+import { ApplicationInterview } from "@/features/student/ai-interviews/ways-in";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 
 type BoardAction = "confirm" | "dispute" | "withdraw";
@@ -207,6 +208,7 @@ export function ApplicationDetail() {
           </section>
 
           <div className="flex flex-col gap-3">
+            <ApplicationInterview jobId={item.jobId} />
             {!status.join && (
               <p className="text-sm text-slate-700">{status.hint}</p>
             )}

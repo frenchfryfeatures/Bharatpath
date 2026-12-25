@@ -60,6 +60,7 @@ class Tunable(NamedTuple):
 def _tunables() -> tuple[Tunable, ...]:
     """Imported inside the function: these are `app.modules`, and importing
     them at module scope would run before `ENVIRONMENT` is set below."""
+    from app.modules.ai_interviews import domain as ai_interviews
     from app.modules.analytics import domain as analytics
     from app.modules.applications import domain as applications
     from app.modules.assistant import domain as assistant
@@ -67,6 +68,7 @@ def _tunables() -> tuple[Tunable, ...]:
     from app.modules.discovery import domain as discovery
     from app.modules.engagement import domain as engagement
     from app.modules.integrity import domain as integrity
+    from app.modules.interview import visual_domain as interview_visual
     from app.modules.jobs import domain as jobs
     from app.modules.notifications import domain as notifications
     from app.modules.resume import domain as resume
@@ -177,6 +179,26 @@ def _tunables() -> tuple[Tunable, ...]:
             note="Course assessments (2026-12-21). Ours; false = nothing can be "
             "published. Flip to true (insert version 2) only after the mobile "
             "build with assessments is in the stores.",
+        ),
+        Tunable(
+            key="interview.video",
+            # Off until the client's written approval of the 18-or-older line,
+            # counsel's reading of the consent, OpenAI's approvals and the app
+            # build with the camera are all in place.
+            document=lambda: {"enabled": False},
+            verify=interview_visual.video_enabled_from_config,
+            note="Video interviews (2026-12-23). false = only audio is offered. "
+            "Needs INTERVIEW_VISION_PROVIDER as well. Switch on with version 2.",
+        ),
+        Tunable(
+            key=ai_interviews.SALE_CONFIG_KEY,
+            # Off until there is a payment provider, the client's prices and
+            # seats, counsel's reading of the consent, and a phone build with
+            # the student's screens in the stores.
+            document=lambda: {"enabled": False},
+            verify=ai_interviews.sale_from_config,
+            note="Employer AI Interviews (2026-12-24). false = none can be bought and no job "
+            "carries the label; packages already sold keep working. Switch on with version 2.",
         ),
         Tunable(
             key="kyb.require_approval",

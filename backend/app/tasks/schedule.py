@@ -44,6 +44,14 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
         "schedule": schedule(run_every=60.0),
         "options": {"expires": 55.0},
     },
+    # A video interview's photos are deleted once reviewed and always within a
+    # day. This is what keeps that promise when a phone, a worker or the model
+    # does not finish, so it must keep running even with video switched off.
+    "interview-photo-clean-up": {
+        "task": "interview.clear_photos",
+        "schedule": schedule(run_every=600.0),
+        "options": {"expires": 590.0},
+    },
     EXTERNAL_JOBS_SCHEDULE_KEY: {
         "task": "external_jobs.enqueue",
         "schedule": crontab(hour=21, minute=0),  # 02:30 IST
@@ -105,6 +113,14 @@ BEAT_SCHEDULE: Final[dict[str, dict[str, object]]] = {
     "subscription-renewals": {
         "task": "subscriptions.renewals",
         "schedule": crontab(minute="15"),
+        "options": {"expires": 3000.0},
+    },
+    # AI Interviews: invitations that ran out, reminders, interviews whose day
+    # to finish has passed, and recordings whose day to be deleted has come. It
+    # keeps a promise made to students, so it runs with the sale switched off.
+    "ai-interviews": {
+        "task": "ai_interviews.sweep",
+        "schedule": crontab(minute="50"),
         "options": {"expires": 3000.0},
     },
     # The erasure sweep: carries out deletions whose 24h cooling-off period

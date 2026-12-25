@@ -319,6 +319,36 @@ async def erasable_object_keys(
              WHERE s.user_id = :user_id
                AND q.source = 'MODEL'
             UNION ALL
+            -- A video interview's photos (2026-12-23), for the few minutes one
+            -- may still exist. `interview.visual_domain.photo_key` builds the
+            -- same keys, and a test holds the two equal. They never leave the
+            -- folder uploads land in, so there is no second key to ask for.
+            SELECT 'interview_audio',
+                   'uploads/interview-photos/' || s.user_id || '/' || c.session_id
+                   || '/' || c.question_index || '/' || slot,
+                   false
+              FROM interview_photo_sets c
+              JOIN interview_sessions s ON s.id = c.session_id
+              CROSS JOIN LATERAL generate_series(0, c.photo_count - 1) AS slot
+             WHERE s.user_id = :user_id
+               AND c.photos_deleted_at IS NULL
+            UNION ALL
+            -- An employer's AI Interview (2026-12-24): each recorded answer and
+            -- each question read aloud. No row holds a key;
+            -- `ai_interviews.domain.recording_key` and `question_audio_key`
+            -- build the same ones, and a test holds them equal. Every question
+            -- asked is listed, stored or not: an upload never confirmed is
+            -- still a file.
+            SELECT 'employer_interviews',
+                   'ai-interviews/' || w.candidate_id || '/' || w.interview_id
+                   || '/' || part || '/' || w.question_index,
+                   part = 'answers'
+              FROM ai_interview_answers w
+              JOIN ai_interviews i ON i.id = w.interview_id
+              CROSS JOIN (VALUES ('answers'), ('questions')) AS parts (part)
+             WHERE w.candidate_id = :user_id
+               AND i.recordings_deleted_at IS NULL
+            UNION ALL
             SELECT 'profile_images', p.s3_key, false
               FROM user_photos p
              WHERE p.user_id = :user_id
@@ -452,7 +482,7 @@ _EXPORT_QUERIES: dict[str, str] = {
          ORDER BY created_at
     """,
     "interviews": """
-        SELECT s.id, s.state, s.created_at, s.completed_at
+        SELECT s.id, s.mode, s.language, s.state, s.created_at, s.completed_at
           FROM interview_sessions s WHERE s.user_id = :user_id
          ORDER BY s.created_at
     """,
@@ -464,6 +494,40 @@ _EXPORT_QUERIES: dict[str, str] = {
           JOIN interview_sessions s ON s.id = q.session_id
          WHERE s.user_id = :user_id
          ORDER BY q.created_at, q.question_index
+    """,
+    # 2026-12-23. What they agreed to before the camera was used, and what was
+    # seen in the photos. The photos themselves are gone.
+    "interview_agreements": """
+        SELECT kind, wording_version, agreed_at, withdrawn_at
+          FROM interview_agreements WHERE user_id = :user_id ORDER BY agreed_at
+    """,
+    "interview_camera_consents": """
+        SELECT c.session_id, c.wording_version, c.agreed_at, c.withdrawn_at
+          FROM interview_video_consents c WHERE c.user_id = :user_id
+         ORDER BY c.agreed_at
+    """,
+    "interview_camera": """
+        SELECT p.session_id, p.question_index, p.state, p.photo_count, p.camera_off_seconds,
+               p.observations, p.created_at, p.photos_deleted_at
+          FROM interview_photo_sets p
+          JOIN interview_sessions s ON s.id = p.session_id
+         WHERE s.user_id = :user_id
+         ORDER BY p.created_at
+    """,
+    # 2026-12-24. An employer's AI Interview: when they were asked, what they
+    # agreed to, and the questions. Not whose question each was, which is the
+    # employer's, and not the recordings: those are deleted on their day.
+    "employer_interviews": """
+        SELECT i.id, j.title AS job_title, i.state, i.kind, i.consent_version, i.consented_at,
+               i.invited_at, i.started_at, i.submitted_at, i.ended_at, i.recordings_deleted_at
+          FROM ai_interviews i JOIN jobs j ON j.id = i.job_id
+         WHERE i.candidate_id = :user_id
+         ORDER BY i.invited_at
+    """,
+    "employer_interview_questions": """
+        SELECT w.interview_id, w.question_index, w.prompt, w.duration_ms, w.stored_at
+          FROM ai_interview_answers w WHERE w.candidate_id = :user_id
+         ORDER BY w.interview_id, w.question_index
     """,
     "courses": """
         SELECT m.course_code, l.title AS lesson, p.position_seconds, p.furthest_seconds,

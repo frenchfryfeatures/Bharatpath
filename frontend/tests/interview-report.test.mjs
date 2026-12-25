@@ -28,6 +28,8 @@ function load(file, modules) {
   return exports;
 }
 
+let polled = false;
+
 const REPORT = {
   session_id: "s",
   status: "READY",
@@ -52,7 +54,7 @@ const REPORT = {
   },
 };
 
-function markup() {
+function markup(extra = {}) {
   const page = load("page.tsx", {
     react: React,
     "react/jsx-runtime": jsx,
@@ -64,8 +66,15 @@ function markup() {
     "@/lib/api/error-message": { givesWay: () => false },
     "@/features/student/shell": { StudentPage: ({ children }) => children },
     "./practice": { Practice: () => null },
+    "./on-camera": load("on-camera.tsx", {
+      "react/jsx-runtime": jsx,
+      "lucide-react": { LoaderCircle: () => null },
+    }),
     "@/store/student/learning.api": {
-      useGetInterviewReportQuery: () => ({ data: REPORT, isLoading: false, isError: false, refetch() {} }),
+      useGetInterviewReportQuery: (_id, options) => {
+        polled = options.pollingInterval > 0;
+        return ({ data: { ...REPORT, ...extra }, isLoading: false, isError: false, refetch() {} });
+      },
     },
   });
   return renderToStaticMarkup(React.createElement(page.default)).replace(/<!-- -->/g, "");
@@ -88,4 +97,44 @@ test("the tick sits beside the title, not on a row of its own", () => {
     markup(),
     /<div class="flex[^"]*items-center[^"]*"><span[^>]*><i data-icon="Check"><\/i><\/span><h1[^>]*>Your practice feedback<\/h1><\/div>/,
   );
+});
+
+// --- A video interview's report (2026-12-23) --------------------------------
+const CAMERA = {
+  status: "READY", photos_reviewed: 104, top_fix: "Turn around to face the window.",
+  areas: [
+    { code: "SETTING", label: "Light and background", level: "FOCUS_AREA", issues: [{
+      code: "LIGHT_BEHIND", seen: "There was a bright light behind you in Q1 and Q3.", why: "You are only an outline.",
+      fix: "Turn around to face the window.", question_indexes: [0, 2], example: null,
+    }] },
+    { code: "EYE_CONTACT", label: "Looking at the camera", level: null, issues: [] },
+  ],
+  noticed: [{ code: "ANOTHER_PERSON", text: "Another person appeared in Q2.", question_indexes: [1] }],
+};
+
+test("an audio interview's report says nothing about a camera", () => {
+  assert.doesNotMatch(markup(), /On camera/);
+  assert.doesNotMatch(markup({ on_camera: null }), /On camera/);
+});
+
+test("a video interview's report says what was seen, why it matters and what to do", () => {
+  const text = markup({ on_camera: CAMERA });
+  for (const words of ["Change this first", "bright light behind you in Q1 and Q3", "You are only an outline.",
+    "Turn around to face the window.", "Not seen clearly enough to say.", "Another person appeared in Q2.", "The camera recording has been deleted."]) {
+    assert.ok(text.includes(words), words);
+  }
+});
+
+// The client, 2026-12-24.
+test("no part of it mentions photos", () => {
+  for (const status of ["READY", "PENDING", "NOT_ENOUGH", "FAILED", "REMOVED"]) {
+    assert.doesNotMatch(markup({ on_camera: { ...CAMERA, status } }), /photo/i, status);
+  }
+});
+
+test("the page keeps asking while the photos are being reviewed, and only then", () => {
+  markup({ on_camera: { ...CAMERA, status: "PENDING" } });
+  assert.equal(polled, true);
+  markup({ on_camera: CAMERA });
+  assert.equal(polled, false);
 });

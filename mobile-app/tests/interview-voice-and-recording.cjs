@@ -46,6 +46,9 @@ function interview(voice = async () => ({ url: 'https://files.test/question.wav'
       interviewErrorMessage: (_, fallback) => fallback,
     },
   };
+  shared['expo-keep-awake'] = { activateKeepAwakeAsync: async () => {}, deactivateKeepAwake: async () => {} };
+  shared['@/utils/interviewText'] = load('utils/interviewText.ts');
+  shared['@/hooks/useInterviewSession'] = load('hooks/useInterviewSession.ts', shared);
   shared['@/components/interview/QuestionAudioPlayer'] = load('components/interview/QuestionAudioPlayer.tsx', shared);
   view = load('screens/interview/InterviewSessionScreen.tsx', shared);
   const voiceButtons = () => page.all().filter((node) => /question/i.test(node.props.accessibilityLabel ?? '')).length;

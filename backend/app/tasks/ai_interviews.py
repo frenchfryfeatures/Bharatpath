@@ -1,0 +1,89 @@
+"""AI Interviews: what the clock decides, and deleting recordings on their day.
+
+Hourly, on Celery Beat (`app/tasks/schedule.py`). An invitation past its last
+day already holds no seat and a recording past its day is already not played;
+this writes the first down and removes the second. **It must keep running
+whatever `ai_interviews.sale` says**: students were told when their recordings
+go.
+
+**One transaction per organisation**, bound to it, as the application-expiry
+sweep does. **Files before rows**: a file that will not delete leaves the row
+due, and the next sweep tries again.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from app.core.logging import get_logger
+from app.tasks.async_runner import run_async
+from app.worker import celery_app
+
+logger = get_logger(__name__)
+
+
+@celery_app.task(name="ai_interviews.sweep", bind=True, max_retries=3)
+def sweep_ai_interviews(self: Any) -> dict[str, int]:
+    return run_async(sweep(now=datetime.now(UTC)))
+
+
+async def sweep(*, now: datetime) -> dict[str, int]:
+    from app.core.db import get_session_factory
+    from app.modules.identity import service as identity_service
+
+    async with get_session_factory()() as session, session.begin():
+        tenant_ids = await identity_service.employer_tenant_ids(session)
+    total: dict[str, int] = {}
+    for tenant_id in tenant_ids:
+        for name, count in (await sweep_employer(tenant_id, now=now)).items():
+            total[name] = total.get(name, 0) + count
+    logger.info("ai_interview_sweep", tenants=len(tenant_ids), **total)
+    return total
+
+
+async def sweep_employer(tenant_id: uuid.UUID, *, now: datetime) -> dict[str, int]:
+    from app.core.db import get_session_factory
+    from app.modules.ai_interviews import recordings
+
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        moved = await recordings.move_on(session, tenant_id=tenant_id, now=now)
+    async with factory() as session, session.begin():
+        due = await recordings.due_for_deletion(session, tenant_id=tenant_id, now=now)
+
+    deleted = failed = 0
+    for interview_id, candidate_id in due:
+        try:
+            await recordings.delete_files(interview_id=interview_id, candidate_id=candidate_id)
+        except Exception:
+            # One stuck file must not hold up every deletion behind it.
+            logger.exception("ai_interview_deletion_failed", interview_id=str(interview_id))
+            failed += 1
+            continue
+        async with factory() as session, session.begin():
+            await recordings.mark_deleted(
+                session, tenant_id=tenant_id, interview_id=interview_id, now=now
+            )
+        deleted += 1
+    return {
+        "expired": moved.expired,
+        "reminded": moved.reminded,
+        "submitted": moved.submitted,
+        "deleted": deleted,
+        "failed": failed,
+    }
+
+
+@celery_app.task(name="ai_interviews.job_closed", bind=True, max_retries=5, default_retry_delay=60)
+def job_closed(self: Any, job_id: str, tenant_id: str) -> int:
+    return run_async(tell_invited(job_id=uuid.UUID(job_id), tenant_id=uuid.UUID(tenant_id)))
+
+
+async def tell_invited(*, job_id: uuid.UUID, tenant_id: uuid.UUID) -> int:
+    from app.core.db import get_session_factory
+    from app.modules.ai_interviews import recordings
+
+    async with get_session_factory()() as session, session.begin():
+        return await recordings.tell_job_closed(session, tenant_id=tenant_id, job_id=job_id)

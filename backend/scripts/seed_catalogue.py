@@ -24,6 +24,7 @@ ALLOW_FLAG = "--allow-placeholder-prices"
 
 async def main(argv: list[str]) -> int:
     from app.core.db import get_session_factory
+    from app.modules.ai_interviews import offer as ai_interview_offer
     from app.modules.courses import service as courses_service
     from app.modules.interview import service as interview_service
     from app.modules.subscriptions import service as subscriptions_service
@@ -43,10 +44,11 @@ async def main(argv: list[str]) -> int:
         plans = await subscriptions_service.sync_plans(session)
         courses = await courses_service.sync_catalogue(session)
         interviews = await interview_service.sync_catalogue(session)
+        packages = await ai_interview_offer.sync_catalogue(session)
     flag = " (PLACEHOLDER prices)" if PLACEHOLDER_PRICING else ""
     print(
         f"catalogue {CATALOGUE_VERSION}{flag}: {plans} plan rows, {courses} course rows, "
-        f"{interviews} interview price rows written"
+        f"{interviews} interview price rows, {packages} AI Interview package rows written"
     )
     return 0
 

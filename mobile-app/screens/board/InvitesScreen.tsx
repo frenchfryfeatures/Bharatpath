@@ -25,6 +25,7 @@ import { EnvelopeSimple, MagnifyingGlass, X } from 'phosphor-react-native';
 import { BottomTabBar, type TabName } from '@/components/navigation/BottomTabBar';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { InterviewInvitations } from '@/components/ai-interview/WaysIn';
 import {
   answerInvitation,
   inviteErrorMessage,
@@ -269,6 +270,7 @@ export function InvitesScreen({
             <NotificationButton />
           </View>
           {viewSwitch}
+          <InterviewInvitations />
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}

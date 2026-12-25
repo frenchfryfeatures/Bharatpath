@@ -3,11 +3,9 @@
 // for the candidate looked like a real one.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load, reactNative } = require('./support/screen.cjs');
+const { load } = require('./support/screen.cjs');
 
-const { formatQuestionPrompt } = load('screens/interview/InterviewSessionScreen.tsx', {
-  'react-native': reactNative, '@/theme/tokens': load('theme/tokens.ts'),
-});
+const { formatQuestionPrompt } = load('utils/interviewText.ts');
 
 test('a question keeps every word the server sent', () => {
   for (const words of ['Tell me about the warehouse you ran in Pune.', 'Stub question 1 (d8d30bf0a0): describe some of your work.']) {

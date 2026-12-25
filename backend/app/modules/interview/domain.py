@@ -28,7 +28,9 @@ this is the layer the invariant property tests exercise directly.
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -175,9 +177,11 @@ def can_complete(*, stored_indexes: set[int]) -> bool:
 # ---------------------------------------------------------------------------
 # Answers
 # ---------------------------------------------------------------------------
-#: Two minutes of AAC at 64 kbps is under 1 MB. Double that, and no more: a
-#: presigned PUT cannot enforce a size, so this is checked on the stored object.
-MAX_ANSWER_BYTES: Final = 2 * 1024 * 1024
+#: Two minutes at 128 kbps, which is what a browser records when it ignores the
+#: bitrate asked for, is 1.9 MB (the app's own recording is under 1 MB). There is
+#: room for three, which answers were for two days. A presigned PUT cannot enforce
+#: a size, so this is checked on the stored object.
+MAX_ANSWER_BYTES: Final = 3 * 1024 * 1024
 #: A second of Opus is a few KB. Anything smaller is not a spoken answer.
 MIN_ANSWER_BYTES: Final = 1024
 MIN_ANSWER_MS: Final = 1_000
@@ -466,9 +470,11 @@ def assemble_report(
 # A model writes every question -- there are no fixed ones (client,
 # 2026-09-29) -- and these rules decide whether what it wrote may be asked.
 # The model is told every earlier question and asked not to repeat one, and
-# `parse_drafted_question` refuses an exact repeat anyway, because a
-# rule that lives only in a prompt is a request. "Exact" is after
-# `normalise_prompt`: case, punctuation and spacing do not make a new question.
+# `parse_drafted_question` refuses a repeat anyway, because a rule that lives
+# only in a prompt is a request. A repeat is the same words after
+# `normalise_prompt`, or **the same question in other words** (`same_ground`,
+# 2026-12-24): one student was asked about the same project first in three
+# interviews running, never twice in the same words.
 
 #: The session-level code of a session whose questions were written for it.
 ADAPTIVE_SET_CODE: Final = "ADAPTIVE"
@@ -484,6 +490,10 @@ QUESTION_KINDS: Final = (KIND_OPENING, KIND_FOLLOW_UP, KIND_NEW_TOPIC, KIND_BANK
 SOURCE_MODEL: Final = "MODEL"
 SOURCE_BANK: Final = "BANK"
 QUESTION_SOURCES: Final = (SOURCE_MODEL, SOURCE_BANK)
+
+#: What a student can choose to be interviewed in (the user, 2026-12-25).
+#: `hi-Latn` is Hinglish: spoken Hindi with its English words, in English letters.
+INTERVIEW_LANGUAGES: Final = ("en", "hi", "hi-Latn")
 
 MIN_PROMPT_CHARS: Final = 12
 MAX_PROMPT_CHARS: Final = 400
@@ -518,17 +528,127 @@ class QuestionInvalid(ValueError):
     saying why; nothing is written until a question may be asked."""
 
 
+class QuestionBelowPar(QuestionInvalid):
+    """Refused, and written again. Carries the draft, because a student who has
+    paid is not to be stopped by it: see `questions.draft_question`."""
+
+    def __init__(self, drafted: DraftedQuestion, reason: str) -> None:
+        super().__init__(reason)
+        self.drafted = drafted
+
+
+class QuestionAskedBefore(QuestionBelowPar):
+    """An earlier question in other words, or in another language."""
+
+    def __init__(self, drafted: DraftedQuestion, earlier: str) -> None:
+        super().__init__(drafted, f"this asks again what they were asked before: {earlier}")
+
+
 @dataclass(frozen=True, slots=True)
 class DraftedQuestion:
     kind: str
     prompt: str
     looking_for: str
+    #: What the question means in English, for one written in another language.
+    #: Kept to compare questions by, never shown.
+    in_english: str | None = None
 
 
 def normalise_prompt(prompt: str) -> str:
     """The comparison form of a question: lower case, no punctuation, single
     spaces. Two prompts equal here are the same question."""
     return _SPACES.sub(" ", _NON_WORD.sub(" ", prompt.casefold())).strip()
+
+
+#: Shared words that make two questions one: at least this many, and at least
+#: this share of the shorter one's. Measured on a real student's seventeen
+#: questions: the repeats shared 0.44 to 1.0, everything else 0.33 or less.
+MIN_SHARED_WORDS: Final = 3
+SAME_GROUND_SHARE: Final = 0.4
+#: From this many earlier questions on, a word found in a third of them says
+#: nothing about any one of them, whatever the language.
+ENOUGH_TO_KNOW_COMMON_WORDS: Final = 6
+COMMON_WORD_SHARE: Final = 1 / 3
+
+#: English words that say how a question is put, not what it is about.
+_ASKING: Final = """
+a about actually after also an and any are as asked at be been before better but by can
+could describe did do does done each example exactly explain first for from gave get give
+had has have how if in into is it its job kind last led made main make making me mention
+mentioned more most my next not of on one or our out over part role said say should so some
+still tell than that the their them then these they thing things this those through time to
+up us use used using walk want was way we went were what when where which who why will with
+without work worked working would you your yours yourself
+"""
+_ASKING_WORDS: Final = frozenset(_ASKING.split())
+#: Enough of a word to match "changed" with "changes" without a stemmer.
+_WORD_START: Final = 5
+
+
+def _subject_words(prompt: str) -> set[str]:
+    """What a question is about. Splits on punctuation by Unicode category, not
+    on `\\w`, which breaks a Hindi or Bengali word at every vowel sign."""
+    spaced = "".join(
+        " " if unicodedata.category(char)[0] in "PSZ" else char for char in prompt.casefold()
+    )
+    return {
+        word[:_WORD_START] for word in spaced.split() if len(word) > 1 and word not in _ASKING_WORDS
+    }
+
+
+def same_ground(prompt: str, already_asked: Iterable[str]) -> str | None:
+    """The earlier question this one asks again in other words, if there is
+    one: the closest."""
+    asked = {earlier: _subject_words(earlier) for earlier in already_asked}
+    common: set[str] = set()
+    if len(asked) >= ENOUGH_TO_KNOW_COMMON_WORDS:
+        seen_in = Counter(word for words in asked.values() for word in words)
+        common = {w for w, count in seen_in.items() if count > len(asked) * COMMON_WORD_SHARE}
+    wanted = _subject_words(prompt) - common
+    closest: tuple[float, str] | None = None
+    for earlier, words in asked.items():
+        subject = words - common
+        shared = len(wanted & subject)
+        if shared < MIN_SHARED_WORDS:
+            continue
+        share = shared / min(len(wanted), len(subject))
+        if share >= SAME_GROUND_SHARE and (closest is None or share > closest[0]):
+            closest = (share, earlier)
+    return closest[1] if closest else None
+
+
+#: The letters each language is written in; the rest use English ones.
+_LETTERS: Final = {
+    "hi": "DEVANAGARI",
+    "mr": "DEVANAGARI",
+    "bn": "BENGALI",
+    "pa": "GURMUKHI",
+    "gu": "GUJARATI",
+    "ta": "TAMIL",
+    "te": "TELUGU",
+    "kn": "KANNADA",
+}
+
+
+def in_the_wrong_letters(text: str, language: str) -> list[str]:
+    """The words of a text that are not written the way its language is read
+    here, in order. Names and products may be in English letters in any of them,
+    which is what a capital says; "night shift" may not, nor a word half in each
+    alphabet. A text with no word in its own letters is wrong throughout."""
+    expected = _LETTERS.get(language)
+    wrong: list[str] = []
+    own = False
+    words = [word for word in re.split(r"[^\w\u0900-\u0D7F]+", text) if word]
+    for word in words:
+        used = {unicodedata.name(char, "").split(" ")[0] for char in word if char.isalpha()}
+        own |= expected in used
+        if expected is None:
+            misplaced = not used.isdisjoint(_LETTERS.values())
+        else:
+            misplaced = len(used) > 1 or (len(word) > 1 and word.islower() and word.isascii())
+        if misplaced and word not in wrong:
+            wrong.append(word)
+    return wrong if own or expected is None else words
 
 
 def redact_contacts(text: str, *, known: Iterable[str | None] = ()) -> str:
@@ -548,13 +668,24 @@ def allowed_kinds(index: int) -> tuple[str, ...]:
 
 
 def parse_drafted_question(
-    raw: object, *, index: int, already_asked: Iterable[str]
+    raw: object,
+    *,
+    index: int,
+    already_asked: Iterable[str],
+    asked_in_english: Iterable[str] | None = None,
+    language: str = "en",
 ) -> DraftedQuestion:
     """Read what the model wrote, exactly, or refuse it.
 
     Expected: `{"kind", "prompt", "looking_for"}`. Refused: a kind this
-    position cannot have, text too short or too long, and **any prompt the
-    candidate has been asked before** -- in this session or any earlier one.
+    position cannot have, text too short or too long, the wrong letters for
+    `language`, and **anything the candidate has been asked before**, in the
+    same words or in others -- in this session or any earlier one, audio or
+    video.
+
+    `asked_in_english` is what was asked, in English. Given it, "in other words"
+    is judged on what this question means in English (`in_english`), so neither
+    a change of language nor a language's ordinary words can mislead it.
     """
     if not isinstance(raw, dict):
         raise QuestionInvalid("expected an object")
@@ -568,9 +699,23 @@ def parse_drafted_question(
         raise QuestionInvalid("prompt length out of range")
     if not MIN_LOOKING_FOR_CHARS <= len(looking_for) <= MAX_LOOKING_FOR_CHARS:
         raise QuestionInvalid("looking_for length out of range")
-    if normalise_prompt(prompt) in {normalise_prompt(p) for p in already_asked}:
+    asked = list(already_asked)
+    if normalise_prompt(prompt) in {normalise_prompt(p) for p in asked}:
         raise QuestionInvalid("the candidate has been asked this before")
-    return DraftedQuestion(str(kind), prompt, looking_for)
+    meaning = raw.get("in_english")
+    meaning = meaning.strip() or None if isinstance(meaning, str) else None
+    drafted = DraftedQuestion(str(kind), prompt, looking_for, meaning)
+    wrong = in_the_wrong_letters(prompt, language)
+    if wrong:
+        words = ", ".join(wrong)
+        raise QuestionBelowPar(drafted, f"in the wrong letters for its language: {words}")
+    if asked_in_english is None:
+        earlier = same_ground(prompt, asked)
+    else:
+        earlier = same_ground(meaning or prompt, asked_in_english)
+    if earlier is not None:
+        raise QuestionAskedBefore(drafted, earlier)
+    return drafted
 
 
 def generated_question_code(*, session_number: int, index: int) -> str:

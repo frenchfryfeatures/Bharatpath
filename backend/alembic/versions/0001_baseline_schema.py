@@ -59,6 +59,13 @@ TENANT_SCOPED_TABLES = (
     "employer_shortlists",
     # 2026-10-10, also created with its policy by 0016 on an older database.
     "kyb_reviews",
+    # 2026-12-24. Their guards, the student's policies and the triggers that end
+    # an invitation are migration 0050's, which runs on every database.
+    "ai_interview_packages",
+    "ai_interview_setups",
+    "ai_interview_questions",
+    "ai_interviews",
+    "ai_interview_answers",
 )
 
 # Tables that carry a tenant_id but must NOT get the policy. Each exemption is
@@ -66,6 +73,14 @@ TENANT_SCOPED_TABLES = (
 # reason to exist -- an unexplained exemption is how tenant isolation quietly
 # stops applying.
 RLS_EXEMPT: dict[str, str] = {
+    "ai_interview_checkouts": (
+        "Settling a payment binds no tenant -- nobody is signed in -- and this "
+        "row is what names the organisation and the job the payment was for, "
+        "so the policy would hide it at the one moment it is needed. It holds "
+        "no candidate: a job, a price and the terms shown. The app role may "
+        "insert and never change one, every reader takes an id the server "
+        "issued, and the package it leads to is under the policy (2026-12-24)."
+    ),
     "memberships": (
         "Chicken and egg: this table is read to DETERMINE app.tenant_id. At "
         "the moment it is queried the setting is not yet established, so the "
@@ -383,6 +398,20 @@ def _create_billing_tables() -> None:
         "interview_answers",
         "interview_transcripts",
         "interview_evaluations",
+        # 2026-12-23, also created by 0048 on a database built before it. That
+        # revision makes the grants and replaces the session guard either way.
+        "interview_video_consents",
+        "interview_photo_sets",
+        # 2026-12-24, also created by 0049, which sets the grants either way.
+        "interview_agreements",
+        # An employer's AI Interviews (2026-12-24, 0050).
+        "ai_interview_products",
+        "ai_interview_checkouts",
+        "ai_interview_packages",
+        "ai_interview_setups",
+        "ai_interview_questions",
+        "ai_interviews",
+        "ai_interview_answers",
         "discount_redemptions",
     )
 

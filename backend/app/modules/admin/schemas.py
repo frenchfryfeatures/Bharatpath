@@ -1007,6 +1007,25 @@ class InterviewRecordingRow(_Base):
     transcript: str | None
 
 
+class CandidateAiInterviewRow(_Base):
+    """An employer's AI Interview, as staff list it. Watching one is its own
+    route, permission and audit row."""
+
+    id: uuid.UUID
+    job_title: str
+    employer_name: str | None
+    state: str
+    offered_kind: str
+    kind: str | None
+    invited_at: datetime
+    expires_at: datetime
+    started_at: datetime | None
+    submitted_at: datetime | None
+    answered: int
+    recordings_delete_after: datetime | None
+    recordings_deleted_at: datetime | None
+
+
 class CourseStatusRow(_Base):
     code: str
     title: str

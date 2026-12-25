@@ -20,15 +20,30 @@ const store = (queries) => new Proxy({}, { get: (_, key) => {
 const OFFER = {
   onSale: true, priceMinor: 34900, currency: "INR", sessionsAvailable: 0, openSessionId: null,
   requiresAcknowledgement: false, deviceCheckPassed: false, deviceCheckValidUntil: null,
+  video: null, videoSessionsAvailable: 0, language: "en",
+  agreements: { AUDIO_PRIVACY: "2026-12-24", VIDEO_PRIVACY: "2026-12-24" },
 };
 const PASSED = { deviceCheckPassed: true, deviceCheckValidUntil: "2999-01-01T00:00:00Z" };
 const past = (state, report_status) => ({
   id: `was-${state}`, state, report_status, session_number: 1, question_set_title: "About your work", questions_asked: 6, answers_stored: 6,
 });
 
-function pageAt(path, queries) {
+/** One interview's own code, kept beside the page that draws it. */
+function recordingWith(queries) {
+  const inner = component("features/student/interview/use-interview-recording.ts", {
+    "@/lib/api/error-message": messages, "@/store/student/learning.api": store(queries), "./use-leave-guard": { useLeaveGuard: () => ({}) },
+  });
+  return { ...inner.exports, useInterviewRecording: (id) => inner.render(() => inner.exports.useInterviewRecording(id)) };
+}
+
+/** `choose` is the interview pressed on the list, which offers both before anything else. */
+function pageAt(path, queries, choose) {
   const visited = [];
   const page = component(path, {
+    "@/features/student/interview/privacy": { AGREEMENT_WORDS: {}, allowInterviewEntry() {} },
+    "@/features/student/interview/use-agreements": { useAgree: () => [async () => {}, false] },
+    "@/features/student/interview/use-interview-recording": recordingWith(queries),
+    "@/features/student/interview/use-photo-server": { usePhotoServer: () => ({}) },
     "next/navigation": { useRouter: () => ({ push: (to) => visited.push(to) }), useParams: () => ({ sessionId: "s1" }) },
     "@/features/student/addons/interview-device-probes": { interviewDeviceScope: () => "this browser" },
     "@/lib/api/error-message": messages,
@@ -38,7 +53,11 @@ function pageAt(path, queries) {
   }, { setTimeout: (run, ms) => { if (!ms) run(); return 1; }, clearTimeout() {} });
   const draw = () => drawn(page.exports.default());
   page.render(draw); // The list first asks which browser this is.
-  const tree = page.render(draw);
+  let tree = page.render(draw);
+  if (choose) {
+    nodes(tree).find((node) => node.type === "ModeCards")?.props.onChange(choose);
+    tree = page.render(draw);
+  }
   return {
     visited,
     text: words(tree).replace(/\s+/g, " "),
@@ -46,8 +65,8 @@ function pageAt(path, queries) {
     button: (name) => nodes(tree).find((node) => node.type === "button" && words(node).includes(name)),
   };
 }
-const list = (offer, history = answered([])) =>
-  pageAt("app/(portal)/student/interview/page.tsx", { useGetInterviewOfferQuery: offer, useGetInterviewHistoryQuery: history });
+const list = (offer, history = answered([]), choose = "AUDIO") =>
+  pageAt("app/(portal)/student/interview/page.tsx", { useGetInterviewOfferQuery: offer, useGetInterviewHistoryQuery: history }, choose);
 const interview = (session) =>
   pageAt("app/(portal)/student/interview/[sessionId]/page.tsx", { useGetInterviewSessionQuery: session });
 const feedback = (report) =>
@@ -118,6 +137,7 @@ test("when new sessions are not on sale the page says so, and offers no check an
     assert.equal(page.button("Proceed"), undefined);
     assert.equal(page.button("Test device again"), undefined);
     assert.equal(page.all("InterviewDeviceCheck").length, 0);
+    assert.equal(page.all("ModeCards").length, 0);
     assert.doesNotMatch(page.text, /payment|device check|What we check/i);
   }
 });
@@ -126,6 +146,8 @@ test("the price of a session has both paise digits or none", () => {
   const price = (priceMinor) => list(answered({ ...OFFER, ...PASSED, priceMinor })).text.match(/₹\S+/)[0];
   assert.equal(price(31920), "₹319.20");
   assert.equal(price(34900), "₹349");
+  const video = (priceMinor) => list(answered({ ...OFFER, video: { priceMinor } }), undefined, null).all("ModeCards")[0].props.prices.VIDEO;
+  assert.deepEqual([video(49950), video(49900)], ["₹499.50", "₹499"]);
 });
 
 test("a session already paid for, or already open, can be used while new ones are not on sale", () => {
@@ -133,7 +155,9 @@ test("a session already paid for, or already open, can be used while new ones ar
   assert.ok(list(answered({ ...offSale, ...PASSED, sessionsAvailable: 1 })).button("Start interview"));
   assert.equal(list(answered({ ...offSale, sessionsAvailable: 1 })).all("InterviewDeviceCheck").length, 1);
   const open = list(answered({ ...offSale, openSessionId: "s1" }));
-  assert.ok(open.all("default").some((node) => node.props.href === "/student/interview/s1"));
+  open.button("Continue interview").props.onClick();
+  assert.deepEqual(open.visited, ["/student/interview/s1"]);
+  assert.ok(list(answered({ ...offSale, ...PASSED, videoSessionsAvailable: 1 })).button("Start interview"), "video paid for while video is off is worth an audio one");
 });
 
 test("a finished interview is never asked to finish again, whatever became of its feedback", () => {

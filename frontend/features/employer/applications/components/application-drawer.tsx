@@ -15,6 +15,7 @@ import { StageProgress, StageMoveControls } from "./drawer-stage-controls";
 import { InterviewField } from "./drawer-interview-field";
 import { HirePanel } from "./drawer-hire-panel";
 import { ApplicationMessages } from "./application-messages";
+import { ApplicantInterview } from "@/features/employer/ai-interviews/applicant-interview";
 
 interface ApplicationDrawerProps {
   application: EmployerApplication | null;
@@ -23,6 +24,8 @@ interface ApplicationDrawerProps {
   onMeetingLinkChange: (value: string) => void;
   onConfirmHire: () => void;
   onReject: () => void;
+  /** Something about this application changed on the server. */
+  onChanged: () => void;
 }
 
 export function ApplicationDrawer({
@@ -32,6 +35,7 @@ export function ApplicationDrawer({
   onMeetingLinkChange,
   onConfirmHire,
   onReject,
+  onChanged,
 }: ApplicationDrawerProps) {
   useScrollLock(application !== null);
   const detail = useGetEmployerApplicationQuery(application?.id ?? "", { skip: !application });
@@ -199,6 +203,14 @@ export function ApplicationDrawer({
                 onMoveStage={onMoveStage}
               />
             )}
+
+            <ApplicantInterview
+              key={application.id}
+              applicationId={application.id}
+              jobId={application.jobId}
+              name={candidate.name}
+              onChanged={onChanged}
+            />
 
             {currentStage === 3 && application.outcome === null && (
               <InterviewField

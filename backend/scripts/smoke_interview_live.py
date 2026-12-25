@@ -9,7 +9,7 @@ S3; the candidate is fictional.
 What it proves, end to end, with the same code the API runs:
 
   1. OpenAI writes question 1 from a CV (contacts stripped first) and the
-     onboarding answers, and it passes `parse_drafted_question`.
+     onboarding answers, and `draft_question` accepts it, as the API would.
   2. An answer is spoken (OpenAI text-to-speech, Opus in Ogg -- what the app
      records), sniffed as audio, and transcribed by Sarvam.
   3. OpenAI writes each next question having heard that answer: six in all.
@@ -33,9 +33,7 @@ import httpx
 
 from app.modules.interview.bank import DIMENSION_CODES, QUESTIONS_PER_SESSION
 from app.modules.interview.domain import (
-    QuestionInvalid,
     normalise_prompt,
-    parse_drafted_question,
     parse_evaluation,
     redact_contacts,
     sniff_audio,
@@ -43,7 +41,12 @@ from app.modules.interview.domain import (
 from app.modules.interview.evaluation import AnswerForEvaluation
 from app.modules.interview.openai_evaluator import OpenAIEvaluationProvider
 from app.modules.interview.openai_questioner import OpenAIQuestionProvider
-from app.modules.interview.questions import AskedInThisSession, QuestionContext
+from app.modules.interview.questions import (
+    AskedInThisSession,
+    QuestionContext,
+    QuestionUnavailableError,
+    draft_question,
+)
 from app.modules.interview.sarvam import SarvamTranscriptionProvider
 from app.settings import get_settings
 
@@ -134,12 +137,13 @@ async def write_session(
             this_session=tuple(this_session),
         )
         started = time.monotonic()
-        raw = await writer.draft(context=context)
-        took = time.monotonic() - started
         try:
-            drafted = parse_drafted_question(raw, index=index, already_asked=(*earlier, *prompts))
-        except QuestionInvalid as exc:
-            fail(f"question {index + 1} refused: {exc} -- {raw!r}")
+            drafted = await draft_question(
+                writer, context=context, already_asked=(*earlier, *prompts)
+            )
+        except QuestionUnavailableError as exc:
+            fail(f"no usable question {index + 1}: {exc}")
+        took = time.monotonic() - started
         prompts.append(drafted.prompt)
         ok(f"Q{index + 1} [{drafted.kind}, {took:.1f}s] {drafted.prompt}")
 

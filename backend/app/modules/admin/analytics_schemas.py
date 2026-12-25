@@ -228,12 +228,38 @@ class CourseRow(_Base):
     revenue_minor: int
 
 
-class InterviewStats(_Base):
+InterviewKind = Literal["AUDIO", "VIDEO"]
+
+
+class InterviewCounts(_Base):
     purchased: int
     started: int
     completed: int
     evaluated: int
     evaluation_failed: int
+    revenue_minor: int
+
+
+class InterviewKindCounts(InterviewCounts):
+    kind: InterviewKind
+
+
+class InterviewStats(InterviewCounts):
+    """Practice interviews: both kinds together, then each. Nothing about what a
+    camera saw is here or anywhere else staff can look."""
+
+    by_kind: list[InterviewKindCounts]
+
+
+class EmployerInterviewKindCounts(_Base):
+    """AI Interviews employers bought, by the kind of package."""
+
+    kind: InterviewKind
+    packages: int
+    seats: int
+    invited: int
+    started: int
+    submitted: int
     revenue_minor: int
 
 
@@ -259,6 +285,7 @@ class AddonsAnalytics(_Base):
     window: Window
     courses: list[CourseRow]
     interviews: InterviewStats
+    employer_interviews: list[EmployerInterviewKindCounts]
     questionnaires_submitted: int
     builder: BuilderStats
     resumes: ResumePipeline

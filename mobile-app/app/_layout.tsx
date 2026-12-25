@@ -76,9 +76,12 @@ export default function RootLayout() {
             <Stack.Screen name="home" options={TAB_SCREEN} />
             <Stack.Screen name="mock-interview" />
             <Stack.Screen name="device-check" />
-            <Stack.Screen name="interview-session" />
+            <Stack.Screen name="video-setup" />
+            <Stack.Screen name="interview-session" options={{ gestureEnabled: false }} />
             <Stack.Screen name="interview-sessions" />
             <Stack.Screen name="interview-report" />
+            <Stack.Screen name="ai-interviews" />
+            <Stack.Screen name="ai-interview" />
             <Stack.Screen name="jobs" options={TAB_SCREEN} />
             <Stack.Screen name="job-detail" />
             <Stack.Screen name="external-jobs" />

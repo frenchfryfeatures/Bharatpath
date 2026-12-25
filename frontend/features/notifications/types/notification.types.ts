@@ -64,6 +64,7 @@ export interface NotificationInboxItem {
       | "APPLICATION"
       | "APPLICATIONS"
       | "JOB"
+      | "AI_INTERVIEW"
       | "INTERVIEW_REPORT"
       | "SUBSCRIPTION"
       | "PROFILE"

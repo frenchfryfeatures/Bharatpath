@@ -18,6 +18,7 @@ from app.modules.interview.domain import (
     KIND_NEW_TOPIC,
     KIND_OPENING,
     MAX_PROMPT_CHARS,
+    QuestionAskedBefore,
     QuestionInvalid,
     allowed_kinds,
     bank_questions_for,
@@ -25,6 +26,7 @@ from app.modules.interview.domain import (
     normalise_prompt,
     parse_drafted_question,
     redact_contacts,
+    same_ground,
 )
 from app.modules.interview.questions import (
     AskedInThisSession,
@@ -80,6 +82,80 @@ def test_a_question_asked_in_an_earlier_session_is_refused_however_it_is_punctua
     earlier = ["tell me about the Warehouse you ran in Pune!!"]
     with pytest.raises(QuestionInvalid, match="asked this before"):
         parse_drafted_question(GOOD, index=0, already_asked=earlier)
+
+
+#: One student's first questions in three interviews running, and two more pairs
+#: from them (2026-12-24). Every one reads as "you asked me this last time".
+ASKED_AGAIN = [
+    (
+        "Tell me about the NL2SQL or query optimization work you did at MAQ Software, and what "
+        "you changed to cut response time.",
+        "At MAQ Software, what did you build for the NL2SQL or query optimization work, and what "
+        "was your part in it?",
+    ),
+    (
+        "Tell me about the NL2SQL or query optimization work you did at MAQ Software, and what "
+        "you changed to cut response time.",
+        "At MAQ Software, you worked on cutting NL2SQL response time. Can you walk me through "
+        "what you built and what part was most important?",
+    ),
+    (
+        "Tell me about the RAG or semantic search project you built, and how you made the answers "
+        "trustworthy.",
+        "Tell me about one RAG or semantic search project you built, and how you made the answers "
+        "trustworthy.",
+    ),
+    (
+        "You mentioned modernizing a platform with 2K+ monthly users. What was the old problem, "
+        "and what did you change to make it better?",
+        "You modernized a platform used by 2K+ users. What was the old problem, and what changes "
+        "did you make in the code or workflow?",
+    ),
+]
+
+
+@pytest.mark.parametrize(("earlier", "again"), ASKED_AGAIN)
+def test_the_same_question_in_other_words_is_refused(earlier: str, again: str) -> None:
+    """The user, 2026-12-24: questions must never repeat, in audio or video."""
+    with pytest.raises(QuestionAskedBefore) as refused:
+        parse_drafted_question({**GOOD, "prompt": again}, index=0, already_asked=[earlier])
+    assert earlier in str(refused.value), "the writer is told which question it repeated"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "new"),
+    [
+        (
+            "At MAQ Software, what did you build for the NL2SQL work, and what was your part?",
+            "You mentioned guiding 2 team members at MAQ Software. How did you divide the work, "
+            "and how did you keep delivery on track?",
+        ),
+        (
+            "Tell me about the RAG or semantic search project you built, and how you made the "
+            "answers trustworthy.",
+            "How did you test whether the RAG answers were actually correct, and what did you do "
+            "when the retrieval gave a weak match?",
+        ),
+        ("Tell me about a mistake you made at work.", "Tell me about a time you helped a person."),
+    ],
+)
+def test_new_ground_at_the_same_employer_is_not_a_repeat(earlier: str, new: str) -> None:
+    assert parse_drafted_question({**GOOD, "prompt": new}, index=0, already_asked=[earlier])
+
+
+def test_words_everybody_uses_do_not_make_two_hindi_questions_the_same() -> None:
+    """There is no list of ordinary words for each language, so a word in most
+    of what was asked counts as one."""
+    asked = [
+        "आपने अपने पिछले काम में गोदाम का हिसाब कैसे रखा?",
+        "आपने अपने काम में किसी नाराज़ ग्राहक को कैसे संभाला?",
+        "आपने अपने काम में नई मशीन चलाना कैसे सीखा?",
+        "आपने अपने काम में टीम के साथ मतभेद कैसे सुलझाया?",
+        "आपने अपने काम में समय की कमी में क्या किया?",
+        "आपने अपने काम में सुरक्षा का ध्यान कैसे रखा?",
+    ]
+    assert same_ground("आपने अपने काम में बिक्री कैसे बढ़ाई?", asked) is None
+    assert same_ground("आपने अपने काम में नाराज़ ग्राहक को शांत करके कैसे संभाला?", asked) == asked[1]
 
 
 def test_a_question_on_a_similar_theme_is_allowed() -> None:

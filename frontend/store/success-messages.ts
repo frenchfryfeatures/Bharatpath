@@ -96,6 +96,21 @@ export const SUCCESS_MESSAGES: Record<string, SuccessMessage> = {
     "Hire confirmed from your side. Waiting for the candidate.",
   scheduleEmployerInterview: "Interview scheduled.",
 
+  /* Employer AI Interviews - seats are announced once the bank has confirmed. */
+  checkoutInterviewPackage: null,
+  saveInterviewQuestions: "Interview questions saved.",
+  inviteToInterview: "Invitation sent.",
+  cancelInterviewInvitation: "Invitation cancelled. The seat is free again.",
+
+  /* A student's AI Interview - its own screen says how each answer is doing. */
+  declineAiInterview: "Invitation declined.",
+  startAiInterview: null,
+  nextAiInterviewQuestion: null,
+  beginAiInterviewAnswer: null,
+  endAiInterviewAnswer: null,
+  issueAiInterviewUpload: null,
+  storeAiInterviewAnswer: null,
+
   /* Employer billing */
   checkoutEmployerSubscription: "Redirecting you to payment…",
   cancelEmployerSubscription:

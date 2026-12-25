@@ -7,6 +7,7 @@ import {
   DataTable,
   type ColumnDef,
 } from "@/components/ui/table";
+import { AiInterviewLabel } from "@/features/jobs/ai-interview-label";
 import { SALARY_PERIOD_SUFFIX } from "@/features/jobs/job-details";
 
 import type { EmployerJob, JobStatus } from "../types";
@@ -209,6 +210,11 @@ function createJobColumns({
           >
             {job.title}
           </Link>
+          {job.aiInterview ? (
+            <span className="mt-1 block">
+              <AiInterviewLabel />
+            </span>
+          ) : null}
           <span className="mt-1 block @min-[800px]:hidden">
             <StatusBadge status={job.status} />
           </span>

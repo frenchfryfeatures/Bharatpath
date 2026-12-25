@@ -172,7 +172,8 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # Starting a mock interview and asking for its next question, together
     # (2026-12-24). Per person, and a cost control: both are paid model calls,
     # and the second hears the answer first. An interview needs six; coming
-    # back to an open one is counted here too.
+    # back to an open one is counted here too, and so is the next question of an
+    # employer's interview.
     "interview.question": Policy("interview:question", Scope.USER, 60, 3600),
 }
 

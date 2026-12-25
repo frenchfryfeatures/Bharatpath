@@ -29,18 +29,24 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Literal
 
-Purpose = Literal["SUBSCRIPTION", "COURSE", "INTERVIEW_SESSION", "MANDATE_DEBIT"]
+Purpose = Literal[
+    "SUBSCRIPTION", "COURSE", "INTERVIEW_SESSION", "AI_INTERVIEW_PACKAGE", "MANDATE_DEBIT"
+]
 
 #: What a payment can be for. Compiled into `ck_payments_purpose`.
 PURPOSES: Final[tuple[Purpose, ...]] = (
     "SUBSCRIPTION",
     "COURSE",
     "INTERVIEW_SESSION",
+    "AI_INTERVIEW_PACKAGE",
     "MANDATE_DEBIT",
 )
 
-#: Purposes bought by one person for themselves: no subscriber on the payment.
-ONE_OFF_PURPOSES: Final[frozenset[Purpose]] = frozenset({"COURSE", "INTERVIEW_SESSION"})
+#: Purposes that buy one thing once: no subscriber on the payment. An AI
+#: Interview package is an organisation's, and its checkout names which.
+ONE_OFF_PURPOSES: Final[frozenset[Purpose]] = frozenset(
+    {"COURSE", "INTERVIEW_SESSION", "AI_INTERVIEW_PACKAGE"}
+)
 
 #: Paise, always. No other currency is sold.
 CURRENCY: Final = "INR"

@@ -36,6 +36,7 @@ import type {
 } from "../types";
 
 import { canMoveApplicationStage } from "../transitions";
+import { forgetAddressedApplication, useOpenFromAddress } from "./use-open-from-address";
 import { apiStageFor, parseStageFilter } from "../stage-filter";
 import type { ApplicationsView } from "../view-preference";
 import { useGetEmployerDashboardQuery } from "@/store/employer/dashboard";
@@ -356,6 +357,7 @@ export function useApplicationsPage(view: ApplicationsView) {
     },
     [applications, dispatch, loadApplication],
   );
+  useOpenFromAddress({ ready: !isLoading, open: handleOpenApplication });
 
   /*
    * ============================================================
@@ -366,6 +368,7 @@ export function useApplicationsPage(view: ApplicationsView) {
   const handleCloseApplication =
     useCallback(() => {
       dispatch(closeApplication());
+      forgetAddressedApplication();
     }, [dispatch]);
 
   /*

@@ -120,6 +120,7 @@ const reactNative = new Proxy({}, {
     Platform: { OS: 'android', select: (choices) => choices.android ?? choices.default },
     Keyboard: { addListener: () => ({ remove() {} }) },
     BackHandler: { addEventListener: () => ({ remove() {} }) },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
     useWindowDimensions: () => ({ width: 360, height: 780, fontScale: 1 }),
     Animated: { View: 'View', Text: 'Text', Value: class { setValue() {} interpolate() { return this; } }, timing: () => ({ start() {} }), sequence: () => ({}), loop: () => ({ start() {}, stop() {} }) },
     Easing: { out: () => 0, inOut: () => 0, cubic: 0, ease: 0 },

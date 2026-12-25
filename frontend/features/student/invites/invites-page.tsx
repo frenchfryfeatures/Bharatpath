@@ -6,6 +6,7 @@ import Link from "next/link";
 import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Skeleton } from "@/components/common/loading";
+import { InterviewInvitations } from "@/features/student/ai-interviews/ways-in";
 import { StudentPage } from "@/features/student/shell";
 import { StudentErrorState } from "@/features/student/components/student-error-state";
 import {
@@ -213,6 +214,7 @@ export function InvitesPage() {
             </div>
           )}
         </div>
+        <InterviewInvitations />
         {result ? (
           <div
             role="status"

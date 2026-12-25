@@ -129,6 +129,7 @@ export interface JobResponse {
   application_stage?: JobListing["applicationStage"];
   screening?: CandidateScreening;
   saved?: boolean;
+  ai_interview?: JobListing["aiInterview"];
 }
 
 interface SavedJobResponse extends JobResponse {
@@ -183,6 +184,14 @@ interface InterviewOfferResponse {
   device_check_valid_until: string | null;
   sessions_available: number;
   open_session_id: string | null;
+  open_session_mode?: "AUDIO" | "VIDEO" | null;
+  answers_saved?: number;
+  questions_total?: number;
+  /** null while video interviews are switched off; absent from an older server. */
+  video?: { price_minor: number | null } | null;
+  video_sessions_available?: number;
+  agreements?: InterviewOffer["agreements"];
+  language?: InterviewOffer["language"];
 }
 
 interface CourseResponse {
@@ -295,6 +304,7 @@ export function mapJob(response: JobResponse): JobListing {
     applicationStage: response.application_stage,
     screening: response.screening,
     saved: response.saved ?? false,
+    aiInterview: response.ai_interview ?? null,
   };
 }
 
@@ -794,6 +804,8 @@ export const studentApi = baseApi.injectEndpoints({
       ],
     }),
     getInterviewOffer: builder.query<InterviewOffer, string | void>({
+      // Saved counts and available credits can change while the user is interviewing.
+      keepUnusedDataFor: 0,
       query: (scope) => ({
         url: "/candidate/interview/offer",
         headers: scope ? { "X-Interview-Device": scope } : undefined,
@@ -808,6 +820,13 @@ export const studentApi = baseApi.injectEndpoints({
         deviceCheckValidUntil: response.device_check_valid_until,
         sessionsAvailable: response.sessions_available,
         openSessionId: response.open_session_id,
+        openSessionMode: response.open_session_mode,
+        answersSaved: response.answers_saved,
+        questionsTotal: response.questions_total,
+        video: response.video ? { priceMinor: response.video.price_minor } : null,
+        videoSessionsAvailable: response.video_sessions_available ?? 0,
+        agreements: response.agreements ?? {},
+        language: response.language,
       }),
       providesTags: [{ type: "Student", id: "INTERVIEW_OFFER" }],
     }),

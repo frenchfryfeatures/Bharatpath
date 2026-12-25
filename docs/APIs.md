@@ -540,7 +540,7 @@ Two tiers, both answering **429** with a `Retry-After` header in seconds:
 | Resume builder: preview / download or push | 60 a minute / 60 an hour | person |
 | A link to upload any file | 120 an hour | person |
 | A message to the job chat | 120 an hour | person |
-| Starting or reopening a mock interview, asking for its next question | 60 an hour, together | person |
+| Starting or reopening a mock interview, asking for its next question or an employer's interview's | 60 an hour, together | person |
 | A message to Support, a discount code | 40 an hour, each | person |
 | The privacy routes | 60 an hour | person |
 | Adding somebody to a team | 40 an hour | organisation |

@@ -22,6 +22,9 @@
 # production
 /build
 
+# copied from node_modules by scripts/copy-face-detection.mjs
+/public/face-detection/
+
 # misc
 .DS_Store
 *.pem

@@ -38,7 +38,7 @@ test('a course or an interview is never sold as score points', () => {
   // The rule this rests on. If the server starts counting them again, so may we.
   assert.match(read('../backend/app/modules/interview/domain.py'), /def purchase_earns_points[\s\S]{0,900}?return False/);
   for (const claim of [
-    /\+ ?(20|30|60) (Bharatpath )?(score|points)/i, /up to \+?30\b/i, /Adds? to your Bharatpath Score/i, /adds to the Bharatpath Score/i,
+    /\+ ?(20|30|60) (Bharatpath )?(score|points)/i, /up to \+?30\b(?! days)/i, /Adds? to your Bharatpath Score/i, /adds to the Bharatpath Score/i,
     /Score (advantage|calibration)/i, /next readiness band/i, /grow your Bharatpath Score/i,
   ]) assert.deepEqual(said(claim), [], String(claim));
 });

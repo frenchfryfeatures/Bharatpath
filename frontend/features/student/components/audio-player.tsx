@@ -33,6 +33,8 @@ interface AudioPlayerProps {
   /** Titles the player and adds a replay button, as the interviewer's audio is on mobile. */
   heading?: string;
   onPlaybackError?: () => void;
+  /** Drawn for the black glass of a video interview. */
+  glass?: boolean;
 }
 
 function AudioPlayer({
@@ -43,6 +45,7 @@ function AudioPlayer({
   autoPlay = false,
   heading,
   onPlaybackError,
+  glass = false,
 }: AudioPlayerProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -100,13 +103,13 @@ function AudioPlayer({
       onChange={(event) => seek(Number(event.target.value))}
       aria-label={`${label} position`}
       disabled={total <= 0}
-      className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#5F4DB2] disabled:cursor-default"
+      className={`h-1.5 min-w-0 flex-1 cursor-pointer disabled:cursor-default ${glass ? "accent-[#C9BEFF]" : "accent-[#5F4DB2]"}`}
     />
   );
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-3 rounded-xl border border-[#E7E0D4] bg-[#F7F4EC] px-3 py-2.5 ${className}`}
+      className={`flex flex-wrap items-center gap-3 border px-3 py-2.5 ${glass ? "rounded-full border-white/15 bg-white/10 pr-5" : "rounded-xl border-[#E7E0D4] bg-[#F7F4EC]"} ${className}`}
     >
       <audio
         ref={audio}
@@ -131,7 +134,7 @@ function AudioPlayer({
         type="button"
         onClick={toggle}
         aria-label={playing ? `Pause ${label}` : `Play ${label}`}
-        className={`grid shrink-0 cursor-pointer place-items-center rounded-full bg-[#5F4DB2] text-white transition-colors hover:bg-[#4A3E8F] ${heading ? "h-11 w-11" : "h-9 w-9"}`}
+        className={`grid shrink-0 cursor-pointer place-items-center rounded-full transition-colors ${glass ? "bg-white text-[#0A1931] hover:bg-[#E9E4FB]" : "bg-[#5F4DB2] text-white hover:bg-[#4A3E8F]"} ${heading ? "h-11 w-11" : "h-9 w-9"}`}
       >
         {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
       </button>
@@ -160,12 +163,12 @@ function AudioPlayer({
       ) : (
         <>
           {slider}
-          <span className="shrink-0 text-[12px] tabular-nums text-[#5F6B80]">
+          <span className={`shrink-0 text-[12px] tabular-nums ${glass ? "text-white/80" : "text-[#5F6B80]"}`}>
             {clock(current)} / {clock(total)}
           </span>
         </>
       )}
-      {error && <p role="alert" className="basis-full text-xs text-[#993A22]">{error}</p>}
+      {error && <p role="alert" className={`basis-full text-xs ${glass ? "text-[#FFB4AC]" : "text-[#993A22]"}`}>{error}</p>}
     </div>
   );
 }

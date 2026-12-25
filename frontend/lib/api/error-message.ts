@@ -133,6 +133,20 @@ const STUDENT_MESSAGES: Record<string, string> = {
   interview_previous_answer_not_stored: "Your last answer is not saved yet. Send it again, then go on.",
   interview_answers_missing: "Some answers are not saved yet. Send them again, then finish the interview.",
   interview_session_not_completed: "Feedback comes after you finish the interview. Answer every question first.",
+  interview_progress_changed: "Your saved answers have changed since this page opened. Check your progress, then try again.",
+  interview_agreement_changed: "The terms have changed, so nothing was started. Read them and agree again.",
+  interview_video_not_offered: "Video interviews are not available right now. You can do an audio interview instead.",
+  interview_video_consent_required: "Read the video interview terms and agree to them first.",
+  interview_camera_not_in_use: "This interview is not using the camera. Carry on with your voice.",
+  interview_photos_refused: "Part of the camera recording could not be used. Your answer is safe, so carry on.",
+  // An interview an employer invited them to.
+  ai_interview_not_found: "We could not find this interview. Go back and refresh the list.",
+  ai_interview_not_open: "This interview is no longer open. Go back to see where it stands.",
+  ai_interview_consent_changed: "The recording terms have changed. Read them and agree again before you start.",
+  ai_interview_kind_not_offered: "This interview is answered with your voice only. Start it as an audio interview.",
+  ai_interview_question_not_found: "We could not find this question. Go back and open the interview again.",
+  ai_interview_answer_already_stored: "This answer is already saved. Go on to the next question.",
+  ai_interview_answer_not_uploaded: "Your answer did not reach us. Check your connection, then send it again.",
   // The questionnaire, Saathi, notifications and the streak.
   questionnaire_answers_invalid: "Some answers could not be saved. Check the marked questions, then send again.",
   questionnaire_not_submitted: "You have not sent this questionnaire yet. Answer the questions and send it first.",
@@ -253,6 +267,20 @@ const CODE_MESSAGES: Record<string, string> = {
   interview_time_in_past: TIME_PASSED,
   interview_time_too_far: TIME_TOO_FAR,
   meeting_url_invalid: LINK_NOT_USED,
+  // AI Interviews an employer buys for a job.
+  ai_interview_not_offered: "AI Interviews are not available right now.",
+  ai_interview_not_for_this_job: "AI Interviews cannot be added to this job. It has to be open, and taking applications here on Bharatpath.",
+  ai_interview_kind_fixed: "This job already has the other kind of interview. Buy more seats of the same kind.",
+  ai_interview_not_bought: "Buy an AI Interview package for this job first.",
+  ai_interview_questions_invalid: "Some questions cannot be used. The reason is under each one.",
+  ai_interview_language_unknown: "Interviews cannot be asked in this language. Choose another one.",
+  ai_interview_too_many_priority: "An interview has six questions, so at most six can be Priority.",
+  ai_interview_not_passed: "Shortlist this applicant first. Only applicants you have passed can be invited.",
+  ai_interview_already_invited: "This applicant has already been invited. Refresh to see their interview.",
+  ai_interview_no_seats: "No interview seats are left for this job. Buy more seats to invite more applicants.",
+  ai_interview_applicant_unavailable: "This applicant cannot be invited right now. Try again later.",
+  ai_interview_recordings_unavailable: "These recordings cannot be played. Refresh to see where this interview is now.",
+  ai_interview_not_cancellable: "They have already opened this invitation, so it cannot be cancelled.",
   hire_not_allowed: "Move this application to the decision stage first. Then you can propose the hire.",
   already_hired: "This candidate has already been hired for this job. Refresh to see the application.",
   message_invalid: "This message could not be sent. Check the text, the time and the link.",
@@ -540,6 +568,14 @@ export function givesWay({ currentData, error }: { currentData?: unknown; error?
   const status = getApiErrorStatus(error);
   const refused = status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
   return refused || currentData === undefined;
+}
+
+/**
+ * The server has no such route: the website went out before it. Its own "not
+ * found" about a thing always carries a code.
+ */
+export function isMissingRoute(error: unknown): boolean {
+  return getApiErrorStatus(error) === 404 && !getApiErrorCode(error);
 }
 
 /**

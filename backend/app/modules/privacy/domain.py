@@ -303,6 +303,17 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "private notes about the person.",
     ),
     "interview_sessions": _erase("user_id", "A mock interview they sat."),
+    "ai_interviews": _erase(
+        "candidate_id",
+        "An employer's invitation to an AI Interview (2026-12-24), what they agreed to and "
+        "when. The recordings are S3 objects whose keys follow from these rows, and go first. "
+        "The employer loses them that day, as it loses the application.",
+    ),
+    "ai_interview_answers": _erase(
+        "candidate_id",
+        "The questions put to them, some written from their CV, and what was heard of the "
+        "answers while the interview was running.",
+    ),
     "interview_answers": _erase(
         "session_id", "Recordings of their voice. The S3 objects go with the rows."
     ),
@@ -314,6 +325,18 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "(2026-10-16) is an S3 object whose key follows from the row, and goes with it.",
     ),
     "interview_evaluations": _erase("session_id", "Feedback written about them."),
+    "interview_agreements": _erase("user_id", "Versioned interview checkbox submissions."),
+    "interview_video_consents": _erase(
+        "user_id",
+        "That they agreed to the camera in one interview, to which wording, and what they "
+        "asked not to be judged on (2026-12-23).",
+    ),
+    "interview_photo_sets": _erase(
+        "session_id",
+        "What was seen in the photos of one answer (2026-12-23). The photos are deleted once "
+        "reviewed; any still there are S3 objects whose keys follow from the row, and go "
+        "with it.",
+    ),
     "interview_checkout_notices": _erase("user_id", "What they were told before paying."),
     "notification_automations": _retain(
         "Staff template configuration and approval state. Student deliveries are stored separately."
@@ -397,6 +420,11 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         link="user_id",
     ),
     # -- the carve-out: financial ----------------------------------------
+    "ai_interview_checkouts": _retain(
+        "What an employer was shown and agreed to pay for (2026-12-24). Names the "
+        "organisation's staff member who opened it, never a candidate."
+    ),
+    "ai_interview_packages": _retain("What a verified payment bought an employer. A receipt."),
     "payments": _retain("Statutory retention on financial records.", link="user_id"),
     "payment_callbacks": _retain("The gateway's own words about a payment. Dispute evidence."),
     "course_purchases": _retain("A receipt.", link="user_id"),
@@ -486,6 +514,12 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     ),
     "referral_codes": _not_personal("A college's credential; who used it is a consent row."),
     "plans": _not_personal("The catalogue."),
+    "ai_interview_products": _not_personal("The price list of AI Interview packages."),
+    "ai_interview_setups": _not_personal("Audio or video, and the language, for one job."),
+    "ai_interview_questions": _not_personal(
+        "An employer's own questions for a job, asked of every applicant alike. "
+        "`created_by` is the employer's staff."
+    ),
     "courses": _not_personal("The catalogue."),
     "course_modules": _not_personal(
         "The course's sections, built by staff. Names the member of staff who made one."
@@ -556,6 +590,11 @@ EXPORT_SECTIONS: Final = (
     "purchases",
     "interviews",
     "interview_questions",
+    "interview_agreements",
+    "interview_camera_consents",
+    "interview_camera",
+    "employer_interviews",
+    "employer_interview_questions",
     "courses",
     "course_assessments",
     "course_interest",

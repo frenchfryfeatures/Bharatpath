@@ -321,6 +321,7 @@ test asserts**, so a placeholder cannot quietly become the product:
 | `resume/vocabulary.py` | `VOCABULARY_VERSION` starts `placeholder-` — the spellings the review screen flags near misses of |
 | `discovery/catalogue.py` | `FILTER_CATALOGUE_VERSION` starts `placeholder-` — the starter skills and cities in the employer filter panel |
 | `notifications/domain.py` | `COURSE_NUDGES_PLACEHOLDER` — when a course reminder goes out (7 days quiet, 1 day after a checkout, 2 after a look, weekly, four in a spell). The client asked for weekly; the rest is ours |
+| `interview/visual_copy.py` | `VIDEO_CONSENT_VERSION` starts `placeholder-` — what a student agrees to before the camera is used, the 18-or-older line included (blockers E46). The ₹499 is under `PLACEHOLDER_PRICING` |
 | `resume_builder/domain.py` | `TEMPLATES_VERSION` starts `placeholder-` — the thirteen resume layouts (names ours, drawn by Reactive Resume's renderer), fonts and colours, chosen without a designer |
 
 Flipping one of these is a client decision, not a tidy-up.
@@ -598,6 +599,33 @@ written question in the account's locale; the app plays a presigned link.
   failure is 503 `interview_question_audio_unavailable`, nothing stored.
   Only the words and the language reach Sarvam. Production needs
   `INTERVIEW_QUESTION_SPEECH_PROVIDER=sarvam` in the host's `.env`.
+- **The interviewer is Ishita and nobody else** (client, 2026-12-24):
+  `bulbul:v4-flash`, `ishita_enhi_companion`, pace 1, constants in
+  `interview/sarvam.py` and not settings. The website has no browser voice to
+  fall back on. A kept clip names its voice in the object's metadata, and one
+  made by another is spoken again under the same key.
+- **Send the question's own language, never `hi-IN` for all**: it decides how
+  numbers are said, and an English question sent as Hindi says 2024 in Hindi.
+  That is the session's `language`, not the account's (see _Interview language_).
+
+## Interview language — 2026-12-25
+
+`domain.INTERVIEW_LANGUAGES` = `en`, `hi`, `hi-Latn` (Hinglish in English letters),
+migration `0055`, `backend-guide/09` §5 and §8. A student chooses before each mock
+interview, audio or video. Employers' interviews have no choice.
+
+- **`interview_sessions.language` decides the questions and the voice, and never
+  changes** (the session guard). NULL is a session from before it: the account's.
+  Answers may be in any language, and the feedback is mostly in English.
+- **A client sends `language` only when the offer carries one**: an older server
+  refuses a field it does not know. `languages.ts` and `interviewLanguages.ts` are
+  one file, and a test holds the codes equal to the server's.
+- **A Hindi question is in Hindi letters**, names aside. `domain.in_the_wrong_letters`
+  names the words that are not and the model tries again. **Measure before touching
+  `openai_questioner.LANGUAGES`**: the same rule in another order put "night shift"
+  in English letters in 9 questions of 10.
+- **Repeats between languages are judged on the English meaning**
+  (`prompt_in_english`): in Hinglish, words like "aapne" made new questions look old.
 
 ## The job-search assistant — 2026-10-13
 
@@ -1307,6 +1335,146 @@ reminders_) and `13` (_Who looked and who bought_), plan
 - **POST /candidate/interview/sessions returns the open session** if there is
   one. That is the recovery path, not a bug; there is no abandon (E20).
 
+## Video interviews — 2026-12-23
+
+A second kind of mock interview: the audio one plus photos from the front camera.
+`interview/visual_*.py`, `vision.py`, `openai_vision.py`, migration `0052`,
+`app/tasks/review_interview_photos.py`, `backend-guide/09` §15, design in
+`docs/superpowers/specs/2026-12-23-video-interview-design.md`. This **reverses
+"Audio only. No video."** (client, 2026-08-24). In the phone app and on the student
+website, which reads the same routes.
+
+- **Off twice over**: config `interview.video` `{"enabled": bool}` (seeded off) and
+  `INTERVIEW_VISION_PROVIDER` (`none`). Do not switch it on before `blockers.md` E46.
+- **Adults only, by a tick, and it is the one exception to invariant 5.** "I am 18 or
+  older" is a line of the versioned consent (`visual_copy.VIDEO_CONSENT_VERSION`,
+  ours, not counsel's). Nothing asks for, checks or stores an age, the model is never
+  asked to guess one, and audio is open to everyone. Never add an age field for it.
+- **The camera can cost an interview nothing.** The answer's audio is stored first
+  and is all completing needs; photos follow behind the next question; a failed
+  review costs the camera section only. Never make a photo a condition of anything.
+- **A student is told they are recorded, never that photos are taken** (the client,
+  2026-12-24): the consent, both clients' screens and the report say "recording", and
+  no screen marks each photo. Tests on all three hold it. The consent must still say
+  what is true and matters: the camera records them, it goes to OpenAI, how long
+  OpenAI may keep it, and when we delete it.
+- **The camera has no off switch, and set-up does not offer audio** (the same day).
+  Only a camera that **fails** during an interview offers *Continue with audio*, which
+  calls `DELETE .../camera`; keep it, or a broken webcam strands someone who has paid.
+  Every area is always judged: the choice to leave out posture or eye contact is gone.
+- **A box is ticked once** (the client, 2026-12-24): `interview_agreements` keeps the first
+  time each was agreed to, by kind and wording (`AGREEMENT_VERSIONS`), and the offer's
+  `agreements` says which not to show again. New wording needs a new version there and in
+  both clients' `AGREEMENT_WORDS`. It replaces no check at checkout or start, and a client
+  never says a student was told something they were not.
+- **A photo every 5 seconds while recording** (`PHOTO_INTERVAL_SECONDS`, the client's).
+  The app reads it from `session.camera`. A discarded take's photos never leave the
+  phone.
+- **Photos live minutes.** Deleted once described, always within 24 hours by the
+  hourly `interview.clear_photos`, and at once when an interview drops to audio, which
+  also wins against a review already running. Keys follow from the row
+  (`visual_domain.photo_key`) and `erasable_object_keys` rebuilds them in SQL: change
+  one, change both. No route returns a photo.
+- **The model describes, our code judges, our words advise.** It picks from
+  `PHOTO_FIELDS`, which hold no emotion, honesty, looks or religion; an issue is a
+  pattern across photos and answers, never one photo; the advice is
+  `visual_copy.py`. `safe_detail` drops any detail about a person.
+- **Nothing about the camera reaches the score, `integrity`, an employer, a college or
+  staff.** "Another person" and "lying down" are notes to the student.
+- **Its own product** `VIDEO_INTERVIEW_SESSION`. A video purchase can be used for audio
+  (`use_video_purchase`), so switching video off strands nobody; never the reverse.
+- **Draw the camera screen from `session.camera`, not `mode`**: it is null once an
+  interview has dropped to audio, and an app that has never heard of video just sees audio.
+- **The live checks run all the time the camera is on**, between answers too
+  (2026-12-24): they used to run only while recording, so a student who left kept
+  four ticks. No check may read `ok` on a picture with no face in it. Pictures are
+  kept only while an answer is recorded, by a loop of their own: **restarting that
+  loop throws away the pictures of an answer not yet saved.**
+- **Where the eyes look is judged** (2026-12-24): live on the website, and by the
+  review for both (`eyes` in `PHOTO_FIELDS`, issue `EYES_AWAY`). The words say an
+  interviewer **may think** you are cheating, never that you are. The phone's face
+  finder cannot see an iris, so there is no live eye check there. Eyes lowered with a
+  level head are left to the review everywhere: live, they look like a blink.
+- **On the phone**: `useInterviewSession` holds record, send and finish for both
+  screens. The live checks and tips (`utils/cameraChecks.ts`) run on the device
+  and are never sent. The new native packages need a new
+  app build, and ML Kit needs iOS 15.5 (`expo-build-properties` in `app.json`). Android
+  cannot blur the camera, so `GlassPanel` is smoked there.
+- **On the website** (`frontend/features/student/interview/`, 2026-12-24):
+  `useInterviewRecording` holds record, send and finish for both screens. The live
+  checks and the photo timer are the app's own files (`camera-checks.ts`,
+  `photo-loop.ts`), and `mobile-app/tests/video-interview-web-copies.cjs` fails if a
+  copy differs. Laptops have no tilt sensor, so lying down is left to the review.
+- **The website's interview is full screen** (`use-full-screen.ts`), asked for by the
+  press of *Start interview* because a browser allows it only on a press. Leaving it
+  shows a warning over the interview while an answer goes on recording. A browser
+  cannot be stopped from leaving, and one that has no full screen (an iPhone) simply
+  carries on: never make it a condition.
+- **Leaving a mock interview on the website is asked about in one dialog**
+  (`use-leave-guard.ts`, `leave-interview-dialog.tsx`, 2026-12-25), audio and video, for
+  links and the Back button. Never `window.confirm`: a test fails on it. Closing the tab
+  can only show the browser's own warning.
+- **The website's face finder is `@mediapipe/face_mesh`, pinned and served from
+  our own site** (about 10 MB, kept by the browser). Do not move to
+  `@mediapipe/tasks-vision` 1.x: it reports usage to Google. `scripts/copy-face-detection.mjs` puts the files in `public/face-detection/`
+  (not committed) before `npm run dev` and `npm run build`, so a host that calls
+  `next build` directly ships without live checks.
+- **A tip every minute or two** (the client, 2026-12-25; `nextTip`): one at a time,
+  never two in a minute, except that somebody walking in may be said 15 seconds
+  after another. In order: what is wrong now, what the **review of an earlier
+  answer** saw (`GET .../camera/tips`, `visual_domain.live_tips`, which leaves out
+  what the device checks itself), then `COACHING` after 90 quiet seconds.
+- **A check changes on two looks in a row, both ways**, and "Someone else?" clears
+  only after four without them (`GONE_FOR`): the finder lets go of a person behind
+  the student for several looks at a time. Clearing on one look made the tip about
+  them vanish in two seconds.
+- **The website runs two face finders**, one for the student and one for the room
+  (a third of it at a look). Never share one: it follows a face from picture to
+  picture, and shown both it lost the student in a quarter of its looks.
+- **Covered eyes** (`eyesCovered`: an eye has a dark middle, a hand has not) are
+  judged from pixels, null when the eye is too small. **Only tried with a patch
+  over a picture, never with a real hand on a phone.**
+- **Answers last 2 minutes, audio and video** (`interview.bank.ANSWER_SECONDS`, back
+  from 3 on 2026-12-25); clients read the limit from the server. The database CHECKs
+  stay at the 3-minute ceiling on purpose.
+- **Analytics show audio and video apart** (`admin.analytics_repository._PRACTICE`,
+  `interviews.by_kind`). A one-off payment has no subscriber, so `_AUDIENCE` calls it
+  a candidate's: a new thing only an employer can buy must be named there.
+
+## AI Interviews for employers — 2026-12-24
+
+`app/modules/ai_interviews`, migration `0054`, `app/tasks/ai_interviews.py`,
+`docs/backend-guide/21`, design
+`docs/superpowers/specs/2026-12-24-employer-ai-interview-design.md`. An employer pays
+for seats on one job, invites applicants they passed, and watches six answers.
+
+- **Off until config `ai_interviews.sale` is `{"enabled": true}`**, which gates buying
+  only. `ai_interviews.sweep` runs hourly whatever it says, because it deletes
+  recordings on the day students were promised. Do not switch it on before
+  `blockers.md` E47.
+- **Nothing is judged.** No transcript, rating, summary or score, and nothing reaches
+  `scoring` or `integrity`. The employer watches and decides.
+- **It is not the mock interview**, though it asks the same questioner and speaks with
+  the same voice: a separate consent (this one *is* a video recording), its own bucket
+  (`S3_BUCKET_EMPLOYER_INTERVIEWS`), one recording per question, no retakes.
+- **Seats are counted, never stored** (`domain.count_seats`), and
+  `guard_ai_interview_write` counts the same way under a lock. An unopened invitation
+  gives its seat back; a started one never does.
+- **Priority questions need a paid package**, are always asked and count towards the
+  six. Age, gender and marriage are refused by their words
+  (`jobs/personal_questions.py`, shared with screening questions).
+- **Who can play a recording**: the job's owner and recruiters, and staff holding
+  `ai_interviews.watch` (Super Admin only as shipped). Each opening is an audit row, so
+  a screen opens one on a press, never on load.
+- **Deleted** 30 days after the decision or the job closing, 180 at most, and at once
+  when the student withdraws or is erased. The CHECKs in 0054 hold both numbers.
+- **Answers last 2 minutes** (`ai_interviews.domain.ANSWER_SECONDS`, 3 until
+  2026-12-25). It is its own number, not the mock interview's, because an employer is
+  told it before paying. The words also say it, typed by hand: `EMPLOYER_INSTRUCTIONS`
+  (a test holds it), the job label on the web and the phone, and the job form.
+- **`ffmpeg` is in the server image** for the sound of a video answer; without it
+  locally those tests are skipped.
+
 ## Interview evaluation — Day 17
 
 - **Evaluation is feedback and never moves a score.** It runs after
@@ -1786,11 +1954,15 @@ Client requests for all four portals (answers-log Round 11); migration
   playback), never from `set_for_session`, except sessions from before the
   table, which fall back to their bank set. `bank.py` is otherwise only the
   rubric now.
-- **No repeats across sessions** is enforced twice: the model is shown every
-  earlier prompt, and `parse_drafted_question` refuses a normalised repeat;
-  a refused draft goes back to the model with the reason, up to
-  `MAX_DRAFT_ATTEMPTS` (3), then **503** -- nothing written, and a failed
-  start spends no purchase. `scripts/smoke_interview_live.py` exercises the
+- **No repeats across sessions**, audio and video counted together, is enforced
+  twice: the model is shown every earlier prompt, and `parse_drafted_question`
+  refuses the same question in the same words **or in others**
+  (`domain.same_ground`, shared subject words; 2026-12-24, after three
+  interviews running opened on the same project). A refused draft goes back to
+  the model with the reason, up to `MAX_DRAFT_ATTEMPTS` (3). After that a
+  *reworded* one is asked anyway, so a short CV never stops a paid interview; a
+  word-for-word one never is, and that is a **503** -- nothing written, and a
+  failed start spends no purchase. `scripts/smoke_interview_live.py` exercises the
   real OpenAI + Sarvam loop (costs a few cents).
   The CV goes to the model through the confirm gate with contacts stripped
   (`redact_contacts`); the accessibility answer never goes.

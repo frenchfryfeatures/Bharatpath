@@ -1,4 +1,5 @@
 import { baseApi } from "./base-api";
+import type { InterviewRecordings, InterviewSummary } from "@/features/employer/ai-interviews/types";
 import type { CareerField, CareerProfile } from "@/features/student/profile/career-api";
 
 export type CursorPage<T> = {
@@ -198,6 +199,8 @@ export type ResumeVersion = { id: string; source: string; created_at: string; te
 export type ScoreTimeline = { points: Array<{ computed_at: string; display_value: number; band: string; change: number | null; cause: string }> };
 export type InterviewRow = { id: string; session_number: number; state: string; question_set_title: string; created_at: string; completed_at: string | null; questions_asked: number; answers_stored: number; report_status: string };
 export type RecordingRow = { question_index: number; question_code: string; prompt: string; url: string; expires_in_seconds: number; mime: string | null; duration_ms: number | null; uploaded_at: string | null; transcript: string | null };
+/** An employer's AI Interview with this candidate. Playing one is its own request. */
+export type AiInterviewRow = Omit<InterviewSummary, "ended_at"> & { job_title: string; employer_name: string | null; answered: number; recordings_delete_after: string | null; recordings_deleted_at: string | null };
 export type CourseStatus = { code: string; title: string; purchased: boolean; lessons_total: number; lessons_completed: number; percent_complete: number; completed_at: string | null };
 export type AdminCourseLesson = {
   id: string;
@@ -1087,6 +1090,8 @@ export const adminApi = baseApi.injectEndpoints({
     getAdminCandidateScoreTimeline: builder.query<ScoreTimeline, string>({ query: (id) => `/admin/candidates/${id}/score-timeline` }),
     getAdminCandidateInterviews: builder.query<InterviewRow[], string>({ query: (id) => `/admin/candidates/${id}/interviews` }),
     getAdminCandidateRecordings: builder.query<RecordingRow[], { id: string; sessionId: string }>({ query: ({ id, sessionId }) => `/admin/candidates/${id}/interviews/${sessionId}/recordings` }),
+    getAdminCandidateAiInterviews: builder.query<AiInterviewRow[], string>({ query: (id) => `/admin/candidates/${id}/ai-interviews` }),
+    getAdminAiInterviewRecordings: builder.query<InterviewRecordings, { id: string; interviewId: string }>({ query: ({ id, interviewId }) => `/admin/candidates/${id}/ai-interviews/${interviewId}/recordings`, keepUnusedDataFor: 0 }),
     getAdminCandidateCourses: builder.query<CourseStatus[], string>({ query: (id) => `/admin/candidates/${id}/courses` }),
     getAdminCandidateApplications: builder.query<CandidateApplications, string>({ query: (id) => `/admin/candidates/${id}/applications` }),
     getAdminEmployer: builder.query<EmployerDrilldown, string>({
@@ -1184,6 +1189,8 @@ export const {
   useGetAdminCandidateScoreTimelineQuery,
   useGetAdminCandidateInterviewsQuery,
   useGetAdminCandidateRecordingsQuery,
+  useGetAdminCandidateAiInterviewsQuery,
+  useGetAdminAiInterviewRecordingsQuery,
   useGetAdminCandidateCoursesQuery,
   useGetAdminCandidateApplicationsQuery,
   useGetAdminEmployerQuery,

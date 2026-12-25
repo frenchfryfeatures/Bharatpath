@@ -9,6 +9,273 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-25 — Video interviews and AI Interviews brought together with `uat`
+
+`uat` at `98eed895` joined to this branch, for a pull request into `uat`. The entries of 23 to
+25 December below about interviews that say *Not committed* are committed with it.
+
+- **Our database updates have new numbers.** `uat` had used 0048 to 0051 meanwhile, so ours are
+  `0052_video_interviews`, `0053_interview_agreements`, `0054_ai_interviews` and
+  `0055_interview_language`, after `0051_merge_employer_searches`. **A database that ran them under
+  the old numbers cannot go on from there**: rebuild it. No shared database did.
+- **`uat`'s newer rules hold for the new screens too.** Uploads land under `uploads/` first; slow
+  calls give their database connection back; there are no stand-in AI providers in the app, so a
+  `.env` that still says `stub` for one stops the API from starting. An ended plan leads to
+  the plans, also in the middle of an interview; feedback that failed opens its page; a failed
+  refresh leaves the page where it is.
+- **After an answer is recorded the question can be played again**, by pressing it. It never starts
+  by itself a second time.
+- **Both features are still off** (`interview.video`, `ai_interviews.sale`). What they wait for is
+  `blockers.md` E46 and E47. The new recordings bucket is in Terraform and **not applied**.
+
+## 2026-12-25 — Leaving an interview is asked in our own dialog
+
+The client sent a picture of the browser's own pop-up ("localhost:3000 says") over a mock
+interview. **Not committed.**
+
+- One dialog now, for the audio and the video interview: **Leave this interview?**, **Stay**,
+  **Leave**. It opens for any link and for the Back button, and says an answer will be lost only
+  when there is one. It was the website's only browser pop-up; the phone app never had one.
+- **Tried in a browser**, both interviews: Stay, Leave, Back, the menu, 390 px wide. A recording
+  carries on while the dialog is open, and leaving turns the camera off.
+- **Closing or reloading the tab still shows the browser's own warning.** No website may replace it.
+- A browser without the Navigation API does not ask about the Back button, as before.
+
+## 2026-12-25 — An interview in English, Hindi or Hinglish
+
+Asked whether the video interview handles all three, the honest answer was "answers yes, questions
+no": the question's language was the account's, and nobody could pick Hinglish. **Not committed.**
+
+- **The choice** is on the audio page and in the video set-up, on the website and in the phone app,
+  with the last one selected first. One small dropdown, on the client's word: it was three cards. Migration `0055_interview_language`; tried on a database with
+  55 interviews, which keep the account's language. A session's language never changes.
+- **Three faults found on the way, and fixed.** Quotes were missing from the feedback because the
+  model puts quotation marks round them. Hindi questions mixed alphabets. Repeats in Hindi and
+  Hinglish were judged on words like "aapne", so new questions were refused; the English meaning is
+  compared now.
+- **The Hindi wording was measured, not guessed.** One order of the same instruction left "night
+  shift" in English letters in 9 questions of 10. With the wording kept, 15 of 16 were right first
+  time and none was wrong after a retry.
+- **Tried for real** (OpenAI and Sarvam, a made-up CV): six questions, the voice and the feedback in
+  each language, and in a browser a Hindi audio interview and a Hinglish video one. **The phone
+  screens have only been tested by their tests**, and nobody has listened to Ishita speak Hinglish
+  except a machine, which understood her.
+- **A Hinglish answer is transcribed in Hindi letters**, so its "better answer" is too.
+
+## 2026-12-25 — More live tips, better flags, 2-minute answers, analytics apart
+
+The client tried the video interview and sent two pictures: somebody standing behind them, and a
+face filling the picture, both with four green ticks. **Not committed.**
+
+- **Flags.** Tried in a browser with those pictures as the camera: a second person in 1.8 s, too
+  close in 2.6 s, eyes covered in 2.7 s, an empty chair in 3.4 s. The website now runs two face
+  finders, because one was too busy with the student to see the room.
+- **Found while trying it:** the finder loses somebody behind the student for a few looks, so the
+  warning blinked and its tip was gone in two seconds. A check now needs two looks to clear, and
+  "Someone else?" four.
+- **Tips** come every minute or two, from what is wrong now, what the review of earlier answers saw
+  (`GET .../camera/tips`), and coaching. Until now the review reached the student only in the report.
+- **Covered eyes** are a live check and a review issue (`EYES_HIDDEN`, rules `camera-3`, prompt
+  `vision-3`). Tried only with a patch over the eyes, **never a real hand, and not on a phone**.
+- **Answers are 2 minutes** everywhere: the mock interviews, and, on the client's word the same
+  day, the employers' AI Interview (its written request said 3). The database keeps room for 3.
+- **The logo** on camera screens is navy and orange on white; "Bharat" was white.
+- **Admin analytics** lumped audio and video together. They are apart now, with the employers' AI
+  Interviews beside them, each with a CSV. Employers' package payments were being counted as
+  money from candidates; fixed before any was taken.
+- **Checks**: server suite, website (290) and phone (280) tests, types, lint, import rules, both
+  invariant scripts, the sound tests with a real `ffmpeg`, and 0053 → 0054 on a database with
+  rows. One failure, `test_cors.py` for `localhost:5173`, comes from this computer's own `.env`.
+
+## 2026-12-24 — AI Interview for employers: built, not yet on a phone
+
+The client said yes to the plan, with the suggested answers. `ai_interviews` module, migration
+`0054_ai_interviews`, website and phone app. **Not committed. Off until its sale switch is on.**
+
+- **Server and website**: built and tried in a browser against a real server, from buying seats to
+  an employer playing a student's recording.
+- **Phone app**: invitation, consent, camera and microphone check, interview, job label and
+  notification are built. 267 phone tests, the type check and lint pass. **It has never run on a
+  phone**: it needs a new app build, then a real Android and a real iPhone. Listen on the iPhone in
+  a video interview, where the question may come quietly from the earpiece.
+- **Guide**: `backend-guide/21-ai-interviews-apis.md`. What the client still owes is
+  `blockers.md` E47.
+
+## 2026-12-24 — The interviewer is Ishita
+
+The client chose the voice: Sarvam `bulbul:v4-flash`, `ishita_enhi_companion`, pace 1, for audio
+and video mock interviews. **Not committed.**
+
+- It replaces `shubh` on `bulbul:v3`, and is fixed in `interview/sarvam.py`. The two settings
+  `SARVAM_TTS_MODEL` and `SARVAM_TTS_SPEAKER` are gone; a host that still sets them is ignored.
+- The website fell back to the browser's own voice when ours did not load. It now offers *Hear the
+  question* and leaves the text. The phone never had a second voice.
+- Questions kept in the old voice are spoken again the next time they are played (the voice is in
+  the stored object's metadata).
+- **Language.** The client's sample says `hi-IN`. Hindi questions use it; the others use their
+  own, because an English question sent as `hi-IN` said 2024 as "do hazaar chaubees". Heard live in
+  all nine languages and read back correctly by speech-to-text.
+
+## 2026-12-24 — AI Interview for employers: plan only
+
+The client asked for a paid AI interview employers can add to a job. **No code then.** The review of
+what exists, the plan and ten open questions are in
+`superpowers/specs/2026-12-24-employer-ai-interview-design.md`. Two things hold it back: no real
+payment provider (D3), and the video interview work, which was not on `uat` then.
+
+## 2026-12-24 — The room comes after privacy, and a box is ticked once
+
+The client's two requests, on the website and in the app. **Not committed.**
+
+- **Order.** Choosing Video opens Interview privacy, and "Get your room ready" comes straight
+  after it. The device check, the consent, payment and the preview follow, and only the ones
+  still needed are shown.
+- **A box ticked once is not shown again**: privacy for each format, the recording terms and
+  the score line. Going ahead saves it with the database's own time in `interview_agreements`
+  (`0053`); the first time is kept. The server side was already written and nothing called it.
+  Asked again only when the wording changes or a failed camera was turned off.
+- **Fixed on the way:** `interview_agreements` was missing from the baseline's table list, which
+  failed two schema tests. The website briefly showed the consent page again after "Start
+  interview".
+- **The privacy page says recording, not frames or images**, and that the camera recording is
+  deleted after processing (`privacy-2`, so video asks once more). The audio answers are kept
+  for the student to replay, and the page says so. **Live tips may go over three**, by the
+  client's choice: one a question at most.
+- **A database before `0053` needs `alembic upgrade head`** before this code: the offer reads the
+  new table.
+
+**Checked.** Server: the whole suite on a database built from scratch, 4,984 passed (one of them,
+about allowed web addresses, only with the default list instead of a developer's own `.env`). Website 156 tests, app 52 test files, types and lint. In a real browser against a real server with
+a test student and a fake camera: a first interview up to the payment, two return visits, one
+paid for and one not, through to the interview, "Continue interview", and audio twice. The saved times were read back
+from the database. **Not checked:** these screens on a phone.
+
+## 2026-12-24 — Choose Audio or Video before device checks
+
+Home and Add-ons lead to a choice with no default, including for a paid session.
+Both clients keep unavailable formats visible and disabled. An unfinished
+interview still goes through Resume. Video continues to the recording terms
+and camera preview after the shared device checks.
+
+The local API had no vision provider and the local database had version 1 of
+`interview.video` disabled. Enabled version 2 locally with the stub vision
+provider. The release defaults and rollout requirements are unchanged.
+See `mobile-app/README.md` for local setup.
+
+Verified Home through the picker and device checks with fixture data in
+Chromium and a React Native Web preview of the Android screen. With valid
+checks, the portal reached video setup and the mobile screen routed to it.
+Verified the local offer and storage probe separately. Metro served the Android
+bundle. All 52 mobile test files, 141 portal suite tests, both type checks and
+lint on the changed screens passed. Physical camera and microphone testing is
+still outstanding.
+
+## 2026-12-24 — Video interviews on the student website
+
+The same interview as in the app, on the same routes. **Not committed. Switched off**
+with the app's (`interview.video`). No migration, and one new package.
+
+- **Mock Interview** shows Audio and Video, each with its price, when the server offers
+  video. Video has its own three steps at `/student/interview/video`: getting the room
+  ready, the consent, and a look at yourself. Payment comes last and the interview then
+  starts by itself.
+- **The interview** is the student's face full screen, the question on black glass, a
+  photo every 5 seconds, live checks at the side and tips with a switch.
+  If the camera fails, an answer in hand is kept and the interview carries on with voice.
+- **Shared rules**: the live checks and the photo timer are the app's files, held equal
+  by a test. Writing the second copy found a fault in the first: photos of a take that
+  failed could join the next one. Fixed in both.
+- **Face finding runs in the browser** with `@mediapipe/face_mesh`, served from our
+  own site. The newer package reports usage to Google, so it was not used.
+- **Changed the same day, on request, in the app and on the website.** Students are told
+  they are *recorded*, never that photos are taken: the consent (version
+  now `placeholder-4-2026-12-24`), every screen, the report and the iPhone camera prompt. The
+  corners no longer blink with each photo. The button that turned the camera off, "Do an
+  audio interview instead" and the choices to leave out posture or eye contact are gone,
+  the last from the server too (`leave_out` was dropped from `0052` before it ran anywhere
+  but a developer's machine). A camera that fails still offers audio. Counsel's points
+  are in `blockers.md` E46.
+
+**Checked.** Website: types, lint, 130 tests (23 new), and a production build. App: types and all 52 test
+files. Backend: the 74 test files that touch interviews and every invariant, 2,152 passed,
+with ruff and both invariant scripts clean. Every screen was looked at in one browser at
+1440 by 900, 1366 by 650 and 390 by 780, with a stock photo of a person as the camera:
+off centre, dark, covered, camera refused, missing, in use and lost, and photo sending
+and switching off with the server unreachable. One answer went the whole way: six photos
+were sent, described by the real model and deleted from storage. **Not checked:** a real
+webcam or microphone, Firefox, Safari or a phone's browser, a whole video interview from
+start to report, or UAT.
+
+**Checked again after the wording change.** Website 130 tests, app 52 test files, backend
+2,076 tests, with types, lint and both invariant scripts clean. On the website: the terms, the
+camera check, a refused camera, recording, and a camera that stops partway. **Not checked:**
+these screens on a phone.
+
+**Later the same day, five more things from the backend lead.** Still not committed.
+
+- **Questions are not repeated in other words either.** Every earlier question, audio and
+  video, already went to OpenAI, but only a word-for-word repeat was refused, and three
+  interviews running opened on the same project. `domain.same_ground` now refuses a
+  rewording and sends it back. After three tries a reworded question is asked rather than
+  stopping a paid interview. The same project in entirely different words can still get by.
+- **No ticks for an empty chair.** The live checks ran only while an answer was recorded, so
+  between answers the last ticks stayed on screen. They now run whenever the camera is on, in
+  the app and on the website, and nothing is ticked without a face in the picture.
+- **BharatPath at the top left** of every camera screen, in both.
+- **Full screen on the website**, asked for by *Start interview*, with a warning over the
+  interview when it is left. The answer goes on recording.
+- **Where the eyes look**: live on the website, and in the report for both, with "An
+  interviewer may think you are cheating". This needed the irises, so the website moved from
+  `@mediapipe/face_detection` to `face_mesh` (same maker, same terms, about 10 MB). The phone's
+  face finder cannot see eyes, so there is no live check there.
+
+**Checked.** Backend 5,047 tests, website 138, app 52 test files, with types, lint, import rules
+and both invariant scripts clean. Real OpenAI: 24 questions for a made-up CV with 11 earlier ones, 10
+drafts refused and rewritten, no repeat asked; and 27 sample faces, where all 12 looking at the
+camera were read right and every one looking away was caught. In a real browser with a test
+student: ticks gone within a second of leaving, the eyes tip after about 9 seconds, the
+full-screen warning, and phone, tablet and laptop sizes. **Not checked:** a live person's moving
+eyes, a real phone, Firefox or Safari, a whole video interview to its report, or UAT.
+**Known gap:** on the website, eyes lowered with a level head are missed live; the report catches them.
+
+## 2026-12-23 — Video interviews, and answers of 3 minutes
+
+`superpowers/specs/2026-12-23-video-interview-design.md`, all tasks of its plan.
+Migration `0052`. **Not committed. Switched off.** The client reversed "Audio only.
+No video." and asked for the student's own face on screen, the question on black glass
+over it, a photo every 5 seconds, and a higher price than audio.
+
+- **In the app**: Mock Interview offers Audio and Video, each with its price. Video
+  goes through getting the room ready, the consent (18 or older, and photos to
+  OpenAI, neither ticked beforehand) and a look at yourself with live checks, and only
+  then payment. The interview is the same six questions over the full-screen camera.
+  Live checks run on the phone; at most three short tips interrupt, and a switch turns
+  them off. The camera can be turned off for good at any time.
+- **In the report**, app and website: *On camera*, with what was seen, why it matters
+  and what to do, for light and background, framing, posture, looking at the camera
+  and presentation. Another person, lying down, an empty frame or a covered camera are
+  noted for the student alone.
+- **On the server**: each answer's photos are described by `gpt-6-luna` just after the
+  answer is saved, then deleted. About ₹1 an interview, ₹1.75 at most.
+- **Answers may last 3 minutes**, audio and video. Installed apps pick this up by
+  themselves. The next question no longer waits longer than 20 seconds for the last
+  answer to be transcribed.
+
+**Before it can be switched on**: `blockers.md` E46.
+
+**Checked.** Backend: the whole suite, 5,031 passed and none failed (the 3 `contract` fuzz tests are
+left out by default), with ruff, mypy, import rules and both invariant scripts clean. App: types, lint and 144 tests. Website: types, lint, its 107
+tests and the report's own. The new screens were looked at in a browser with a drawn
+face and pretend readings, down to a 360 by 592 phone, where the record button was cut
+off until it was fixed. **Not checked: anything on a real phone** (the camera, face
+detection, the tilt sensor, whether photos disturb the audio), a real photo through the
+real model, `terraform validate` (not installed here), or UAT.
+
+**Already failing before this work**, and left alone: `course opening precedes
+completion` in `frontend/tests/bugfix-web-parity.test.mjs` (not part of `npm test`), and
+`check_api_guide.py`, which will not rewrite the checklist until the job and education
+list routes have a section, so the four new routes were added to it by hand.
+
 ## 2026-12-25 — Pay limits in the employer AI search are rounded to steps
 
 A limit on expected pay moves out to the end of a wide step (2, 4, 6, 8, 10, 12, 15, 20, 25,

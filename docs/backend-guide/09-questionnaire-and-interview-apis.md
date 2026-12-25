@@ -187,9 +187,33 @@ with.
   "device_check_passed": false,
   "device_check_valid_until": null,
   "sessions_available": 0,
-  "open_session_id": null
+  "open_session_id": null,
+  "open_session_mode": null,
+  "answers_saved": 0,
+  "questions_total": 6,
+  "video": { "price_minor": 49900 },
+  "video_sessions_available": 0,
+  "agreements": { "VIDEO_PRIVACY": "privacy-2" },
+  "language": "hi"
 }
 ```
+`language` is what to select first when asking which language to be interviewed
+in (2026-12-25): their last choice, else their account's if it is one of the
+three, else `en`. The three are `en`, `hi` and `hi-Latn` (Hinglish, in English
+letters). **No `language` here means an older server: show no choice and send
+none**, because it refuses fields it does not know.
+
+`agreements` is what this candidate has already ticked, by kind, with the
+wording it was ticked for (§5a). **Do not show a box whose kind is there.** Old
+wording is left out, so it is asked for again without the client comparing
+anything. `open_session_mode`, `answers_saved` and `questions_total` describe
+the interview still open, for the "Continue interview" row.
+
+`video` is `null` while video interviews are switched off (§15), and then
+nothing about video should be drawn. The two counts are separate:
+`sessions_available` is audio interviews paid for and not used,
+`video_sessions_available` the video ones.
+
 **This single response is designed to answer every question a "buy a
 session" screen needs before showing a pay button:** is it even on sale
 right now, what does it cost, will paying for it actually help the score
@@ -200,6 +224,34 @@ an already-open session to resume instead of starting a new one.
 If `will_increase_score: false`, the frontend is expected to tell the
 candidate plainly *before* the payment screen — that's what makes
 `requires_acknowledgement: true` matter at checkout (§7).
+
+## 5a. `POST /candidate/interview/agreements` — remember a ticked box
+
+**Auth required:** `CANDIDATE` role + active subscription.
+
+A box is ticked once, not before every interview (the client, 2026-12-24). Send
+this when the student **goes ahead** with the box ticked, not when they tick it.
+Nothing on screen says it is saved.
+
+```json
+{ "kind": "VIDEO_PRIVACY", "version": "privacy-2", "accepted": true }
+```
+
+| `kind` | The screen | `version` |
+|---|---|---|
+| `AUDIO_PRIVACY`, `VIDEO_PRIVACY` | Interview privacy, for that format | `privacy-1` for audio and `privacy-2` for video, held in both clients as `AGREEMENT_WORDS` |
+| `VIDEO_RECORDING` | The recording terms, the 18-or-older box included | `version` from `GET …/video-consent` |
+| `SCORE_NOTICE` | "I understand this session won’t change my Bharatpath Score." | `score-1` |
+
+Returns `204`. The server stamps the time itself and keeps the **first** one, so
+it is safe to repeat. `409 interview_agreement_changed` when the wording is not
+the current one: read the new words again. `404 interview_video_not_offered` for
+`VIDEO_RECORDING` while video is off.
+
+**This replaces no check.** Checkout still needs `acknowledge_no_score_increase`
+and, for video, `consent_version`; so does the start. Send them from
+`agreements` when the box was ticked before. Turning a failed camera off (§15)
+withdraws `VIDEO_RECORDING`, so the next video interview asks for it once more.
 
 ## 6. `POST /candidate/interview/device-checks` — record a check
 
@@ -244,8 +296,11 @@ check for that client session to be a current-version pass within this window.
 
 **Request body** (`InterviewCheckoutRequest`):
 ```json
-{ "acknowledge_no_score_increase": false }
+{ "acknowledge_no_score_increase": false, "mode": "AUDIO", "consent_version": null }
 ```
+`mode` defaults to `AUDIO`, so an app that has never heard of video sends what
+it always did. `VIDEO` also needs `consent_version` (§15).
+
 Default `false`. **Must be sent `true`** if `will_increase_score` was
 `false` on the offer — otherwise this call is refused before any payment
 row is even created.
@@ -283,12 +338,17 @@ was disclosed, that can never be edited after the fact.
 
 **Auth required:** `CANDIDATE` role + active subscription.
 
-**Request:** no body.
+**Request:** `{ "language": "hi" }`, or no body. For a video interview, see §15.
+
+`language` is optional: `en`, `hi` or `hi-Latn`, anything else is `422`. Left
+out, the questions are in the account's own language, as before 2026-12-25. It
+is what the questions are **written and spoken** in and never changes afterwards.
+The candidate may answer in any of the three; the feedback is mostly in English.
 
 **Response** — `201 Created` (`SessionResponse`):
 ```json
 {
-  "id": "3a1c...", "session_number": 1, "state": "CREATED",
+  "id": "3a1c...", "session_number": 1, "state": "CREATED", "language": "en",
   "question_set_code": "ADAPTIVE", "question_set_title": "Questions written for you",
   "question_set_version": "openai-questions-v2-2026-09-29",
   "created_at": "...", "started_at": null, "completed_at": null,
@@ -309,8 +369,9 @@ was disclosed, that can never be edited after the fact.
 **Only one question comes back.** `questions` holds what has been asked *so
 far*; `questions_total` says how many there will be. The next five are
 written one at a time, after each answer (§10a). `key` is `null` because the
-question was written in the candidate's own language (their account locale)
-and there is nothing to translate. Start takes about **3 seconds**, because
+question was written in the session's `language` and there is nothing to
+translate. Put `language` on the element that shows the question (`lang` on the
+web), so a screen reader says it properly. Start takes about **3 seconds**, because
 the model is writing question 1 while you wait.
 
 **If the model cannot write the first question** (unreachable, or three
@@ -347,18 +408,29 @@ This is the part most likely to surprise you, so it gets its own section.
 - **What it is shown:** the candidate's confirmed CV **with phone, email,
   links and name stripped out** (`domain.redact_contacts`), their onboarding
   answers in words (never the free-text accessibility answer), the language to
-  ask in, **every question they were asked in any earlier session**, and this
+  ask in, **every question they were asked in any earlier session, audio or
+  video**, and this
   session's questions with what the candidate said (the transcripts). Never
   the score, never a name.
-- **What it returns:** exactly `{kind, prompt, looking_for}`. `kind` is
-  `OPENING` for question 1, then `FOLLOW_UP` (digging into the last answer) or
-  `NEW_TOPIC`.
-- **No repeats, enforced twice.** The model is told not to repeat an earlier
-  question, *and* `domain.parse_drafted_question` refuses a draft that matches
-  any earlier question after ignoring case, punctuation and spacing. A refused
+- **What it returns:** exactly `{kind, prompt, looking_for}`, and `in_english`
+  when the interview is not in English. `kind` is `OPENING` for question 1, then
+  `FOLLOW_UP` (digging into the last answer) or `NEW_TOPIC`.
+- **In its own letters** (2026-12-25). Hindi is written in Hindi letters, with only
+  names of places, companies and tools allowed in English ones, and Hinglish in
+  English letters. `domain.in_the_wrong_letters` names the words that are not, and
+  the draft goes back with them. After three tries it is asked as it is.
+- **No repeats, enforced twice.** The model is told to set aside every project
+  and theme already asked about, *and* `domain.parse_drafted_question` refuses a
+  draft that asks an earlier question again, in the same words or in others
+  (`domain.same_ground`: too many subject words in common, 2026-12-24). A refused
   draft is sent back to the model with the reason, up to three tries
-  (`MAX_DRAFT_ATTEMPTS`). The client asked for this because a second paid
-  interview that repeats the first feels like money wasted.
+  (`MAX_DRAFT_ATTEMPTS`). If all three were only rewordings, the last is asked, so
+  a short CV never stops an interview somebody paid for; the same words never are.
+  Between languages the **English meaning** is compared (`in_english`, stored as
+  `prompt_in_english`), so a question asked in English does not come back in Hindi.
+  What can still slip through is the same project described in entirely different
+  words. The client asked for this because a second paid interview that repeats the
+  first feels like money wasted.
 - **No fixed fallback.** If no usable question comes back, the request is a
   `503` and the app retries. The old fixed question sets in `bank.py` are
   only read for sessions started before 2026-09-29.
@@ -393,7 +465,7 @@ runs. A question that has not been written yet is
 
 **Response** — `201 Created` (`AnswerUploadResponse`):
 ```json
-{ "url": "https://s3.../presigned-put-url...", "method": "PUT", "expires_in_seconds": 300, "max_bytes": 10485760, "max_duration_ms": 120000, "accepted_types": ["audio/webm", "audio/mp4"] }
+{ "url": "https://s3.../presigned-put-url...", "method": "PUT", "expires_in_seconds": 300, "max_bytes": 3145728, "max_duration_ms": 185000, "accepted_types": ["audio/webm", "audio/mp4"] }
 ```
 Same presigned-upload shape as resume files and KYB documents — no `key`
 field, derived server-side. **What frontend does next:** record the audio
@@ -451,9 +523,9 @@ transcribes that answer (Sarvam, in-session), shows the model everything in
 
 **Auth required:** `CANDIDATE` role + active subscription. **Request:** no body.
 
-Added 2026-10-16. The server speaks each question in the candidate's
-language (Sarvam `bulbul`, every one of the nine locales) and hands back a
-link to play:
+Added 2026-10-16. The server speaks each question in the session's
+language (Sarvam `bulbul:v4-flash`, always the voice **Ishita**, every one of
+the nine locales) and hands back a link to play:
 ```json
 { "url": "https://…/interview-audio/…/questions/0?X-Amz-Signature=…", "expires_in_seconds": 900, "mime": "audio/mpeg" }
 ```
@@ -466,6 +538,8 @@ link to play:
   show it whatever happens here. `503 interview_question_audio_unavailable`
   means no voice is configured (`INTERVIEW_QUESTION_SPEECH_PROVIDER=none`,
   the default) or speaking failed: carry on with the text, or call again.
+  **Never read it with the device's or browser's own voice** (client,
+  2026-12-24): the interviewer has one voice.
 - `409 interview_question_not_ready` before the question is written.
   `409 interview_question_audio_not_offered` for a session from before
   2026-09-29, whose fixed questions the app translates itself. Someone
@@ -491,6 +565,15 @@ event-and-background-task pattern as scoring elsewhere
 (`interview.session_completed` → a re-score task, per the routing table in
 [04](04-resume-and-scoring-apis.md)). A session that stalls with unanswered
 questions simply can't be completed — there's no partial-credit path.
+
+### 11a. `POST /candidate/interview/sessions/{session_id}/finish-early` — stop before the end
+
+Body `{"expected_saved": 3}`, the number of answers the screen says are saved.
+Returns `204` and closes the interview as `ABANDONED`. **There is no report, no
+score and no refund: the paid session is used up**, so ask before calling it.
+Safe to repeat. `409 interview_progress_changed` when the number is out of date
+or all six are saved, which is what `…/complete` is for. What a stopped
+interview should cost is still the client's to decide (`blockers.md` E20).
 
 ## 12. `GET /candidate/interview/sessions/{session_id}/report` — feedback
 
@@ -574,6 +657,135 @@ audited ([13](13-admin-console-and-disputes-apis.md)).
 
 ---
 
+## 15. Video interviews
+
+Client decision, 2026-12-23. The same interview, with the front camera on: the
+student sees their own face, a photo is taken every 5 seconds while they
+answer, and the report gains a section on light, framing, posture, eye contact
+and presentation. The server receives photos, not a video file, and nothing
+about the camera reaches the score, an integrity signal, an employer, a college
+or staff.
+
+**On screen, say "recorded", never "photos"** (client, 2026-12-24). The camera
+has no off switch: offer audio only when the camera has failed. On the website
+the interview is full screen, with a warning when the student leaves it.
+
+**Two switches, both off by default.** The config row `interview.video`
+(`{"enabled": true}`) and `INTERVIEW_VISION_PROVIDER=openai`. Until both are
+set the offer says `video: null` and asking for video answers
+`404 interview_video_not_offered`. A video interview already bought can always
+be taken as audio (`use_video_purchase` below), so switching video off never
+costs anyone what they paid for.
+
+**Its own price.** Plan `VIDEO_INTERVIEW_SESSION`, a placeholder ₹499
+(`subscriptions/catalogue.py`).
+
+| What goes wrong | Answer |
+|---|---|
+| Video is switched off | `404 interview_video_not_offered` |
+| No `consent_version`, or an old one | `409 interview_video_consent_required`, `params.version` is the current one |
+| An audio interview, or the camera was turned off | `409 interview_camera_not_in_use` |
+| Too many photos, or one too large | `422 interview_photos_refused` |
+
+### `GET /candidate/interview/video-consent` — what the student agrees to
+
+**Response** — `200 OK`: `version`, `statements` (show every one),
+and `confirmations` (one unticked box each, all required). Agreeing is sending
+`version` back, with the checkout **and** with the start. **Video is for people
+aged 18 or older, and that is one of the confirmations: nothing asks for, or
+stores, an age** (invariant 5). Audio is open to everyone.
+
+### Checkout and start
+
+Checkout takes `{"mode": "VIDEO", "consent_version": "…"}`. Start takes one of:
+
+```json
+{ "mode": "VIDEO", "consent_version": "…" }
+{ "mode": "AUDIO", "use_video_purchase": true }
+```
+An open session is returned whatever was asked for, as in §8. Every session
+carries `mode`, and `camera`:
+
+```json
+"camera": { "photo_interval_seconds": 5, "max_photos": 24, "max_photo_bytes": 409600 }
+```
+`camera` is `null` for an audio interview **and for a video one whose camera
+was turned off**, so draw the camera screen from `camera`, never from `mode`.
+
+### `POST /candidate/interview/sessions/{session_id}/answers/{question_index}/photos/upload`
+
+After the answer itself is stored (`409 interview_answer_not_uploaded`
+before). Body `{"sizes": [48211, …]}`, one size in bytes per JPEG. Returns
+`urls` in the same order and `expires_in_seconds`. PUT each photo with
+`Content-Type: image/jpeg` and exactly that size. `urls` is empty when this
+answer's photos are already in. Safe to call again for fresh links.
+
+### `POST /candidate/interview/sessions/{session_id}/answers/{question_index}/photos/complete`
+
+Body `{"camera_off_seconds": 0}`, returns `204`. **Call it for every answer,
+even when some photos failed or none were taken**: it is what starts the
+review. Works for 15 minutes after the interview is finished, so a slow
+connection never holds up the next question. Safe to repeat.
+
+### `GET /candidate/interview/sessions/{session_id}/camera/tips` — what to say during the next answer
+
+Added 2026-12-25. What the review saw in the newest answer it has finished, as
+at most three short tips, most useful first:
+
+```json
+{ "tips": [{ "code": "SLOUCHING", "text": "You were slouching earlier. Sit tall and let your shoulders drop." }] }
+```
+Ask as an answer starts and every 30 seconds of it, only while the student has
+tips on. Empty while nothing is reviewed, for an audio interview, and once the
+camera is off. Ignore a failure. It leaves out what the device checks for
+itself (light behind, too close), so nothing is said twice. A client shows **one
+tip at a time, at most one a minute**: what is wrong now, then these, then, with
+nothing to put right, a line of coaching every 90 seconds.
+
+### `DELETE /candidate/interview/sessions/{session_id}/camera` — turn the camera off
+
+Returns `204`. For a camera that fails during the interview; no screen offers it
+otherwise. Withdraws the consent: every photo and everything seen in one is
+deleted, during the interview or after it. The interview carries on as audio
+and the camera cannot come back on in it. Safe to repeat.
+
+### `on_camera` in the report (§12)
+
+`null` for an audio interview. Its own `status`, which never delays the answer
+feedback: `PENDING` (poll), `READY`, `NOT_ENOUGH` (too few clear photos to be
+fair), `FAILED`, or `REMOVED` (the interview carried on as audio).
+
+```json
+"on_camera": {
+  "status": "READY", "photos_reviewed": 104,
+  "top_fix": "Turn around so the window or lamp is in front of you.",
+  "areas": [
+    { "code": "SETTING", "label": "Light and background", "level": "FOCUS_AREA",
+      "issues": [{ "code": "LIGHT_BEHIND", "seen": "There was a bright light or window behind you in Q1 and Q3.",
+        "why": "The interviewer sees a dark outline instead of your face.",
+        "fix": "Turn around so the window or lamp is in front of you.",
+        "question_indexes": [0, 2], "example": "Bright window behind the chair" }] }
+  ],
+  "noticed": [{ "code": "ANOTHER_PERSON", "text": "…", "question_indexes": [1] }]
+}
+```
+- **An issue is a pattern**, never one photo, and the advice is written by us
+  (`interview/visual_copy.py`), not by the model. The model only says what is
+  in each photo, from a fixed list with no emotion, honesty, appearance or
+  religious dress in it.
+- **Every answer's review is merged into this one section**, on each read. An
+  issue names all the questions it was seen in.
+- **Eye contact** covers eyes that cannot be seen, behind a hand for example
+  (`EYES_HIDDEN`, 2026-12-25), a head turned away, eyes elsewhere (`EYES_AWAY`: "An
+  interviewer may think you are cheating or reading out answers…") and reading
+  notes. It says what an interviewer may think, never what the student did.
+- **`noticed`** is someone else in the picture, lying down, nobody there, or
+  the camera covered. Observations for the student, never a verdict.
+- **Photos are deleted as soon as they are described**, usually within a minute
+  or two, and always within 24 hours by a sweep.
+
+---
+
 ## Quick reference
 
 | | Questionnaire | Mock interview |
@@ -585,4 +797,5 @@ audited ([13](13-admin-console-and-disputes-apis.md)).
 | Where the questions come from | A fixed bank | **Written by AI per candidate**, one after each answer, never repeating an earlier session |
 | Can you replay it? | — | Yes: history (§13) and recordings (§14) |
 | Questions read aloud? | No | Yes, by the server, if a voice is configured (§10b) |
+| Can it use the camera? | No | Yes, if switched on: a photo every 5 seconds, deleted after review (§15) |
 | Auth on every endpoint | `CANDIDATE` + active subscription | `CANDIDATE` + active subscription |

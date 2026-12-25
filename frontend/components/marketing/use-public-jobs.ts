@@ -13,6 +13,7 @@ const summarySchema = z.object({
   employment_type: z.string().nullable(), salary_period: z.string().nullable(),
   salary_min_minor: z.number().nullable(), salary_max_minor: z.number().nullable(),
   skills: z.array(z.string()), published_at: z.string().datetime({ offset: true }),
+  ai_interview: z.enum(["AUDIO", "VIDEO"]).nullish(),
 });
 const pageSchema = z.object({ items: z.array(summarySchema), next_cursor: z.string().nullable() });
 
@@ -44,7 +45,7 @@ function listing(job: z.infer<typeof summarySchema>): MarketingJob {
     experience: months === null ? "Not specified" : months === 0 ? "Fresher" : months <= 36 ? "1–3 years" : months <= 60 ? "3–5 years" : "5+ years",
     payFrom: from / divisor, payTo: to / divisor,
     salaryLabel: job.salary_min_minor === null || job.salary_max_minor === null ? "Not disclosed" : formatPay(from, to).replace("a month", periodLabel),
-    skills: job.skills, publishedAt: job.published_at, isLive: true,
+    skills: job.skills, publishedAt: job.published_at, isLive: true, aiInterview: Boolean(job.ai_interview),
     postedDaysAgo: Math.max(0, Math.floor((Date.now() - new Date(job.published_at).getTime()) / 86400000)),
   };
 }

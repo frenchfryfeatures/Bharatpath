@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   Image,
+  Platform,
   RefreshControl,
   useWindowDimensions,
 } from 'react-native';
@@ -36,7 +37,7 @@ import { useAuthContext } from '@/context/AuthContext';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
 import type { RecommendationKind } from '@/services/api/jobs';
 import { cachedUnreadCount, getInbox, getUnreadCount, noteUnreadCount } from '@/services/api/notifications';
-import { getInterviewOffer } from '@/services/api/interview';
+import { getInterviewOffer, type InterviewOffer } from '@/services/api/interview';
 import { formatMinor } from '@/services/api/subscription';
 import type { MissingScore } from '@/screens/score/score-view';
 
@@ -129,12 +130,14 @@ export function HomeScreen({
   const { fontScale } = useWindowDimensions();
   // Keep both cards on one row while their labels fit at the chosen text size.
   const featureWidth = { flexBasis: 138 * Math.max(1, fontScale) };
-  const [interviewPriceMinor, setInterviewPriceMinor] = useState<number | null>(null);
+  const [interview, setInterview] = useState<InterviewOffer | null>(null);
+  const hasVideo = Boolean(interview?.video) && Platform.OS !== 'web';
+  const interviewPriceMinor = interview?.on_sale ? interview.price_minor : null;
   useEffect(() => {
     let cancelled = false;
     getInterviewOffer()
       .then((offer) => {
-        if (!cancelled) setInterviewPriceMinor(offer.on_sale ? offer.price_minor : null);
+        if (!cancelled) setInterview(offer);
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
@@ -484,13 +487,15 @@ export function HomeScreen({
                 <View style={styles.featureBadgeRow}>
                   {interviewPriceMinor != null && (
                     <View style={styles.featureBadge}>
-                      <Text style={styles.featureBadgeText}>{formatMinor(interviewPriceMinor)}</Text>
+                      <Text style={styles.featureBadgeText}>{hasVideo ? 'From ' : ''}{formatMinor(interviewPriceMinor)}</Text>
                     </View>
                   )}
                 </View>
                 <View style={styles.featureInfo}>
                   <Text style={styles.featureTitle}>Mock interview</Text>
-                  <Text style={styles.featureMeta}>6 questions · 15 min</Text>
+                  <Text style={styles.featureMeta}>
+                    {interview?.open_session_id ? 'Continue your session' : hasVideo ? 'Audio or video' : '6 questions · 15 min'}
+                  </Text>
                 </View>
               </Pressable>
             </View>

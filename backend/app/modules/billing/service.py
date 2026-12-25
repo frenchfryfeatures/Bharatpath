@@ -69,6 +69,7 @@ from app.core.outbox import emit
 from app.core.pagination import clamp_limit
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
+from app.modules.ai_interviews import offer as ai_interview_offer
 from app.modules.billing import events, repository
 from app.modules.billing.domain import (
     CHECKOUT_HOLD_MINUTES,
@@ -495,18 +496,24 @@ async def checkout_interview_session(
     user_id: uuid.UUID,
     acknowledge_no_score_increase: bool,
     device_scope: uuid.UUID | None = None,
+    mode: str = "AUDIO",
+    consent_version: str | None = None,
     now: datetime | None = None,
 ) -> Payment:
     """One mock interview session. `interview.service.checkout_terms` refuses
-    before any payment exists -- no passed device check, or a session that
-    cannot move the score and was not acknowledged -- and what the candidate
-    was told is written beside the payment in the same transaction."""
+    before any payment exists -- no passed device check, a session that cannot
+    move the score and was not acknowledged, or a video one without its consent
+    -- and what the candidate was told is written beside the payment in the
+    same transaction. Both kinds are the same purpose; the product, and so the
+    price, is what differs."""
     now = _now(now)
     terms = await interview_service.checkout_terms(
         session,
         user_id=user_id,
         acknowledge_no_score_increase=acknowledge_no_score_increase,
         device_scope=device_scope,
+        mode=mode,
+        consent_version=consent_version,
         now=now,
     )
     payment = await _open_checkout(
@@ -524,6 +531,33 @@ async def checkout_interview_session(
         session, payment_id=payment.id, user_id=user_id, terms=terms
     )
     return payment
+
+
+async def checkout_ai_interview_package(
+    session: AsyncSession,
+    *,
+    ctx: TenantContext,
+    checkout_id: uuid.UUID,
+    code: str,
+    price_minor: int,
+    now: datetime | None = None,
+) -> Payment:
+    """An employer's AI Interview package for one job (2026-12-24). Called only
+    by `ai_interviews.packages.checkout`, which has refused what cannot be sold.
+
+    The payment is for the checkout row, which names the organisation, the job
+    and exactly what was shown, so settling it can give seats to nothing else."""
+    return await _open_checkout(
+        session,
+        payer_id=ctx.user_id,
+        purpose="AI_INTERVIEW_PACKAGE",
+        item_code=code,
+        item_id=checkout_id,
+        amount_minor=price_minor,
+        subscriber_type=None,
+        subscriber_id=None,
+        now=_now(now),
+    )
 
 
 async def payment_for_payer(
@@ -741,6 +775,11 @@ async def _grant(session: AsyncSession, payment: Payment, now: datetime) -> None
     if payment.purpose == "INTERVIEW_SESSION":
         await interview_service.record_purchase(
             session, user_id=payment.user_id, product_id=payment.item_id, payment_id=payment.id
+        )
+        return
+    if payment.purpose == "AI_INTERVIEW_PACKAGE":
+        await ai_interview_offer.record_purchase(
+            session, payment_id=payment.id, checkout_id=payment.item_id
         )
         return
     if payment.purpose == "MANDATE_DEBIT" and payment.subscription_id is not None:

@@ -53,6 +53,7 @@ import {
   formatRate,
   labelFor,
 } from "./format";
+import { InterviewCards } from "./interview-cards";
 import { ExportButton, Failed, Grid, kpiValue, Loading } from "./parts";
 import {
   describeRange,
@@ -836,7 +837,6 @@ function AddonsTab({ range }: { readonly range: RangeState }) {
 }
 
 function Addons({ data }: { readonly data: AddonsAnalytics }) {
-  const iv = data.interviews;
   const r = data.resumes;
   const courseRevenue = data.courses.reduce(
     (sum, c) => sum + c.revenue_minor,
@@ -854,7 +854,13 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
         <KpiTile label="Course revenue" value={money(courseRevenue)} />
         <KpiTile
           label="Practice interview revenue"
-          value={money(iv.revenue_minor)}
+          value={money(data.interviews.revenue_minor)}
+          hint={data.interviews.by_kind
+            ?.map(
+              (k) =>
+                `${money(k.revenue_minor)} ${k.kind === "VIDEO" ? "video" : "audio"}`,
+            )
+            .join(", ")}
         />
         <KpiTile
           label="CVs confirmed"
@@ -919,52 +925,33 @@ function Addons({ data }: { readonly data: AddonsAnalytics }) {
           </p>
         )}
       </ChartCard>
-      <Grid>
-        <ChartCard
-          title="Practice interviews"
-          subtitle="Feedback only; never moves a score beyond its fixed points"
-        >
-          <Funnel
-            stages={[
-              { key: "b", label: "Bought", value: iv.purchased },
-              { key: "s", label: "Started", value: iv.started },
-              { key: "c", label: "Completed", value: iv.completed },
-              { key: "e", label: "Feedback", value: iv.evaluated },
-            ]}
-          />
-          {iv.evaluation_failed > 0 && (
-            <p className="text-[12px] text-[#b4530a]">
-              {formatCount(iv.evaluation_failed)} evaluations failed
-            </p>
-          )}
-        </ChartCard>
-        <ChartCard
-          title="CVs: from upload to score"
-          subtitle="Scores include add-on re-scores and CVs confirmed before the range, so they are not a share of the confirmations"
-        >
-          <StatRow
-            items={[
-              { label: "Files uploaded", value: formatCount(r.uploads) },
-              {
-                label: "Could not be read",
-                value: formatCount(r.parse_failed),
-                tone: r.parse_failed > 0 ? "warn" : "default",
-              },
-              { label: "Refused as too long", value: formatCount(r.too_long) },
-              { label: "CV versions", value: formatCount(r.versions_created) },
-              {
-                label: "Confirmed",
-                value: formatCount(r.versions_confirmed),
-                hint: `${formatRate(r.confirm_rate)} of versions`,
-              },
-              {
-                label: "Scores computed",
-                value: formatCount(r.scores_computed),
-              },
-            ]}
-          />
-        </ChartCard>
-      </Grid>
+      <InterviewCards data={data} />
+      <ChartCard
+        title="CVs: from upload to score"
+        subtitle="Scores include add-on re-scores and CVs confirmed before the range, so they are not a share of the confirmations"
+      >
+        <StatRow
+          items={[
+            { label: "Files uploaded", value: formatCount(r.uploads) },
+            {
+              label: "Could not be read",
+              value: formatCount(r.parse_failed),
+              tone: r.parse_failed > 0 ? "warn" : "default",
+            },
+            { label: "Refused as too long", value: formatCount(r.too_long) },
+            { label: "CV versions", value: formatCount(r.versions_created) },
+            {
+              label: "Confirmed",
+              value: formatCount(r.versions_confirmed),
+              hint: `${formatRate(r.confirm_rate)} of versions`,
+            },
+            {
+              label: "Scores computed",
+              value: formatCount(r.scores_computed),
+            },
+          ]}
+        />
+      </ChartCard>
       <Grid>
         <ChartCard title="Resume builder">
           <StatRow

@@ -12,7 +12,8 @@ third-party API key for you to obtain, hold, or rotate.
 
 - **Recorded, not a live call.** The candidate records answers in the app. No telephony, no
   dial-in, no call orchestration.
-- **Audio only. No video.**
+- **Audio only. No video.** *(Since 2026-12-23 there is also a video interview: this pipeline plus
+  photos. See `superpowers/specs/2026-12-23-video-interview-design.md`.)*
 
 Audio-only keeps a 30-second answer at roughly 20 KB, which is what makes this usable on a 2G
 connection for the students you are targeting.
