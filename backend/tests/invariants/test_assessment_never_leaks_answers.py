@@ -36,6 +36,7 @@ from tests.integration.test_course_assessments_learning import (
     _watch_quietly,
     _world,
 )
+from tests.plain_text import without_ids_and_times
 
 pytestmark = pytest.mark.integration
 
@@ -131,7 +132,8 @@ async def test_a_live_start_response_contains_no_correct_option_marker(
         assert not {k for k in keys if "correct" in k}, keys
         assert not keys & {"reason", "tolerance", "value", "answer"}, keys
         assert REASON not in response.text
-        assert "12.5" not in response.text, "the number to reach is not on the page"
+        shown_text = without_ids_and_times(response.text)
+        assert "12.5" not in shown_text, "the number to reach is not on the page"
 
 
 async def test_a_completed_course_reads_100_after_an_assessment_is_added(
