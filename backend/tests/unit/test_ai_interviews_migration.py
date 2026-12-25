@@ -67,7 +67,9 @@ def test_a_role_may_still_hold_every_permission_it_could_before() -> None:
     between would be lost, and the roles that hold it with it."""
     from alembic.script import ScriptDirectory
 
-    combined = ScriptDirectory(str(ROOT / "alembic")).get_revision("0056_merge_referrals_interviews")
+    combined = ScriptDirectory(str(ROOT / "alembic")).get_revision(
+        "0056_merge_referrals_interviews"
+    )
     assert combined is not None
     assert set(_migration().grantable()) < set(combined.module.grantable()) == GRANTABLE
 
