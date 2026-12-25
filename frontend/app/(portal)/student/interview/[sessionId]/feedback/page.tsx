@@ -15,6 +15,7 @@ import {
 import { StudentErrorState } from "@/features/student/components";
 import { Skeleton } from "@/components/common/loading";
 import { StudentPage } from "@/features/student/shell";
+import { OnCameraReport } from "./on-camera";
 import { Practice } from "./practice";
 import { useGetInterviewReportQuery, type AnswerCoach, type InterviewReport } from "@/store/student/learning.api";
 
@@ -34,14 +35,16 @@ export default function InterviewFeedbackPage() {
   const id = useParams<{ sessionId: string }>().sessionId;
   const router = useRouter();
   // Poll only while the report is still being written, every 15 seconds; a
-  // READY or FAILED report never changes, so it is never asked for again.
+  // READY or FAILED report never changes, so it is never asked for again. The
+  // camera's part of a video interview has its own status and may come later.
   const [settled, setSettled] = useState(false);
   const report = useGetInterviewReportQuery(id, {
     pollingInterval: settled ? 0 : 15_000,
     skipPollingIfUnfocused: true,
   });
   const reportStatus = report.data?.status;
-  if (!settled && (reportStatus === "READY" || reportStatus === "FAILED")) {
+  const cameraPending = report.data?.on_camera?.status === "PENDING";
+  if (!settled && !cameraPending && (reportStatus === "READY" || reportStatus === "FAILED")) {
     setSettled(true);
   }
 
@@ -82,7 +85,10 @@ export default function InterviewFeedbackPage() {
         ) : data?.status === "PENDING" ? (
           <FeedbackPending />
         ) : data?.status === "FAILED" ? (
-          <FeedbackFailed reason={data.failure_reason} />
+          <>
+            <FeedbackFailed reason={data.failure_reason} />
+            {data.on_camera && <OnCameraReport camera={data.on_camera} />}
+          </>
         ) : data?.status === "READY" ? (
           <>
             <section className="overflow-hidden rounded-2xl bg-[#604BB5] px-6 py-7 text-white shadow-[0_12px_35px_rgba(67,49,143,0.18)] sm:px-8 sm:py-8">
@@ -124,6 +130,8 @@ export default function InterviewFeedbackPage() {
                 </section>
               </div>
             )}
+
+            {data.on_camera && <OnCameraReport camera={data.on_camera} />}
 
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
               <aside className="space-y-5">

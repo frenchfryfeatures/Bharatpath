@@ -17,13 +17,14 @@ const offerAtCap = {
   onSale: true,
   priceMinor: 19900,
   currency: "INR",
+  agreements: {},
 };
 
-function openPage({ offer = offerAtCap, checkout } = {}) {
+async function openPage({ offer = offerAtCap, checkout } = {}) {
   const slots = [];
   let cursor = 0;
   let effects = [];
-  const calls = { checkout: [], focused: 0 };
+  const calls = { checkout: [], kept: [], focused: 0 };
   const react = {
     useState(initial) {
       const i = cursor++;
@@ -37,6 +38,8 @@ function openPage({ offer = offerAtCap, checkout } = {}) {
   const query = (data) => () => ({ data, isLoading: false, isError: false, refetch() {} });
   const modules = {
     react,
+    "@/features/student/interview/privacy": { allowInterviewEntry() {}, AGREEMENT_WORDS: { AUDIO_PRIVACY: "privacy-1", VIDEO_PRIVACY: "privacy-2", SCORE_NOTICE: "score-1" } },
+    "@/features/student/interview/use-agreements": { useAgree: () => [async (kind) => { calls.kept.push(kind); }, false] },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/features/student/addons/interview-device-probes": { interviewDeviceScope: () => "scope" },
@@ -49,6 +52,8 @@ function openPage({ offer = offerAtCap, checkout } = {}) {
         },
         { isLoading: false },
       ],
+      useCompleteInterviewMutation: () => [() => {}, {}],
+      useFinishInterviewEarlyMutation: () => [() => {}, {}],
       useStartInterviewMutation: () => [() => ({ unwrap: async () => ({ id: "s1" }) }), { isLoading: false }],
       useGetInterviewHistoryQuery: query([]),
       useGetInterviewRecordingsQuery: query([]),
@@ -80,6 +85,12 @@ function openPage({ offer = offerAtCap, checkout } = {}) {
   effects.forEach((run) => run());
   effects = [];
   page.render();
+  const picker = all(page.tree, (node) => node.type === "ModeCards")[0];
+  picker.props.onChange("AUDIO");
+  page.render();
+  const privacy = all(page.tree, (node) => node.type === "PrivacyStep")[0];
+  await privacy?.props.onContinue();
+  page.render();
   const box = checkbox(page);
   if (box?.props.ref) box.props.ref.current = { focus: () => { calls.focused++; }, scrollIntoView() {} };
   return page;
@@ -104,7 +115,7 @@ const press = async (page, node) => { node.props.onClick(); await page.settle();
 const tick = async (page, checked) => { checkbox(page).props.onChange({ target: { checked } }); await page.settle(); };
 
 test("an unticked box leaves the button pressable, and pressing it says why", async () => {
-  const page = openPage();
+  const page = await openPage();
   assert.ok(payButtons(page).length > 0);
   assert.ok(payButtons(page).every((node) => !node.props.disabled), "a greyed button explains nothing");
   assert.ok(!textOf(page.tree).includes("Tick this box"), "no error before anyone has tried");
@@ -119,12 +130,23 @@ test("an unticked box leaves the button pressable, and pressing it says why", as
 
   await tick(page, true);
   assert.ok(!textOf(page.tree).includes("Tick this box"), "ticking clears it");
+  assert.ok(!page.calls.kept.includes("SCORE_NOTICE"), "ticking alone is not going ahead");
   await press(page, payButtons(page)[0]);
   assert.deepEqual(page.calls.checkout.map((body) => body.acknowledge_no_score_increase), [true]);
+  assert.ok(page.calls.kept.includes("SCORE_NOTICE"));
 });
 
-test("a narrow screen has the button pinned to the bottom", () => {
-  const page = openPage();
+test("a box ticked for an earlier session is said, not asked again", async () => {
+  const page = await openPage({ offer: { ...offerAtCap, agreements: { AUDIO_PRIVACY: "privacy-1", SCORE_NOTICE: "score-1" } } });
+  assert.equal(checkbox(page), undefined);
+  assert.ok(textOf(page.tree).includes("This session won’t change your Bharatpath Score."));
+  await press(page, payButtons(page)[0]);
+  assert.deepEqual(page.calls.checkout.map((body) => body.acknowledge_no_score_increase), [true]);
+  assert.deepEqual(page.calls.kept, []);
+});
+
+test("a narrow screen has the button pinned to the bottom", async () => {
+  const page = await openPage();
   const bar = pinned(page);
   assert.ok(bar, "there is a pinned bar");
   assert.match(bar.props.className, /\bsticky\b.*\bbottom-0\b/);
@@ -132,22 +154,22 @@ test("a narrow screen has the button pinned to the bottom", () => {
   assert.ok(textOf(bar).includes("Proceed"));
 });
 
-test("the checkbox is one sentence", () => {
-  const page = openPage();
+test("the checkbox is one sentence", async () => {
+  const page = await openPage();
   const label = all(page.tree, (node) => node.type === "label")[0];
   assert.equal(textOf(label), "I understand this session won’t change my Bharatpath Score.");
 });
 
-test("the price is one line in the banner, and there is no checkout box", () => {
-  const page = openPage();
+test("the price is one line in the banner, and there is no checkout box", async () => {
+  const page = await openPage();
   assert.ok(textOf(page.tree).includes("₹199 per practice session"));
   assert.ok(!textOf(page.tree).includes("Session checkout"));
   assert.equal(textOf(page.tree).split("₹199").length - 1, 1, "the price is said once");
-  assert.ok(!textOf(openPage({ offer: { ...offerAtCap, priceMinor: null } }).tree).includes("per practice session"));
+  assert.ok(!textOf((await openPage({ offer: { ...offerAtCap, priceMinor: null } })).tree).includes("per practice session"));
 });
 
 test("Proceed shows the payment in a popup from the bottom", async () => {
-  const page = openPage({
+  const page = await openPage({
     offer: { ...offerAtCap, requiresAcknowledgement: false },
     checkout: () => ({ payment_id: "p1", amount_minor: 19900, currency: "INR", redirect_url: "https://stub-payments.invalid/p1" }),
   });
@@ -160,7 +182,7 @@ test("Proceed shows the payment in a popup from the bottom", async () => {
 });
 
 test("a checkout the server refuses is shown beside the pinned button too", async () => {
-  const page = openPage({
+  const page = await openPage({
     offer: { ...offerAtCap, requiresAcknowledgement: false },
     checkout: () => { throw { data: { code: "payments_unavailable" } }; },
   });
@@ -168,13 +190,13 @@ test("a checkout the server refuses is shown beside the pinned button too", asyn
   assert.equal(all(pinned(page), (node) => node.type === "StudentErrorState").length, 1);
 });
 
-test("a device not yet checked still says so beside the pinned button", () => {
-  const page = openPage({ offer: { ...offerAtCap, deviceCheckPassed: false, deviceCheckValidUntil: null } });
+test("a device not yet checked still says so beside the pinned button", async () => {
+  const page = await openPage({ offer: { ...offerAtCap, deviceCheckPassed: false, deviceCheckValidUntil: null } });
   assert.ok(payButtons(page).every((node) => node.props.disabled));
   assert.ok(textOf(pinned(page)).includes("Complete the device check to enable payment."));
 });
 
-test("a candidate with a session already bought has no payment bar", () => {
-  const page = openPage({ offer: { ...offerAtCap, sessionsAvailable: 1 } });
+test("a candidate with a session already bought has no payment bar", async () => {
+  const page = await openPage({ offer: { ...offerAtCap, sessionsAvailable: 1 } });
   assert.equal(pinned(page), undefined);
 });

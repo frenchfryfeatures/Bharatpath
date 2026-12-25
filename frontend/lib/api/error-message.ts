@@ -83,6 +83,12 @@ const CODE_MESSAGES: Record<string, string> = {
     "Complete a passing microphone, audio, network and storage check before checkout.",
   interview_no_score_increase_unacknowledged:
     "Confirm that this interview will not increase your Bharatpath Score before continuing.",
+  interview_video_not_offered:
+    "Video interviews are not available right now. You can do an audio interview.",
+  interview_video_consent_required:
+    "Read and agree to the video interview terms first.",
+  interview_agreement_changed:
+    "The terms changed. Read them and agree again.",
   interview_unavailable:
     "Interview sessions are temporarily unavailable. Please try again later.",
   access_window_expired:
@@ -127,6 +133,18 @@ const CODE_MESSAGES: Record<string, string> = {
     "An account already exists for this email address.",
   admin_account_invalid:
     "Some invitation details are not valid. Please check the form.",
+  ai_interview_not_offered: "AI Interviews are not available right now.",
+  ai_interview_not_for_this_job: "AI Interviews cannot be added to this job.",
+  ai_interview_kind_fixed: "This job already has the other kind of interview. Buy more seats of the same kind.",
+  ai_interview_not_bought: "Buy an AI Interview package for this job first.",
+  ai_interview_questions_invalid: "Some questions cannot be used. The reason is under each one.",
+  ai_interview_too_many_priority: "An interview has six questions, so at most six can be Priority.",
+  ai_interview_not_passed: "Shortlist this applicant first. Only applicants you have passed can be invited.",
+  ai_interview_already_invited: "This applicant has already been invited.",
+  ai_interview_no_seats: "No interview seats are left for this job. Buy more seats to invite more applicants.",
+  ai_interview_applicant_unavailable: "This applicant cannot be invited right now.",
+  ai_interview_recordings_unavailable: "These recordings cannot be played.",
+  ai_interview_not_cancellable: "They have already opened this invitation, so it cannot be cancelled.",
   discount_code_invalid: "This discount code is invalid or is not available for this plan.",
   discount_code_expired: "This discount code has expired.",
   discount_code_exhausted: "This discount code has reached its usage limit.",

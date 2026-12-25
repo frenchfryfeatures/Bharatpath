@@ -232,6 +232,9 @@ export function ApplicationsPageContent() {
         }
         onConfirmHire={askConfirmHire}
         onReject={askReject}
+        onChanged={() => {
+          if (selectedApplication) handleOpenApplication(selectedApplication.id);
+        }}
       />
 
       {dialog}

@@ -17,12 +17,14 @@ import {
   VISIBILITY_LABELS,
   withJobDetailDefaults,
 } from "@/features/jobs";
+import { AiInterviewLabel } from "@/features/jobs/ai-interview-label";
 import { useGetEmployerJobQuery } from "@/store/employer/jobs";
 import { useGetEmployerOrganisationQuery } from "@/store/employer/settings";
 
 import { JobFormSkeleton } from "../components/job-form-skeleton";
 import { jobViewFromApi } from "../job-view-data";
 import { JobPipelineCard } from "./job-pipeline-card";
+import { JobInterviewPanel } from "@/features/employer/ai-interviews/job-interview-panel";
 import type { ApiJobStatus } from "../types";
 import { BackLink } from "@/components/common/back-link";
 
@@ -83,10 +85,17 @@ export function JobViewPage({ jobId }: { jobId: string }) {
           <JobPipelineCard jobId={job.id} counts={job.application_counts} />
         ) : null}
 
+        <JobInterviewPanel key={job.id} jobId={job.id} />
+
         <JobDescriptionView
           tone="employer"
           job={jobViewFromApi(job, organisation?.legalName ?? null)}
-          badges={<StatusBadge label={status.label} tone={status.tone} />}
+          badges={
+            <>
+              <StatusBadge label={status.label} tone={status.tone} />
+              {job.ai_interview ? <AiInterviewLabel /> : null}
+            </>
+          }
           actions={
             <>
               <button

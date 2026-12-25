@@ -8,9 +8,11 @@ import { JobFormSkeleton } from "../../components/job-form-skeleton";
 
 export interface JobEditPageProps {
   jobId: string;
+  /** Which of the form's four steps to open on. */
+  step?: number;
 }
 
-export function JobEditPage({ jobId }: JobEditPageProps) {
+export function JobEditPage({ jobId, step }: JobEditPageProps) {
   const {
     data: job,
     isLoading,
@@ -40,6 +42,7 @@ export function JobEditPage({ jobId }: JobEditPageProps) {
       heading="Edit job"
       jobId={jobId}
       jobStatus={job.status}
+      initialStep={step}
       initialValues={mapApiJobToFormValues(job)}
     />
   );

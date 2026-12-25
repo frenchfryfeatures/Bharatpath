@@ -8,6 +8,7 @@ import {
   Clock,
 } from "lucide-react";
 
+import { AiInterviewLabel } from "@/features/jobs/ai-interview-label";
 import type { JobListing } from "@/features/student/types";
 import {
   employerMonogram,
@@ -51,7 +52,8 @@ export function JobCard({ job, matchedSkills, matchReasons }: { job: JobListing;
         </div>
       </div>
 
-{(job.walkInDate||job.matchBand)&&<div className="flex flex-wrap gap-2 text-xs font-semibold">
+{(job.walkInDate||job.matchBand||job.aiInterview)&&<div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+ {job.aiInterview ? <AiInterviewLabel /> : null}
  {job.matchBand&&<span className="rounded-full bg-violet-50 px-3 py-1 text-violet-800">{job.matchBand} match</span>}
  {job.walkInDate&&<span className="rounded-full bg-teal-50 px-3 py-1 text-teal-800">Walk-in · {new Date(job.walkInDate+"T12:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</span>}</div>}
       <div className="flex flex-wrap items-center gap-2.5">

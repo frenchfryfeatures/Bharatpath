@@ -3,15 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-face-detection.mjs",
     "dev": "next dev",
     "fetch:gov": "node scripts/fetch-gov-jobs.mjs",
+    "prebuild": "node scripts/copy-face-detection.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test lib/auth/staff-access.test.mjs lib/auth/step-up.test.mjs lib/auth/access-admin.test.mjs features/admin/courses/lesson-length.test.mjs features/admin/courses/course-price.test.mjs features/admin/courses/order.test.mjs features/admin/courses/course-card.test.mjs features/admin/courses/course-learners.test.mjs features/admin/courses/assessment-form.test.mjs features/student/courses/assessment-answers.test.mjs features/student/courses/submit-guard.test.mjs features/student/onboarding/onboarding-status.test.mjs lib/auth/email.test.mjs features/employer/candidates/filter-panel-width.test.mjs"
+    "test": "node --experimental-strip-types --test lib/auth/staff-access.test.mjs lib/auth/step-up.test.mjs lib/auth/access-admin.test.mjs features/admin/courses/lesson-length.test.mjs features/admin/courses/course-price.test.mjs features/admin/courses/order.test.mjs features/admin/courses/course-card.test.mjs features/admin/courses/course-learners.test.mjs features/admin/courses/assessment-form.test.mjs features/student/courses/assessment-answers.test.mjs features/student/courses/submit-guard.test.mjs features/student/onboarding/onboarding-status.test.mjs lib/auth/email.test.mjs features/employer/candidates/filter-panel-width.test.mjs tests/video-interview.test.mjs tests/ai-interview-rules.test.mjs tests/ai-interview-employer.test.mjs tests/ai-interview-payment.test.mjs tests/ai-interview-staff.test.mjs tests/ai-interview-jobs.test.mjs tests/ai-interview-run.test.mjs tests/ai-interview-words.test.mjs tests/ai-interview-take.test.mjs tests/ai-interview-running.test.mjs tests/ai-interview-student.test.mjs tests/interview-analytics.test.mjs tests/api-endpoint-names.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
+    "@mediapipe/face_mesh": "0.4.1633559619",
     "@reduxjs/toolkit": "^2.12.0",
     "@tanstack/react-query": "^5.102.8",
     "@types/leaflet": "^1.9.20",

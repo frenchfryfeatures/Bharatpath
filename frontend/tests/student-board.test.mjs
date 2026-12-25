@@ -34,6 +34,8 @@ for (const [platform, file] of [
     assert.equal(statusFor("INTERVIEW","NONE",time,now+3600000).join,false);
     assert.equal(statusFor("WITHDRAWN","NONE",time,now).join,false);
     assert.equal(statusFor("INTERVIEW","NONE",undefined,now).label,"Interview pending");
+    // An AI Interview has no set time: do not say the employer still owes one.
+    assert.doesNotMatch(statusFor("INTERVIEW","NONE",undefined,now).hint,/not scheduled/);
   });
   test(platform + " validates dates and resets incompatible filters", () => {
     const f={...defaults,status:"SHORTLISTED",company:"A & B",q:"C++",range:"custom",start:"2026-12-10",end:"2026-12-15"};

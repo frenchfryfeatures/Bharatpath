@@ -2,102 +2,19 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useGetInterviewSessionQuery, useGetInterviewQuestionAudioQuery, useGetInterviewUploadMutation, useCompleteInterviewAnswerMutation, useNextInterviewQuestionMutation, useCompleteInterviewMutation } from "@/store/student/learning.api";
+import { useEffect, useState } from "react";
 import { StudentPage } from "@/features/student/shell";
 import { Skeleton } from "@/components/common/loading";
-import { getApiErrorCode, getApiErrorMessage } from "@/lib/api/error-message";
-import { Brain, Clock, LoaderCircle, Mic, Sparkles, Square, Volume2 } from "lucide-react";
+import { ConfirmModal } from "@/components/ui";
+import { Brain, Clock, Mic, Sparkles, Square, VideoOff } from "lucide-react";
 import { MeterBar, PillButton, SectionEyebrow, StatusChip, StudentAudioPlayer, StudentCard, StudentErrorState } from "@/features/student/components";
-
-// Match the interview API's minimum answer size and duration.
-const MIN_ANSWER_BYTES = 1024;
-const MIN_ANSWER_MS = 1_000;
-const NO_ANSWER_MESSAGE = "The recording did not capture enough audio to save. Check that your microphone is selected and unmuted, then speak and record again.";
-const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-
-type AnswerClip = { blob: Blob; url: string; durationMs: number };
-
-const clock = (ms: number) => {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-};
-
-function ReadQuestionAloud({ prompt, autoPlay }: { prompt: string; autoPlay: boolean }) {
-  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
-  const [speaking, setSpeaking] = useState(false);
-  const [error, setError] = useState("");
-
-  const stop = useCallback(() => {
-    if (!utterance.current) return;
-    utterance.current = null;
-    window.speechSynthesis.cancel();
-  }, []);
-
-  const read = useCallback((automatic: boolean) => {
-    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      setError("Read-aloud is unavailable in this browser.");
-      return;
-    }
-    stop();
-    setError("");
-    const next = new SpeechSynthesisUtterance(prompt);
-    utterance.current = next;
-    next.onstart = () => {
-      if (utterance.current === next) setSpeaking(true);
-    };
-    next.onend = () => {
-      if (utterance.current !== next) return;
-      utterance.current = null;
-      setSpeaking(false);
-    };
-    next.onerror = () => {
-      if (utterance.current !== next) return;
-      utterance.current = null;
-      setSpeaking(false);
-      setError(automatic ? "Select Read question aloud to listen." : "Your browser could not read the question aloud.");
-    };
-    window.speechSynthesis.speak(next);
-  }, [prompt, stop]);
-
-  useEffect(() => {
-    const timer = autoPlay ? setTimeout(() => read(true), 0) : undefined;
-    return () => {
-      clearTimeout(timer);
-      stop();
-    };
-  }, [autoPlay, read, stop]);
-
-  return (
-    <div className="mt-4 space-y-2">
-      <PillButton variant="secondary" icon={<Volume2 size={16} />} onClick={() => {
-        if (speaking) {
-          stop();
-          setSpeaking(false);
-        } else {
-          read(false);
-        }
-      }}>
-        {speaking ? "Stop reading" : "Read question aloud"}
-      </PillButton>
-      {error && <p role="status" className="text-xs text-[#5F6B80]">{error}</p>}
-    </div>
-  );
-}
-
-function QuestionAudio({ sessionId, index, prompt, audioOffered, autoPlay }: {
-  sessionId: string;
-  index: number;
-  prompt: string;
-  audioOffered: boolean;
-  autoPlay: boolean;
-}) {
-  const audio = useGetInterviewQuestionAudioQuery({ id: sessionId, index }, { skip: !audioOffered });
-  const [playbackFailed, setPlaybackFailed] = useState(false);
-  if (audioOffered && audio.isLoading) return <p className="mt-3 flex items-center gap-2 text-[12px] text-[#5F6B80]"><LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />Loading audio…</p>;
-  if (!audioOffered || !audio.data?.url || playbackFailed) return <ReadQuestionAloud prompt={prompt} autoPlay={autoPlay} />;
-  return <StudentAudioPlayer src={audio.data.url} autoPlay={autoPlay} label="the question" heading="Interviewer audio" className="mt-4" onPlaybackError={() => setPlaybackFailed(true)} />;
-}
+import { QuestionAudio } from "@/features/student/interview/question-audio";
+import { withdrawCamera } from "@/features/student/interview/send-photos";
+import { clock, useInterviewRecording } from "@/features/student/interview/use-interview-recording";
+import { usePhotoServer } from "@/features/student/interview/use-photo-server";
+import { InterviewEntry } from "@/features/student/interview/interview-entry";
+import { LeaveInterviewDialog } from "@/features/student/interview/leave-interview-dialog";
+import { VideoInterview } from "@/features/student/interview/video-interview";
 
 /** Shown from the moment an answer is sent until the next question is on screen. */
 function NextQuestionWait() {
@@ -134,169 +51,28 @@ function NextQuestionWait() {
 
 export default function InterviewSessionPage() {
   const id = useParams<{ sessionId: string }>().sessionId;
-  const session = useGetInterviewSessionQuery(id);
-  const [upload] = useGetInterviewUploadMutation();
-  const [completeAnswer] = useCompleteInterviewAnswerMutation();
-  const [nextQuestion, nextState] = useNextInterviewQuestionMutation();
-  const [complete, completeState] = useCompleteInterviewMutation();
-  const recorder = useRef<MediaRecorder | null>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const started = useRef(0);
-  const mounted = useRef(false);
-  const [clip, setClip] = useState<AnswerClip | null>(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [recording, setRecording] = useState(false);
-  const [openingMic, setOpeningMic] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const current = session.data?.questions.find((q) => session.data?.answers.find((a) => a.question_index === q.index)?.upload_state !== "STORED");
-  useEffect(() => () => {
-    if (clip) URL.revokeObjectURL(clip.url);
-  }, [clip]);
+  return <InterviewEntry key={id} target={id}><InterviewSession id={id} /></InterviewEntry>;
+}
 
-  const releaseRecording = useCallback(() => {
-    if (stopTimer.current !== null) clearTimeout(stopTimer.current);
-    stopTimer.current = null;
-    const active = recorder.current;
-    recorder.current = null;
-    if (active && active.state !== "inactive") active.stop();
-    stream.current?.getTracks().forEach((track) => track.stop());
-    stream.current = null;
-  }, []);
+function InterviewSession({ id }: { id: string }) {
+  const interview = useInterviewRecording(id);
+  const { session, current, clip, elapsed, recording, openingMic, busy, error, total, storedCount, allStored, done, record, stop } = interview;
+  const photos = usePhotoServer(id);
+  const [photosKept, setPhotosKept] = useState(false);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      releaseRecording();
-    };
-  }, [releaseRecording]);
-
-  useEffect(() => {
-    if (!recording) return;
-    const tick = setInterval(() => setElapsed(performance.now() - started.current), 250);
-    return () => clearInterval(tick);
-  }, [recording]);
-
-  async function record() {
-    setError("");
-    setClip(null);
-    setOpeningMic(true);
-    try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!mounted.current) {
-        media.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      stream.current = media;
-      const track = media.getAudioTracks()[0];
-      if (!track || !track.enabled || track.readyState !== "live") {
-        throw new Error("The microphone did not open. Check your input device and try again.");
-      }
-
-      const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
-      if (!mimeType) throw new Error("This browser cannot record in a supported audio format.");
-
-      const chunks: Blob[] = [];
-      const next = new MediaRecorder(media, { mimeType, audioBitsPerSecond: 48_000 });
-      const failRecording = () => {
-        if (recorder.current !== next) return;
-        releaseRecording();
-        setRecording(false);
-        setError("The microphone stopped recording. Check your input device and record again.");
-      };
-      track.addEventListener("ended", failRecording, { once: true });
-      next.onerror = failRecording;
-      next.ondataavailable = ({ data }) => {
-        if (data.size) chunks.push(data);
-      };
-      next.onstop = () => {
-        if (recorder.current !== next || !mounted.current) return;
-        const durationMs = Math.round(performance.now() - started.current);
-        releaseRecording();
-        setRecording(false);
-        const blob = new Blob(chunks, { type: chunks[0]?.type || next.mimeType });
-        if (durationMs < MIN_ANSWER_MS) {
-          setError("Record at least one second before stopping.");
-          return;
-        }
-        if (blob.size < MIN_ANSWER_BYTES) {
-          setError(NO_ANSWER_MESSAGE);
-          return;
-        }
-        setClip({ blob, url: URL.createObjectURL(blob), durationMs });
-      };
-
-      recorder.current = next;
-      started.current = performance.now();
-      setElapsed(0);
-      next.start();
-      setRecording(true);
-      stopTimer.current = setTimeout(() => {
-        if (next.state === "recording") next.stop();
-      }, (current?.answer_seconds ?? 120) * 1000);
-    } catch (cause) {
-      if (!mounted.current) return;
-      releaseRecording();
-      setError(cause instanceof Error && cause.name === "Error" ? cause.message
-        : "The microphone could not start recording. Check permission and try again.");
-    } finally {
-      if (mounted.current) setOpeningMic(false);
-    }
+  // Said here, because the camera screen is gone by the time it is known.
+  async function deletePhotos() {
+    setPhotosKept(false);
+    if (!(await withdrawCamera(photos, id))) setPhotosKept(true);
   }
 
-  function stop() {
-    const active = recorder.current;
-    if (active?.state === "recording") active.stop();
+  if (interview.camera) {
+    return <VideoInterview interview={interview} camera={interview.camera} photos={photos} onCameraOff={() => {
+      interview.dropCamera();
+      void deletePhotos();
+    }} />;
   }
 
-  async function send() {
-    if (!clip || !current || busy) return;
-    setBusy(true);
-    setError("");
-    let answerSaved = false;
-    try {
-      const signed = await upload({ id, index: current.index }).unwrap();
-      const contentType = clip.blob.type.split(";")[0];
-      if (clip.blob.size > signed.max_bytes || clip.durationMs > signed.max_duration_ms || !signed.accepted_types.includes(contentType)) {
-        throw new Error("Recording format, size or length is not accepted. Please record again.");
-      }
-
-      let response: Response;
-      try {
-        response = await fetch(signed.url, { method: "PUT", headers: { "Content-Type": contentType }, body: clip.blob });
-      } catch {
-        throw new Error("Your recording could not reach interview storage. Try sending it again.");
-      }
-      if (!response.ok) throw new Error("Interview storage could not accept your recording. Try sending it again.");
-      await completeAnswer({ id, index: current.index, durationMs: clip.durationMs }).unwrap();
-      answerSaved = true;
-      setClip(null);
-
-      const nextIndex = current.index + 1;
-      if (nextIndex < (session.data?.questions_total ?? 0) &&
-          !session.data?.questions.some((question) => question.index === nextIndex)) {
-        await nextQuestion(id).unwrap();
-      }
-    } catch (cause) {
-      if (getApiErrorCode(cause) === "answer_too_small") {
-        setClip(null);
-        setError(NO_ANSWER_MESSAGE);
-      } else {
-        setError(answerSaved ? "Your answer is saved. Request the next question to continue."
-          : cause instanceof Error ? cause.message : getApiErrorMessage(cause, "Could not save the answer. Please retry."));
-      }
-    } finally {
-      if (answerSaved) await session.refetch();
-      setBusy(false);
-    }
-  }
-  async function finish() { setError(""); try { await complete(id).unwrap(); await session.refetch(); } catch { setError("Could not finish the interview. Please retry."); } }
-  const total = session.data?.questions_total ?? 0;
-  const storedCount = session.data?.questions.filter((q) => session.data?.answers.find((a) => a.question_index === q.index)?.upload_state === "STORED").length ?? 0;
-  const done = session.data?.state === "COMPLETED" || session.data?.state === "EVALUATED";
-  const allStored = session.data?.answers.every((a) => a.upload_state === "STORED");
   return <StudentPage>
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
     {session.isLoading ? (
@@ -312,16 +88,16 @@ export default function InterviewSessionPage() {
           <SectionEyebrow>{current ? `Question ${current.index + 1} of ${total}` : "Mock interview"}</SectionEyebrow>
           <span className="shrink-0 text-[12px] font-semibold text-[#5F6B80]">{storedCount} of {total} answers saved</span>
         </div>
+        {!done && <Link href="/student/interview" className="mt-2 inline-block text-sm font-semibold text-[#4A3E8F] underline">Leave interview</Link>}
         <div className="mt-3"><MeterBar value={total ? (storedCount / total) * 100 : 0} height={6} /></div>
       </StudentCard>
 
       {busy ? <NextQuestionWait /> : current ? <StudentCard className="!p-5 sm:!p-6">
-        <h2 className="text-[20px] font-semibold leading-[28px] text-[#0A1931] sm:text-[22px] sm:leading-[30px]">{current.prompt}</h2>
-        {!recording && !openingMic && (
+        <h2 className="text-[20px] font-semibold leading-[28px] text-[#0A1931] sm:text-[22px] sm:leading-[30px]" lang={interview.language}>{current.prompt}</h2>
+        {interview.showQuestionAudio && (
           <QuestionAudio key={`${id}-${current.index}`} sessionId={id} index={current.index}
-            prompt={current.prompt}
-            audioOffered={current.audio_offered ?? (session.data.question_set_code === "ADAPTIVE" && current.key == null)}
-            autoPlay={!clip} />
+            audioOffered={interview.audioOffered}
+            autoPlay />
         )}
         <div className="mt-4 flex flex-wrap gap-2">
           <StatusChip tone="neutral" icon={<Clock size={12} />}>{current.preparation_seconds}s to prepare</StatusChip>
@@ -343,21 +119,33 @@ export default function InterviewSessionPage() {
 
         {clip && !recording ? <div className="mt-4 space-y-4">
           <StudentAudioPlayer src={clip.url} knownDurationMs={clip.durationMs} label="your answer" />
-          <PillButton onClick={send} disabled={busy} className="w-full !py-3.5 !text-[14px]">Keep and send answer</PillButton>
+          <PillButton onClick={() => void interview.send()} disabled={busy} className="w-full !py-3.5 !text-[14px]">Keep and send answer</PillButton>
         </div> : null}
       </StudentCard> : done ? <StudentCard className="!p-6 text-center">
-        <h2 className="text-[20px] font-semibold text-[#0A1931]">Interview completed</h2>
-        <p className="mt-1 text-[13px] text-[#5F6B80]">Nice work. Your report appears in your interview history.</p>
+        <h2 className="text-[20px] font-semibold text-[#0A1931]">{session.data.state === "ABANDONED" ? "Interview finished early" : "Interview completed"}</h2>
+        <p className="mt-1 text-[13px] text-[#5F6B80]">{session.data.state === "ABANDONED" ? "This attempt has ended." : "Your report appears in your interview history."}</p>
         <Link href="/student/interview" className="mt-4 inline-block text-[13px] font-semibold text-[#5F4DB2] hover:underline">View interview history</Link>
       </StudentCard> : allStored ? <StudentCard className="!p-6 text-center">
         <h2 className="text-[20px] font-semibold text-[#0A1931]">All answers saved</h2>
         <p className="mt-1 text-[13px] text-[#5F6B80]">Finish to complete the session.</p>
-        <PillButton onClick={finish} disabled={completeState.isLoading} className="mt-4 !px-8 !py-3 !text-[14px]">{completeState.isLoading ? "Finishing…" : "Finish interview"}</PillButton>
+        <PillButton onClick={interview.finish} disabled={interview.finishing} className="mt-4 !px-8 !py-3 !text-[14px]">{interview.finishing ? "Finishing…" : "Finish interview"}</PillButton>
       </StudentCard> : <StudentCard className="!p-6 text-center">
-        <p className="text-[14px] font-semibold text-[#0A1931]">{nextState.isLoading ? "Interviewer is thinking…" : "Your next question is ready to request."}</p>
-        <PillButton variant="secondary" disabled={nextState.isLoading} onClick={async () => { try { await nextQuestion(id).unwrap(); await session.refetch(); } catch { setError("Could not prepare the next question. Please retry."); } }} className="mt-4 !px-6 !py-3 !text-[14px]">Get next question</PillButton>
+        <p className="text-[14px] font-semibold text-[#0A1931]">{interview.askingForNext ? "Interviewer is thinking…" : "Your next question is ready to request."}</p>
+        <PillButton variant="secondary" disabled={interview.askingForNext} onClick={interview.askForNext} className="mt-4 !px-6 !py-3 !text-[14px]">Get next question</PillButton>
       </StudentCard>}
     </> : null}
     {!busy && error && <StudentErrorState variant="inline" message={error} />}
+    <LeaveInterviewDialog interview={interview} />
+    <ConfirmModal
+      open={photosKept}
+      variant="student"
+      icon={<VideoOff size={19} />}
+      title="Your camera recording is not deleted yet"
+      description="The camera is off, but Bharatpath could not be reached to delete what it recorded. It is deleted within 24 hours in any case."
+      confirmLabel="Try again"
+      cancelLabel="Close"
+      onConfirm={() => void deletePhotos()}
+      onClose={() => setPhotosKept(false)}
+    />
   </div></StudentPage>;
 }

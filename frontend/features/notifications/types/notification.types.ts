@@ -44,7 +44,7 @@ export interface NotificationInboxItem {
 
   template_code: string;
 
-  destination?: { kind: "APPLICATION" | "APPLICATIONS" | "JOB" | "INTERVIEW_REPORT" | "SUBSCRIPTION" | "PROFILE" | "STREAK" | "SUPPORT" | "COURSE" | "INBOX"; id?: string | null } | null;
+  destination?: { kind: "APPLICATION" | "APPLICATIONS" | "JOB" | "AI_INTERVIEW" | "INTERVIEW_REPORT" | "SUBSCRIPTION" | "PROFILE" | "STREAK" | "SUPPORT" | "COURSE" | "INBOX"; id?: string | null } | null;
 
   body: string;
 

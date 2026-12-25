@@ -14,12 +14,14 @@ import { holds } from "@/lib/auth/staff-access";
 import { CandidatePageSkeleton } from "@/features/admin/users/components/candidate-page-skeleton";
 import { CandidateOnboardingDetails } from "@/features/admin/users/components/candidate-onboarding-details";
 import { PracticeInterviews } from "@/features/admin/users/components/practice-interviews";
+import { EmployerInterviews } from "@/features/admin/users/components/employer-interviews";
 import {
   useGetAdminCandidateQuery,
   useGetAdminCandidateOnboardingQuery,
   useGetAdminCandidateResumeQuery,
   useGetAdminCandidateScoreTimelineQuery,
   useGetAdminCandidateInterviewsQuery,
+  useGetAdminCandidateAiInterviewsQuery,
   useGetAdminCandidateCoursesQuery,
   useGetAdminCandidateApplicationsQuery,
   type ResumeVersion,
@@ -91,6 +93,7 @@ export default function AdminCandidatePage() {
   const resume = useGetAdminCandidateResumeQuery(id, { skip: !canSeeResume });
   const scores = useGetAdminCandidateScoreTimelineQuery(id);
   const interviews = useGetAdminCandidateInterviewsQuery(id);
+  const aiInterviews = useGetAdminCandidateAiInterviewsQuery(id);
   const courses = useGetAdminCandidateCoursesQuery(id);
   const applications = useGetAdminCandidateApplicationsQuery(id);
 
@@ -166,6 +169,10 @@ export default function AdminCandidatePage() {
         </Section>}
       </div>
     </div>
+
+    {aiInterviews.data?.length ? <Section title="AI Interviews with employers" detail={`${aiInterviews.data.length} invitations`}>
+      <EmployerInterviews candidateId={id} interviews={aiInterviews.data} canWatch={holds(staff, "ai_interviews.watch")} />
+    </Section> : null}
 
     {courses.isLoading ? <SectionSkeleton /> : <Section title="Courses" detail={courses.data?.length ? `${courses.data.length} available` : undefined}>
       {courses.error ? <Empty>Course status is unavailable.</Empty> : courses.data?.length ? <div className="grid gap-3 lg:grid-cols-2">{courses.data.map((course) => <div key={course.code} className="rounded-lg border border-[#e5e8ee] p-4"><div className="flex items-start justify-between gap-2"><div><h3 className="text-[13px] font-semibold">{course.title}</h3><p className="mt-1 text-[11px] text-[#7b8494]">{course.purchased ? `${course.lessons_completed} of ${course.lessons_total} lessons complete` : "Not purchased"}</p></div><span className="text-[12px] font-bold text-[#315c9f]">{course.purchased ? `${course.percent_complete}%` : "-"}</span></div><div className="mt-3 h-1.5 rounded-full bg-[#e9edf3]"><div className="h-full rounded-full bg-[#315c9f]" style={{ width: `${course.purchased ? Math.min(100, Math.max(0, course.percent_complete)) : 0}%` }} /></div></div>)}</div> : <Empty>No courses available.</Empty>}

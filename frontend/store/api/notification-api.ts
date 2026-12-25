@@ -60,6 +60,9 @@ export function notificationHref(
   const { destination, template_code: templateCode } = item;
   const id = destination?.id ? encodeURIComponent(destination.id) : undefined;
   if (destination?.kind === "SUBSCRIPTION") return BILLING_HREF[portal];
+  if (portal === "employer" && destination?.kind === "APPLICATION") {
+    return id ? `/employer/applications?application=${id}` : "/employer/applications";
+  }
   // Every other server destination is a candidate's screen.
   if (portal !== "student" && destination && destination.kind !== "INBOX") return undefined;
   // Business templates keep their portal routes even when the server sends INBOX.
@@ -68,6 +71,7 @@ export function notificationHref(
       case "APPLICATION": return id ? `/student/board/${id}` : "/student/board";
       case "APPLICATIONS": return "/student/board";
       case "JOB": return id ? `/student/jobs/${id}` : "/student/jobs";
+      case "AI_INTERVIEW": return id ? `/student/ai-interviews/${id}` : "/student/ai-interviews";
       case "INTERVIEW_REPORT": return id ? `/student/interview/${id}/feedback` : "/student/interview";
       case "PROFILE": return "/student/profile";
       case "STREAK": return "/student/streak";

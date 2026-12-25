@@ -17,6 +17,7 @@ import {
 } from "@/features/student/formatters";
 import { StudentJobGridSkeleton } from "@/features/student/loading";
 import { StudentPage } from "@/features/student/shell";
+import { AiInterviewLabel } from "@/features/jobs/ai-interview-label";
 import type { SavedJobListing } from "@/features/student/types";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import {
@@ -185,6 +186,7 @@ function SavedJobCard({
           <Wallet size={14} aria-hidden="true" />
           <span className="truncate">{formatSalary(job)}</span>
         </span>
+        {job.aiInterview ? <AiInterviewLabel className="mt-1 self-start" /> : null}
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-[#F0EBDF] pt-3">

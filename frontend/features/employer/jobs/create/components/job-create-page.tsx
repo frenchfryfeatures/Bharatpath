@@ -92,6 +92,8 @@ import {
 import { JobSkillsField } from "./job-skills-field";
 import { ApplicationInfoHint } from "./application-info-hint";
 import { ScreeningQuestionsField } from "./screening-questions-field";
+import { JobFormInterview } from "@/features/employer/ai-interviews/job-form-interview";
+import { useGetInterviewPricesQuery } from "@/store/employer/ai-interviews";
 import {
   useCloseEmployerJobMutation,
   useCreateEmployerJobMutation,
@@ -116,6 +118,8 @@ export interface JobCreatePageProps {
   heading?: string;
   jobId?: string;
   jobStatus?: ApiJobStatus;
+  /** Which of the four steps to open on. */
+  initialStep?: number;
 }
 
 export function JobCreatePage({
@@ -123,6 +127,7 @@ export function JobCreatePage({
   heading = "Create job",
   jobId,
   jobStatus,
+  initialStep = 1,
 }: JobCreatePageProps) {
   const router = useRouter();
   // Cached query data can be available before this server-rendered tree hydrates.
@@ -157,7 +162,7 @@ export function JobCreatePage({
     validate,
   } = useJobCreateForm(initialValues);
   const { details } = values;
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(initialStep);
   const [newId, setNewId] = useState<string>();
   const recovery = useRecovery(values, jobId, isFormEditable);
   const { data: references } = useGetEmployerReferenceQuery();
@@ -235,6 +240,13 @@ export function JobCreatePage({
   const isSaving =
     isCreating || isUpdating || isPublishing || isPausing || isClosing;
 
+  // Empty while they are not on sale. A live or closed job keeps its own panel
+  // on the job's page, because this form cannot be changed then.
+  const { data: interviewOffers = [] } = useGetInterviewPricesQuery(undefined, {
+    skip: !isFormEditable,
+  });
+  const showInterviews = isFormEditable && interviewOffers.length > 0;
+
   const [toast, setToast] = useState<string | null>(null);
 
   usePageHeader(
@@ -291,6 +303,26 @@ export function JobCreatePage({
         getApiErrorMessage(
           error,
           "Check your entries. Unfinished changes remain in this browser.",
+        ),
+      );
+    }
+  };
+
+  /** AI Interviews are bought for a job, so this one has to exist first. */
+  const saveForInterviews = async () => {
+    try {
+      const draft = { ...values, partial: Object.keys(problems).length > 0 };
+      const target = jobId || newId;
+      const saved = target
+        ? await updateJob({ id: target, values: draft }).unwrap()
+        : await createJob(draft).unwrap();
+      recovery.clear();
+      router.replace(`/employer/jobs/${saved.id}/edit?step=3#ai-interview`);
+    } catch (error) {
+      showToast(
+        getApiErrorMessage(
+          error,
+          "The draft could not be saved. Your changes are still here.",
         ),
       );
     }
@@ -1430,9 +1462,21 @@ export function JobCreatePage({
                 </FieldGrid>
               </SectionCard>
 
+              {showInterviews ? (
+                <SectionCard number={2} title="AI Interview (optional)">
+                  <JobFormInterview
+                    jobId={jobId}
+                    offers={interviewOffers}
+                    external={details.application.method === "EXTERNAL"}
+                    saving={isSaving}
+                    onSaveDraft={() => void saveForInterviews()}
+                  />
+                </SectionCard>
+              ) : null}
+
               {/* 9. SCREENING QUESTIONS */}
               <SectionCard
-                number={2}
+                number={showInterviews ? 3 : 2}
                 title="Screening questions"
                 titleAside={<ApplicationInfoHint />}
               >
@@ -1491,7 +1535,10 @@ export function JobCreatePage({
               </SectionCard>
 
               {/* 10. HIRING PROCESS */}
-              <SectionCard number={3} title="Hiring process">
+              <SectionCard
+                number={showInterviews ? 4 : 3}
+                title="Hiring process"
+              >
                 <FieldGrid>
                   <Interviews {...extra} city={values.location} />
                   <Field

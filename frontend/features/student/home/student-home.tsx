@@ -32,18 +32,19 @@ export function StudentHome() {
 
   const interviewPrice =
     !interview.data?.onSale || interview.data.priceMinor == null
-      ? "₹349"
-      : new Intl.NumberFormat("en-IN", {
+      ? null
+      : (interview.data.video ? "From " : "") + new Intl.NumberFormat("en-IN", {
           style: "currency",
           currency: interview.data.currency || "INR",
           maximumFractionDigits: 0,
         }).format(interview.data.priceMinor / 100);
 
+  const ready = (interview.data?.sessionsAvailable ?? 0) + (interview.data?.videoSessionsAvailable ?? 0);
   const interviewSubtitle = interview.data?.openSessionId
     ? "Continue your session"
-    : (interview.data?.sessionsAvailable ?? 0) > 0
-      ? `${interview.data?.sessionsAvailable} sessions available`
-      : "1-on-1 AI practice";
+    : ready > 0
+      ? `${ready} ${ready === 1 ? "session" : "sessions"} available`
+      : interview.data?.video ? "Audio or video" : "1-on-1 AI practice";
 
   const firstCourse = courses.data?.[0];
   const coursesPrice =
@@ -257,7 +258,7 @@ function AddOnButton({
 }: {
   title: string;
   subtitle: string;
-  badge: string;
+  badge: string | null;
   icon: React.ReactNode;
   onClick: () => void;
 }) {
@@ -271,7 +272,7 @@ function AddOnButton({
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/70 text-[#4A3E8F]">
           {icon}
         </span>
-        <CommerceBadge>{badge}</CommerceBadge>
+        {badge && <CommerceBadge>{badge}</CommerceBadge>}
       </span>
       <span className="flex flex-col gap-0.5">
         <span className="text-[15px] font-bold leading-5 tracking-[-0.02em] text-[#0A1931]">

@@ -69,6 +69,7 @@ export function JobCard({ job, href }: { job: MarketingJob; href?: string }) {
         {job.type && <span className="bp-job-tag bp-job-tag-purple">{job.type}</span>}
         {job.mode && job.mode !== "On-site" && <span className="bp-job-tag bp-job-tag-green">{job.mode}</span>}
         {job.external && <span className="bp-job-tag bp-job-tag-blue">Company site</span>}
+        {job.aiInterview && <span className="bp-job-tag bp-job-tag-blue">AI Interview</span>}
         {job.orgSize && <span className={`bp-job-tag ${job.orgSize === "MSME" ? "bp-job-tag-gold" : "bp-job-tag-blue"}`}>{job.orgSize}</span>}
       </div>
       <div className="bp-job-card-footer">

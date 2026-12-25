@@ -79,4 +79,5 @@ export const {
   useCancelEmployerSubscriptionMutation,
   useCreateEmployerMandateMutation,
   useGetEmployerPaymentQuery,
+  useLazyGetEmployerPaymentQuery,
 } = employerBillingApi;

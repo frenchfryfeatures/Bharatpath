@@ -1,5 +1,6 @@
 import type { CandidateScreening } from "@/features/jobs/screening";
 import type { CandidateJobDetails } from "@/features/jobs/job-details";
+import type { InterviewLanguage } from "@/features/student/interview/languages";
 
 export type ScoreStatus = "READY" | "PENDING";
 
@@ -162,6 +163,8 @@ export interface JobListing {
   screening?: CandidateScreening;
   /** The candidate bookmarked this job (2026-12-01). */
   saved?: boolean;
+  /** How shortlisted applicants are interviewed, or null when they are not. */
+  aiInterview?: "AUDIO" | "VIDEO" | null;
 }
 
 /** A job on the candidate's saved list (2026-12-01), most recently saved first. */
@@ -250,8 +253,19 @@ export interface InterviewOffer {
   requiresAcknowledgement: boolean;
   deviceCheckPassed: boolean;
   deviceCheckValidUntil: string | null;
+  /** Audio interviews paid for and not used yet. */
   sessionsAvailable: number;
   openSessionId: string | null;
+  openSessionMode?: "AUDIO" | "VIDEO" | null;
+  answersSaved?: number;
+  questionsTotal?: number;
+  /** null while video interviews are switched off. */
+  video: { priceMinor: number | null } | null;
+  videoSessionsAvailable: number;
+  /** Boxes already ticked, and the wording each was ticked for. Only current wording is listed. */
+  agreements: Partial<Record<"AUDIO_PRIVACY" | "VIDEO_PRIVACY" | "VIDEO_RECORDING" | "SCORE_NOTICE", string>>;
+  /** What to select first when asking for a language. Absent from an older server, which takes none. */
+  language?: InterviewLanguage;
 }
 
 export interface Course {

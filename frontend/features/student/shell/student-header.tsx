@@ -45,6 +45,9 @@ function sectionFor(pathname: string): Section {
   if (pathname.startsWith("/student/invites")) {
     return { title: "Invites", subtitle: "Job invitations from employers" };
   }
+  if (pathname.startsWith("/student/ai-interviews")) {
+    return { title: "AI Interviews", subtitle: "Interviews with employers you applied to" };
+  }
   if (pathname.startsWith("/student/board")) {
     return { title: "Board", subtitle: "Where your applications stand" };
   }
