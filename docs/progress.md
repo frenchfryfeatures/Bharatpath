@@ -9,6 +9,17 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-25 — Personal referrals and rewards
+
+Added candidate invites to web and mobile, paid-only rewards in billing, and
+a Referrals tab to admin Analytics. Migration `0052_referrals` backfills existing
+candidates. [Rollout and metric definitions](referrals.md) cover the signup
+origin, mobile rebuild, access controls, and the configurable award.
+
+Refer & Earn opens from a button on Profile, beside Bharatpath Builder, on web and
+mobile. It is not a tab on Profile (the user, 2026-12-25). Old links to the tab
+still open it.
+
 ## 2026-12-24 — `uat` merged into this branch, for the UAT release
 
 `uat` at `a5f08545` brought one feature this branch did not have, the AI Candidate

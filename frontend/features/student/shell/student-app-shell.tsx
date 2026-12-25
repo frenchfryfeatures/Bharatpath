@@ -48,6 +48,7 @@ export function StudentAppShell({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const isReportsPage = [
       "/student/profile/resume",
+      "/student/profile/refer-earn",
       "/student/courses",
       "/student/college",
       "/student/interview",

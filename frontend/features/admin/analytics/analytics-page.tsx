@@ -44,6 +44,7 @@ import {
   TrendChart,
 } from "./charts";
 import { downloadCsv } from "./csv";
+import { ReferralAnalytics } from "./referrals";
 import { EmployersTab, PeopleTab } from "./depth-tabs";
 import {
   formatAverage,
@@ -66,6 +67,7 @@ const TABS = [
   "people",
   "employers",
   "growth",
+  "referrals",
   "revenue",
   "marketplace",
   "addons",
@@ -78,6 +80,7 @@ const TAB_LABELS: Record<Tab, string> = {
   people: "People",
   employers: "Employers",
   growth: "Growth",
+  referrals: "Referrals",
   revenue: "Revenue",
   marketplace: "Marketplace",
   addons: "Add-ons",
@@ -103,14 +106,15 @@ export function AnalyticsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <RangePicker state={range} />
         <span className="text-[12px] text-[#a1a1aa]">
-          {describeRange(range)} · days in IST · compared with the same length
-          before
+          {describeRange(range)} · days in IST
+          {tab !== "referrals" && " · compared with the same length before"}
         </span>
       </div>
       {tab === "overview" && <OverviewTab range={range} />}
       {tab === "people" && <PeopleTab range={range} />}
       {tab === "employers" && <EmployersTab range={range} />}
       {tab === "growth" && <GrowthTab range={range} />}
+      {tab === "referrals" && <ReferralAnalytics key={describeRange(range)} range={range} />}
       {tab === "revenue" && <RevenueTab range={range} />}
       {tab === "marketplace" && <MarketplaceTab range={range} />}
       {tab === "addons" && <AddonsTab range={range} />}

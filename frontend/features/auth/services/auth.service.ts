@@ -1,5 +1,6 @@
 import { getApiErrorMessage, messageForCode, type ProblemDetail } from "@/lib/api/error-message";
 import { ApiError } from "@/lib/api/errors";
+import { clearInvite, pendingInvite } from "@/lib/auth/referral";
 import { backendBaseUrl, portalForRole } from "@/lib/auth/backend-auth";
 import { readStaffAccess } from "@/lib/auth/staff-access";
 import { handleSessionExpired } from "@/lib/auth/handle-session-expired";
@@ -75,11 +76,18 @@ async function resolveSession(
   let meResponse: Response;
 
   try {
-    meResponse = await fetch(`${backendBaseUrl()}/auth/me`, {
-      method: "GET",
+    const journey = fallback.pool === "CANDIDATE" ? pendingInvite(email) : undefined;
+    const path = journey ? "/auth/referrals/complete" : "/auth/me";
+    meResponse = await fetch(`${backendBaseUrl()}${path}`, {
+      method: journey ? "POST" : "GET",
       cache: "no-store",
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(journey ? { "Content-Type": "application/json" } : {}),
+      },
+      body: journey ? JSON.stringify({ journey_id: journey }) : undefined,
     });
+    if (meResponse.ok && journey) clearInvite();
   } catch {
     throw new ApiError(
       "The authentication service is unavailable. Please try again.",

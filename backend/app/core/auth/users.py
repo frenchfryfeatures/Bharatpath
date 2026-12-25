@@ -111,6 +111,8 @@ async def resolve_or_create_user(
             raise PermissionDeniedError(code="account_contact_in_use")
         return existing
 
+    # Request-local proof of insertion. An adopted or returning account never qualifies.
+    session.info["new_user_id"] = row.id
     logger.info("user_created", user_id=str(row.id), pool=token.pool)
     return AuthenticatedUser(id=row.id, pool=row.pool, status=row.status)
 

@@ -317,6 +317,9 @@ def _create_candidate_tables() -> None:
         # 2026-09-29, also created by 0007 on a database built before it.
         "streak_activity_days",
         "candidate_profiles",
+        # Also created by 0052 on existing databases.
+        "personal_codes",
+        "referral_journeys",
         "candidate_search_documents",
     )
 
@@ -384,6 +387,7 @@ def _create_billing_tables() -> None:
         "interview_transcripts",
         "interview_evaluations",
         "discount_redemptions",
+        "referral_rewards",
     )
 
 

@@ -33,6 +33,9 @@ import pytest
 #: Adding to this set is a deliberate act that shows up in review -- which is
 #: the point of keeping it here rather than inferring it from a path prefix.
 PUBLIC: dict[tuple[str, str], str] = {
+    ("POST", "/api/v1/auth/referrals"): (
+        "Rate-limited invite validation before signup. Returns only a random journey id."
+    ),
     (
         "POST",
         "/api/v1/auth/resume-preview",

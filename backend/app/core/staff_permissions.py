@@ -93,6 +93,13 @@ def _p(
 PERMISSIONS: Final[tuple[PermissionSpec, ...]] = (
     _p("dashboard.view", "Dashboard", "See the console dashboard"),
     _p("analytics.view", "Analytics", "See platform analytics, revenue included"),
+    _p(
+        "referrals.configure",
+        "Analytics",
+        "Set points per paid referral",
+        "HIGH",
+        requires=("analytics.view",),
+    ),
     # --- candidates
     _p("candidates.view", "Candidates", "Find and open candidates (contacts masked)"),
     _p(

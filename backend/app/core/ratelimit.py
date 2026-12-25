@@ -80,6 +80,7 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # hall or a mobile network is one address for hundreds of people. A cost
     # control: each is a model call of about 0.2 rupees.
     "resume.preview": Policy("resume:preview", Scope.IP, 300, 3600),
+    "referrals.track": Policy("referrals:track", Scope.IP, 1000, 3600),
     # The same reading once there is an account: a paste, an upload or an edit
     # (2026-12-22). They stay unlimited for a person, who needs a handful; this
     # stops a script from running up the bill with one free account.

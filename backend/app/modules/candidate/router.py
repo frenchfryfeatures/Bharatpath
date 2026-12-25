@@ -26,7 +26,7 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.candidate import career_service, service
+from app.modules.candidate import career_service, referrals, service
 from app.modules.candidate.career import CareerResponse, CareerSaveRequest, form_fields
 from app.modules.candidate.preferences import (
     PreferenceOptions,
@@ -49,6 +49,13 @@ router = APIRouter()
 employer_router = APIRouter()
 
 CandidateOnly = Depends(require_role(CANDIDATE))
+
+
+@router.get("/referrals", dependencies=[CandidateOnly])
+async def my_referrals(
+    user: CurrentUser, session: DbSession, offset: int = Query(0, ge=0, le=10000000)
+) -> referrals.Summary:
+    return await referrals.summary(session, user.user_id, offset)
 
 
 @router.get("/profile/form", dependencies=[CandidateOnly])

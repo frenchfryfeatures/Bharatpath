@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ApiError } from "@/lib/api/errors";
+import { beginInvite } from "@/lib/auth/referral";
 import { authService } from "../services/auth.service";
 import type { SignupResponse } from "../types";
 
@@ -69,8 +70,9 @@ export function useSignupFlow(
     }
   };
 
-  const register = (nextEmail: string, nextPassword: string) =>
+  const register = (nextEmail: string, nextPassword: string, invite = "") =>
     run(async () => {
+      if (pool === "CANDIDATE") await beginInvite(invite, nextEmail);
       await authService.signup({ email: nextEmail, password: nextPassword, pool });
       setEmail(nextEmail);
       setPassword(nextPassword);

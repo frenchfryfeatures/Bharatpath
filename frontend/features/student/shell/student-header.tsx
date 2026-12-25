@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Gift, Menu } from "lucide-react";
 
 import { useGetStudentProfileQuery } from "@/store/student";
 import { Avatar } from "@/components/ui";
@@ -51,6 +51,9 @@ function sectionFor(pathname: string): Section {
   if (pathname.startsWith("/student/score")) {
     return { title: "Your Bharatpath Score", subtitle: "How your resume reads to employers" };
   }
+  if (pathname.startsWith("/student/rewards")) {
+    return { title: "Rewards", subtitle: "Your referral points" };
+  }
   if (pathname.startsWith("/student/streak")) {
     return { title: "Daily streak", subtitle: "Your consistency and engagement points" };
   }
@@ -59,6 +62,9 @@ function sectionFor(pathname: string): Section {
   }
   if (pathname.startsWith("/student/profile/privacy-policy")) {
     return { title: "Privacy policy", subtitle: "How your information is used" };
+  }
+  if (pathname.startsWith("/student/profile/refer-earn")) {
+    return { title: "Refer & Earn", subtitle: "Invites and referral points" };
   }
   if (pathname.startsWith("/student/profile/resume")) {
     return { title: "Resume details", subtitle: "Review and update your resume information" };
@@ -126,6 +132,10 @@ export function StudentHeader({
       {/* Actions */}
       <StudentStreak />
 
+      <Link href="/student/rewards" aria-label="Rewards"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#5F4DB2] hover:bg-[#F1EAF7]">
+        <Gift size={20} />
+      </Link>
       <NotificationCenter />
 
       <Link

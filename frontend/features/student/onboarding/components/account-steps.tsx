@@ -4,8 +4,13 @@ import { CityCombobox } from "@/components/ui/city-combobox";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { focusFormError } from "@/lib/ui/focus-form-error";
+import { initialInvite, openInviteInApp } from "@/lib/auth/referral";
 import {
+  ArrowRight,
+  BriefcaseBusiness,
   Check,
+  CloudUpload,
+  Gift,
   Eye,
   EyeOff,
   GraduationCap,
@@ -48,6 +53,10 @@ import {
   PillButton,
   StepHeader,
 } from "./ui";
+
+const codeField = `${fieldClass} ${fieldBorder(false)} pl-[52px] text-[15px] text-[#4A3E8F] placeholder:text-[#65708A]`;
+const codeIcon = "pointer-events-none absolute top-1/2 left-2 grid size-[34px] -translate-y-1/2 place-items-center rounded-xl bg-[#F1EAF7] text-[#5F4DB2]";
+const sectionLabel = "flex items-center gap-3 text-lg font-semibold tracking-tight after:h-px after:flex-1 after:bg-[#E7E0D4]";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -94,6 +103,7 @@ export function AccountStep({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [confirmTouched, setConfirmTouched] = useState(false);
   const [code, setCode] = useState("");
+  const [invite, setInvite] = useState(initialInvite);
   const [referralCode, setReferralCode] = useState(
     existingAccount?.referralCode ?? initialDraft?.referralCode ?? "",
   );
@@ -229,7 +239,7 @@ export function AccountStep({
       return;
     }
 
-    void flow.register(email.trim(), password);
+    void flow.register(email.trim(), password, invite);
   };
 
   const submitCode = (event: React.FormEvent<HTMLFormElement>) => {
@@ -326,11 +336,14 @@ export function AccountStep({
   }
 
   return (
-    <form onSubmit={submitDetails} noValidate className="flex flex-col gap-6">
+    <form onSubmit={submitDetails} noValidate
+      className="flex flex-col gap-5 [&_input]:scroll-mt-24 [&_input:focus-visible]:border-[#5F4DB2] [&_input:focus-visible]:ring-2 [&_input:focus-visible]:ring-[#5F4DB2]/15">
       <StepHeader
         step="account"
         title="Basic details"
-        subtitle="Start with your resume. We will fill your details so you only need to review and complete what is missing."
+        subtitle={!existingAccount && onResumeSelected
+          ? "Use your resume to fill in your details or enter them below."
+          : "Review your details before you continue."}
       />
 
       {errorNote}
@@ -340,22 +353,36 @@ export function AccountStep({
         <Field
           id="signup-resume"
           label="Upload your resume"
+          labelMode="hidden"
           hint="PDF or DOCX. Your resume is read now. Scoring starts once you have a plan or a college seat."
         >
           <div className="flex items-center gap-2">
-            <input
-              ref={fileInputRef}
-              id="signup-resume"
-              type="file"
-              accept=".pdf,.docx"
-              className={`${fieldClass} flex-1 text-sm`}
-              onChange={(event) => {
-                const file = event.target.files?.[0] ?? null;
-                setSelectedResumeFile(file);
-                onResumeSelected(file);
-                void readResume(file);
-              }}
-            />
+            <div className="relative flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-dashed border-[#9987D8] bg-[#F4F0FC] p-4 text-[#4A3E8F] transition hover:bg-[#EDE7FB] focus-within:ring-2 focus-within:ring-[#5F4DB2]">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-[#5F4DB2]">
+                <CloudUpload size={23} aria-hidden="true" />
+              </span>
+              <span aria-hidden="true" className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                {selectedResumeFile?.name || "Upload your resume"}
+              </span>
+              <span aria-hidden="true" className="rounded-full bg-white px-4 py-2 text-[13px] font-semibold shadow-xs max-sm:hidden">
+                {selectedResumeFile ? "Replace" : "Choose file"}
+              </span>
+              <ArrowRight aria-hidden="true" className="size-5 sm:hidden" />
+              <input
+                ref={fileInputRef}
+                id="signup-resume"
+                type="file"
+                accept=".pdf,.docx"
+                aria-describedby="signup-resume-hint"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null;
+                  setSelectedResumeFile(file);
+                  onResumeSelected(file);
+                  void readResume(file);
+                }}
+              />
+            </div>
             {selectedResumeFile && (
               <button
                 type="button"
@@ -389,323 +416,376 @@ export function AccountStep({
       )}
       {resumeError && <ErrorNote action={selectedResumeFile ? <button type="button" onClick={() => void readResume(selectedResumeFile)} disabled={reading} className="font-semibold underline">Try again</button> : undefined}>{resumeError}</ErrorNote>}
       {identityNotice && <p role="status" className="rounded-xl bg-[#FFF3C7] p-3 text-[13px] text-[#9A4C17]">This resume names {resumeName}, which differs from the name you entered. Check that you uploaded your own resume. Your typed details have been kept.</p>}
-      <Field
-        id="signup-full-name"
-        loading={reading}
-        label="Full name"
-        hint="Letters in any language, spaces, and . ' - are fine."
-        error={errors.fullName}
-      >
-        <div className="relative">
-          <User
-            className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-            aria-hidden="true"
-          />
-          <input
-            id="signup-full-name"
-            disabled={reading}
-            autoComplete="name"
-            autoFocus
-            placeholder="e.g. Priya Sharma"
-            value={fullName}
-            aria-invalid={Boolean(errors.fullName)}
-            onChange={(event) => {
-              touched.current.add("fullName");
-              setFullName(event.target.value);
-              setErrors((current) => ({ ...current, fullName: undefined }));
-            }}
-            className={`${fieldClass} ${fieldBorder(Boolean(errors.fullName))} pl-12`}
-          />
-        </div>
-      </Field>
+      <div className="grid items-start gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <Field
+          id="signup-full-name"
+          loading={reading}
+          label="Full name *"
+          error={errors.fullName}
+        >
+          <div className="relative">
+            <User
+              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+              aria-hidden="true"
+            />
+            <input
+              id="signup-full-name"
+              disabled={reading}
+              autoComplete="name"
+              placeholder="e.g. Priya Sharma"
+              value={fullName}
+              aria-invalid={Boolean(errors.fullName)}
+              onChange={(event) => {
+                touched.current.add("fullName");
+                setFullName(event.target.value);
+                setErrors((current) => ({ ...current, fullName: undefined }));
+              }}
+              className={`${fieldClass} ${fieldBorder(Boolean(errors.fullName))} pl-12`}
+            />
+          </div>
+        </Field>
 
-      <Field
-        id="signup-email"
-        loading={reading}
-        label="Email"
-        error={errors.email}
-        hint={existingAccount ? "Your verified account email." : undefined}
-      >
-        <div className="relative">
-          <Mail
-            className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-            aria-hidden="true"
-          />
-          <input
-            id="signup-email"
-            type="email"
-            disabled={reading}
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            readOnly={Boolean(existingAccount)}
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? "signup-email-error" : undefined}
-            onChange={(event) => {
-              touched.current.add("email");
-              setEmail(event.target.value);
-              setErrors((current) => ({ ...current, email: undefined }));
-            }}
-            className={`${fieldClass} ${fieldBorder(Boolean(errors.email))} pl-12 text-[17px] font-semibold ${
-              existingAccount ? "!bg-[#F3F4F6] !text-[#6B7280] cursor-not-allowed" : ""
-            }`}
-          />
-        </div>
-      </Field>
+        <Field
+          id="signup-email"
+          loading={reading}
+          label={existingAccount ? "Email address" : "Email address *"}
+          error={errors.email}
+          hint={existingAccount ? "Your verified account email." : undefined}
+        >
+          <div className="relative">
+            <Mail
+              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+              aria-hidden="true"
+            />
+            <input
+              id="signup-email"
+              type="email"
+              disabled={reading}
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              readOnly={Boolean(existingAccount)}
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? "signup-email-error" : undefined}
+              onChange={(event) => {
+                touched.current.add("email");
+                setEmail(event.target.value);
+                setErrors((current) => ({ ...current, email: undefined }));
+              }}
+              className={`${fieldClass} ${fieldBorder(Boolean(errors.email))} pl-12 ${
+                existingAccount ? "!bg-[#F3F4F6] !text-[#6B7280] cursor-not-allowed" : ""
+              }`}
+            />
+          </div>
+        </Field>
+
+        {!existingAccount && (
+          <>
+            <Field
+              id="signup-mobile"
+              loading={reading}
+              error={errors.phone}
+              label="Mobile number *"
+            >
+              <PhoneNumberInput
+                id="signup-mobile"
+                variant="student"
+                disabled={reading}
+                value={phone}
+                onChange={(next) => {
+                  touched.current.add("phone");
+                  setPhone(next);
+                }}
+                inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.phone))}`}
+                ariaInvalid={Boolean(errors.phone)}
+              />
+            </Field>
+            <Field
+              id="signup-current-city"
+              loading={reading}
+              label="Current city *"
+              error={errors.city}
+            >
+              <CityCombobox
+                id="signup-current-city"
+                disabled={reading}
+                leading={
+                  <MapPin
+                    className="pointer-events-none absolute left-4 top-[27.5px] h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+                    aria-hidden="true"
+                  />
+                }
+                placeholder="Search your city"
+                value={city}
+                invalid={Boolean(errors.city)}
+                describedBy={errors.city ? "signup-current-city-error" : undefined}
+                onChange={(next) => {
+                  touched.current.add("city");
+                  setCity(next);
+                  setErrors((current) => ({ ...current, city: undefined }));
+                }}
+                inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
+              />
+            </Field>
+          </>
+        )}
+      </div>
 
       {!existingAccount && (
-        <>
-          <Field
-            id="signup-mobile"
-            loading={reading}
-            error={errors.phone}
-            label="Mobile number *"
-            hint="Select your country code, then enter your mobile number."
+        <Field id="signup-work-status" loading={reading} label="Work status *" labelMode="group" error={errors.workStatus}>
+          <div
+            className="grid grid-cols-2 gap-3"
+            role="radiogroup"
+            aria-labelledby="signup-work-status-label"
+            aria-invalid={Boolean(errors.workStatus)}
+            aria-required="true"
+            aria-describedby={errors.workStatus ? "signup-work-status-error" : undefined}
           >
-            <PhoneNumberInput
-              id="signup-mobile"
-              variant="student"
-              disabled={reading}
-              value={phone}
-              onChange={(next) => {
-                touched.current.add("phone");
-                setPhone(next);
-              }}
-              inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.phone))}`}
-              ariaInvalid={Boolean(errors.phone)}
-            />
-          </Field>
-          <Field
-            id="signup-current-city"
-            loading={reading}
-            label="Current city *"
-            hint="Enter your city or town, without an address or PIN code."
-            error={errors.city}
-          >
-            <CityCombobox
-              id="signup-current-city"
-              disabled={reading}
-              leading={
-                <MapPin
-                  className="pointer-events-none absolute left-4 top-[27.5px] h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-                  aria-hidden="true"
+            {[
+              { value: "EXPERIENCED", label: "I'm experienced", Icon: BriefcaseBusiness },
+              { value: "FRESHER", label: "I'm a fresher", Icon: GraduationCap },
+            ].map(({ value, label, Icon }) => (
+              <label key={value} className="relative flex min-h-13 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#E7E0D4] bg-white px-2 text-center text-[14px] font-medium transition hover:border-[#9987D8] has-checked:border-[#5F4DB2] has-checked:bg-[#F4F0FC] has-checked:text-[#4A3E8F] has-focus-visible:ring-2 has-focus-visible:ring-[#5F4DB2]">
+                <input
+                  type="radio"
+                  className="sr-only"
+                  name="workStatus"
+                  value={value}
+                  checked={workStatus === value}
+                  disabled={reading}
+                  onChange={() => {
+                    touched.current.add("workStatus");
+                    setWorkStatus(value);
+                    setErrors((current) => ({ ...current, workStatus: undefined }));
+                  }}
                 />
-              }
-              placeholder="Search your city, e.g. Pune"
-              value={city}
-              invalid={Boolean(errors.city)}
-              describedBy={errors.city ? "signup-current-city-error" : undefined}
-              onChange={(next) => {
-                touched.current.add("city");
-                setCity(next);
-                setErrors((current) => ({ ...current, city: undefined }));
-              }}
-              inputClassName={`${fieldClass} ${fieldBorder(Boolean(errors.city))} pl-12`}
-            />
-          </Field>
-          <Field id="signup-work-status" loading={reading} label="Work status *" error={errors.workStatus}>
-            <AppSelect
-              ariaInvalid={Boolean(errors.workStatus)}
-              value={workStatus}
-              disabled={reading}
-              onChange={(value) => {
-                touched.current.add("workStatus");
-                setWorkStatus(value);
-              }}
-              ariaLabel="Work status"
-              variant="student"
-              options={[
-                { value: "", label: "Select work status" },
-                { value: "EXPERIENCED", label: "I'm experienced" },
-                { value: "FRESHER", label: "I'm a fresher" },
-              ]}
-              className={selectClass}
-            />
-          </Field>
-        </>
+                <Icon size={18} aria-hidden="true" className="shrink-0" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </Field>
       )}
 
-      <Field
-        id="signup-password"
-        label="Password"
-        hint={
-          existingAccount
-            ? "Your password is already set. You do not need to enter it again."
-            : showPasswordFeedback
-              ? undefined
-              : `At least ${MIN_CANDIDATE_PASSWORD_LENGTH} characters, with uppercase, lowercase and a number. Symbols are optional.`
-        }
-      >
-        <div className="relative">
-          <Lock
-            className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-            aria-hidden="true"
-          />
-          <input
-            id="signup-password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder={
-              existingAccount
-                ? "Password already set"
-                : "Choose a strong password"
-            }
-            disabled={Boolean(existingAccount)}
-            value={password}
-            aria-invalid={passwordInvalid}
-            aria-describedby={
-              showPasswordFeedback
-                ? "signup-password-requirements"
-                : "signup-password-hint"
-            }
-            onChange={(event) => {
-              setPassword(event.target.value);
-              setErrors((current) => ({ ...current, password: undefined }));
-            }}
-            className={`${fieldClass} ${fieldBorder(passwordInvalid)} pl-12 pr-12`}
-          />
-          <button
-            type="button"
-            disabled={Boolean(existingAccount)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            aria-controls="signup-password"
-            aria-pressed={showPassword}
-            onClick={() => setShowPassword((visible) => !visible)}
-            className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-[#5F6B80] transition hover:bg-[#F7F4EC] hover:text-[#0A1931] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]"
-          >
-            {showPassword ? (
-              <EyeOff className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Eye className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-        {showPasswordFeedback && (
-          <ul
-            id="signup-password-requirements"
-            aria-live="polite"
-            className="mt-1 grid grid-cols-1 gap-x-5 gap-y-2 rounded-xl border border-[#E7E0D4] bg-[#F7F4EC] px-4 py-3 font-sans text-[13px] font-medium leading-5 sm:grid-cols-2"
-          >
-            {passwordRequirements.map(({ label, met }) => (
-              <li
-                key={label}
-                className={`flex items-center gap-2 ${met ? "text-[#1F6B45]" : "text-[#A33A2B]"}`}
-              >
-                {met ? (
-                  <Check
-                    className="h-4 w-4 shrink-0"
-                    strokeWidth={2.5}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <X
-                    className="h-4 w-4 shrink-0"
-                    strokeWidth={2.5}
-                    aria-hidden="true"
-                  />
-                )}
-                {label}
-                <span className="sr-only">{met ? ": met" : ": not met"}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Field>
+      <h2 className={sectionLabel}>Account security</h2>
+      <div className="grid items-start gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <Field
+          id="signup-password"
+          label={existingAccount ? "Password" : "Password *"}
+          hint={
+            existingAccount
+              ? "Your password is already set. You do not need to enter it again."
+              : showPasswordFeedback
+                ? undefined
+                : `Use ${MIN_CANDIDATE_PASSWORD_LENGTH}+ characters with upper and lowercase letters and a number.`
+          }
+        >
+          <div className="relative">
+            <Lock
+              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+              aria-hidden="true"
+            />
+            <input
+              id="signup-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder={
+                existingAccount
+                  ? "Password set"
+                  : "Create a password"
+              }
+              disabled={Boolean(existingAccount)}
+              value={password}
+              aria-invalid={passwordInvalid}
+              aria-describedby={
+                showPasswordFeedback
+                  ? "signup-password-requirements"
+                  : "signup-password-hint"
+              }
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setErrors((current) => ({ ...current, password: undefined }));
+              }}
+              className={`${fieldClass} ${fieldBorder(passwordInvalid)} pl-12 pr-12`}
+            />
+            <button
+              type="button"
+              disabled={Boolean(existingAccount)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-controls="signup-password"
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((visible) => !visible)}
+              className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-[#5F6B80] transition hover:bg-[#F7F4EC] hover:text-[#0A1931] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]"
+            >
+              {showPassword ? (
+                <EyeOff className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          {showPasswordFeedback && (
+            <ul
+              id="signup-password-requirements"
+              aria-live="polite"
+              className="mt-2 grid gap-1 text-[13px] font-medium leading-5"
+            >
+              {passwordRequirements.map(({ label, met }) => (
+                <li
+                  key={label}
+                  className={`flex items-center gap-2 ${met ? "text-[#1F6B45]" : "text-[#A33A2B]"}`}
+                >
+                  {met ? (
+                    <Check
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={2.5}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <X
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={2.5}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {label}
+                  <span className="sr-only">{met ? ": met" : ": not met"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Field>
 
-      <Field id="signup-confirm-password" label="Confirm password">
-        <div className="relative">
-          <Lock
-            className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-            aria-hidden="true"
-          />
-          <input
-            id="signup-confirm-password"
-            disabled={Boolean(existingAccount)}
-            type={showConfirmPassword ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder={
-              existingAccount
-                ? "Password already confirmed"
-                : "Re-enter your password"
-            }
-            value={confirmPassword}
-            aria-invalid={confirmTouched && !passwordsMatch}
-            aria-describedby={
-              confirmTouched ? "signup-confirm-password-feedback" : undefined
-            }
-            onChange={(event) => {
-              setConfirmPassword(event.target.value);
-              setConfirmTouched(true);
-            }}
-            className={`${fieldClass} ${fieldBorder(confirmTouched && !passwordsMatch)} pl-12 pr-12`}
-          />
-          <button
-            type="button"
-            disabled={Boolean(existingAccount)}
-            aria-label={
-              showConfirmPassword
-                ? "Hide confirm password"
-                : "Show confirm password"
-            }
-            aria-controls="signup-confirm-password"
-            aria-pressed={showConfirmPassword}
-            onClick={() => setShowConfirmPassword((visible) => !visible)}
-            className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-[#5F6B80] transition hover:bg-[#F7F4EC] hover:text-[#0A1931] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]"
-          >
-            {showConfirmPassword ? (
-              <EyeOff className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Eye className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-        {confirmTouched && (
-          <span
-            id="signup-confirm-password-feedback"
-            aria-live="polite"
-            className={`mt-1 flex items-center gap-2 font-sans text-[13px] font-medium leading-5 ${passwordsMatch ? "text-[#1F6B45]" : "text-[#A33A2B]"}`}
-          >
-            {passwordsMatch ? (
-              <Check
-                className="h-4 w-4 shrink-0"
-                strokeWidth={2.5}
-                aria-hidden="true"
-              />
-            ) : (
-              <X
-                className="h-4 w-4 shrink-0"
-                strokeWidth={2.5}
-                aria-hidden="true"
-              />
-            )}
-            {passwordsMatch ? "Passwords match." : "Passwords do not match."}
-          </span>
-        )}
-      </Field>
+        <Field id="signup-confirm-password" label={existingAccount ? "Confirm password" : "Confirm password *"}>
+          <div className="relative">
+            <Lock
+              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
+              aria-hidden="true"
+            />
+            <input
+              id="signup-confirm-password"
+              disabled={Boolean(existingAccount)}
+              type={showConfirmPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder={
+                existingAccount
+                  ? "Confirmed"
+                  : "Repeat password"
+              }
+              value={confirmPassword}
+              aria-invalid={confirmTouched && !passwordsMatch}
+              aria-describedby={
+                confirmTouched ? "signup-confirm-password-feedback" : undefined
+              }
+              onChange={(event) => {
+                setConfirmPassword(event.target.value);
+                setConfirmTouched(true);
+              }}
+              className={`${fieldClass} ${fieldBorder(confirmTouched && !passwordsMatch)} pl-12 pr-12`}
+            />
+            <button
+              type="button"
+              disabled={Boolean(existingAccount)}
+              aria-label={
+                showConfirmPassword
+                  ? "Hide confirm password"
+                  : "Show confirm password"
+              }
+              aria-controls="signup-confirm-password"
+              aria-pressed={showConfirmPassword}
+              onClick={() => setShowConfirmPassword((visible) => !visible)}
+              className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-[#5F6B80] transition hover:bg-[#F7F4EC] hover:text-[#0A1931] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]"
+            >
+              {showConfirmPassword ? (
+                <EyeOff className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          {confirmTouched && (
+            <span
+              id="signup-confirm-password-feedback"
+              aria-live="polite"
+              className={`mt-1 flex items-center gap-2 font-sans text-[13px] font-medium leading-5 ${passwordsMatch ? "text-[#1F6B45]" : "text-[#A33A2B]"}`}
+            >
+              {passwordsMatch ? (
+                <Check
+                  className="h-4 w-4 shrink-0"
+                  strokeWidth={2.5}
+                  aria-hidden="true"
+                />
+              ) : (
+                <X
+                  className="h-4 w-4 shrink-0"
+                  strokeWidth={2.5}
+                  aria-hidden="true"
+                />
+              )}
+              {passwordsMatch ? "Passwords match." : "Passwords do not match."}
+            </span>
+          )}
+        </Field>
+      </div>
 
-      <Field
-        id="signup-referral-code"
-        label="College referral code"
-        hint="If your college gave you a code, enter it here. This is separate from a payment discount code."
-      >
-        <div className="relative">
-          <GraduationCap
-            className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#3A4761]"
-            aria-hidden="true"
-          />
-          <input
-            id="signup-referral-code"
-            autoComplete="off"
-            placeholder="ABCD-EFGH-JKMN"
-            value={referralCode}
-            maxLength={32}
-            onChange={(event) =>
-              setReferralCode(event.target.value.toUpperCase())
-            }
-            className={`${fieldClass} ${fieldBorder(false)} pl-12 font-mono uppercase`}
-          />
-        </div>
-      </Field>
+      <h2 className={sectionLabel}>Referral codes</h2>
+      <div className="grid items-start gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        {!existingAccount && (
+          <Field
+            id="signup-personal-code"
+            label="Friend’s referral code"
+            hint="Your friend can earn points after your first payment."
+          >
+            <div className="relative">
+              <span className={codeIcon}><Gift size={18} aria-hidden="true" /></span>
+              <input
+                id="signup-personal-code"
+                aria-describedby="signup-personal-code-hint"
+                className={`${codeField} pr-10`}
+                autoComplete="off"
+                placeholder="BP-ABCD-EFGH-JKMN"
+                value={invite}
+                maxLength={40}
+                onChange={(event) => setInvite(event.target.value.toUpperCase())}
+              />
+              {invite && (
+                <button type="button" aria-label="Clear friend’s referral code" onClick={() => setInvite("")}
+                  className="absolute top-1/2 right-0 grid size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[#5F6B80] hover:text-[#4A3E8F]">
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {invite.trim() && (
+              <button type="button" className="mt-2 text-sm font-semibold text-[#5F4DB2] md:hidden"
+                onClick={() => void openInviteInApp(invite.trim())}>
+                Continue in the BharatPath app
+              </button>
+            )}
+          </Field>
+        )}
+
+        <Field
+          id="signup-referral-code"
+          label="College referral code"
+          hint={existingAccount ? "Use the code provided by your college." : "After email verification, you can choose to link your college."}
+        >
+          <div className="relative">
+            <span className={codeIcon}><GraduationCap size={19} aria-hidden="true" /></span>
+            <input
+              id="signup-referral-code"
+              aria-describedby="signup-referral-code-hint"
+              autoComplete="off"
+              placeholder="ABCD-EFGH-JKMN"
+              value={referralCode}
+              maxLength={32}
+              onChange={(event) =>
+                setReferralCode(event.target.value.toUpperCase())
+              }
+              className={codeField}
+            />
+          </div>
+        </Field>
+      </div>
 
       <div className="flex flex-col gap-3">
         {!existingAccount && <SignUpTerms className="text-center" />}
@@ -720,10 +800,10 @@ export function AccountStep({
               ? "Continue"
               : flow.busy
                 ? "Creating your account…"
-                : "Verify and continue"}
+                : <>Verify and continue <ArrowRight size={19} aria-hidden="true" /></>}
           </PillButton>
         </div>
-        <p className="m-0 text-center text-[12px] leading-4 text-[#5F6B80]">
+        <p className="m-0 text-center text-[13px] leading-4 text-[#5F6B80] sm:hidden">
           Already have an account?{" "}
           <Link
             href="/login"

@@ -42,6 +42,7 @@ from app.modules.admin import (
     analytics_service,
     course_analytics_service,
     course_funnel_service,
+    referral_analytics,
     service,
 )
 from app.modules.admin.analytics_schemas import (
@@ -145,6 +146,7 @@ from app.modules.admin.schemas import (
     UpdateSearchFilterOptionRequest,
 )
 from app.modules.billing.domain import DiscountStatus
+from app.modules.candidate import referrals
 from app.modules.courses.domain import LearnerStatus
 from app.modules.kyb.schemas import KybSubmissionResponse
 from app.modules.notifications import automations, campaigns, outcomes
@@ -238,6 +240,28 @@ async def dashboard(request: Request, user: CurrentUser, session: DbSession) -> 
 # days. A window is at most 366 days; an end after today is held to today.
 AnalyticsStart = Query(default=None, description="First IST day (default: 29 days before end)")
 AnalyticsEnd = Query(default=None, description="Last IST day (default: today)")
+
+
+@router.get("/analytics/referrals", dependencies=can("analytics.view"))
+async def analytics_referrals(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    start: date | None = AnalyticsStart,
+    end: date | None = AnalyticsEnd,
+    q: str = Query("", max_length=100, pattern=r"^[^\x00]*$"),
+    offset: int = Query(0, ge=0, le=10000000),
+) -> referral_analytics.Report:
+    return await referral_analytics.report(
+        session, user, start, end, q, offset, get_request_id(request)
+    )
+
+
+@router.put("/referrals/settings", dependencies=can("referrals.configure"))
+async def configure_referrals(
+    request: Request, user: CurrentUser, session: DbSession, payload: referrals.Settings
+) -> referrals.Settings:
+    return await referrals.configure(session, user, payload, get_request_id(request))
 
 
 @router.get(

@@ -349,6 +349,8 @@ ROUTE_PERMISSION: dict[str, frozenset[str]] = {
         "support_note": {"support.reply"},
         # Analytics, and the strip of figures each other page carries.
         "analytics_overview": {"analytics.view"},
+        "analytics_referrals": {"analytics.view"},
+        "configure_referrals": {"referrals.configure"},
         "analytics_growth": {"analytics.view"},
         "analytics_revenue": {"analytics.view"},
         "analytics_marketplace": {"analytics.view"},

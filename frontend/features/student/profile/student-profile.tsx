@@ -20,6 +20,7 @@ import {
   GraduationCap,
   Mic2,
   ShieldCheck,
+  Share2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -153,6 +154,13 @@ export function StudentProfile() {
                   detail="Your resume, its versions and scoring history"
                   tone="violet"
                   onClick={() => openReportsPage("/student/profile/resume")}
+                />
+                <ProfileAction
+                  icon={Share2}
+                  title="Refer & Earn"
+                  detail="Invite friends and track your referral points"
+                  tone="violet"
+                  onClick={() => openReportsPage("/student/profile/refer-earn")}
                 />
                 <ProfileAction
                   icon={Mic2}

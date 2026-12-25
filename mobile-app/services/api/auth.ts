@@ -16,6 +16,7 @@ import {
 } from '@/services/storage/authStorage';
 import { clearChatProgress } from '@/services/storage/chatProgress';
 import { clearPendingResume } from '@/services/storage/pendingResume';
+import { resolveIdentity } from './referrals';
 
 export interface AuthSession {
   accessToken: string;
@@ -534,9 +535,7 @@ export async function signUpWithEmail(params: SignUpParams): Promise<SignUpResul
     const accessToken = tokenResponse.access_token;
     setAccessToken(accessToken);
 
-    const me = await apiRequest<MeResponse>('/auth/me', {
-      token: accessToken,
-    });
+    const me = await resolveIdentity<MeResponse>(accessToken, normalizedEmail);
 
     const fullName = params.fullName.trim();
     if (fullName) {
@@ -605,7 +604,7 @@ export async function signUpWithEmail(params: SignUpParams): Promise<SignUpResul
     if (fullName) {
       try {
         await updateCandidateName(fullName);
-      } catch (err) {
+      } catch {
         rememberUnsavedName(fullName);
       }
     }
@@ -679,9 +678,7 @@ export async function signInWithEmail(params: SignInParams): Promise<{
   setAccessToken(accessToken);
 
   // Verify identity on backend
-  const me = await apiRequest<MeResponse>('/auth/me', {
-    token: accessToken,
-  });
+  const me = await resolveIdentity<MeResponse>(accessToken, normalizedEmail);
 
   // Fetch candidate profile from backend
   let profile: CandidateProfileResponse | null = null;

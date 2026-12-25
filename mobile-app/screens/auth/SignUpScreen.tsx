@@ -1,6 +1,6 @@
 import { FieldSkeleton } from '@/components/feedback/FieldSkeleton';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
-import { ResumePickerLabel } from '@/components/inputs/ResumePickerLabel';
+import Svg, { Path } from 'react-native-svg';
 import React, { useState, useRef, useEffect } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import type { UploadedFileMeta } from '@/screens/onboarding/ResumeIntakeScreen';
@@ -24,9 +24,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { beginInvite, captureInvite, readInvite } from '@/services/api/referrals';
 import {
   ArrowLeft,
+  ArrowRight,
+  Briefcase,
+  CloudArrowUp,
+  FileText,
+  Gift,
+  GraduationCap,
   User,
   EnvelopeSimple,
   Lock,
@@ -128,6 +135,32 @@ export function SignUpScreen({
   );
   const [workStatus, setWorkStatus] = useState(initialWorkStatus || '');
   const [referralCode, setReferralCode] = useState(initialReferralCode || '');
+  const params = useLocalSearchParams();
+  const linkedCode = typeof params.ref === 'string' ? params.ref.trim().toUpperCase().slice(0, 40) : '';
+  const [inviteCode, setInviteCode] = useState(linkedCode);
+  const captured = useRef('');
+  const editedInvite = useRef(false);
+  useEffect(() => {
+    if (linkedCode && captured.current !== linkedCode) {
+      captured.current = linkedCode;
+      setInviteCode(linkedCode);
+      const tags: Record<string, string> = {};
+      for (const name of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+        const value = params[name];
+        if (typeof value === 'string') tags[name] = value.slice(0, 128);
+      }
+      captureInvite(linkedCode, typeof params.journey === 'string' ? params.journey : undefined, tags);
+    }
+  }, [linkedCode, params]);
+  useEffect(() => {
+    let active = true;
+    if (!linkedCode) {
+      void readInvite().then((saved) => {
+        if (active && saved && !editedInvite.current) setInviteCode(saved.code);
+      });
+    }
+    return () => { active = false; };
+  }, [linkedCode]);
   const [readingResume, setReadingResume] = useState(false);
   const [resumeReadError, setResumeReadError] = useState<string | null>(null);
   const [identityNotice, setIdentityNotice] = useState<string | null>(null);
@@ -196,7 +229,7 @@ export function SignUpScreen({
         const height = e.endCoordinates?.height || 280;
         setKeyboardHeight(height);
         if (activeFieldKey.current) {
-          scrollToField(activeFieldKey.current, activeFieldKey.current !== 'referralCode');
+          scrollToField(activeFieldKey.current);
         }
       },
     );
@@ -218,15 +251,15 @@ export function SignUpScreen({
     const grew = height > (fieldOffsets.current[key]?.height ?? height);
     fieldOffsets.current[key] = { y, height };
     // The password's rules open under it while it is being typed.
-    if (grew && activeFieldKey.current === key) scrollToField(key, key !== 'referralCode');
+    if (grew && activeFieldKey.current === key) scrollToField(key);
   };
 
-  const scrollToField = (key: string, isInsideForm = true) => {
+  const scrollToField = (key: string) => {
     activeFieldKey.current = key;
     const performScroll = () => {
       const field = fieldOffsets.current[key];
       if (field && scrollRef.current) {
-        const top = isInsideForm ? formYRef.current + field.y : field.y;
+        const top = formYRef.current + field.y;
         // Near the top, or higher when what is under the field would not fit.
         const end = top + field.height + 12 - viewHeight.current;
         scrollRef.current.scrollTo({ y: Math.max(0, top - 70, Math.min(top, end)), animated: true });
@@ -405,6 +438,7 @@ export function SignUpScreen({
     setErrorMsg(null);
 
     try {
+      await beginInvite(inviteCode, email);
       const result = await signUpWithEmail({
         fullName: cleanName(fullName),
         email: email.trim().toLowerCase(),
@@ -471,7 +505,9 @@ export function SignUpScreen({
       }
       if (err instanceof ApiError) {
         logger.warn('SignUpScreen', 'Sign-up failed', { code: err.code, status: err.status });
-        if (err.code === 'account_contact_in_use' && err.status === 403) {
+        if (err.code === 'invalid_personal_referral') {
+          setErrorMsg("Check your friend's referral code or remove it to continue.");
+        } else if (err.code === 'account_contact_in_use' && err.status === 403) {
           // Ours, not Cognito's: the address belongs to the other kind of account.
           setErrorMsg('This email is already used for an employer or college account. Use a different email for your candidate account.');
         } else if (err.code === 'account_contact_in_use' || err.code === 'UsernameExistsException') {
@@ -543,23 +579,40 @@ export function SignUpScreen({
             {/* Header / Intro */}
             <View style={styles.headerSection}>
               <OnboardingProgress step={0} />
-              <Text style={styles.title}>Basic details</Text>
-              <Text style={styles.subtitle}>
-                Create an account to evaluate your resume/CV, discover matching
-                jobs, and get recruited.
-              </Text>
+              <View style={styles.intro}>
+                <View style={styles.introText}>
+                  <Text style={styles.title}>Basic details</Text>
+                  <Text style={styles.subtitle}>
+                    {onResumeSelected ? 'Use your resume to fill in your details or enter them below.' : 'Enter your contact and work details.'}
+                  </Text>
+                </View>
+                <Svg width={88} height={72} viewBox="0 0 96 76" accessible={false}>
+                  <Path d="M2 60C25 77 43 55 29 50S25 78 56 46" fill="none" stroke={Colors.purple} strokeWidth={1.6} strokeDasharray="4 4" />
+                  <Path d="M31 26L89 7 73 54 55 40 47 49 47 35Z" fill={Colors.indigoSemantic.bg} stroke={Colors.indigoSemantic.fg} strokeWidth={1.5} strokeLinejoin="round" />
+                  <Path d="M47 35L89 7 55 40 47 49Z" fill={Colors.purple} />
+                  <Path d="M55 40L89 7 73 54Z" fill={Colors.goldWarm} stroke={Colors.indigoSemantic.fg} strokeWidth={1.5} strokeLinejoin="round" />
+                  <Path d="M20 12L22 19 29 21 22 23 20 30 18 23 11 21 18 19ZM84 53L86 58 91 60 86 62 84 67 82 62 77 60 82 58Z" fill={Colors.goldWarm} />
+                </Svg>
+              </View>
             </View>
 
             {onResumeSelected && (
               <View style={styles.resumeSection}>
-                <Text style={styles.inputLabel}>Start with your resume/CV</Text>
                 <View style={styles.resumeCardRow}>
                   <Pressable
-                    style={[styles.resumeCard, { flex: 1 }]}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.resumeCard, pressed && styles.buttonPressed]}
                     disabled={readingResume || isLoading}
                     onPress={() => void chooseResume()}
                   >
-                    <ResumePickerLabel filename={resumeName} />
+                    <View style={styles.uploadIcon}>
+                      {resumeName ? <FileText size={23} color={Colors.purple} /> : <CloudArrowUp size={24} color={Colors.purple} weight="duotone" />}
+                    </View>
+                    <View style={styles.uploadText}>
+                      <Text style={styles.uploadTitle} numberOfLines={1}>{resumeName || 'Upload your resume'}</Text>
+                      <Text style={styles.inputHint}>{resumeName ? 'Tap to replace' : 'Choose PDF or DOCX'}</Text>
+                    </View>
+                    <ArrowRight size={18} color={Colors.purple} weight="bold" />
                   </Pressable>
                   {resumeName ? (
                     <Pressable
@@ -588,7 +641,7 @@ export function SignUpScreen({
                 <Text style={styles.inputHint}>
                   {readingResume
                     ? 'Reading your resume/CV and filling your details… The fields unlock when it is done.'
-                    : 'Your resume/CV fills your details now. Scoring starts once you have a plan or a college seat.'}
+                    : 'Scoring starts once you have a plan or a college seat.'}
                 </Text>
                 {resumeReadError ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 }}>
@@ -648,7 +701,7 @@ export function SignUpScreen({
                 style={styles.inputGroup}
                 onLayout={(e) => onFieldLayout('fullName', e)}
               >
-                <Text style={styles.inputLabel}>Full Name</Text>
+                <Text style={styles.inputLabel}>Full name *</Text>
                 <View
                   style={[
                     styles.inputWrapper,
@@ -695,9 +748,6 @@ export function SignUpScreen({
                     autoComplete="name"
                   />
                 </View>
-                <Text style={styles.inputHint}>
-                  Letters in any language, spaces, and . &apos; - are fine.
-                </Text>
                 {invalidField === 'fullName' && errorMsg ? (
                   <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {errorMsg}
@@ -710,7 +760,7 @@ export function SignUpScreen({
                 style={styles.inputGroup}
                 onLayout={(e) => onFieldLayout('email', e)}
               >
-                <Text style={styles.inputLabel}>Email Address</Text>
+                <Text style={styles.inputLabel}>Email address *</Text>
                 <View
                   style={[
                     styles.inputWrapper,
@@ -758,9 +808,6 @@ export function SignUpScreen({
                     autoComplete="email"
                   />
                 </View>
-                <Text style={styles.inputHint}>
-                  Used to verify your identity and send notification updates.
-                </Text>
                 {invalidField === 'email' && errorMsg ? (
                   <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {errorMsg}
@@ -792,7 +839,7 @@ export function SignUpScreen({
                     if (activeFieldKey.current === 'phone')
                       activeFieldKey.current = null;
                   }}
-                  hint="Select your country code, then enter your mobile number."
+                  hint=""
                 />
                 {invalidField === 'phone' && errorMsg ? (
                   <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -822,9 +869,6 @@ export function SignUpScreen({
                   />
                   <FieldSkeleton visible={readingResume} />
                 </View>
-                <Text style={styles.inputHint}>
-                  Pick the city or town you live in now.
-                </Text>
                 {invalidField === 'currentCity' && errorMsg ? (
                   <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {errorMsg}
@@ -858,6 +902,9 @@ export function SignUpScreen({
                         workStatus === item.value && styles.workStatusCardSelected,
                       ]}
                     >
+                      {item.value === 'FRESHER'
+                        ? <GraduationCap size={19} color={workStatus === item.value ? Colors.purple : Colors.text.muted} />
+                        : <Briefcase size={19} color={workStatus === item.value ? Colors.purple : Colors.text.muted} />}
                       <Text
                         style={[
                           styles.workStatusText,
@@ -875,12 +922,12 @@ export function SignUpScreen({
                   </Text>
                 ) : null}
               </View>
-              {/* Password */}
+              <SectionTitle title="Account security" />
               <View
                 style={styles.inputGroup}
                 onLayout={(e) => onFieldLayout('password', e)}
               >
-                <Text style={styles.inputLabel}>Password</Text>
+                <Text style={styles.inputLabel}>Password *</Text>
                 <View
                   style={[
                     styles.inputWrapper,
@@ -952,8 +999,7 @@ export function SignUpScreen({
                   </View>
                 ) : (
                   <Text style={styles.inputHint}>
-                    Must be at least 8 characters with uppercase, lowercase,
-                    and a number. Symbols are optional.
+                    Use 8+ characters with upper and lowercase letters and a number.
                   </Text>
                 )}
                 {invalidField === 'password' && errorMsg ? (
@@ -968,7 +1014,7 @@ export function SignUpScreen({
                 style={styles.inputGroup}
                 onLayout={(e) => onFieldLayout('confirmPassword', e)}
               >
-                <Text style={styles.inputLabel}>Confirm Password</Text>
+                <Text style={styles.inputLabel}>Confirm password *</Text>
                 <View
                   style={[
                     styles.inputWrapper,
@@ -1043,26 +1089,66 @@ export function SignUpScreen({
                 ) : null}
               </View>
 
+              <SectionTitle title="Referral codes" />
+              <View style={styles.inputGroup} onLayout={(e) => onFieldLayout('inviteCode', e)}>
+                <Text style={styles.inputLabel}>Friend’s referral code</Text>
+                <View style={[styles.inputWrapper, styles.codeWrapper, focusedField === 'inviteCode' && styles.inputWrapperFocused]}>
+                  <View style={styles.codeIcon}><Gift size={20} weight="duotone" color={Colors.purple} /></View>
+                  <TextInput
+                    style={[styles.textInput, styles.codeInput]}
+                    accessibilityLabel="Friend’s referral code"
+                    value={inviteCode}
+                    onChangeText={(value) => {
+                      editedInvite.current = true;
+                      setInviteCode(value.toUpperCase());
+                    }}
+                    maxLength={40}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    placeholder="BP-ABCD-EFGH-JKMN"
+                    editable={!isLoading}
+                    placeholderTextColor={Colors.text.muted}
+                    onFocus={() => {
+                      setFocusedField('inviteCode');
+                      scrollToField('inviteCode');
+                    }}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      if (activeFieldKey.current === 'inviteCode') activeFieldKey.current = null;
+                    }}
+                  />
+                  {!!inviteCode && !isLoading && (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Clear friend’s referral code"
+                      hitSlop={10} onPress={() => { editedInvite.current = true; setInviteCode(''); }}>
+                      <X size={17} color={Colors.text.muted} />
+                    </Pressable>
+                  )}
+                </View>
+                <Text style={styles.inputHint}>Your friend can earn points after your first payment.</Text>
+              </View>
+
               {/* College Referral Code (Optional) */}
               <View
                 style={styles.inputGroup}
                 onLayout={(e) => onFieldLayout('referralCode', e)}
               >
                 <Text style={styles.inputLabel}>College referral code</Text>
-                <View style={styles.inputWrapper}>
+                <View style={[styles.inputWrapper, styles.codeWrapper, focusedField === 'referralCode' && styles.inputWrapperFocused]}>
+                  <View style={styles.codeIcon}><GraduationCap size={20} weight="duotone" color={Colors.purple} /></View>
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, styles.codeInput]}
                     accessibilityLabel="College referral code"
                     value={referralCode}
-                    onChangeText={setReferralCode}
+                    onChangeText={(value) => setReferralCode(value.toUpperCase())}
                     maxLength={32}
                     autoCapitalize="characters"
                     autoCorrect={false}
-                    placeholder="Enter your college code"
+                    placeholder="ABCD-EFGH-JKMN"
+                    placeholderTextColor={Colors.text.muted}
                     editable={!isLoading}
                     onFocus={() => {
                       setFocusedField('referralCode');
-                      scrollToField('referralCode', true);
+                      scrollToField('referralCode');
                     }}
                     onBlur={() => {
                       setFocusedField(null);
@@ -1071,7 +1157,7 @@ export function SignUpScreen({
                     }}
                   />
                 </View>
-                <Text style={styles.inputHint}>This is separate from a payment discount code. You choose whether to link after verifying your email.</Text>
+                <Text style={styles.inputHint}>After email verification, you can choose to link your college.</Text>
               </View>
             </View>
 
@@ -1093,7 +1179,10 @@ export function SignUpScreen({
               {isLoading ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.primaryButtonText}>Create Account</Text>
+                <>
+                  <Text style={styles.primaryButtonText}>Create Account</Text>
+                  <ArrowRight size={19} weight="bold" color={Colors.text.onNavy} />
+                </>
               )}
             </Pressable>
 
@@ -1127,7 +1216,24 @@ export function SignUpScreen({
   );
 }
 
+function SectionTitle({ title }: { title: string }) {
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>{title}</Text>
+      <View style={styles.rule} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  intro: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center' },
+  introText: { flex: 1, gap: Spacing.xs },
+  section: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.sm },
+  sectionLabel: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, color: Colors.navy, letterSpacing: -0.3 },
+  rule: { flex: 1, height: 1, backgroundColor: Colors.surface.border },
+  codeWrapper: { paddingLeft: Spacing.sm, gap: Spacing.opt10 },
+  codeIcon: { width: 34, height: 34, borderRadius: Radii.iconWell, backgroundColor: Colors.indigoSemantic.bg, alignItems: 'center', justifyContent: 'center' },
+  codeInput: { fontFamily: 'GeneralSans-Medium', letterSpacing: 0.3, color: Colors.indigoSemantic.fg },
   root: {
     flex: 1,
     backgroundColor: Colors.offWhite,
@@ -1171,6 +1277,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.xxl,
@@ -1219,7 +1328,7 @@ const styles = StyleSheet.create({
     color: Colors.red.fg,
   },
   form: {
-    gap: Spacing.lg,
+    gap: Spacing.base,
   },
   resumeSection: {
     gap: Spacing.opt6,
@@ -1240,15 +1349,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   resumeCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
     borderRadius: Radii.input,
-    borderWidth: 1.5,
-    borderColor: Colors.surface.border,
-    paddingHorizontal: Spacing.base,
-    paddingVertical: 14,
-    backgroundColor: Colors.surface.card,
-    minHeight: 52,
-    justifyContent: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.purple,
+    padding: Spacing.opt14,
+    backgroundColor: Colors.indigoSemantic.bg,
   },
+  uploadIcon: { backgroundColor: Colors.surface.card, padding: Spacing.opt10, borderRadius: Radii.iconWell },
+  uploadText: { flex: 1, gap: Spacing.xs },
+  uploadTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 15, color: Colors.indigoSemantic.fg },
   inputGroup: {
     gap: Spacing.opt6,
   },
@@ -1263,22 +1377,26 @@ const styles = StyleSheet.create({
   },
   workStatusCard: {
     flex: 1,
-    height: 52,
+    flexDirection: 'row',
+    gap: Spacing.opt6,
+    minHeight: 52,
     borderRadius: Radii.input,
     borderWidth: 1.5,
     borderColor: Colors.surface.border,
     backgroundColor: Colors.surface.card,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: Spacing.base,
+    padding: Spacing.sm,
   },
   workStatusCardSelected: {
     borderColor: Colors.brandAccent,
     backgroundColor: '#F1EAF7',
   },
   workStatusText: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 15,
+    flexShrink: 1,
+    textAlign: 'center',
+    fontFamily: 'GeneralSans-Medium',
+    fontSize: 14,
     color: Colors.navy,
   },
   workStatusTextSelected: {
@@ -1318,6 +1436,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   primaryButton: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
     backgroundColor: Colors.brandAccent,
     height: 54,
     borderRadius: Radii.pill,
@@ -1325,7 +1445,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     shadowColor: Colors.brandAccent,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.14,
     shadowRadius: 8,
     elevation: 4,
   },
