@@ -34,6 +34,13 @@ the host kept a database backup and the settings in `/opt/bharatpath/backups` (`
 the old images as `before-0055`. Production is untouched. **Not tried there: signing in and taking
 an interview.**
 
+- **Video interviews are switched on at UAT, for testing** (the user, the same day):
+  `INTERVIEW_VISION_PROVIDER=openai` in the host's `.env` (the one before it is
+  `backups/env.before-video-20261225`) and `interview.video` version 2, `{"enabled": true}`. The
+  picture review answered there for a drawn room, and the offer shows video at the placeholder
+  price. Everything `blockers.md` E46 asks for is still owed before a real student uses it. To
+  switch it off, insert version 3, `{"enabled": false}`. **AI Interviews stay off.**
+
 - **The website goes out by itself when `uat` changes, before the server does.** Vercel does it, and
   only while the repository is public or the author is in its team.
 - **One known false alarm in the server checks**: a test sometimes never starts because its Redis
