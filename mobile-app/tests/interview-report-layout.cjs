@@ -69,7 +69,9 @@ function render() {
     'expo-router': { useRouter: () => ({}), useFocusEffect: () => {} },
     'phosphor-react-native': { ArrowLeft: 'ArrowLeft', CheckCircle: 'CheckCircle', Lightbulb: 'Lightbulb', WarningCircle: 'WarningCircle' },
     './PracticeAnswer': { PracticeAnswer: 'PracticeAnswer' },
-    './InterviewSessionScreen': { formatQuestionPrompt: (prompt) => prompt },
+    '@/components/interview/LevelBadge': { LevelBadge: 'LevelBadge' },
+    '@/components/interview/OnCameraReport': { OnCameraReport: 'OnCameraReport' },
+    '@/utils/interviewText': { formatQuestionPrompt: (prompt) => prompt },
     '@/theme/tokens': { Radii: { card: 16, pill: 999 } },
     '@/services/api/interview': { getInterviewReport: async () => REPORT, interviewErrorMessage: () => '' },
   });

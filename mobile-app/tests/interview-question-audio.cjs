@@ -21,7 +21,7 @@ function load(file, imports, globals = {}) {
 test('mobile loads interviewer audio only for offered questions', () => {
   const jsx = (type, props) => ({ type, props });
   let values;
-  const { InterviewSessionScreen } = load('screens/interview/InterviewSessionScreen.tsx', {
+  const shared = {
     react: {
       useState: (initial) => [values.length ? values.shift() : initial, () => {}],
       useCallback: (fn) => fn,
@@ -30,9 +30,14 @@ test('mobile loads interviewer audio only for offered questions', () => {
       useRef: (current) => ({ current }),
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { Animated: { Value: class {} }, StyleSheet: { create: (styles) => styles } },
+    'react-native': { Animated: { Value: class {} }, Platform: { OS: 'android' }, StyleSheet: { create: (styles) => styles } },
     'expo-router': { useRouter: () => ({}) },
     'expo-audio': { useAudioRecorder: () => ({}), useAudioRecorderState: () => ({ durationMillis: 0 }) },
+  };
+  const { InterviewSessionScreen } = load('screens/interview/InterviewSessionScreen.tsx', {
+    ...shared,
+    '@/hooks/useInterviewSession': load('hooks/useInterviewSession.ts', shared),
+    '@/utils/interviewText': load('utils/interviewText.ts', {}),
     '@/components/interview/QuestionAudioPlayer': { QuestionAudioPlayer: 'QuestionAudioPlayer' },
     '@/theme/tokens': { Radii: {} },
   });

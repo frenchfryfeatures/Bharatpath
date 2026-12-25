@@ -10,9 +10,9 @@
  *     created_at, completed_at
  *   - `state`: CREATED | IN_PROGRESS | COMPLETED | EVALUATED | ABANDONED | FAILED
  *
- * Only COMPLETED and EVALUATED sessions have a report to read. IN_PROGRESS
+ * Only COMPLETED and EVALUATED sessions have a report to read. CREATED and IN_PROGRESS
  * sessions can be resumed (the offer screen already handles the open one).
- * ABANDONED/FAILED/CREATED are shown greyed out and not tappable.
+ * ABANDONED/FAILED are shown greyed out and not tappable.
  *
  * The score is never shown here (invariant: the report carries no number about
  * the candidate). Each row shows the session number, date, and a status pill.
@@ -36,6 +36,7 @@ import {
   CheckCircle,
   Clock,
   MicrophoneStage,
+  VideoCamera,
   WarningCircle,
 } from 'phosphor-react-native';
 import { Radii } from '@/theme/tokens';
@@ -92,12 +93,12 @@ export function InterviewSessionsScreen({ onBack }: Props) {
   const completed = (sessions ?? []).filter(
     (s) => s.state === 'COMPLETED' || s.state === 'EVALUATED',
   );
-  const inProgress = (sessions ?? []).filter((s) => s.state === 'IN_PROGRESS');
+  const inProgress = (sessions ?? []).filter((s) => s.state === 'IN_PROGRESS' || s.state === 'CREATED');
   const other = (sessions ?? []).filter(
     (s) =>
       s.state !== 'COMPLETED' &&
       s.state !== 'EVALUATED' &&
-      s.state !== 'IN_PROGRESS',
+      s.state !== 'IN_PROGRESS' && s.state !== 'CREATED',
   );
 
   return (
@@ -157,10 +158,7 @@ export function InterviewSessionsScreen({ onBack }: Props) {
                     key={session.id}
                     session={session}
                     onPress={() =>
-                      router.push({
-                        pathname: '/interview-session',
-                        params: { sessionId: session.id },
-                      })
+                      router.push('/mock-interview')
                     }
                   />
                 ))}
@@ -207,6 +205,8 @@ function SessionRow({
   const dateLabel = formatSessionDate(
     session.completed_at ?? session.created_at,
   );
+  const isVideo = session.mode === 'VIDEO';
+  const Icon = isVideo ? VideoCamera : MicrophoneStage;
   return (
     <Pressable
       style={({ pressed }) => [
@@ -220,7 +220,7 @@ function SessionRow({
     >
       <View style={styles.rowTop}>
         <View style={styles.rowIcon}>
-          <MicrophoneStage
+          <Icon
             size={20}
             color={disabled ? '#9AA4B5' : '#5F4DB2'}
             weight="duotone"
@@ -228,7 +228,7 @@ function SessionRow({
         </View>
         <View style={styles.rowTitleWrap}>
           <Text style={styles.rowTitle} numberOfLines={1}>
-            Mock interview #{session.session_number}
+            {isVideo ? 'Video interview' : 'Mock interview'} #{session.session_number}
           </Text>
         </View>
         {!disabled && <CaretRight size={18} color="#5F6B80" weight="bold" />}

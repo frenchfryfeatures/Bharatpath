@@ -8,6 +8,8 @@ interface StudentAudioPlayerProps {
   src: string;
   knownDurationMs?: number;
   label?: string;
+  /** On the black glass of a video interview. */
+  glass?: boolean;
 }
 
 const clock = (seconds: number) => {
@@ -20,6 +22,7 @@ export function StudentAudioPlayer({
   src,
   knownDurationMs = 0,
   label = 'Your recording',
+  glass = false,
 }: StudentAudioPlayerProps) {
   const player = useAudioPlayer({ uri: src });
   const status = useAudioPlayerStatus(player);
@@ -64,7 +67,7 @@ export function StudentAudioPlayer({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, glass && styles.containerGlass]}>
       <Pressable
         onPress={togglePlayback}
         style={({ pressed }) => [styles.playBtn, pressed && styles.btnPressed]}
@@ -80,8 +83,8 @@ export function StudentAudioPlayer({
 
       <View style={styles.infoCol}>
         <View style={styles.topRow}>
-          <Text style={styles.label}>{label}</Text>
-          <Text style={styles.timeText}>
+          <Text style={[styles.label, glass && styles.textGlass]}>{label}</Text>
+          <Text style={[styles.timeText, glass && styles.textGlass]}>
             {clock(currentSec)} / {clock(durationSec)}
           </Text>
         </View>
@@ -91,8 +94,8 @@ export function StudentAudioPlayer({
           onPress={handleSeek}
           onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
         >
-          <View style={styles.trackBackground}>
-            <View style={[styles.trackFill, { width: `${progressPercent}%` }]} />
+          <View style={[styles.trackBackground, glass && styles.trackGlass]}>
+            <View style={[styles.trackFill, glass && styles.fillGlass, { width: `${progressPercent}%` }]} />
           </View>
         </Pressable>
       </View>
@@ -112,6 +115,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     width: '100%',
+  },
+  containerGlass: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+  textGlass: {
+    color: '#FFFFFF',
+  },
+  trackGlass: {
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  fillGlass: {
+    backgroundColor: '#C9BEFF',
   },
   playBtn: {
     width: 38,

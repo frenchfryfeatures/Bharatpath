@@ -17,6 +17,7 @@ export type DestinationKind =
   | 'STREAK'
   | 'SUPPORT'
   | 'COURSE'
+  | 'AI_INTERVIEW'
   | 'INBOX';
 
 export interface NotificationDestination {
@@ -32,7 +33,7 @@ const APPLICATIONS_ROUTE: AppRoute = { pathname: '/board', params: { view: 'appl
 const PROFILE_REVIEW_ROUTE: AppRoute = { pathname: '/support', params: { new: 'PROFILE_REVIEW' } };
 
 const KINDS: ReadonlySet<string> = new Set<DestinationKind>([
-  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'SUPPORT', 'COURSE', 'INBOX',
+  'APPLICATION', 'APPLICATIONS', 'JOB', 'INTERVIEW_REPORT', 'SUBSCRIPTION', 'PROFILE', 'STREAK', 'SUPPORT', 'COURSE', 'AI_INTERVIEW', 'INBOX',
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,6 +68,8 @@ export function routeForDestination(destination: NotificationDestination): AppRo
       return id ? { pathname: '/support', params: { thread: id } } : '/support';
     case 'COURSE':
       return id ? { pathname: '/course-detail', params: { courseId: id } } : '/courses';
+    case 'AI_INTERVIEW':
+      return id ? { pathname: '/ai-interview', params: { id } } : '/ai-interviews';
     case 'INBOX':
     default:
       return '/notifications';
@@ -101,6 +104,7 @@ export function routeForTemplate(code: string): AppRoute {
     case 'IN_APP_PROFILE_UNDER_REVIEW':
       return PROFILE_REVIEW_ROUTE;
     default:
+      if (code.includes('AI_INTERVIEW')) return '/ai-interviews';
       if (code.includes('COURSE') || code.includes('LESSON')) return '/courses';
       return '/notifications';
   }

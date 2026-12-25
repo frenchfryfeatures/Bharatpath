@@ -20,12 +20,13 @@ import {
 import { Radii } from '@/theme/tokens';
 import {
   AnswerCoach,
-  FeedbackLevel,
   InterviewReport,
   getInterviewReport,
   interviewErrorMessage,
 } from '@/services/api/interview';
-import { formatQuestionPrompt } from './InterviewSessionScreen';
+import { formatQuestionPrompt } from '@/utils/interviewText';
+import { LevelBadge } from '@/components/interview/LevelBadge';
+import { OnCameraReport } from '@/components/interview/OnCameraReport';
 
 interface Props {
   sessionId: string;
@@ -71,8 +72,10 @@ export function InterviewReportScreen({ sessionId }: Props) {
 
   // While backend evaluation is pending,
   // silently poll in the background to swap in official AI evaluator feedback when ready.
+  // The camera's feedback has its own status and may come after the answers'.
+  const waiting = pending || report?.on_camera?.status === 'PENDING';
   useEffect(() => {
-    if (!pending) return;
+    if (!waiting) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let isMounted = true;
 
@@ -84,7 +87,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
         if (res.status !== 'PENDING') {
           setReport(res);
           setPending(false);
-          return;
+          if (res.on_camera?.status !== 'PENDING') return;
         }
       } catch {
         // Silently ignore background polling errors
@@ -101,7 +104,7 @@ export function InterviewReportScreen({ sessionId }: Props) {
       isMounted = false;
       if (timer) clearTimeout(timer);
     };
-  }, [sessionId, pending]);
+  }, [sessionId, waiting]);
 
   const home = () => router.replace('/home');
 
@@ -131,13 +134,16 @@ export function InterviewReportScreen({ sessionId }: Props) {
             actionLabel="Check again"
           />
         ) : report?.status === 'FAILED' ? (
-          <State
-            icon={<WarningCircle size={44} color="#7A5C0E" weight="fill" />}
-            title="Feedback could not be prepared"
-            body={failureCopy(report.failure_reason)}
-            action={home}
-            actionLabel="Go home"
-          />
+          <>
+            <State
+              icon={<WarningCircle size={44} color="#7A5C0E" weight="fill" />}
+              title="Feedback could not be prepared"
+              body={failureCopy(report.failure_reason)}
+              action={home}
+              actionLabel="Go home"
+            />
+            {report.on_camera ? <OnCameraReport camera={report.on_camera} /> : null}
+          </>
         ) : report ? (
           <>
             <View style={styles.hero}>
@@ -212,6 +218,8 @@ export function InterviewReportScreen({ sessionId }: Props) {
                 </View>
               </View>
             )}
+
+            {report.on_camera ? <OnCameraReport camera={report.on_camera} /> : null}
 
             <Text style={styles.sectionLabel}>ANSWER BY ANSWER</Text>
             <View style={styles.answers}>
@@ -342,19 +350,6 @@ function Note({ label, body }: { label: string; body: string }) {
   return <View style={styles.note}><Text style={styles.focusTitle}>{label}</Text><Text style={styles.goodLooks}>{body}</Text></View>;
 }
 
-function LevelBadge({ level }: { level: FeedbackLevel }) {
-  const label = {
-    STRONG: 'Strong',
-    DEVELOPING: 'Developing',
-    FOCUS_AREA: 'Focus area',
-  }[level];
-  return (
-    <View style={[styles.badge, level === 'STRONG' ? styles.strong : level === 'DEVELOPING' ? styles.developing : styles.focusBadge]}>
-      <Text style={styles.badgeText}>{label}</Text>
-    </View>
-  );
-}
-
 function failureCopy(reason: string | null): string {
   if (reason === 'no_speech') return 'The recordings did not contain enough speech to prepare feedback.';
   if (reason === 'evaluation_invalid') return 'The feedback provider returned an invalid report, so BharatPath did not show it.';
@@ -384,11 +379,6 @@ const styles = StyleSheet.create({
   dimensionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dimensionLabel: { flex: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 15, color: '#0A1931' },
   goodLooks: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: '#3A4761' },
-  badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radii.pill },
-  strong: { backgroundColor: '#DFF2E6' },
-  developing: { backgroundColor: '#F4EFD8' },
-  focusBadge: { backgroundColor: '#F8E2DC' },
-  badgeText: { fontFamily: 'GeneralSans-Semibold', fontSize: 11, color: '#26344D' },
   focus: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: Radii.card, backgroundColor: '#F2EFFB' },
   focusCopy: { flex: 1, gap: 4 },
   note: { gap: 4 },

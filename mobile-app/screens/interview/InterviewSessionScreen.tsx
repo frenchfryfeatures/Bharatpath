@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -13,12 +13,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from 'expo-audio';
-import { VOICE_RECORDING } from './voiceRecording';
-import {
   ArrowLeft,
   ArrowCounterClockwise,
   CheckCircle,
@@ -29,24 +23,13 @@ import {
   UploadSimple,
   WarningCircle,
 } from 'phosphor-react-native';
-import { AppAlert } from '@/components/feedback/AppAlert';
+import { useInterviewSession } from '@/hooks/useInterviewSession';
 import { Radii } from '@/theme/tokens';
-import {
-  InterviewQuestion,
-  InterviewSession,
-  completeInterviewAnswer,
-  completeInterviewSession,
-  getInterviewSession,
-  getNextInterviewQuestion,
-  interviewErrorMessage,
-  issueAnswerUpload,
-  putInterviewAudio,
-} from '@/services/api/interview';
+import { VideoInterviewScreen } from './VideoInterviewScreen';
+import { formatQuestionPrompt, formatTime } from '@/utils/interviewText';
 import { QuestionAudioPlayer } from '@/components/interview/QuestionAudioPlayer';
 import { StudentAudioPlayer } from '@/components/interview/StudentAudioPlayer';
 import { InterviewerThinkingAnimation } from '@/components/interview/InterviewerThinkingAnimation';
-
-const MIN_ANSWER_MS = 1000;
 
 interface Props {
   sessionId: string;
@@ -54,27 +37,37 @@ interface Props {
 
 export function InterviewSessionScreen({ sessionId }: Props) {
   const router = useRouter();
-  const recorder = useAudioRecorder(VOICE_RECORDING);
-  const recorderState = useAudioRecorderState(recorder, 200);
-
-  const [session, setSession] = useState<InterviewSession | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [saveStage, setSaveStage] = useState<'saving' | 'preparing'>('saving');
-  const [clipUri, setClipUri] = useState<string | null>(null);
-  const [durationMs, setDurationMs] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [finishing, setFinishing] = useState(false);
+  const interview = useInterviewSession(sessionId);
+  const {
+    session,
+    loading,
+    busy,
+    saveStage,
+    clipUri,
+    durationMs,
+    error,
+    finishing,
+    current,
+    questionAudioOffered,
+    savedCount,
+    totalQuestions,
+    allStored,
+    isDone,
+    maxDurationMs,
+    isRecording,
+    record,
+    stop,
+    retake,
+    send,
+    finish,
+  } = interview;
 
   // Pulse animation for recording ring
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const startedAt = useRef(0);
-  const stopping = useRef(false);
-  const stoppedByUser = useRef(false);
 
   useEffect(() => {
     let loop: Animated.CompositeAnimation | null = null;
-    if (recorderState.isRecording) {
+    if (isRecording) {
       loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -96,225 +89,23 @@ export function InterviewSessionScreen({ sessionId }: Props) {
       pulseAnim.setValue(1);
     }
     return () => loop?.stop();
-  }, [pulseAnim, recorderState.isRecording]);
+  }, [pulseAnim, isRecording]);
 
-  const fetchSession = useCallback(async () => {
-    setError(null);
-    try {
-      const data = await getInterviewSession(sessionId);
-      if (['COMPLETED', 'EVALUATED'].includes(data.state)) {
-        router.replace({ pathname: '/interview-report', params: { sessionId } });
-        return;
-      }
-      setSession(data);
-    } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not load this interview session.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [router, sessionId]);
-
-  useEffect(() => {
-    fetchSession();
-  }, [fetchSession]);
-
-  // Current question is the first question without a STORED answer
-  const current: InterviewQuestion | null = useMemo(() => {
-    if (!session) return null;
-    return (
-      session.questions.find((q) => {
-        const ans = session.answers.find((a) => a.question_index === q.index);
-        return ans?.upload_state !== 'STORED';
-      }) ?? null
-    );
-  }, [session]);
-
-  const questionAudioOffered = current != null && (
-    current.audio_offered ?? (session?.question_set_code === 'ADAPTIVE' && current.key == null)
-  );
-
-  const savedCount = useMemo(() => {
-    if (!session) return 0;
-    return session.questions.filter((q) => {
-      const ans = session.answers.find((a) => a.question_index === q.index);
-      return ans?.upload_state === 'STORED';
-    }).length;
-  }, [session]);
-
-  const totalQuestions = session?.questions_total ?? session?.questions.length ?? 6;
-  const allStored = useMemo(() => {
-    if (!session || !session.answers.length) return false;
-    return session.answers.length >= totalQuestions && session.answers.every((a) => a.upload_state === 'STORED');
-  }, [session, totalQuestions]);
-
-  const isDone = session?.state === 'COMPLETED' || session?.state === 'EVALUATED';
-  const maxDurationMs = (current?.answer_seconds ?? 120) * 1000;
-
-  // Recording controls
-  const record = async () => {
-    setError(null);
-    setClipUri(null);
-    setDurationMs(0);
-    try {
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-        shouldPlayInBackground: false,
-      });
-      await recorder.prepareToRecordAsync(VOICE_RECORDING);
-      stoppedByUser.current = false;
-      startedAt.current = Date.now();
-      recorder.record({ forDuration: Math.ceil(maxDurationMs / 1000) });
-    } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Microphone permission or recording is not available.'));
-    }
-  };
-
-  const stop = useCallback(async () => {
-    if (stopping.current || !recorderState.isRecording) return;
-    stopping.current = true;
-    stoppedByUser.current = true;
-    try {
-      const elapsed = Date.now() - startedAt.current;
-      await recorder.stop();
-      const uri = recorder.uri || recorder.getStatus().url;
-      if (!uri) throw new Error('No audio recording was created.');
-
-      // Reset audio mode for normal playback
-      await setAudioModeAsync({
-        allowsRecording: false,
-        playsInSilentMode: true,
-      });
-
-      setDurationMs(Math.min(elapsed, maxDurationMs));
-      setClipUri(uri);
-    } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not stop recording.'));
-    } finally {
-      stopping.current = false;
-    }
-  }, [maxDurationMs, recorder, recorderState.isRecording]);
-
-  // BP-08: `record({ forDuration })` stops natively at the limit, sometimes
-  // before `durationMillis` reaches it, so the effect below never fires and
-  // `stop()` returns early (not recording). Catch the fall from recording to
-  // not-recording that nobody asked for, and keep the clip it produced.
-  const wasRecording = useRef(false);
-  useEffect(() => {
-    const was = wasRecording.current;
-    wasRecording.current = recorderState.isRecording;
-    if (!was || recorderState.isRecording) return;
-    if (stopping.current || stoppedByUser.current) {
-      stoppedByUser.current = false; // stop() already kept the clip
-      return;
-    }
-    const uri = recorder.uri || recorder.getStatus().url;
-    if (!uri) {
-      setError('The recording stopped and no audio was saved. Please record again.');
-      return;
-    }
-    const elapsed = Date.now() - startedAt.current;
-    void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
-    setDurationMs(Math.min(elapsed, maxDurationMs));
-    setClipUri(uri);
-  }, [maxDurationMs, recorder, recorderState.isRecording]);
-
-  // Auto-stop when max duration reached
-  useEffect(() => {
-    if (recorderState.isRecording && recorderState.durationMillis >= maxDurationMs) {
-      stop();
-    }
-  }, [maxDurationMs, recorderState.durationMillis, recorderState.isRecording, stop]);
-
-  // Retake recording
-  const retake = () => {
-    setClipUri(null);
-    setDurationMs(0);
-    setError(null);
-  };
-
-  // Upload and send answer
-  const send = async () => {
-    if (!clipUri || !current || busy) return;
-    if (durationMs < MIN_ANSWER_MS) {
-      setError('Recording is too short to be an answer. Please record again.');
-      return;
-    }
-
-    setBusy(true);
-    setSaveStage('saving');
-    setError(null);
-
-    try {
-      const ticket = await issueAnswerUpload(sessionId, current.index);
-      if (durationMs > ticket.max_duration_ms) {
-        throw new Error('Recording length exceeds the limit. Please record a shorter answer.');
-      }
-
-      const mimeType = Platform.OS === 'web' ? 'audio/webm' : 'audio/mp4';
-      await putInterviewAudio(ticket, clipUri, mimeType);
-
-      await completeInterviewAnswer(sessionId, current.index, durationMs);
-    } catch (cause) {
-      setError(interviewErrorMessage(cause, 'Could not save the answer. Please try again.'));
-      setBusy(false);
-      return;
-    }
-
-    // BP-09: the answer is stored from here on. Whatever happens next is
-    // about the next question, never a reason to record this one again.
-    setClipUri(null);
-    setDurationMs(0);
-    let nextError: string | null = null;
-    try {
-      if (current.index + 1 < totalQuestions) {
-        setSaveStage('preparing');
-        await getNextInterviewQuestion(sessionId);
-      }
-    } catch (cause) {
-      nextError = `Your answer is saved. ${interviewErrorMessage(cause, 'The next question could not be loaded.')} Tap below to try again.`;
-    }
-    // Refresh so a stored answer is shown as stored even when the next
-    // question failed: the screen then offers "get next question".
-    await fetchSession();
-    if (nextError) setError(nextError);
-    setBusy(false);
-  };
-
-  // Complete interview session
-  const finish = async () => {
-    setError(null);
-    setFinishing(true);
-    try {
-      await completeInterviewSession(sessionId);
-      router.replace({ pathname: '/interview-report', params: { sessionId } });
-    } catch (caught) {
-      setError(interviewErrorMessage(caught, 'Could not finish the interview. Please try again.'));
-      await fetchSession();
-    } finally {
-      setFinishing(false);
-    }
-  };
-
-  const handleLeave = () => {
-    AppAlert.alert(
-      'Leave this interview?',
-      'Stored answers are safe. Your current unsent recording stays only on this device.',
-      [
-        { text: 'Stay', style: 'cancel' },
-        { text: 'Leave', onPress: () => router.replace('/home') },
-      ]
-    );
-  };
+  // The same interview with the camera on. Turning it off clears `camera`, and
+  // the interview carries on here with the answer being recorded untouched.
+  // The website build has no video interview yet.
+  if (session?.camera && Platform.OS !== 'web') {
+    return <VideoInterviewScreen interview={interview} camera={session.camera} />;
+  }
 
   const progressPercent = totalQuestions > 0 ? (savedCount / totalQuestions) * 100 : 0;
-  const timeFormatted = formatTime(recorderState.durationMillis);
+  const timeFormatted = formatTime(interview.elapsedMs);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       {/* Header bar */}
       <View style={styles.header}>
-        <Pressable onPress={handleLeave} style={styles.backBtn} accessibilityLabel="Back">
+        <Pressable onPress={interview.leave} style={styles.backBtn} accessibilityLabel="Back">
           <ArrowLeft size={20} color="#0A1931" weight="bold" />
         </Pressable>
         <View style={styles.headerTitleWrap}>
@@ -375,7 +166,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
 
               {/* Recording Box */}
               <View style={styles.recordingBox}>
-                {recorderState.isRecording ? (
+                {isRecording ? (
                   <>
                     <View style={styles.pulsingMicWrapper}>
                       <Animated.View
@@ -426,7 +217,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
               </View>
 
               {/* Recorded Audio Review & Actions */}
-              {clipUri && !recorderState.isRecording && (
+              {clipUri && !isRecording && (
                 <View style={styles.reviewSection}>
                   <StudentAudioPlayer src={clipUri} knownDurationMs={durationMs} label="your answer" />
 
@@ -446,7 +237,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
                         styles.flex1,
                         pressed && styles.btnPressed,
                       ]}
-                      onPress={send}
+                      onPress={() => void send()}
                       disabled={busy}
                     >
                       <UploadSimple size={18} color="#FFFFFF" weight="bold" />
@@ -499,18 +290,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
               <Text style={styles.doneSubtitle}>Tap below to retrieve the next adaptive question from the AI interviewer.</Text>
               <Pressable
                 style={({ pressed }) => [styles.primaryBtn, styles.mt16, pressed && styles.btnPressed]}
-                onPress={async () => {
-                  try {
-                    setSaveStage('preparing');
-                    setBusy(true);
-                    await getNextInterviewQuestion(sessionId);
-                    await fetchSession();
-                  } catch (err) {
-                    setError('Could not prepare the next question. Please retry.');
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                onPress={interview.askForNext}
               >
                 <Text style={styles.primaryBtnText}>Get next question</Text>
               </Pressable>
@@ -530,16 +310,7 @@ export function InterviewSessionScreen({ sessionId }: Props) {
   );
 }
 
-export function formatQuestionPrompt(raw: string): string {
-  if (!raw) return '';
-  const cleaned = raw.replace(/^Stub question \d+ \([a-f0-9]+\):\s*/i, '').trim();
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-}
 
-function formatTime(milliseconds: number): string {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 const styles = StyleSheet.create({
   safe: {

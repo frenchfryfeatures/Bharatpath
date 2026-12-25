@@ -4,6 +4,7 @@ import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type 
 import {
   ArrowRight,
   Briefcase,
+  ChatCircleText,
   CheckCircle,
   Clock,
   Info,
@@ -131,6 +132,7 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
         salaryDisclosed ? `${salary}${payUnit}` : salary,
         job.location,
         experienceLabel,
+        job.ai_interview && 'Includes an AI Interview',
         matchReason,
         ...visibleSkills,
         remainingSkills > 0 && `${remainingSkills} more skills`,
@@ -189,6 +191,12 @@ export function JobCard({ job, onPress, applicationStage, statusLoading, statusE
             <View style={styles.fact}>
               <Briefcase size={16} color={MUTED} weight="fill" />
               <Text style={styles.factText}>{experienceLabel}</Text>
+            </View>
+          ) : null}
+          {job.ai_interview ? (
+            <View style={styles.fact}>
+              <ChatCircleText size={16} color={PURPLE} weight="fill" />
+              <Text style={[styles.factText, styles.match]}>AI Interview</Text>
             </View>
           ) : null}
         </View>

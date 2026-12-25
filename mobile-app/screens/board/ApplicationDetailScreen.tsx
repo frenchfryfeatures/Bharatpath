@@ -28,6 +28,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { ApplicationInterview } from '@/components/ai-interview/WaysIn';
 import {
   View,
   Text,
@@ -434,6 +435,7 @@ function DetailBody({
           !status.join && <Text style={styles.companySub}>{status.hint}</Text>}
       </View>
       {status.join && app.interview?.meeting_url && <InterviewCard app={app} />}
+      <ApplicationInterview jobId={app.job_id} />
 
       {/* Hire confirmation panel (PENDING or DISPUTED) */}
       {app.hire_confirmation === 'PENDING' && (

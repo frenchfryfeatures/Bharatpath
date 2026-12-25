@@ -28,6 +28,7 @@ import React, { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
 import { ApplyResumePreview } from '@/components/jobs/ApplyResumePreview';
+import { AiInterviewNotice } from '@/components/ai-interview/AiInterviewLabel';
 import { isActiveStage, stageLabel, type ApplicationStage } from '@/types/application';
 import {
   View,
@@ -527,6 +528,8 @@ export function JobDetailScreen({
               </Text>
             </Pressable>
           ) : null}
+
+          {job.ai_interview ? <AiInterviewNotice kind={job.ai_interview} /> : null}
 
           <JobDescriptionSections job={job} />
 

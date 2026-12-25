@@ -73,6 +73,8 @@ export interface BoardJobSummary {
   experience_met?: boolean;
   /** Employer logo presigned link; null without one. */
   employer_logo_url?: string | null;
+  /** Shortlisted applicants take an AI Interview, in this way (2026-12-24). */
+  ai_interview?: 'AUDIO' | 'VIDEO' | null;
   /** The candidate bookmarked this job (2026-12-01). Absent on older APIs. */
   saved?: boolean;
 }

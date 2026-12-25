@@ -143,7 +143,8 @@ mobile-app/
 │   ├── who-has-seen-me.tsx           # Employer view history audit log route
 │   ├── mock-interview.tsx            # AI mock interview landing route
 │   ├── device-check.tsx              # Audio hardware diagnostic route
-│   ├── interview-session.tsx         # Active audio recording session route
+│   ├── video-setup.tsx               # Guidelines, consent and framing for a video interview
+│   ├── interview-session.tsx         # Active interview route (audio, or video with the camera on)
 │   ├── interview-sessions.tsx        # Completed interview sessions list route
 │   ├── interview-report.tsx          # Interview scoring report route
 │   ├── notifications.tsx             # Notification settings & communication toggles route
@@ -199,6 +200,8 @@ mobile-app/
 │   │   ├── MockInterviewIntroScreen.tsx# Overview, requirements & start button
 │   │   ├── DeviceCheckScreen.tsx     # Mic and audio hardware pre-flight test
 │   │   ├── InterviewSessionScreen.tsx# Live question prompt, prep timer, recorder
+│   │   ├── VideoSetupScreen.tsx      # Before a video interview: room, consent, framing, payment
+│   │   ├── VideoInterviewScreen.tsx  # The same interview over the front camera
 │   │   ├── InterviewSessionsScreen.tsx# Past sessions archive
 │   │   └── InterviewReportScreen.tsx # Performance report & AI feedback
 │   │
@@ -446,6 +449,26 @@ The app automatically selects the correct backend host in `services/api/client.t
 | **Explicit Override** | Value in `EXPO_PUBLIC_API_BASE_URL` | Used if explicitly configured. |
 
 > **Tip for Physical Device Testing:** Ensure your phone and development computer are connected to the same Wi-Fi network and port `8099` is open.
+
+### Testing the mock interview picker locally
+
+Open **Mock interview** from Home or Add-ons in the Android or iOS app, or visit
+`/student/interview` in the student portal. Pick Audio or Video before checking the
+device. An unfinished session shows Resume instead. The Expo web preview supports
+audio only. Use a native build with ML Kit to test live face detection.
+
+If Video says **Currently unavailable**, check the local API's
+`/candidate/interview/offer` response. A video offer needs migration `0048`, an
+active `VIDEO_INTERVIEW_SESSION` product, an enabled `interview.video` config
+version, and a vision provider. For local testing only, set
+`INTERVIEW_VISION_PROVIDER=stub` in `backend/.env` and restart the API and worker.
+The stub simulates visual feedback. On a freshly seeded **local** database with
+version 1 disabled, append the test setting with
+
+```sql
+INSERT INTO config_values (key, version, value, note)
+VALUES ('interview.video', 2, '{"enabled":true}', 'Local video interview testing');
+```
 
 ### App Manifest & Native Permissions (`app.json`)
 

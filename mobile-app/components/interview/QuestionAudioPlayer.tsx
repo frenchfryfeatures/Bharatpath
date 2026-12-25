@@ -8,6 +8,13 @@ import { Radii } from '@/theme/tokens';
 interface QuestionAudioPlayerProps {
   sessionId: string;
   index: number;
+  /** On the black glass of a video interview: one button to hear it again. */
+  glass?: boolean;
+  /** Where the voice comes from, when it is not a mock interview's. */
+  load?: (id: string, index: number) => Promise<{ url: string } | null>;
+  /** The camera is using the microphone, so the phone's sound settings are left
+   * alone: changing them would record the next answer without sound. */
+  keepMicrophone?: boolean;
 }
 
 const clock = (seconds: number) => {
@@ -16,7 +23,16 @@ const clock = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerProps) {
+export function QuestionAudioPlayer({
+  sessionId,
+  index,
+  glass = false,
+  load = getInterviewQuestionAudio,
+  keepMicrophone = false,
+}: QuestionAudioPlayerProps) {
+  const toLoudspeaker = async () => {
+    if (!keepMicrophone) await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+  };
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [blocked, setBlocked] = useState(false);
@@ -35,12 +51,12 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
 
     (async () => {
       try {
-        const res = await getInterviewQuestionAudio(sessionId, index);
+        const res = await load(sessionId, index);
         if (cancelled || !res) return;
         setAudioUrl(res.url);
 
         // Configure audio mode for playback through loudspeaker
-        await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+        await toLoudspeaker();
         if (cancelled) return;
 
         player.replace({ uri: res.url });
@@ -71,11 +87,19 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
     };
   }, [index, sessionId]);
 
-  if (loading) {
+  if (loading && !glass) {
     return (
       <View style={styles.loadingRow}>
         <ActivityIndicator size="small" color="#5F4DB2" />
         <Text style={styles.loadingText}>Loading interviewer audio…</Text>
+      </View>
+    );
+  }
+
+  if (glass && loading) {
+    return (
+      <View style={styles.glassBtn} accessible accessibilityLabel="Loading the interviewer's voice">
+        <ActivityIndicator size="small" color="#FFFFFF" />
       </View>
     );
   }
@@ -93,7 +117,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
       if (status.playing) {
         player.pause();
       } else {
-        await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+        await toLoudspeaker();
         if (currentSec >= durationSec && durationSec > 0) {
           await player.seekTo(0);
         }
@@ -118,7 +142,7 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
 
   const handleReplay = async () => {
     try {
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      await toLoudspeaker();
       await player.seekTo(0);
       player.play();
       setBlocked(false);
@@ -126,6 +150,24 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
       console.warn('[QuestionAudio] replay error:', err);
     }
   };
+
+  if (glass) {
+    return (
+      <Pressable
+        onPress={status.playing ? togglePlayback : handleReplay}
+        style={({ pressed }) => [styles.glassBtn, status.playing && styles.glassBtnOn, pressed && styles.btnPressed]}
+        accessibilityRole="button"
+        accessibilityLabel={status.playing ? 'Pause question audio' : 'Hear the question again'}
+        hitSlop={6}
+      >
+        {status.playing ? (
+          <Pause size={18} color="#0A1931" weight="fill" />
+        ) : (
+          <SpeakerHigh size={18} color="#FFFFFF" weight="fill" />
+        )}
+      </Pressable>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -195,6 +237,17 @@ export function QuestionAudioPlayer({ sessionId, index }: QuestionAudioPlayerPro
 }
 
 const styles = StyleSheet.create({
+  glassBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  glassBtnOn: {
+    backgroundColor: '#FFFFFF',
+  },
   container: {
     marginTop: 12,
     marginBottom: 6,
