@@ -9,6 +9,45 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Every old job and course answer is back, with room to breathe
+
+Asked for by the user on the app's five quick pages and on Check your details. Changing the
+flow had dropped answers the old form took; they are all back. Commits `7edbe3c1` (server),
+`b52a27fd` (app) and the one with this entry.
+
+- **Work:** Jobs, Internships and Projects are three sections, each with as many entries as the
+  student adds. A job asks if they still work there, company, job title, starting and ending
+  month, salary currency, annual salary, notice period (current job), industry, department,
+  role category, job role and a description. Total experience is counted from the dates and
+  can be changed.
+- **Education:** highest qualification first, then one line to open for each degree: a
+  Bachelor's asks for one, a Master's for two, a PhD for three. Each has course, course type,
+  specialization, university, starting and passing year, and CGPA.
+- **No AI writes a student's lines.** The rewriting route, its prompt and its limit are gone,
+  and so are the buttons under the description. Each line they type is one point.
+- **No white boxes.** An entry is a line that opens and closes, so inputs use the page's width.
+- **Storage:** internships are entries in `content.experience` marked `Internship`, projects are
+  `content.projects`. What each job and course holds beside the resume (salary, notice period,
+  the list choices, course type) is `records` on the student's own profile, and never reaches
+  the resume employers read. Guide 18 has the shape. No migration.
+
+Found while testing: choosing a level for an uploaded degree would have replaced the
+student's own file with ours, and a resume that lists school first gave school as the highest
+study. Both are fixed and tested.
+
+Tests: all 103 app test files pass, types clean, lint 0 errors. Server: unit and invariant
+tests pass except `test_cors.py[…5173]`, which fails only because of this machine's own
+`backend/.env`; records and resume-builder tests pass; ruff, mypy, import rules and the two
+wording checks are clean. The whole server suite was not run. Looked at in a browser at 320,
+360 and 390 wide against a real server on a practice database, from sign-up to the payment
+page: the student's lines were in the stored resume and the salary was not. Not seen on a
+real phone.
+
+**Next:** more app onboarding screens as the user sends them. The website waits until the user
+says the app's screens are finished.
+
+---
+
 ## 2026-12-28 — Quieter slide icons, and a shorter sign-up page
 
 Asked for by the user on the app's first pages.

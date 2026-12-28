@@ -58,13 +58,14 @@ export function QuickPage({ step, title, subtitle, onBack, onContinue, continueL
 export const FieldError = ({ children }: { children?: string }) =>
   children ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{children}</Text> : null;
 
-/** A label, its control, and what is wrong with it. */
-export function Labelled({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: React.ReactNode }) {
+/** A label, its control, and what is wrong with it. `hintFirst` is for a tall box, where a keyboard covers what is below. */
+export function Labelled({ label, error, hint, hintFirst = false, children }: { label: string; error?: string; hint?: string; hintFirst?: boolean; children: React.ReactNode }) {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
+      {!!hint && hintFirst && <Text style={styles.hint}>{hint}</Text>}
       {children}
-      {!!hint && <Text style={styles.hint}>{hint}</Text>}
+      {!!hint && !hintFirst && <Text style={styles.hint}>{hint}</Text>}
       <FieldError>{error}</FieldError>
     </View>
   );
@@ -75,7 +76,7 @@ export function TextBox({ label, error, hint, optional, multiline, ...input }: T
   const box = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
   return (
-    <Labelled label={optional ? `${label} (optional)` : label} error={error} hint={hint}>
+    <Labelled label={optional ? `${label} (optional)` : label} error={error} hint={hint} hintFirst={multiline}>
       <TextInput ref={box} accessibilityLabel={label} placeholderTextColor={Colors.text.muted} maxLength={multiline ? 5000 : 300} {...input}
         multiline={multiline} onFocus={() => { setFocused(true); reveal?.(box.current); }} onBlur={() => setFocused(false)}
         style={[styles.input, multiline && styles.long, focused && styles.focused, !!error && styles.invalid]} />
@@ -107,7 +108,7 @@ export function Toggle({ title, detail, problem, open, onPress, children }: { ti
   const reveal = useRef(useReveal());
   const place = useRef<View>(null);
   // The one closed above it was long, so this one has moved.
-  useEffect(() => { if (open) reveal.current?.(place.current); }, [open]);
+  useEffect(() => { if (open) reveal.current?.(place.current, 0); }, [open]);
   return (
     <View ref={place} style={styles.toggle}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>

@@ -324,6 +324,8 @@ the student's alone, and never mention the score.
 - An internship is an entry in `experience` with `employment_type: "Internship"`;
   a project is an entry in `projects`. Neither has anything private.
 - `experience_years` null means count it from the dates. A number is theirs and wins.
+- `content.education[0]` is read as the highest study. A resume we read that lists
+  school first is put latest first, when every entry has a year.
 - Leave `records` out of a `PUT` and nothing in it changes.
 - Approving gives the profile the answers of the latest job and of the first
   entry in `education`, and drops the record of an entry that is gone.

@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Plus, PencilSimple, Trash, X } from 'phosphor-react-native';
 import { sections, rowErrors, validationMessage, proficiencyOptions, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
 type Place = Pick<TextInput, 'measureInWindow'>;
-const FocusContext = createContext<(place: Place | null) => void>(() => { });
+const FocusContext = createContext<(place: Place | null, above?: number) => void>(() => { });
 /** Brings a box in this scroll above the keyboard, or an entry just opened to the top. */
 export const useReveal = () => useContext(FocusContext);
 export function BuilderScroll({ children, jump }: {
@@ -18,7 +18,7 @@ export function BuilderScroll({ children, jump }: {
   /** Scrolls here each time it is a new one. */
   jump?: { y: number } | null;
 }) {
-  const scroll = useRef<ScrollView>(null), offset = useRef(0), active = useRef<Place | null>(null);
+  const scroll = useRef<ScrollView>(null), offset = useRef(0), active = useRef<Place | null>(null), room = useRef(0);
   // What is already open when the page is drawn stays where it is.
   const drawn = useRef(false);
   useEffect(() => { drawn.current = true; }, []);
@@ -27,13 +27,13 @@ export function BuilderScroll({ children, jump }: {
     requestAnimationFrame(() => input?.measureInWindow((_x, y, _w, h) => {
       scroll.current?.getNativeScrollRef()?.measureInWindow((_sx, top) => {
         if (h)
-          scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - top - 36), animated: true });
+          scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - top - room.current), animated: true });
       });
     }));
   };
   useEffect(() => { if (jump) scroll.current?.scrollTo?.({ y: Math.max(0, jump.y - 12), animated: true }); }, [jump]);
   useEffect(() => { const listener = Keyboard.addListener('keyboardDidShow', reveal); return () => listener.remove(); }, []);
-  return <FocusContext.Provider value={input => { active.current = input; if (drawn.current) reveal(); }}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.form} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} showsVerticalScrollIndicator={false}>{children}</ScrollView></FocusContext.Provider>;
+  return <FocusContext.Provider value={(place, above = 36) => { active.current = place; room.current = above; if (drawn.current) reveal(); }}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.form} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} showsVerticalScrollIndicator={false}>{children}</ScrollView></FocusContext.Provider>;
 }
 export function BuilderField({ field, value, onChange, error }: {
   field: Field;

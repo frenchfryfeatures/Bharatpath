@@ -70,7 +70,7 @@ export function ResumeUploadRequiredScreen({
             </View>
             <View style={styles.buildCopy}>
               <Text style={styles.buildTitle}>Build one in a minute</Text>
-              <Text style={styles.buildDetail}>No file? Answer 5 quick screens and we write it for you.</Text>
+              <Text style={styles.buildDetail}>No file? Answer 5 quick screens and we put it together for you.</Text>
             </View>
             <ArrowRight size={18} color={Colors.brandAccent} />
           </Pressable>
