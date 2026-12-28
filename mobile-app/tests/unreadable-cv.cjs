@@ -9,8 +9,7 @@ const { load, screen, reactNative } = require('./support/screen.cjs');
 global.setTimeout = (run, _ms, ...given) => setImmediate(run, ...given);
 console.warn = () => {};
 
-const { ApiError, LOST, LOCKED, EMAIL, MEMBER, newPhone, openApp } = require('./support/sign-up.cjs');
-const TYPED = { phone: '+919820011223', current_city: 'Pune', work_status: 'FRESHER' };
+const { ApiError, LOCKED, EMAIL, MEMBER, newPhone, openApp } = require('./support/sign-up.cjs');
 const PASTED = 'Meena Kulkarni, Pune. B.Com, Savitribai Phule Pune University, 2024. Tally, GST, Excel.';
 
 // The page that shows what was read, before it is approved.
@@ -116,62 +115,54 @@ test('a member with no resume adds one from Home, checks it and is back Home', a
   assert.deepEqual(phone.went, []);
 });
 
-/** The real sign-up form, where `read` answers for each file. */
-async function signUpForm(phone, read) {
-  const page = screen(() => view.SignUpScreen({ onResumeSelected() {} }));
+/** The real sign-up form. */
+async function signUpForm() {
+  const page = screen(() => view.SignUpScreen({ onSubmit: (data, unconfirmed) => sent.push([data, unconfirmed]) }));
+  const sent = [];
   const shared = { react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative };
   shared['@/theme/tokens'] = load('theme/tokens.ts', shared);
   const view = load('screens/auth/SignUpScreen.tsx', {
     ...shared,
     'expo-router': { useLocalSearchParams: () => ({}) },
-    '@/services/api/referrals': { readInvite: async () => undefined },
-    'expo-document-picker': { getDocumentAsync: async () => ({ canceled: false, assets: [phone.chosen] }) },
+    '@/services/api/referrals': { readInvite: async () => undefined, beginInvite: async () => undefined },
     '@/utils/logger': { logger: { step() {}, info() {}, warn() {}, error() {} } },
-    '@/context/AuthContext': { useAuthContext: () => phone.auth },
-    '@/components/inputs/ResumePickerLabel': load('components/inputs/ResumePickerLabel.tsx', shared),
+    '@/context/AuthContext': { useAuthContext: () => ({ rememberCandidate() {} }) },
     '@/services/api/client': { ApiError },
-    '@/services/api/errorMessages': load('services/api/errorMessages.ts'),
-    '@/services/api/career': { previewSignupResume: async (file) => read(file.fileName) },
-    '@/services/storage/pendingResume': phone.storage,
+    '@/services/api/auth': { signUpWithEmail: async () => ({ unconfirmed: true }) },
     '@/services/profile/onboarding': load('services/profile/onboarding.ts'),
-    '@/services/profile/resumeFile': load('services/profile/resumeFile.ts'),
+    '@/utils/fullName': load('utils/fullName.ts'),
   });
   await page.settle();
-  return page;
+  const box = (label) => page.all().find((node) => node.props.accessibilityLabel === label);
+  return { page, sent, box };
 }
 
-test('the sign-up form says what is wrong with the file, and another can be chosen', async () => {
-  const phone = newPhone();
-  const read = [];
-  const form = await signUpForm(phone, (name) => {
-    read.push(name);
-    if (name === 'locked.pdf') throw new ApiError(422, 'resume_document_encrypted', LOCKED);
-    return { full_name: 'Meena Kulkarni', email: EMAIL, details: TYPED };
-  });
-  phone.choose('locked.pdf');
-  await form.press('Choose PDF or DOCX');
-  assert.ok(form.shows(LOCKED), form.text());
-  assert.ok(!form.shows('Try again'), 'reading a locked file again cannot help');
-
-  phone.choose('marks.pdf');
-  await form.press('Choose another file');
-  assert.deepEqual(read, ['locked.pdf', 'marks.pdf']);
-  assert.equal((await phone.kept()).file.fileName, 'marks.pdf');
-  assert.doesNotMatch(form.text(), /password-protected|Choose another file/);
+test('the sign-up form asks for a name, an email, a phone and a password, and nothing else', async () => {
+  const { page, sent, box } = await signUpForm();
+  assert.doesNotMatch(page.text(), /city|fresher|experienced|upload|PDF|step \d of/i);
+  // The resume is asked for once there is an account to save it to.
+  assert.ok(!page.all().some((node) => node.type === 'IndianCityDropdown'));
+  assert.equal(box('College referral code'), undefined, 'codes are behind their question');
+  await page.press('Have a code?');
+  assert.ok(box('Friend’s referral code'));
+  box('Friend’s referral code').props.onChangeText('BP-1');
+  await page.settle();
+  box('Friend’s referral code').props.onChangeText('');
+  await page.settle();
+  assert.ok(box('Friend’s referral code'), 'clearing a code does not take its box away');
+  for (const [label, value] of [
+    ['Full Name', 'Meena Kulkarni'], ['Email Address', ' Meena@Example.test '], ['Password', 'Secret123'],
+    ['Confirm Password', 'Secret123'], ['College referral code', 'pune24'],
+  ]) { box(label).props.onChangeText(value); await page.settle(); }
+  page.all().find((node) => node.type === 'PhoneNumberInput').props.onChange('+919820011223');
+  await page.settle();
+  await page.press('Create Account');
+  assert.deepEqual(sent, [[{ fullName: 'Meena Kulkarni', email: 'meena@example.test', phone: '+919820011223', password: 'Secret123', referralCode: 'PUNE24' }, true]]);
 });
 
-test('the sign-up form reads the same file again when only the connection was lost', async () => {
-  const phone = newPhone();
-  const read = [];
-  const form = await signUpForm(phone, (name) => {
-    if (read.push(name) === 1) throw LOST;
-    return { full_name: 'Meena Kulkarni', email: EMAIL, details: TYPED };
-  });
-  phone.choose('marks.pdf');
-  await form.press('Choose PDF or DOCX');
-  assert.ok(form.shows('We could not read your resume. Fill in your details yourself, or try reading it again.'));
-  assert.ok(!form.shows('Choose another file'));
-  await form.press('Try again');
-  assert.deepEqual(read, ['marks.pdf', 'marks.pdf']);
-  assert.ok(!form.shows('We could not read your resume'));
+test('the sentence agreeing to the terms sits right above the button that agrees', async () => {
+  const { page } = await signUpForm();
+  const words = page.text();
+  assert.ok(words.indexOf('By creating an account') < words.indexOf('Create Account'));
+  assert.ok(words.indexOf('Already have an account') > words.indexOf('Create Account'));
 });

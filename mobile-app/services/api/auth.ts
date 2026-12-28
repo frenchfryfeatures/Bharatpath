@@ -15,7 +15,7 @@ import {
   clearAllAuthData,
 } from '@/services/storage/authStorage';
 import { clearChatProgress } from '@/services/storage/chatProgress';
-import { clearPendingResume } from '@/services/storage/pendingResume';
+import { clearPendingResume, clearSignUp } from '@/services/storage/pendingResume';
 import { resolveIdentity } from './referrals';
 
 export interface AuthSession {
@@ -959,6 +959,7 @@ export async function signOut(): Promise<void> {
   await Promise.all([
     clearAllAuthData(),
     clearPendingResume().catch(() => undefined),
+    clearSignUp().catch(() => undefined),
     clearChatProgress(),
   ]);
   notifySessionListeners(null);

@@ -102,6 +102,88 @@ test('the paywall is asked about each time it is shown', async () => {
   assert.deepEqual(phone.went, ['/home']);
 });
 
+// ---- Signing up --------------------------------------------------------------
+
+const TYPED = { fullName: 'Meena Kulkarni', email: EMAIL, phone: '+919820011223', password: 'Secret123' };
+
+/** Up to the page that asks for the code sent to their email. */
+async function signUpTo(phone, typed = TYPED) {
+  const app = await openApp(phone);
+  await app.tells('IntroScreen', 'onGetStarted');
+  await app.tells('SignUpScreen', 'onSubmit', typed, true);
+  assert.ok(app.find('EmailVerificationScreen'), app.page.text());
+  return app;
+}
+
+test('signing up: the name and phone are saved, then "Your resume"', async () => {
+  const phone = newPhone();
+  const app = await signUpTo(phone);
+  await app.tells('EmailVerificationScreen', 'onVerify', '123456');
+  assert.equal(phone.server.name, 'Meena Kulkarni');
+  assert.equal(phone.server.saves.length, 1);
+  assert.equal(phone.server.saves[0].details.phone, '+919820011223');
+  assert.equal(phone.server.saves[0].complete, false, 'signing up never says the profile is finished');
+  assert.ok(app.find('ResumeUploadRequiredScreen'), app.page.text());
+  await openApp(phone);
+  assert.equal(phone.server.saves.length, 1, 'and nothing is saved twice');
+});
+
+test('signing up: a college code is asked about right after the account, before the resume', async () => {
+  const phone = newPhone();
+  const app = await signUpTo(phone, { ...TYPED, referralCode: 'PUNE24' });
+  await app.tells('EmailVerificationScreen', 'onVerify', '123456');
+  assert.equal(app.find('CollegeReferralConsentScreen').props.code, 'PUNE24');
+  // Closed on that page, it is asked again: their college may be paying.
+  const reopened = await openApp(phone);
+  assert.equal(reopened.find('CollegeReferralConsentScreen').props.code, 'PUNE24');
+  await reopened.tells('CollegeReferralConsentScreen', 'onDone');
+  assert.ok(reopened.find('ResumeUploadRequiredScreen'), reopened.page.text());
+  assert.ok((await openApp(phone)).find('ResumeUploadRequiredScreen'), 'agreed or skipped, once');
+});
+
+test('signing up: closing the app before the email code loses nothing', async () => {
+  const phone = newPhone();
+  await signUpTo(phone, { ...TYPED, referralCode: 'PUNE24' });
+  const reopened = await openApp(phone);
+  assert.equal(reopened.find('LoginScreen').props.initialEmail, EMAIL);
+  await reopened.tells('LoginScreen', 'onSubmit', { session: { userId: 'u1', email: EMAIL }, profile: null });
+  assert.deepEqual([phone.server.name, phone.server.saves[0].details.phone], ['Meena Kulkarni', '+919820011223']);
+  assert.equal(reopened.find('CollegeReferralConsentScreen').props.code, 'PUNE24');
+});
+
+test('signing up: what one person typed never reaches the next person on that phone', async () => {
+  const phone = newPhone();
+  await signUpTo(phone, { ...TYPED, referralCode: 'PUNE24' });
+  const reopened = await openApp(phone);
+  await reopened.tells('LoginScreen', 'onSubmit', { session: { userId: 'u2', email: 'ravi@example.test' }, profile: null });
+  assert.deepEqual([phone.server.name, phone.server.saves], [null, []]);
+  assert.ok(reopened.find('ResumeUploadRequiredScreen'), reopened.page.text());
+  assert.equal(await phone.storage.getSignUp(), null, 'and it is deleted');
+});
+
+test('signing up: a phone number that could not be saved is saved the next time', async () => {
+  const phone = newPhone();
+  const app = await signUpTo(phone);
+  phone.server.failure = LOST;
+  await app.tells('EmailVerificationScreen', 'onVerify', '123456');
+  assert.equal(phone.alerts.length, 1);
+  phone.server.failure = null;
+  phone.server.saves.length = 0;
+  phone.alerts[0].buttons[0].onPress();
+  await app.page.settle();
+  assert.equal(phone.server.saves[0].details.phone, '+919820011223');
+  assert.ok(app.find('ResumeUploadRequiredScreen'), app.page.text());
+});
+
+test('logging in: a phone number the account already has is left alone', async () => {
+  const phone = newPhone();
+  phone.server.details = { phone: '+919999900000', current_city: 'Pune' };
+  await signUpTo(phone);
+  const reopened = await openApp(phone);
+  await reopened.tells('LoginScreen', 'onSubmit', { session: { userId: 'u1', email: EMAIL }, profile: null });
+  assert.deepEqual(phone.server.saves, []);
+});
+
 /** The real check that stands in front of every page, at `pathname`. */
 async function gateAt(pathname, { answer = TO_PAY, failure = null, session = { userId: 'u1', email: EMAIL } } = {}) {
   const went = [];

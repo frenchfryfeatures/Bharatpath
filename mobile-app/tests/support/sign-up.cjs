@@ -53,6 +53,7 @@ function newPhone(onboarding = NEW_STUDENT) {
     choose(name) { files.add(`file:///picker/${name}`); phone.chosen = { name, uri: `file:///picker/${name}`, size: 90_000, mimeType: 'application/pdf' }; return phone.chosen; },
     kept: () => storage.getPendingResume(),
     copies: () => [...files].filter((each) => each.startsWith('file:///documents')).length,
+    /** Signed in already. */
     signIn(email = EMAIL) { auth.session = { userId: 'u1', email }; return phone; },
     replace: (to) => phone.went.push(to),
   };

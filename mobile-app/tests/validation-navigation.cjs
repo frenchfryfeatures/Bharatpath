@@ -24,11 +24,11 @@ function validate(overrides = {}) {
   const calls = [];
   const ref = (key) => ({ current: { focus: () => calls.push(`focus:${key}`) } });
   const context = {
-    exports: {}, readingResume: false, nameProblem,
+    exports: {}, nameProblem,
     fullName: 'Test Candidate', email: 'test@example.com', phone: '+919876543210',
-    currentCity: 'Pune', workStatus: 'FRESHER', password: 'Testing123', confirmPassword: 'Testing123',
+    password: 'Testing123', confirmPassword: 'Testing123',
     fullNameRef: ref('fullName'), emailRef: ref('email'), phoneRef: ref('phone'),
-    currentCityRef: ref('currentCity'), passwordRef: ref('password'), confirmPasswordRef: ref('confirmPassword'),
+    passwordRef: ref('password'), confirmPasswordRef: ref('confirmPassword'),
     setErrorMsg: (message) => { if (message) calls.push(`error:${message}`); },
     setInvalidField: (key) => { if (key) calls.push(`invalid:${key}`); },
     requestAnimationFrame: (callback) => callback(),
@@ -40,11 +40,9 @@ function validate(overrides = {}) {
 }
 
 for (const [values, target] of [
-  [{ fullName: '', currentCity: '' }, 'fullName'],
+  [{ fullName: '', phone: '' }, 'fullName'],
   [{ email: 'invalid' }, 'email'],
   [{ phone: '' }, 'phone'],
-  [{ currentCity: '' }, 'currentCity'],
-  [{ workStatus: '' }, 'workStatus'],
   [{ password: 'weak' }, 'password'],
   [{ confirmPassword: 'Different123' }, 'confirmPassword'],
 ]) {
@@ -52,7 +50,7 @@ for (const [values, target] of [
   assert.equal(result.valid, false);
   assert.ok(result.calls.includes(`invalid:${target}`));
   assert.ok(result.calls.includes(`scroll:${target}`));
-  if (target !== 'workStatus') assert.ok(result.calls.includes(`focus:${target}`));
+  assert.ok(result.calls.includes(`focus:${target}`));
 }
 assert.equal(validate().valid, true);
 assert.deepEqual(validate().calls, []);

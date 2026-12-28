@@ -93,7 +93,7 @@ function phone() {
       getStoredSession: async () => kept.session ?? null,
       clearAllAuthData: async () => { delete kept.session; },
     },
-    '@/services/storage/pendingResume': { clearPendingResume: async () => {} },
+    '@/services/storage/pendingResume': { clearPendingResume: async () => {}, clearSignUp: async () => {} },
     '@/services/storage/chatProgress': { clearChatProgress: async () => {} },
   });
   return { auth, client, kept };

@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B2: Sign Up in the app
+
+Sign Up asks for a name, an email, a phone, a password and, behind "Have a code?",
+a friend's code and a college code. City, work status and the resume left it. The
+sentence agreeing to the terms sits right above the button.
+
+- What was typed is kept on the phone under the account's email until the account
+  has it, also with no file chosen (`keepSignUp`). Closing the app before the email
+  code used to lose the phone and the college code. Never the password; anybody
+  else signing in on that phone deletes it, and so does logging out.
+- Then: the name, the phone (never over one the account has), the college
+  agreement, and "Your resume". The agreement comes back if the app was closed on it.
+- *Ruling:* "Confirm password" stays, because the design does not list it as leaving.
+
+Tests: seven new ones in `onboarding-flow.cjs` and two on the real form failed
+first. All app test files pass; types and lint are clean. Next: B3.
+
+---
+
 ## 2026-12-28 — Student onboarding B1: the app follows the server
 
 The app follows the server. `GET /candidate/onboarding` decides every step:

@@ -32,7 +32,7 @@ import { ResumeBuilderScreen } from '@/screens/onboarding/ResumeBuilderScreen';
 import { resumeStep, stepFor } from '@/services/profile/signUpProgress';
 import { approveResume, finishOnboarding, getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
 import { fillDraftFromResume } from '@/services/api/resumeBuilder';
-import { saveCareerProfile, type CareerDetails } from '@/services/api/career';
+import { getCareerProfile, saveCareerProfile } from '@/services/api/career';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
@@ -43,7 +43,18 @@ import type { ResumeVersionDetailResponse } from '@/services/api/resume';
 import { extractCandidateResumeInfo } from '@/services/profile/extractedResume';
 import { bandLabel, UI_SCORE_MAX } from '@/services/api/scoring';
 import { useAuthContext } from '@/context/AuthContext';
-import { claimPendingResume, clearPendingResume, getPendingResume, keepPendingResume, updatePendingResume } from '@/services/storage/pendingResume';
+import {
+  claimPendingResume,
+  claimSignUp,
+  clearPendingResume,
+  clearSignUp,
+  getPendingResume,
+  getSignUp,
+  keepPendingResume,
+  keepSignUp,
+  updatePendingResume,
+  type SignUpTyped,
+} from '@/services/storage/pendingResume';
 import { resumeFileError } from '@/services/profile/resumeFile';
 import {
   confirmSignUpWithCode,
@@ -104,9 +115,6 @@ export default function FoundationPreview() {
   const [userName, setUserName] = useState<string>('');
   const [userPassword, setUserPassword] = useState<string>('');
   const [collegeReferralCode, setCollegeReferralCode] = useState('');
-  const [onboardingDraft, setOnboardingDraft] = useState<CareerDetails | null>(
-    null,
-  );
   // What was typed on Sign Up, so leaving it (Back, Log in) and returning
   // keeps the phone and the rest. Passwords are never kept.
   const [signupDraft, setSignupDraft] = useState<SignUpDraft | null>(null);
@@ -162,7 +170,6 @@ export default function FoundationPreview() {
       setResumeVersionDetails(null);
       setFileMeta(undefined);
       setIntakePayload(undefined);
-      setOnboardingDraft(null);
     }
   }, [params.step, authLoading]);
 
@@ -287,18 +294,28 @@ export default function FoundationPreview() {
   };
 
   /** Saves what was typed on Sign Up, now that there is an account to save it to. */
-  const saveTyped = async (email: string) => {
-    if (!onboardingDraft || email.toLowerCase() !== userEmail.toLowerCase()) return;
-    if (userName) await updateCandidateName(userName).catch((error) => console.warn('Could not save the name:', error));
-    await saveCareerProfile(onboardingDraft, null, false, fileMeta?.fileName)
-      .catch((error) => console.warn('Could not save the sign-up details:', error));
-    setOnboardingDraft(null);
+  const saveTyped = async ({ fullName, phone }: SignUpTyped) => {
+    // The first signed-in request is what makes the account.
+    if (fullName) await updateCandidateName(fullName);
+    const { details } = await getCareerProfile();
+    if (phone && !details.phone) await saveCareerProfile({ ...details, phone }, null, false);
   };
 
   /** A signed-in student: a file still to be read first, then the server's answer. */
   const openAccount = async (email?: string) => {
     logger.step('OnboardingFlow', 'openAccount starting');
     try {
+      const typed = await claimSignUp(email);
+      if (typed) {
+        await saveTyped(typed);
+        if (typed.referralCode) {
+          // Before the resume and the plans: their college may be paying.
+          setCollegeReferralCode(typed.referralCode);
+          setStep('referral');
+          return;
+        }
+        await clearSignUp();
+      }
       const [state, pending] = await Promise.all([
         getOnboardingState(),
         // Only this account's own pending resume; anyone else's is deleted.
@@ -336,10 +353,10 @@ export default function FoundationPreview() {
         await openAccount(activeSession.email);
         return;
       }
-      const pending = await getPendingResume();
+      const owner = (await getSignUp())?.email ?? (await getPendingResume())?.email;
       if (cancelled) return;
-      if (pending?.email) setUserEmail(pending.email);
-      setStep(pending?.email ? 'login' : 'intro');
+      if (owner) setUserEmail(owner);
+      setStep(owner ? 'login' : 'intro');
     })().catch((error) => {
       console.warn('Could not restore onboarding:', error);
       if (!cancelled) setStep('intro');
@@ -370,39 +387,19 @@ export default function FoundationPreview() {
       <SignUpScreen
         initialFullName={userName || signupDraft?.fullName || ''}
         initialEmail={userEmail || signupDraft?.email || ''}
-        initialPhone={typeof onboardingDraft?.phone === 'string' && onboardingDraft.phone ? onboardingDraft.phone : signupDraft?.phone || ''}
-        initialCity={typeof onboardingDraft?.current_city === 'string' && onboardingDraft.current_city ? onboardingDraft.current_city : signupDraft?.currentCity || ''}
-        initialWorkStatus={typeof onboardingDraft?.work_status === 'string' && onboardingDraft.work_status ? onboardingDraft.work_status : signupDraft?.workStatus || ''}
-        initialReferralCode={collegeReferralCode || signupDraft?.referralCode || ''}
+        initialPhone={signupDraft?.phone || ''}
+        initialReferralCode={signupDraft?.referralCode || ''}
         onDraftChange={setSignupDraft}
-        initialFileMeta={fileMeta}
-        initialCareerDetails={onboardingDraft ?? undefined}
-        onResumeSelected={(meta) => {
-          setFileMeta(meta);
-          setIntakePayload(meta ? { source: 'upload', fileMeta: meta } : undefined);
-          setResumeVersionId(undefined);
-        }}
         onBack={() => setStep(LANGUAGE_CHOICE_ENABLED ? 'language' : 'intro')}
         onNavigateToLogin={() => setStep('login')}
         onSubmit={async (data, isUnconfirmed) => {
-          await updatePendingResume({
-            email: data.email.toLowerCase(),
-            fullName: data.fullName,
-            details: data.details,
-            referralCode: data.referralCode,
-          });
-          setCollegeReferralCode(data.referralCode ?? '');
-          setOnboardingDraft(data.details);
+          await keepSignUp({ email: data.email, fullName: data.fullName, phone: data.phone, referralCode: data.referralCode });
           setUserEmail(data.email);
           setUserName(data.fullName);
           setUserPassword(data.password);
           if (isUnconfirmed) {
             setStep('verify-email');
           } else {
-            if (userName !== data.fullName) await updateCandidateName(data.fullName).catch(() => undefined);
-            await saveCareerProfile(data.details, null, false, fileMeta?.fileName)
-              .catch((error) => console.warn('Could not save the sign-up details:', error));
-            setOnboardingDraft(null);
             await openAccount(data.email);
           }
         }}
@@ -437,8 +434,6 @@ export default function FoundationPreview() {
           if (name) {
             setUserName(name);
           }
-          // The code was entered, and the login after it had to be typed.
-          await saveTyped(data.session.email);
           setUserPassword('');
           await openAccount(data.session.email);
         }}
@@ -491,7 +486,6 @@ export default function FoundationPreview() {
           }
 
           // 3. What they typed, then wherever the server says they are.
-          await saveTyped(userEmail);
           await openAccount(userEmail);
         }}
         onResendCode={async () => {
@@ -508,7 +502,7 @@ export default function FoundationPreview() {
         code={collegeReferralCode}
         onDone={() => {
           setCollegeReferralCode('');
-          setStep('subscribe');
+          void clearSignUp().catch(() => undefined).then(() => openAccount(session?.email));
         }}
       />
     );
