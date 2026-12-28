@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { load, screen, reactNative } = require('./support/screen.cjs');
-const { lines } = require('./support/text-lines.cjs');
+const { lines, measure } = require('./support/text-lines.cjs');
 
 const SLIDES = ['Build your career profile', 'Find jobs that fit you', 'Practise for the big day', 'Grow a little every day', 'Good news finds you'];
 
@@ -81,18 +81,22 @@ test('five slides, each with a picture, a title, a sentence and a good word', as
 
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
-test('every title is one line and every paragraph three, on any phone', async () => {
+test('every title is one line and every paragraph two, the second shorter, on any phone', async () => {
   for (const [width, height] of [[320, 568], [346, 740], [360, 592], [360, 800], [375, 667], [390, 844], [412, 915], [430, 932], [480, 1000]]) {
     const { page, view } = await open({ width, height });
     const taken = (words) => {
       const style = flat(page.all().find((node) => node.type === 'Text' && node.props.children === words).props.style);
       const beside = 2 * flat(page.all().find((node) => node.props.testID === 'slide-title').props.style).paddingHorizontal;
+      const room = Math.min(style.maxWidth, width - beside);
       // A phone may draw a letter a little wider than the font says.
-      return lines(words, style, Math.min(style.maxWidth, width - beside) * 0.985).length;
+      return [1, 0.985, 0.965].map((share) => lines(words, style, room * share).map((line) => measure(line, style)));
     };
     for (const slide of view.WELCOME_SLIDES) {
-      assert.equal(taken(slide.title), 1, `${width}: ${slide.title}`);
-      assert.equal(taken(slide.text), 3, `${width}: ${slide.text}`);
+      for (const widths of taken(slide.title)) assert.equal(widths.length, 1, `${width}: ${slide.title}`);
+      for (const widths of taken(slide.text)) {
+        assert.equal(widths.length, 2, `${width}: ${slide.text}`);
+        assert.ok(widths[1] < widths[0] * 0.85, `${width}: the second line of "${slide.text}" is ${Math.round(100 * widths[1] / widths[0])}% of the first`);
+      }
     }
   }
 });

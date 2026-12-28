@@ -9,7 +9,24 @@ states. Newest entries first.
 
 ---
 
-## `uat` merged into the onboarding branch
+## 2026-12-28 — Two lines on every slide, the second shorter
+
+The user found three lines too much text. Every paragraph on the app's first page is now two
+lines, the second shorter than the first, on all five slides. Titles stay one line, and the
+pictures, titles and good words are unchanged. The first slide keeps the sentence about when
+scoring starts.
+
+`welcome-slides.cjs` measures it with the app's own font at nine phone sizes, and again with
+letters 1.5% and 3.5% wider: two lines, the second at most 85% of the first. Counted in a
+browser at 320, 346, 360, 390 and 430 wide: nothing moves between slides and nothing scrolls.
+Not on a phone. All 101 app test files pass; types clean, lint 0 errors.
+
+Next: the next onboarding screen the user sends. The website waits until the app's screens
+are finished.
+
+---
+
+## 2026-12-28 — `uat` merged into the onboarding branch
 
 `uat` (`581f8828`, pull request 125) is merged into this branch: both kinds of AI interview
 seats on one job, one place for career details, and app fixes.

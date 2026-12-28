@@ -46,7 +46,7 @@ test('it keeps the picture, the title and the words under it', async () => {
   const { page } = await open();
   assert.equal(page.all().find((node) => node.type === 'Image').props.source, 'intro-hero.png');
   assert.ok(page.shows('Build your career profile'));
-  assert.ok(page.shows('Start with your resume/CV, review your details, and discover opportunities. Scoring starts once you have a plan or a college seat.'));
+  assert.ok(page.shows('Add your resume/CV. Scoring starts once you have a plan or a college seat.'));
 });
 
 test('"Create Account" starts sign-up, and "Sign In" is for somebody who has one', async () => {

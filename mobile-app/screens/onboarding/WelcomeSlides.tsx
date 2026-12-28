@@ -21,36 +21,36 @@ import { Colors, Layout, Radii, Spacing } from '@/theme/tokens';
 export const SLIDE_MS = 6000;
 const MOVE_MS = 420;
 
-/** Every title is one line and every paragraph three, on any phone: `welcome-slides.cjs` measures them. */
+/** Every title is one line and every paragraph two, the second shorter, on any phone: `welcome-slides.cjs` measures them. */
 export const WELCOME_SLIDES = [
   {
     picture: 'profile',
     title: 'Build your career profile',
-    text: 'Start with your resume/CV, review your details, and discover opportunities. Scoring starts once you have a plan or a college seat.',
+    text: 'Add your resume/CV. Scoring starts once you have a plan or a college seat.',
     note: 'Every big career starts small',
   },
   {
     picture: 'jobs',
     title: 'Find jobs that fit you',
-    text: 'See jobs matched to your skills, your city and your experience. Look through what each one asks for, and apply in a few taps.',
+    text: 'See jobs matched to your skills and your city, and apply in a few taps.',
     note: 'Your skills count',
   },
   {
     picture: 'interview',
     title: 'Practise for the big day',
-    text: 'Take a mock interview with questions written for your resume. Answer out loud, then read helpful feedback on every answer.',
+    text: 'Take a mock interview on your resume, and get feedback on every answer.',
     note: 'It’s okay to be nervous',
   },
   {
     picture: 'course',
     title: 'Grow a little every day',
-    text: 'Learn new skills from short video lessons whenever you have a few minutes, and come back each day to keep your streak going.',
+    text: 'Learn new skills from short video lessons, and keep your daily streak going.',
     note: 'Small steps add up',
   },
   {
     picture: 'news',
     title: 'Good news finds you',
-    text: 'We let you know when an employer shortlists you, invites you to an interview or sends you a message, so you know what comes next.',
+    text: 'We tell you when an employer shortlists you or invites you to an interview.',
     note: 'We are cheering for you',
   },
 ] as const;
