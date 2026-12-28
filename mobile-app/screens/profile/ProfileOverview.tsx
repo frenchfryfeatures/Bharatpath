@@ -23,28 +23,23 @@ export const SectionStatus = ({ needed }: { needed: number }) => needed ? (
 );
 
 export function ProfileSummary({ percent, missing, onAdd }: {
-  /** Null: it could not be read. */
-  percent: number | null;
+  percent: number;
   missing: readonly { key: string; label: string }[];
   onAdd: (key: string) => void;
 }) {
-  const left = leftOf(missing.length);
-  const shown = missing.length ? percent : 100;
   return (
     <View style={styles.card}>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.title}>
-          {!missing.length ? 'Your profile is complete' : percent === null ? left : `Your profile is ${percent}% complete`}
+          {missing.length ? `Your profile is ${percent}% complete` : 'Your profile is complete'}
         </Text>
         {!missing.length && <CheckCircle size={22} color={Colors.green.fg} />}
       </View>
-      {shown !== null && (
-        <View accessibilityRole="progressbar" accessibilityLabel="Profile completed" accessibilityValue={{ min: 0, max: 100, now: shown }} style={styles.track}>
-          <View style={[styles.fill, !missing.length && styles.done, { width: `${shown}%` }]} />
-        </View>
-      )}
+      <View accessibilityRole="progressbar" accessibilityLabel="Profile completed" accessibilityValue={{ min: 0, max: 100, now: percent }} style={styles.track}>
+        <View style={[styles.fill, !missing.length && styles.done, { width: `${percent}%` }]} />
+      </View>
       {missing.length ? <>
-        <Text style={styles.muted}>{percent === null ? 'Add these to complete your profile.' : `${left}. Add them to complete your profile.`}</Text>
+        <Text style={styles.muted}>{`${leftOf(missing.length)}. Add them to complete your profile.`}</Text>
         <MissingChips fields={missing} onPress={onAdd} />
       </> : <Text style={styles.muted}>All the required details are filled in.</Text>}
     </View>
@@ -75,7 +70,7 @@ export function DetailSection({ title, rows, onEdit, onAdd }: { title: string; r
       <View style={styles.rows}>
         {rows.map((row, index) => {
           const under = (row.value?.length ?? 0) > LONG;
-          const name = <Text style={[styles.name, !under && styles.beside]}>{row.label}{row.required && <Text style={styles.star}>{' *'}</Text>}</Text>;
+          const name = <Text style={styles.name}>{row.label}{row.required && <Text style={styles.star}>{' *'}</Text>}</Text>;
           const line = [styles.row, index > 0 && styles.ruled, under && styles.stacked];
           if (row.value) return <View key={row.key} style={line}>{name}<Text style={[styles.value, under ? styles.whole : styles.right]}>{row.value}</Text></View>;
           return (
@@ -159,11 +154,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, paddingVertical: 10 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 2 },
   ruled: { borderTopWidth: 1, borderTopColor: Colors.surface.hairline },
-  name: { fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: Colors.text.muted },
-  beside: { flex: 1 },
+  name: { flexShrink: 1, fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: Colors.text.muted },
   star: { color: Colors.red.fg },
   value: { fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: Colors.navy },
-  right: { maxWidth: '58%', textAlign: 'right' },
+  // A short name leaves its room to the answer: an email must not break in the middle.
+  right: { flexShrink: 1, textAlign: 'right' },
   whole: { maxWidth: '100%' },
   optional: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 20, color: Colors.text.muted },
   part: { gap: 3 },

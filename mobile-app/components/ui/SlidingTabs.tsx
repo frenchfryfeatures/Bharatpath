@@ -6,12 +6,14 @@ import { Colors, Radii } from '@/theme/tokens';
 
 const SLIDE_MS = 260;
 
-export function SlidingTabs<Key extends string>({ label, options, selected, onChange }: {
+export function SlidingTabs<Key extends string>({ label, options, selected, onChange, disabled }: {
   label: string;
   /** `count`: how many they have added there. `needed`: how many answers it still lacks. */
   options: readonly { key: Key; label: string; count?: number; needed?: number }[];
   selected: Key;
   onChange: (key: Key) => void;
+  /** While the page is saving: a press would move the highlight and not the page. */
+  disabled?: boolean;
 }) {
   const still = useReducedMotion();
   const index = Math.max(0, options.findIndex((option) => option.key === selected));
@@ -31,7 +33,7 @@ export function SlidingTabs<Key extends string>({ label, options, selected, onCh
       <View style={styles.row} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         {part > 0 && <Animated.View pointerEvents="none" style={[styles.thumb, styles.highlight, { width: part, transform: [{ translateX: place.interpolate({ inputRange: [0, 1], outputRange: [0, part] }) }] }]} />}
         {options.map((option, at) => (
-          <Pressable key={option.key} accessibilityRole="tab" accessibilityState={{ selected: at === index }}
+          <Pressable key={option.key} disabled={disabled} accessibilityRole="tab" accessibilityState={{ selected: at === index }}
             accessibilityLabel={option.needed ? `${option.label}, ${option.needed} needed` : option.count ? `${option.label}, ${option.count} added` : option.label}
             hitSlop={{ top: 5, bottom: 5 }}
             // It moves at once: the boxes of the next tab take a moment to draw.

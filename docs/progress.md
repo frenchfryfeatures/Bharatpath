@@ -9,6 +9,36 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Profile details: what an independent review found
+
+An independent review of the three changes above found seven separate faults, each shown to be
+real before it was touched. All are fixed, each with a test that failed first.
+
+- **A change somebody backed out of was still saved**, by the next save in any other section. A
+  working professional who pressed "I'm a fresher", thought better of it and left the form lost
+  their job details when they added their gender. The arrow now asks "Leave without saving?", and
+  what is discarded is gone.
+- **Save did nothing, and said nothing**, for somebody whose course is not in our list and whose
+  specialization is empty. Only what is on the screen can stop a section now, and the page shows
+  specialization as required for them, as the server always counted it.
+- **The page counts from the answers it shows** (`services/profile/profileProgress.ts`). It read
+  the count from `GET /candidate/onboarding`, which answers for a resume still waiting to be
+  approved, so it could say "complete" over an empty row. `backend/tests/fixtures/
+  profile_progress.json` holds the app's count equal to `career.progress`: change one, change both.
+- Somebody who left their job is asked for their "Previous Company", on Home too (the server's
+  `checklist`). Years of experience are marked "Required" like the rest. The section tabs hold
+  still during a save. An ordinary email fits on one line at 360 wide.
+
+Tests: 107 app test files pass, types clean, lint 0 errors. Server: 2 new; the 64 tests in the
+files that read the checklist pass; ruff, mypy and both rule checks clean. Before this entry's one
+server change (the labels), the 25 onboarding and preferences files (291), and all unit and rule
+tests, passed except `test_cors[5173]`, which always fails here because of the local `.env`.
+Seen in a browser at 320 and 360 wide. **Not seen on a real phone.**
+
+**Next:** whatever the user says about these screens. The website waits for them.
+
+---
+
 ## 2026-12-29 — Profile details and the Home card say what must be filled
 
 Asked for by the user: the two were hard to read, and nothing said which details must be filled.

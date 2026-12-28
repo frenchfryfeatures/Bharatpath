@@ -26,23 +26,27 @@ const SAVED = {
   phone: '+919820011223', current_city: 'Pune', work_status: 'EXPERIENCED', experience_years: 2, experience_months: 7, company_name: 'Reliance Retail',
   employment_start: '2024-06', annual_salary_currency: 'INR', annual_salary: null, industry: '', institution: 'Fergusson College', headline: '', gender: '',
 };
-const LEFT = { profile_percent: 77, missing_fields: [{ key: 'annual_salary', label: 'Annual Salary', held_by: 'DETAILS' }, { key: 'gender', label: 'Gender', held_by: 'DETAILS' }] };
 
-async function open({ details = {}, state = LEFT, professional = null, field: at } = {}) {
+async function open({ form = FORM, details = {}, professional = null, field: at, fails } = {}) {
   const sent = [];
   const opened = [];
-  const server = { state, asked: 0, profile: { details: { ...SAVED, ...details }, details_revision: 'r1', resume_version_id: 'v1', resume_file_id: 'f1', completed: false, professional } };
+  const asked = [];
+  const server = { profile: { details: { ...SAVED, ...details }, details_revision: 'r1', resume_version_id: 'v1', resume_file_id: 'f1', completed: false, professional } };
   const page = screen(() => view.CareerDetailsScreen({ onBack: () => opened.push('left'), onDone() {}, field: at }));
   const shared = { react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative };
   shared['@/theme/tokens'] = load('theme/tokens.ts', shared);
   shared['@/components/ui/MissingChips'] = load('components/ui/MissingChips.tsx', shared);
   shared['@/components/ui/SlidingTabs'] = load('components/ui/SlidingTabs.tsx', shared);
   const career = load('services/api/career.ts', { './client': { apiRequest: async (url, options) => {
-    if (url.endsWith('/form')) return FORM;
+    if (url.endsWith('/form')) return form;
+    if (options?.method === 'PUT' && fails) { await fails; throw new Error('offline'); }
     if (options?.method === 'PUT') { sent.push(options.body); server.profile = { ...server.profile, details: options.body.details }; }
     return { ...server.profile };
   } } });
   shared['@/services/api/career'] = career;
+  const education = load('services/api/educationState.ts');
+  shared['@/services/api/educationState'] = education;
+  shared['@/services/profile/profileProgress'] = load('services/profile/profileProgress.ts', shared);
   shared['@/services/profile/profileDisplay'] = load('services/profile/profileDisplay.ts');
   shared['@/screens/profile/ProfileOverview'] = load('screens/profile/ProfileOverview.tsx', shared);
   const questions = load('screens/onboarding/conversationQuestions.ts');
@@ -52,23 +56,22 @@ async function open({ details = {}, state = LEFT, professional = null, field: at
     '@/context/AuthContext': { useAuthContext: () => ({ candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} }) },
     '@/services/api/client': { ApiError: class extends Error {} },
     '@/services/api/auth': { updateCandidateName: async () => ({}) },
-    '@/services/api/onboardingState': { getOnboardingState: async () => { server.asked += 1; if (!server.state) throw new Error('lost'); return server.state; } },
+    '@/components/feedback/AppAlert': { AppAlert: { alert: (title, words, buttons) => asked.push({ title, buttons }) } },
     '@/services/api/taxonomyState': { isTaxonomyKey: () => false, taxonomyErrors: () => ({}) },
-    '@/services/api/educationState': { isEducationKey: () => false, educationErrors: () => ({}) },
     '@/utils/fullName': load('utils/fullName.ts'), '@/utils/salaryInput': load('utils/salaryInput.ts'),
     '@/utils/logger': { logger: { step() {}, info() {}, warn() {}, error() {} } },
     '@/screens/onboarding/conversationValidation': load('screens/onboarding/conversationValidation.ts', { './conversationQuestions': questions, '@/services/api/career': career }),
   });
   await page.settle();
   const named = (label) => page.all().find((node) => node.props.accessibilityLabel === label);
-  return { page, sent, opened, server, named, async go(label) { assert.ok(named(label), `${label}: ${page.text()}`); named(label).props.onPress(); await page.settle(); } };
+  return { page, sent, opened, asked, server, named, async go(label) { assert.ok(named(label), `${label}: ${page.text()}`); named(label).props.onPress(); await page.settle(); } };
 }
 
 test('the top of the page says how much is done and names what is still needed', async () => {
   const { page, named } = await open();
-  assert.ok(page.shows('Your profile is 77% complete'), page.text());
+  assert.ok(page.shows('Your profile is 80% complete'), page.text());
   assert.ok(page.shows('2 required details left'));
-  assert.equal(page.all().find((node) => node.props.accessibilityRole === 'progressbar').props.accessibilityValue.now, 77);
+  assert.equal(page.all().find((node) => node.props.accessibilityRole === 'progressbar').props.accessibilityValue.now, 80);
   for (const label of ['Add annual salary', 'Add gender']) assert.ok(named(label), label);
 });
 
@@ -102,17 +105,10 @@ test('a fresher is not asked about a job they never had', async () => {
 });
 
 test('with nothing left it says so, and asks for nothing', async () => {
-  const { page } = await open({ details: { annual_salary: 300000, gender: 'FEMALE' }, state: { profile_percent: 100, missing_fields: [] } });
+  const { page } = await open({ details: { annual_salary: 300000, gender: 'FEMALE' } });
   assert.ok(page.shows('Your profile is complete'), page.text());
   assert.doesNotMatch(page.text(), /needed|required details? left/);
   assert.match(page.text(), /₹3,00,000/);
-});
-
-test('when the percentage cannot be read, what is needed is still named', async () => {
-  const { page, named } = await open({ state: null });
-  assert.doesNotMatch(page.text(), /%/);
-  assert.ok(page.shows('2 required details left'), page.text());
-  assert.ok(named('Add gender'));
 });
 
 test('the form marks each box as needed or optional, and each section with some left', async () => {
@@ -130,9 +126,8 @@ test('the form marks each box as needed or optional, and each section with some 
 });
 
 test('one section is saved while another still needs something, and the page says what is left', async () => {
-  const { page, sent, server, go } = await open({ field: 'gender' });
+  const { page, sent, go } = await open({ field: 'gender' });
   await page.press('female');
-  server.state = { profile_percent: 90, missing_fields: [LEFT.missing_fields[0]] };
   await page.press('Save');
   assert.equal(sent[0]?.details.gender, 'FEMALE', page.text());
   assert.equal(sent[0].complete, false);
@@ -144,21 +139,85 @@ test('one section is saved while another still needs something, and the page say
 test('the arrow at the top leaves the form for the page, whichever section is open', async () => {
   const { page, opened, go } = await open({ field: 'gender' });
   await go('Back');
-  assert.ok(page.shows('Your profile is 77% complete'), page.text());
+  assert.ok(page.shows('Your profile is 80% complete'), page.text());
   await go('Back');
   assert.deepEqual(opened, ['left']);
 });
 
-test('what was typed and not saved is not shown as saved', async () => {
-  const { page, named, go } = await open();
-  await go('Edit Basic details');
-  await go('Work, 1 needed');
-  named('Current Company').props.onChangeText('Infosys');
-  await page.settle();
-  await go('Back');
-  assert.ok(page.shows('Reliance Retail'), page.text());
+test('leaving with changes that are not saved asks first, and what is discarded is never saved later', async () => {
+  const { page, named, go, asked, sent } = await open();
   await go('Edit Employment details');
-  assert.equal(named('Current Company').props.value, 'Infosys', 'and is not lost');
+  await page.press('fresher'); // It empties the whole job.
+  await go('Back');
+  assert.equal(asked.length, 1);
+  assert.ok(named('Save profile'), 'the form stays while they are asked');
+  asked[0].buttons.find((button) => /discard/i.test(button.text)).onPress();
+  await page.settle();
+  assert.ok(page.shows('Reliance Retail'), page.text());
+  await go('Add gender');
+  await page.press('female');
+  await page.press('Save');
+  assert.deepEqual([sent[0].details.work_status, sent[0].details.company_name, sent[0].details.gender], ['EXPERIENCED', 'Reliance Retail', 'FEMALE']);
+  // Saved, or never touched: nothing to ask about.
+  await go('Edit Employment details');
+  await go('Back');
+  assert.equal(asked.length, 1);
+});
+
+test('an answer missing in another section never stops a save, and never in silence', async () => {
+  // Their course is not in our list, so its specialization must be typed.
+  const custom = { highest_qualification: 'Graduation', highest_qualification_id: 'q1', course: 'B.Voc Retail', course_id: null, specialization: '', specialization_id: null, education_others: { course: 'B.Voc Retail' } };
+  const form = [...FORM,
+    field('education', 'highest_qualification', 'Highest qualification', 'text', 'ALWAYS', 'ALWAYS'),
+    field('education', 'course', 'Course', 'text', 'ALWAYS', 'ALWAYS'),
+    field('education', 'specialization', 'Specialization', 'text', 'NEVER', 'ALWAYS')];
+  const { page, named, sent, go } = await open({ form, details: custom, field: 'gender' });
+  await page.press('female');
+  await page.press('Save');
+  assert.equal(sent[0]?.details.gender, 'FEMALE', page.text());
+  assert.equal(sent[0].complete, false);
+  assert.ok(named('Add specialization'), page.text());
+  await go('Add specialization');
+  assert.match(page.text(), /Specialization \*/);
+  assert.ok(named('Education, 1 needed'));
+});
+
+test('someone who left their job is asked for the job they had', async () => {
+  const { page, named } = await open({ details: { currently_employed: 'NO', company_name: '', experience_years: 0, experience_months: 0 } });
+  assert.ok(named('Add previous company'), page.text());
+  assert.ok(named('Add total work experience'));
+  assert.ok(!page.shows('Current Company'));
+});
+
+test('years of experience are marked like every other box that is needed', async () => {
+  const { page, go } = await open({ details: { experience_years: 0, experience_months: 0, annual_salary: 300000 } });
+  await go('Edit Employment details');
+  assert.match(page.text(), /1 needed.*Experience — years \*.*Required/s);
+});
+
+test('the sections stay where they are while one is being saved', async () => {
+  let drop;
+  const { page, named, go } = await open({ details: { annual_salary: 300000 }, fails: new Promise((resolve) => { drop = resolve; }) });
+  await go('Edit Employment details');
+  void page.press('Save and continue');
+  await page.settle();
+  assert.equal(named('Education').props.disabled, true);
+  drop();
+  await page.settle();
+  assert.equal(named('Education').props.disabled, false);
+  assert.equal(named('Work').props.accessibilityState.selected, true);
+});
+
+// The same cases are run on the server's own rule, in backend/tests/unit/test_profile_progress.py.
+test('the percentage and what is left are the ones the server counts', () => {
+  const { fields, cases } = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../../backend/tests/fixtures/profile_progress.json'), 'utf8'));
+  const career = load('services/api/career.ts');
+  const { profileProgress } = load('services/profile/profileProgress.ts', { '@/services/api/career': career, '@/services/api/educationState': load('services/api/educationState.ts') });
+  assert.ok(cases.length >= 8);
+  for (const { why, details, name, percent, missing } of cases) {
+    const counted = profileProgress(fields, details, name);
+    assert.deepEqual([counted.percent, [...counted.missing].sort()], [percent, [...missing].sort()], why);
+  }
 });
 
 test('the resume part is one line for each entry, and is edited on the resume', async () => {

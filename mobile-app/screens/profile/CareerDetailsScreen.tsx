@@ -3,7 +3,8 @@ import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
 import { DetailSection, ProfileSummary, ResumeFacts, SectionStatus, type DetailRow } from '@/screens/profile/ProfileOverview';
 import { SlidingTabs } from '@/components/ui/SlidingTabs';
-import { getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
+import { lacks, profileProgress, requires } from '@/services/profile/profileProgress';
+import { AppAlert } from '@/components/feedback/AppAlert';
 import { nameProblem } from '@/utils/fullName';
 import { formatSalaryInput } from '@/utils/salaryInput';
 import { EducationField, useEducationAutoNA } from "@/components/inputs/EducationField";
@@ -39,8 +40,6 @@ import {
     getCareerFields,
     getCareerProfile, prefillCareerProfile, saveCareerProfile,
     careerDetailsForSave,
-    missingRequiredCareerFields,
-    fieldRequired as baseFieldRequired,
     askedInProfileOnly,
     fieldVisible,
     type CareerField,
@@ -59,8 +58,6 @@ const groups = [
 const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const plural = (count: number, word: string) => (count ? `${count} ${word}${count === 1 ? '' : 's'}` : '');
-/** The percentage is the server's, the same one Home shows. Without it the page still names what is left. */
-const readLeft = async () => { try { return await getOnboardingState(); } catch { return null; } };
 const isSalary = (key: string) => key === 'annual_salary' || key === 'preferred_salary';
 
 export function CareerDetailsScreen({
@@ -87,7 +84,8 @@ export function CareerDetailsScreen({
     versionId ?? null,
   );
   const [draft, setDraft] = useState<CareerDetails>({});
-  const [left, setLeft] = useState<OnboardingState | null>(null);
+  /** Something was changed since it was last saved. */
+  const changed = useRef(false);
   const hideEducationSpecialization = useEducationAutoNA(draft, setDraft);
   const [editing, setEditing] = useState(false);
   const [step, setStep] = useState(0);
@@ -185,7 +183,27 @@ export function CareerDetailsScreen({
     promise: Promise<CareerProfile>;
   } | null>(null);
 
-  const goBack = () => (editing ? setEditing(false) : onBack());
+  // What was changed and not saved goes with the form. Kept behind the page, it
+  // was sent with the next save, whichever section that was in.
+  const leaveForm = () => {
+    if (changed.current) {
+      setDraft(profile?.details ?? {});
+      setFullName(candidateFullName ?? '');
+      setLists({});
+      changed.current = false;
+    }
+    setErrors({});
+    setError('');
+    setEditing(false);
+  };
+  const goBack = () => {
+    if (!editing) onBack();
+    else if (!changed.current) leaveForm();
+    else AppAlert.alert('Leave without saving?', 'The changes you made here are not saved yet.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard changes', style: 'destructive', onPress: leaveForm },
+    ]);
+  };
   const goTo = (to: number) => {
     setInvalidTarget(null);
     setStep(to);
@@ -193,7 +211,7 @@ export function CareerDetailsScreen({
   };
 
   const fieldRequired = (field: CareerField, details: CareerDetails) =>
-    baseFieldRequired(field, details) ||
+    requires(field, details) ||
     (serverRequiresSkills && field.key === 'key_skills');
 
   const manualFieldsForStep = (
@@ -207,12 +225,6 @@ export function CareerDetailsScreen({
       // Gender must be filled, and came after four answers that need not be.
     ).sort((one, other) => (groups[stepIndex]?.key === 'preferences' ? Number(fieldRequired(other, details)) - Number(fieldRequired(one, details)) : 0));
 
-  /** A required answer that is not there yet, by the rule the server counts with. */
-  const lacks = (field: CareerField, details: CareerDetails) => {
-    if (field.key === 'experience_years') return details.work_status === 'EXPERIENCED' && !Number(details.experience_years) && !Number(details.experience_months);
-    const value = details[field.key];
-    return fieldRequired(field, details) && (field.key === 'annual_salary' ? value == null || value === '' : !value || (Array.isArray(value) && !value.length));
-  };
   const lacking = (at: number, details: CareerDetails, name: string) => [
     ...(at === 0 && !name.trim() ? [{ key: 'full_name', label: 'Full name' }] : []),
     ...manualFieldsForStep(at, details).filter((field) => lacks(field, details)).map(({ key, label }) => ({ key, label: careerLabel(key, label, details) })),
@@ -220,6 +232,7 @@ export function CareerDetailsScreen({
 
   const careerLabel = (key: string, label: string, details: CareerDetails = draft) => {
     const previous = details.work_status === 'EXPERIENCED' && details.currently_employed === 'NO';
+    if (key === 'experience_years') return 'Total work experience';
     if (previous && key === 'industry') return 'Previous Industry';
     if (previous && key === 'department') return 'Previous Department';
     if (previous && key === 'role_category') return 'Previous Role Category';
@@ -234,10 +247,11 @@ export function CareerDetailsScreen({
   };
 
 
-  // The page shows what is saved. What was typed and not saved waits in the form.
+  // The page shows what is saved, and counts what is missing from the same answers.
   const kept = profile?.details ?? {};
   const keptName = candidateFullName || fullName;
-  const missing = left?.missing_fields ?? groups.flatMap((_, at) => lacking(at, kept, keptName));
+  const progress = profileProgress(fields, kept, keptName);
+  const missing = progress.missing.map((key) => ({ key, label: key === 'full_name' ? 'Full name' : careerLabel(key, fields.find((field) => field.key === key)?.label ?? key, kept) }));
   const openForm = (key: string) => {
     const section = key === 'full_name' ? 'basic' : fields.find((field) => field.key === key)?.section;
     const at = groups.findIndex((group) => group.key === section);
@@ -256,15 +270,15 @@ export function CareerDetailsScreen({
     return month ? `${MONTHS[Number(month) - 1]} ${year}` : text;
   };
   const rowsOf = (at: number): DetailRow[] => {
-    const needed = (key: string) => missing.some((each) => each.key === key);
+    const needed = (key: string) => progress.missing.includes(key);
     const rows = manualFieldsForStep(at, kept)
       // Said together with the years, and with the amount.
       .filter((field) => field.key !== 'experience_months' && !field.key.endsWith('_salary_currency'))
       .map((field) => ({
         key: field.key,
-        label: field.key === 'experience_years' ? 'Total work experience' : careerLabel(field.key, field.label, kept),
+        label: careerLabel(field.key, field.label, kept),
         value: shown(field), needed: needed(field.key),
-        required: fieldRequired(field, kept) || needed(field.key) || (field.key === 'experience_years' && kept.work_status === 'EXPERIENCED'),
+        required: fieldRequired(field, kept),
       }));
     if (at) return rows;
     return [
@@ -322,8 +336,8 @@ export function CareerDetailsScreen({
     setBusy(true);
     setError('');
     logger.step('CareerDetailsScreen', 'Loading career fields & profile', { versionId });
-    Promise.all([getCareerFields(), getCareerProfile(), readLeft()])
-      .then(async ([specs, saved, state]) => {
+    Promise.all([getCareerFields(), getCareerProfile()])
+      .then(async ([specs, saved]) => {
         const shouldPrefill =
           !!versionId &&
           !saved.resume_version_id;
@@ -349,7 +363,6 @@ export function CareerDetailsScreen({
         if (alive) {
           setFields(specs);
           setProfile(saved);
-          setLeft(state);
           setDraft(saved.details);
           setActiveVersionId(versionId ?? saved.resume_version_id);
           const section = openAt === 'full_name' ? 'basic' : specs.find((spec) => spec.key === openAt)?.section;
@@ -374,7 +387,14 @@ export function CareerDetailsScreen({
     };
   }, [versionId, loadAttempt, openAt]);
 
+  /** The education and job lists change several answers at once. */
+  const replace = (key: string) => (next: CareerDetails) => {
+    changed.current = true;
+    setDraft(next);
+    setErrors((current) => ({ ...current, [key]: '' }));
+  };
   const update = (key: string, value: CareerDetails[string]) => {
+    changed.current = true;
     setDraft((current) => {
       const next = { ...current, [key]: value };
       if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) <= String(value)))) next.employment_end = "";
@@ -403,8 +423,10 @@ export function CareerDetailsScreen({
 
   const save = async (finishNow: boolean = false) => {
     if (!profile) return;
-    const nextErrors: Record<string, string> = {...taxonomyErrors(draft), ...educationErrors(draft)};
     const stepFields = manualFieldsForStep(step, draft);
+    // Only what is on the screen can stop this section. Anything else is said by its own.
+    const listed = Object.entries({...taxonomyErrors(draft), ...educationErrors(draft)});
+    const nextErrors: Record<string, string> = Object.fromEntries(listed.filter(([key]) => stepFields.some((field) => field.key === key)));
     const details = { ...draft };
     for (const field of stepFields) {
       const typed = isSalary(field.key) ? lists[field.key] : undefined;
@@ -481,8 +503,8 @@ export function CareerDetailsScreen({
     const isLastStep = step === groups.length - 1;
     // This section is kept even while another still needs something, and the page
     // then says what. It used to be refused until every section was filled.
-    const complete = isLastStep && !!fullName.trim() &&
-      !missingRequiredCareerFields(careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) })).length;
+    const complete = isLastStep && !listed.length &&
+      !profileProgress(fields, careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) }), fullName).missing.length;
     logger.step('CareerDetailsScreen', `Saving section "${groups[step].key}" (step ${step + 1}/${groups.length})`, {
       finishNow,
       activeVersionId,
@@ -510,7 +532,7 @@ export function CareerDetailsScreen({
         profile.details_revision,
       );
       setProfile(saved);
-      setLeft(await readLeft());
+      changed.current = false;
       setActiveVersionId(saved.resume_version_id);
       if (shouldFinish) {
         
@@ -602,7 +624,7 @@ export function CareerDetailsScreen({
       </View>
       {editing && (
         <View style={styles.tabs}>
-          <SlidingTabs label="Profile sections" selected={groups[step].key} onChange={(key) => { if (!busy) goTo(groups.findIndex((group) => group.key === key)); }}
+          <SlidingTabs label="Profile sections" disabled={busy} selected={groups[step].key} onChange={(key) => goTo(groups.findIndex((group) => group.key === key))}
             options={groups.map((group, at) => ({ key: group.key, label: group.tab, needed: lacking(at, draft, fullName).length }))} />
         </View>
       )}
@@ -632,7 +654,7 @@ export function CareerDetailsScreen({
             {error}
           </Text>
         )}
-        {!editing && <ProfileSummary percent={left?.profile_percent ?? null} missing={missing} onAdd={openForm} />}
+        {!editing && <ProfileSummary percent={progress.percent} missing={missing} onAdd={openForm} />}
         {editing ? (
           <>
             <>
@@ -658,7 +680,7 @@ export function CareerDetailsScreen({
                         ref={(input) => { inputRefs.current.fullName = input; }}
                         accessibilityLabel="Full name"
                         value={fullName}
-                        onChangeText={setFullName}
+                        onChangeText={(name) => { changed.current = true; setFullName(name); }}
                         onFocus={() => scrollToField('fullName')}
                         autoComplete="name"
                       />
@@ -683,7 +705,7 @@ export function CareerDetailsScreen({
                     if (field.key === 'experience_months') return null;
                     if (field.key === 'experience_years') return <View key={field.key} style={{flexDirection: 'row', gap: 12}}>
                       {(['experience_years', 'experience_months'] as const).map((key) => <View key={key} style={[styles.field, {flex: 1}]} ref={(view) => {fieldViews.current[key] = view;}} collapsable={false} onLayout={(event) => onFieldLayout(key, event)}>
-                        <Name label={key === 'experience_years' ? 'Experience — years' : 'Months'} required={key === 'experience_years'} plain={key === 'experience_months'} />
+                        <Name label={key === 'experience_years' ? 'Experience — years' : 'Months'} required={key === 'experience_years'} needed={key === 'experience_years' && lacks(field, draft)} plain={key === 'experience_months'} />
                         <DropdownSelect value={String(draft[key] ?? 0)} modalTitle={key === 'experience_years' ? 'Years of experience' : 'Additional months'} invalid={!!errors[key]} onChange={(value) => update(key, Number(value))}
                           options={Array.from({length: key === 'experience_years' ? 51 : 12}, (_, value) => ({value: String(value), label: key === 'experience_years' && value === 50 ? '50+ years' : `${value} ${key === 'experience_years' ? (value === 1 ? 'year' : 'years') : (value === 1 ? 'month' : 'months')}`}))} />
                         {!!errors[key] && <Text style={styles.error}>{errors[key]}</Text>}
@@ -707,10 +729,10 @@ export function CareerDetailsScreen({
                         {field.key === 'notice_period' && draft.currently_employed === 'NO' ? (
                           <DropdownSelect disabled value="IMMEDIATE" modalTitle="Notice Period" options={[{value: 'IMMEDIATE', label: 'Immediate'}]} onChange={() => {}} />
                         ) : isEducationKey(field.key) ? (
-                          <EducationField fieldKey={field.key} label={field.label} details={draft} invalid={!!errors[field.key]} onChange={(next) => {setDraft(next); setErrors((current) => ({...current, [field.key]: ''}));}} />
+                          <EducationField fieldKey={field.key} label={field.label} details={draft} invalid={!!errors[field.key]} onChange={replace(field.key)} />
                         ) : isTaxonomyKey(field.key) ? (
                           <TaxonomyField fieldKey={field.key} label={careerLabel(field.key, field.label)} details={draft} invalid={!!errors[field.key]}
-                            onChange={(next) => {setDraft(next); setErrors((current) => ({...current, [field.key]: ''}));}} />
+                            onChange={replace(field.key)} />
                         ) : field.type === 'select' ? (
                           <View style={styles.options}>
                             {field.options.map((option) => (

@@ -50,7 +50,9 @@ _DOCUMENT_FIELDS = {
 def checklist(details: CareerDetails, name: str | None) -> tuple[int, list[MissingField]]:
     percent, missing = progress(details, name)
     labels = {field["key"]: field["label"] for field in form_fields()}
-    labels["full_name"] = "Full name"
+    labels |= {"full_name": "Full name", "experience_years": "Total work experience"}
+    if details.work_status == "EXPERIENCED" and details.currently_employed == "NO":
+        labels |= {"company_name": "Previous Company", "job_title": "Previous Job Title"}
     return percent, [
         MissingField(
             key=key, label=labels[key], held_by="RESUME" if key in _DOCUMENT_FIELDS else "DETAILS"

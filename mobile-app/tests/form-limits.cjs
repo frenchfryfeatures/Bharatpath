@@ -83,6 +83,7 @@ async function openProfile(title, details = {}, professional = null, field = und
   } } });
   const questions = load('screens/onboarding/conversationQuestions.ts');
   const parts = { ...shared(page), '@/services/api/career': career };
+  parts['@/services/profile/profileProgress'] = load('services/profile/profileProgress.ts', { '@/services/api/career': career, '@/services/api/educationState': load('services/api/educationState.ts') });
   for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) parts[`@/${part}`] = load(`${part}.tsx`, parts);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
   const view = load('screens/profile/CareerDetailsScreen.tsx', {
