@@ -22,6 +22,7 @@ async function home({ state = {}, score, missing = null, kept = {}, finish } = {
   });
   const shared = { react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative };
   shared['@/theme/tokens'] = load('theme/tokens.ts', shared);
+  shared['@/components/ui/MissingChips'] = load('components/ui/MissingChips.tsx', shared);
   const card = load('components/cards/CompleteProfileCard.tsx', shared);
   const storage = { getItem: async (key) => kept[key] ?? null, setItem: async (key, value) => { kept[key] = value; } };
   const hook = load('hooks/useHomeSetup.ts', {
@@ -45,19 +46,29 @@ async function home({ state = {}, score, missing = null, kept = {}, finish } = {
 test('the card names what is left, says it is not the score, and opens the first of them', async () => {
   const { page, went } = await home();
   const words = page.text();
-  for (const said of ['Complete your profile', '72%', '3 details left: gender, course type, starting year', 'Not part of your Bharatpath Score.']) assert.ok(words.includes(said), words);
+  for (const said of ['Complete your profile', '72%', '3 details left', 'Gender', 'Course type', 'Starting year', 'Not part of your Bharatpath Score.']) assert.ok(words.includes(said), words);
   const bar = page.all().find((node) => node.props.accessibilityRole === 'progressbar');
   assert.deepEqual(bar.props.accessibilityValue, { min: 0, max: 100, now: 72 });
   await page.press('Finish profile');
   assert.deepEqual(went, ['/profile-details?field=gender']);
 });
 
+test('each detail that is left opens the form at that detail', async () => {
+  const { page, went } = await home();
+  page.all().find((node) => node.props.accessibilityLabel === 'Add course type').props.onPress();
+  assert.deepEqual(went, ['/profile-details?field=course_type']);
+});
+
 test('many left: the first three, and how many more', async () => {
   const more = [...MEMBER.missing_fields, { key: 'notice_period', label: 'Notice Period' }, { key: 'institution', label: 'University / Institute' }];
   const { page } = await home({ state: { missing_fields: more } });
-  assert.match(page.text(), /5 details left: gender, course type, starting year and 2 more/);
+  assert.match(page.text(), /5 details left/);
+  assert.match(page.text(), /Gender.*Course type.*Starting year.*2 more/s);
+  assert.doesNotMatch(page.text(), /Notice Period|University/);
   const one = await home({ state: { missing_fields: [more[0]] } });
-  assert.match(one.page.text(), /1 detail left: gender/);
+  assert.match(one.page.text(), /1 detail left/);
+  assert.match(one.page.text(), /Gender/);
+  assert.doesNotMatch(one.page.text(), /more/);
 });
 
 test('nothing left, nothing shown; and nothing is made up when the server cannot be reached', async () => {
