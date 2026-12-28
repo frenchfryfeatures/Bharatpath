@@ -29,6 +29,7 @@ from tests.integration.ai_interview_helpers import (
     rows,
     save_questions,
     scalar,
+    start,
     when,
 )
 from tests.integration.test_candidate_marketplace import _apply, _candidate, _employer, _job
@@ -49,7 +50,7 @@ async def test_what_is_bought_is_shown_before_paying(client: Any, mint_token: An
         view = await overview(client, employer, job)
 
     assert view["can_buy"] is True and view["cannot_buy_reason"] is None
-    assert view["seats"] is None and view["kind"] is None
+    assert view["seats"] is None and view["seats_by_kind"] == []
     assert {offer["kind"] for offer in view["offers"]} == {"AUDIO", "VIDEO"}
     for offer in view["offers"]:
         assert offer["seats"] == 25 and offer["price_minor"] > 0
@@ -98,8 +99,9 @@ async def test_a_package_arrives_only_with_its_verified_payment(
         assert await _settle(client, payment) == "APPLIED"
         bought = await overview(client, employer, job)
 
-    assert bought["kind"] == "VIDEO" and bought["language"] == "en"
+    assert bought["language"] == "en"
     assert bought["seats"] == {"total": 25, "used": 0, "reserved": 0, "remaining": 25}
+    assert bought["seats_by_kind"] == [{"kind": "VIDEO", **bought["seats"]}]
     # What was on the screen is kept, and it is what was granted.
     [shown] = await rows("SELECT * FROM ai_interview_checkouts WHERE job_id = :j", j=job["id"])
     assert shown["seats"] == 25 and shown["kind"] == "VIDEO"
@@ -157,21 +159,92 @@ async def test_a_double_press_is_one_payment_and_a_repeated_message_one_package(
     assert view["seats"]["total"] == 25 and other["seats"] is None
 
 
-async def test_a_second_package_adds_seats_and_keeps_the_kind(client: Any, mint_token: Any) -> None:
+async def test_a_job_can_hold_audio_and_video_seats(client: Any, mint_token: Any) -> None:
     async with on_sale():
         employer, job = await bought_job(client, mint_token, kind="AUDIO")
+        await save_questions(client, employer, job, (Q1, True))
         await buy(client, employer, job, "AUDIO")
+        # Having bought one kind never takes the other off the shelf.
         view = await overview(client, employer, job)
-        assert view["seats"]["total"] == 50
-        # Audio or video is fixed for the job, so only that one is offered.
-        assert [offer["kind"] for offer in view["offers"]] == ["AUDIO"]
-        changed = await client.post(
-            f"{BASE}/jobs/{job['id']}/checkout",
-            json={"kind": "VIDEO"},
-            headers=employer["headers"],
+        assert [offer["kind"] for offer in view["offers"]] == ["AUDIO", "VIDEO"]
+        await buy(client, employer, job, "VIDEO")
+        view = await overview(client, employer, job)
+    assert view["seats"]["total"] == 75
+    assert [(k["kind"], k["total"], k["remaining"]) for k in view["seats_by_kind"]] == [
+        ("AUDIO", 50, 50),
+        ("VIDEO", 25, 25),
+    ]
+    assert [q["text"] for q in view["questions"]] == [Q1], "one list of questions, for both kinds"
+
+
+async def test_each_kind_has_its_own_seats(client: Any, mint_token: Any) -> None:
+    """An audio seat never pays for a video interview, nor the other way."""
+    async with on_sale():
+        employer, job = await bought_job(client, mint_token, kind="AUDIO")
+        await buy(client, employer, job, "VIDEO")
+        await as_migrator(
+            "UPDATE ai_interview_packages SET seats = 1 WHERE job_id = :j", j=job["id"]
         )
-    assert changed.status_code == 409
-    assert changed.json()["code"] == "ai_interview_kind_fixed"
+        one, two, three = [
+            await passed_applicant(client, mint_token, employer, job) for _ in range(3)
+        ]
+        filmed = await invite(client, one, kind="VIDEO")
+        assert filmed.status_code == 201, filmed.text
+        assert filmed.json()["offered_kind"] == "VIDEO"
+        assert {k["kind"]: k["remaining"] for k in filmed.json()["seats_by_kind"]} == {
+            "AUDIO": 1,
+            "VIDEO": 0,
+        }
+
+        full = await invite(client, two, kind="VIDEO")
+        assert (full.status_code, full.json()["code"]) == (409, "ai_interview_no_seats")
+        # There is still an audio seat, so this applicant can still be invited.
+        shown = await _applicant(client, two)
+        assert shown["can_invite"] is True
+        assert (await invite(client, two, kind="AUDIO")).status_code == 201
+
+        shown = await _applicant(client, three)
+        assert (shown["can_invite"], shown["cannot_invite_reason"]) == (False, "NO_SEATS")
+
+        # A seat goes back to the kind it came from.
+        await client.delete(
+            f"{BASE}/applications/{one['id']}/invitation", headers=employer["headers"]
+        )
+        view = await overview(client, employer, job)
+    assert {k["kind"]: k["remaining"] for k in view["seats_by_kind"]} == {"AUDIO": 0, "VIDEO": 1}
+
+
+async def test_a_video_seat_answered_in_audio_is_still_a_video_seat(
+    client: Any, mint_token: Any
+) -> None:
+    async with on_sale():
+        employer, job = await bought_job(client, mint_token, kind="AUDIO")
+        await buy(client, employer, job, "VIDEO")
+        a = await passed_applicant(client, mint_token, employer, job)
+        interview = (await invite(client, a, kind="VIDEO")).json()
+        started = await start(client, a, interview["id"], kind="AUDIO")
+        assert started.status_code in (200, 201), started.text
+        view = await overview(client, employer, job)
+    assert {k["kind"]: k["used"] for k in view["seats_by_kind"]} == {"AUDIO": 0, "VIDEO": 1}
+
+
+async def test_only_a_kind_that_was_bought_can_be_offered(client: Any, mint_token: Any) -> None:
+    async with on_sale():
+        employer, job = await bought_job(client, mint_token, kind="AUDIO")
+        a = await passed_applicant(client, mint_token, employer, job)
+        refused = await invite(client, a, kind="VIDEO")
+        assert (refused.status_code, refused.json()["code"]) == (409, "ai_interview_not_bought")
+        unnamed = await client.post(
+            f"{BASE}/applications/{a['id']}/invitation", headers=employer["headers"]
+        )
+    assert unnamed.status_code == 422, "which kind is never guessed"
+    assert await _stage(a["id"]) == "SHORTLISTED"
+
+
+async def _applicant(client: Any, a: dict[str, Any]) -> dict[str, Any]:
+    response = await client.get(f"{BASE}/applications/{a['id']}", headers=a["employer"]["headers"])
+    assert response.status_code == 200, response.text
+    return dict(response.json())
 
 
 async def test_who_and_what_can_buy(client: Any, mint_token: Any) -> None:
@@ -410,14 +483,17 @@ async def test_an_expired_or_cancelled_invitation_gives_the_seat_back(
     assert view["seats"] == {"total": 1, "used": 0, "reserved": 1, "remaining": 0}
 
 
+@pytest.mark.parametrize("kind", ["AUDIO", "VIDEO"])
 async def test_the_database_refuses_a_seat_that_was_not_bought(
-    client: Any, mint_token: Any
+    client: Any, mint_token: Any, kind: str
 ) -> None:
+    """Of either kind, though the other still has seats."""
     async with on_sale():
-        employer, job = await bought_job(client, mint_token, seats=1)
+        employer, job = await bought_job(client, mint_token, kind=kind, seats=1)
+        await buy(client, employer, job, "VIDEO" if kind == "AUDIO" else "AUDIO")
         one = await passed_applicant(client, mint_token, employer, job)
         two = await passed_applicant(client, mint_token, employer, job)
-        assert (await invite(client, one)).status_code == 201
+        assert (await invite(client, one, kind=kind)).status_code == 201
     now = datetime.now(UTC)
     owner = await scalar(
         "SELECT invited_by FROM ai_interviews WHERE application_id = :a", a=one["id"]
@@ -426,7 +502,8 @@ async def test_the_database_refuses_a_seat_that_was_not_bought(
         await as_app(
             "INSERT INTO ai_interviews (id, tenant_id, job_id, application_id, candidate_id, "
             "offered_kind, state, invited_by, invited_at, expires_at) VALUES "
-            "(:id, :t, :j, :a, :c, 'AUDIO', 'INVITED', :by, :now, :exp)",
+            "(:id, :t, :j, :a, :c, :kind, 'INVITED', :by, :now, :exp)",
+            kind=kind,
             tenant=employer["tenant_id"],
             id=new_id(),
             t=employer["tenant_id"],

@@ -1452,6 +1452,9 @@ for seats on one job, invites applicants they passed, and watches six answers.
   only. `ai_interviews.sweep` runs hourly whatever it says, because it deletes
   recordings on the day students were promised. Do not switch it on before
   `blockers.md` E47.
+- **A job can hold audio and video seats** (the user, 2026-12-26; `0059`), counted
+  apart by `offered_kind`: a video seat answered in audio is still a video seat. An
+  invitation names its kind, never guessed. `ai_interview_setups.kind` decides nothing.
 - **Nothing is judged.** No transcript, rating, summary or score, and nothing reaches
   `scoring` or `integrity`. The employer watches and decides.
 - **It is not the mock interview**, though it asks the same questioner and speaks with

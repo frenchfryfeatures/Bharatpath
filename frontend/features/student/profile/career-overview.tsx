@@ -1,5 +1,4 @@
 "use client";
-import {WorkDetails} from "./work-details";
 import { ResumeNameNotice } from "@/features/student/components/resume-name-notice";
 import Link from "next/link";
 import { describeFact } from "./career-api";
@@ -43,7 +42,6 @@ const groups = [
 const editableSections = ["basic", "employment", "education", "preferences"] as const;
 const quickLinks = [
   ...groups,
-  { id: "work", title: "Languages and leadership" },
   { id: "reports", title: "Reports and learning" },
   { id: "privacy", title: "Privacy and account" },
 ];
@@ -200,9 +198,9 @@ export function CareerOverview({
       {profile.data?.external_resume_unchanged && <p className="rounded-xl bg-amber-50 p-4 text-sm">
         Your profile is updated. Your uploaded file stays as it was. Keep it, <Link className="underline" href="/student/profile/resume">upload a replacement</Link> or <Link className="underline" href="/student/profile/resume/edit?from=resume-details">build a new PDF from your profile</Link>.
       </p>}
-      {profile.data?.professional && <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-[13px] leading-5 text-[#3A4761]">
+      {profile.data && <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-4 text-[13px] leading-5 text-[#3A4761]">
         <h2 className="mb-2 text-[15px] font-semibold leading-5 text-[#0A1931]">Professional details</h2>
-        {Object.entries(profile.data.professional).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
+        {Object.entries(profile.data.professional ?? {}).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
           <details key={key} className="group break-words border-b border-[#F0EBDF] py-3">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium text-[#0A1931] [&::-webkit-details-marker]:hidden">
               <span className="first-letter:uppercase">{key.replaceAll("_"," ")}</span>
@@ -210,7 +208,11 @@ export function CareerOverview({
             </summary>
             <p className="mt-2">{describeFact(value)}</p>
           </details>)}
-        <Link href="/student/profile/resume/edit?from=resume-details" className="mt-3 inline-block font-semibold text-[#5F4DB2] underline underline-offset-2">Edit shared details in the resume builder</Link>
+        {!profile.data.professional?.languages?.length && <p className="py-1">
+          Your languages are kept on your resume.{" "}
+          <Link href="/student/profile/resume/edit?from=resume-details&section=languages" className="font-semibold text-[#5F4DB2] underline underline-offset-2">See or add languages</Link>
+        </p>}
+        {profile.data.professional && <Link href="/student/profile/resume/edit?from=resume-details" className="mt-3 inline-block font-semibold text-[#5F4DB2] underline underline-offset-2">Edit shared details in the resume builder</Link>}
       </section>}
       {profile.isError && (
         <p
@@ -301,7 +303,6 @@ export function CareerOverview({
               )}
             </section>
           ))}
-          <WorkDetails />
           {children}
         </div>
       </div>

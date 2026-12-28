@@ -20,6 +20,7 @@ from app.core.logging import get_logger
 from app.core.tenant import TenantContext
 from app.modules.ai_interviews import copy, repository
 from app.modules.ai_interviews.domain import (
+    KINDS,
     MAX_PRIORITY,
     HeldSeat,
     Seats,
@@ -27,7 +28,6 @@ from app.modules.ai_interviews.domain import (
     question_refusal,
 )
 from app.modules.ai_interviews.errors import (
-    KindFixedError,
     NotBoughtError,
     NotForThisJobError,
     NotOfferedError,
@@ -59,19 +59,28 @@ class JobInterview:
     cannot_buy_reason: str | None
     products: Sequence[Any]
     setup: Any | None
-    seats: Seats | None
+    seats: dict[str, Seats]
     questions: Sequence[Any]
 
 
-async def seats_of(session: AsyncSession, *, job_id: uuid.UUID, now: datetime) -> Seats:
-    return count_seats(
-        total=await repository.seats_bought(session, job_id=job_id),
-        held=[
-            HeldSeat(state=state, expires_at=expires_at)
-            for state, expires_at in await repository.held_seats(session, job_id=job_id)
-        ],
-        now=now,
-    )
+async def seats_of(session: AsyncSession, *, job_id: uuid.UUID, now: datetime) -> dict[str, Seats]:
+    """Kind -> its seats, for the kinds that were bought; empty before the first.
+    An audio seat never pays for a video interview, nor the other way."""
+    bought = await repository.seats_bought(session, job_id=job_id)
+    held = await repository.held_seats(session, job_id=job_id)
+    return {
+        kind: count_seats(
+            total=bought[kind],
+            held=[
+                HeldSeat(state=state, expires_at=expires_at)
+                for offered, state, expires_at in held
+                if offered == kind
+            ],
+            now=now,
+        )
+        for kind in KINDS
+        if kind in bought
+    }
 
 
 async def _why_not(session: AsyncSession, *, ctx: TenantContext, job: Any) -> str | None:
@@ -106,9 +115,9 @@ async def for_job(
     return JobInterview(
         job_id=job.id,
         cannot_buy_reason=reason,
-        products=[p for p in products if setup is None or p.kind == setup.kind],
+        products=products,
         setup=setup,
-        seats=await seats_of(session, job_id=job.id, now=now) if setup is not None else None,
+        seats=await seats_of(session, job_id=job.id, now=now),
         questions=await repository.questions(session, job_id=job.id) if setup is not None else (),
     )
 
@@ -147,9 +156,6 @@ async def checkout_terms(
         raise KybRequiredError()
     if reason is not None:
         raise NotForThisJobError(params={"reason": reason})
-    setup = await repository.get_setup(session, job_id=job.id)
-    if setup is not None and setup.kind != kind:
-        raise KindFixedError(params={"kind": setup.kind})
     product = next((p for p in await repository.products_on_sale(session) if p.kind == kind), None)
     if product is None:
         raise NotOfferedError()

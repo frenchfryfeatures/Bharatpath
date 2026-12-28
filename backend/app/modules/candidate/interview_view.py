@@ -13,10 +13,12 @@ is named below. Pay, private notes and contact details are never named.
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.candidate import repository
+from app.modules.candidate.preferences import typed_languages
 
 
 async def interview_details(
@@ -27,7 +29,6 @@ async def interview_details(
     career = row.career if row else {}
     details = career.get("details") or {}
     prefs = career.get("preferences") or {}
-    work = career.get("work_profile") or {}
     pairs = []
     for source, keys in (
         (details, ("notice_period", "preferred_locations")),
@@ -44,7 +45,7 @@ async def interview_details(
                 "available_from",
             ),
         ),
-        (work, ("languages_spoken", "languages_written", "team_size_managed")),
+        (details, ("team_size_managed",)),
     ):
         for key in keys:
             value = source.get(key)
@@ -54,4 +55,17 @@ async def interview_details(
             pairs.append((key.replace("_", " ").capitalize(), answer.replace("_", " ")))
     if not prefs.get("relocation") and prefs.get("open_to_relocation"):
         pairs.append(("Relocation", "Yes"))
+    if languages := _languages(career):
+        pairs.append(("Languages", ", ".join(languages)))
     return tuple(pairs)
+
+
+def _languages(career: dict[str, Any]) -> list[str]:
+    """The resume's own, each with how well when it says; else the typed ones."""
+    listed = (career.get("professional") or {}).get("languages") or []
+    named = [
+        f"{item['name']} ({item['proficiency']})" if item.get("proficiency") else item["name"]
+        for item in listed
+        if item.get("name")
+    ]
+    return named or typed_languages(career)

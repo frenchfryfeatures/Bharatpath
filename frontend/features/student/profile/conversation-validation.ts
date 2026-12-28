@@ -117,7 +117,7 @@ export function parseConversationAnswer(field: CareerField, raw: string, require
     const value = Number(text);
     const currentYear = new Date().getFullYear();
     const min = field.key.endsWith("year") ? OLDEST_STUDY_YEAR : 0;
-    const max = field.key === "experience_months" ? 11 : field.key === "experience_years" ? 60 : field.key === "starting_year" ? currentYear : field.key === "passing_year" ? currentYear + 7 : 1_000_000_000;
+    const max = field.key === "experience_months" ? 11 : field.key === "experience_years" ? 60 : field.key === "team_size_managed" ? 100_000 : field.key === "starting_year" ? currentYear : field.key === "passing_year" ? currentYear + 7 : 1_000_000_000;
     if (field.key === "starting_year" && value > currentYear) return { error: "The starting year cannot be in the future. Till current year allowed only." };
     if (!Number.isSafeInteger(value) || value < min || value > max) return { error: `Please enter a whole number from ${min} to ${max}.` };
     if (field.key === "passing_year" && Number(details.starting_year) > value) return { error: "Your passing year must be the same as or later than your starting year." };

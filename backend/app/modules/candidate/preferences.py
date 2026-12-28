@@ -18,6 +18,7 @@ could only be stored, never used.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 from typing import Annotated, Any, Final, Literal
 
@@ -44,6 +45,8 @@ JOB_TYPE_OPTIONS: Final[tuple[tuple[str, str], ...]] = (
     ("APPRENTICESHIP", "Apprenticeship"),
 )
 MAX_CHOICES: Final = 5
+#: `StructuredResume.languages` holds no more.
+MAX_LANGUAGES: Final = 20
 
 Choice = Annotated[str, Field(min_length=1, max_length=160)]
 
@@ -61,15 +64,16 @@ def _distinct(values: list[Any]) -> list[Any]:
     return out
 
 
-class WorkProfile(ApiSchema):
-    languages_spoken: list[Choice] = Field(default_factory=list, max_length=20)
-    languages_written: list[Choice] = Field(default_factory=list, max_length=20)
-    team_size_managed: int | None = Field(default=None, ge=0, le=100000)
+def typed_languages(career: Mapping[str, Any] | None) -> list[str]:
+    """What somebody typed in "Languages and leadership", a section of its own
+    until 2026-12-26. The resume keeps languages now; nothing writes these.
 
-    @field_validator("languages_spoken", "languages_written")
-    @classmethod
-    def unique_languages(cls, values: list[str]) -> list[str]:
-        return _distinct(values)
+    They start a resume that names none, and stand in for it in interviews
+    until it does.
+    """
+    typed = (career or {}).get("work_profile") or {}
+    names = [*(typed.get("languages_spoken") or []), *(typed.get("languages_written") or [])]
+    return _distinct(names)[:MAX_LANGUAGES]
 
 
 class JobPreferences(ApiSchema):

@@ -109,7 +109,7 @@ async def _invited(
         saved = await save_questions(client, employer, job, *questions)
         assert saved.status_code == 200, saved.text
     a = await passed_applicant(client, mint_token, employer, job)
-    sent = await invite(client, a)
+    sent = await invite(client, a, kind=kind)
     assert sent.status_code == 201, sent.text
     return a, sent.json()["id"]
 

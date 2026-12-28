@@ -35,6 +35,7 @@ from app.modules.ai_interviews.domain import (
     QUESTIONS,
     READ_SECONDS,
     Seats,
+    all_seats,
 )
 from app.modules.ai_interviews.schemas import (
     ApplicantInterviewResponse,
@@ -44,7 +45,9 @@ from app.modules.ai_interviews.schemas import (
     EmployerQuestion,
     InterviewSummary,
     InvitationResponse,
+    InviteRequest,
     JobInterviewResponse,
+    KindSeats,
     MyInterviewList,
     MyInterviewResponse,
     MyInterviewSummary,
@@ -77,15 +80,27 @@ Readers = [
 ]
 
 
-def _seats(seats: Seats) -> SeatsSchema:
-    return SeatsSchema(
-        total=seats.total, used=seats.used, reserved=seats.reserved, remaining=seats.remaining
-    )
+def _counts(seats: Seats) -> dict[str, int]:
+    return {
+        "total": seats.total,
+        "used": seats.used,
+        "reserved": seats.reserved,
+        "remaining": seats.remaining,
+    }
 
 
-def _invitation(row: Any, seats: Seats) -> InvitationResponse:
+def _seats(by_kind: dict[str, Seats]) -> dict[str, Any]:
+    """`seats` and `seats_by_kind`, for every answer that carries them."""
+    together = SeatsSchema(**_counts(all_seats(by_kind.values()))) if by_kind else None
+    return {
+        "seats": together,
+        "seats_by_kind": [KindSeats(kind=k, **_counts(s)) for k, s in by_kind.items()],
+    }
+
+
+def _invitation(row: Any, seats: dict[str, Seats]) -> InvitationResponse:
     summary = InterviewSummary.of(row, row.state)
-    return InvitationResponse(**summary.model_dump(), seats=_seats(seats))
+    return InvitationResponse(**summary.model_dump(), **_seats(seats))
 
 
 def _offer(product: Any) -> PackageOffer:
@@ -104,9 +119,8 @@ def _job(view: packages.JobInterview) -> JobInterviewResponse:
         can_buy=view.cannot_buy_reason is None,
         cannot_buy_reason=view.cannot_buy_reason,
         offers=[_offer(product) for product in view.products],
-        kind=view.setup.kind if view.setup else None,
         language=view.setup.language if view.setup else None,
-        seats=_seats(view.seats) if view.seats else None,
+        **_seats(view.seats),
         questions=[EmployerQuestion(text=q.text, priority=q.priority) for q in view.questions],
         questions_per_interview=QUESTIONS,
         answer_seconds=ANSWER_SECONDS,
@@ -156,10 +170,10 @@ async def checkout_package(
 ) -> CheckoutResponse:
     """Opens a payment and grants nothing: poll `GET /billing/payments/{id}`.
 
-    Buying again for the same job adds seats. Refused before any payment
-    exists: 404 `ai_interview_not_offered`, 403 `kyb_required`, 409
-    `ai_interview_not_for_this_job` (`params.reason`), 409
-    `ai_interview_kind_fixed`.
+    Buying again for the same job adds seats of the kind that was bought; a job
+    can have both. Refused before any payment exists: 404
+    `ai_interview_not_offered`, 403 `kyb_required`, 409
+    `ai_interview_not_for_this_job` (`params.reason`).
     """
     payment = await packages.checkout(session, ctx=user, job_id=job_id, kind=payload.kind)
     return CheckoutResponse.of(payment)
@@ -207,7 +221,7 @@ async def applicant_interview(
         ),
         can_invite=view.cannot_invite_reason is None,
         cannot_invite_reason=view.cannot_invite_reason,
-        seats=_seats(view.seats) if view.seats else None,
+        **_seats(view.seats),
     )
 
 
@@ -219,15 +233,18 @@ async def applicant_interview(
     summary="Invite an applicant to the AI Interview",
 )
 async def invite_applicant(
-    application_id: uuid.UUID, user: CurrentUser, session: DbSession
+    application_id: uuid.UUID, payload: InviteRequest, user: CurrentUser, session: DbSession
 ) -> InvitationResponse:
-    """Reserves a seat for seven days and moves the application to INTERVIEW.
+    """Reserves a seat of the kind named, for seven days, and moves the
+    application to INTERVIEW.
 
     409 `ai_interview_not_passed`, `ai_interview_no_seats`,
     `ai_interview_already_invited`, `ai_interview_not_bought`,
     `ai_interview_applicant_unavailable`.
     """
-    row, seats = await service.invite(session, ctx=user, application_id=application_id)
+    row, seats = await service.invite(
+        session, ctx=user, application_id=application_id, kind=payload.kind
+    )
     return _invitation(row, seats)
 
 

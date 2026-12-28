@@ -55,12 +55,13 @@ export const employerAiInterviewsApi = baseApi.injectEndpoints({
     }),
     // A refusal means what is on screen is out of date, so both are read again
     // whether or not it worked.
-    inviteToInterview: builder.mutation<unknown, string>({
-      query: (applicationId) => ({
+    inviteToInterview: builder.mutation<unknown, { applicationId: string; kind: InterviewKind }>({
+      query: ({ applicationId, kind }) => ({
         url: `${BASE}/applications/${applicationId}/invitation`,
         method: "POST",
+        body: { kind },
       }),
-      invalidatesTags: (_result, _error, applicationId) => [
+      invalidatesTags: (_result, _error, { applicationId }) => [
         applicantTag(applicationId),
         { type: "Application", id: "EMPLOYER_LIST" },
       ],

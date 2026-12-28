@@ -398,10 +398,6 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
             {entries.length === 0 && (
               <View style={styles.welcomeSection}>
                 <View style={styles.heroCard}>
-                  <View style={styles.heroBadge}>
-                    <Sparkle size={13} color="#FFFFFF" weight="fill" />
-                    <Text style={styles.heroBadgeText}>YOUR CAREER NAVIGATOR</Text>
-                  </View>
                   <Text style={styles.heroTitle}>Let&apos;s find what&apos;s next for you.</Text>
                   <Text style={styles.heroDesc}>
                     Discover roles tailored to your Bharatpath Score, explore new opportunities, and apply in seconds.
@@ -1011,23 +1007,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.22,
     shadowRadius: 16,
     elevation: 5,
-  },
-  heroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  heroBadgeText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 10,
-    color: '#E8DFFF',
-    letterSpacing: 1.6,
-    textTransform: 'uppercase',
   },
   heroTitle: {
     fontFamily: 'GeneralSans-Semibold',

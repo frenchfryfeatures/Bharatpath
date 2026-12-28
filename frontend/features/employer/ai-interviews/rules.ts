@@ -6,6 +6,7 @@ import type {
   EmployerQuestion,
   InterviewKind,
   InterviewSummary,
+  JobInterview,
   Seats,
 } from "./types";
 
@@ -23,6 +24,30 @@ export function rupees(minor: number): string {
 
 export function packageName(kind: InterviewKind): string {
   return kind === "VIDEO" ? "Video interviews" : "Audio interviews";
+}
+
+/** For a sentence: "an audio interview", "20 video seats". */
+export function kindWord(kind: InterviewKind): "audio" | "video" {
+  return kind === "VIDEO" ? "video" : "audio";
+}
+
+export interface KindRow {
+  kind: InterviewKind;
+  /** Null when none were bought: the row is there to buy some. */
+  seats: Seats | null;
+  canBuy: boolean;
+}
+
+/** A job's seats, one row to a kind, always in the same order. */
+export function kindRows(
+  view: Pick<JobInterview, "seats_by_kind" | "offers" | "can_buy">,
+  canManage: boolean,
+): KindRow[] {
+  return (["AUDIO", "VIDEO"] as const).flatMap((kind) => {
+    const seats = view.seats_by_kind.find((held) => held.kind === kind) ?? null;
+    const canBuy = canManage && view.can_buy && view.offers.some((offer) => offer.kind === kind);
+    return seats || canBuy ? [{ kind, seats, canBuy }] : [];
+  });
 }
 
 export function seatLine(seats: Seats): string {
@@ -156,7 +181,7 @@ export function interviewStatus(
       const lastDay = new Date(interview.expires_at).getTime() - now < 86_400_000;
       return {
         label: "Invited",
-        detail: `They can start until ${dateAndTime(interview.expires_at)}. The seat is held for them until then.`,
+        detail: `${interview.offered_kind === "VIDEO" ? "Video" : "Audio"} interview. They can start until ${dateAndTime(interview.expires_at)}. The seat is held for them until then.`,
         tone: lastDay ? "warning" : "info",
       };
     }

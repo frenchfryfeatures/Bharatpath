@@ -36,7 +36,8 @@ def package_terms(*, kind: str, seats: int) -> tuple[str, ...]:
         f"{INVITATION_DAYS} days and gives it back if the applicant never starts.",
         "You can add Priority questions after payment. They are always asked and count "
         f"towards the {QUESTIONS}.",
-        "The package belongs to this job and cannot be moved. You can buy more seats later.",
+        "The package belongs to this job and cannot be moved. You can buy more seats later, "
+        "audio or video.",
         "Unused seats are not refunded.",
         f"Recordings are deleted {KEEP_AFTER_DECISION_DAYS} days after you decide or close the "
         f"job, and never kept longer than {KEEP_AT_MOST_DAYS} days.",

@@ -19,7 +19,6 @@ import {
   Eye,
   EyeSlash,
   WarningCircle,
-  Key,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { signInWithEmail, AuthSession, CandidateProfileResponse } from '@/services/api/auth';
@@ -177,12 +176,6 @@ export function LoginScreen({
           >
             {/* Header / Intro */}
             <View style={styles.headerSection}>
-              <View style={styles.badgeRow}>
-                <View style={styles.badge}>
-                  <Key size={14} color={Colors.brandAccent} weight="bold" />
-                  <Text style={styles.badgeText}>WELCOME BACK</Text>
-                </View>
-              </View>
               <Text style={styles.title}>Sign in to your account</Text>
               <Text style={styles.subtitle}>
                 Access your resume/CV evaluation, verified Bharatpath Score, and employer opportunities.
@@ -390,25 +383,6 @@ const styles = StyleSheet.create({
   },
   headerSection: {
     gap: Spacing.xs,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    marginBottom: Spacing.xs,
-  },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    backgroundColor: Colors.indigoSemantic.bg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radii.pill,
-  },
-  badgeText: {
-    fontFamily: 'SpaceMono-Bold',
-    fontSize: 11,
-    letterSpacing: 0.6,
-    color: Colors.brandAccent,
   },
   title: {
     fontFamily: 'GeneralSans-Semibold',

@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 
 import { packageName, rupees } from "./rules";
-import type { InterviewKind, PackageOffer } from "./types";
+import type { InterviewKind, KindSeats, PackageOffer } from "./types";
 
 /** Everything that is being bought, before a payment exists. */
 export function BuyPackageDialog({
   open,
   offers,
+  held,
+  first,
   busy,
   error,
   onBuy,
@@ -20,19 +22,23 @@ export function BuyPackageDialog({
 }: Readonly<{
   open: boolean;
   offers: PackageOffer[];
+  /** The seats this job already has. */
+  held: KindSeats[];
+  /** The kind whose button opened this. */
+  first?: InterviewKind;
   busy: boolean;
   error: string | null;
   onBuy: (kind: InterviewKind) => void;
   onClose: () => void;
 }>) {
-  const [chosen, setChosen] = useState<InterviewKind | null>(null);
+  const [chosen, setChosen] = useState<InterviewKind | undefined>(first);
   const offer = offers.find((item) => item.kind === chosen) ?? offers[0];
   if (!offer) return null;
 
   return (
     <Modal
       open={open}
-      title={offers.length > 1 ? "Add AI Interviews to this job" : "Buy more interview seats"}
+      title={held.length > 0 ? "Buy more interview seats" : "Add AI Interviews to this job"}
       description="Applicants you have shortlisted answer questions about this job in their own time. You play the recordings and decide."
       onClose={onClose}
       closeDisabled={busy}
@@ -43,6 +49,7 @@ export function BuyPackageDialog({
         {offers.map((item) => {
           const selected = item.kind === offer.kind;
           const Icon = item.kind === "VIDEO" ? Video : Mic;
+          const have = held.find((seats) => seats.kind === item.kind);
           return (
             <label
               key={item.kind}
@@ -69,6 +76,9 @@ export function BuyPackageDialog({
                 )}
               </span>
               <span className="block text-[12px] text-[#4f5969]">{item.seats} seats</span>
+              {have ? (
+                <span className="mt-1 block text-[12px] text-[#4f5969]">{`This job has ${have.remaining} left now.`}</span>
+              ) : null}
             </label>
           );
         })}

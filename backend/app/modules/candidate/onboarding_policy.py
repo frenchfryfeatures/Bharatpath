@@ -40,6 +40,10 @@ def field_rules(key: str, required: bool) -> dict[str, Any]:
         required_when = "NEVER"
     if key == "key_skills":
         visible_when = "NEVER"
+    if key == "team_size_managed":
+        # In the profile, whoever they are; sign-up does not ask it. An app that
+        # has not heard of this rule leaves the field out (2026-12-26).
+        visible_when = "PROFILE"
     if key == "gender":
         required_when = "ALWAYS"
     return {

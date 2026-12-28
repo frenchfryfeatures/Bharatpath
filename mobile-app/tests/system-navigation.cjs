@@ -120,3 +120,16 @@ function audit(dir){for(const entry of fs.readdirSync(dir,{withFileTypes:true}))
   keyboardHandlers.keyboardDidHide();tabs=renderTab();assert.ok(find(tabs,node=>node.props?.pointerEvents==='box-none'));
   console.log(`System-area geometry, native visibility, modal protection (${protectedWindows} windows), and notification routing passed.`);
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// The frame keeps the space above the phone's own bar. A screen that names no
+// edges keeps it a second time: a blank strip that cuts the list short (2026-12-26).
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '..');
+  const unnamed = ['app', 'screens', 'components'].flatMap((folder) => fs.readdirSync(path.join(root, folder), { recursive: true })
+    .filter((file) => file.endsWith('.tsx'))
+    .map((file) => path.join(folder, file))
+    .filter((file) => (fs.readFileSync(path.join(root, file), 'utf8').match(/<SafeAreaView\b[^>]*>/g) ?? []).some((tag) => !tag.includes('edges='))));
+  require('node:assert/strict').deepEqual(unnamed, []);
+}

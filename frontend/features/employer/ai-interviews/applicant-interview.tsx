@@ -16,7 +16,8 @@ import {
 
 import { HIRING_ROLES } from "./roles";
 import { RecordingsDialog } from "./recordings-dialog";
-import { interviewStatus, inviteRefusal } from "./rules";
+import { interviewStatus, inviteRefusal, kindWord, packageName, seatLine } from "./rules";
+import type { KindSeats } from "./types";
 
 /** One applicant's AI Interview: invite them, wait, then play the answers. */
 export function ApplicantInterview({
@@ -42,13 +43,12 @@ export function ApplicantInterview({
   // No package on this job: nothing here is about this applicant.
   if (!data || (!data.interview && !data.seats)) return null;
 
-  const { interview, seats } = data;
+  const { interview } = data;
   const status = interview ? interviewStatus(interview) : null;
   const waiting = interview?.state === "INVITED";
   const over = interview !== null && ["DECLINED", "CANCELLED", "EXPIRED"].includes(interview.state);
   const askable = !interview || over;
   const refusal = askable && !data.can_invite ? inviteRefusal(data.cannot_invite_reason) : null;
-  const left = seats?.remaining ?? 0;
 
   const run = async (act: () => Promise<unknown>, fallback: string) => {
     setError(null);
@@ -60,13 +60,16 @@ export function ApplicantInterview({
     }
   };
 
-  const askInvite = () =>
+  const askInvite = ({ kind, remaining }: KindSeats) => {
+    const video = kind === "VIDEO";
     confirm({
-      title: `Invite ${name} to the AI Interview?`,
-      description: `This holds one of your ${left} ${left === 1 ? "seat" : "seats"}. ${name} has 7 days to start. If they never start, the seat is free again.`,
+      title: `Invite ${name} to ${video ? "a" : "an"} ${kindWord(kind)} interview?`,
+      description: `This holds one of your ${remaining} ${kindWord(kind)} ${remaining === 1 ? "seat" : "seats"}. ${name} has 7 days to start. If they never start, the seat is free again.${video ? " They may choose to answer in audio instead." : ""}`,
       confirmLabel: "Send invitation",
-      onConfirm: () => run(() => invite(applicationId).unwrap(), "The invitation could not be sent."),
+      onConfirm: () =>
+        run(() => invite({ applicationId, kind }).unwrap(), "The invitation could not be sent."),
     });
+  };
 
   const askCancel = () =>
     confirm({
@@ -83,32 +86,45 @@ export function ApplicantInterview({
         <h3 className="text-sm font-semibold text-[#151b2b]">AI Interview</h3>
         {status ? <StatusBadge label={status.label} tone={status.tone} /> : null}
       </div>
-      <p className="mt-1 text-[12px] leading-[18px] text-[#4f5969]">
-        {status
-          ? status.detail
-          : seats && !refusal
-            ? `${left} of ${seats.total} seats left for this job.`
-            : null}
-      </p>
+      {status ? <p className="mt-1 text-[12px] leading-[18px] text-[#4f5969]">{status.detail}</p> : null}
       {canManage && refusal ? (
         <p className="mt-1 text-[12px] leading-[18px] text-[#7a5a16]">{refusal}</p>
       ) : null}
 
+      {!canManage && askable
+        ? data.seats_by_kind.map((seats) => (
+            <p key={seats.kind} className="mt-1 text-[12px] leading-[18px] text-[#4f5969]">
+              {`${packageName(seats.kind)}: ${seatLine(seats)}`}
+            </p>
+          ))
+        : null}
+      {canManage && askable ? (
+        <ul className="mt-3 flex flex-col gap-2">
+          {data.seats_by_kind.map((seats) => (
+            <li key={seats.kind} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button
+                variant="dark"
+                disabled={!data.can_invite || seats.remaining === 0 || inviting}
+                onClick={() => askInvite(seats)}
+              >
+                {`Invite ${over ? "again " : ""}to ${kindWord(seats.kind)} interview`}
+              </Button>
+              <span className="text-[12px] text-[#4f5969]">{seatLine(seats)}</span>
+              {seats.remaining === 0 ? (
+                <Link
+                  href={`/employer/jobs/${jobId}#ai-interview`}
+                  className="text-[12px] font-semibold text-[#315f9b] hover:underline"
+                >
+                  {`Buy more ${kindWord(seats.kind)} seats`}
+                </Link>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {canManage ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
-          {askable ? (
-            <Button variant="dark" disabled={!data.can_invite} isLoading={inviting} onClick={askInvite}>
-              {over ? "Invite again" : "Invite to AI Interview"}
-            </Button>
-          ) : null}
-          {askable && data.cannot_invite_reason === "NO_SEATS" ? (
-            <Link
-              href={`/employer/jobs/${jobId}#ai-interview`}
-              className="text-[12px] font-semibold text-[#315f9b] hover:underline"
-            >
-              Buy more seats
-            </Link>
-          ) : null}
           {waiting ? (
             <Button variant="secondary" isLoading={cancelling} onClick={askCancel}>
               Cancel invitation

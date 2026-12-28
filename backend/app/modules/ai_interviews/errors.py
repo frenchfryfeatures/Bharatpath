@@ -17,14 +17,9 @@ class NotForThisJobError(ConflictError):
     title = "AI Interviews cannot be added to this job"
 
 
-class KindFixedError(ConflictError):
-    """`params.kind` is what the job already has."""
-
-    code = "ai_interview_kind_fixed"
-    title = "This job already has the other kind of interview"
-
-
 class NotBoughtError(ConflictError):
+    """`params.kind`, when it was one kind that was asked for."""
+
     code = "ai_interview_not_bought"
     title = "Buy an AI Interview package for this job first"
 
@@ -54,8 +49,10 @@ class AlreadyInvitedError(ConflictError):
 
 
 class NoSeatsError(ConflictError):
+    """`params.kind` is the one that has run out. The other may have seats."""
+
     code = "ai_interview_no_seats"
-    title = "No interview seats are left for this job"
+    title = "No seats are left for this kind of interview"
 
 
 class ApplicantUnavailableError(ConflictError):

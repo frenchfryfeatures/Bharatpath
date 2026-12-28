@@ -513,12 +513,13 @@ async def _prefilled(session: AsyncSession, ctx: TenantContext) -> dict[str, Any
     if career.professional is not None:
         return domain.printable(career.professional)
     email = await identity_service.email_of(session, user_id=ctx.user_id)
-    return domain.prefill(
+    first = domain.prefill(
         full_name=profile.full_name or "",
         email=email or "",
         details=career.details.model_dump(mode="json"),
         resume=await _read_cv(session, ctx),
     )
+    return domain.with_languages(first, await career_service.own_typed_languages(session, ctx=ctx))
 
 
 async def _read_cv(session: AsyncSession, ctx: TenantContext) -> dict[str, Any] | None:
