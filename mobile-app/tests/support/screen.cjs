@@ -53,6 +53,8 @@ function screen(draw) {
       };
       return [held.value, held.set];
     },
+    createContext: (value) => ({ value, Provider: 'Provider' }),
+    useContext: (context) => context.value,
     useRef: (initial) => cell(() => ({ current: initial })),
     useMemo: remember,
     useCallback: (fn, inputs) => remember(() => fn, inputs),

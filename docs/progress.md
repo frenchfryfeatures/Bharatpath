@@ -9,6 +9,35 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B4: Check your details
+
+One screen for an upload and a quick build alike
+(`screens/onboarding/CheckDetailsScreen.tsx`). It shows every section, open to edit,
+with no preview and no download. "This is right, continue" is the approval, and it
+sends the few extra details (gender, course type, salary, notice period) with it.
+
+- `ResumeFlowScreen` is the one page for the five screens and this one, because one
+  draft is open for both. Opening an upload fills the draft from it once.
+- Three points sit on top, each with Edit. They are marked older after an edit, with
+  "Get new points". A quick build asks for its points by itself. No AI, no card.
+- "Use my own words" puts back what they typed, until they edit the lines.
+- Jobs and internships are sorted once, on opening; the file's own order is kept.
+- The line above the button says what employers get: their own file, or a new resume
+  in our layout. Pasted text is always the second.
+- A file we cannot sort into sections offers "Use my file as it is" or "Build one
+  instead". Typed answers and a file: they are asked which one to use.
+- `ParsingScreen` no longer writes to the profile. What they approve is what is saved.
+- *Found while testing:* a student with a saved draft who built one instead of using an
+  unreadable file was sent back to that file each time. The draft is now marked as kept.
+- *Ruling:* on this screen an entry only has to say what it is; the rest is marked as
+  still needed. Only a missing name stops them.
+
+Tests: `check-details.cjs` is new (15) and failed first. All 97 app test files pass;
+types and lint are clean. Not tried with a real AI or a real phone.
+Next: B5, payment and Home.
+
+---
+
 ## 2026-12-28 — Student onboarding B3: Your resume and the five quick screens
 
 "Your resume" offers two ways: upload one, or answer five quick screens (name and

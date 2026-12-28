@@ -69,7 +69,7 @@ test('five screens, from a name to a finished draft', async () => {
   assert.deepEqual([saved.content.full_name, saved.content.location, saved.content.skills], ['Meena Kulkarni', 'Pune', ['Sales', 'MS Excel', 'Hindi typing']]);
   assert.deepEqual(saved.content.experience, [{ job_title: 'Sales Intern', company: 'Reliance Retail', start_date: '2024-01', end_date: '2024-06', description: DID, employment_type: 'Internship' }]);
   assert.deepEqual(saved.content.education, [{ qualification: 'B.Com', institution: 'Fergusson College' }]);
-  assert.ok(app.find('CareerDetailsScreen'), page.text());
+  assert.match(page.text(), /Check your details/);
 });
 
 test('closing the app opens the screen they stopped at, with everything typed', async () => {

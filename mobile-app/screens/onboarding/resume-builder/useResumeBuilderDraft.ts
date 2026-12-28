@@ -203,7 +203,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
     await backup(null).catch(() => { });
   }, [update, flush, backup]);
   return {
-    hasChanges, discardChanges, refill, reread, openNewer, changedElsewhere, server,
+    hasChanges, discardChanges, refill, reread, openNewer, changedElsewhere, setChangedElsewhere, server,
     previewChanged: Boolean(draft && JSON.stringify(draft) !== previewSnapshot),
     markPreviewed: (value: BuilderDraft) => setPreviewSnapshot(JSON.stringify(value)),
     conflicts,revision,draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,

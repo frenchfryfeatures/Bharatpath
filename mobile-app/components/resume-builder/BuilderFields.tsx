@@ -12,8 +12,10 @@ import { sections, rowErrors, validationMessage, proficiencyOptions, type Field,
 const FocusContext = createContext<(input: TextInput | null) => void>(() => { });
 /** Brings a box in this scroll above the keyboard. */
 export const useReveal = () => useContext(FocusContext);
-export function BuilderScroll({ children }: {
+export function BuilderScroll({ children, jump }: {
   children: React.ReactNode;
+  /** Scrolls here each time it is a new one. */
+  jump?: { y: number } | null;
 }) {
   const scroll = useRef<ScrollView>(null), offset = useRef(0), active = useRef<TextInput | null>(null);
   const reveal = () => {
@@ -25,6 +27,7 @@ export function BuilderScroll({ children }: {
       });
     }));
   };
+  useEffect(() => { if (jump) scroll.current?.scrollTo?.({ y: Math.max(0, jump.y - 12), animated: true }); }, [jump]);
   useEffect(() => { const listener = Keyboard.addListener('keyboardDidShow', reveal); return () => listener.remove(); }, []);
   return <FocusContext.Provider value={input => { active.current = input; reveal(); }}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.form} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} showsVerticalScrollIndicator={false}>{children}</ScrollView></FocusContext.Provider>;
 }
@@ -122,17 +125,30 @@ function ResumeDateField({ label, required, value, invalid, onChange }: {
 const limits: Record<string, number> = {
   experience: 40, education: 20, projects: 40, certifications: 40, languages: 20, other_sections: 20, contact_links: 20
 };
-export function BuilderRepeater({ section, items, onChange, primary = false }: {
+export function BuilderRepeater({ section, items, onChange, primary = false, relaxed = false, title, singular, start, openAt, note }: {
   primary?: boolean;
+  /** An entry only has to say what it is. */
+  relaxed?: boolean;
+  /** Its own name, where one list is shown as two: Jobs and Internships. */
+  title?: string;
+  singular?: string;
+  /** What a new entry already says. */
+  start?: Row;
+  /** Opens this entry each time it is a new one. */
+  openAt?: { index: number } | null;
+  note?: (item: Row, index: number) => React.ReactNode;
   section: string;
   items: Row[];
   onChange: (items: Row[]) => void;
 }) {
-  const config = sections[section];
+  const config = { ...sections[section], ...(title ? { title } : {}), ...(singular ? { singular } : {}) };
   const [editing, setEditing] = useState<number | null | undefined>(undefined);
   const [row, setRow] = useState<Row>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const open = (index: number | null) => { setEditing(index); setRow(index === null ? {} : { ...items[index] }); setErrors({}); };
+  const open = (index: number | null) => { setEditing(index); setRow(index === null ? { ...start } : { ...items[index] }); setErrors({}); };
+  const asked = useRef(open);
+  asked.current = open;
+  useEffect(() => { if (openAt) asked.current(openAt.index); }, [openAt]);
   const close = () => setEditing(undefined);
   return <View style={styles.repeater}>
     <View style={styles.sectionRow}><Text accessibilityRole="header" style={[styles.subheading, primary && styles.primaryHeading]}>{config.title}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Add ${config.singular}`} disabled={items.length >= limits[section]} onPress={() => open(null)} style={styles.add}><Plus size={16} color="#5F4DB2" /><Text style={styles.addText}>Add {config.singular}</Text></Pressable></View>
@@ -142,13 +158,13 @@ export function BuilderRepeater({ section, items, onChange, primary = false }: {
       {(!!item.start_date || !!item.end_date) && <Text style={styles.hint}>{String(item.start_date || '')} — {item.is_current ? 'Present' : String(item.end_date || '')}</Text>}</View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${config.singular} ${index + 1}`} onPress={() => open(index)} style={styles.icon}><PencilSimple size={19} color="#5F4DB2" /></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${config.singular} ${index + 1}`} onPress={() => onChange(items.filter((_, i) => i !== index))} style={styles.icon}><Trash size={19} color="#993A22" /></Pressable></View>
-      {!!item.description && <Text style={styles.body} numberOfLines={3}>{String(item.description)}</Text>}</View>)}
+      {!!item.description && <Text style={styles.body} numberOfLines={3}>{String(item.description)}</Text>}{note?.(item, index)}</View>)}
     <Modal visible={editing !== undefined} animationType="slide" onRequestClose={close}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.modal}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={styles.modalHeader}><Text style={styles.subheading}>{editing === null ? 'Add' : 'Edit'} {config.singular}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close entry editor" onPress={close} style={styles.icon}><X size={22} color="#0A1931" /></Pressable></View>
         <BuilderScroll>{config.fields.filter(field => !(section === 'experience' && row.is_current && field.key === 'end_date')).map(field => <BuilderField key={field.key} field={field} value={row[field.key]} error={errors[field.key]} onChange={value => { setRow(previous => ({ ...previous, [field.key]: value })); setErrors(previous => ({ ...previous, [field.key]: '' })); }} />)}</BuilderScroll>
         <View style={styles.modalFooter}><Pressable onPress={close} style={styles.cancel}><Text style={styles.addText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" onPress={() => {
-          const nextErrors = rowErrors(section, row);
+          const nextErrors = rowErrors(section, row, relaxed);
           setErrors(nextErrors);
           const messages = Object.values(nextErrors);
           if (messages.length) {

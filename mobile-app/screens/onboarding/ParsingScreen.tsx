@@ -1,11 +1,4 @@
-import {
-  getCareerProfile,
-  intakeCareerResume,
-  mergeResumeDetails,
-  prefillCareerProfile,
-  saveCareerProfile,
-  type CareerDetails,
-} from '@/services/api/career';
+import { intakeCareerResume } from '@/services/api/career';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -38,16 +31,12 @@ import {
 } from '@/services/api/resume';
 import { ApiError } from '@/services/api/client';
 import { updatePendingResume } from '@/services/storage/pendingResume';
-import {
-  readyStructuredResume,
-  structuredResumeCareerDetails,
-} from '@/services/profile/structuredResume';
+import { readyStructuredResume } from '@/services/profile/structuredResume';
 import { logger } from '@/utils/logger';
 
 interface ParsingScreenProps {
   fileMeta?: UploadedFileMeta;
   payload?: ResumeIntakePayload;
-  initialDetails?: CareerDetails;
   existingVersionId?: string;
   reviewOnly?: boolean;
   onReviewFound?: (
@@ -80,7 +69,6 @@ const DEFAULT_STEPS: StepItem[] = [
 export function ParsingScreen({
   fileMeta,
   payload,
-  initialDetails,
   reviewOnly = false,
   existingVersionId,
   onReviewFound,
@@ -204,25 +192,12 @@ export function ParsingScreen({
           if (!selectedFile?.fileUri)
             throw new Error('Choose your resume file again.');
           logger.step('ParsingScreen', `Uploading resume via intakeCareerResume (/candidate/resume/intake): ${selectedFile.fileName}`);
-          const currentProfile = await getCareerProfile();
           const created = await intakeCareerResume(selectedFile);
           createdVersionId = created.resume_version_id;
           if (!createdVersionId) throw new Error('The server did not return a resume version. Please try again.');
           logger.info('ParsingScreen', `intakeCareerResume created version: ${createdVersionId}`);
           createdVersionRef.current = createdVersionId;
           if (!reviewOnly) await updatePendingResume({ versionId: createdVersionId });
-          if (initialDetails && !reviewOnly && !currentProfile.completed) {
-            try {
-              await saveCareerProfile(
-                mergeResumeDetails(currentProfile.details, initialDetails),
-                created.resume_version_id,
-                Boolean(currentProfile.completed),
-                selectedFile.fileName,
-              );
-            } catch (draftErr) {
-              logger.warn('ParsingScreen', 'Initial draft sync deferred to structured resume save', draftErr);
-            }
-          }
         } catch (uploadErr) {
           logger.error('ParsingScreen', 'Upload/intake failed', uploadErr);
           throw uploadErr;
@@ -249,65 +224,8 @@ export function ParsingScreen({
           hasStructuredResume: Boolean(structured),
           sectionsCount: details?.sections?.length ?? 0,
         });
-        if (reviewOnly || (await getCareerProfile()).completed) {
-          // Replacement review has no profile writes. Save uses the link-only endpoint.
-        } else if (structured) {
-          const currentProfile = await getCareerProfile();
-          const mappedDetails = structuredResumeCareerDetails(
-            structured,
-            currentProfile.details,
-          );
-          try {
-            await saveCareerProfile(
-              mappedDetails,
-              createdVersionId,
-              Boolean(currentProfile.completed),
-              (payload?.fileMeta ?? fileMeta)?.fileName,
-            );
-          } catch (saveErr) {
-            console.warn(
-              '[ParsingScreen] Failed to save parsed details, retrying with safe fallback:',
-              saveErr,
-            );
-            try {
-              await saveCareerProfile(
-                currentProfile.details,
-                createdVersionId,
-                Boolean(currentProfile.completed),
-                (payload?.fileMeta ?? fileMeta)?.fileName,
-              );
-            } catch (fallbackErr) {
-              console.warn(
-                '[ParsingScreen] Fallback career profile save failed:',
-                fallbackErr,
-              );
-              throw fallbackErr;
-            }
-          }
-        } else if (!structuredStatus) {
-          // Compatibility for older API responses, pasted text and manual
-          // versions from servers that predate structured_status.
-          await prefillCareerProfile(createdVersionId);
-        } else {
-          // FAILED/UNAVAILABLE is a completed parser outcome, not a reason to
-          // retry the old AI-prefill endpoint. Link the version and let the
-          // candidate correct the preserved fields manually.
-          const currentProfile = await getCareerProfile();
-          try {
-            await saveCareerProfile(
-              currentProfile.details,
-              createdVersionId,
-              Boolean(currentProfile.completed),
-              (payload?.fileMeta ?? fileMeta)?.fileName,
-            );
-          } catch (fallbackErr) {
-            console.warn(
-              '[ParsingScreen] Terminal status profile save failed:',
-              fallbackErr,
-            );
-            throw fallbackErr;
-          }
-        }
+        // Nothing is written to the profile here (2026-12-28): what they approve on
+        // "Check your details" is what is saved.
         setVersionDetails(details);
       }
 

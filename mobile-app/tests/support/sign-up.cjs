@@ -29,6 +29,8 @@ function newPhone(onboarding = NEW_STUDENT) {
     // The resume draft: what is saved, every save, and what the AI answers.
     draft: { content: {}, quick_step: null, saved: false, own_words: [], points: [], points_current: false, rev: 0 },
     drafts: [], polish: null, conflict: null,
+    // What we read from their file, by the server; null is a file we could not sort into sections.
+    file: { full_name: 'Meena Kulkarni', skills: ['Sales'] }, notice: null, morePoints: null, refuse: null,
   };
   const auth = {
     session: null, candidateFullName: null, candidateScore: null, setCandidateScore() {}, refreshScore: async () => null,
@@ -85,6 +87,7 @@ async function openApp(phone, params = {}, { real = false } = {}) {
   const state = {
     getOnboardingState: () => { server.asked += 1; return answer({ ...server.onboarding }); },
     approveResume: (request) => {
+      if (server.refuse) return Promise.reject(server.refuse);
       server.approved.push(request);
       Object.assign(server.onboarding, { resume_state: 'SAVED', review_version_id: null });
       if (server.onboarding.next_step !== 'HOME') server.onboarding.next_step = server.onboarding.has_access ? 'HOME' : 'PAYMENT';
@@ -100,14 +103,29 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     saveResumeDraft: async (_template, content, _style, expected, _profile, quickStep) => {
       await answer();
       if (server.conflict || (server.draft.saved && expected !== `r${server.draft.rev}`)) throw new ApiError(409, 'draft_changed', 'A draft was saved elsewhere. Reopen the builder.');
-      Object.assign(server.draft, { content: JSON.parse(JSON.stringify(content)), saved: true, rev: server.draft.rev + 1 }, quickStep === undefined ? {} : { quick_step: quickStep });
+      Object.assign(server.draft, { content: JSON.parse(JSON.stringify(content)), saved: true, points_current: false, rev: server.draft.rev + 1 }, quickStep === undefined ? {} : { quick_step: quickStep });
       server.drafts.push({ content: server.draft.content, quick_step: quickStep });
       Object.assign(server.onboarding, { quick_step: server.draft.quick_step }, server.draft.quick_step || server.onboarding.next_step === 'HOME' ? {} : { next_step: 'REVIEW' });
       return draft();
     },
     polishResumeDraft: async () => { server.polished = (server.polished ?? 0) + 1; return server.polish ? server.polish(server.draft.content) : { status: 'UNAVAILABLE', entries: [], skills: [] }; },
-    keepResumeDraft: () => answer(draft()), resetResumeDraft: () => answer(draft()), suggestResumeSkills: async () => [],
-    fillDraftFromResume: async (id) => { server.opened.push(id); return answer({ readable: true, draft: { updated_at: 'r1' } }); },
+    resetResumeDraft: () => answer(draft()), suggestResumeSkills: async () => [],
+    keepResumeDraft: async () => { server.keptDraft = true; server.onboarding.review_version_id = null; return answer(draft()); },
+    requestResumePoints: async () => {
+      server.askedPoints = (server.askedPoints ?? 0) + 1;
+      if (!server.morePoints) return { status: 'UNAVAILABLE', points: [] };
+      Object.assign(server.draft, { points: server.morePoints, points_current: true });
+      return { status: 'READY', points: server.morePoints };
+    },
+    fillDraftFromResume: async (id, replace = false) => {
+      server.opened.push(id);
+      await answer();
+      if (!server.file) return { readable: false, draft: null };
+      if (server.draft.quick_step && !replace) throw new ApiError(409, 'draft_has_answers', 'Choose whether to keep your draft or use this resume.');
+      Object.assign(server.draft, { content: JSON.parse(JSON.stringify(server.file)), quick_step: null, saved: true, rev: server.draft.rev + 1 });
+      Object.assign(server.onboarding, { quick_step: null, review_version_id: null });
+      return { readable: true, draft: draft() };
+    },
   };
   const shared = {
     '@react-native-async-storage/async-storage': { __esModule: true, default: phone.async },
@@ -128,8 +146,12 @@ async function openApp(phone, params = {}, { real = false } = {}) {
       updateCandidateName: async (name) => { server.name = await answer(name); },
     },
     '@/services/api/onboardingState': state,
-    '@/services/api/career': { ...career, intakeCareerResume: (file) => read(file.fileName) },
-    '@/services/api/resume': { submitPastedText: read, listResumeVersions: async () => [], getResumeVersionDetails: async () => ({ structured_status: 'UNAVAILABLE', parsed: {} }) },
+    '@/services/api/career': { ...career, intakeCareerResume: (file) => read(file.fileName), getCareerFields: async () => [
+      { key: 'gender', label: 'Gender', type: 'select', required: true, section: 'preferences', options: [{ value: 'FEMALE', label: 'Female' }, { value: 'MALE', label: 'Male' }] },
+      { key: 'course_type', label: 'Course type', type: 'select', required: true, section: 'education', options: [{ value: 'FULL_TIME', label: 'Full time' }] },
+      { key: 'annual_salary', label: 'Annual Salary', type: 'number', required: false, section: 'employment', options: [] },
+    ] },
+    '@/services/api/resume': { submitPastedText: read, listResumeVersions: async () => [], getResumeVersionDetails: async () => ({ structured_status: 'UNAVAILABLE', parsed: {}, resume_name_notice: server.notice, source: server.source ?? 'UPLOAD' }) },
     '@/services/api/resumeBuilder': builder,
     '@/services/storage/resumeDraftQueue': load('services/storage/resumeDraftQueue.ts'),
     '@/utils/indianMobile': load('utils/indianMobile.ts'),
@@ -148,10 +170,17 @@ async function openApp(phone, params = {}, { real = false } = {}) {
   for (const name of ['Segmented', 'ChoiceCard', 'Chip']) shared[`@/components/ui/${name}`] = load(`components/ui/${name}.tsx`, shared);
   shared['@/components/buttons/SecondaryButton'] = load('components/buttons/SecondaryButton.tsx', shared);
   shared['@/components/buttons/PrimaryButton'] = load('components/buttons/PrimaryButton.tsx', shared);
+  shared['@/components/layout/AppModal'] = { AppModal: ({ visible, children }) => (visible ? children : null) };
+  shared['@/screens/onboarding/resume-builder/model'] = load('screens/onboarding/resume-builder/model.ts', shared);
+  if (real) {
+    shared['@/components/resume-builder/BuilderFields'] = load('components/resume-builder/BuilderFields.tsx', shared);
+    shared['@/components/resume-details/ResumeNameNotice'] = load('components/resume-details/ResumeNameNotice.tsx', { ...shared, '@/components/AppText': { Text: 'Text' } });
+  }
   shared['@/screens/onboarding/OnboardingProgress'] = load('screens/onboarding/OnboardingProgress.tsx', shared);
   shared['@/screens/onboarding/resume-builder/useResumeBuilderDraft'] = load('screens/onboarding/resume-builder/useResumeBuilderDraft.ts', shared);
   for (const name of ['QuickParts', 'AboutStep', 'CareerStep', 'WorkStep', 'StudyStep', 'SkillsStep']) shared[`./${name}`] = load(`screens/onboarding/quick/${name}.tsx`, shared);
   if (real) shared['@/screens/onboarding/ResumeUploadRequiredScreen'] = load('screens/onboarding/ResumeUploadRequiredScreen.tsx', shared);
+  if (real) shared['@/screens/onboarding/CheckDetailsScreen'] = load('screens/onboarding/CheckDetailsScreen.tsx', { ...shared, './quick/QuickParts': shared['./QuickParts'] });
   shared['@/screens/onboarding/quick/ResumeFlowScreen'] = load('screens/onboarding/quick/ResumeFlowScreen.tsx', shared);
   shared['@/screens/onboarding/ParsingScreen'] = load('screens/onboarding/ParsingScreen.tsx', shared);
   const view = load('app/index.tsx', shared);

@@ -49,6 +49,33 @@ export function wordsOf(section: WorkSection, row: EntryRow, own: OwnWords[]): s
   return typeof row.description === 'string' && row.description ? row.description : lines;
 }
 
+/** The other way of telling this entry: their words, or the AI's lines. Null once they have edited either. */
+export function otherWords(section: WorkSection, row: EntryRow, own: OwnWords[]): { to: 'own' | 'improved'; values: EntryRow } | null {
+  const lines = linesOf(section, row);
+  const plain = section === 'projects' || !lines ? said(row.description) : '';
+  for (const each of own) {
+    if (each.section !== section || !each.polished.length) continue;
+    const improved = each.polished.join('\n');
+    if (lines === improved) return { to: 'own', values: section === 'projects' ? { description: each.own } : { description: each.own, highlights: [] } };
+    if (plain === each.own) return { to: 'improved', values: section === 'projects' ? { description: improved } : { description: '', highlights: each.polished } };
+  }
+  return null;
+}
+
+/** One group's new rows put back among the others, in the order the resume had. */
+export function regroup(rows: EntryRow[], kinds: EntryKind[], group: EntryKind, items: EntryRow[]): { rows: EntryRow[]; kinds: EntryKind[] } {
+  const places = kinds.flatMap((kind, i) => (kind === group ? [i] : []));
+  if (items.length < places.length) {
+    const gone = places[places.findIndex((place, i) => items[i] !== rows[place])];
+    return { rows: rows.filter((_, i) => i !== gone), kinds: kinds.filter((_, i) => i !== gone) };
+  }
+  const added = items.slice(places.length);
+  return {
+    rows: [...rows.map((row, i) => (kinds[i] === group ? items[places.indexOf(i)] : row)), ...added],
+    kinds: [...kinds, ...added.map(() => group)],
+  };
+}
+
 /** The AI's lines, only where the words are still the ones it was given. */
 export function withPolished<T extends Content>(content: T, entries: OwnWords[]): { content: T; changed: boolean } {
   let changed = false;

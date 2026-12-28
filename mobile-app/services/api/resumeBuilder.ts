@@ -9,6 +9,7 @@
  * - PUT /candidate/resume-builder/draft
  * - POST /candidate/resume-builder/draft/from-resume
  * - POST /candidate/resume-builder/draft/reset
+ * - POST /candidate/resume-builder/points
  * - POST /candidate/resume-builder/polish
  * - POST /candidate/resume-builder/preview
  * - POST /candidate/resume-builder/download
@@ -129,6 +130,14 @@ export interface ResumeBuilderContent {
   other_sections?: StructuredResumeOtherSection[] | null;
 }
 
+/** One way to improve how it is written. Theirs only, and never about the score. */
+export interface ResumePoint {
+  section: 'summary' | 'experience' | 'projects' | 'education' | 'skills' | 'certifications' | 'achievements';
+  /** The position in that list, or null for all of it. */
+  entry: number | null;
+  advice: string;
+}
+
 /** What they typed about one job or project, and the lines the AI made from it. */
 export interface ResumeOwnWords {
   section: 'experience' | 'projects';
@@ -140,6 +149,9 @@ export interface ResumeDraftResponse {
   /** The quick screen they are on, 1 to 5. Null when they are not in them. */
   quick_step?: number | null;
   own_words?: ResumeOwnWords[];
+  points?: ResumePoint[];
+  /** False once they edited what the points are about. */
+  points_current?: boolean;
   template_key: ResumeTemplateKey;
   content: ResumeBuilderContent;
   saved: boolean;
@@ -220,12 +232,17 @@ export async function polishResumeDraft(): Promise<{ status: 'READY' | 'UNAVAILA
   return apiRequest('/candidate/resume-builder/polish', { method: 'POST' });
 }
 
+/** Three points on the saved draft. `UNAVAILABLE`: show none. */
+export async function requestResumePoints(): Promise<{ status: 'READY' | 'UNAVAILABLE'; points: ResumePoint[] }> {
+  return apiRequest('/candidate/resume-builder/points', { method: 'POST' });
+}
+
 /**
  * Fill the draft from one named resume, for "Check your details". 409
  * `draft_has_answers` when it holds something they typed: ask which to use,
  * then send `replace`. `readable: false`: the file has no sections we can show.
  */
-export async function fillDraftFromResume(resumeVersionId: string, replace = false): Promise<{ readable: boolean; draft: ResumeDraftResponse }> {
+export async function fillDraftFromResume(resumeVersionId: string, replace = false): Promise<{ readable: boolean; draft: ResumeDraftResponse | null }> {
   return apiRequest('/candidate/resume-builder/draft/from-resume', {
     method: 'POST',
     body: { resume_version_id: resumeVersionId, ...(replace ? { replace } : {}) },

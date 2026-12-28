@@ -26,12 +26,10 @@ import type {
 } from '@/screens/onboarding/ResumeIntakeScreen';
 import { ParsingScreen } from '@/screens/onboarding/ParsingScreen';
 import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
-import { CareerDetailsScreen } from '@/screens/profile/CareerDetailsScreen';
 import { ResumeUploadRequiredScreen } from '@/screens/onboarding/ResumeUploadRequiredScreen';
 import { ResumeFlowScreen } from '@/screens/onboarding/quick/ResumeFlowScreen';
 import { resumeStep, stepFor } from '@/services/profile/signUpProgress';
-import { approveResume, finishOnboarding, getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
-import { fillDraftFromResume } from '@/services/api/resumeBuilder';
+import { finishOnboarding, getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
 import { getCareerProfile, saveCareerProfile } from '@/services/api/career';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { LoadingState } from '@/components/feedback/LoadingState';
@@ -281,6 +279,14 @@ export default function FoundationPreview() {
       fileMeta: { fileName: 'Pasted_Resume.txt', fileSize: `${text.length} chars` },
       pastedText: text,
     });
+  };
+
+  // What was opened is in the draft now: opening it again would undo what they change.
+  const draftHoldsIt = useCallback(() => setResumeVersionId(undefined), []);
+  /** The server is asked again, so the page knows what is waiting behind it. */
+  const backToYourResume = () => {
+    setStep('your-resume');
+    void getOnboardingState().then(setOnboarding).catch(() => undefined);
   };
 
   /** Back to "Your resume", with nothing kept that would bring the file back. */
@@ -585,24 +591,6 @@ export default function FoundationPreview() {
     );
   }
 
-  // 10. Check your details: what we read, or what they typed.
-  if (step === 'check-details') {
-    return (
-      <CareerDetailsScreen
-        onboarding
-        initialSection={1}
-        resumeFilename={fileMeta?.fileName}
-        versionId={resumeVersionId}
-        onBack={() => setStep('your-resume')}
-        onDone={async (profile) => {
-          const versionId = resumeVersionId ?? profile.resume_version_id;
-          const filled = versionId ? await fillDraftFromResume(versionId, true) : null;
-          follow(await approveResume(filled ? { expected_updated_at: filled.draft.updated_at } : {}));
-        }}
-      />
-    );
-  }
-
   // 10a. Your resume: upload one, or build one.
   if (step === 'your-resume') {
     const member = onboarding?.next_step === 'HOME';
@@ -618,16 +606,22 @@ export default function FoundationPreview() {
     );
   }
 
-  // 10b. The five quick screens.
-  if (step === 'quick') {
+  // 10b. The five quick screens, and "Check your details". One page, because one draft is open for both.
+  if (step === 'quick' || step === 'check-details') {
     return (
       <ResumeFlowScreen
-        onBack={() => setStep('your-resume')}
-        onDone={async () => {
+        key={step}
+        start={step === 'quick' ? 'quick' : 'check'}
+        versionId={resumeVersionId}
+        state={onboarding}
+        onBack={backToYourResume}
+        onOpened={draftHoldsIt}
+        onBuilt={() => {
           // It takes the place of any file chosen before.
-          await clearPendingResume().catch(() => undefined);
-          await openAccount(session?.email);
+          setResumeVersionId(undefined);
+          void clearPendingResume().catch(() => undefined);
         }}
+        onApproved={follow}
       />
     );
   }

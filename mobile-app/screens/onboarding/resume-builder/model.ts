@@ -161,13 +161,14 @@ function listError(key: string, value: unknown): string | undefined {
   if (value.some(item => String(item).length > limit.length)) return `Keep each ${limit.one} under ${limit.length} characters.`;
   return value.length > limit.items ? `You can add up to ${limit.items} ${limit.many}.` : undefined;
 }
-export function rowErrors(section: string, row: Row): Record<string, string> {
+/** `relaxed`: an entry only has to say what it is. "Check your details" marks the rest instead (2026-12-28). */
+export function rowErrors(section: string, row: Row, relaxed = false): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const field of sections[section].fields) {
     if (field.key === 'end_date' && section === 'experience' && row.is_current)
       continue;
     const value = text(row[field.key]);
-    if (field.required && !value)
+    if (field.required && !value && (!relaxed || field === sections[section].fields[0]))
       errors[field.key] = `Enter ${field.label.toLowerCase()}.`;
     if (value && field.kind === 'date' && !parseResumeDate(value))
       errors[field.key] = 'Select a valid year, month or exact date.';

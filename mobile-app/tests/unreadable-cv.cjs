@@ -13,7 +13,7 @@ const { ApiError, LOCKED, EMAIL, MEMBER, newPhone, openApp } = require('./suppor
 const PASTED = 'Meena Kulkarni, Pune. B.Com, Savitribai Phule Pune University, 2024. Tally, GST, Excel.';
 
 // The page that shows what was read, before it is approved.
-const CHECK = 'CareerDetailsScreen';
+const checks = (app) => app.find('CheckDetailsScreen');
 const reading = (app) => app.page.shows('Reading your resume');
 
 /** A signed-in student who chose `name` on "Your resume". */
@@ -46,7 +46,8 @@ test('a CV that cannot be read: another file is kept as the first one was, and r
   assert.equal(phone.copies(), 1, 'the unreadable copy is gone from the phone');
 
   await app.page.press('Review what we found');
-  assert.equal(app.find(CHECK).props.versionId, second.versionId);
+  assert.ok(checks(app), app.page.text());
+  assert.deepEqual(phone.server.opened, [second.versionId]);
   assert.deepEqual([await phone.kept(), phone.copies()], [null, 0], 'the server has it now');
 });
 
@@ -60,7 +61,7 @@ test('a CV that cannot be read: its text can be pasted instead', async () => {
   assert.equal(await phone.kept(), null, 'the file they gave up on does not come back');
 
   await app.page.press('Review what we found');
-  assert.ok(app.find(CHECK).props.versionId);
+  assert.ok(checks(app), app.page.text());
 });
 
 for (const [what, leave] of [
@@ -104,14 +105,14 @@ test('a CV that is being read, or was read, looks as it did', async () => {
 test('one that was read before the app was closed is checked, not read again', async () => {
   const { phone } = await upload('marks.pdf');
   const reopened = await openApp(phone);
-  assert.ok(reopened.find(CHECK), reopened.page.text());
+  assert.ok(checks(reopened), reopened.page.text());
   assert.deepEqual([phone.server.read, await phone.kept()], [['marks.pdf'], null]);
 });
 
 test('a member with no resume adds one from Home, checks it and is back Home', async () => {
   const { phone, app } = await upload('marks.pdf', newPhone({ ...MEMBER, resume_state: 'NONE' }));
   await app.page.press('Review what we found');
-  assert.ok(app.find(CHECK), app.page.text());
+  assert.ok(checks(app), app.page.text());
   assert.deepEqual(phone.went, []);
 });
 
