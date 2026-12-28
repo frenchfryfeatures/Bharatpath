@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
 from app.core.tenant import TenantContext
+from app.modules.applications import service as applications
 from app.modules.candidate import career_service, onboarding, professional, repository
 from app.modules.candidate.career import CareerDetails, CareerResponse
 from app.modules.candidate.domain import normalise_full_name
@@ -106,6 +107,7 @@ async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
         score_due=access.has_access and approved is not None and not confirmed,
         profile_percent=0,
         missing_fields=[],
+        applications_yesterday=await applications.applications_yesterday(session),
     )
     if approved or (joined and (primary or confirmed)):
         result.resume_state = "SAVED"

@@ -956,6 +956,12 @@ async def accept_invitation(session: AsyncSession, *, shortlist_id: uuid.UUID) -
     return result.scalar_one_or_none()
 
 
+async def applications_sent_on(session: AsyncSession, *, day: date) -> int:
+    """Everybody's, on one Indian day (migration 0059). A number and no row."""
+    result = await session.execute(select(func.applications_sent_on(day)))
+    return int(result.scalar_one())
+
+
 async def ids_at_stages(
     session: AsyncSession, *, application_ids: list[uuid.UUID], stages: tuple[str, ...]
 ) -> set[uuid.UUID]:

@@ -42,10 +42,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
 
 from fastapi import status
+from redis.exceptions import RedisError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
+from app.core.cache import get_redis
 from app.core.db import get_session_factory, set_transaction_tenant
 from app.core.deps import EMPLOYER_OWNER, EMPLOYER_RECRUITER
 from app.core.errors import (
@@ -162,6 +164,31 @@ from app.modules.scoring import service as scoring_service
 from app.modules.scoring.domain import display_value
 
 logger = get_logger(__name__)
+
+#: Fewer than this looks like nobody is here, so nothing is shown.
+MIN_APPLICATIONS_SHOWN: Final = 100
+
+
+def yesterday_key(day: date) -> str:
+    return f"applications:sent-on:{day.isoformat()}"
+
+
+async def applications_yesterday(session: AsyncSession) -> int | None:
+    """How many applications everybody sent yesterday, counted once a day.
+    A decoration: without the cache there is no number, not a slow page."""
+    day = datetime.now(IST).date() - timedelta(days=1)
+    try:
+        redis = get_redis()
+        kept = await redis.get(yesterday_key(day))
+        if kept is not None:
+            count = int(kept)
+        else:
+            count = await repository.applications_sent_on(session, day=day)
+            await redis.set(yesterday_key(day), count, ex=86_400)
+    except (RedisError, OSError):
+        return None
+    return count if count >= MIN_APPLICATIONS_SHOWN else None
+
 
 #: The `config_values` key replacing `DEFAULT_EXPIRY_RULES`:
 #: `{"inactive_days": n}`, 7 to 365.

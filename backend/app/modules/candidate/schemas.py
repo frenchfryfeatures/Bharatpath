@@ -51,6 +51,8 @@ class OnboardingState(_Base):
     profile_percent: int
     missing_fields: list[MissingField]
     score_due: bool
+    #: Real, for the strip on "Your resume". Null is "do not draw it".
+    applications_yesterday: int | None = None
 
 
 #: The answers a resume does not hold. Sent with the approval, because saving

@@ -854,6 +854,10 @@ show the draft.
 `profile_percent` and `missing_fields` (key, label and editor `held_by`,
 either `RESUME` or `DETAILS`) include the pending review without saving it.
 
+`applications_yesterday` is how many applications everybody sent yesterday, in
+Indian time, for the strip on "Your resume". It is counted once a day and is
+null under 100: draw no strip then, and never a number of your own.
+
 ### `POST /candidate/onboarding/approve` — "Continue" on Check your details
 
 Open before payment, and safe to send twice.

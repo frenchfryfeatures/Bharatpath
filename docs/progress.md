@@ -9,6 +9,21 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A10. Part A is complete
+
+`GET /candidate/onboarding` has `applications_yesterday`: how many applications
+everybody sent yesterday, Indian time. `applications_sent_on(day)` (migration
+0059) returns one number and nothing else, because a student's own session sees
+only their own applications. Counted once a day; null under 100 or without Redis.
+
+Tests: `test_applications_yesterday.py` (6), which failed first; the wider run is
+under A8. **Before deploying Part A: migrations 0057, 0058 and 0059.**
+
+Next: the app (Part B), after the go-ahead. The website (Part C) then goes on its
+own branch, and Part D checks the whole flow.
+
+---
+
 ## 2026-12-28 — Student onboarding A9
 
 Staff can see who approved a resume and has not paid. New follow-up stage
