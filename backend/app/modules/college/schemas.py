@@ -395,6 +395,9 @@ class CollegeStudentDetailsResponse(_Base):
     resume_confirmed_at: datetime | None = Field(
         description="When the CV the score was built from was confirmed. None: no CV yet."
     )
+    has_resume: bool | None = Field(
+        default=None, description="Whether `/resume` has a CV to open, scored or not."
+    )
     has_resume_file: bool
     interviews_completed: int = Field(description="Practice interviews completed on BharatPath.")
     courses: list[StudentCourseResponse]
@@ -418,6 +421,11 @@ class CollegeStudentResumeResponse(_Base):
         default="UNAVAILABLE",
         description="READY, FAILED, or UNAVAILABLE (not configured, or a CV from "
         "before 2026-10-06).",
+    )
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `structured_resume.education`, "
+        "in its order. Empty for a level we do not know.",
     )
     file_url: str | None = Field(description="Presigned GET of the uploaded file; expires.")
     file_mime: str | None = None

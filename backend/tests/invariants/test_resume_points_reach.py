@@ -14,6 +14,43 @@ from app.modules.resume.service import shared_fields
 from app.modules.resume.structuring import STORED_KEY, StructuredResume, structured_view
 
 OTHERS = ("/employer", "/college", "/admin")
+PRIVATE_MODELS = {
+    ResumePoint.__name__,
+    "CareerRecords",
+    "JobRecord",
+    "EducationRecord",
+    "CareerLists",
+    "CareerListsResponse",
+    "CareerListsSaved",
+}
+#: What a student answers about each job and study beside their resume.
+PRIVATE_ANSWERS = {
+    "annual_salary",
+    "notice_period",
+    "course_type",
+    "industry",
+    "department",
+    "role_category",
+    "job_role",
+}
+#: The same words said of something else, and the one place staff read the
+#: student's answers. Another model with one of them is added here on purpose.
+ALLOWED = {
+    "CareerDetails",
+    # An employer's own industry.
+    "OrganisationResponse",
+    "EmployerTableRow",
+    "EmployerDrilldown",
+    # What a job asks for.
+    "Basics",
+    "Requirements",
+    # Totals that name nobody.
+    "PeopleProfile",
+    "PeopleWants",
+    # A company listing's department.
+    "ImportedJob",
+    "AdminJobDetail",
+}
 POINT = {"section": "skills", "entry": None, "advice": "Group your skills by kind."}
 
 
@@ -42,11 +79,13 @@ def test_no_employer_college_or_staff_answer_can_hold_a_point() -> None:
             continue
         for operation in operations.values():
             responses = operation.get("responses", {})
-            for name, schema in _reachable(responses, schemas, set()):
+            for found, schema in _reachable(responses, schemas, set()):
+                name = found.removesuffix("-Output")
                 checked += 1
                 fields = set(schema.get("properties", {}))
                 # Nor what they earned at each job, which no resume says.
-                assert name not in {ResumePoint.__name__, "CareerRecords", "JobRecord"}, path
+                assert name not in PRIVATE_MODELS, path
+                assert name in ALLOWED or not fields & PRIVATE_ANSWERS, (path, name)
                 assert not fields & {"advice", "points_current"}, (path, name)
     assert checked > 100, "the walk found too little to mean anything"
 

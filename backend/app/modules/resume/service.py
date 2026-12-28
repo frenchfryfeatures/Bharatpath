@@ -54,7 +54,12 @@ from app.modules.resume.schemas import (
 from app.modules.resume.sections import split_sections
 from app.modules.resume.structuring import SCHEMA_VERSION as STRUCTURED_SCHEMA_VERSION
 from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
-from app.modules.resume.structuring import StructuredResume, structure_resume, structured_view
+from app.modules.resume.structuring import (
+    StructuredResume,
+    StructuredStatus,
+    structure_resume,
+    structured_view,
+)
 from app.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -1006,7 +1011,7 @@ async def _shared_view(
         if file is not None
         else None
     )
-    structured, structured_status = structured_view(parsed)
+    structured, structured_status, study_levels = await read_in_order(session, parsed)
     return SharedResumeView(
         version_id=row.id,
         source=row.source,
@@ -1019,6 +1024,7 @@ async def _shared_view(
         fields=shared_fields(parsed),
         structured_resume=structured,
         structured_status=structured_status,
+        study_levels=study_levels,
         file_url=url,
         file_mime=file.mime if file is not None else None,
         file_url_expires_at=datetime.now(UTC) + timedelta(seconds=ttl) if url else None,
@@ -1218,6 +1224,28 @@ async def printed(session: AsyncSession, doc: dict[str, Any]) -> dict[str, Any]:
     from app.modules.education_taxonomy.service import study_levels
 
     return professional.in_order(doc, await study_levels(session, doc["education"]))
+
+
+async def study_headings(session: AsyncSession, education: list[dict[str, Any]]) -> list[str]:
+    """What is written above each study, from the resume's own words only: a
+    level the student chose privately is not said to anybody else."""
+    from app.modules.education_taxonomy.domain import level_heading
+    from app.modules.education_taxonomy.service import study_levels
+
+    return [level_heading(level) for level in await study_levels(session, education)]
+
+
+async def read_in_order(
+    session: AsyncSession, parsed: object
+) -> tuple[StructuredResume | None, StructuredStatus, list[str]]:
+    """`structured_view` as anybody but its owner reads it: in the printed
+    order, with a heading for each study."""
+    document, status = structured_view(parsed)
+    if document is None:
+        return None, status, []
+    shown = await printed(session, document.model_dump(mode="json"))
+    headings = await study_headings(session, shown["education"])
+    return StructuredResume.model_validate(shown), status, headings
 
 
 async def render_review_document(

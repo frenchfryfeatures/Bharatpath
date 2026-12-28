@@ -356,6 +356,9 @@ async def review_version(
         sections=_sections_of(row.parsed),
         structured_resume=structured,
         structured_status=structured_status,
+        study_levels=await service.study_headings(
+            session, structured.model_dump(mode="json")["education"] if structured else []
+        ),
         confirmed=row.confirmed_at is not None,
         score_retryable=await service.can_retry_score(session, version_id=row.id),
         confirmed_at=row.confirmed_at,

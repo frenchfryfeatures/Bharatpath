@@ -809,6 +809,7 @@ async def get_student_details(
         ],
         questionnaire_submitted_at=view.questionnaire_submitted_at,
         resume_confirmed_at=view.resume_confirmed_at,
+        has_resume=view.has_resume,
         has_resume_file=view.has_resume_file,
         interviews_completed=view.interviews_completed,
         courses=[
@@ -853,9 +854,10 @@ async def get_student_details(
 async def get_student_resume(
     candidate_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
 ) -> CollegeStudentResumeResponse:
-    """The confirmed CV the score was built from. Same consent rule as
-    `/details`; 404 `college_student_resume_not_found` before the student has
-    one. `file_url` is a presigned GET that expires."""
+    """The CV in use. One that is held back from employers is held back here,
+    and the last confirmed one is shown. Same consent rule as `/details`; 404
+    `college_student_resume_not_found` before the student has one.
+    `file_url` is a presigned GET that expires."""
     resume = await service.open_student_resume(
         session, ctx=user, candidate_id=candidate_id, request_id=get_request_id(request)
     )
@@ -866,6 +868,7 @@ async def get_student_resume(
         fields=resume.fields,
         structured_resume=resume.structured_resume,
         structured_status=resume.structured_status,
+        study_levels=resume.study_levels,
         file_url=resume.file_url,
         file_mime=resume.file_mime,
     )

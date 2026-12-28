@@ -9,6 +9,23 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 - One order and one heading for every study, and a college reads the current resume
+
+**Career details everywhere, server tasks S5 and S7.** Migration `0063_college_current_resume`.
+
+- `study_levels` sits beside every resume that employers, colleges, staff and the student read: "PhD",
+  "Master’s degree", "Bachelor’s degree", else the list's own name. It is worked out from the
+  resume's own words when it is read, never from the student's private answers, so older resumes have it too.
+- Employers, colleges and staff get jobs and studies in the printed order. The student's own answer keeps the stored
+  order, because a point names an entry by its place.
+- `test_resume_points_reach` now refuses salary, notice period, industry and the like in any other answer an
+  employer, a college or staff can get.
+- A college reads the resume in use, not only the last one scored. One held back from employers is held back
+  from the college too, which then reads the confirmed one. `has_resume` says whether there is one to open.
+  The consent words did not change.
+
+---
+
 ## 2026-12-29 - An answer under Others is reviewed for every job and study
 
 **Career details everywhere, server task S4.** Migration `0062_others_in_every_entry`.

@@ -25,6 +25,7 @@ from app.modules.candidate import career_service, professional, records, reposit
 from app.modules.candidate.career import CareerDetails, CareerResponse, progress
 from app.modules.candidate.onboarding_policy import longest_study
 from app.modules.candidate.service import _candidate
+from app.modules.education_taxonomy.domain import level_heading
 from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import (
     ResumeEducation,
@@ -101,7 +102,12 @@ async def _shown(
         "team_size_managed": profile.details.team_size_managed,
     }
     revision = hashlib.sha256(json.dumps(said, sort_keys=True).encode()).hexdigest()
-    shown = CareerListsResponse(**said, study_levels=levels, revision=revision, resume=kind)
+    shown = CareerListsResponse(
+        **said,
+        study_levels=[level_heading(level) for level in levels],
+        revision=revision,
+        resume=kind,
+    )
     return shown, doc, profile, version, draft
 
 

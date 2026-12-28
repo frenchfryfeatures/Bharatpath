@@ -934,6 +934,11 @@ class CandidateOnboarding(_Base):
     state_code: str | None
     profile_percent: int
     career: CareerResponse | None = None
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `career.professional.education`, "
+        "in its order. Empty for a level we do not know.",
+    )
     career_fields: list[dict[str, Any]] = Field(default_factory=form_fields)
     questionnaire_submitted_at: datetime | None
     questionnaire: list[OnboardingAnswer]
@@ -958,6 +963,11 @@ class ResumeVersionView(_Base):
         default="UNAVAILABLE",
         description="READY, FAILED, or UNAVAILABLE (not configured, or a CV from "
         "before 2026-10-06).",
+    )
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `structured_resume.education`, "
+        "in its order. Empty for a level we do not know.",
     )
     file_url: str | None = Field(
         default=None, description="Presigned GET of the uploaded file; expires."

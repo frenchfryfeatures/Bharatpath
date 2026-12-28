@@ -37,6 +37,12 @@ def level_rank(name: str) -> int | None:
     return _RANKS.get(normalize(name)) if name.strip() else None
 
 
+def level_heading(name: str) -> str:
+    """The words above a study: one for each degree, else the list's own name."""
+    degrees = {8: "PhD", 7: "Master\u2019s degree", 6: "Bachelor\u2019s degree"}
+    return degrees.get(level_rank(name) or 0, name)
+
+
 def missing_custom_fields(details: object) -> list[str]:
     """Every descendant of an Others choice needs text when completing the form."""
     others = getattr(details, "education_others", {})
