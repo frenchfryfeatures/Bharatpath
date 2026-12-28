@@ -18,6 +18,7 @@ from typing import Literal, get_args
 from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
+from app.modules.resume.points import ResumePoint
 from app.modules.resume.structuring import StructuredResume
 
 #: Held equal to `domain.TEMPLATE_KEYS`, `domain.FONT_FAMILIES` and
@@ -163,7 +164,21 @@ class DraftRequest(ApiSchema):
     style: DraftStyle | None = None
 
 
+class OwnWords(ApiSchema):
+    """What they typed about one job or project, and the lines made from it.
+    Matched by its words, never by position, so entries can move."""
+
+    section: Literal["experience", "projects"]
+    own: str
+    polished: list[str]
+
+
 class DraftResponse(ApiSchema):
+    #: Three ways to improve how it is written. Theirs only (2026-12-28).
+    points: list[ResumePoint] = Field(default_factory=list)
+    #: False once they edited what the points are about.
+    points_current: bool = False
+    own_words: list[OwnWords] = Field(default_factory=list)
     quick_step: int | None = None
     profile_revision: str | None = None
     draft_conflicts: list[str] = Field(default_factory=list)
@@ -221,6 +236,22 @@ class PreviewResponse(ApiSchema):
     pages: list[str]
     mime: Literal["image/png"]
     page_count: int = Field(ge=1)
+
+
+class PointsResponse(ApiSchema):
+    """`UNAVAILABLE` is an answer, not an error: say so and let them carry on."""
+
+    status: Literal["READY", "UNAVAILABLE"]
+    points: list[ResumePoint] = Field(default_factory=list)
+
+
+class PolishResponse(ApiSchema):
+    status: Literal["READY", "UNAVAILABLE"]
+    #: Only what got better. The draft itself is not changed: the screen puts
+    #: these in and saves, because they may be typing the next answer.
+    entries: list[OwnWords] = Field(default_factory=list)
+    #: To offer, never added for them.
+    skills: list[str] = Field(default_factory=list)
 
 
 class PushResponse(ApiSchema):

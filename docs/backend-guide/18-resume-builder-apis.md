@@ -66,6 +66,8 @@ All require a **candidate** token. Others get 403, no token 401.
 | `POST /candidate/resume-builder/draft/keep` | Keep the draft as it is although a newer CV exists: clears `out_of_date` without changing the content. `404 resume_builder_draft_missing` if nothing is saved |
 | `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `style`. PNG only since 2026-12-03 (`format: "svg"` is 422) |
 | `POST /candidate/resume-builder/download` | The **saved** draft as `application/pdf`. Counted |
+| `POST /candidate/resume-builder/points` | Three ways to improve the saved draft (below) |
+| `POST /candidate/resume-builder/polish` | Resume lines from what they typed about their work (below) |
 | `POST /candidate/resume-builder/push` | Use the saved draft as my resume: an unconfirmed `BUILDER` version with the PDF as its file |
 | `GET /candidate/resume-builder/skills?q=` | Suggestions for the skills box (§3, below), `{"items": ["FastAPI", …]}`, at most 8 |
 
@@ -278,6 +280,45 @@ resume_builder_draft_missing` means nothing is saved yet.
 **Every download is recorded** (`download_count`, `first_downloaded_at`,
 `last_downloaded_at` on the draft). That is what the console's follow-up
 list reads (§5).
+
+### Points and better lines (2026-12-28)
+
+Both work on the **saved** draft, so save first. Both answer
+`status: "READY"` or `"UNAVAILABLE"`: no AI, no answer, or past the hourly
+limit (10 and 20 per person). `UNAVAILABLE` is never an error and must never
+stop the student.
+
+**`POST /candidate/resume-builder/points`** gives up to three points on how the
+resume is written:
+
+```json
+{ "status": "READY",
+  "points": [ { "section": "experience", "entry": 0, "advice": "Say what changed after your work." } ] }
+```
+
+An uploaded resume has its points already, and points are asked for again only
+after an edit. The draft carries them as `points`, with `points_current: false`
+once the resume changed: mark them as older and offer "Get new points". They are
+the student's alone, and never mention the score.
+
+**`POST /candidate/resume-builder/polish`** turns what they typed about each job
+and project into resume lines:
+
+```json
+{ "status": "READY",
+  "entries": [ { "section": "experience", "own": "billing for 40 people daily",
+                 "polished": ["Handled billing for 40 people a day."] } ],
+  "skills": ["Billing"] }
+```
+
+- **It does not change the draft**, because they are typing the next answer by
+  then. Find the entry whose `description` still equals `own` and put the lines
+  in: for a job they become `highlights` and `description` is emptied; for a
+  project they become `description`, one per line. Then save.
+- An entry is missing when nothing better was found: their own words stay.
+- `skills` are to offer, never to add for them.
+- The draft keeps the pairs as `own_words`. Show "Use my own words" while an
+  entry still reads as its `polished` lines.
 
 ### `push` response
 

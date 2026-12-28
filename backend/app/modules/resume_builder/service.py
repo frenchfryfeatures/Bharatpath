@@ -39,6 +39,7 @@ from app.core.errors import (
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
+    RateLimitedError,
     ValidationError,
 )
 from app.core.ratelimit import enforce
@@ -50,7 +51,10 @@ from app.modules.discovery.domain import option_key
 from app.modules.identity import service as identity_service
 from app.modules.profile_images import service as photo_service
 from app.modules.resume import domain as resume_domain
+from app.modules.resume import points as resume_points
+from app.modules.resume import polish as resume_polish
 from app.modules.resume import service as resume_service
+from app.modules.resume.points import ResumePoint
 from app.modules.resume.structuring import StructuredResume, structured_view
 from app.modules.resume.vocabulary import SKILLS as KNOWN_SKILLS
 from app.modules.resume_builder import domain, rendering, repository
@@ -63,6 +67,9 @@ from app.modules.resume_builder.schemas import (
     FontInfo,
     FromResumeRequest,
     FromResumeResponse,
+    OwnWords,
+    PointsResponse,
+    PolishResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -70,6 +77,9 @@ from app.modules.resume_builder.schemas import (
     TemplateInfo,
     TemplatesResponse,
 )
+
+#: Kept so that the switch back to their own words works on another device.
+MAX_OWN_WORDS: Final = 40
 
 
 class DraftMissingError(NotFoundError):
@@ -376,6 +386,73 @@ async def preview(
             payload.template_key, domain.template_view(content), style=style, picture=picture
         )
     return PreviewResponse(pages=pages, mime="image/png", page_count=count)
+
+
+async def points(session: AsyncSession, *, ctx: TenantContext) -> PointsResponse:
+    """Three points on the saved draft. The AI is asked only when it changed
+    since, and nothing that goes wrong here may stop somebody finishing."""
+    _candidate(ctx)
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    if row is None or "experience" in domain.missing_for_approval(row.content):
+        return PointsResponse(status="UNAVAILABLE")
+    content, asked = dict(row.content), row.updated_at
+    said = domain.points_hash(content)
+    if row.points and row.points_for == said:
+        return PointsResponse(status="READY", points=_points(row))
+    try:
+        await enforce("resume.points", subject=str(ctx.user_id))
+        async with connection_given_back(session):
+            found = await resume_points.suggest(content)
+    except (RateLimitedError, resume_points.SuggestionsUnavailable):
+        return PointsResponse(status="UNAVAILABLE")
+    if not found:
+        return PointsResponse(status="UNAVAILABLE")
+    # An edit made meanwhile leaves them unsaved: they are about the old words.
+    await repository.keep_beside(
+        session, user_id=ctx.user_id, asked=asked, points=found, points_for=said
+    )
+    return PointsResponse(
+        status="READY", points=[ResumePoint.model_validate(point) for point in found]
+    )
+
+
+async def polish(session: AsyncSession, *, ctx: TenantContext) -> PolishResponse:
+    """Resume lines from what they typed. The draft is not touched: they are
+    on the next screen by now, and their next save would undo it."""
+    _candidate(ctx)
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    content = dict(row.content) if row else {}
+    before = list(row.own_words or []) if row else []
+    done = [["\n".join(kept["polished"]), kept["section"]] for kept in before]
+    entries = [
+        entry
+        for entry in resume_polish.wanting(content)
+        if [entry["words"], entry["section"]] not in done
+    ]
+    if not entries:
+        return PolishResponse(status="READY")
+    try:
+        await enforce("resume.polish", subject=str(ctx.user_id))
+        async with connection_given_back(session):
+            better, skills = await resume_polish.polished(content, entries)
+    except (RateLimitedError, resume_points.SuggestionsUnavailable):
+        return PolishResponse(status="UNAVAILABLE")
+    made = [
+        OwnWords(section=entry["section"], own=entry["words"], polished=lines)
+        for entry, lines in better
+    ]
+    if made:
+        again = {(words.section, words.own) for words in made}
+        kept = [words for words in before if (words["section"], words["own"]) not in again]
+        new = [words.model_dump(mode="json") for words in made]
+        await repository.keep_beside(
+            session, user_id=ctx.user_id, own_words=[*new, *kept][:MAX_OWN_WORDS]
+        )
+    return PolishResponse(status="READY", entries=made, skills=skills)
+
+
+def _points(row: ResumeBuilderDraft) -> list[ResumePoint]:
+    return [ResumePoint.model_validate(point) for point in row.points or []]
 
 
 async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes, str]:
@@ -805,6 +882,9 @@ async def _response(
     """The stored draft. `out_of_date` is left False: a response from an
     action that just caught the draft up (refill, keep) has nothing newer."""
     return DraftResponse(
+        points=_points(row),
+        points_current=bool(row.points) and row.points_for == domain.points_hash(row.content),
+        own_words=[OwnWords.model_validate(words) for words in row.own_words or []],
         quick_step=row.quick_step,
         template_key=row.template_key,
         content=StructuredResume.model_validate(row.content),

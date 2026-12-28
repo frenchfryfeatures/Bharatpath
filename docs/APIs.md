@@ -92,6 +92,8 @@ Candidate's own profile, and — co-located because it needs the display score
 | Method | Path | Auth | Body/Params | Response | Notes |
 |---|---|---|---|---|---|
 | POST | `/candidate/resume-builder/draft/from-resume` | CANDIDATE | `{resume_version_id, replace?}` | `{readable, draft}` | Fill a private draft from this version. 409 for private edits unless replacement is explicit. |
+| POST | `/candidate/resume-builder/points` | CANDIDATE | — | `{status, points}` | Three ways to improve the saved draft. `UNAVAILABLE` is an answer, never an error |
+| POST | `/candidate/resume-builder/polish` | CANDIDATE | — | `{status, entries, skills}` | Resume lines from what they typed about their work. Does not change the draft |
 | GET | `/candidate/onboarding` | CANDIDATE | — | `OnboardingState` | Next screen, resume status, access and missing profile details. Open before payment. |
 | POST | `/candidate/onboarding/approve` | CANDIDATE | `{expected_updated_at?, resume_version_id?, details}` | `OnboardingState` | The checked details become their resume. Open before payment |
 | POST | `/candidate/onboarding/finish` | CANDIDATE + subscription or seat | — | `OnboardingState` | Sends the approved resume for its first score. Safe to repeat |
@@ -542,6 +544,7 @@ Two tiers, both answering **429** with a `Retry-After` header in seconds:
 | Drawing a saved resume (preview, PDF, picture) | 60 a minute | person |
 | Comparing two saved resumes / asking which reads stronger | 60 / 10 an hour | person |
 | Resume builder: preview / download or push | 60 a minute / 60 an hour | person |
+| Resume builder: three points / better lines from their own words | 10 / 20 an hour | person |
 | A link to upload any file | 120 an hour | person |
 | A message to the job chat | 120 an hour | person |
 | Starting or reopening a mock interview, asking for its next question or an employer's interview's | 60 an hour, together | person |

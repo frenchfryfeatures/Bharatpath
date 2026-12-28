@@ -9,6 +9,30 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A8
+
+A typed resume gets its three points (`POST …/resume-builder/points`) and better
+lines for what they typed about their work (`…/polish`, `resume/polish.py`).
+
+- Neither can stop anybody. No AI, a bad answer, Redis away or the hourly limit
+  is `UNAVAILABLE`, and their own words stay.
+- Points are asked for once, and again only after an edit. An edit made while the
+  AI was answering means they are not kept.
+- A line with a number, amount or private detail they never wrote is dropped. An
+  entry whose lines lost one of their numbers keeps their own words.
+- `polish` answers with the lines and leaves the draft alone: by then the student
+  is typing on the next screen, and its next save would undo a change made here.
+- The name and contacts are not sent.
+
+Tests, for A8 to A10 together: 923 related integration tests and 5,028 unit and
+invariant tests passed, 8 skipped. One unit test failed (`test_cors.py`): this
+computer's own `.env` no longer lists `localhost:5173`, and it passes without that
+file. Ruff, format, mypy, import contracts, age, vocabulary and module checks
+pass. No real AI was asked, so how good the lines and points read is not known yet.
+Next: A9 (staff).
+
+---
+
 ## 2026-12-28 — What two reviews found in A6 and A7, fixed
 
 Two independent reviews ran their own tests against A6 and A7 and reported

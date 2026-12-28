@@ -11,6 +11,7 @@ from the verified token, never from a request.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -86,6 +87,19 @@ async def set_source(
     await session.execute(
         update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id).values(**values)
     )
+
+
+async def keep_beside(
+    session: AsyncSession, *, user_id: uuid.UUID, asked: datetime | None = None, **values: Any
+) -> bool:
+    """Points or their own words, kept beside the draft. It is not an edit, so
+    `updated_at` stays and an open editor saves as before. With `asked`, only
+    if the draft is still the one they were made for."""
+    query = update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id)
+    if asked is not None:
+        query = query.where(ResumeBuilderDraft.updated_at == asked)
+    result = await session.execute(query.values(**values).returning(ResumeBuilderDraft.user_id))
+    return result.scalar_one_or_none() is not None
 
 
 async def record_download(session: AsyncSession, *, user_id: uuid.UUID) -> None:

@@ -146,6 +146,11 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # needs more than a handful an hour. Looser than OTP and the threshold
     # preview, which must stay the tightest.
     "resume_builder.export": Policy("resume_builder:export", Scope.USER, 60, 3600),
+    # Three points on a typed resume, and resume lines from their own words
+    # (2026-12-28). Per person, a cost control: each is one model call. Past
+    # it the answer is "not available right now", never an error.
+    "resume.points": Policy("resume:points", Scope.USER, 10, 3600),
+    "resume.polish": Policy("resume:polish", Scope.USER, 20, 3600),
     # A candidate writing to support (2026-11-26). Per person, a spam
     # control: every message lands in a person's queue. A real conversation
     # is a handful of messages an hour. Looser than OTP and the threshold
