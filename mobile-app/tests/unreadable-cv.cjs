@@ -161,9 +161,10 @@ test('the sign-up form asks for a name, an email, a phone and a password, and no
   assert.deepEqual(sent, [[{ fullName: 'Meena Kulkarni', email: 'meena@example.test', phone: '+919820011223', password: 'Secret123', referralCode: 'PUNE24' }, true]]);
 });
 
-test('the sentence agreeing to the terms sits right above the button that agrees', async () => {
+test('under the button come the way to sign in and then the sentence about the terms', async () => {
+  // Above the button until 2026-12-28, when the user moved it.
   const { page } = await signUpForm();
   const words = page.text();
-  assert.ok(words.indexOf('By creating an account') < words.indexOf('Create Account'));
-  assert.ok(words.indexOf('Already have an account') > words.indexOf('Create Account'));
+  assert.ok(words.indexOf('Create Account') < words.indexOf('Already have an account'));
+  assert.ok(words.indexOf('Already have an account') < words.indexOf('By creating an account'));
 });

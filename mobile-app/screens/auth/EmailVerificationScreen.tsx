@@ -5,11 +5,11 @@ import {
   StyleSheet,
   Pressable,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -103,9 +103,8 @@ export function EmailVerificationScreen({
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        <KeyboardAvoidingView
+        <KeyboardFrame
           style={styles.keyboardAvoid}
-          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -248,7 +247,7 @@ export function EmailVerificationScreen({
               </Text>
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </View>
   );

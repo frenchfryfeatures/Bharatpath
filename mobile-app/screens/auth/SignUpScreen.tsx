@@ -8,12 +8,12 @@ import {
   Pressable,
   ScrollView,
   TextInput,
-  KeyboardAvoidingView,
   Keyboard,
   Platform,
   ActivityIndicator,
   type LayoutChangeEvent,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -330,9 +330,8 @@ export function SignUpScreen({
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        <KeyboardAvoidingView
+        <KeyboardFrame
           style={styles.keyboardAvoid}
-          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -358,7 +357,7 @@ export function SignUpScreen({
               styles.scrollContent,
               {
                 paddingBottom:
-                  keyboardHeight > 0 ? keyboardHeight + 120 : Spacing.xxl,
+                  keyboardHeight > 0 ? keyboardHeight + 120 : Spacing.base,
               },
             ]}
             showsVerticalScrollIndicator={false}
@@ -372,7 +371,7 @@ export function SignUpScreen({
                 <View style={styles.introText}>
                   <Text style={styles.title}>Let’s get you started</Text>
                   <Text style={styles.subtitle}>
-                    Your resume comes next. This takes a minute.
+                    Take your first step towards the career you want.
                   </Text>
                 </View>
                 <Svg width={88} height={72} viewBox="0 0 96 76" accessible={false}>
@@ -563,7 +562,6 @@ export function SignUpScreen({
                 ) : null}
               </View>
 
-              <SectionTitle title="Account security" />
               <View
                 style={styles.inputGroup}
                 onLayout={(e) => onFieldLayout('password', e)}
@@ -638,11 +636,7 @@ export function SignUpScreen({
                       </View>;
                     })}
                   </View>
-                ) : (
-                  <Text style={styles.inputHint}>
-                    Use 8+ characters with upper and lowercase letters and a number.
-                  </Text>
-                )}
+                ) : null}
                 {invalidField === 'password' && errorMsg ? (
                   <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {errorMsg}
@@ -809,17 +803,6 @@ export function SignUpScreen({
               </>}
             </View>
 
-            {/* Legal / DPDP Notice */}
-            <View style={styles.legalSection}>
-              <Text style={styles.legalText}>
-                By creating an account, you agree to BharatPath&apos;s{' '}
-                <Text accessibilityRole="link" onPress={() => router.push('/terms' as any)} style={styles.legalLink}>Terms of use</Text>
-                {' '}and{' '}
-                <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>
-                . Your data is protected in accordance with the Digital Personal
-                Data Protection (DPDP) Act.
-              </Text>
-            </View>
             {/* Submit Button */}
             <Pressable
               style={({ pressed }) => [
@@ -856,8 +839,17 @@ export function SignUpScreen({
                 <Text style={styles.switchLink}>Sign In</Text>
               </Pressable>
             </View>
+
+            <Text style={styles.legalText}>
+              By creating an account, you agree to BharatPath&apos;s{' '}
+              <Text accessibilityRole="link" onPress={() => router.push('/terms' as any)} style={styles.legalLink}>Terms of use</Text>
+              {' '}and{' '}
+              <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>
+              . Your data is protected in accordance with the Digital Personal
+              Data Protection (DPDP) Act.
+            </Text>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </View>
   );
@@ -930,7 +922,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xxl,
     gap: Spacing.lg,
   },
   headerSection: {
@@ -1057,11 +1048,6 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: Colors.brandAccent,
-  },
-  legalSection: {
-    paddingTop: Spacing.base,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surface.hairline,
   },
   legalLink: {
     color: Colors.brandAccent,

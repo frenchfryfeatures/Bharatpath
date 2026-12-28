@@ -12,7 +12,7 @@ import {
   AccessibilityInfo, Animated, Easing, Image, PanResponder, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Confetti, Heart, Plant, Sparkle, Star } from 'phosphor-react-native';
+import { BadgeCheck, Footprints, Megaphone, Smile, Sprout } from 'lucide-react-native';
 import { FeatureArt } from '@/components/cards/FeatureArt';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Colors, Layout, Radii, Spacing } from '@/theme/tokens';
@@ -58,7 +58,7 @@ export const WELCOME_SLIDES = [
 type Slide = (typeof WELCOME_SLIDES)[number];
 type Picture = Slide['picture'];
 const COUNT = WELCOME_SLIDES.length;
-const NOTE_ICON = { profile: Plant, jobs: Star, interview: Heart, course: Sparkle, news: Confetti } as const;
+const NOTE_ICON = { profile: Sprout, jobs: BadgeCheck, interview: Smile, course: Footprints, news: Megaphone } as const;
 
 function SlidePicture({ picture }: { picture: Picture }) {
   if (picture === 'profile' || picture === 'news') {
@@ -212,7 +212,7 @@ export function WelcomeSlides() {
           const Icon = NOTE_ICON[slide.picture];
           return (
             <View style={styles.note}>
-              <Icon size={16} color={Colors.brandAccent} weight="fill" />
+              <Icon size={16} color={Colors.brandAccent} strokeWidth={1.75} />
               <Text style={styles.noteText}>{slide.note}</Text>
             </View>
           );

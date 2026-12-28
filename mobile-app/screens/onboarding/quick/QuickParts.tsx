@@ -1,6 +1,7 @@
 /** The frame and the boxes the five quick screens share. */
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'phosphor-react-native';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
@@ -29,7 +30,7 @@ export function QuickPage({ step, title, subtitle, onBack, onContinue, continueL
   }, []);
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+      <KeyboardFrame style={styles.fill}>
         <View style={styles.top}>
           <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Go back" style={styles.back}>
             <ArrowLeft size={20} color={Colors.navy} />
@@ -48,7 +49,7 @@ export function QuickPage({ step, title, subtitle, onBack, onContinue, continueL
           <PrimaryButton label={continueLabel} onPress={onContinue} loading={busy} />
           {skip && <Pressable onPress={skip} disabled={busy} accessibilityRole="button" hitSlop={6} style={styles.skip}><Text style={styles.link}>Skip for now</Text></Pressable>}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
     </SafeAreaView>
   );
 }

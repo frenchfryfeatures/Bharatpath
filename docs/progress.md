@@ -9,6 +9,34 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Quieter slide icons, and a shorter sign-up page
+
+Asked for by the user on the app's first pages.
+
+- **Slides:** the five good words have thin outline icons from Lucide (sprout, check badge,
+  smile, footprints, megaphone) in place of the filled ones.
+- **Create your account:** the first line is now "Take your first step towards the career you
+  want."; the "Account security" heading and the "Use 8+ characters..." line are gone (the
+  four rules still open while a password is typed, and the button still says what is
+  missing); the sentence about the terms is the last thing on the page, under "Already have
+  an account? Sign In".
+- **The space at the bottom:** it had two parts. The page asked for 40 points and now asks for
+  16. The rest, as tall as the status bar, was left by React Native's `KeyboardAvoidingView`
+  on Android after the keyboard closed. `components/layout/KeyboardFrame.tsx` makes room only
+  while the keyboard is open, and the six screens of a new student's way in use it. Other
+  screens still use React Native's own view.
+
+New `sign-up-screen.cjs`; one test in `unreadable-cv.cjs` was rewritten because the user moved
+the sentence it was about. All 102 app test files pass; types clean, lint 0 errors. Looked at
+in a browser at 320 and 360 wide. **Not on a phone**: a browser has no phone keyboard, so the
+second part of the space is proved only by reading React Native's code and by a test with a
+pretend keyboard.
+
+Next: the next onboarding screen the user sends. The website waits until the app's screens
+are finished.
+
+---
+
 ## 2026-12-28 — Two lines on every slide, the second shorter
 
 The user found three lines too much text. Every paragraph on the app's first page is now two

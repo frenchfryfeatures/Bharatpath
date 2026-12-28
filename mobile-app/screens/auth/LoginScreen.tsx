@@ -6,10 +6,10 @@ import {
   Pressable,
   ScrollView,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -147,9 +147,8 @@ export function LoginScreen({
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        <KeyboardAvoidingView
+        <KeyboardFrame
           style={styles.keyboardAvoid}
-          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -326,7 +325,7 @@ export function LoginScreen({
             </View>
 
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </View>
   );

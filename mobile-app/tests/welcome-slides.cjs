@@ -79,6 +79,16 @@ test('five slides, each with a picture, a title, a sentence and a good word', as
   }
 });
 
+test('each good word has a thin outline of its own beside it', async () => {
+  const { page, view } = await open();
+  const icons = view.WELCOME_SLIDES.map((slide) => {
+    const pill = page.all().filter((node) => node.type === 'View' && [node.props.children].flat().some((child) => child?.props?.children === slide.note)).at(-1);
+    return pill.props.children[0];
+  });
+  assert.deepEqual(icons.map((icon) => icon.type), ['Sprout', 'BadgeCheck', 'Smile', 'Footprints', 'Megaphone']);
+  for (const icon of icons) assert.deepEqual([icon.props.size, icon.props.strokeWidth, icon.props.weight, icon.props.fill], [16, 1.75, undefined, undefined]);
+});
+
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
 test('every title is one line and every paragraph two, the second shorter, on any phone', async () => {
