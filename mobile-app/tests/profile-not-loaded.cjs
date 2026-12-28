@@ -4,6 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const { NO_LISTS } = require('./support/profile-page.cjs');
 
 class ApiError extends Error {
   constructor(status, code, title) { super(title); Object.assign(this, { status, code, problem: { title } }); }
@@ -47,7 +48,7 @@ async function openProfile(props, profile = {}) {
   shared['@/services/profile/profileProgress'] = load('services/profile/profileProgress.ts', { '@/services/api/career': career, '@/services/api/educationState': load('services/api/educationState.ts') });
   for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) shared[`@/${part}`] = load(`${part}.tsx`, shared);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
-  const view = load('screens/profile/CareerDetailsScreen.tsx', {
+  const view = load('screens/profile/CareerDetailsScreen.tsx', { '@/screens/profile/useCareerLists': NO_LISTS,
     ...shared,
     '@/context/AuthContext': { useAuthContext: () => signedIn },
     '@/services/api/client': { ApiError },

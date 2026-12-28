@@ -103,11 +103,15 @@ function blankStudy(level: Level, options: Options): Study {
   return { level, row: {}, record: option ? { ...NEW_STUDY, highest_qualification: option.name, highest_qualification_id: option.id } : NEW_STUDY };
 }
 
+/** What each qualification holds beside the resume, in the order of the rows. */
+export const recordsBeside = (rows: EntryRow[], records: EducationRecord[]): EducationRecord[] =>
+  beside(rows.map((row) => named(row.institution, said(row.start_date).slice(0, 4), row.qualification)), records,
+    (each) => named(each.institution, each.starting_year, each.qualification)).map((record) => record ?? NEW_STUDY);
+
 /** The highest and each one below it, down to the Bachelor's; then what else the resume says. */
 export function studiesOf(rows: EntryRow[], records: EducationRecord[], options: Options): Studies {
-  const kept = beside(rows.map((row) => named(row.institution, said(row.start_date).slice(0, 4), row.qualification)), records,
-    (each) => named(each.institution, each.starting_year, each.qualification));
-  const all = rows.map((row, i): Study => ({ row, record: kept[i] ?? NEW_STUDY, level: levelOf(kept[i] ?? NEW_STUDY) }));
+  const kept = recordsBeside(rows, records);
+  const all = rows.map((row, i): Study => ({ row, record: kept[i], level: levelOf(kept[i]) }));
   const top = LEVELS.findIndex(({ level }) => all.some((study) => study.level === level));
   const asked = top < 0 ? all.slice(0, 1) : LEVELS.slice(top).map(({ level }) => all.find((study) => study.level === level) ?? blankStudy(level, options));
   return { asked, others: all.filter((study) => !asked.includes(study)) };

@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const { NO_LISTS } = require('./support/profile-page.cjs');
 
 const rules = (required_when, visible_when = 'ALWAYS') => ({ required_when, visible_when, education_max_years: 7 });
 const field = (section, key, label, type, when, seen, options = []) => ({ section, key, label, type, required: when === 'ALWAYS', options, rules: rules(when, seen) });
@@ -50,7 +51,7 @@ async function open({ form = FORM, details = {}, professional = null, field: at,
   shared['@/services/profile/profileDisplay'] = load('services/profile/profileDisplay.ts');
   shared['@/screens/profile/ProfileOverview'] = load('screens/profile/ProfileOverview.tsx', shared);
   const questions = load('screens/onboarding/conversationQuestions.ts');
-  const view = load('screens/profile/CareerDetailsScreen.tsx', {
+  const view = load('screens/profile/CareerDetailsScreen.tsx', { '@/screens/profile/useCareerLists': NO_LISTS,
     ...shared,
     'expo-router': { router: { push: (path) => opened.push(path) } },
     '@/context/AuthContext': { useAuthContext: () => ({ candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} }) },

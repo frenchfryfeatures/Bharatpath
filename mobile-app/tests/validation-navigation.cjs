@@ -61,13 +61,16 @@ console.log('Signup errors navigate to the first invalid field; capsule removed.
 const careerSource = fs.readFileSync(path.join(__dirname, '../screens/profile/CareerDetailsScreen.tsx'), 'utf8');
 const careerAst = ts.createSourceFile('CareerDetailsScreen.tsx', careerSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let missingHandler;
+let tabOf;
 function findMissing(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(careerAst) === 'focusMissingFields')
     missingHandler = node.initializer.getText(careerAst);
+  if (ts.isVariableDeclaration(node) && node.name.getText(careerAst) === 'tabOf')
+    tabOf = node.initializer.getText(careerAst);
   ts.forEachChild(node, findMissing);
 }
 findMissing(careerAst);
-const missingCompiled = ts.transpileModule(`exports.reveal = ${missingHandler}`, {
+const missingCompiled = ts.transpileModule(`const tabOf = ${tabOf}; exports.reveal = ${missingHandler}`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 for (const [missing, expectedStep, expectedTarget] of [
@@ -81,7 +84,7 @@ for (const [missing, expectedStep, expectedTarget] of [
     { key: 'qualification', section: 'education', label: 'Qualification' },
   ];
   const context = {
-    exports: {}, fields, draft: {}, step: 3,
+    exports: {}, fields, draft: {}, step: 3, listed: false,
     groups: [{ key: 'basic' }, { key: 'employment' }, { key: 'education' }, { key: 'preferences' }],
     fieldVisible: () => true,
     setErrors() {}, setError() {}, setServerRequiresSkills() {},

@@ -56,17 +56,28 @@ const Edit = ({ label, onPress }: { label: string; onPress: () => void }) => (
 /** Beside its name where it fits, and under it where it does not. */
 const LONG = 24;
 
-export function DetailSection({ title, rows, onEdit, onAdd }: { title: string; rows: DetailRow[]; onEdit: () => void; onAdd: (key: string) => void }) {
-  const needed = rows.filter((row) => row.needed).length;
-  return (
-    <View style={styles.card}>
-      <View style={styles.head}>
-        <View style={styles.push}>
-          <Text accessibilityRole="header" style={styles.section}>{title}</Text>
-          {needed ? <Text style={styles.left}>{leftOf(needed)}</Text> : <SectionStatus needed={0} />}
-        </View>
-        <Edit label={`Edit ${title}`} onPress={onEdit} />
+/** `needed`: left out where nothing in it is ever needed. */
+export const SectionCard = ({ title, needed, onEdit, children }: { title: string; needed?: number; onEdit: () => void; children: React.ReactNode }) => (
+  <View style={styles.card}>
+    <View style={styles.head}>
+      <View style={styles.push}>
+        <Text accessibilityRole="header" style={styles.section}>{title}</Text>
+        {needed ? <Text style={styles.left}>{leftOf(needed)}</Text> : needed === 0 && <SectionStatus needed={0} />}
       </View>
+      <Edit label={`Edit ${title}`} onPress={onEdit} />
+    </View>
+    {children}
+  </View>
+);
+
+export const DetailSection = ({ title, rows, onEdit, onAdd }: { title: string; rows: DetailRow[]; onEdit: () => void; onAdd: (key: string) => void }) => (
+  <SectionCard title={title} needed={rows.some((row) => row.required) ? rows.filter((row) => row.needed).length : undefined} onEdit={onEdit}>
+    <DetailRows rows={rows} onAdd={onAdd} />
+  </SectionCard>
+);
+
+export function DetailRows({ rows, onAdd }: { rows: DetailRow[]; onAdd: (key: string) => void }) {
+  return (
       <View style={styles.rows}>
         {rows.map((row, index) => {
           const under = (row.value?.length ?? 0) > LONG;
@@ -84,13 +95,13 @@ export function DetailSection({ title, rows, onEdit, onAdd }: { title: string; r
           );
         })}
       </View>
-    </View>
   );
 }
 
 const FIRST = ['summary', 'experience', 'projects', 'education', 'certifications', 'languages'];
 /** Said elsewhere on this page, or not a detail of theirs. */
 const HIDDEN = ['full_name', 'location', 'headline', 'skills', 'contacts'];
+const LISTED = ['experience', 'projects', 'education'];
 /** What an entry says about itself. Its name and dates are enough here. */
 const PROSE = ['highlights', 'description', 'summary', 'url', 'technologies'];
 
@@ -103,10 +114,11 @@ function entries(key: string, value: unknown): string[] {
 }
 
 /** What the resume holds. It is changed there, not here. */
-export function ResumeFacts({ facts, note, onOpen }: { facts: ResumeBuilderContent | null; note?: string; onOpen: () => void }) {
+/** `listed`: each job, project and qualification has a card of its own above. */
+export function ResumeFacts({ facts, note, listed = false, onOpen }: { facts: ResumeBuilderContent | null; note?: string; listed?: boolean; onOpen: () => void }) {
   const place = (key: string) => (FIRST.includes(key) ? FIRST.indexOf(key) : FIRST.length);
   const parts = Object.entries(facts ?? {})
-    .filter(([key, value]) => !HIDDEN.includes(key) && (Array.isArray(value) ? value.length : value))
+    .filter(([key, value]) => !HIDDEN.includes(key) && !(listed && LISTED.includes(key)) && (Array.isArray(value) ? value.length : value))
     .sort(([one], [other]) => place(one) - place(other));
   return (
     <View style={styles.card}>

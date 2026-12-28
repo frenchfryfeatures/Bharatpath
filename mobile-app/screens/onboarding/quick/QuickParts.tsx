@@ -1,5 +1,5 @@
 /** The frame and the boxes the five quick screens share. */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -61,9 +61,15 @@ export const FieldError = ({ children }: { children?: string }) =>
   children ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{children}</Text> : null;
 
 /** A label, its control, and what is wrong with it. `hintFirst` is for a tall box, where a keyboard covers what is below. */
+/** The box they came to fill, by its label: it is brought into view. */
+export const WantedBox = createContext('');
 export function Labelled({ label, error, hint, hintFirst = false, children }: { label: string; error?: string; hint?: string; hintFirst?: boolean; children: React.ReactNode }) {
+  const wanted = useContext(WantedBox) === label;
+  const reveal = useRef(useReveal());
+  const place = useRef<View>(null);
+  useEffect(() => { if (wanted) reveal.current?.(place.current, 60); }, [wanted]);
   return (
-    <View style={styles.field}>
+    <View ref={place} style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       {!!hint && hintFirst && <Text style={styles.hint}>{hint}</Text>}
       {children}
@@ -110,7 +116,8 @@ export function Toggle({ title, detail, problem, open, look = 1, onPress, childr
   const reveal = useRef(useReveal());
   const place = useRef<View>(null);
   // The one closed above it was long, so this one has moved.
-  useEffect(() => { if (open && look) reveal.current?.(place.current, 8); }, [open, look]);
+  const elsewhere = useContext(WantedBox) !== '';
+  useEffect(() => { if (open && look && !elsewhere) reveal.current?.(place.current, 8); }, [open, look, elsewhere]);
   return (
     <View ref={place} style={styles.toggle}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>

@@ -132,7 +132,7 @@ const YES_NO = [{ value: 'YES', label: 'Yes' }, { value: 'NO', label: 'No' }] as
 const LINES = 'Write one point on each line. Press Enter to start the next one.';
 const text = (value: unknown) => String(value ?? '');
 
-export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, titled = true, look }: {
+export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, titled = true, look, lastOne = false }: {
   kind: EntryKind;
   work: Work;
   open: OpenEntry;
@@ -143,6 +143,8 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
   /** Off under a tab, which says it already. */
   titled?: boolean;
   look?: number;
+  /** On a saved profile, taking out the only job makes them a fresher: say so first. */
+  lastOne?: boolean;
 }) {
   const { title, one, none } = WORDS[kind];
   const rows = work.rows(kind);
@@ -157,6 +159,13 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
       { text: 'Keep it as a job', style: 'cancel' }, { text: 'Move it', onPress: go },
     ]);
     else go();
+  };
+  const remove = (index: number) => {
+    const go = () => { if (index < rows.length) work.remove(kind, index); setOpen(null); };
+    if (!lastOne || kind !== 'job' || isBlank(rows[index] ?? {}) || rows.filter((row) => !isBlank(row)).length > 1) { go(); return; }
+    AppAlert.alert('Remove your only job?', 'Its salary, notice period and total work experience go with it, and your profile will say you are a fresher.', [
+      { text: 'Keep it', style: 'cancel' }, { text: 'Remove it', style: 'destructive', onPress: go },
+    ]);
   };
   return (
     <View style={styles.section}>
@@ -175,7 +184,7 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
             {kind === 'project' ? <ProjectForm {...form} /> : <PlaceForm {...form} job={kind === 'job' ? work.jobs[index] ?? NEW_JOB : undefined}
               pay={kind === 'job' ? <Salary job={work.jobs[index] ?? NEW_JOB} typed={work.typedPay(index)} tried={Boolean(errorsOf?.(kind, index).annual_salary)} error={errors.annual_salary} onChange={(typed, currency) => work.pay(index, typed, currency)} /> : null} />}
             {kind !== 'project' && index < rows.length && !isBlank(row) && <MoveRow label={kind === 'job' ? 'This was an internship' : 'This was a job'} onPress={() => move(kind, index)} />}
-            <RemoveRow label={`Remove this ${one}`} onPress={() => { if (index < rows.length) work.remove(kind, index); setOpen(null); }} />
+            <RemoveRow label={`Remove this ${one}`} onPress={() => remove(index)} />
           </Toggle>
         );
       })}

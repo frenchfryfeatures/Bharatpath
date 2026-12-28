@@ -21,7 +21,7 @@ export function applyCareerAnswer(
   value: CareerDetails[string],
 ): CareerDetails {
   const next = { ...details, [key]: value };
-  if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) <= String(value)))) next.employment_end = "";
+  if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) < String(value)))) next.employment_end = "";
   if (key === 'work_status' && value === 'FRESHER') {
     Object.assign(next, {
       experience_years: 0,
@@ -432,13 +432,13 @@ export function parseConversationAnswer(
     if (
       field.key === 'employment_end' &&
       details.employment_start &&
-      parsedMonth <= String(details.employment_start)
+      parsedMonth < String(details.employment_start)
     ) {
       return {
-        error: 'The ending month must be after the starting month.',
+        error: 'The ending month cannot be before the starting month.',
       };
     }
-    if (field.key === 'employment_start' && details.employment_end && parsedMonth >= String(details.employment_end)) return {error: 'The starting month must be before the ending month.'};
+    if (field.key === 'employment_start' && details.employment_end && parsedMonth > String(details.employment_end)) return {error: 'The starting month cannot be after the ending month.'};
     return { value: parsedMonth };
   }
 

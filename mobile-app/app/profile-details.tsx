@@ -2,10 +2,9 @@ import { ScreenSkeleton } from '@/components/feedback/ScreenSkeleton';
 import React, { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { listResumeVersions } from '@/services/api/resume';
-import { getCareerProfile, type CareerProfile } from '@/services/api/career';
+import { getCareerProfile } from '@/services/api/career';
 import { profileResumeVersion } from '@/services/profile/onboarding';
 import { CareerDetailsScreen } from '@/screens/profile/CareerDetailsScreen';
-import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 
 export default function ProfileDetailsRoute() {
@@ -27,16 +26,7 @@ export default function ProfileDetailsRoute() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleDone = async (saved: CareerProfile) => {
-    if (saved.external_resume_unchanged) {
-      AppAlert.alert('Profile updated', 'Your uploaded file stays as it was. Keep it or open your resume to upload a replacement or build a new PDF.', [
-        { text: 'Keep file', style: 'cancel' },
-        { text: 'Open resume', onPress: () => router.push('/resume-details') },
-      ]);
-      return;
-    }
-    AppToast.success('Profile saved.');
-  };
+  const handleDone = () => AppToast.success('Profile saved.');
 
   if (loading) {
     return <ScreenSkeleton blocks={4} />;

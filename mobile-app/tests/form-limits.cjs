@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const { NO_LISTS } = require('./support/profile-page.cjs');
 
 /** A server file without its spaces, so that a rule can be found however it is laid out. */
 const server = (file) => fs.readFileSync(path.join(__dirname, '../../backend/app/modules', file), 'utf8').replace(/\s/g, '');
@@ -86,7 +87,7 @@ async function openProfile(title, details = {}, professional = null, field = und
   parts['@/services/profile/profileProgress'] = load('services/profile/profileProgress.ts', { '@/services/api/career': career, '@/services/api/educationState': load('services/api/educationState.ts') });
   for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) parts[`@/${part}`] = load(`${part}.tsx`, parts);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
-  const view = load('screens/profile/CareerDetailsScreen.tsx', {
+  const view = load('screens/profile/CareerDetailsScreen.tsx', { '@/screens/profile/useCareerLists': NO_LISTS,
     ...parts,
     'expo-router': { router: { push: (path) => opened.push(path) }, useRouter: () => ({ push: (path) => opened.push(path) }) },
     '@/context/AuthContext': { useAuthContext: () => signedIn },

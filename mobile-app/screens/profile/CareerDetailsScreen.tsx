@@ -2,6 +2,10 @@ import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
 import { DetailSection, ProfileSummary, ResumeFacts, SectionStatus, type DetailRow } from '@/screens/profile/ProfileOverview';
+import { EntryCards } from '@/screens/profile/EntryCards';
+import { EntryTabs, MAX_TEAM, neededOn, type EntryTabsHandle } from '@/screens/profile/EntryTabs';
+import { useCareerLists } from '@/screens/profile/useCareerLists';
+import type { ResumeChoice } from '@/services/api/careerLists';
 import { SlidingTabs } from '@/components/ui/SlidingTabs';
 import { lacks, profileProgress, requires } from '@/services/profile/profileProgress';
 import { AppAlert } from '@/components/feedback/AppAlert';
@@ -45,6 +49,7 @@ import {
     type CareerProfile
 } from '@/services/api/career';
 import { logger } from '@/utils/logger';
+import { monthBefore } from '@/utils/quickResume';
 import { Colors, FormBox, FormText } from '@/theme/tokens';
 
 const groups = [
@@ -56,6 +61,13 @@ const groups = [
 const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const plural = (count: number, word: string) => (count ? `${count} ${word}${count === 1 ? '' : 's'}` : '');
+/** Where an answer is edited once every job and study has its own entry. Skills are about them, not about one job. */
+const tabOf = (section: string | undefined, key: string, listed: boolean) => groups.findIndex((group) => group.key === (listed && key === 'key_skills' ? 'preferences' : key === 'full_name' ? 'basic' : section));
+/** What Save asks of somebody whose resume is not one of ours. */
+const THEIRS = {
+  FILE: { title: 'Your resume is the file you uploaded', words: 'Employers read that file. Should we make a new resume with these changes?', keep: 'Keep my file' },
+  TEXT: { title: 'Your resume is the text you pasted', words: 'Employers read that text. Should we make a new resume with these changes?', keep: 'Keep my text' },
+};
 const isSalary = (key: string) => key === 'annual_salary' || key === 'preferred_salary';
 
 export function CareerDetailsScreen({
@@ -82,8 +94,14 @@ export function CareerDetailsScreen({
     versionId ?? null,
   );
   const [draft, setDraft] = useState<CareerDetails>({});
-  /** Something was changed since it was last saved. */
+  /** Something was changed since it was last saved, and which boxes. */
   const changed = useRef(false);
+  const typedIn = useRef(new Set<string>());
+  /** Every job, internship, project and study. Without them, on an older server, the page is the one it was. */
+  const career = useCareerLists();
+  const listed = Boolean(career.saved);
+  const tabs = useRef<EntryTabsHandle | null>(null);
+  const [cameFor, setCameFor] = useState<string | null>(null);
   const hideEducationSpecialization = useEducationAutoNA(draft, setDraft);
   const [editing, setEditing] = useState(false);
   const [step, setStep] = useState(0);
@@ -189,14 +207,16 @@ export function CareerDetailsScreen({
       setFullName(candidateFullName ?? '');
       setLists({});
       changed.current = false;
+      typedIn.current.clear();
     }
+    career.discard();
     setErrors({});
     setError('');
     setEditing(false);
   };
   const goBack = () => {
     if (!editing) onBack();
-    else if (!changed.current) leaveForm();
+    else if (!changed.current && !career.changed) leaveForm();
     else AppAlert.alert('Leave without saving?', 'The changes you made here are not saved yet.', [
       { text: 'Keep editing', style: 'cancel' },
       { text: 'Discard changes', style: 'destructive', onPress: leaveForm },
@@ -218,7 +238,7 @@ export function CareerDetailsScreen({
   ): CareerField[] =>
     fields.filter(
       (field) =>
-        (field.section === groups[stepIndex]?.key) &&
+        (tabOf(field.section, field.key, listed) === stepIndex) &&
         (fieldVisible(field, details) || field.key === "key_skills" || askedInProfileOnly(field)) && !(field.key === "specialization" && hideEducationSpecialization),
       // Gender must be filled, and came after four answers that need not be.
     ).sort((one, other) => (groups[stepIndex]?.key === 'preferences' ? Number(fieldRequired(other, details)) - Number(fieldRequired(one, details)) : 0));
@@ -251,10 +271,10 @@ export function CareerDetailsScreen({
   const progress = profileProgress(fields, kept, keptName);
   const missing = progress.missing.map((key) => ({ key, label: key === 'full_name' ? 'Full name' : careerLabel(key, fields.find((field) => field.key === key)?.label ?? key, kept) }));
   const openForm = (key: string) => {
-    const section = key === 'full_name' ? 'basic' : fields.find((field) => field.key === key)?.section;
-    const at = groups.findIndex((group) => group.key === section);
+    const at = tabOf(fields.find((field) => field.key === key)?.section, key, listed);
     if (at < 0) return;
     setStep(at);
+    setCameFor(key);
     setEditing(true);
     setInvalidTarget({ key: key === 'full_name' ? 'fullName' : key });
   };
@@ -298,11 +318,7 @@ export function CareerDetailsScreen({
     );
     if (!first) return false;
 
-    const sectionKey =
-      first === 'full_name'
-        ? 'basic'
-        : fields.find((f) => f.key === first)?.section;
-    const sectionStep = groups.findIndex((g) => g.key === sectionKey);
+    const sectionStep = tabOf(fields.find((f) => f.key === first)?.section, first, listed);
 
     setErrors(
       Object.fromEntries(
@@ -358,16 +374,20 @@ export function CareerDetailsScreen({
               );
           }
         }
+        const lists = alive ? await career.load() : null;
         if (alive) {
+          changed.current = false;
+          typedIn.current.clear();
+          setLists({});
           setFields(specs);
           setProfile(saved);
           setDraft(saved.details);
           setActiveVersionId(versionId ?? saved.resume_version_id);
-          const section = openAt === 'full_name' ? 'basic' : specs.find((spec) => spec.key === openAt)?.section;
-          const place = groups.findIndex((group) => group.key === section);
+          const place = openAt ? tabOf(specs.find((spec) => spec.key === openAt)?.section, openAt, Boolean(lists)) : -1;
           if (openAt && place >= 0 && !openedAt.current) {
             openedAt.current = true;
             setStep(place);
+            setCameFor(openAt);
             setEditing(true);
             setInvalidTarget({ key: openAt === 'full_name' ? 'fullName' : openAt });
           }
@@ -393,9 +413,10 @@ export function CareerDetailsScreen({
   };
   const update = (key: string, value: CareerDetails[string]) => {
     changed.current = true;
+    typedIn.current.add(key);
     setDraft((current) => {
       const next = { ...current, [key]: value };
-      if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) <= String(value)))) next.employment_end = "";
+      if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) < String(value)))) next.employment_end = "";
       if (key === 'work_status' && value === 'FRESHER')
         Object.assign(next, {
           experience_years: 0,
@@ -419,12 +440,15 @@ export function CareerDetailsScreen({
     setErrors((current) => ({ ...current, [key]: '' }));
   };
 
-  const save = async (finishNow: boolean = false) => {
+  const save = async (finishNow: boolean = false, choice?: ResumeChoice) => {
     if (!profile) return;
-    const stepFields = manualFieldsForStep(step, draft);
+    // With every job and study in a list, one Save is for all four tabs, and a
+    // missing answer stops none of them.
+    const stepFields = listed ? [0, 3].flatMap((at) => manualFieldsForStep(at, draft)).filter((field) => typedIn.current.has(field.key)) : manualFieldsForStep(step, draft);
+    const on = (key: string) => (listed ? key === 'basic' : groups[step].key === key);
     // Only what is on the screen can stop this section. Anything else is said by its own.
-    const listed = Object.entries({...taxonomyErrors(draft), ...educationErrors(draft)});
-    const nextErrors: Record<string, string> = Object.fromEntries(listed.filter(([key]) => stepFields.some((field) => field.key === key)));
+    const chosen = Object.entries({...taxonomyErrors(draft), ...educationErrors(draft)});
+    const nextErrors: Record<string, string> = Object.fromEntries(chosen.filter(([key]) => stepFields.some((field) => field.key === key)));
     const details = { ...draft };
     for (const field of stepFields) {
       const typed = isSalary(field.key) ? lists[field.key] : undefined;
@@ -432,7 +456,7 @@ export function CareerDetailsScreen({
       if (salary) details[field.key] = salary.value ?? null;
       const value = details[field.key];
       if (
-        fieldRequired(field, draft) &&
+        !listed && fieldRequired(field, draft) &&
         ((field.key === 'annual_salary' ? value == null || value === '' : !value) ||
           (Array.isArray(value) && !value.length))
       )
@@ -457,15 +481,15 @@ export function CareerDetailsScreen({
       setDraft((prev) => ({ ...prev, phone: phoneVal }));
     }
     if (
-      (groups[step].key === 'basic') &&
+      on('basic') &&
       phoneVal &&
       !/^\+[1-9]\d{7,14}$/.test(phoneVal)
     )
       nextErrors.phone = 'Use international format, for example +919876543210.';
-    const wrongName = groups[step].key === 'basic' ? nameProblem(fullName) : null;
+    const wrongName = on('basic') && (!listed || changed.current) ? nameProblem(fullName) : null;
     if (wrongName) nextErrors.full_name = wrongName;
     if (
-      groups[step].key === 'employment' &&
+      on('employment') &&
       draft.work_status === 'EXPERIENCED' &&
       !Number(draft.experience_years) &&
       !Number(draft.experience_months)
@@ -473,7 +497,7 @@ export function CareerDetailsScreen({
       nextErrors.experience_years =
         'Enter at least one month of experience, or choose fresher.';
     if (
-      groups[step].key === 'education' &&
+      on('education') &&
       draft.starting_year &&
       draft.passing_year &&
       Number(draft.passing_year) < Number(draft.starting_year)
@@ -482,26 +506,31 @@ export function CareerDetailsScreen({
         'Passing year cannot be earlier than starting year.';
     }
     if (
-      groups[step].key === 'employment' &&
+      on('employment') &&
       draft.currently_employed === 'NO' &&
       draft.employment_start &&
       draft.employment_end &&
-      String(draft.employment_end) <= String(draft.employment_start)
+      String(draft.employment_end) < String(draft.employment_start)
     ) {
       nextErrors.employment_end =
-        'The ending month must be after the starting month.';
+        'The ending month cannot be before the starting month.';
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
-      const first = (nextErrors.full_name ? 'full_name' : manualFieldsForStep(step, draft).find((field) => nextErrors[field.key])?.key) ?? Object.keys(nextErrors)[0];
+      const first = (nextErrors.full_name ? 'full_name' : stepFields.find((field) => nextErrors[field.key])?.key) ?? Object.keys(nextErrors)[0];
+      if (listed) setStep(tabOf(fields.find((field) => field.key === first)?.section, first, true));
       setInvalidTarget({ key: first === 'full_name' ? 'fullName' : first });
       logger.warn('CareerDetailsScreen', `Validation failed on section "${groups[step].key}"`, nextErrors);
+      return;
+    }
+    if (listed) {
+      await saveAll(details, phoneVal, choice);
       return;
     }
     const isLastStep = step === groups.length - 1;
     // This section is kept even while another still needs something, and the page
     // then says what. It used to be refused until every section was filled.
-    const complete = isLastStep && !listed.length &&
+    const complete = isLastStep && !chosen.length &&
       !profileProgress(fields, careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) }), fullName).missing.length;
     logger.step('CareerDetailsScreen', `Saving section "${groups[step].key}" (step ${step + 1}/${groups.length})`, {
       finishNow,
@@ -551,6 +580,71 @@ export function CareerDetailsScreen({
     }
   };
 
+  /** Their jobs and studies first, then the boxes they changed. Each part is unsaved until its own save went through. */
+  const saveAll = async (details: CareerDetails, phone: string, choice?: ResumeChoice) => {
+    if (!profile) return;
+    const wrong = career.changed ? (career.teamSize ?? 0) > MAX_TEAM ? 'employment' : tabs.current?.wrong() : null;
+    if (wrong) { setStep(groups.findIndex((group) => group.key === wrong)); return; }
+    setBusy(true);
+    setError('');
+    const typed = () => Object.fromEntries([...typedIn.current].map((key) => [key, key === 'phone' ? phone : details[key]]));
+    try {
+      let now = profile;
+      if (career.changed) {
+        const saved = await career.save(choice);
+        if (saved) {
+          now = saved;
+          setProfile(now);
+          setDraft({ ...now.details, ...typed() });
+          setActiveVersionId(now.resume_version_id);
+        }
+      }
+      if (changed.current) {
+        const next = careerDetailsForSave({ ...now.details, ...typed() });
+        if (fullName.trim()) {
+          const identity = await updateCandidateName(fullName.trim());
+          if (session) rememberCandidate(session, identity, fullName.trim());
+        }
+        now = await saveCareerProfile(next, now.resume_version_id ?? activeVersionId, !profileProgress(fields, next, fullName).missing.length, undefined, now.details_revision);
+        changed.current = false;
+        typedIn.current.clear();
+        setLists({});
+        setProfile(now);
+        setDraft(now.details);
+        setActiveVersionId(now.resume_version_id);
+        // Only a list's own save changes a list; this keeps the two in step.
+        await career.load().catch(() => undefined);
+      }
+      setEditing(false);
+      setStep(0);
+      await onDone(now);
+    } catch (failure) {
+      logger.error('CareerDetailsScreen', 'Save failed', failure);
+      const { code, params } = failure instanceof ApiError ? { code: failure.code, params: failure.problem?.params as Record<string, unknown> | undefined } : { code: '', params: undefined };
+      if (code === 'resume_choice_needed') {
+        const { title, words, keep } = THEIRS[career.saved?.resume === 'TEXT' ? 'TEXT' : 'FILE'];
+        AppAlert.alert(title, words, [
+          { text: 'Make a new resume', onPress: () => void save(true, 'NEW') },
+          { text: keep, style: 'secondary', onPress: () => void save(true, 'KEEP') },
+        ], { stackActions: true, showCloseButton: true });
+        return;
+      }
+      if (code === 'profile_changed') {
+        AppAlert.alert('Your profile was changed somewhere else', 'Nothing was saved. Load the newer one to go on, and what you typed here goes. Or keep it, to copy it first.', [
+          { text: 'Keep what I typed', style: 'cancel' }, { text: 'Load the newer one', onPress: () => { setEditing(false); setLoadAttempt((value) => value + 1); } },
+        ]);
+        return;
+      }
+      if (handleIncompleteError(failure)) return;
+      if (code === 'career_entry_invalid') {
+        const tab = tabs.current?.show(String(params?.section), Number(params?.entry));
+        if (tab) setStep(groups.findIndex((group) => group.key === tab));
+      }
+      setError(failure instanceof Error ? failure.message : 'Check your details and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const loading = (fields.length === 0 && busy);
   // Never an empty form: saving it would replace the details that did not load.
@@ -586,6 +680,21 @@ export function CareerDetailsScreen({
       </SafeAreaView>
     );
   }
+
+  const never = listed && !kept.work_status;
+  const missingIn = (section: string) => progress.missing.filter((key) => fields.find((field) => field.key === key)?.section === section).length;
+  const typedNeeds = listed && editing ? neededOn(career, never, { employment: missingIn('employment'), education: missingIn('education') }) : null;
+  const neededAt = (at: number) => (typedNeeds && at === 1 ? typedNeeds.employment : typedNeeds && at === 2 ? typedNeeds.education : lacking(at, draft, fullName).length);
+  const onLists = listed && editing && (step === 1 || step === 2);
+  const show = (at: number) => { setInvalidTarget(null); setCameFor(null); setStep(at); setEditing(true); };
+  /** What is said of their work as a whole, and what the latest job or the highest study still needs. */
+  const aboutAll = (at: number) => rowsOf(at).filter((row) => row.needed || (row.value && (row.key === 'experience_years' || row.key === 'team_size_managed')));
+  const skills = listed ? rowsOf(3).filter((row) => row.key === 'key_skills') : [];
+  const saveButton = (
+    <Pressable disabled={busy} onPress={() => void save()} style={[styles.primary, busy && styles.primaryDisabled]} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
+      <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save'}</Text>
+    </Pressable>
+  );
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -623,7 +732,7 @@ export function CareerDetailsScreen({
       {editing && (
         <View style={styles.tabs}>
           <SlidingTabs label="Profile sections" disabled={busy} selected={groups[step].key} onChange={(key) => goTo(groups.findIndex((group) => group.key === key))}
-            options={groups.map((group, at) => ({ key: group.key, label: group.tab, needed: lacking(at, draft, fullName).length }))} />
+            options={groups.map((group, at) => ({ key: group.key, label: group.tab, needed: neededAt(at) }))} />
         </View>
       )}
       <KeyboardAvoidingView
@@ -631,7 +740,13 @@ export function CareerDetailsScreen({
         behavior="padding"
         keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
       >
-        <ScrollView
+        {listed && editing && (
+          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : null} at={cameFor} never={never} handle={tabs}>
+            {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            {saveButton}
+          </EntryTabs>
+        )}
+        {!onLists && <ScrollView
           ref={scrollRef}
           onScroll={(event) => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={16}
@@ -775,7 +890,7 @@ export function CareerDetailsScreen({
                         ) : field.type === 'month' ? (
                           <MonthYearPicker
                             dateKind={field.key === 'employment_end' ? 'ending' : 'starting'}
-                            after={field.key === 'employment_end' ? String(draft.employment_start || '') : undefined}
+                            after={field.key === 'employment_end' ? monthBefore(draft.employment_start) : undefined}
                             value={String(value ?? '')}
                             invalid={!!errors[field.key]}
                             disabled={busy || (field.key === 'employment_end' && !draft.employment_start)}
@@ -906,7 +1021,7 @@ export function CareerDetailsScreen({
                       </View>
                     );
                   })}
-                <View style={styles.row}>
+                {listed ? saveButton : <View style={styles.row}>
                   <Pressable
                     disabled={busy}
                     accessibilityRole="button"
@@ -946,17 +1061,22 @@ export function CareerDetailsScreen({
                       </Text>
                     )}
                   </Pressable>
-                </View>
+                </View>}
               </>
           </>
         ) : <>
-            {groups.map((group, at) => (
-              <DetailSection key={group.key} title={group.title} rows={rowsOf(at)} onEdit={() => { setInvalidTarget(null); setStep(at); setEditing(true); }} onAdd={openForm} />
+            {career.saved ? <>
+              <DetailSection title={groups[0].title} rows={rowsOf(0)} onEdit={() => show(0)} onAdd={openForm} />
+              <EntryCards lists={career.saved} jobRows={aboutAll(1)} studyRows={aboutAll(2)} onEdit={(tab) => show(tab === 'employment' ? 1 : 2)} onAdd={openForm} />
+              {skills.length > 0 && <DetailSection title="Skills" rows={skills} onEdit={() => openForm('key_skills')} onAdd={openForm} />}
+              <DetailSection title={groups[3].title} rows={rowsOf(3).filter((row) => row.key !== 'key_skills')} onEdit={() => show(3)} onAdd={openForm} />
+            </> : groups.map((group, at) => (
+              <DetailSection key={group.key} title={group.title} rows={rowsOf(at)} onEdit={() => show(at)} onAdd={openForm} />
             ))}
-            <ResumeFacts facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
+            <ResumeFacts listed={listed} facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
               note={profile.external_resume_unchanged ? 'Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.' : undefined} />
           </>}
-      </ScrollView>
+      </ScrollView>}
       </KeyboardAvoidingView>
 
     </SafeAreaView>

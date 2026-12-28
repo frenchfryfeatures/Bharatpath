@@ -9,6 +9,21 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Profile details holds every job, internship, project and degree (app)
+
+- Reading: a card each for Jobs, Internships, Projects and Education. An entry opens
+  to every answer, and what only the student (or they and our team) read is marked.
+  "From your resume" no longer says any of it again.
+- Editing: the Work and Education tabs are onboarding's own boxes. One Save keeps
+  what was changed on any tab, their lists first. A missing answer stops nothing;
+  a date, a grade or a salary that cannot be right does, unless it was so already.
+- Someone whose resume is a file or a text of theirs is asked once whether to make
+  a new one. The server says when (`resume_choice_needed`), before it saves anything.
+- Work status is no longer a question. Key skills moved to About you.
+- On a server without `/candidate/profile/career` the page is the one it was.
+
+---
+
 ## 2026-12-29 — One list of boxes for every job, internship, project and qualification (app)
 
 - One list of boxes for a job, an internship, a project and a qualification:

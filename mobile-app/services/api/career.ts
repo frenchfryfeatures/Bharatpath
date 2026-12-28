@@ -249,7 +249,7 @@ export function cleanCareerDetailsForApi(raw: CareerDetails): CareerDetails {
     cleaned.job_role = '';
   }
 
-  if (cleaned.employment_start && cleaned.employment_end && cleaned.employment_end <= cleaned.employment_start) {
+  if (cleaned.employment_start && cleaned.employment_end && cleaned.employment_end < cleaned.employment_start) {
     cleaned.employment_end = '';
   }
 
