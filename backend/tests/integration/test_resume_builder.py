@@ -799,7 +799,11 @@ async def test_the_sql_stage_is_the_domain_rule(
         (complete, {"paid": False, "seated": False, "downloaded": False, "completed": True})
     )
 
-    took = await _onboarded(client, mint_token)
+    took = await _onboarded(client, mint_token, answers=False)
+    partial = await client.put(
+        DETAILS, json={"details": {**ANSWERS, "course_type": ""}}, headers=took["headers"]
+    )
+    assert partial.status_code == 200, partial.text
     await _fill(client, took)
     await client.post(f"{BUILDER}/download", headers=took["headers"])
     cases.append((took, {"paid": False, "seated": False, "downloaded": True, "completed": False}))

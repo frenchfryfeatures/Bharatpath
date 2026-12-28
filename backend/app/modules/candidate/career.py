@@ -161,6 +161,13 @@ class CareerSaveRequest(ApiSchema):
     complete: bool = False
 
 
+def stored_details(career: dict[str, Any], city: str | None) -> CareerDetails:
+    details = CareerDetails.model_validate(career.get("details", {}))
+    if not details.current_city:
+        details.current_city = city or ""
+    return details
+
+
 def required_keys(details: CareerDetails) -> list[str]:
     """Use the published form conditions, including one check for total experience."""
     from app.modules.education_taxonomy.domain import PROFILE_KEYS

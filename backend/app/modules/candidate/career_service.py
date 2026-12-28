@@ -24,6 +24,7 @@ from app.modules.candidate.career import (
     future_dates,
     match_terms,
     progress,
+    stored_details,
     trimmed,
     without_refused_dates,
 )
@@ -81,9 +82,7 @@ class CareerIncompleteError(AppError):
 def _response(profile: CandidateProfile | None) -> CareerResponse:
     saved = profile.career if profile else {}
     saved = saved or {}
-    details = CareerDetails.model_validate(saved.get("details", {}))
-    if profile and not details.current_city:
-        details.current_city = profile.city or ""
+    details = stored_details(saved, profile.city if profile else None)
     return CareerResponse(
         details=details,
         details_revision=hashlib.sha256(details.model_dump_json().encode()).hexdigest(),
@@ -181,6 +180,8 @@ async def save_details(
 
     await validate_education(session, payload.details, old.details, ctx.user_id)
     profile = await repository.get_profile(session, user_id=ctx.user_id)
+    if profile and not payload.details.current_city:
+        payload.details.current_city = profile.city or ""
     _, missing = progress(payload.details, profile.full_name if profile else None)
     if payload.complete and missing:
         raise CareerIncompleteError(params={"fields": missing})
@@ -205,10 +206,7 @@ async def save_details(
         "resume_filename": old.resume_filename
         if profile and profile.primary_resume_id
         else payload.resume_filename or old.resume_filename,
-        "completed": payload.complete
-        or (
-            old.completed and payload.details == old.details and version_id == old.resume_version_id
-        ),
+        "completed": not missing,
     }
     row = await repository.set_career(
         session,

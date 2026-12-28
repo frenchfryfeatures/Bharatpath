@@ -318,6 +318,7 @@ class LeadRow(_Base):
     signed_up_at: datetime
     stage: LeadStage
     profile_completed: bool
+    profile_percent: int
     has_uploaded_resume: bool
     resume_builder: LeadResumeBuilder
     #: Staff stopped contacting them (a bounce, a complaint, a request to
@@ -930,6 +931,7 @@ class CandidateOnboarding(_Base):
     phone: str | None
     city: str | None
     state_code: str | None
+    profile_percent: int
     career: CareerResponse | None = None
     career_fields: list[dict[str, Any]] = Field(default_factory=form_fields)
     questionnaire_submitted_at: datetime | None

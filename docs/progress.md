@@ -9,6 +9,18 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A2
+
+Name, location and career saves now update the shared percentage. Student saves
+complete a full profile automatically. Staff prefills leave completion alone.
+Added the staff read and a null-only backfill at the end of migration.
+The approved downloaded-student fixture change preserves its assertions.
+92 related tests passed. Backfill filled 3 rows then 0 on repeat. Ruff, format,
+mypy, import boundaries, module, vocabulary and age checks passed.
+The A1 full coverage run is still running. Next is A3 profile insights.
+
+---
+
 ## 2026-12-28 — Student onboarding A1
 
 Added the candidate-only next-step read, quick-build position, preview checklist

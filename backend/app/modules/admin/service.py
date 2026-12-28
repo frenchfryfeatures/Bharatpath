@@ -954,6 +954,7 @@ async def list_leads(
                 signed_up_at=r["created_at"],
                 stage=r["stage"],
                 profile_completed=r["profile_completed"],
+                profile_percent=r["profile_percent"],
                 has_uploaded_resume=r["has_uploaded_resume"],
                 resume_builder=LeadResumeBuilder(
                     template_key=r["template_key"],
@@ -2368,6 +2369,7 @@ async def candidate_onboarding(
         city=row["city"],
         state_code=row["state_code"],
         career=career,
+        profile_percent=row["profile_percent"],
         questionnaire_submitted_at=row["questionnaire_submitted_at"],
         questionnaire=onboarding_answers(row["questionnaire_answers"] or {}),
         college_links=colleges,

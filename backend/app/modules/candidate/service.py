@@ -85,6 +85,7 @@ async def set_location(
         career = {
             **profile.career,
             "details": {**profile.career["details"], "current_city": payload.city or ""},
+            "completed": bool(payload.city and profile.career.get("completed")),
         }
         profile = await repository.set_career(
             session, user_id=ctx.user_id, career=career, city=payload.city
@@ -123,10 +124,16 @@ async def prefill_profile(
 
     `user_id` is the account this transaction just created, not a caller."""
     if name is not None:
-        await repository.set_full_name(session, user_id=user_id, full_name=name.full_name)
+        await repository.set_full_name(
+            session, user_id=user_id, full_name=name.full_name, student=False
+        )
     if location is not None and (location.city or location.state_code):
         await repository.set_location(
-            session, user_id=user_id, city=location.city, state_code=location.state_code
+            session,
+            user_id=user_id,
+            city=location.city,
+            state_code=location.state_code,
+            student=False,
         )
 
 
