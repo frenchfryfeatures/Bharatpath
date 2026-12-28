@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { load } = require('./support/screen.cjs');
 const { ApiError, LOST, MEMBER, TO_CHECK, TO_PAY, newPhone, openApp } = require('./support/sign-up.cjs');
 
-const quick = load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') });
+const quick = load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': load('utils/entryFields.ts') });
 const VERSION = '00000000-0000-4000-8000-000000000001';
 const JOB = { job_title: 'Cashier', company: 'DMart', start_date: '2022-04', is_current: true };
 const INTERN = { job_title: 'Sales Intern', company: 'Reliance Retail', start_date: '2021-01', end_date: '2021-06' };

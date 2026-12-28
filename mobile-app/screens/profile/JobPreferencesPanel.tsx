@@ -28,8 +28,8 @@ import {
 } from '@/components/inputs/DropdownSelect';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { AppAlert } from '@/components/feedback/AppAlert';
-import { formatSalaryInput } from '@/utils/salaryInput';
-import { formatSalaryDisplay, parseSalaryInput } from '@/screens/onboarding/conversationValidation';
+import { formatSalaryDisplay, formatSalaryInput } from '@/utils/salaryInput';
+import { parseSalaryInput } from '@/screens/onboarding/conversationValidation';
 import { ApiError } from '@/services/api/client';
 import { FormBox, FormText } from '@/theme/tokens';
 import {

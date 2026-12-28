@@ -7,7 +7,7 @@ const { LOST, MEMBER, NEW_STUDENT, newPhone, openApp: open } = require('./suppor
 
 const openApp = (phone, params) => open(phone, params, { real: true });
 
-const quick = load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') });
+const quick = load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': load('utils/entryFields.ts') });
 const DID = 'Helped forty customers a day and kept the stock register right.';
 
 /** Signed in, and on the first of the five screens. */
@@ -202,7 +202,7 @@ test('work: one kind at a time, and going to another tab and back loses nothing'
   assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name').props.value, 'HDFC Bank', 'as they left it, still open');
 });
 
-const cards = (page) => page.all().filter((node) => node.props.accessibilityState?.expanded !== undefined).map((node) => [page.textOf(node), node.props.accessibilityState.expanded]);
+const cards = (page) => page.all().filter((node) => node.props.accessibilityState?.expanded !== undefined && !page.textOf(node).startsWith('More details')).map((node) => [page.textOf(node), node.props.accessibilityState.expanded]);
 test('work: one closed while empty stays until they remove it, and asks for nothing', async () => {
   const { app, page, phone } = await building();
   await working(app);

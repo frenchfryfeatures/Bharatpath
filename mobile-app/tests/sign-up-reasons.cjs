@@ -69,7 +69,7 @@ async function openBuilder(props, failure = null) {
     './resume-builder/useResumeBuilderDraft': load('screens/onboarding/resume-builder/useResumeBuilderDraft.ts', {
       ...shared(page),
       '@/components/feedback/AppToast': toast,
-      '@/utils/indianMobile': indianMobile, '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') }),
+      '@/utils/indianMobile': indianMobile, '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': load('utils/entryFields.ts') }),
       '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
       '@/context/AuthContext': { useAuthContext: () => ({ session: { userId: 'u1' } }) },
       '@/services/api/client': { getBaseUrl: () => 'test' },

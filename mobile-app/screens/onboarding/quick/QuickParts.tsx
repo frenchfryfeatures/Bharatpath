@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, CaretDown, CaretLeft, Plus, Trash } from 'phosphor-react-native';
+import { ArrowLeft, ArrowsLeftRight, CaretDown, CaretLeft, Plus, Trash } from 'phosphor-react-native';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
@@ -73,14 +73,14 @@ export function Labelled({ label, error, hint, hintFirst = false, children }: { 
   );
 }
 
-export function TextBox({ label, error, hint, optional, multiline, ...input }: TextInputProps & { label: string; error?: string; hint?: string; optional?: boolean }) {
+export function TextBox({ label, error, hint, optional, multiline, onBlur, ...input }: TextInputProps & { label: string; error?: string; hint?: string; optional?: boolean }) {
   const reveal = useReveal();
   const box = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
   return (
     <Labelled label={optional ? `${label} (optional)` : label} error={error} hint={hint} hintFirst={multiline}>
       <TextInput ref={box} accessibilityLabel={label} placeholderTextColor={Colors.text.muted} maxLength={multiline ? 5000 : 300} {...input}
-        multiline={multiline} onFocus={() => { setFocused(true); reveal?.(box.current); }} onBlur={() => setFocused(false)}
+        multiline={multiline} onFocus={() => { setFocused(true); reveal?.(box.current); }} onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={[styles.input, multiline && styles.long, focused && styles.focused, !!error && styles.invalid]} />
     </Labelled>
   );
@@ -124,9 +124,23 @@ export function Toggle({ title, detail, problem, open, look = 1, onPress, childr
     </View>
   );
 }
+/** Old boxes a few people fill. Open at once when one of them says something. */
+export function MoreDetails({ filled, children }: { filled: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(filled);
+  const Caret = open ? CaretDown : CaretLeft;
+  return <>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[styles.row, styles.more]}>
+      <Text style={[styles.link, styles.fill]}>More details (optional)</Text><Caret size={16} color={Colors.brandAccent} weight="bold" />
+    </Pressable>
+    {open && children}
+  </>;
+}
 export const SectionTitle = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={styles.sectionTitle}>{children}</Text>;
 export const AddRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
   <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Plus size={18} color={Colors.brandAccent} weight="bold" /><Text style={styles.link}>{label}</Text></Pressable>
+);
+export const MoveRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add, styles.remove]}><ArrowsLeftRight size={18} color={Colors.brandAccent} /><Text style={styles.link}>{label}</Text></Pressable>
 );
 export const RemoveRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
   <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add, styles.remove]}><Trash size={18} color={Colors.red.fg} /><Text style={[styles.link, styles.danger]}>{label}</Text></Pressable>
@@ -170,6 +184,7 @@ export const styles = StyleSheet.create({
   toggleTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
   opened: { gap: 14, padding: 12, borderTopWidth: 1, borderTopColor: Colors.surface.hairline },
   add: { minHeight: 44, alignSelf: 'flex-start' },
+  more: { minHeight: 44, marginVertical: -8 },
   // 44 to press, and no more room on the page than its words need.
   remove: { marginVertical: -8 },
 });

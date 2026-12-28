@@ -114,9 +114,9 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
     if (section === 'skills') { show('skills'); return; }
     if (section === 'achievements') { show('more'); return; }
     if (section === 'experience') {
-      const kind = at === null ? undefined : work.kinds[at];
-      show((kind ?? work.kinds[0]) === 'internship' ? 'internships' : 'jobs');
-      if (kind && at !== null) openWork({ kind, index: work.kinds.slice(0, at).filter((each) => each === kind).length });
+      const known = at !== null && Boolean(work.kinds[at]);
+      show(work.kinds[known ? at : 0] === 'internship' ? 'internships' : 'jobs');
+      if (known) openWork(work.find(at));
       return;
     }
     show(section);
@@ -131,6 +131,9 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
   const answered = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== '' && value !== null)) as CareerDetails;
   const approve = async () => {
     if (problem) { setTried(true); show('about'); return; }
+    // Typed, and never sent as another number.
+    const unread = work.rows('job').findIndex((_, i) => work.typedPay(i));
+    if (unread >= 0) { openWork({ kind: 'job', index: unread }); show('jobs'); return; }
     setBusy(true);
     try {
       await flush();

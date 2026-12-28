@@ -157,8 +157,11 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     '@/utils/indianMobile': load('utils/indianMobile.ts'),
     '@/utils/fullName': load('utils/fullName.ts'),
     '@/utils/resumeDate': load('utils/resumeDate.ts'),
-    '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') }),
+    '@/utils/entryFields': load('utils/entryFields.ts'),
+    '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': load('utils/entryFields.ts') }),
     '@/utils/careerRecords': load('utils/careerRecords.ts'),
+    '@/utils/salaryInput': load('utils/salaryInput.ts'),
+    '@/screens/onboarding/conversationValidation': load('screens/onboarding/conversationValidation.ts'),
     '@/services/api/educationState': load('services/api/educationState.ts'),
     '@/services/api/taxonomyState': load('services/api/taxonomyState.ts'),
     '@/components/inputs/EducationField': { EducationField: 'EducationField', useEducationAutoNA: () => false,
@@ -171,6 +174,7 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     '@/services/profile/resumeFile': load('services/profile/resumeFile.ts'),
     '@/services/profile/extractedResume': { extractCandidateResumeInfo: () => ({}) },
   };
+  shared['@/utils/entryView'] = load('utils/entryView.ts', Object.fromEntries(['entryFields', 'quickResume', 'careerRecords', 'salaryInput'].map((name) => [`./${name}`, shared[`@/utils/${name}`]])));
   shared['@/components/feedback/AppToast'] = { AppToast: { error: (message) => phone.toasts.push(message), success() {}, info() {} } };
   for (const name of ['Segmented', 'SlidingTabs', 'ChoiceCard', 'Chip']) shared[`@/components/ui/${name}`] = load(`components/ui/${name}.tsx`, shared);
   shared['@/components/buttons/SecondaryButton'] = load('components/buttons/SecondaryButton.tsx', shared);

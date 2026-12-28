@@ -1,4 +1,4 @@
-/** The highest qualification and each degree below it, each a line to open. Used while building and on "Check your details". */
+/** The highest qualification and each degree below it, each a line to open. The same boxes wherever a student edits them (`entryFields.ts`). */
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
@@ -11,11 +11,12 @@ import type { CareerDetails } from '@/services/api/career';
 import { educationErrors } from '@/services/api/educationState';
 import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import { COURSE_TYPES, NEW_STUDY, NO_RECORDS, isBlankStudy, levelTitle, studiesOf, withCourse, withHighest, writeStudies, type CareerRecords, type EducationRecord, type Studies, type Study } from '@/utils/careerRecords';
-import { gradeError, readGrade, writeGrade, type EntryRow } from '@/utils/quickResume';
-import { AddRow, Labelled, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
+import { LIMITS } from '@/utils/entryFields';
+import { entryView } from '@/utils/entryView';
+import { readGrade, writeGrade, wrongStudy, type EntryRow, type Scale } from '@/utils/quickResume';
+import { AddRow, Hint, Labelled, MoreDetails, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
 import type { SaveAnswers } from './WorkSections';
 
-const MOST = 20;
 const said = (value: unknown) => String(value ?? '').trim();
 const yearOf = (date: unknown) => said(date).slice(0, 4);
 
@@ -48,8 +49,12 @@ export function useStudies({ content, records = NO_RECORDS, patch }: { content: 
   };
 }
 
-export function studyErrors({ row, record }: Study): Record<string, string> {
+/** What cannot be true of it, finished or not. */
+export const studyMistakes = ({ row, level }: Study) => wrongStudy(row, level === 'phd' ? LIMITS.phdYears : LIMITS.years);
+/** What one asked for still needs. A 12th or a diploma needs nothing but the words for an "Others". */
+export function studyErrors({ row, record, level }: Study): Record<string, string> {
   const errors = educationErrors(record as CareerDetails);
+  if (!level) return errors;
   if (!record.course && !errors.course) errors.course = 'Choose your course.';
   if (!record.course_type) errors.course_type = 'Choose your course type.';
   if (!said(row.institution)) errors.institution = 'Enter your university or institute.';
@@ -58,10 +63,6 @@ export function studyErrors({ row, record }: Study): Record<string, string> {
   return errors;
 }
 
-const titleOf = (study: Study, isAsked: boolean) =>
-  study.level && isAsked ? levelTitle(study.level) : said(study.row.qualification) || study.record.highest_qualification || 'New qualification';
-const detailOf = ({ row, record, level }: Study, isAsked: boolean) =>
-  [level && isAsked && row.qualification !== record.highest_qualification ? row.qualification : '', row.institution, [yearOf(row.start_date), yearOf(row.end_date)].filter(Boolean).join(' – ')].map(said).filter(Boolean).join(' · ');
 
 export function StudySection({ studies, open, setOpen, errorsOf, highestError, more = false, title, needed }: {
   studies: ReturnType<typeof useStudies>;
@@ -92,29 +93,31 @@ export function StudySection({ studies, open, setOpen, errorsOf, highestError, m
       </Labelled>
       {list.map((study, index) => {
         const isAsked = index < asked.length;
-        const errors = isAsked && errorsOf ? errorsOf(study) : {};
+        const errors = { ...(isAsked && errorsOf ? errorsOf(study) : {}), ...studyMistakes(study) };
+        const view = entryView('study', study.row, { record: study.record, level: study.level && isAsked ? levelTitle(study.level) : undefined });
         return (
-          <Toggle key={isAsked ? study.level ?? 'highest' : index} title={titleOf(study, isAsked)} detail={detailOf(study, isAsked)} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
+          <Toggle key={isAsked ? study.level ?? 'highest' : index} title={view.title || 'New qualification'} detail={view.detail} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
             open={open === index} onPress={() => setOpen(open === index ? null : index)}>
             <StudyForm study={study} errors={errors} highest={!isAsked} change={(next) => { const at = studies.change(index, next); if (at >= 0 && at !== index) setOpen(at); }} />
             {!isAsked && <RemoveRow label="Remove this" onPress={() => { studies.remove(index); setOpen(null); }} />}
           </Toggle>
         );
       })}
-      {more && list.length < MOST && Boolean(top) && <AddRow label="Add another qualification" onPress={() => { studies.add(); setOpen(list.length); }} />}
+      {more && list.length >= LIMITS.studies && <Hint>You can add up to {LIMITS.studies} qualifications.</Hint>}
+      {more && list.length < LIMITS.studies && Boolean(top) && <AddRow label="Add another qualification" onPress={() => { studies.add(); setOpen(list.length); }} />}
     </View>
   );
 }
 
-const SCALES = [{ value: 'CGPA', label: 'CGPA' }, { value: '%', label: 'Percentage' }] as const;
-/** What only an uploaded resume says, shown where it does. */
-const EXTRA = sections.education?.fields.filter((field) => ['location', 'description'].includes(field.key)) ?? [];
-const LONGEST = 7;
+const SCALES = [{ value: 'CGPA', label: 'CGPA' }, { value: '%', label: 'Percentage' }, { value: 'OTHER', label: 'Other' }] as const;
+const CITY = sections.education?.fields.find((field) => field.key === 'location');
+const EXAMPLES: Record<Scale, string> = { CGPA: 'e.g. 8.2', '%': 'e.g. 78', OTHER: 'e.g. First class' };
 
 function StudyForm({ study, errors, highest, change }: { study: Study; errors: Record<string, string>; highest: boolean; change: (study: Study) => void }) {
   const { row, record } = study;
-  const [extra] = useState(() => EXTRA.filter(({ key }) => row[key]));
-  const [scale, setScale] = useState(readGrade(row.grade).scale);
+  const grade = readGrade(row.grade);
+  const [scale, setScale] = useState<Scale>(grade.scale);
+  const longest = study.level === 'phd' ? LIMITS.phdYears : LIMITS.years;
   const edit = (values: EntryRow) => change({ ...study, row: { ...(said(row.qualification) ? {} : { qualification: record.highest_qualification }), ...row, ...values } });
   const choose = (next: CareerDetails) => change(withCourse(study, next as EducationRecord));
   const plain = useEducationAutoNA(record as CareerDetails, choose);
@@ -122,7 +125,6 @@ function StudyForm({ study, errors, highest, change }: { study: Study; errors: R
   const from = Number(yearOf(row.start_date)) || undefined;
   const to = Number(yearOf(row.end_date)) || undefined;
   const now = new Date().getFullYear();
-  const early = from && to && to < from ? 'This is before the year you started.' : undefined;
   return <>
     {highest && <Labelled label="Qualification"><EducationField fieldKey="highest_qualification" label="Qualification" details={record as CareerDetails} onChange={choose} /></Labelled>}
     <Labelled label="Course" error={errors.course} hint={read ? `Your resume says “${read}”.` : undefined}>
@@ -139,13 +141,20 @@ function StudyForm({ study, errors, highest, change }: { study: Study; errors: R
     <Labelled label="Starting year" error={errors.start_date}>
       <YearDropdownPicker value={from} minYear={1950} maxYear={now} modalTitle="Starting year" invalid={Boolean(errors.start_date)} onChange={(year) => edit({ start_date: year ? String(year) : '' })} />
     </Labelled>
-    <Labelled label="Passing / expected passing year" error={early ?? errors.end_date}>
-      <YearDropdownPicker value={to} minYear={Math.min(from ?? 1950, to ?? now)} maxYear={Math.max(Math.min(now, from ?? now) + LONGEST, to ?? 0)} modalTitle="Passing / expected passing year" invalid={Boolean(early ?? errors.end_date)}
+    <Labelled label="Passing / expected passing year" error={errors.end_date}>
+      <YearDropdownPicker value={to} minYear={Math.min(from ?? 1950, to ?? now)} maxYear={Math.max(Math.min(now, from ?? now) + longest, to ?? 0)} modalTitle="Passing / expected passing year" invalid={Boolean(errors.end_date)}
         onChange={(year) => edit({ end_date: year ? String(year) : '' })} />
     </Labelled>
-    <Segmented label="How were you marked?" options={SCALES} value={scale} onChange={(next) => { setScale(next); if (readGrade(row.grade).value) edit({ grade: writeGrade(readGrade(row.grade).value, next) }); }} />
-    <TextBox label={scale === '%' ? 'Percentage' : 'CGPA'} optional value={readGrade(row.grade).value} keyboardType="decimal-pad" maxLength={5} placeholder={scale === '%' ? 'e.g. 78' : 'e.g. 8.2'}
-      onChangeText={(text) => edit({ grade: writeGrade(text.replace(',', '.').match(/\d+(\.\d*)?/)?.[0] ?? '', scale) })} error={gradeError(row.grade)} />
-    {extra.map((field) => <BuilderField key={field.key} field={field} value={row[field.key]} onChange={(value) => edit({ [field.key]: value })} />)}
+    <Labelled label="How were you marked? (optional)">
+      <Segmented label="How were you marked?" options={SCALES} value={scale} onChange={(next) => { setScale(next); if (grade.value && grade.scale !== 'OTHER' && next !== 'OTHER') edit({ grade: writeGrade(grade.value, next) }); }} />
+    </Labelled>
+    {scale === 'OTHER'
+      ? <TextBox label="Marks" value={String(row.grade ?? '')} placeholder={EXAMPLES[scale]} onChangeText={(text) => edit({ grade: text })} error={errors.grade} />
+      : <TextBox label={scale === '%' ? 'Percentage' : 'CGPA'} value={grade.scale === 'OTHER' ? '' : grade.value} keyboardType="decimal-pad" maxLength={5} placeholder={EXAMPLES[scale]} hint={grade.scale === 'OTHER' ? `Your resume says “${grade.value}”.` : undefined}
+        onChangeText={(text) => edit({ grade: writeGrade(text.replace(',', '.').match(/\d+(\.\d*)?/)?.[0] ?? '', scale) })} error={errors.grade} />}
+    <MoreDetails filled={Boolean(said(row.location) || said(row.description))}>
+      {CITY && <BuilderField field={{ ...CITY, label: 'City' }} value={row.location} onChange={(location) => edit({ location })} />}
+      <TextBox label="Description" multiline value={String(row.description ?? '')} onChangeText={(description) => edit({ description })} placeholder="e.g. A prize, or what you studied most" />
+    </MoreDetails>
   </>;
 }

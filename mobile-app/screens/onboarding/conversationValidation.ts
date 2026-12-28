@@ -77,14 +77,6 @@ export function isFieldUnanswered(
 export const MAX_PROFILE_RUPEES = 1_000_000_000; // 100 Crore
 
 /**
- * Format raw salary rupees into human-readable Indian display string (e.g. ₹77 LPA or ₹1.5 Cr).
- */
-export function formatSalaryDisplay(amount: number | null | undefined, currency: unknown = 'INR'): string {
-  if (amount == null || !Number.isFinite(amount)) return 'Not specified';
-  return `${currency === 'USD' ? '$' : '₹'}${new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-IN').format(amount)} / year`;
-}
-
-/**
  * Robust salary parser that accepts:
  * - LPA / Lakhs (e.g. "77LPA", "77 LPA", "12 Lakhs", "6.5 lpa")
  * - Crores (e.g. "1.5 Cr", "1.5cr", "1.2 Crore")

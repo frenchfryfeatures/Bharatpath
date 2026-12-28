@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import type { Study } from '@/utils/careerRecords';
-import { gradeError } from '@/utils/quickResume';
 import type { StepProps } from './AboutStep';
 import { QuickPage } from './QuickParts';
-import { StudySection, studyErrors, useStudies } from './StudySections';
+import { StudySection, studyErrors, studyMistakes, useStudies } from './StudySections';
 
 export function StudyStep({ content, records, patch, onBack, onNext, notSaved }: StepProps) {
   const studies = useStudies({ content, records, patch });
@@ -11,8 +10,7 @@ export function StudyStep({ content, records, patch, onBack, onNext, notSaved }:
   const [tried, setTried] = useState(false);
   const [top] = studies.asked;
   const highestError = top?.record.highest_qualification.trim() ? undefined : 'Choose your highest qualification.';
-  const wrong = (study: Study) => Object.keys(studyErrors(study)).length > 0 || Boolean(gradeError(study.row.grade))
-    || (Boolean(study.row.start_date && study.row.end_date) && String(study.row.end_date).slice(0, 4) < String(study.row.start_date).slice(0, 4));
+  const wrong = (study: Study) => Object.keys({ ...studyErrors(study), ...studyMistakes(study) }).length > 0;
   const next = () => {
     if (highestError) { setTried(true); return; }
     const index = studies.asked.findIndex(wrong);

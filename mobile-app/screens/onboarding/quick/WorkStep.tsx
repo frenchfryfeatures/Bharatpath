@@ -16,7 +16,7 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
   // The question below is answered later, about the work as it is then.
   const latest = useRef(work);
   latest.current = work;
-  const isEmpty = (kind: EntryKind, index: number) => isBlank(work.rows(kind)[index]) && (kind !== 'job' || isNewJob(work.jobs[index]));
+  const isEmpty = (kind: EntryKind, index: number) => isBlank(work.rows(kind)[index]) && (kind !== 'job' || (isNewJob(work.jobs[index]) && !work.typedPay(index)));
   const added = (kind: EntryKind) => work.rows(kind).filter((_, i) => !isEmpty(kind, i)).length;
   const experienced = status === 'EXPERIENCED';
   const kinds: EntryKind[] = experienced ? ['job', 'internship', 'project'] : [...(added('job') ? ['job' as const] : []), 'internship', 'project'];
@@ -41,7 +41,7 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
     const row = work.rows(kind)[index];
     if (!row || isEmpty(kind, index)) return {};
     // What their profile says is about the latest job, so that one is asked for its salary.
-    return entryErrors(kind, row, kind === 'job' && experienced && index === latestJob(work.rows('job')) ? work.jobs[index] : null);
+    return { ...entryErrors(kind, row, kind === 'job' && experienced && index === latestJob(work.rows('job')) ? work.jobs[index] : null), ...work.mistakes(kind, index) };
   };
   const next = () => {
     setWrong(undefined);
@@ -80,7 +80,7 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
       <FieldError>{wrong}</FieldError>
       <WorkSection key={shown} kind={shown} work={work} titled={false} look={look} errorsOf={tried ? errorsOf : undefined}
         open={typeof open[shown] === 'number' ? { kind: shown, index: open[shown] } : null}
-        setOpen={(to) => { setWrong(undefined); show(shown, to ? to.index : null); }} />
+        setOpen={(to) => { setWrong(undefined); show(to?.kind ?? shown, to ? to.index : null); }} />
     </QuickPage>
   );
 }

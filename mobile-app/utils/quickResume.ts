@@ -1,4 +1,5 @@
 /** The five quick screens' rules (2026-12-28): what a row is, and what it needs. */
+import { LIMITS } from './entryFields';
 import { resumeDatesOutOfOrder } from './resumeDate';
 
 export type EntryKind = 'job' | 'internship' | 'project';
@@ -27,6 +28,18 @@ export function withoutEmpty<T extends object>(content: T): T {
 
 /** The same answers, as an internship. */
 export const asInternship = (row: EntryRow): EntryRow => (kindOf(row) === 'internship' ? row : { ...row, employment_type: 'Internship' });
+/** The same answers, as a job. Its own title may still say it was an internship. */
+export const asJob = (row: EntryRow): EntryRow => (INTERNSHIP.test(said(row.employment_type)) ? { ...row, employment_type: '' } : row);
+
+/** Jobs, then internships. In each the current one, then the latest to start; one with no start follows,
+ *  where the student put it. The server's rule (`work_order` in `candidate/professional.py`). */
+export function workOrder(rows: EntryRow[]): number[] {
+  const start = (i: number) => said(rows[i].start_date);
+  const last = (i: number) => (start(i) ? 0 : i + 1);
+  return rows.map((_, i) => i).sort((a, b) => (kindOf(rows[a]) === kindOf(rows[b]) ? 0 : kindOf(rows[a]) === 'job' ? -1 : 1)
+    || Number(Boolean(rows[b].is_current)) - Number(Boolean(rows[a].is_current))
+    || last(a) - last(b) || (start(a) === start(b) ? a - b : start(a) < start(b) ? 1 : -1));
+}
 
 /** A job may end in the month it began; the picker offers only months after the one given. */
 export function monthBefore(date: unknown): string {
@@ -40,7 +53,7 @@ export const linesOf = (row: EntryRow): string[] =>
   [...(typeof row.description === 'string' ? row.description.split('\n') : []), ...((row.highlights as string[] | null | undefined) ?? [])].map((line) => line.trim()).filter(Boolean);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const monthOf = (date: string) => [MONTHS[Number(date.slice(5, 7)) - 1], date.slice(0, 4)].filter(Boolean).join(' ');
+export const monthOf = (date: string) => [MONTHS[Number(date.slice(5, 7)) - 1], date.slice(0, 4)].filter(Boolean).join(' ');
 /** "Feb 2023 – Present" */
 export const spanOf = (row: EntryRow): string => [monthOf(said(row.start_date)), row.is_current ? 'Present' : monthOf(said(row.end_date))].filter(Boolean).join(' – ');
 
@@ -58,9 +71,25 @@ export function regroup(rows: EntryRow[], kinds: EntryKind[], group: EntryKind, 
   };
 }
 
-/** The dates that cannot be true, for an entry that may be left unfinished. */
-export const outOfOrder = (row: EntryRow): string | undefined =>
-  !row.is_current && resumeDatesOutOfOrder(said(row.start_date), said(row.end_date)) ? 'This is before the month you started.' : undefined;
+const thisMonth = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`; };
+/** The dates that cannot be true, for a job, an internship or a project that may be left unfinished. */
+export function wrongDates(row: EntryRow, now = thisMonth()): Record<string, string> {
+  const [start, end] = [said(row.start_date), row.is_current ? '' : said(row.end_date)];
+  const ahead = (date: string) => date.slice(0, 7) > now.slice(0, Math.min(7, date.length));
+  if (ahead(start)) return { start_date: 'This month has not come yet.' };
+  if (resumeDatesOutOfOrder(start, end)) return { end_date: 'This is before the month you started.' };
+  return ahead(end) ? { end_date: 'This month has not come yet.' } : {};
+}
+/** What cannot be true of a qualification. `longest`: the years its course may take. */
+export function wrongStudy(row: EntryRow, longest = LIMITS.years): Record<string, string> {
+  const [from, to, now] = [Number(said(row.start_date).slice(0, 4)), Number(said(row.end_date).slice(0, 4)), new Date().getFullYear()];
+  const grade = gradeError(row.grade);
+  return {
+    ...(from > now ? { start_date: 'This year has not come yet.' } : {}),
+    ...(from && to && to < from ? { end_date: 'This is before the year you started.' } : to > (from || now) + longest ? { end_date: `A course takes at most ${longest} years. Check the two years.` } : {}),
+    ...(grade ? { grade } : {}),
+  };
+}
 
 /** What still has to be said about one entry, by the box it belongs to. `paid`: the job their profile speaks of. */
 export function entryErrors(kind: EntryKind, row: EntryRow, paid?: { annual_salary: number | null; notice_period: string } | null): Record<string, string> {
@@ -77,19 +106,20 @@ export function entryErrors(kind: EntryKind, row: EntryRow, paid?: { annual_sala
   }
   if (paid && !paid.annual_salary) errors.annual_salary = 'Enter your annual salary.';
   if (paid && row.is_current && !paid.notice_period) errors.notice_period = 'Choose your notice period.';
-  const order = outOfOrder(row);
-  return order ? { ...errors, end_date: order } : errors;
+  return { ...errors, ...wrongDates(row) };
 }
 
-/** "8.2 CGPA" and "78%" are how a grade is written on the resume. */
-export function readGrade(grade: unknown): { scale: 'CGPA' | '%'; value: string } {
+export type Scale = 'CGPA' | '%' | 'OTHER';
+/** "8.2 CGPA" and "78%" are how a grade is written on the resume. Anything else ("First class", "A+") is their own words. */
+export function readGrade(grade: unknown): { scale: Scale; value: string } {
   const text = said(grade);
-  return { scale: /%/.test(text) ? '%' : 'CGPA', value: text.match(/\d+(\.\d*)?/)?.[0] ?? '' };
+  const [, value, scale] = text.match(/^(\d+(?:\.\d*)?)\s*(%|cgpa)$/i) ?? [];
+  return value ? { scale: scale === '%' ? '%' : 'CGPA', value } : { scale: text ? 'OTHER' : 'CGPA', value: text };
 }
-export const writeGrade = (value: string, scale: 'CGPA' | '%') => (value ? (scale === '%' ? `${value}%` : `${value} CGPA`) : '');
+export const writeGrade = (value: string, scale: Scale) => (value && scale !== 'OTHER' ? (scale === '%' ? `${value}%` : `${value} CGPA`) : value);
 export function gradeError(grade: unknown): string | undefined {
   const { scale, value } = readGrade(grade);
-  if (!value) return undefined;
+  if (!value || scale === 'OTHER') return undefined;
   const most = scale === '%' ? 100 : 10;
   return Number(value) > most ? `${scale === '%' ? 'A percentage' : 'CGPA'} is at most ${most}.` : undefined;
 }

@@ -200,7 +200,7 @@ test('Refill replaces what the builder was opened with, and nothing saves the ol
     'react-native': { AppState: { addEventListener: () => ({ remove: () => {} }) } },
     '@/components/feedback/AppToast': { AppToast: { error: () => {} } },
     '@/utils/indianMobile': load('utils/indianMobile.ts'),
-    '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') }),
+    '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': load('utils/entryFields.ts') }),
     '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
     '@/context/AuthContext': { useAuthContext: () => ({ session: { userId: 'candidate-1' } }) },
     '@/services/api/client': { getBaseUrl: () => 'test' },

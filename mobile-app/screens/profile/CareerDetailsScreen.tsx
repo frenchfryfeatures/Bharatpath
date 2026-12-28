@@ -6,7 +6,7 @@ import { SlidingTabs } from '@/components/ui/SlidingTabs';
 import { lacks, profileProgress, requires } from '@/services/profile/profileProgress';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { nameProblem } from '@/utils/fullName';
-import { formatSalaryInput } from '@/utils/salaryInput';
+import { formatSalaryDisplay, formatSalaryInput } from '@/utils/salaryInput';
 import { EducationField, useEducationAutoNA } from "@/components/inputs/EducationField";
 import { isEducationKey, educationErrors } from "@/services/api/educationState";
 import { TaxonomyField } from "@/components/inputs/TaxonomyField";
@@ -29,9 +29,7 @@ import { ArrowLeft, EnvelopeSimple } from 'phosphor-react-native';
 import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
 import { MonthYearPicker, YearDropdownPicker } from '@/components/inputs/MonthYearPicker';
-import {
-    formatSalaryDisplay, parseConversationAnswer
-} from '@/screens/onboarding/conversationValidation';
+import { parseConversationAnswer } from '@/screens/onboarding/conversationValidation';
 import { router } from 'expo-router';
 import { useAuthContext } from '@/context/AuthContext';
 import { updateCandidateName } from '@/services/api/auth';

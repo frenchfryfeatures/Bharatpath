@@ -9,6 +9,21 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — One list of boxes for every job, internship, project and qualification (app)
+
+- One list of boxes for a job, an internship, a project and a qualification:
+  `backend/tests/fixtures/entry_fields.json`. The server's schemas, the app's
+  `utils/entryFields.ts` and every form's labels and order are tested against it.
+- `utils/entryView.ts` is the one way to show an entry: title, one line, a bullet
+  for each line, and every answer with a mark on the private ones.
+- In the forms: "More details (optional)", marks as a CGPA, a percentage or their
+  own words, a salary typed as "7.5 LPA" with its yearly amount below, a PhD of
+  ten years, "This was an internship" / "This was a job", and forty jobs and
+  internships together. Jobs are shown the latest first; what is kept stays put.
+- A 12th or a diploma as the highest qualification now needs nothing more.
+
+---
+
 ## 2026-12-29 - Internships have a heading of their own on the resume
 
 **Career details everywhere, server task S6.** `resume_builder.domain.template_view`, `resume-renderer/src/adapter.ts`.
