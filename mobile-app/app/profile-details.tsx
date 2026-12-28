@@ -6,6 +6,7 @@ import { getCareerProfile, type CareerProfile } from '@/services/api/career';
 import { profileResumeVersion } from '@/services/profile/onboarding';
 import { CareerDetailsScreen } from '@/screens/profile/CareerDetailsScreen';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { AppToast } from '@/components/feedback/AppToast';
 
 export default function ProfileDetailsRoute() {
   const router = useRouter();
@@ -34,11 +35,7 @@ export default function ProfileDetailsRoute() {
       ]);
       return;
     }
-    AppAlert.alert(
-      'Profile Saved',
-      'Your profile details have been saved successfully.',
-      [{ text: 'OK' }]
-    );
+    AppToast.success('Profile saved.');
   };
 
   if (loading) {

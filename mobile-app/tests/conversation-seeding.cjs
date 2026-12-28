@@ -125,7 +125,7 @@ const groups = [
   { key: 'basic', title: 'Basic details' },
   { key: 'employment', title: 'Employment details' },
   { key: 'education', title: 'Education details' },
-  { key: 'preferences', title: 'Headline and preferences' },
+  { key: 'preferences', title: 'About you' },
 ];
 
 // Mirrors CareerDetailsScreen (2026-11-19 onwards): the conversation asks

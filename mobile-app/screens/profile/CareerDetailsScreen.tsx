@@ -1,6 +1,9 @@
 import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { profileValueText } from "@/services/profile/profileDisplay";
+import { DetailSection, ProfileSummary, ResumeFacts, SectionStatus, type DetailRow } from '@/screens/profile/ProfileOverview';
+import { SlidingTabs } from '@/components/ui/SlidingTabs';
+import { getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
 import { nameProblem } from '@/utils/fullName';
 import { formatSalaryInput } from '@/utils/salaryInput';
 import { EducationField, useEducationAutoNA } from "@/components/inputs/EducationField";
@@ -21,7 +24,7 @@ import {
     Platform, type LayoutChangeEvent
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, EnvelopeSimple, PencilSimple } from 'phosphor-react-native';
+import { ArrowLeft, EnvelopeSimple } from 'phosphor-react-native';
 import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
 import { MonthYearPicker, YearDropdownPicker } from '@/components/inputs/MonthYearPicker';
@@ -34,7 +37,6 @@ import { updateCandidateName } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
 import {
     getCareerFields,
-    describeFact,
     getCareerProfile, prefillCareerProfile, saveCareerProfile,
     careerDetailsForSave,
     missingRequiredCareerFields,
@@ -46,15 +48,19 @@ import {
     type CareerProfile
 } from '@/services/api/career';
 import { logger } from '@/utils/logger';
-import { FormBox, FormText } from '@/theme/tokens';
+import { Colors, FormBox, FormText } from '@/theme/tokens';
 
 const groups = [
-  { key: 'basic', title: 'Basic details' },
-  { key: 'employment', title: 'Employment details' },
-  { key: 'education', title: 'Education details' },
-  { key: 'preferences', title: 'Headline and preferences' },
+  { key: 'basic', title: 'Basic details', tab: 'Basic' },
+  { key: 'employment', title: 'Employment details', tab: 'Work' },
+  { key: 'education', title: 'Education details', tab: 'Education' },
+  { key: 'preferences', title: 'About you', tab: 'About you' },
 ];
 const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const plural = (count: number, word: string) => (count ? `${count} ${word}${count === 1 ? '' : 's'}` : '');
+/** The percentage is the server's, the same one Home shows. Without it the page still names what is left. */
+const readLeft = async () => { try { return await getOnboardingState(); } catch { return null; } };
 const isSalary = (key: string) => key === 'annual_salary' || key === 'preferred_salary';
 
 export function CareerDetailsScreen({
@@ -81,6 +87,7 @@ export function CareerDetailsScreen({
     versionId ?? null,
   );
   const [draft, setDraft] = useState<CareerDetails>({});
+  const [left, setLeft] = useState<OnboardingState | null>(null);
   const hideEducationSpecialization = useEducationAutoNA(draft, setDraft);
   const [editing, setEditing] = useState(false);
   const [step, setStep] = useState(0);
@@ -178,15 +185,11 @@ export function CareerDetailsScreen({
     promise: Promise<CareerProfile>;
   } | null>(null);
 
-  const goBack = () => {
-    
-    if (editing && step > 0) {
-      setStep(step - 1);
-    } else if (!editing) {
-      onBack();
-    } else {
-      setEditing(false);
-    }
+  const goBack = () => (editing ? setEditing(false) : onBack());
+  const goTo = (to: number) => {
+    setInvalidTarget(null);
+    setStep(to);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const fieldRequired = (field: CareerField, details: CareerDetails) =>
@@ -201,10 +204,22 @@ export function CareerDetailsScreen({
       (field) =>
         (field.section === groups[stepIndex]?.key) &&
         (fieldVisible(field, details) || field.key === "key_skills" || askedInProfileOnly(field)) && !(field.key === "specialization" && hideEducationSpecialization),
-    );
+      // Gender must be filled, and came after four answers that need not be.
+    ).sort((one, other) => (groups[stepIndex]?.key === 'preferences' ? Number(fieldRequired(other, details)) - Number(fieldRequired(one, details)) : 0));
 
-  const careerLabel = (key: string, label: string) => {
-    const previous = draft.work_status === 'EXPERIENCED' && draft.currently_employed === 'NO';
+  /** A required answer that is not there yet, by the rule the server counts with. */
+  const lacks = (field: CareerField, details: CareerDetails) => {
+    if (field.key === 'experience_years') return details.work_status === 'EXPERIENCED' && !Number(details.experience_years) && !Number(details.experience_months);
+    const value = details[field.key];
+    return fieldRequired(field, details) && (field.key === 'annual_salary' ? value == null || value === '' : !value || (Array.isArray(value) && !value.length));
+  };
+  const lacking = (at: number, details: CareerDetails, name: string) => [
+    ...(at === 0 && !name.trim() ? [{ key: 'full_name', label: 'Full name' }] : []),
+    ...manualFieldsForStep(at, details).filter((field) => lacks(field, details)).map(({ key, label }) => ({ key, label: careerLabel(key, label, details) })),
+  ];
+
+  const careerLabel = (key: string, label: string, details: CareerDetails = draft) => {
+    const previous = details.work_status === 'EXPERIENCED' && details.currently_employed === 'NO';
     if (previous && key === 'industry') return 'Previous Industry';
     if (previous && key === 'department') return 'Previous Department';
     if (previous && key === 'role_category') return 'Previous Role Category';
@@ -218,6 +233,46 @@ export function CareerDetailsScreen({
     return label;
   };
 
+
+  // The page shows what is saved. What was typed and not saved waits in the form.
+  const kept = profile?.details ?? {};
+  const keptName = candidateFullName || fullName;
+  const missing = left?.missing_fields ?? groups.flatMap((_, at) => lacking(at, kept, keptName));
+  const openForm = (key: string) => {
+    const section = key === 'full_name' ? 'basic' : fields.find((field) => field.key === key)?.section;
+    const at = groups.findIndex((group) => group.key === section);
+    if (at < 0) return;
+    setStep(at);
+    setEditing(true);
+    setInvalidTarget({ key: key === 'full_name' ? 'fullName' : key });
+  };
+  const shown = (field: CareerField): string | null => {
+    const value = kept[field.key];
+    if (field.key === 'experience_years') return [plural(Number(value), 'year'), plural(Number(kept.experience_months), 'month')].filter(Boolean).join(' ') || null;
+    if (isSalary(field.key)) return typeof value === 'number' ? formatSalaryDisplay(value, kept[`${field.key}_currency`]) : null;
+    const text = profileValueText(value, field.options);
+    if (text === 'N/A') return null;
+    const [year, month] = field.type === 'month' ? text.split('-') : [];
+    return month ? `${MONTHS[Number(month) - 1]} ${year}` : text;
+  };
+  const rowsOf = (at: number): DetailRow[] => {
+    const needed = (key: string) => missing.some((each) => each.key === key);
+    const rows = manualFieldsForStep(at, kept)
+      // Said together with the years, and with the amount.
+      .filter((field) => field.key !== 'experience_months' && !field.key.endsWith('_salary_currency'))
+      .map((field) => ({
+        key: field.key,
+        label: field.key === 'experience_years' ? 'Total work experience' : careerLabel(field.key, field.label, kept),
+        value: shown(field), needed: needed(field.key),
+        required: fieldRequired(field, kept) || needed(field.key) || (field.key === 'experience_years' && kept.work_status === 'EXPERIENCED'),
+      }));
+    if (at) return rows;
+    return [
+      { key: 'full_name', label: 'Full name', value: keptName.trim() || null, required: true, needed: needed('full_name') },
+      ...(session?.email ? [{ key: 'email', label: 'Email', value: session.email, required: false, needed: false }] : []),
+      ...rows,
+    ];
+  };
 
   const focusMissingFields = (missing: string[]): boolean => {
     if (!missing.length) return false;
@@ -267,8 +322,8 @@ export function CareerDetailsScreen({
     setBusy(true);
     setError('');
     logger.step('CareerDetailsScreen', 'Loading career fields & profile', { versionId });
-    Promise.all([getCareerFields(), getCareerProfile()])
-      .then(async ([specs, saved]) => {
+    Promise.all([getCareerFields(), getCareerProfile(), readLeft()])
+      .then(async ([specs, saved, state]) => {
         const shouldPrefill =
           !!versionId &&
           !saved.resume_version_id;
@@ -294,6 +349,7 @@ export function CareerDetailsScreen({
         if (alive) {
           setFields(specs);
           setProfile(saved);
+          setLeft(state);
           setDraft(saved.details);
           setActiveVersionId(versionId ?? saved.resume_version_id);
           const section = openAt === 'full_name' ? 'basic' : specs.find((spec) => spec.key === openAt)?.section;
@@ -423,16 +479,10 @@ export function CareerDetailsScreen({
       return;
     }
     const isLastStep = step === groups.length - 1;
-    if (isLastStep) {
-      const missing = missingRequiredCareerFields(
-        careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) }),
-      );
-      if (!fullName.trim()) missing.push('full_name');
-      if (focusMissingFields(missing)) {
-        logger.warn('CareerDetailsScreen', 'Missing required fields across earlier steps before final save', missing);
-        return;
-      }
-    }
+    // This section is kept even while another still needs something, and the page
+    // then says what. It used to be refused until every section was filled.
+    const complete = isLastStep && !!fullName.trim() &&
+      !missingRequiredCareerFields(careerDetailsForSave({ ...details, ...(phoneVal ? { phone: phoneVal } : {}) })).length;
     logger.step('CareerDetailsScreen', `Saving section "${groups[step].key}" (step ${step + 1}/${groups.length})`, {
       finishNow,
       activeVersionId,
@@ -451,27 +501,23 @@ export function CareerDetailsScreen({
           console.warn('[Profile Save] Could not update candidate name:', nameErr);
         }
       }
-      const isLastStep = step === groups.length - 1;
       const shouldFinish = finishNow || isLastStep;
       const saved = await saveCareerProfile(
         careerDetailsForSave(details),
         activeVersionId,
-        isLastStep,
+        complete,
         undefined,
         profile.details_revision,
       );
       setProfile(saved);
+      setLeft(await readLeft());
       setActiveVersionId(saved.resume_version_id);
       if (shouldFinish) {
         
-          setEditing(false);
-          setStep(0);
+        setEditing(false);
+        setStep(0);
         await onDone(saved);
-      } else {
-        setStep(step + 1);
-        
-        scrollRef.current?.scrollTo({ y: 0, animated: true });
-      }
+      } else goTo(step + 1);
     } catch (failure) {
       logger.error('CareerDetailsScreen', `Save failed on section "${groups[step].key}"`, failure);
       if (handleIncompleteError(failure)) return;
@@ -554,6 +600,12 @@ export function CareerDetailsScreen({
           <View style={styles.headerRightPlaceholder} />
         )}
       </View>
+      {editing && (
+        <View style={styles.tabs}>
+          <SlidingTabs label="Profile sections" selected={groups[step].key} onChange={(key) => { if (!busy) goTo(groups.findIndex((group) => group.key === key)); }}
+            options={groups.map((group, at) => ({ key: group.key, label: group.tab, needed: lacking(at, draft, fullName).length }))} />
+        </View>
+      )}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior="padding"
@@ -580,67 +632,16 @@ export function CareerDetailsScreen({
             {error}
           </Text>
         )}
-        {!editing && profile && (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>{fullName}</Text>
-            <Text style={styles.help}>{session?.email}</Text>
-            {profile.external_resume_unchanged && <Text style={styles.help}>Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.</Text>}
-            {Object.entries(profile.professional ?? {}).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
-              <View key={key}><Text style={[styles.label,{textTransform:'capitalize'}]}>{key.replace('_',' ')}</Text>
-                <Text style={styles.help}>{describeFact(value)}</Text></View>)}
-            {!profile.professional?.languages?.length && <>
-              <Text style={styles.help}>Your languages are kept on your resume.</Text>
-              <Pressable accessibilityRole="button" onPress={()=>router.push('/resume-details')}><Text style={styles.label}>See or add languages</Text></Pressable>
-            </>}
-            {profile.professional && <Pressable accessibilityRole="button" onPress={()=>router.push('/resume-details')}><Text style={styles.label}>Open resume to edit shared details</Text></Pressable>}
-          </View>
-        )}
+        {!editing && <ProfileSummary percent={left?.profile_percent ?? null} missing={missing} onAdd={openForm} />}
         {editing ? (
           <>
-            
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.sectionTabs}
-              >
-                {groups.map((g, idx) => (
-                  <Pressable
-                    key={g.key}
-                    disabled={busy}
-                    onPress={() => {
-                      setStep(idx);
-                      
-                      scrollRef.current?.scrollTo({ y: 0, animated: true });
-                    }}
-                    style={[
-                      styles.sectionTab,
-                      step === idx && styles.sectionTabActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.sectionTabText,
-                        step === idx && styles.sectionTabActiveText,
-                      ]}
-                    >
-                      {g.title}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-
             <>
-                <View style={{gap: 8}}>
-                <Text
-                  style={
-                    styles.sectionTitle
-                  }
-                >
-                  {groups[step].title}
-                </Text>
-                <Text style={styles.help}>
-                  Required fields are marked *.
-                </Text>
+                <View style={{gap: 4}}>
+                  <View style={styles.sectionHead}>
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>{groups[step].title}</Text>
+                    <SectionStatus needed={lacking(step, draft, fullName).length} />
+                  </View>
+                  <Text style={styles.help}>Fields marked * are required.</Text>
                 </View>
                 {step === 0 && (
                   <>
@@ -651,7 +652,7 @@ export function CareerDetailsScreen({
                       collapsable={false}
                       onLayout={(e) => onFieldLayout('fullName', e)}
                     >
-                      <Text style={styles.label}>Full name *</Text>
+                      <Name label="Full name" required needed={!fullName.trim()} />
                       <TextInput
                         style={styles.input}
                         ref={(input) => { inputRefs.current.fullName = input; }}
@@ -682,7 +683,7 @@ export function CareerDetailsScreen({
                     if (field.key === 'experience_months') return null;
                     if (field.key === 'experience_years') return <View key={field.key} style={{flexDirection: 'row', gap: 12}}>
                       {(['experience_years', 'experience_months'] as const).map((key) => <View key={key} style={[styles.field, {flex: 1}]} ref={(view) => {fieldViews.current[key] = view;}} collapsable={false} onLayout={(event) => onFieldLayout(key, event)}>
-                        <Text style={styles.label}>{key === 'experience_years' ? 'Experience — years' : 'Months'}</Text>
+                        <Name label={key === 'experience_years' ? 'Experience — years' : 'Months'} required={key === 'experience_years'} plain={key === 'experience_months'} />
                         <DropdownSelect value={String(draft[key] ?? 0)} modalTitle={key === 'experience_years' ? 'Years of experience' : 'Additional months'} invalid={!!errors[key]} onChange={(value) => update(key, Number(value))}
                           options={Array.from({length: key === 'experience_years' ? 51 : 12}, (_, value) => ({value: String(value), label: key === 'experience_years' && value === 50 ? '50+ years' : `${value} ${key === 'experience_years' ? (value === 1 ? 'year' : 'years') : (value === 1 ? 'month' : 'months')}`}))} />
                         {!!errors[key] && <Text style={styles.error}>{errors[key]}</Text>}
@@ -702,10 +703,7 @@ export function CareerDetailsScreen({
                         collapsable={false}
                         onLayout={(e) => onFieldLayout(field.key, e)}
                       >
-                        <Text style={styles.label}>
-                          {careerLabel(field.key, field.label)}
-                          {fieldRequired(field, draft) ? ' *' : ''}
-                        </Text>
+                        <Name label={careerLabel(field.key, field.label)} required={fieldRequired(field, draft)} needed={lacks(field, draft)} plain={field.key.endsWith('_salary_currency')} />
                         {field.key === 'notice_period' && draft.currently_employed === 'NO' ? (
                           <DropdownSelect disabled value="IMMEDIATE" modalTitle="Notice Period" options={[{value: 'IMMEDIATE', label: 'Immediate'}]} onChange={() => {}} />
                         ) : isEducationKey(field.key) ? (
@@ -891,7 +889,8 @@ export function CareerDetailsScreen({
                 <View style={styles.row}>
                   <Pressable
                     disabled={busy}
-                    onPress={goBack}
+                    accessibilityRole="button"
+                    onPress={() => (step ? goTo(step - 1) : goBack())}
                     style={[styles.back, busy && styles.backDisabled]}
                   >
                     <ArrowLeft size={18} color={busy ? '#9AA1AE' : '#0A1931'} />
@@ -930,43 +929,13 @@ export function CareerDetailsScreen({
                 </View>
               </>
           </>
-        ) : groups.map((group, groupIdx) => (
-            <View key={group.key} style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.sectionTitle}>{group.title}</Text>
-                <Pressable
-                  hitSlop={8}
-                  onPress={() => {
-                    setStep(groupIdx);
-                    setEditing(true);
-                  }}
-                  style={styles.cardEditButton}
-                  accessibilityLabel={`Edit ${group.title}`}
-                >
-                  <PencilSimple size={14} color="#5F4DB2" weight="bold" />
-                  <Text style={styles.cardEditText}>Edit</Text>
-                </Pressable>
-              </View>
-              {fields
-                .filter(
-                  (field) =>
-                    field.section === group.key && field.key !== "specialization_name",
-                )
-                .map((field) => {
-                  const value = draft[field.key];
-                  const text = profileValueText(value, field.options);
-                  const display = ['annual_salary', 'preferred_salary'].includes(field.key) && text !== 'N/A'
-                    ? formatSalaryDisplay(typeof value === 'number' ? value : null, draft[field.key === 'annual_salary' ? 'annual_salary_currency' : 'preferred_salary_currency'])
-                    : text;
-                  return (
-                    <View key={field.key} style={styles.field}>
-                      <Text style={styles.help}>{careerLabel(field.key, field.label)}</Text>
-                      <Text style={styles.label}>{display}</Text>
-                    </View>
-                  );
-                })}
-            </View>
-          ))}
+        ) : <>
+            {groups.map((group, at) => (
+              <DetailSection key={group.key} title={group.title} rows={rowsOf(at)} onEdit={() => { setInvalidTarget(null); setStep(at); setEditing(true); }} onAdd={openForm} />
+            ))}
+            <ResumeFacts facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
+              note={profile.external_resume_unchanged ? 'Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.' : undefined} />
+          </>}
       </ScrollView>
       </KeyboardAvoidingView>
 
@@ -974,7 +943,24 @@ export function CareerDetailsScreen({
   );
 }
 
+/** A box's name: with a star when it must be filled, and "Required" until it is. */
+const Name = ({ label, required, needed = false, plain = false }: { label: string; required: boolean; needed?: boolean; plain?: boolean }) => (
+  <View style={styles.nameRow}>
+    <Text style={[styles.label, { flexShrink: 1 }]}>
+      {label}
+      {required ? <Text style={styles.star}>{' *'}</Text> : plain ? null : <Text style={styles.optional}>{' (optional)'}</Text>}
+    </Text>
+    {needed && <Text style={styles.needed}>Required</Text>}
+  </View>
+);
+
 const styles = StyleSheet.create({
+  tabs: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  star: { color: Colors.red.fg },
+  optional: { fontFamily: 'GeneralSans-Regular', color: Colors.text.muted },
+  needed: { fontFamily: 'GeneralSans-Medium', fontSize: 12, lineHeight: 16, color: Colors.amber.fg },
   screen: { flex: 1, backgroundColor: '#FFFCF7' },
   header: {
     flexDirection: 'row',
@@ -1005,19 +991,11 @@ const styles = StyleSheet.create({
     color: '#0A1931',
     textAlign: 'left',
   },
-  content: { paddingHorizontal: 20, paddingTop: 20, gap: 20 },
-  card: {
-    padding: 16,
-    gap: 16,
-    borderRadius: 20,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#E7E0D4',
-  },
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 16 },
   sectionTitle: {
     fontFamily: 'GeneralSans-Semibold',
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 18,
+    lineHeight: 25,
     color: '#0A1931',
   },
   field: { gap: 7 },
@@ -1070,13 +1048,15 @@ const styles = StyleSheet.create({
     borderColor: '#DDD6C7',
     backgroundColor: '#fff',
     paddingHorizontal: 18,
-    paddingVertical: 15,
+    minHeight: 48,
   },
   primary: {
     borderRadius: 28,
-    padding: 16,
+    minHeight: 48,
+    paddingHorizontal: 20,
     backgroundColor: '#5F4DB2',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryText: {
     fontFamily: 'GeneralSans-Semibold',
@@ -1126,25 +1106,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#5F6B80',
   },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cardEditButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    backgroundColor: '#F1EAF7',
-  },
-  cardEditText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    color: '#5F4DB2',
-  },
   headerSaveButton: {
     marginLeft: 'auto',
     paddingHorizontal: 16,
@@ -1159,32 +1120,5 @@ const styles = StyleSheet.create({
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 14,
     color: '#FFFFFF',
-  },
-  sectionTabs: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 4,
-    marginBottom: 4,
-  },
-  sectionTab: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DDD6C7',
-  },
-  sectionTabActive: {
-    backgroundColor: '#5F4DB2',
-    borderColor: '#5F4DB2',
-  },
-  sectionTabText: {
-    fontFamily: 'GeneralSans-Medium',
-    fontSize: 13,
-    color: '#5F6B80',
-  },
-  sectionTabActiveText: {
-    color: '#FFFFFF',
-    fontFamily: 'GeneralSans-Semibold',
   },
 });

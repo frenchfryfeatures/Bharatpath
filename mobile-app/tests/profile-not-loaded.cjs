@@ -43,6 +43,8 @@ async function openProfile(props, profile = {}) {
     'react-native': reactNative,
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
   };
+  shared['@/services/api/career'] = career;
+  for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) shared[`@/${part}`] = load(`${part}.tsx`, shared);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
   const view = load('screens/profile/CareerDetailsScreen.tsx', {
     ...shared,

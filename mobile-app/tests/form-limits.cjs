@@ -82,9 +82,11 @@ async function openProfile(title, details = {}, professional = null, field = und
     return { ...profile };
   } } });
   const questions = load('screens/onboarding/conversationQuestions.ts');
+  const parts = { ...shared(page), '@/services/api/career': career };
+  for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) parts[`@/${part}`] = load(`${part}.tsx`, parts);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
   const view = load('screens/profile/CareerDetailsScreen.tsx', {
-    ...shared(page),
+    ...parts,
     'expo-router': { router: { push: (path) => opened.push(path) }, useRouter: () => ({ push: (path) => opened.push(path) }) },
     '@/context/AuthContext': { useAuthContext: () => signedIn },
     '@/services/api/client': { ApiError: class extends Error {} },
@@ -144,7 +146,7 @@ test('words longer than the server keeps are said beside the box, not cut', asyn
   assert.match(career, /Text=Annotated\[str,[^\]]*max_length=300/);
   assert.ok(career.includes('key_skills:Annotated[list[Annotated[str,Field(min_length=1,max_length=80)]],Field(max_length=100)]'));
   for (const [title, label, typed, why] of [
-    ['Headline and preferences', 'Profile headline', 'a'.repeat(301), 'up to 300 characters'],
+    ['About you', 'Profile headline', 'a'.repeat(301), 'up to 300 characters'],
     ['Employment details', 'Key skills', `Tally, ${'a'.repeat(81)}`, 'each with 1–80 characters'],
     ['Employment details', 'Key skills', Array.from({ length: 101 }, (_, i) => `skill ${i}`).join(', '), 'up to 100'],
   ]) {
@@ -158,7 +160,7 @@ test('words longer than the server keeps are said beside the box, not cut', asyn
 });
 
 test('an answer the server already took does not stop an edit beside it', async () => {
-  const { sent, type, save } = await openProfile('Headline and preferences', { headline: '---' });
+  const { sent, type, save } = await openProfile('About you', { headline: '---' });
   await type('Preferred Annual Salary', '500000');
   await save();
   assert.deepEqual([sent[0].headline, sent[0].preferred_salary], ['---', 500_000]);
@@ -166,7 +168,7 @@ test('an answer the server already took does not stop an edit beside it', async 
 
 for (const [typed, amount, shown] of [['7.5 LPA', 750_000, '₹7,50,000 / year'], ['600000.50', 600_001, '₹6,00,001 / year'], ['50k/month', 600_000, '₹6,00,000 / year']]) {
   test(`a salary typed in the profile form as "${typed}" is ${shown}`, async () => {
-    const { page, sent, box, type, save } = await openProfile('Headline and preferences');
+    const { page, sent, box, type, save } = await openProfile('About you');
     const label = 'Preferred Annual Salary';
     for (let end = 1; end <= typed.length; end++) await type(label, typed.slice(0, end));
     assert.ok(!page.shows('/ year'), 'half of an amount is a different amount');
@@ -179,7 +181,7 @@ for (const [typed, amount, shown] of [['7.5 LPA', 750_000, '₹7,50,000 / year']
 }
 
 test('a salary that cannot be read is said beside the box, and follows the currency', async () => {
-  const { page, sent, box, type, edit, save } = await openProfile('Headline and preferences', { preferred_salary: 500_000 });
+  const { page, sent, box, type, edit, save } = await openProfile('About you', { preferred_salary: 500_000 });
   await type('Preferred Annual Salary', '$75,000');
   await save();
   assert.ok(page.shows('Select USD'), page.text());
@@ -199,7 +201,7 @@ test('years and places stop where the server stops', async () => {
   const education = await openProfile('Education details', { starting_year: null, passing_year: null });
   const years = education.page.all().filter((node) => node.type === 'YearDropdownPicker');
   assert.deepEqual(years.map((node) => node.props.minYear), [1950, 1950]);
-  const { find } = await openProfile('Headline and preferences');
+  const { find } = await openProfile('About you');
   assert.equal(find((node) => node.type === 'IndianCityDropdown').props.maxSelections, 5);
 
   const { parseConversationAnswer } = load('screens/onboarding/conversationValidation.ts');

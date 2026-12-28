@@ -9,6 +9,33 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Profile details and the Home card say what must be filled
+
+Asked for by the user: the two were hard to read, and nothing said which details must be filled.
+
+- **The Complete your profile card on Home** now has the streak card's own measures (it sits right
+  under it): one line with the percentage, a slim bar, each missing detail as a chip that opens
+  the form there, and a full-width button.
+- **Profile details, as it is read** (`ProfileOverview.tsx`): the top says how much is done and
+  names what is still required. Each section says "Complete" or "2 required details left". Each
+  line is filled, "+ Add" (required, with a red star) or "Optional". It used to say "N/A" for
+  both. A fresher is no longer shown lines about a job. The percentage is the server's own.
+- **The form**: the four sections are a sliding bar that stays on the screen, with a dot where
+  something is still needed. Required boxes have a red star and say "Required" until filled; the
+  rest say "(optional)". Gender comes first in its section, now called "About you".
+- **A section is saved even while another still needs something.** The last one used to be refused
+  until every section was filled, so somebody who only had their gender to add could not.
+- The arrow at the top leaves the form at once, and what was typed and not saved is no longer
+  shown on the page as if it were. "Profile saved." is a short message, not a pop-up to close.
+
+Tests: 12 new in `profile-overview.cjs`, 1 new and 2 rewritten for the card. All 107 app test files
+pass, types clean, lint 0 errors. Looked at in a browser at 320 and 360 wide, filling a profile in
+from 77%. **Not seen on a real phone.**
+
+**Next:** whatever the user says about these screens. The website waits for them.
+
+---
+
 ## 2026-12-29 — Job preferences open before the profile is finished
 
 Asked for by the user.
