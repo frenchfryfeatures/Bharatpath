@@ -73,7 +73,9 @@ async def submission_for(
             'resume_version_id', COALESCE(p.primary_resume_id, d.resume_version_id),
             'assessed_version_id', d.resume_version_id, 'score_id', d.score_id,
             'full_name', p.full_name, 'city', p.city, 'state_code', p.state_code,
-            'email', u.email, 'phone', u.phone, 'band', d.band,
+            'email', u.email,
+            'phone', COALESCE(NULLIF(p.career->'details'->>'phone', ''), u.phone),
+            'band', d.band,
             'skills', COALESCE(p.career->'details'->'key_skills', to_jsonb(d.skills), '[]'::jsonb),
             'badges', COALESCE(to_jsonb(d.badges), '[]'::jsonb),
             'experience_months', COALESCE(

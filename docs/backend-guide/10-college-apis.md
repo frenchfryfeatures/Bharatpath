@@ -430,6 +430,8 @@ version, and this one stayed as it was.
     "reached": { "SHORTLISTED": 1, "INTERVIEW": 1, "DECISION": 0, "HIRED": 0 } }
 }
 ```
+- **`phone` is the one on the student's profile, else the account's** (2026-12-29):
+  most students sign in by email and have none on the account. `null` when neither.
 - **`courses[].percent_complete` follows the course's own rule** (2026-12-21): the
   videos watched **and the required assessments passed**, so `lessons_completed ==
   lessons_total` can still read below 100 while an assessment is to pass, and

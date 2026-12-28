@@ -292,3 +292,27 @@ async def test_after_the_student_withdraws_nothing_is_returned(
     assert revoked.status_code == 200, revoked.text
     for answer in await _open(client, college, student):
         assert answer.status_code == 404 and "Axis" not in answer.text
+
+
+async def test_the_college_is_given_the_phone_the_student_typed_at_sign_up(
+    client: Any, mint_token: Any
+) -> None:
+    """Most students sign in by email, so their only phone is the one on the
+    profile. Employers and staff already read that one first."""
+    college, student = await _visible_student(client, mint_token)
+    await _as_migrator(
+        "INSERT INTO candidate_profiles (user_id, career) VALUES (:u, CAST(:c AS jsonb)) "
+        "ON CONFLICT (user_id) DO UPDATE SET career = CAST(:c AS jsonb)",
+        u=student["id"],
+        c=json.dumps({"details": {"phone": "+919820011223"}}),
+    )
+    details, _ = await _open(client, college, student)
+    assert details.json()["phone"] == "+919820011223"
+    await _as_migrator(
+        "UPDATE candidate_profiles SET career = CAST(:c AS jsonb) WHERE user_id = :u",
+        u=student["id"],
+        c=json.dumps({"details": {"phone": ""}}),
+    )
+    details, _ = await _open(client, college, student)
+    account = await _scalar("SELECT phone FROM users WHERE id = :u", u=student["id"])
+    assert details.json()["phone"] == account

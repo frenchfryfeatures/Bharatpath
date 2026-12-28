@@ -271,3 +271,44 @@ async def test_a_saved_primary_resume_is_not_a_score(client: Any, mint_token: An
     assert (await client.post(save, headers=candidate["headers"])).status_code == 200
     result = await _apply(client, candidate, await _job(client, employer, min_score=None))
     assert result.status_code == 409 and result.json()["code"] == "score_pending", result.text
+
+
+@pytest.mark.parametrize("kept", [True, False])
+async def test_an_application_carries_the_phone_on_the_profile(
+    client: Any, mint_token: Any, kept: bool
+) -> None:
+    """The same number the reveal gives: the profile's, else the account's.
+    Kept with the application, or read now for one from before that."""
+    from tests.integration.test_candidate_marketplace import _apply, _candidate, _employer, _job
+
+    employer = await _employer(client, mint_token)
+    job = await _job(client, employer)
+    candidate = await _candidate(mint_token)
+    await _named(candidate)
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text("UPDATE candidate_profiles SET career = CAST(:c AS jsonb) WHERE user_id = :u"),
+            {"u": candidate["id"], "c": json.dumps({"details": {"phone": "+919820011223"}})},
+        )
+    if kept:
+        applied = await _apply(client, candidate, job)
+        assert applied.status_code == 201, applied.text
+        application = applied.json()["id"]
+    else:
+        application = str(uuid.uuid4())
+        async with sessions(_seed_url())() as session, session.begin():
+            await session.execute(
+                text(
+                    "INSERT INTO applications (id, tenant_id, job_id, candidate_id, stage) "
+                    "VALUES (:a, :t, :j, :c, 'SUBMITTED')"
+                ),
+                {
+                    "a": application,
+                    "t": employer["tenant_id"],
+                    "j": job["id"],
+                    "c": str(candidate["id"]),
+                },
+            )
+    opened = await client.get(f"{PIPELINE}/{application}", headers=employer["headers"])
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["candidate"]["phone"] == "+919820011223"

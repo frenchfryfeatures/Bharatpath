@@ -9,6 +9,22 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — A college is given the phone a student typed at sign-up
+
+Found by signing in to the college portal on a practice server: "Phone: Not
+provided" beside a resume that carried the number. Most students sign in by email,
+so their account has no phone; the one they typed is on the profile.
+
+- **A college is given the profile's phone first**, then the account's, as the
+  reveal and our staff already were. Migration `0064_college_profile_phone`
+  patches `college_student_details` where it stands. The consent words already name
+  it, so no version changes.
+- **An application keeps the same number** (`submission_for`), and one from before
+  applications were kept reads it live. What an application already keeps never
+  changes, so older ones stay without it. No page shows this one yet.
+
+---
+
 ## 2026-12-29 — The career entries reviewed, and tried from profile to PDF
 
 An independent reviewer read the whole change. Nothing critical; five important
