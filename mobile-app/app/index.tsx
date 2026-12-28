@@ -2,7 +2,7 @@
  * BharatPath - Foundation Preview & Authentication Flow
  * Seamlessly connects Candidate Auth (Cognito-aligned) with the Onboarding & Core App.
  */
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Redirect, useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -35,11 +35,7 @@ import { AppAlert } from '@/components/feedback/AppAlert';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
 import { NotificationPermissionScreen } from '@/screens/onboarding/NotificationPermissionScreen';
-import { ShareResultScreen } from '@/screens/onboarding/ShareResultScreen';
-import { shareBharatpathCard } from '@/services/share/shareCard';
-import type { ResumeVersionDetailResponse } from '@/services/api/resume';
-import { extractCandidateResumeInfo } from '@/services/profile/extractedResume';
-import { bandLabel, UI_SCORE_MAX } from '@/services/api/scoring';
+import { setRevealMark } from '@/services/storage/scoreReveal';
 import { useAuthContext } from '@/context/AuthContext';
 import {
   claimPendingResume,
@@ -90,7 +86,6 @@ export default function FoundationPreview() {
   const params = useLocalSearchParams<{ step?: string }>();
   const {
     session,
-    candidateFullName,
     candidateScore,
     refreshScore,
     rememberCandidate,
@@ -117,8 +112,6 @@ export default function FoundationPreview() {
   const [signupDraft, setSignupDraft] = useState<SignUpDraft | null>(null);
 
   const [resumeVersionId, setResumeVersionId] = useState<string | undefined>();
-  const [resumeVersionDetails, setResumeVersionDetails] =
-    useState<ResumeVersionDetailResponse | null>(null);
   const [subscriptionGateReady, setSubscriptionGateReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
   const splashRestoreStarted = useRef(false);
@@ -164,7 +157,6 @@ export default function FoundationPreview() {
       setUserPassword('');
       setOnboarding(null);
       setResumeVersionId(undefined);
-      setResumeVersionDetails(null);
       setFileMeta(undefined);
       setIntakePayload(undefined);
     }
@@ -222,13 +214,6 @@ export default function FoundationPreview() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `follow` and `couldNotAsk` are made on every draw.
   }, [session, step]);
-
-  const resumeInfo = useMemo(() => {
-    return extractCandidateResumeInfo(
-      resumeVersionDetails,
-      userName || candidateFullName || undefined,
-    );
-  }, [resumeVersionDetails, userName, candidateFullName]);
 
   /** Each new file or pasted text is read from the start. */
   const startParsing = (payload: ResumeIntakePayload) => {
@@ -551,6 +536,8 @@ export default function FoundationPreview() {
         candidateName={userName}
         onSubscribed={async () => {
           // The approved resume goes to be scored. Home asks again if this fails.
+          // The next score is their first, so it is revealed.
+          await setRevealMark(session?.userId, 'waiting');
           await finishOnboarding().catch((error) =>
             logger.warn('OnboardingFlow', 'The score could not be asked for yet', error));
           router.replace('/home');
@@ -573,12 +560,11 @@ export default function FoundationPreview() {
           onTryAnother={() => void chooseResume()}
           onPasteInstead={() => setPasteOpen(true)}
           onWithoutCv={goOnWithoutCv}
-          onReviewFound={async (versionId, details) => {
+          onReviewFound={async (versionId) => {
             // A failure here stays on this page, which offers it again.
             const state = await getOnboardingState();
             setOnboarding(state);
             setResumeVersionId(state.review_version_id ?? versionId);
-            setResumeVersionDetails(details);
             void clearPendingResume().catch(() => undefined);
             setStep('check-details');
           }}
@@ -653,34 +639,8 @@ export default function FoundationPreview() {
     );
   }
 
-  // 17. Share Result Screen
-  if (step === 'share') {
-    return (
-      <ShareResultScreen
-        score={candidateScore?.value ?? undefined}
-        maxScore={UI_SCORE_MAX}
-        bandName={bandLabel(candidateScore?.band) || undefined}
-        candidateName={resumeInfo.name || userName || undefined}
-        candidateField={resumeInfo.field || undefined}
-        candidateCity={resumeInfo.city || undefined}
-        scoreDate={resumeInfo.scoreDate}
-        onBack={() => {
-          refreshScore().catch(() => undefined);
-          router.replace('/home');
-        }}
-        onShare={async (showExact, imageUri) => {
-          await shareBharatpathCard({
-            imageUri,
-            showExact,
-            score: candidateScore?.value ?? undefined,
-            band: bandLabel(candidateScore?.band) || undefined,
-          });
-          refreshScore().catch(() => undefined);
-          router.replace('/home');
-        }}
-      />
-    );
-  }
+  // 17. Share: it has a page of its own.
+  if (step === 'share') return <Redirect href="/share-result" />;
 
   // Any other step has no page of its own: the home page is `app/home.tsx`.
   return <Redirect href="/home" />;

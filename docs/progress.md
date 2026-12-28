@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B5, step 2: the Home card and the first score in the app
+
+The second of B5's three steps.
+
+- `CompleteProfileCard` sits under the streak: the percentage as a bar, the first three
+  missing answers by name, and "Not part of your Bharatpath Score." It is gone at 100%.
+  Somebody with no saved resume is asked to add or check it first.
+- `useHomeSetup` asks the server each time Home is opened. A paid student whose score was
+  never asked for has it asked for once, and Home looks again every ten seconds, for ten
+  minutes, until it is ready.
+- Pressing the first score opens the reveal, then the notification question. Each account
+  carries a mark on the phone; one that already had a score is marked as seen.
+- The share step of sign-up now opens `/share-result`, which was already there.
+
+Tests: `home-setup.cjs` is new (7) and failed first. All 98 app test files pass; types
+and lint are clean. Next: "Finish profile" opens the exact answer, and the old chat goes.
+
+---
+
 ## 2026-12-28 — Student onboarding B5, step 1: the payment page in the app
 
 The first of B5's three steps. Inside sign-up the plans page now:

@@ -147,6 +147,7 @@ test('Home greets nobody by a name that is not theirs', async () => {
     '@/services/api/interview': { getInterviewOffer: async () => { throw LOST; } },
     '@/services/api/notifications': { cachedUnreadCount: () => 0, getUnreadCount: async () => 0 },
     '@/hooks/useStreak': { useStreak: () => ({ streak: null, loading: false, refresh() {} }) },
+    '@/hooks/useHomeSetup': { useHomeSetup: () => ({ state: null, reload: async () => {}, pressScore() {} }) },
   });
   await page.settle();
   assert.ok(page.shows('Hi, there'), page.text()); // As on the website.

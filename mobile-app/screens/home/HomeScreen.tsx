@@ -26,7 +26,9 @@ import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { BottomTabBar, TabName } from '@/components/navigation/BottomTabBar';
 import { FeatureArt } from '@/components/cards/FeatureArt';
 import { StreakCard } from '@/components/cards/StreakCard';
+import { CompleteProfileCard } from '@/components/cards/CompleteProfileCard';
 import { useStreak } from '@/hooks/useStreak';
+import { useHomeSetup } from '@/hooks/useHomeSetup';
 import {
   formatHomeDate,
   greetingFirstName,
@@ -119,6 +121,7 @@ export function HomeScreen({
   // are a SEPARATE balance from the 700–990 candidate score (`docs/streaks.md` §2).
   const { streak, loading: streakLoading, refresh: refreshStreak } = useStreak();
   const { session, candidateFullName, setCandidateFullName } = useAuthContext();
+  const setup = useHomeSetup({ userId: session?.userId, score, missingScore, refreshScore: () => onRefresh?.(), openScore: onScorePress });
   // Seed the name with the email's local part so the greeting is never blank
   // while the real profile name is still being fetched or filled in.
   const emailName = nameFromEmail(session?.email);
@@ -209,6 +212,7 @@ export function HomeScreen({
     refreshStreak();
     try {
       await Promise.all([
+        setup.reload(),
         Promise.resolve(onRefresh?.()).catch(() => undefined),
         getInbox(null, 1)
           .then((page) => {
@@ -220,7 +224,7 @@ export function HomeScreen({
     } finally {
       setPulling(false);
     }
-  }, [onRefresh, refreshStreak]);
+  }, [onRefresh, refreshStreak, setup]);
 
   const firstName = greetingFirstName(profileName) || 'there';
   const initials = candidateInitials || initialsFromName(profileName);
@@ -329,7 +333,7 @@ export function HomeScreen({
               styles.scoreCard,
               pressed && styles.cardPressed,
             ]}
-            onPress={onScorePress}
+            onPress={setup.pressScore}
             accessibilityRole="button"
           >
             {/* Score Top Row */}
@@ -444,6 +448,12 @@ export function HomeScreen({
             streak={streak}
             loading={streakLoading}
             onPress={onStreakPress}
+          />
+
+          <CompleteProfileCard
+            state={setup.state}
+            onResume={() => router.push('/?step=resume' as any)}
+            onDetails={(field) => router.push({ pathname: '/profile-details', params: { field } } as any)}
           />
 
           {/* "GO FURTHER" Section */}
