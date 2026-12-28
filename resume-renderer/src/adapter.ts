@@ -18,22 +18,26 @@ import { defaultResumeData } from "@reactive-resume/schema/resume/default";
 
 export type ContactItem = { label: string; text: string; url: string };
 
+type Job = {
+	title: string;
+	company: string;
+	location: string;
+	kind: string;
+	dates: string;
+	description: string;
+	highlights: string[];
+	skills: string;
+};
+
 export type View = {
 	name: string;
 	headline: string;
 	location: string;
 	summary: string;
 	contacts: ContactItem[];
-	experience: {
-		title: string;
-		company: string;
-		location: string;
-		kind: string;
-		dates: string;
-		description: string;
-		highlights: string[];
-		skills: string;
-	}[];
+	experience: Job[];
+	/** Missing from an API older than 2026-12-29, which sends them all as `experience`. */
+	internships?: Job[];
 	education: {
 		qualification: string;
 		field: string;
@@ -49,6 +53,7 @@ export type View = {
 		role: string;
 		dates: string;
 		description: string;
+		highlights?: string[];
 		technologies: string;
 		url: string;
 		url_text: string;
@@ -212,7 +217,7 @@ export function toResumeData(input: RenderInput): ResumeData {
 	// --- sections -------------------------------------------------------------
 	const s = data.sections;
 	s.experience.title = heading("experience", "Experience");
-	s.experience.items = view.experience.map((e) => ({
+	const jobs = (list: Job[]) => list.map((e) => ({
 		id: nextId(),
 		hidden: false,
 		company: e.company,
@@ -223,6 +228,22 @@ export function toResumeData(input: RenderInput): ResumeData {
 		description: paragraphs(e.description) + bullets(e.highlights) + labelled("Skills", e.skills),
 		roles: [],
 	}));
+	s.experience.items = jobs(view.experience);
+	// Drawn as the jobs are, under a heading of their own, and always right after them.
+	const internships = view.internships?.length
+		? {
+				id: nextId(),
+				type: "experience" as const,
+				title: heading("internships", "Internships"),
+				icon: "",
+				columns: 1,
+				hidden: false,
+				showHeading: true,
+				keepTogether: false,
+				startOnNewPage: false,
+				items: jobs(view.internships),
+			}
+		: null;
 
 	s.education.title = heading("education", "Education");
 	s.education.items = view.education.map((e) => ({
@@ -245,7 +266,7 @@ export function toResumeData(input: RenderInput): ResumeData {
 		name: p.name,
 		period: p.dates,
 		website: website(p.url, p.url ? p.url_text : ""),
-		description: labelled("Role", p.role) + paragraphs(p.description) + labelled("Technologies", p.technologies),
+		description: labelled("Role", p.role) + paragraphs(p.description) + bullets(p.highlights ?? []) + labelled("Technologies", p.technologies),
 	}));
 
 	s.certifications.title = heading("certifications", "Certifications");
@@ -290,7 +311,7 @@ export function toResumeData(input: RenderInput): ResumeData {
 	const achievements = textBlock(heading("achievements", "Achievements"), bullets(view.achievements));
 	const other = view.other_sections.map((o) => textBlock(o.heading, bullets(o.items))).filter(block => block !== null);
 	const extra = [achievements, ...other].filter(block => block !== null);
-	data.customSections = [skills, ...extra, interests].filter((block) => block !== null);
+	data.customSections = [internships, skills, ...extra, interests].filter((block) => block !== null);
 
 	for (const key of Object.keys(s) as (keyof typeof s)[]) {
 		s[key].hidden = s[key].items.length === 0;
@@ -304,7 +325,9 @@ export function toResumeData(input: RenderInput): ResumeData {
 	data.metadata.layout.pages = [
 		{
 			fullWidth: false,
-			main: ["summary", "experience", "projects", "education", ...extra.map((block) => block.id)],
+			main: ["summary", "experience", internships?.id, "projects", "education", ...extra.map((block) => block.id)].filter(
+				(id) => id !== undefined,
+			),
 			sidebar: [skills?.id, "certifications", "languages", interests?.id].filter((id) => id !== undefined),
 		},
 	];
@@ -324,7 +347,7 @@ export function toResumeData(input: RenderInput): ResumeData {
 		data.summary.content = "";
 		if (summary) data.customSections.push(summary);
 		const blocks = new Map<string, (string | undefined)[]>([
-			["summary", [summary?.id]], ["experience", ["experience"]], ["education", ["education"]],
+			["summary", [summary?.id]], ["experience", ["experience", internships?.id]], ["education", ["education"]],
 			["projects", ["projects"]], ["skills", [skills?.id]], ["languages", ["languages"]],
 			["certifications", ["certifications"]], ["achievements", [achievements?.id]],
 			["interests", [interests?.id]], ["other_sections", other.map(block => block.id)],

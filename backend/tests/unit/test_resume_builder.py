@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import typing
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -886,3 +887,55 @@ def test_a_catalogued_skill_is_found_by_its_other_names() -> None:
         "Skill 1",
         "Skill 2",
     ]
+
+
+INTERNED = {
+    "job_title": "Data Intern",
+    "company": "Zomato",
+    "employment_type": "Internship",
+    "start_date": "2021-05",
+}
+
+
+def test_internships_have_their_own_heading_after_experience() -> None:
+    """2026-12-29. The heading says it, so the title does not repeat it."""
+    view = domain.template_view(_doc(experience=[*FULL["experience"], INTERNED]))
+    assert [job["company"] for job in view["experience"]] == ["Reliance Retail"]
+    (placement,) = view["internships"]
+    assert (placement["title"], placement["kind"]) == ("Data Intern", "")
+    assert view["headings"]["internships"] == "Internships"
+    paid = domain.template_view(
+        _doc(experience=[{**INTERNED, "employment_type": "Paid internship"}])
+    )
+    assert paid["experience"] == [] and paid["internships"][0]["kind"] == "Paid internship"
+
+
+def test_a_project_of_several_lines_is_bullets() -> None:
+    lines = "\u2022 Forecast demand\n- Cut waste by 12%\n\nWon a prize"
+    project = domain.template_view(_doc(projects=[{"name": "Monsoon", "description": lines}]))
+    assert project["projects"][0]["highlights"] == [
+        "Forecast demand",
+        "Cut waste by 12%",
+        "Won a prize",
+    ]
+    assert project["projects"][0]["description"] == ""
+    one = domain.template_view(_doc())["projects"][0]
+    assert (one["description"], one["highlights"]) == ("Demand from rainfall.", [])
+
+
+def test_the_scored_text_and_content_hash_did_not_move() -> None:
+    """Only the page changed: the words that are scored are the same."""
+    doc = _doc(experience=[*FULL["experience"], INTERNED])
+    assert domain.content_hash(doc) == (
+        "5631f3ca9bd29c567ee8fde7afd3ca13735abe95a1a67cd3e89127794863703d"
+    )
+    text = render_structured_resume(domain.scoring_fields(doc))
+    assert sha256(text.encode()).hexdigest() == (
+        "d8d4a7edae288f71292437ad28d064a791ec01c270e9801e6fbc0452f87ec334"
+    )
+
+
+def test_hiding_experience_hides_both() -> None:
+    doc = _doc(experience=[*FULL["experience"], INTERNED])
+    view = domain.template_view(service.visible(doc, {"hidden_sections": ["experience"]}))
+    assert view["experience"] == [] and view["internships"] == []

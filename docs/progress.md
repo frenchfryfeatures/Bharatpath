@@ -9,6 +9,19 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 - Internships have a heading of their own on the resume
+
+**Career details everywhere, server task S6.** `resume_builder.domain.template_view`, `resume-renderer/src/adapter.ts`.
+
+- Internships are drawn under "Internships", always right after "Experience". Hiding or moving Experience does both,
+  so saved section orders stay valid. The plain word "Internship" is not repeated beside the title.
+- A project described in several lines is printed as bullets. One line stays a sentence.
+- The scored text and the draft's fingerprint did not move (a test holds both). `TEMPLATES_VERSION` moved.
+- All thirteen designs were drawn with the real renderer and looked at. Deploy the renderer with the API: an old
+  renderer would leave internships off the page.
+
+---
+
 ## 2026-12-29 - One order and one heading for every study, and a college reads the current resume
 
 **Career details everywhere, server tasks S5 and S7.** Migration `0063_college_current_resume`.

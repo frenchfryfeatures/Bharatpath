@@ -197,3 +197,22 @@ def test_every_builder_template_is_clean_to_our_hidden_text_detector() -> None:
         pdf = _pdf(key, _doc())
         report = find_hidden_text(pypdf.PdfReader(io.BytesIO(pdf)).pages, content=pdf)
         assert report.text == "", key
+
+
+PLACEMENT = {
+    "job_title": "Data Trainee",
+    "company": "Zomato",
+    "employment_type": "Internship",
+    "start_date": "2021-05",
+}
+
+
+@pytest.mark.parametrize("key", domain.TEMPLATE_KEYS)
+def test_an_internship_is_drawn_under_its_own_heading_after_the_jobs(key: str) -> None:
+    doc = _doc(experience=[*FULL["experience"], PLACEMENT], interests=[])
+    for style in ({}, {"section_order": ["experience", "summary", "education"]}):
+        text, _ = _text_and_links(_pdf(key, doc, **({"style": style} if style else {})))
+        flat = " ".join(text.split()).casefold()
+        places = [flat.index(word) for word in ("reliance retail", "internships", "zomato")]
+        assert places == sorted(places), (key, style, places)
+        assert flat.index("zomato") < flat.index("fergusson"), (key, style)

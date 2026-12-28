@@ -415,6 +415,7 @@ viewer ever receives the CV or a link to it.
 | `text` | A `.docx` upload, pasted text or the manual form: the readable text. Empty when `pages` is filled. |
 | `truncated` | `true` when the PDF has more than 20 pages. |
 | `structured_resume`, `structured_status` | The structured display view (never scored), or `null`. Status `READY`, `FAILED` (the model could not write it) or `UNAVAILABLE` (no model configured, or a version from before 2026-10-06). |
+| `study_levels` | One heading for each entry of `structured_resume.education`, in its order: "PhD", "Master’s degree", "Bachelor’s degree", else the list’s own name, `""` when not known. Worked out from the resume’s own words when read. |
 
 Errors: `404 resume_version_not_found`, `404 resume_upload_not_found` (the
 file row is gone).

@@ -415,7 +415,7 @@ version, and this one stayed as it was.
     { "code": "SHIFT_WILLINGNESS", "question": "Which shifts could you work?", "answer": "Night shift" }
   ],
   "questionnaire_submitted_at": "...",
-  "resume_confirmed_at": "...", "has_resume_file": true,
+  "resume_confirmed_at": "...", "has_resume": true, "has_resume_file": true,
   "interviews_completed": 2,
   "courses": [
     { "code": "COURSE_RESUME_FOUNDATION", "title": "Presenting Your Work", "purchased_at": "...",

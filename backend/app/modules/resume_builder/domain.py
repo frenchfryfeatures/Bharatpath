@@ -297,7 +297,7 @@ def engine_template(template_key: str) -> str:
 #: Bump it whenever the catalogue, a mapping, or the vendored renderer
 #: changes: it is stored on every pushed version, so the PDF an employer saw
 #: can be traced to what drew it. Choosing the designs is a client decision.
-TEMPLATES_VERSION: Final = "placeholder-2026-12-22"
+TEMPLATES_VERSION: Final = "placeholder-2026-12-29"
 
 #: Stored as the version's `extractor`, like every other source records its
 #: parser: a different builder produces a different document.
@@ -740,6 +740,7 @@ def _from_answers(*, full_name: str, email: str, details: Mapping[str, Any]) -> 
 HEADINGS: Final[Mapping[str, str]] = {
     "summary": "Summary",
     "experience": "Experience",
+    "internships": "Internships",
     "education": "Education",
     "skills": "Skills",
     "projects": "Projects",
@@ -830,6 +831,41 @@ def date_range(start: str, end: str, *, current: bool = False) -> str:
     return first or last
 
 
+def _is_internship(job: Mapping[str, Any]) -> bool:
+    return internship_label(_text(job.get("job_title"))) or internship_label(
+        _text(job.get("employment_type"))
+    )
+
+
+def _job_view(job: Mapping[str, Any]) -> dict[str, Any]:
+    kind = _text(job.get("employment_type")).strip()
+    return {
+        "title": _text(job.get("job_title")).strip(),
+        "company": _text(job.get("company")).strip(),
+        "location": _text(job.get("location")).strip(),
+        # Under "Internships" the plain word would only repeat the heading.
+        "kind": "" if kind.casefold() in {"internship", "intern"} else kind,
+        "dates": date_range(
+            _text(job.get("start_date")),
+            _text(job.get("end_date")),
+            current=job.get("is_current") is True,
+        ),
+        "description": _text(job.get("description")).strip(),
+        "highlights": _nonblank(job.get("highlights")),
+        "skills": ", ".join(_nonblank(job.get("skills_used"))),
+    }
+
+
+def _lines(text: str) -> dict[str, Any]:
+    """Several lines are bullets, without the mark typed before each. One stays as it is."""
+    lines = [
+        re.sub(r"^[-*\u2022]\s+", "", line.strip()) for line in text.splitlines() if line.strip()
+    ]
+    if len(lines) > 1:
+        return {"description": "", "highlights": lines}
+    return {"description": text.strip(), "highlights": []}
+
+
 def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
     """The draft as every template reads it.
 
@@ -863,29 +899,15 @@ def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
             _link_item(_text(other.get("label")).strip() or "Link", _text(other.get("url")))
         )
 
+    jobs = list(_dicts(doc.get("experience")))
     return {
         "name": _text(doc.get("full_name")).strip(),
         "headline": _text(doc.get("headline")).strip(),
         "location": location,
         "summary": _text(doc.get("summary")).strip(),
         "contacts": contact_items,
-        "experience": [
-            {
-                "title": _text(e.get("job_title")).strip(),
-                "company": _text(e.get("company")).strip(),
-                "location": _text(e.get("location")).strip(),
-                "kind": _text(e.get("employment_type")).strip(),
-                "dates": date_range(
-                    _text(e.get("start_date")),
-                    _text(e.get("end_date")),
-                    current=e.get("is_current") is True,
-                ),
-                "description": _text(e.get("description")).strip(),
-                "highlights": _nonblank(e.get("highlights")),
-                "skills": ", ".join(_nonblank(e.get("skills_used"))),
-            }
-            for e in _dicts(doc.get("experience"))
-        ],
+        "experience": [_job_view(e) for e in jobs if not _is_internship(e)],
+        "internships": [_job_view(e) for e in jobs if _is_internship(e)],
         "education": [
             {
                 "qualification": _text(e.get("qualification")).strip(),
@@ -904,7 +926,7 @@ def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
                 "name": _text(p.get("name")).strip(),
                 "role": _text(p.get("role")).strip(),
                 "dates": date_range(_text(p.get("start_date")), _text(p.get("end_date"))),
-                "description": _text(p.get("description")).strip(),
+                **_lines(_text(p.get("description"))),
                 "technologies": ", ".join(_nonblank(p.get("technologies"))),
                 **_url_fields(_text(p.get("url"))),
             }
