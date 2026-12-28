@@ -9,6 +9,29 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — The student onboarding, walked through in the app
+
+The app was built for the browser and driven at phone size against its own server, a new
+database (every migration from empty, `0059` included, then the seeders), a real worker,
+the real resume renderer and a local file store. **No AI key was set**, so this was also
+the "AI is down" run. All of it is taken down again.
+
+- *Build one:* sign up, five screens, check, approve, test payment. Home opened by itself,
+  the version was confirmed and its PDF was filed. The card under the streak read 63%.
+- *Finish profile* opened the education section, where the first missing answer is.
+- *Upload a DOCX:* read in seconds. With no AI it said the file is saved, and "Use my
+  file as it is" went to payment with the original file kept.
+- Reopening the app on the payment page came back to the payment page.
+- No error from the server and none in the browser's log.
+
+*Seen, not changed:* after reopening, the payment page says "Choose a path" and not
+"Almost there, Meena", because the name is not read again there.
+
+*Not tried:* the AI's resume lines and its three suggestions, a score, a real phone, a
+real payment.
+
+---
+
 ## 2026-12-28 — Student onboarding B5: the old sign-up form and chat are gone from the app
 
 B5 is finished, and with it Part B, the app.
