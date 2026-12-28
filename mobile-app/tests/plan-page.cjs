@@ -29,11 +29,13 @@ const PLAN = 'GET /candidate/subscription';
 const CHECKOUT = 'POST /candidate/subscription/checkout';
 
 const SIGN_UP = ['screens/subscription/SubscribeScreen.tsx', 'SubscribeScreen'];
+// The same page inside sign-up, where nobody has a Home to go back to (2026-12-28).
+const BEFORE_HOME = [...SIGN_UP, { signUp: true }];
 const PLAN_PAGE = ['screens/subscription/SubscriptionManagementScreen.tsx', 'SubscriptionManagementScreen'];
 const SCORE_PAGE = ['screens/score/ScoreScreen.tsx', 'ScoreScreen'];
 
 /** One page, on a server where the only code takes off the whole price. */
-async function open([file, name], answers = {}) {
+async function open([file, name, props = {}], answers = {}) {
   const server = {
     plan: NONE,
     [PLAN]: () => server.plan,
@@ -46,8 +48,10 @@ async function open([file, name], answers = {}) {
   };
   const sent = [];
   const alerts = [];
+  const opened = [];
+  const went = [];
   const focused = new Set();
-  const page = screen(() => view[name]({ onSubscribed() {} }));
+  const page = screen(() => view[name]({ onSubscribed() { opened.push('home'); }, ...props }));
   const client = {
     ApiError,
     apiRequest: async (where, { method = 'GET' } = {}) => {
@@ -62,7 +66,8 @@ async function open([file, name], answers = {}) {
     'react/jsx-runtime': page.jsx,
     'react-native': reactNative,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    'expo-router': { useFocusEffect: (run) => page.react.useEffect(() => { focused.add(run); run(); }, [run]) },
+    '@/hooks/useLogout': { useLogout: () => async () => { went.push('log out'); } },
+    'expo-router': { useRouter: () => ({ push: (to) => went.push(typeof to === 'string' ? to : `${to.pathname}?${new URLSearchParams(to.params)}`) }), useFocusEffect: (run) => page.react.useEffect(() => { focused.add(run); run(); }, [run]) },
     '@/hooks/useScreenRefresh': { useScreenRefresh: () => ({ refreshing: false, onRefresh() {} }) },
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
     '@/utils/discountCode': load('utils/discountCode.ts'),
@@ -76,10 +81,11 @@ async function open([file, name], answers = {}) {
   };
   shared['@/services/api/subscription'] = load('services/api/subscription.ts', shared);
   shared['@/services/api/scoring'] = { ...load('services/api/scoring.ts', shared), getScoreScale: async () => null };
+  if (props.signUp) shared['./SignUpLinks'] = load('screens/subscription/SignUpLinks.tsx', shared);
   const view = load(file, shared);
   await page.settle();
   return {
-    page, server, sent, alerts,
+    page, server, sent, alerts, opened, went,
     async applyCode() {
       page.all().find((node) => node.type === 'TextInput').props.onChangeText('FREE100');
       await page.settle();
@@ -97,6 +103,38 @@ const paymentWindow = (page) => page.all().find((node) => node.type === 'Payment
 const words = (node) => (Array.isArray(node) ? node.map(words).join('') : node?.props ? words(node.props.children) : ['string', 'number'].includes(typeof node) ? String(node) : '');
 /** What is on the card that sells one plan, its button included. */
 const card = (page, length) => page.all().filter((node) => node.type === 'View').map(words).filter((said) => said.includes(length) && said.includes(' · ₹')).at(-1);
+
+test('signing up: a payment opens Home by itself, once', async () => {
+  const { page, opened, applyCode, comeBack } = await open(BEFORE_HOME);
+  assert.deepEqual(opened, []);
+  await applyCode();
+  await page.press('Start now');
+  assert.deepEqual(opened, ['home']);
+  assert.doesNotMatch(page.text(), /Start resume scoring|Choose your path/i);
+  await comeBack();
+  assert.deepEqual(opened, ['home']);
+});
+
+test('signing up: a seat their college gave them meanwhile opens Home when they come back', async () => {
+  const { page, server, opened, sent, comeBack } = await open(BEFORE_HOME);
+  const plans = () => sent.filter((request) => request.endsWith('/plans')).length;
+  server.plan = SEAT;
+  await comeBack();
+  assert.deepEqual(opened, ['home'], page.text());
+  assert.equal(plans(), 1, 'the prices were not loaded again');
+  const lost = await open(BEFORE_HOME);
+  lost.server[PLAN] = refuses(LOST);
+  await lost.comeBack();
+  assert.ok(lost.page.shows('CHOOSE YOUR PATH'), 'a check that failed changes nothing');
+});
+
+test('signing up: everything somebody who cannot reach Home may need is one press away', async () => {
+  const { page, went } = await open(BEFORE_HOME);
+  for (const label of ['My college is paying', 'Help and support', 'Privacy policy', 'Delete my account', 'Log out']) await page.press(label);
+  assert.deepEqual(went, ['/college', '/support', '/privacy-policy', '/privacy-policy?section=your-data', 'log out']);
+  const member = await open(SIGN_UP);
+  assert.doesNotMatch(member.page.text(), /Log out|My college is paying/);
+});
 
 for (const [what, where, opened] of [['Signing up', SIGN_UP, 'You\'re a member'], ['The plan page', PLAN_PAGE, 'Access active']]) {
   test(`${what}: a code worth the whole price leaves nothing to pay, and the button says so`, async () => {

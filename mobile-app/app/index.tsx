@@ -547,6 +547,7 @@ export default function FoundationPreview() {
     }
     return (
       <SubscribeScreen
+        signUp
         candidateName={userName}
         onSubscribed={async () => {
           // The approved resume goes to be scored. Home asks again if this fails.

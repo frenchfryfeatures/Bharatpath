@@ -9,6 +9,21 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B5, step 1: the payment page in the app
+
+The first of B5's three steps. Inside sign-up the plans page now:
+
+- opens Home by itself once access is open: paid, a free code or a college seat;
+- asks again whether access is open each time it is shown, without reloading prices;
+- has "My college is paying", support, the privacy policy, delete account and log out,
+  because somebody who has not paid cannot reach Home.
+
+The same page inside a member's resume screen is unchanged.
+Tests: `plan-page.cjs` has three more, which failed first. All 97 app test files pass.
+Next: the Home card and starting the score, then the reveal.
+
+---
+
 ## 2026-12-28 — Student onboarding B4: Check your details
 
 One screen for an upload and a quick build alike

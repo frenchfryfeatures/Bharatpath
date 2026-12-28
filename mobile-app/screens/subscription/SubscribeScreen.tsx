@@ -7,7 +7,7 @@
  * made here, after the profile is saved, and `has_access` is the only thing this
  * screen trusts - plans, prices and periods all come from the API.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from 'expo-router';
 import {
   ArrowRight,
   Briefcase,
@@ -50,6 +51,7 @@ import {
 import { planStatus } from '@/services/profile/planStatus';
 import { Radii } from '@/theme/tokens';
 import { PaymentSheet } from './PaymentSheet';
+import { SignUpLinks } from './SignUpLinks';
 import { APPLY_CODE_FIRST, codeNotApplied } from '@/utils/discountCode';
 import { logger } from '@/utils/logger';
 
@@ -64,6 +66,8 @@ export interface SubscribeScreenProps {
   candidateName?: string;
   onSubscribed: () => void;
   onBack?: () => void;
+  /** Inside sign-up: access opens Home by itself, and the page has the links Home would. */
+  signUp?: boolean;
   /** A developer's way past payment. Never shown in a build people install. */
   onSkip?: () => void;
 }
@@ -72,6 +76,7 @@ export function SubscribeScreen({
   candidateName,
   onSubscribed,
   onBack,
+  signUp = false,
   onSkip,
 }: SubscribeScreenProps) {
   const skipPayment = __DEV__ ? onSkip : undefined;
@@ -121,6 +126,19 @@ export function SubscribeScreen({
   useEffect(() => {
     load();
   }, [load]);
+
+  // A college may have given them a seat, or they paid on another device, while
+  // this page was behind another. The prices are not loaded again for it.
+  const shown = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!shown.current) { shown.current = true; return; }
+    getCandidateSubscription().then(setSubscription, () => undefined);
+  }, []));
+
+  const goOn = useRef(onSubscribed);
+  goOn.current = onSubscribed;
+  const opens = signUp && Boolean(subscription?.has_access);
+  useEffect(() => { if (opens) goOn.current(); }, [opens]);
 
   const selectedPlan = useMemo(
     () => plans.find((plan) => plan.code === selectedCode) || null,
@@ -216,13 +234,13 @@ export function SubscribeScreen({
     getCandidateSubscription().then(setSubscription, () => undefined);
   };
 
-  if (isLoading) {
+  if (isLoading || opens) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="dark" animated />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#5F4DB2" />
-          <Text style={styles.centeredText}>Loading membership plans…</Text>
+          <Text style={styles.centeredText}>{opens ? 'You\u2019re in. Opening Home…' : 'Loading membership plans…'}</Text>
         </View>
       </SafeAreaView>
     );
@@ -243,6 +261,7 @@ export function SubscribeScreen({
           >
             <Text style={styles.ctaButtonText}>Try again</Text>
           </Pressable>
+          {signUp && <SignUpLinks />}
           {onBack && (
             <Pressable onPress={onBack} accessibilityRole="button">
               <Text style={styles.linkText}>Go back</Text>
@@ -406,6 +425,7 @@ export function SubscribeScreen({
                 )}
                 {discountError && <Text style={styles.discountError}>{discountError}</Text>}
               </View>
+              {signUp && <SignUpLinks />}
             </>
           )}
         </ScrollView>
