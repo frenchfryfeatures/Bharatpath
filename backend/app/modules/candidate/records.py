@@ -39,6 +39,9 @@ Other = Annotated[str, Field(max_length=160)]
 
 class JobRecord(ApiSchema):
     company_name: Text = ""
+    #: Tells two jobs apart that began together at one company. A record from
+    #: before 2026-12-29 and an app send none, and the order says it then.
+    job_title: Text = ""
     employment_start: Annotated[str, Field(max_length=10)] = ""
     annual_salary_currency: Literal["INR", "USD"] = "INR"
     annual_salary: Annotated[int | None, Field(ge=0, le=1_000_000_000)] = None
@@ -105,10 +108,17 @@ _SAME: tuple[Callable[[Name, Name], bool], ...] = (
     # A company or a college spelled better than before.
     lambda a, b: bool(a[1]) and a[1:] == b[1:],
 )
+#: A job's title may be corrected, so it only settles which of two is meant.
+_SAME_JOB: tuple[Callable[[Name, Name], bool], ...] = (
+    lambda a, b: a == b,
+    lambda a, b: a[:2] == b[:2],
+    lambda a, b: bool(a[0]) and a[0] == b[0],
+    lambda a, b: bool(a[1]) and a[1] == b[1],
+)
 
 
 def _job_name(job: Doc) -> Name:
-    return folded(job["company"]), job["start_date"][:7], ""
+    return folded(job["company"]), job["start_date"][:7], folded(job["job_title"])
 
 
 def _study_name(entry: Doc) -> Name:
@@ -125,7 +135,11 @@ def _starting_year(entry: Doc) -> int | None:
 
 
 def as_job(record: JobRecord) -> Doc:
-    return {"company": record.company_name, "start_date": record.employment_start}
+    return {
+        "company": record.company_name,
+        "job_title": record.job_title,
+        "start_date": record.employment_start,
+    }
 
 
 def as_study(record: EducationRecord) -> Doc:
@@ -140,7 +154,9 @@ def fitted(records: CareerRecords, doc: Doc) -> CareerRecords:
     """One record for each entry of this document, in its order."""
     jobs, education = _jobs(doc), doc["education"]
     kept_jobs = paired(
-        [_job_name(job) for job in jobs], [(_job_name(as_job(r)), r) for r in records.jobs], _SAME
+        [_job_name(job) for job in jobs],
+        [(_job_name(as_job(r)), r) for r in records.jobs],
+        _SAME_JOB,
     )
     kept_education = paired(
         [_study_name(entry) for entry in education],
@@ -151,7 +167,11 @@ def fitted(records: CareerRecords, doc: Doc) -> CareerRecords:
         update={
             "jobs": [
                 (kept or JobRecord()).model_copy(
-                    update={"company_name": job["company"], "employment_start": job["start_date"]}
+                    update={
+                        "company_name": job["company"],
+                        "job_title": job["job_title"],
+                        "employment_start": job["start_date"],
+                    }
                 )
                 for job, kept in zip(jobs, kept_jobs, strict=True)
             ],
@@ -180,20 +200,29 @@ def kept(said: CareerRecords, stored: CareerRecords, *docs: Doc) -> CareerRecord
     studied = [_study_name(entry) for entry in first["education"]]
     for doc in others:
         beside = fitted(stored, doc)
-        left = _unseen([_job_name(job) for job in _jobs(doc)], seen)
+        left = _unseen([_job_name(job) for job in _jobs(doc)], seen, _SAME_JOB[:3])
         jobs += [beside.jobs[i] for i in left]
-        left = _unseen([_study_name(entry) for entry in doc["education"]], studied)
+        left = _unseen([_study_name(entry) for entry in doc["education"]], studied, _SAME[:2])
         education += [beside.education[i] for i in left]
     return result.model_copy(update={"jobs": jobs[:40], "education": education[:20]})
 
 
-def _unseen(names: list[Name], seen: list[Name]) -> list[int]:
+def _unseen(
+    names: list[Name], seen: list[Name], rules: tuple[Callable[[Name, Name], bool], ...]
+) -> list[int]:
     """Which of these entries `seen` does not have, and now has. One that
     only shares a month may be another job, so it counts as another."""
-    found = paired(names, [(name, True) for name in seen], _SAME[:2])
+    found = paired(names, [(name, True) for name in seen], rules)
     left = [i for i, match in enumerate(found) if match is None and any(names[i])]
     seen += [names[i] for i in left]
     return left
+
+
+def job_added(before: list[Doc], after: list[Doc]) -> bool:
+    """Whether `after` has a job that `before` had under no name or month."""
+    names = [(_job_name(job), True) for job in before if not is_internship(job)]
+    jobs = [_job_name(job) for job in after if not is_internship(job)]
+    return None in paired(jobs, names, _SAME_JOB)
 
 
 def onto(
@@ -264,6 +293,16 @@ def with_answers(
     return result
 
 
+def _changed(before: CareerDetails, details: CareerDetails, *groups: tuple[str, ...]) -> Doc:
+    """The answers of each group that has a change in it: a salary goes with its
+    currency, and a course with its level."""
+    said: Doc = {}
+    for keys in groups:
+        if (answers := _read(details, keys)) != _read(before, keys):
+            said |= answers
+    return said
+
+
 def _fill(rows: list[Any], at: int, details: CareerDetails, keys: tuple[str, ...]) -> None:
     empty = type(rows[at])()
     if all(getattr(rows[at], key) == getattr(empty, key) for key in keys):
@@ -284,16 +323,25 @@ def with_studies(
 
 def follow(records: CareerRecords, before: CareerDetails, details: CareerDetails) -> CareerRecords:
     """A change on the profile is a change to the job or the study it is about,
-    so the next resume they approve does not bring the older answer back. A
-    record is renamed with its entry (`professional.apply_profile`)."""
+    so the next resume they approve does not bring the older answer back. An
+    answer they did not change leaves the record alone: it may hold a newer one,
+    given in the resume builder. A record is renamed with its entry
+    (`professional.apply_profile`)."""
     after = records.model_copy(deep=True)
     if records.experience_years is not None and details.work_status == "EXPERIENCED":
-        after.experience_years = details.experience_years
-        after.experience_months = details.experience_months
+        total = _changed(before, details, ("experience_years", "experience_months"))
+        after = after.model_copy(update=total)
     at = job_named(before, [as_job(job) for job in after.jobs])
     if at is not None and details.company_name:
-        answers = _read(
-            details, ("company_name", "employment_start", *SALARY, "notice_period", *TAXONOMY)
+        answers = _changed(
+            before,
+            details,
+            ("company_name",),
+            ("job_title",),
+            ("employment_start",),
+            SALARY,
+            ("notice_period",),
+            TAXONOMY,
         )
         after.jobs[at] = after.jobs[at].model_copy(update=answers)
     elif details.company_name and len(after.jobs) < 40:
@@ -304,7 +352,9 @@ def follow(records: CareerRecords, before: CareerDetails, details: CareerDetails
         at = study_named(before, studies, levels)
         if at is None:
             at = study_order([{**study, "end_date": ""} for study in studies], levels)[0]
-        answers = _read(details, ("institution", "starting_year", *COURSE, "course_type"))
+        answers = _changed(
+            before, details, ("institution",), ("starting_year",), COURSE, ("course_type",)
+        )
         if (before.course, before.highest_qualification) != (
             details.course,
             details.highest_qualification,

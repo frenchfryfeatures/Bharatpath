@@ -218,6 +218,14 @@ async def save(
         whole=True,
     )
     details = await career_service._from_the_lists(session, details, profile.details, ctx.user_id)
+    if (
+        payload.records.experience_years is None
+        and old.work_status == profile.details.work_status == "EXPERIENCED"
+        and professional.duration(new["experience"]) == professional.duration(base["experience"])
+    ):
+        # A total they typed is counted again only when the dates change.
+        total = ("experience_years", "experience_months")
+        details = details.model_copy(update={key: getattr(profile.details, key) for key in total})
     details = details.model_copy(
         update={
             "work_status": old.work_status,
@@ -288,12 +296,14 @@ def _answered(
     details: CareerDetails, base: Doc, new: Doc, payload: CareerListsRequest
 ) -> CareerDetails:
     """Their answers with the work status this save gives. A first job makes
-    them experienced and taking out the last one a fresher. Nothing else says
+    them experienced, as one more does for a "fresher" with a job on the
+    resume, and taking out the last one a fresher. Nothing else says
     anything about it: a placement they counted as work stays work."""
+    earlier, now = _filled(base), _filled(new)
     before, after = (
-        any(not professional.is_internship(job) for job in _filled(doc)) for doc in (base, new)
+        any(not professional.is_internship(job) for job in jobs) for jobs in (earlier, now)
     )
-    if after and not before:
+    if records.job_added(earlier, now):
         return details.model_copy(update={"work_status": "EXPERIENCED"})
     if before and not after:
         gone = professional.emptied(
@@ -325,13 +335,30 @@ def _check(base: Doc, new: Doc, levels: list[str]) -> None:
             if json.dumps(entry, sort_keys=True) in known:
                 continue
             level = levels[i] if section == "education" else ""
-            if found := _wrong(section, entry, level, today):
+            if found := _wrong(section, _unlike(entry, base[section]), level, today):
                 field, reason = found
                 raise ValidationError(
                     code="career_entry_invalid",
                     title="Check the dates, the link and the grade of this entry.",
                     params={"section": section, "entry": i, "field": field, "reason": reason},
                 )
+
+
+def _unlike(entry: Doc, earlier: list[Doc]) -> Doc:
+    """The entry without the marks or the link it was read with. They did not
+    write those now, so those do not refuse what they did write."""
+    return {
+        **entry,
+        **{
+            key: ""
+            for key in ("grade", "url")
+            if entry.get(key) and any(entry[key] == each[key] for each in earlier)
+        },
+    }
+
+
+#: Marks with a scale of their own. "450/500" and "First class" are their words.
+_GRADE = re.compile(r"\s*(\d+(?:\.\d+)?)\s*(cgpa|%)?\s*", re.IGNORECASE)
 
 
 def _wrong(section: str, entry: Doc, level: str, today: date) -> tuple[str, str] | None:
@@ -350,8 +377,8 @@ def _wrong(section: str, entry: Doc, level: str, today: date) -> tuple[str, str]
             return "start_date", "TOO_FAR_AHEAD"
         if end and int(end[:4]) > (int(start[:4]) if start else today.year) + longest:
             return "end_date", "TOO_LONG"
-        grade = re.search(r"\d+(\.\d+)?", entry["grade"])
-        if grade and float(grade[0]) > (10 if "cgpa" in entry["grade"].casefold() else 100):
+        grade = _GRADE.fullmatch(entry["grade"])
+        if grade and grade[2] and float(grade[1]) > (100 if grade[2] == "%" else 10):
             return "grade", "TOO_HIGH"
         return None
     month = today.strftime("%Y-%m")

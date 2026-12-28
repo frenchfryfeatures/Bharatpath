@@ -99,6 +99,17 @@ async def test_original_bytes_even_without_renderer_then_edit_restore_and_replac
     await _state(client, me, "PAYMENT", "SAVED")
 
 
+async def test_a_project_alone_can_be_saved_from_the_builder_too(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    """One minimum in both places since 2026-12-29."""
+    me = await _onboarded(client, mint_token, answers=False)
+    version = await _read_version(me["id"], document={"projects": [{"name": "Community map"}]})
+    assert (await _open(client, me, version)).json()["readable"]
+    pushed = await client.post(BUILDER + "/push", headers=me["headers"])
+    assert pushed.status_code in (200, 201), pushed.text
+
+
 @pytest.mark.parametrize(
     "doc",
     [
@@ -115,8 +126,6 @@ async def test_new_pdf_minimum_and_finish_after_profile_edit(
     me = await _onboarded(client, mint_token, answers=False)
     version = await _read_version(me["id"], document=doc)
     assert (await _open(client, me, version)).json()["readable"]
-    if "projects" in doc:
-        assert (await client.post(BUILDER + "/push", headers=me["headers"])).status_code == 422
     approved = await _approve(client, me)
     assert approved.status_code == 200
     old = await _saved(client, me)

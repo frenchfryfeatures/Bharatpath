@@ -938,7 +938,9 @@ an older one), and optionally `no_job_yet` and `resume_choice`. It answers as `G
 A salary alone, or another order alone, makes no resume. Only an entry that was changed is checked:
 `422 career_entry_invalid` with `params.section`, `entry`, `field` and `reason` (`END_BEFORE_START`,
 `TOO_FAR_AHEAD`, `TOO_LONG`, `TOO_HIGH`, `NOT_A_LINK`, `NOT_A_DATE`). A missing answer never refuses a save.
-Adding the first job makes them experienced and removing the last one a fresher; nothing else changes that.
+Marks and a link the resume was read with are not checked again, and marks without `%` or `CGPA` ("450/500") are
+their own words. Adding a job makes them experienced and removing the last one a fresher; nothing else changes that.
+While `records.experience_years` is null, a total they typed stays until the dates of the jobs change.
 
 ### `GET /candidate/profile/details` — read it back
 

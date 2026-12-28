@@ -1938,6 +1938,28 @@ for app teams is `docs/signup-and-accounts.md`.
   always `complimentary` with a code, and `complimentary` is always zero.
   Never add another way to reach `_settle`.
 
+## Several jobs, internships, projects and degrees — 2026-12-29
+
+`candidate/career_lists.py`, `candidate/records.py`, `GET`/`PUT /candidate/profile/career`,
+`backend-guide/05` and `18`, design
+`docs/superpowers/specs/2026-12-29-career-details-everywhere-design.md`. Server and app
+are built; the portals (P1, P2) and the student website (W1-W3) are not.
+
+- **What is private is never in the resume document.** `professional` holds the entries
+  that employers and the model read; salary, notice period, industry and course are
+  `career.records`, one for each job (internships left out) and each study, named by the
+  entry. Never add one of them to `StructuredResume`.
+- **An internship is an `experience` entry whose `employment_type` says so**, printed under
+  its own heading by the renderer. There is no fourth list.
+- **Stored in the order typed, read in the order printed** (`professional.in_order`): latest
+  job first, highest study first, and the student's own order while one level is unknown.
+- **One list of boxes and one way to show an entry**: `backend/tests/fixtures/entry_fields.json`,
+  `mobile-app/utils/entryFields.ts` and `entryView.ts`. A screen never writes its own words for one.
+- **The profile's single answers follow the latest job and the highest study**, both ways
+  (`records.onto`, `records.follow`). `follow` takes only what changed, or an old app would
+  undo what the builder holds.
+- **Only an entry they changed is checked, and nothing missing refuses a save.**
+
 ## Portal dashboards — 2026-09-29
 
 Client requests for all four portals (answers-log Round 11); migration

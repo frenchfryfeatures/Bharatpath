@@ -174,6 +174,8 @@ export interface ResumeVersionDetailResponse {
   };
   structured_resume?: ParsedStructuredResume | null;
   structured_status?: StructuredResumeStatus;
+  /** A heading for each study of `structured_resume`. A server from before 2026-12-29 sends none. */
+  study_levels?: string[];
   sections?: ResumeSection[] | null;
   confirmed: boolean;
   confirmed_at: string | null;

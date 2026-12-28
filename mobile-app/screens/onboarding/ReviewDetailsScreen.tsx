@@ -200,9 +200,9 @@ export function ReviewDetailsScreen({
     [details],
   );
   const sections = useMemo(() => {
-    if (structuredResume) return structuredResumeSections(structuredResume);
+    if (structuredResume) return structuredResumeSections(structuredResume, details?.study_levels);
     return details?.sections || null;
-  }, [details?.sections, structuredResume]);
+  }, [details?.sections, details?.study_levels, structuredResume]);
   const structuredStatus =
     details?.structured_status ?? details?.parsed?.structured_status;
 

@@ -7,7 +7,7 @@
 import type { EntryRow } from './quickResume';
 
 export type JobRecord = {
-  company_name: string; employment_start: string; annual_salary_currency: string; annual_salary: number | null; notice_period: string;
+  company_name: string; job_title: string; employment_start: string; annual_salary_currency: string; annual_salary: number | null; notice_period: string;
   industry: string; industry_id: string | null; department: string; department_id: string | null;
   role_category: string; role_category_id: string | null; job_role: string; job_role_id: string | null; taxonomy_others: Record<string, string>;
 };
@@ -19,7 +19,7 @@ export type EducationRecord = {
 export type CareerRecords = { experience_years: number | null; experience_months: number | null; jobs: JobRecord[]; education: EducationRecord[] };
 
 export const NEW_JOB: JobRecord = {
-  company_name: '', employment_start: '', annual_salary_currency: 'INR', annual_salary: null, notice_period: '',
+  company_name: '', job_title: '', employment_start: '', annual_salary_currency: 'INR', annual_salary: null, notice_period: '',
   industry: '', industry_id: null, department: '', department_id: null, role_category: '', role_category_id: null, job_role: '', job_role_id: null, taxonomy_others: {},
 };
 export const NEW_STUDY: EducationRecord = {
@@ -59,7 +59,7 @@ function beside<T>(entries: Name[], records: T[], nameOf: (record: T) => Name): 
   return found;
 }
 
-const asJob = (record: JobRecord, row: EntryRow): JobRecord => ({ ...record, company_name: said(row.company), employment_start: said(row.start_date) });
+const asJob = (record: JobRecord, row: EntryRow): JobRecord => ({ ...record, company_name: said(row.company), job_title: said(row.job_title), employment_start: said(row.start_date) });
 /** One record for each job, in the jobs' order. */
 export const jobsBeside = (rows: EntryRow[], records: JobRecord[]): JobRecord[] =>
   beside(rows.map((row) => named(row.company, said(row.start_date).slice(0, 7), '')), records, (each) => named(each.company_name, each.employment_start.slice(0, 7), ''))

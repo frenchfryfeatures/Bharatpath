@@ -72,10 +72,20 @@ export function readyStructuredResume(
 }
 
 /** An entry as every page names it, then what its first two lines did not say. */
-function entryWords(type: EntryType, row: EntryRow): string[] {
-  const { title, detail, lines, facts } = entryView(type, row);
+function entryWords(type: EntryType, row: EntryRow, level = ''): string[] {
+  const { title, detail, lines, facts } = entryView(type, row, { level });
   const more = facts.filter(({ value }) => !title.includes(value) && !detail.includes(value) && !(type === 'internship' && /^intern(ship)?$/i.test(value)));
   return [title, detail, ...lines.map((line) => `• ${line}`), ...more.map(({ label: name, value }) => `${name}: ${value}`)].filter(Boolean);
+}
+/** The server's own order (`professional.study_order`): the highest first, the
+ * later of two at one level, and the student's own while one is unknown. */
+const RANKS: Record<string, number> = { PhD: 8, 'Master’s degree': 7, 'Bachelor’s degree': 6, 'Professional Qualification': 5, 'Diploma / Polytechnic': 4, 'ITI / Vocational': 4, '12th Pass': 3, '10th Pass': 2, 'Below 10th': 1 };
+function studyOrder(rows: EntryRow[], levels: string[]): number[] {
+  const own = rows.map((_, i) => i);
+  const rank = own.map((i) => RANKS[levels[i]] ?? 0);
+  if (rank.includes(0)) return own;
+  const ended = (i: number) => Number(String(rows[i].end_date ?? '').slice(0, 4)) || 0;
+  return own.sort((a, b) => rank[b] - rank[a] || ended(b) - ended(a));
 }
 /** An older resume may hold a project as plain words. */
 const asRows = (items: StructuredResumeListItem[] | null | undefined): EntryRow[] =>
@@ -94,6 +104,7 @@ export function describeChange(key: string, value: unknown, otherwise: (value: u
 /** Turn the rich API payload into the review cards already used by mobile. */
 export function structuredResumeSections(
   resume: ParsedStructuredResume,
+  levels: string[] = [],
 ): ResumeSection[] {
   const sections: ResumeSection[] = [];
   const contacts = resume.contacts;
@@ -131,14 +142,15 @@ export function structuredResumeSections(
 
   const work = (resume.experience ?? []) as EntryRow[];
   const ordered = workOrder(work).map((index) => work[index]);
-  const entries: [ResumeSection['kind'], string, EntryType, EntryRow[]][] = [
+  const studies = (resume.education ?? []) as EntryRow[];
+  const entries: [ResumeSection['kind'], string, EntryType, EntryRow[], string[]?][] = [
     ['experience', 'Experience', 'job', ordered.filter((row) => kindOf(row) === 'job')],
     ['experience', 'Internships', 'internship', ordered.filter((row) => kindOf(row) === 'internship')],
     ['projects', 'Projects', 'project', asRows(resume.projects)],
-    ['education', 'Education', 'study', (resume.education ?? []) as EntryRow[]],
+    ['education', 'Education', 'study', studyOrder(studies, levels).map((i) => studies[i]), studyOrder(studies, levels).map((i) => levels[i])],
   ];
-  for (const [kind, heading, type, rows] of entries) {
-    const body = rows.map((row) => entryWords(type, row).join('\n')).filter(Boolean).join('\n\n');
+  for (const [kind, heading, type, rows, above] of entries) {
+    const body = rows.map((row, i) => entryWords(type, row, above?.[i]).join('\n')).filter(Boolean).join('\n\n');
     if (body) sections.push({ kind, heading, body });
   }
 

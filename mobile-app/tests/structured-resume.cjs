@@ -1,5 +1,7 @@
 /* global __dirname */
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { load } = require('./support/screen.cjs');
 
 const near = (names, given = {}) => Object.fromEntries(names.map((name) => [`./${name}`, given[name]]));
@@ -176,3 +178,14 @@ const { describeChange } = loaded.exports;
 assert.equal(describeChange('education', studies, () => 'the old words'), 'M.Com · Pune University · 2021 – 2023');
 assert.equal(describeChange('experience', [], () => 'the old words'), 'None');
 assert.equal(describeChange('skills', ['SQL'], (value) => value.join()), 'SQL');
+
+// The highest study is read first and under its level, as on Profile details and
+// in the PDF. While one level is unknown the student's own order stays.
+const three = [{ qualification: 'Class 12', institution: 'Modern School' }, { qualification: 'M.Com', institution: 'Pune University', end_date: '2023' }, { qualification: 'PhD in Commerce', institution: 'Gokhale Institute' }];
+const studiesIn = (levels) => structuredResumeSections({ education: three }, levels)[0].body.split('\n\n');
+assert.deepEqual(studiesIn(['12th Pass', 'Master’s degree', 'PhD']), ['PhD\nPhD in Commerce · Gokhale Institute', 'Master’s degree\nM.Com · Pune University · 2023', '12th Pass\nClass 12 · Modern School']);
+assert.equal(studiesIn(['', 'Master’s degree', 'PhD'])[0], 'Class 12\nModern School');
+assert.equal(studiesIn(undefined)[0], 'Class 12\nModern School', 'an older server says no levels');
+const names = [...fs.readFileSync(path.join(__dirname, '../../backend/app/modules/education_taxonomy/domain.py'), 'utf8').split('QUALIFICATION_ORDER = (')[1].split('\n)')[0].matchAll(/"(.+)"/g)].map((found) => found[1]);
+assert.equal(names.length, 9);
+for (const name of names.slice(3)) assert.equal(studiesIn([name, 'Master’s degree', 'PhD'])[2], `${name}\nClass 12 · Modern School`, `${name} is a level the app knows`);

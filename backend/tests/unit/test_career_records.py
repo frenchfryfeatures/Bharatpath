@@ -156,8 +156,48 @@ def test_a_later_change_on_the_profile_reaches_the_same_job_only() -> None:
     raised = CareerDetails(
         work_status="EXPERIENCED", company_name="hdfc bank", annual_salary=700_000
     )
-    after = records.follow(kept, raised, raised)
+    before = raised.model_copy(update={"annual_salary": 600_000})
+    after = records.follow(kept, before, raised)
     assert [job.annual_salary for job in after.jobs] == [240_000, 700_000]
+
+
+def test_an_answer_nobody_changed_on_the_profile_leaves_the_newer_one_alone() -> None:
+    """Raised in the resume builder and not saved yet, then a new phone number."""
+    kept = CareerRecords(
+        jobs=[JobRecord(company_name="TCS", annual_salary=700_000, industry="IT")],
+        education=[EducationRecord(institution="COEP", course="MBA", course_type="ONLINE")],
+        experience_years=6,
+    )
+    before = CareerDetails(
+        work_status="EXPERIENCED",
+        company_name="TCS",
+        annual_salary=500_000,
+        institution="COEP",
+        highest_qualification="Graduation (Bachelors)",
+        course="B.Com",
+        course_type="FULL_TIME",
+        experience_years=5,
+    )
+    after = records.follow(kept, before, before.model_copy(update={"phone": "+919820011223"}))
+    assert after == kept
+
+
+def test_two_jobs_that_began_together_at_one_company_keep_their_own_salaries() -> None:
+    trainee = {"company": "TCS", "job_title": "Trainee", "start_date": "2022", "end_date": "2022"}
+    engineer = {"company": "TCS", "job_title": "Engineer", "start_date": "2022", "is_current": True}
+    said = CareerRecords(
+        jobs=[
+            JobRecord(company_name="TCS", employment_start="2022", annual_salary=200_000),
+            JobRecord(company_name="TCS", employment_start="2022", annual_salary=900_000),
+        ]
+    )
+    stored = records.fitted(said, _doc(experience=[trainee, engineer]))
+    printed = records.fitted(stored, _doc(experience=[engineer, trainee]))
+    assert [job.annual_salary for job in printed.jobs] == [900_000, 200_000]
+    # A better title on one of them does not mix them up either.
+    lead = {**engineer, "job_title": "Lead engineer"}
+    again = records.fitted(printed, _doc(experience=[trainee, lead]))
+    assert [job.annual_salary for job in again.jobs] == [200_000, 900_000]
 
 
 def test_answers_of_an_entry_only_the_profile_still_holds_are_kept() -> None:

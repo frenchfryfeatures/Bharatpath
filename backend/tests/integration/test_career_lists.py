@@ -377,6 +377,57 @@ async def test_an_untouched_date_we_cannot_print_never_blocks_anything(
     await _ok(client, me, lists, projects=[])
 
 
+async def test_marks_in_their_own_words_and_a_link_we_read_badly_do_not_stop_a_save(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me = await _onboarded(client, mint_token, answers=False)
+    file = {**FILE, "projects": [{"name": "Map", "url": "GitHub"}]}
+    vid, _ = await _upload(me, file)
+    assert (await _approve(client, me, resume_version_id=vid)).status_code == 200
+    lists = await _lists(client, me)
+    study = {"qualification": "12th", "institution": "Modern School", "grade": "450/500"}
+    lists = await _ok(client, me, lists, education=[study], resume_choice="KEEP")
+    project = {**lists["projects"][0], "description": "Drew the campus map."}
+    lists = await _ok(client, me, lists, projects=[project], resume_choice="KEEP")
+    assert lists["projects"][0]["url"] == "GitHub" and lists["education"][0]["grade"] == "450/500"
+
+
+async def test_a_new_job_makes_a_fresher_experienced_though_a_job_was_there(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me = await _with_file(client, mint_token)
+    fresher = {"phone": "+919820011223", "work_status": "FRESHER"}
+    saved = await client.put(DETAILS, json={"details": fresher}, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    lists = await _lists(client, me)
+    assert lists["experience"], "the job is still on the resume"
+    said = {**lists["records"], "jobs": [TITAN_ANSWERS, *lists["records"]["jobs"]]}
+    jobs = [TITAN, *lists["experience"]]
+    after = await _ok(client, me, lists, experience=jobs, records=said, resume_choice="KEEP")
+    details = after["profile"]["details"]
+    assert (details["work_status"], details["company_name"]) == ("EXPERIENCED", "Titan")
+    assert details["annual_salary"] == 990_000
+
+
+async def test_a_total_they_typed_stays_until_the_dates_change(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me = await _with_file(client, mint_token)
+    found = (await client.get(DETAILS, headers=me["headers"])).json()
+    typed = {**found["details"], "experience_years": 9, "experience_months": 2}
+    saved = await client.put(DETAILS, json={"details": typed}, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    lists = await _lists(client, me)
+    assert lists["records"]["experience_years"] is None
+    jobs = [{**lists["experience"][0], "highlights": ["Ran the till"]}]
+    after = await _ok(client, me, lists, experience=jobs, resume_choice="KEEP")
+    details = after["profile"]["details"]
+    assert (details["experience_years"], details["experience_months"]) == (9, 2)
+    jobs = [{**after["experience"][0], "end_date": "2021-12"}]
+    after = await _ok(client, me, after, experience=jobs, resume_choice="KEEP")
+    assert after["profile"]["details"]["experience_years"] == 2
+
+
 @pytest.mark.parametrize(
     ("section", "entry", "field", "reason"),
     [

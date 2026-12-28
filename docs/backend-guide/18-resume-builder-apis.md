@@ -305,7 +305,7 @@ the student's alone, and never mention the score.
 
 ```json
 { "experience_years": 7, "experience_months": 0,
-  "jobs": [ { "company_name": "HDFC Bank", "employment_start": "2023-02",
+  "jobs": [ { "company_name": "HDFC Bank", "job_title": "Teller", "employment_start": "2023-02",
               "annual_salary_currency": "INR", "annual_salary": 600000,
               "notice_period": "30_DAYS", "industry": "Banking", "industry_id": "…",
               "department": "…", "role_category": "…", "job_role": "…", "taxonomy_others": {} } ],
@@ -319,8 +319,9 @@ the student's alone, and never mention the score.
   employers, so it has no place for a salary. `records` is kept on their profile.
 - `jobs` is in the order of the jobs in `content.experience`, internships left
   out; `education` is in the order of `content.education`. A record names its
-  entry, so send `company_name` and `employment_start` (or `qualification`,
-  `institution` and `starting_year`) exactly as the entry has them.
+  entry, so send `company_name`, `job_title` and `employment_start` (or `qualification`,
+  `institution` and `starting_year`) exactly as the entry has them. The title only tells
+  apart two jobs that began together at one company.
 - An internship is an entry in `experience` with `employment_type: "Internship"`;
   a project is an entry in `projects`. Neither has anything private.
 - **An entry with nothing typed in it may stay in the draft** (2026-12-28), so a

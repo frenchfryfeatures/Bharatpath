@@ -9,6 +9,39 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — The career entries reviewed, and tried from profile to PDF
+
+An independent reviewer read the whole change. Nothing critical; five important
+findings, each with a test that failed first:
+
+- **An unchanged answer no longer overwrites a newer one** (`records.follow`):
+  a salary raised in the resume builder and not saved yet went back to the old
+  one when only a phone number was saved on the profile.
+- **A new job makes a "fresher" experienced** though a job was on the resume
+  already (`records.job_added`).
+- **Marks in their own words** ("450/500") are taken, and marks or a link the
+  resume was read with never stop another change to that entry.
+- **Two jobs that began together at one company** keep their own salaries: a
+  job record now carries `job_title`.
+- **A total experience they typed** is counted again only when the dates change.
+
+Seen on the practice server at 320 and 360 wide, with two jobs, an internship,
+two projects and three degrees, from Profile details to the PDF: "Your resume"
+listed the degrees oldest first. It now uses the `study_levels` the server
+sends, so the order and the headings are those of every other page.
+
+`tests/unit/test_career_records.py`: one call of `follow` passed the new
+answers as the old ones too, which now means "nothing changed"; it passes the
+earlier salary.
+
+Left as they are (minor): a salary emptied in the builder is filled again from
+the profile until the resume is saved; the total experience box shows the
+counted number where the card shows the typed one; "Nothing was saved" is said
+when the lists were saved and the details beside them were changed on another
+device in between.
+
+---
+
 ## 2026-12-29 — One way to show a job, everywhere in the app
 
 Task A4, the last one of the app's half.
