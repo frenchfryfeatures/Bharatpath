@@ -195,10 +195,11 @@ def _band_splits(
 # ---------------------------------------------------------------------------
 PEOPLE_JOURNEY = (
     "signed_up",
-    "profile_complete",
-    "cv_confirmed",
-    "scored",
+    "resume_in",
+    "approved",
     "paid",
+    "profile_complete",
+    "scored",
     "applied",
     "hired",
 )

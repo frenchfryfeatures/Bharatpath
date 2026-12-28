@@ -36,19 +36,38 @@ from typing import Final, Literal
 #:   they paid, and win-back is a different list.
 #: * COLLEGE_SEAT -- a live college seat gives them access without paying us.
 #: * RESUME_DOWNLOADED -- took a built resume away (`resume_builder_drafts`).
+#: * RESUME_READY -- approved their resume and reached Payment (2026-12-28).
+#:   Sign-up no longer offers a download, so this is where most now stop.
 #: * PROFILE_COMPLETE -- answered the onboarding questions.
 #: * SIGNED_UP -- has an account, and nothing else yet.
-LEAD_STAGES: Final = ("PAID", "COLLEGE_SEAT", "RESUME_DOWNLOADED", "PROFILE_COMPLETE", "SIGNED_UP")
-LeadStage = Literal["PAID", "COLLEGE_SEAT", "RESUME_DOWNLOADED", "PROFILE_COMPLETE", "SIGNED_UP"]
+LEAD_STAGES: Final = (
+    "PAID",
+    "COLLEGE_SEAT",
+    "RESUME_DOWNLOADED",
+    "RESUME_READY",
+    "PROFILE_COMPLETE",
+    "SIGNED_UP",
+)
+LeadStage = Literal[
+    "PAID", "COLLEGE_SEAT", "RESUME_DOWNLOADED", "RESUME_READY", "PROFILE_COMPLETE", "SIGNED_UP"
+]
 #: What the list shows when not told otherwise: everyone not yet paying us.
 UNPAID_STAGES: Final[tuple[LeadStage, ...]] = (
     "RESUME_DOWNLOADED",
+    "RESUME_READY",
     "PROFILE_COMPLETE",
     "SIGNED_UP",
 )
 
 
-def lead_stage(*, paid: bool, seated: bool, downloaded: bool, profile_completed: bool) -> str:
+def lead_stage(
+    *,
+    paid: bool,
+    seated: bool,
+    downloaded: bool,
+    profile_completed: bool,
+    approved: bool = False,
+) -> str:
     """The rule `repository.leads` applies in SQL, once more in Python so it
     can be read and tested on its own. An integration test holds the two equal."""
     if paid:
@@ -57,6 +76,8 @@ def lead_stage(*, paid: bool, seated: bool, downloaded: bool, profile_completed:
         return "COLLEGE_SEAT"
     if downloaded:
         return "RESUME_DOWNLOADED"
+    if approved:
+        return "RESUME_READY"
     if profile_completed:
         return "PROFILE_COMPLETE"
     return "SIGNED_UP"

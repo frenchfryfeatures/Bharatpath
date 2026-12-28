@@ -302,7 +302,15 @@ async def people_journey(
             SELECT u.id, u.created_at,
                    coalesce((p.career ->> 'completed')::boolean, false) AS completed,
                    EXISTS (SELECT 1 FROM resume_versions rv
-                            WHERE rv.user_id = u.id AND rv.confirmed_at IS NOT NULL) AS confirmed,
+                            WHERE rv.user_id = u.id)
+                   OR EXISTS (SELECT 1 FROM resume_files f WHERE f.user_id = u.id)
+                   OR EXISTS (SELECT 1 FROM resume_builder_drafts d WHERE d.user_id = u.id)
+                     AS resume_in,
+                   -- Confirming was the approval until 2026-12-28.
+                   p.approved_version_id IS NOT NULL
+                   OR EXISTS (SELECT 1 FROM resume_versions rv
+                               WHERE rv.user_id = u.id AND rv.confirmed_at IS NOT NULL)
+                     AS approved,
                    (SELECT min(sc.computed_at) FROM scores sc WHERE sc.user_id = u.id)
                      AS first_scored,
                    EXISTS (SELECT 1 FROM payments p2 WHERE p2.user_id = u.id
@@ -320,10 +328,11 @@ async def people_journey(
         )
         SELECT
           count(*) AS signed_up,
-          count(*) FILTER (WHERE completed) AS profile_complete,
-          count(*) FILTER (WHERE confirmed) AS cv_confirmed,
-          count(*) FILTER (WHERE first_scored IS NOT NULL) AS scored,
+          count(*) FILTER (WHERE resume_in) AS resume_in,
+          count(*) FILTER (WHERE approved) AS approved,
           count(*) FILTER (WHERE paid) AS paid,
+          count(*) FILTER (WHERE completed) AS profile_complete,
+          count(*) FILTER (WHERE first_scored IS NOT NULL) AS scored,
           count(*) FILTER (WHERE first_applied IS NOT NULL) AS applied,
           count(*) FILTER (WHERE hired) AS hired,
           coalesce(array_agg(extract(epoch FROM first_scored - created_at) / 86400)

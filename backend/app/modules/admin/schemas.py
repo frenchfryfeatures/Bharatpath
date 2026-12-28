@@ -337,6 +337,7 @@ class LeadsSummary(_Base):
     signed_up: int
     profile_complete: int
     resume_downloaded: int
+    resume_ready: int
     college_seat: int
     paid: int
 

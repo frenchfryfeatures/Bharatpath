@@ -9,6 +9,28 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A9
+
+Staff can see who approved a resume and has not paid. New follow-up stage
+`RESUME_READY`, in the Unpaid list, its counts and the weekly table. Without it
+the sales list would have stopped filling, because sign-up no longer offers a
+download. A download still wins when both are true.
+
+- The sign-up funnel follows the new order: signed up, resume in, approved, paid,
+  details complete, then scored, applied and hired. "Resume in" is a file, a saved
+  version or a builder draft. A confirmed resume from before today is "approved".
+- **A bug on the live staff page, fixed:** a student's onboarding page was a 500
+  as soon as they had saved job preferences, a work profile or had a name check.
+  It read those as answers.
+- The website half is on `Rishabh/onboardingflow-staff` (6f023d65): types and lint
+  clean, 901 website tests pass. **Publish the server first**: an older server
+  refuses the new stage.
+
+Tests: `test_onboarding_staff.py` (5), which failed first; the wider run is under
+A8. Next: A10.
+
+---
+
 ## 2026-12-28 — Student onboarding A8
 
 A typed resume gets its three points (`POST …/resume-builder/points`) and better

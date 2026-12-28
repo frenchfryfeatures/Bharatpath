@@ -943,6 +943,7 @@ async def lead_cohorts(reader: AsyncSession, *, s: datetime, e: datetime) -> lis
                count(*) AS signed_up,
                count(*) FILTER (WHERE stage = 'PROFILE_COMPLETE') AS profile_complete,
                count(*) FILTER (WHERE stage = 'RESUME_DOWNLOADED') AS resume_downloaded,
+               count(*) FILTER (WHERE stage = 'RESUME_READY') AS resume_ready,
                count(*) FILTER (WHERE stage = 'COLLEGE_SEAT') AS college_seat,
                count(*) FILTER (WHERE stage = 'PAID') AS paid
           FROM staged

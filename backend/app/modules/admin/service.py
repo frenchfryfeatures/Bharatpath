@@ -992,6 +992,7 @@ async def lead_summary(
         signed_up=counts.get("SIGNED_UP", 0),
         profile_complete=counts.get("PROFILE_COMPLETE", 0),
         resume_downloaded=counts.get("RESUME_DOWNLOADED", 0),
+        resume_ready=counts.get("RESUME_READY", 0),
         college_seat=counts.get("COLLEGE_SEAT", 0),
         paid=counts.get("PAID", 0),
     )
@@ -2348,7 +2349,8 @@ async def candidate_onboarding(
     career = (
         CareerResponse.model_validate(
             {
-                **saved_career,
+                # Preferences and the name check are kept beside the answers.
+                **{k: v for k, v in saved_career.items() if k in CareerResponse.model_fields},
                 "updated_at": row["profile_updated_at"].isoformat()
                 if row["profile_updated_at"]
                 else None,

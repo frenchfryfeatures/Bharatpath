@@ -365,7 +365,8 @@ the candidate page. A test keeps the two equal.
 |---|---|
 | `PAID` | Has a candidate subscription (lapsed included: they paid) |
 | `COLLEGE_SEAT` | Has access through a college seat |
-| `RESUME_DOWNLOADED` | Downloaded a built resume, has not paid. **The main sales list** |
+| `RESUME_DOWNLOADED` | Downloaded a built resume, has not paid |
+| `RESUME_READY` | Approved their resume and reached Payment, has not paid (2026-12-28). **The main sales list**: sign-up no longer offers a download |
 | `PROFILE_COMPLETE` | Finished the onboarding questions, no download |
 | `SIGNED_UP` | An account and nothing else |
 
