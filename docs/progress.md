@@ -9,6 +9,22 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — The resume builder asks for work and studies like onboarding (app)
+
+- Steps are now Personal, Work, Education, Skills and More. Work holds Jobs, Internships
+  and Projects under the sliding tabs; Education shows each level apart. They are the
+  boxes onboarding and Profile details use.
+- Only something that cannot be true stops Next and Save. A missing answer does not, an
+  empty entry is left off, and a project on its own is enough (`missing_for_push` too).
+- A salary draws no new resume, and is asked about before they leave. A half-typed one
+  is still there after another step. A project renamed while hidden stays hidden.
+- What a draft changes says "Internships" apart from "Experience", on both clients.
+- A draft from a server without `records` keeps the six steps it had.
+- Two website tests that read the app's files were red since the shared entry boxes
+  (a job may end in the month it began; the salary words moved to `utils/salaryInput.ts`).
+
+---
+
 ## 2026-12-29 — Profile details holds every job, internship, project and degree (app)
 
 - Reading: a card each for Jobs, Internships, Projects and Education. An entry opens

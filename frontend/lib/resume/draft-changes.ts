@@ -47,6 +47,10 @@ export interface ComparedTemplate {
 
 type Fields = Record<string, unknown>;
 
+/** The app's rule for what an internship is (utils/quickResume.ts), and the PDF's. */
+export const INTERNSHIP =
+  /\b(interns?|internships?|apprentice(ship)?s?|articleship)\b/i;
+
 const CONTACTS = [
   ["email", "Email"],
   ["phone", "Phone"],
@@ -245,14 +249,25 @@ export function draftChanges(
     ),
   );
 
-  changes.push(
-    ...entryChanges(
-      "Experience",
-      entries(was.experience),
-      entries(now.experience),
-      joined("job_title", "company"),
-    ),
-  );
+  const allWork = entries(now.experience);
+  const isInternship = (entry: Fields) =>
+    INTERNSHIP.test(text(entry.job_title)) ||
+    INTERNSHIP.test(text(entry.employment_type));
+  for (const [label, internships] of [
+    ["Experience", false],
+    ["Internships", true],
+  ] as const) {
+    const ofKind = (entry: Fields) => isInternship(entry) === internships;
+    changes.push(
+      ...entryChanges(
+        label,
+        entries(was.experience).filter(ofKind),
+        allWork.filter(ofKind),
+        joined("job_title", "company"),
+        allWork,
+      ),
+    );
+  }
   changes.push(
     ...entryChanges(
       "Education",

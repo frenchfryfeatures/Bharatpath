@@ -41,14 +41,18 @@ export const EntryDiff = createContext<{
   index: number;
 } | null>(null);
 
+/** Jobs and internships are one list in this builder, and two in what changed. */
+const about = (label: string, wanted: string) =>
+  label === wanted || label === wanted.replace(/^Experience/, "Internships");
+
 export function FieldDiff({ field }: { field: string }) {
   const entry = useContext(EntryDiff);
   const changes = useContext(DraftDiff).filter((change) => {
     if (!entry)
-      return change.entryIndex === undefined && change.label === field;
+      return change.entryIndex === undefined && about(change.label, field);
     return (
       change.entryIndex === entry.index &&
-      change.label === entry.section + (field ? " · " + field : "")
+      about(change.label, entry.section + (field ? " · " + field : ""))
     );
   });
   if (!changes.length) return null;

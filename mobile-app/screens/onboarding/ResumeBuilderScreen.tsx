@@ -12,8 +12,11 @@ import { DraftChanges } from '@/components/resume-builder/DraftChanges';
 import { draftChanges, type ComparedResume } from '@/services/profile/draftChanges';
 import { builderProblem, useResumeBuilderDraft, type ResumeBuilderApi } from './resume-builder/useResumeBuilderDraft';
 import * as defaultApi from '@/services/api/resumeBuilder';
-import { contacts, steps, stepErrors, finalErrors, validationMessage, type Row } from './resume-builder/model';
-import type { ResumeBuilderContent, ResumePushResponse } from '@/services/api/resumeBuilder';
+import { BuilderEntries, type OpenWrong } from './resume-builder/BuilderEntries';
+import { withoutEmpty } from '@/utils/quickResume';
+import type { CareerRecords } from '@/utils/careerRecords';
+import { contacts, listedSteps, steps, stepErrors, finalErrors, validationMessage, type Row } from './resume-builder/model';
+import type { ResumeBuilderContent, ResumePushResponse, ResumeStyle } from '@/services/api/resumeBuilder';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { savedMessage } from '@/services/files/saveToDevice';
@@ -26,6 +29,18 @@ export interface ResumeBuilderProfile {
   /** The current resume, to list what the draft changes on it: null when it
    *  cannot be compared, absent when there is none or it is still loading. */
   compareWith?: ComparedResume | null;
+}
+
+const WRONG = 'Fix what is marked in red first.';
+const SHOWN: Record<string, string> = { experience: 'Jobs and internships' };
+/** A project is hidden by its name, so one renamed while it is hidden is hidden by the new one. */
+function stillHidden(style: ResumeStyle, before: ResumeBuilderContent['projects'], after: ResumeBuilderContent['projects']): ResumeStyle {
+  const hidden = style.hidden_projects;
+  if (!hidden?.length || !after || before?.length !== after.length) return style;
+  const renamed = after.filter((project, i) => project.name !== before[i].name && hidden.includes(before[i].name ?? ''));
+  if (!renamed.length) return style;
+  const left = hidden.filter(key => after.some(project => project.name === key) || !before.some(project => project.name === key));
+  return { ...style, hidden_projects: Array.from(new Set([...left, ...renamed.map(project => project.name ?? '')])) };
 }
 
 export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultApi, initialContent, initialStep = 0, startWithTemplates, profile }: {
@@ -59,10 +74,17 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const [visibilityOpen,setVisibilityOpen]=useState(false);
   const draft = builder.draft;
   const content = draft?.content || {};
-  const patch = (values: Partial<ResumeBuilderContent>) => {
+  // Work and studies in onboarding's own boxes, where the server keeps what stands beside them.
+  const listed = Boolean(draft?.records);
+  const names = listed ? listedSteps : steps;
+  const name = names[step];
+  const last = names.length - 1;
+  const entryStep = !selecting && listed && (name === 'Work' || name === 'Education') ? name : null;
+  const openWrong = useRef<OpenWrong | null>(null);
+  const patch = (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => {
     const latest = builder.getLatest();
     if (latest)
-      builder.update({ ...latest, content: { ...latest.content, ...values } });
+      builder.update({ ...latest, content: { ...latest.content, ...values }, style: stillHidden(latest.style, latest.content.projects, values.projects), ...(records ? { records } : {}) });
     // Edits may invalidate a completed step, so its checkmark is removed until revalidated.
     setCompleted(previous => previous.filter(index => index !== step));
   };
@@ -113,7 +135,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   // Nothing changed -> leave. Changed -> ask; Discard restores the draft as
   // this session opened it and never touches a resume already pushed.
   const cancel = () => {
-    if (!builder.hasChanges()) { void flushAndLeave(onBack); return; }
+    if (!builder.hasUnsaved()) { void flushAndLeave(onBack); return; }
     AppAlert.alert('Leave Resume Builder?', 'You have unsaved changes from this session. If you discard them, your updated information will be lost.', [
       {
         text: 'Discard changes', style: 'secondary', onPress: async () => {
@@ -152,10 +174,15 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
   const next = async () => {
     if (active || !draft)
       return;
-    if (step === 3 && skill.trim())
+    if (name === 'Skills' && skill.trim())
       addSkills();
     const latest = builder.getLatest()!;
-    const validation = selecting ? [] : stepErrors(step, latest.content);
+    if (entryStep && openWrong.current?.(entryStep)) {
+      Keyboard.dismiss();
+      AppToast.error(WRONG);
+      return;
+    }
+    const validation = selecting ? [] : stepErrors(step, latest.content, names);
     if (validation.length) {
       Keyboard.dismiss();
       AppToast.error(validationMessage(validation));
@@ -169,7 +196,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         setSelecting(false);
       else {
         setCompleted(previous => Array.from(new Set([...previous, step])));
-        setStep(index => Math.min(5, index + 1));
+        setStep(index => Math.min(last, index + 1));
       }
     }
     catch (error) {
@@ -188,11 +215,19 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     if (!latest) return;
     if (kind === 'submit') {
       if (builder.conflicts.length && !resolution) return AppToast.error('Choose the profile or draft for the conflicting sections first.');
-      const invalid = finalErrors(latest.content);
+      const wrongStep = listed ? (['Work', 'Education'] as const).find(each => openWrong.current?.(each)) : undefined;
+      if (wrongStep) {
+        Keyboard.dismiss();
+        AppToast.error(WRONG);
+        setStep(names.indexOf(wrongStep));
+        return;
+      }
+      const document = listed ? withoutEmpty(latest.content) : latest.content;
+      const invalid = finalErrors(document, names);
       if (invalid.length) {
         Keyboard.dismiss();
         AppToast.error(validationMessage(invalid));
-        const first = steps.findIndex((_, index) => stepErrors(index, latest.content).length > 0);
+        const first = names.findIndex((_, index) => stepErrors(index, document, names).length > 0);
         if (first >= 0)
           setStep(first);
         return;
@@ -231,6 +266,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
       }
     }
     catch (error) {
+      if ((error as { code?: string } | undefined)?.code === 'draft_changed') { builder.setChangedElsewhere(true); return; }
       AppToast.error(builderProblem(error, kind === 'preview' ? 'Your resume preview could not be opened. Check your details and connection, then try again.' : kind === 'download' ? 'Your PDF could not be downloaded. Your edits are still here; please try again.' : 'Your resume could not be finalized. Check your details and retry.'));
     }
     finally {
@@ -277,14 +313,20 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
     .then(() => builder.setOutOfDate(false))
     .catch(() => AppToast.error('We couldn’t keep your draft. Please try again.'));
   const rows = (key: keyof ResumeBuilderContent) => (content[key] || []) as Row[];
-  const repeater = (key: keyof ResumeBuilderContent) => <BuilderRepeater section={key} primary={step !== 5} items={rows(key)} onChange={items => patch({ [key]: items })} />;
+  const repeater = (key: keyof ResumeBuilderContent) => <BuilderRepeater section={key} primary={name !== 'More'} items={rows(key)} onChange={items => patch({ [key]: items })} />;
   if (builder.loading)
     return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.loading}><ActivityIndicator color="#5F4DB2" /><Text style={styles.body}>Preparing your resume…</Text></View></SafeAreaView>;
   if (!draft)
     return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={styles.loading}><Pressable style={styles.primary} onPress={() => void builder.load()}><Text style={styles.primaryText}>Try again</Text></Pressable><Pressable style={styles.link} onPress={onBack}><Text style={styles.linkText}>Back</Text></Pressable></View></SafeAreaView>;
+  if (builder.changedElsewhere)
+    return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}><View style={[styles.loading, { padding: 20 }]}>
+      <Text accessibilityRole="header" style={styles.heading}>Your answers changed on another device</Text>
+      <Text style={styles.body}>Open the newer ones to go on. What you typed here since then is not kept.</Text>
+      <Pressable accessibilityRole="button" style={styles.primary} onPress={() => void builder.openNewer()}><Text style={styles.primaryText}>Open the newer one</Text></Pressable>
+    </View></SafeAreaView>;
   const currentTemplate = builder.templates.find(item => item.key === draft.template_key);
   const templateName = currentTemplate?.name || 'Classic';
-  const isLastStep = !selecting && step === 5;
+  const isLastStep = !selecting && step === last;
   const finishLabel = profile ? 'Save resume' : 'Use this resume and continue';
   const notices = <>
     {builder.conflicts.length>0 && <View style={styles.notice}>
@@ -299,7 +341,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
           (field==='hidden_sections'?['summary','experience','education','skills','projects','certifications','languages','achievements','interests','other_sections']:Array.from(new Set((content.projects ?? []).map(p=>p.name).filter((name):name is string=>Boolean(name))))).map(key=>{
             const hidden=draft.style[field] ?? [];
             return <Pressable key={field+key} disabled={active} accessibilityRole="checkbox" accessibilityState={{checked:!hidden.includes(key)}} style={styles.link} onPress={()=>builder.update({...draft,style:{...draft.style,[field]:hidden.includes(key)?hidden.filter(k=>k!==key):[...hidden,key]}})}>
-              <Text style={styles.linkText}>{hidden.includes(key)?'☐':'☑'} {field==='hidden_projects'?'Project · '+key:key.replace('_',' ')}</Text>
+              <Text style={styles.linkText}>{hidden.includes(key)?'☐':'☑'} {field==='hidden_projects'?'Project · '+key:SHOWN[key] ?? key.replace('_',' ')}</Text>
             </Pressable>;
           }))}
       </>}
@@ -371,17 +413,21 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
         <View style={styles.selectionIntro}><Text style={styles.subheading}>{templateName}</Text><Text style={styles.body}>{currentTemplate?.description ?? ''}</Text><Text style={styles.muted}>You can change every detail in the next steps.</Text></View>
         {stylePanel}
       </ScrollView> : <>
-        <View style={styles.progressHeader}><Text style={styles.progressText}>Step {step + 1} of 6</Text><Pressable disabled={active} accessibilityRole="button" accessibilityLabel="Change resume template" onPress={() => setTemplateModal(true)} style={styles.templateButton}><Text style={styles.linkText}>{templateName} · Change template</Text></Pressable></View>
-        <View><ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>{steps.map((label, index) => {
+        <View style={styles.progressHeader}><Text style={styles.progressText}>Step {step + 1} of {names.length}</Text><Pressable disabled={active} accessibilityRole="button" accessibilityLabel="Change resume template" onPress={() => setTemplateModal(true)} style={styles.templateButton}><Text style={styles.linkText}>{templateName} · Change template</Text></Pressable></View>
+        <View><ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>{names.map((label, index) => {
           const selected = step === index, done = completed.includes(index);
           return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected, disabled: active || (!done && index > step) }} onLayout={event => { tabPositions.current[index] = event.nativeEvent.layout.x; }} disabled={active || (!done && index > step)} onPress={() => { setStep(index); Keyboard.dismiss(); }} style={[styles.tab, selected && styles.tabActive]}><View style={[styles.stepNumber, (selected || done) && styles.stepNumberActive]}>{done && !selected ? <Check size={12} color="#5F4DB2" weight="bold" /> : <Text style={[styles.stepNumberText, selected && styles.activeText]}>{index + 1}</Text>}</View><Text style={[styles.tabText, selected && styles.activeText]}>{label}</Text></Pressable>;
         })}</ScrollView></View>
         <View style={[{ flex: 1 }, active && { opacity: 0.7 }]} pointerEvents={active ? 'none' : 'auto'}>
-          <BuilderScroll key={step}>
-            {![1, 2, 4].includes(step) && <Text accessibilityRole="header" style={styles.heading}>{steps[step]}</Text>}
+          {draft.records && <BuilderEntries key={builder.round} content={content} records={draft.records} patch={patch} step={entryStep} wrong={openWrong} disabled={active}>
+            <Text accessibilityRole="header" style={styles.heading}>{name}</Text>
             {notices}
-            {step === 5 && changesCard}
-            {step === 0 && <>
+          </BuilderEntries>}
+          {!entryStep && <BuilderScroll key={step}>
+            {!['Experience', 'Education', 'Projects'].includes(name) && <Text accessibilityRole="header" style={styles.heading}>{name}</Text>}
+            {notices}
+            {name === 'More' && changesCard}
+            {name === 'Personal Information' && <>
               <BuilderField field={{
                 key: 'full_name', label: 'Full name', required: true
               }} value={content.full_name} onChange={value => patch({ full_name: String(value) })} />
@@ -410,16 +456,16 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
               })} /></>}
               {onUploadCv && <Pressable accessibilityRole="button" disabled={active} onPress={() => void flushAndLeave(onUploadCv)} style={styles.upload}><UploadSimple size={18} color="#5F4DB2" /><View style={{ flex: 1, gap: 3 }}><Text style={styles.linkText}>Import from your CV instead</Text><Text style={styles.muted}>Upload a PDF or DOCX using the existing CV flow.</Text></View><ArrowRight size={18} color="#5F4DB2" /></Pressable>}
             </>}
-            {step === 1 && repeater('experience')}
-            {step === 2 && repeater('education')}
-            {step === 3 && <><Text style={styles.body}>Add skills that reflect your experience. Separate several skills with commas.</Text>
+            {name === 'Experience' && repeater('experience')}
+            {name === 'Education' && repeater('education')}
+            {name === 'Skills' && <><Text style={styles.body}>Add skills that reflect your experience. Separate several skills with commas.</Text>
               <BuilderField field={{ key: 'new_skill', label: 'Add skills', several: true }} value={skill} onChange={value => setSkill(String(value))} />
               <SkillSuggestions typed={skill.split(',').pop() ?? ''} exclude={[...(content.skills || []), ...skill.split(',').slice(0, -1)]} onPick={name => addSkills([...skill.split(',').slice(0, -1), name].join(','))} />
               <Pressable accessibilityRole="button" onPress={() => addSkills()} style={styles.secondary}><Plus size={17} color="#5F4DB2" /><Text style={styles.linkText}>Add skills</Text></Pressable>
               <View style={styles.skillList}>{(content.skills || []).map((value, index) => <View key={`${value}-${index}`} style={styles.skill}><Text style={styles.skillText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Remove skill ${value}`} hitSlop={8} onPress={() => patch({ skills: (content.skills || []).filter((_, i) => i !== index) })}><X size={15} color="#5F4DB2" /></Pressable></View>)}</View>
             </>}
-            {step === 4 && repeater('projects')}
-            {step === 5 && <>{repeater('certifications')}{repeater('languages')}
+            {name === 'Projects' && repeater('projects')}
+            {name === 'More' && <>{repeater('certifications')}{repeater('languages')}
               <BuilderField field={{
                 key: 'achievements', label: 'Achievements (one per line)', kind: 'lines'
               }} value={content.achievements} onChange={value => patch({ achievements: value as string[] })} />
@@ -429,7 +475,7 @@ export function ResumeBuilderScreen({ onDone, onBack, onUploadCv, api = defaultA
               {repeater('other_sections')}
               {refillRow}
             </>}
-          </BuilderScroll></View></>}
+          </BuilderScroll>}</View></>}
       </View>
       <View style={styles.footer}>{!selecting && step > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Previous step" disabled={active} style={styles.previous} onPress={back}><ArrowLeft size={20} color="#5F4DB2" /></Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel="Preview resume" accessibilityState={{ busy: operation === 'preview', disabled: active || !builder.previewChanged }}

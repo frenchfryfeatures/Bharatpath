@@ -543,7 +543,10 @@ def missing_for_push(doc: Mapping[str, Any]) -> list[str]:
     if not _text(doc.get("full_name")).strip():
         missing.append("full_name")
     if not (
-        _dicts(doc.get("experience")) or _dicts(doc.get("education")) or _strings(doc.get("skills"))
+        _dicts(doc.get("experience"))
+        or _dicts(doc.get("projects"))
+        or _dicts(doc.get("education"))
+        or _strings(doc.get("skills"))
     ):
         missing.append("experience")
     return missing

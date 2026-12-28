@@ -720,8 +720,9 @@ def test_dates_accept_partial_or_exact_precision_and_run_forwards() -> None:
 
 def test_a_push_needs_a_name_and_something_to_score() -> None:
     assert domain.missing_for_push(_doc()) == []
-    empty = _doc(full_name=" ", experience=[], education=[], skills=[])
+    empty = _doc(full_name=" ", experience=[], projects=[], education=[], skills=[])
     assert domain.missing_for_push(empty) == ["full_name", "experience"]
+    assert domain.missing_for_push({**empty, "projects": [{"name": "Shop app"}]}) == ["full_name"]
 
 
 # ---------------------------------------------------------------------------

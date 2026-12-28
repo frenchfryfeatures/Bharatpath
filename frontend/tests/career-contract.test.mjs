@@ -17,6 +17,7 @@ const web = load("../features/student/profile/career-api.ts", {
 const mobile = load("../../mobile-app/services/api/career.ts");
 const salary = load("../features/student/salary.ts");
 const mobileSalary = load("../../mobile-app/screens/onboarding/conversationValidation.ts");
+const mobileMoney = load("../../mobile-app/utils/salaryInput.ts");
 
 for (const [client, api, visible, required] of [
   ["web", web, "visibleCareerField", "careerFieldRequired"],
@@ -84,7 +85,7 @@ test("salary amounts have the same explicit units in both clients", () => {
     assert.ok(parse("₹75000", "USD").error);
   }
   assert.ok(salary.formatSalaryLpaFromRupees(75000, "USD").startsWith("$"));
-  assert.ok(mobileSalary.formatSalaryDisplay(75000, "USD").startsWith("$"));
+  assert.ok(mobileMoney.formatSalaryDisplay(75000, "USD").startsWith("$"));
 });
 
 test("current and previous labels follow the employment context", () => {
@@ -102,9 +103,12 @@ for (const [name, api, fn] of [["web", web, "careerFieldRequired"], ["mobile", m
   });
 }
 for (const [name, api] of [["web", webValidation], ["mobile", mobileSalary]]) {
-  test(`${name}: employment ending month must be strictly later`, () => {
+  // The app lets a job end in the month it began (2026-12-29); the website follows with its own forms.
+  const never = name === "web" ? ["2020-01", "2020-02"] : ["2020-01"];
+  test(`${name}: employment ending month must not come before the starting one`, () => {
     const field = {key: "employment_end", type: "month", options: []};
-    for (const value of ["2020-01", "2020-02"]) assert.ok(api.parseConversationAnswer(field, value, true, {employment_start: "2020-02"}).error);
+    if (name === "mobile") assert.equal(api.parseConversationAnswer(field, "2020-02", true, {employment_start: "2020-02"}).value, "2020-02");
+    for (const value of never) assert.ok(api.parseConversationAnswer(field, value, true, {employment_start: "2020-02"}).error);
     assert.equal(api.parseConversationAnswer(field, "2020-03", true, {employment_start: "2020-02"}).value, "2020-03");
     assert.ok(api.parseConversationAnswer({...field, key: "employment_start"}, "2020-03", true, {employment_end: "2020-02"}).error);
   });

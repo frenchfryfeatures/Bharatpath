@@ -208,7 +208,7 @@ const STUDENT_MESSAGES: Record<string, string> = {
   resume_builder_invalid_phone: "Enter a valid 10-digit Indian mobile number.",
   resume_builder_too_long: LONG_RESUME,
   resume_builder_draft_too_long: LONG_RESUME,
-  resume_builder_incomplete: "Add your name and at least one job, qualification or skill.",
+  resume_builder_incomplete: "Add your name and at least one job, internship, project, qualification or skill.",
   resume_details_missing:
     "Add your name and at least one job, internship, project, qualification or skill.",
   resume_builder_draft_missing: "Save your resume first, then try again.",

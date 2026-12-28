@@ -36,6 +36,8 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const account = session?.userId || session?.subject || session?.email || 'candidate';
   const key = `resume-builder:pending:v1:${api.storageScope || getBaseUrl()}:${account}`;
   const [previewSnapshot, setPreviewSnapshot] = useState("");
+  // A new number each time another draft takes the place of the one on screen.
+  const [round, setRound] = useState(0);
   const [draft, setDraft] = useState<BuilderDraft | null>(null);
   const [templates, setTemplates] = useState<ResumeTemplateInfo[]>([]);
   const [templateVersion, setTemplateVersion] = useState('');
@@ -83,8 +85,9 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       const initial: BuilderDraft = { template_key: response.template_key, content, style, ...at };
       latest.current = initial;
       opened.current = { template_key: response.template_key, content: response.content, style, ...at };
-      setPreviewSnapshot(JSON.stringify(initial));
+      setPreviewSnapshot(printed(initial));
       setDraft(initial);
+      setRound(now => now + 1);
       setTemplates(catalogue.templates);
       setTemplateVersion(catalogue.version);
       setFonts(catalogue.fonts ?? []);
@@ -95,8 +98,9 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          // A backup from before styles existed keeps the saved look.
-          const local = parsed && typeof parsed === 'object' ? { ...parsed, style: parsed.style ?? style } : parsed;
+          // A backup from before styles or records existed keeps the saved ones.
+          const { template_key, content: typed, style: look, ...beside } = (parsed && typeof parsed === 'object' ? parsed : {}) as Partial<BuilderDraft>;
+          const local = { template_key, content: typed, style: look ?? style, ...at, ...beside } as BuilderDraft;
           if (local?.content && catalogue.templates.some(t => t.key === local.template_key) && JSON.stringify(local) !== JSON.stringify(initial))
             setRecovery({ ...local, content: replaceMaskedPhone(local.content, response.content) });
         }
@@ -188,6 +192,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   }, [api]);
   /** What another device saved, in place of what this one holds. */
   const openNewer = useCallback(async () => {
+    initialDocument.current = undefined;
     queue.current?.dispose();
     queue.current = null;
     await backup(null).catch(() => { });
@@ -198,23 +203,30 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
     () => Boolean(latest.current && opened.current && printed(latest.current) !== printed(opened.current)),
     [],
   );
+  /** The same, with what is never printed: a salary is worth asking about before they leave. */
+  const hasUnsaved = useCallback(
+    () => hasChanges() || JSON.stringify(latest.current?.records) !== JSON.stringify(opened.current?.records),
+    [hasChanges],
+  );
   /** Put the saved draft back as this session found it, and save that. The
    *  resume itself (any pushed version) is a separate record and untouched. */
   const discardChanges = useCallback(async () => {
     if (!opened.current) return;
     update(opened.current);
+    setRound(now => now + 1);
     await flush();
     await backup(null).catch(() => { });
   }, [update, flush, backup]);
   return {
-    hasChanges, discardChanges, refill, reread, openNewer, changedElsewhere, setChangedElsewhere, server,
-    previewChanged: Boolean(draft && JSON.stringify(draft) !== previewSnapshot),
-    markPreviewed: (value: BuilderDraft) => setPreviewSnapshot(JSON.stringify(value)),
+    hasChanges, hasUnsaved, round, discardChanges, refill, reread, openNewer, changedElsewhere, setChangedElsewhere, server,
+    previewChanged: Boolean(draft && printed(draft) !== previewSnapshot),
+    markPreviewed: (value: BuilderDraft) => setPreviewSnapshot(printed(value)),
     conflicts,revision,draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
     getLatest: () => latest.current,
     restore: () => {
       if (recovery) {
         update(recovery);
+        setRound(now => now + 1);
         setRecovery(null);
       }
     },

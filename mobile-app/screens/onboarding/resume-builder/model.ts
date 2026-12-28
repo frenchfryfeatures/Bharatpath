@@ -12,7 +12,11 @@ export type BuilderDraft = {
   /** What each job and course holds beside the resume. Never printed on it. */
   records?: CareerRecords;
 };
-export const steps = ['Personal Information', 'Experience', 'Education', 'Skills', 'Projects', 'More'] as const;
+type StepName = 'Personal Information' | 'Experience' | 'Work' | 'Education' | 'Skills' | 'Projects' | 'More';
+/** With a server from before a draft kept its jobs' records (2026-12-29). */
+export const steps: readonly StepName[] = ['Personal Information', 'Experience', 'Education', 'Skills', 'Projects', 'More'];
+/** Work holds jobs, internships and projects. Its entries and the studies say themselves what cannot be true. */
+export const listedSteps: readonly StepName[] = ['Personal Information', 'Work', 'Education', 'Skills', 'More'];
 export type Row = Record<string, unknown>;
 export type Field = {
   key: string;
@@ -189,8 +193,9 @@ export function rowErrors(section: string, row: Row, relaxed = false): Record<st
     errors[endKey] = 'The ending date must not be before the starting date.';
   return errors;
 }
-export function stepErrors(step: number, content: ResumeBuilderContent): string[] {
-  if (step === 0) {
+export function stepErrors(step: number, content: ResumeBuilderContent, names = steps): string[] {
+  const name = names[step];
+  if (name === 'Personal Information') {
     const errors=text(content.full_name)?[]:['Enter your full name.'];
     if(content.contacts?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(content.contacts.email.trim()))errors.push('Enter a valid email address.');
     const phoneError = indianMobileError(content.contacts?.phone);
@@ -198,15 +203,16 @@ export function stepErrors(step: number, content: ResumeBuilderContent): string[
     for(const link of content.contacts?.others||[])errors.push(...Object.values(rowErrors('contact_links',link)));
     return errors;
   }
-  const keys = step === 1 ? ['experience'] : step === 2 ? ['education'] : step === 4 ? ['projects'] : step === 5 ? ['certifications', 'languages', 'other_sections'] : [];
-  const lists = step === 3 ? ['skills'] : step === 5 ? ['achievements', 'interests'] : [];
+  const keys = name === 'Experience' ? ['experience'] : name === 'Education' && names === steps ? ['education'] : name === 'Projects' ? ['projects'] : name === 'More' ? ['certifications', 'languages', 'other_sections'] : [];
+  const lists = name === 'Skills' ? ['skills'] : name === 'More' ? ['achievements', 'interests'] : [];
   const tooMuch = lists.flatMap(key => listError(key, content[key as keyof ResumeBuilderContent]) ?? []);
   return tooMuch.concat(keys.flatMap(key => ((content[key as keyof ResumeBuilderContent] || []) as Row[]).flatMap((row, index) => Object.values(rowErrors(key, row)).map(error => `${sections[key].singular} ${index + 1}: ${error}`))));
 }
-export function finalErrors(content: ResumeBuilderContent) {
-  const errors = steps.flatMap((_, step) => stepErrors(step, content));
-  if (!content.experience?.length && !content.education?.length && !content.skills?.length)
-    errors.push('Add at least one experience entry, education entry or skill.');
+export function finalErrors(content: ResumeBuilderContent, names = steps) {
+  const errors = names.flatMap((_, step) => stepErrors(step, content, names));
+  const listed = names !== steps;
+  if (!content.experience?.length && !content.education?.length && !content.skills?.length && !(listed && content.projects?.length))
+    errors.push(listed ? 'Add a job, an internship, a project, a course or a skill first.' : 'Add at least one experience entry, education entry or skill.');
   return errors;
 }
 

@@ -39,6 +39,31 @@ const LISTS = {
 const DETAILS = { phone: '+919820011223', work_status: 'EXPERIENCED', currently_employed: 'YES', experience_years: 3, experience_months: 6, company_name: 'Reliance Retail', annual_salary: 420000, annual_salary_currency: 'INR', key_skills: ['Billing'], team_size_managed: null, highest_qualification: LEVELS[1], course: 'M.Com', headline: '', gender: '' };
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
+/** Everything both pages are made of, the real thing wherever the entries are asked. */
+function partsOf(page, apiRequest, opened, asked) {
+  const shared = { react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative, '@/services/api/client': { ApiError, apiRequest }, './client': { ApiError, apiRequest } };
+  const add = (name, ext, extra = {}) => { shared[`@/${name}`] = load(`${name}.${ext}`, { ...shared, ...extra }); };
+  shared['expo-router'] = { router: { push: (path) => opened.push(path) } };
+  shared['@/context/AuthContext'] = { useAuthContext: () => ({ candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} }) };
+  shared['@/services/api/auth'] = { updateCandidateName: async () => ({}) };
+  shared['@/components/feedback/AppAlert'] = { AppAlert: { alert: (title, words, buttons = []) => asked.push({ title, words, buttons }) } };
+  shared['@/components/feedback/AppToast'] = { AppToast: { success() {}, error() {}, info() {} } };
+  shared['@/utils/logger'] = { logger: { step() {}, info() {}, warn() {}, error() {} } };
+  shared['@/components/inputs/EducationField'] = { EducationField: 'EducationField', useEducationAutoNA: () => false, useQualifications: () => LEVELS.map((name) => ({ id: `q-${name}`, name })) };
+  shared['@/components/resume-builder/BuilderFields'] = { BuilderField: 'BuilderField', BuilderScroll: 'BuilderScroll', useReveal: () => () => {} };
+  for (const name of ['theme/tokens', 'utils/resumeDate', 'utils/entryFields', 'utils/fullName', 'utils/salaryInput', 'services/api/career', 'services/api/educationState', 'services/api/taxonomyState']) add(name, 'ts');
+  add('utils/quickResume', 'ts', { './resumeDate': shared['@/utils/resumeDate'], './entryFields': shared['@/utils/entryFields'] });
+  add('utils/careerRecords', 'ts');
+  add('utils/entryView', 'ts', Object.fromEntries(['entryFields', 'quickResume', 'careerRecords', 'salaryInput'].map((name) => [`./${name}`, shared[`@/utils/${name}`]])));
+  shared['./conversationQuestions'] = load('screens/onboarding/conversationQuestions.ts');
+  for (const name of ['screens/onboarding/conversationValidation', 'screens/onboarding/resume-builder/model', 'services/profile/profileProgress', 'services/profile/profileDisplay', 'services/api/careerLists']) add(name, 'ts');
+  for (const name of ['MissingChips', 'SlidingTabs', 'Segmented', 'Chip']) add(`components/ui/${name}`, 'tsx');
+  for (const name of ['QuickParts', 'WorkSections', 'StudySections']) { add(`screens/onboarding/quick/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/onboarding/quick/${name}`]; }
+  add('screens/profile/useCareerLists', 'ts');
+  for (const name of ['ProfileOverview', 'EntryCards', 'EntryTabs']) { add(`screens/profile/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/profile/${name}`]; }
+  return shared;
+}
+
 async function openProfile({ lists = {}, details = {}, profile = {}, field: at, refuse, answer } = {}) {
   const server = {
     lists: { ...copy(LISTS), ...copy(lists) }, sent: [], refuse,
@@ -64,26 +89,7 @@ async function openProfile({ lists = {}, details = {}, profile = {}, field: at, 
     if (server.lists.missing) throw new ApiError(404, 'not_found');
     return copy(server.lists);
   };
-  const shared = { react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative, '@/services/api/client': { ApiError, apiRequest }, './client': { ApiError, apiRequest } };
-  const add = (name, ext, extra = {}) => { shared[`@/${name}`] = load(`${name}.${ext}`, { ...shared, ...extra }); };
-  shared['expo-router'] = { router: { push: (path) => opened.push(path) } };
-  shared['@/context/AuthContext'] = { useAuthContext: () => ({ candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} }) };
-  shared['@/services/api/auth'] = { updateCandidateName: async () => ({}) };
-  shared['@/components/feedback/AppAlert'] = { AppAlert: { alert: (title, words, buttons = []) => asked.push({ title, words, buttons }) } };
-  shared['@/components/feedback/AppToast'] = { AppToast: { success() {}, error() {}, info() {} } };
-  shared['@/utils/logger'] = { logger: { step() {}, info() {}, warn() {}, error() {} } };
-  shared['@/components/inputs/EducationField'] = { EducationField: 'EducationField', useEducationAutoNA: () => false, useQualifications: () => LEVELS.map((name) => ({ id: `q-${name}`, name })) };
-  shared['@/components/resume-builder/BuilderFields'] = { BuilderField: 'BuilderField', BuilderScroll: 'BuilderScroll', useReveal: () => () => {} };
-  for (const name of ['theme/tokens', 'utils/resumeDate', 'utils/entryFields', 'utils/fullName', 'utils/salaryInput', 'services/api/career', 'services/api/educationState', 'services/api/taxonomyState']) add(name, 'ts');
-  add('utils/quickResume', 'ts', { './resumeDate': shared['@/utils/resumeDate'], './entryFields': shared['@/utils/entryFields'] });
-  add('utils/careerRecords', 'ts');
-  add('utils/entryView', 'ts', Object.fromEntries(['entryFields', 'quickResume', 'careerRecords', 'salaryInput'].map((name) => [`./${name}`, shared[`@/utils/${name}`]])));
-  shared['./conversationQuestions'] = load('screens/onboarding/conversationQuestions.ts');
-  for (const name of ['screens/onboarding/conversationValidation', 'screens/onboarding/resume-builder/model', 'services/profile/profileProgress', 'services/profile/profileDisplay', 'services/api/careerLists']) add(name, 'ts');
-  for (const name of ['MissingChips', 'SlidingTabs', 'Segmented', 'Chip']) add(`components/ui/${name}`, 'tsx');
-  for (const name of ['QuickParts', 'WorkSections', 'StudySections']) { add(`screens/onboarding/quick/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/onboarding/quick/${name}`]; }
-  add('screens/profile/useCareerLists', 'ts');
-  for (const name of ['ProfileOverview', 'EntryCards', 'EntryTabs']) { add(`screens/profile/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/profile/${name}`]; }
+  const shared = partsOf(page, apiRequest, opened, asked);
   const view = load('screens/profile/CareerDetailsScreen.tsx', shared);
   await page.settle();
   const named = (label) => page.all().find((node) => node.props.accessibilityLabel === label);
@@ -95,6 +101,57 @@ async function openProfile({ lists = {}, details = {}, profile = {}, field: at, 
     async says(label) { const button = asked.at(-1)?.buttons.find((each) => each.text === label); assert.ok(button, `"${label}" among ${JSON.stringify(asked.at(-1))}`); button.onPress?.(); await page.settle(); },
   };
 }
+
+/** The real resume builder over a draft with its jobs' records beside it. */
+async function openBuilder({ content = {}, draft = {}, step = 1, refuse, compareWith } = {}) {
+  const server = { sent: [], pushed: 0, round: 1, refuse, draft: {
+    template_key: 'classic', saved: true, updated_at: '1', profile_revision: 'p1', style: { font: null, accent: null, show_photo: false },
+    content: { full_name: 'Meena Kulkarni', skills: [], ...copy({ experience: LISTS.experience, projects: LISTS.projects, education: LISTS.education }), ...copy(content) }, records: copy(LISTS.records), ...copy(draft),
+  } };
+  const asked = [];
+  const opened = [];
+  const said = [];
+  const kept = {};
+  const api = {
+    getResumeDraft: async () => copy(server.draft),
+    getResumeTemplates: async () => ({ version: '1', templates: [{ key: 'classic', name: 'Classic' }] }),
+    saveResumeDraft: async (_key, body, style, _at, _profile, _step, records) => {
+      const problem = server.refuse?.();
+      if (problem) throw problem;
+      server.sent.push(copy({ content: body, style, ...(records ? { records } : {}) }));
+      server.draft = { ...server.draft, content: copy(body), style, ...(records ? { records: copy(records) } : {}), updated_at: String(++server.round) };
+      return copy(server.draft);
+    },
+    pushResumeDraft: async () => { server.pushed++; return { resume_version_id: 'v2' }; },
+    keepResumeDraft: async () => ({}), resetResumeDraft: async () => ({}), previewResumeDraft: async () => ({ pages: [], mime: 'image/png' }), downloadAndShareResumePdf: async () => ({}),
+  };
+  const page = screen(() => view.ResumeBuilderScreen({ onDone: () => opened.push('done'), onBack: () => opened.push('left'), startWithTemplates: false, initialStep: step, api, profile: { fromUpload: false, compareWith } }));
+  const listener = () => ({ remove() {} });
+  const shared = partsOf(page, async () => ({}), opened, asked);
+  Object.assign(shared, {
+    'react-native': new Proxy(reactNative, { get: (names, name) => ({ AppState: { addEventListener: listener }, Keyboard: { addListener: listener, dismiss() {} }, BackHandler: { addEventListener: listener } })[name] ?? names[name] }),
+    '@/components/feedback/AppToast': { AppToast: { error: (words) => said.push(words), success() {}, info() {} } },
+    '@/components/resume-builder/BuilderFields': { ...shared['@/components/resume-builder/BuilderFields'], BuilderRepeater: 'BuilderRepeater' },
+    '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async (key) => kept[key] ?? null, setItem: async (key, value) => { kept[key] = value; }, removeItem: async (key) => { delete kept[key]; } } },
+    '@/services/api/resumeBuilder': { DEFAULT_RESUME_STYLE: { font: null, accent: null, show_photo: false } },
+    '@/services/storage/resumeDraftQueue': load('services/storage/resumeDraftQueue.ts'),
+    '@/services/profile/draftChanges': load('services/profile/draftChanges.ts'),
+    '@/utils/indianMobile': load('utils/indianMobile.ts'),
+    '@/services/api/client': { ApiError, getBaseUrl: () => 'test' },
+  });
+  shared['./resume-builder/model'] = shared['@/screens/onboarding/resume-builder/model'];
+  shared['./resume-builder/useResumeBuilderDraft'] = load('screens/onboarding/resume-builder/useResumeBuilderDraft.ts', shared);
+  shared['./resume-builder/BuilderEntries'] = load('screens/onboarding/resume-builder/BuilderEntries.tsx', shared);
+  const view = load('screens/onboarding/ResumeBuilderScreen.tsx', shared);
+  await page.settle();
+  const named = (label) => page.all().find((node) => node.props.accessibilityLabel === label);
+  return {
+    page, server, asked, opened, said, named,
+    last: () => server.sent.at(-1),
+    async go(label) { assert.ok(named(label), `${label}: ${page.text()}`); await named(label).props.onPress(); await page.settle(); },
+    async types(label, value) { assert.ok(named(label), `a "${label}" box: ${page.text()}`); named(label).props.onChangeText(value); await page.settle(); },
+  };
+}
 /** A server from before the lists: the page is the one it was. */
 const NO_LISTS = { useCareerLists: () => ({ saved: null, changed: false, discard() {}, load: async () => null }) };
-module.exports = { NO_LISTS, ApiError, LISTS, LEVELS, openProfile, job, paid };
+module.exports = { NO_LISTS, ApiError, LISTS, LEVELS, openProfile, openBuilder, job, paid };
