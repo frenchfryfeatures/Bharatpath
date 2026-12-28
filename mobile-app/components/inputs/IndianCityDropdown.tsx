@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import { CaretDown, Check, MagnifyingGlass, MapPin, X } from 'phosphor-react-native';
 import { AppModal as Modal } from '@/components/layout/AppModal';
-import { Colors, Radii } from '@/theme/tokens';
+import { Colors, FormBox, Radii } from '@/theme/tokens';
 
 export interface IndianCityOption {
   name: string;
@@ -491,19 +491,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   trigger: {
-    minHeight: 52,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   triggerCompact: {
-    minHeight: 46,
-    borderRadius: 12,
+    minHeight: 40,
   },
   triggerInvalid: {
     borderColor: '#D9383A',

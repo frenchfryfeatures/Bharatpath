@@ -31,6 +31,7 @@ import { AppAlert } from '@/components/feedback/AppAlert';
 import { formatSalaryInput } from '@/utils/salaryInput';
 import { formatSalaryDisplay, parseSalaryInput } from '@/screens/onboarding/conversationValidation';
 import { ApiError } from '@/services/api/client';
+import { FormBox, FormText } from '@/theme/tokens';
 import {
   getJobPreferenceOptions,
   getJobPreferences,
@@ -575,22 +576,20 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   input: {
-    minHeight: 52,
-    padding: 14,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#fff',
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#0A1931',
   },
   invalid: { borderColor: '#A33A2B' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   addButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
+    width: FormBox.minHeight,
+    height: FormBox.minHeight,
+    borderRadius: FormBox.borderRadius,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     alignItems: 'center',
@@ -624,7 +623,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryButton: {
-    minHeight: 52,
+    minHeight: 48,
     paddingHorizontal: 22,
     borderRadius: 999,
     backgroundColor: '#5F4DB2',
@@ -637,7 +636,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   secondaryButton: {
-    minHeight: 52,
+    minHeight: 48,
     paddingHorizontal: 18,
     borderRadius: 999,
     borderWidth: 1,
@@ -650,5 +649,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0A1931',
   },
-  skeleton: { height: 52, borderRadius: 14, backgroundColor: '#EDE8E1' },
+  skeleton: { height: FormBox.minHeight, borderRadius: FormBox.borderRadius, backgroundColor: '#EDE8E1' },
 });

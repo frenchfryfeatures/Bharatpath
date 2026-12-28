@@ -20,7 +20,7 @@ import {
   EyeSlash,
   WarningCircle,
 } from 'phosphor-react-native';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Colors, FormBox, FormText, Radii, Spacing } from '@/theme/tokens';
 import { signInWithEmail, AuthSession, CandidateProfileResponse } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
 import { useAuthContext } from '@/context/AuthContext';
@@ -443,9 +443,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface.card,
     borderWidth: 1.5,
     borderColor: Colors.surface.border,
-    borderRadius: Radii.input,
+    borderRadius: FormBox.borderRadius,
     paddingHorizontal: Spacing.base,
-    minHeight: 52,
+    minHeight: FormBox.minHeight,
   },
   inputWrapperFocused: {
     borderColor: Colors.brandAccent,
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     fontFamily: 'GeneralSans-Regular',
-    fontSize: 15,
+    fontSize: FormText,
     color: Colors.navy,
     paddingVertical: Platform.OS === 'ios' ? 0 : 8,
   },
@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: Colors.brandAccent,
-    height: 54,
+    height: 48,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

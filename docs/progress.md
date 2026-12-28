@@ -9,6 +9,31 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Slimmer boxes, switches and tabs on the forms
+
+Asked for by the user: the boxes and the Yes/No switch looked too tall.
+
+- **Every box a form is filled in with is one slim shape**: 44 tall (it was 52), corners of 10
+  (14 or 16), words of 15. Text, dropdowns, dates, the city and the phone number read it from
+  `FormBox` and `FormText` in `theme/tokens.ts`, so change it there and nowhere else. A long
+  description starts at 96 (it was 120).
+- **The Yes/No switch and the Job / Internship / Project tabs are 42 tall** (they were 54).
+  Each still answers to a press 5 above and below itself, so it is no harder to hit.
+- **The button under these forms is 48 tall** (it was 56): `slim` on `PrimaryButton`, which
+  other pages do not set.
+- The same boxes are on Sign up, Sign in, Forgot password, Career details, Job preferences and
+  the job filters, so those changed with them, or a dropdown would sit beside a taller box.
+
+Tests: new `form-box-size.cjs` holds every box to the one shape and the switch below it. All
+105 app test files pass, types clean, lint 0 errors. Looked at in a browser at 390 and 320
+wide: sign up, sign in, about you, work, education, skills and Check your details. Career
+details, Job preferences, the job filters and Forgot password were not opened, and nothing was
+seen on a real phone. No server change.
+
+**Next:** the user's next onboarding screen. The website waits until they say the app is done.
+
+---
+
 ## 2026-12-28 — Job, Internship and Project are tabs with a sliding highlight
 
 Asked for by the user, with a picture of the tabs they wanted.

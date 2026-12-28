@@ -46,6 +46,7 @@ import {
     type CareerProfile
 } from '@/services/api/career';
 import { logger } from '@/utils/logger';
+import { FormBox, FormText } from '@/theme/tokens';
 
 const groups = [
   { key: 'basic', title: 'Basic details' },
@@ -1028,23 +1029,19 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   input: {
-    minHeight: 52,
-    padding: 14,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#fff',
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#0A1931',
   },
   disabledInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 52,
-    paddingHorizontal: 14,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#E7E0D4',
     backgroundColor: '#F3F4F6',
@@ -1052,7 +1049,7 @@ const styles = StyleSheet.create({
   disabledInputText: {
     flex: 1,
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#6B7280',
   },
   invalid: { borderColor: '#A33A2B' },

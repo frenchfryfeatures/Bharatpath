@@ -9,6 +9,7 @@ import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, Keyboard, Key
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Plus, PencilSimple, Trash, X } from 'phosphor-react-native';
 import { sections, rowErrors, validationMessage, proficiencyOptions, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
+import { FormBox, FormText } from '@/theme/tokens';
 type Place = Pick<TextInput, 'measureInWindow'>;
 const FocusContext = createContext<(place: Place | null, above?: number) => void>(() => { });
 /** Brings a box in this scroll above the keyboard, or an entry just opened to the top. */
@@ -186,8 +187,8 @@ const styles = StyleSheet.create({
   }, field: { gap: 7 }, dateRow: { flexDirection: 'row', gap: 6 }, datePart: { flex: 1, minWidth: 0 }, label: {
     fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: '#0A1931'
   }, input: {
-    minHeight: 52, borderWidth: 1, borderColor: '#DDD6C7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontFamily: 'GeneralSans-Regular', fontSize: 15, color: '#0A1931', backgroundColor: '#fff'
-  }, textArea: { minHeight: 104, textAlignVertical: 'top' }, invalid: { borderColor: '#993A22' }, hint: {
+    ...FormBox, borderWidth: 1, borderColor: '#DDD6C7', fontFamily: 'GeneralSans-Regular', fontSize: FormText, color: '#0A1931', backgroundColor: '#fff'
+  }, textArea: { minHeight: 96, textAlignVertical: 'top' }, invalid: { borderColor: '#993A22' }, hint: {
     fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: '#5F6B80'
   }, checkboxRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { SecondaryButton } from '@/components/buttons/SecondaryButton';
 import { SkillSuggestions } from '@/components/resume-builder/SkillSuggestions';
 import { Chip } from '@/components/ui/Chip';
+import { FormBox } from '@/theme/tokens';
 import type { StepProps } from './AboutStep';
 import { FieldError, Labelled, QuickPage, TextBox, styles } from './QuickParts';
 
@@ -32,7 +33,7 @@ export function SkillsStep({ content, patch, busy, onBack, onNext, notSaved }: S
       </Labelled>}
       <TextBox label="Add a skill" value={typed} onChangeText={setTyped} placeholder="e.g. MS Excel" returnKeyType="done" submitBehavior="submit" onSubmitEditing={() => add(typed)} />
       <SkillSuggestions typed={typed} exclude={skills} onPick={add} />
-      <SecondaryButton label="Add" onPress={() => add(typed)} disabled={!typed.trim()} />
+      <SecondaryButton label="Add" style={{ paddingVertical: FormBox.paddingVertical }} onPress={() => add(typed)} disabled={!typed.trim()} />
       <FieldError>{tried && left > 0 ? `Add ${left} more to go on.` : undefined}</FieldError>
     </QuickPage>
   );

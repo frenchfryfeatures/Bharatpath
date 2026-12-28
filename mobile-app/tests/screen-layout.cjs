@@ -70,6 +70,7 @@ test('an icon dropdown draws the icon alone and still opens its choices', () => 
     '@/components/layout/AppModal': { AppModal: 'Modal' },
     '@/components/AppText': { Text: 'Text' },
     'phosphor-react-native': { CaretDown: 'caret', Check: 'check', X: 'x' },
+    '@/theme/tokens': { FormBox: { minHeight: 44 }, FormText: 15 },
   };
   const code = ts.transpileModule(read('components/inputs/DropdownSelect.tsx'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true },

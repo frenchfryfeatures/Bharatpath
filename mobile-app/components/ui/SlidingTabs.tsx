@@ -33,6 +33,7 @@ export function SlidingTabs<Key extends string>({ label, options, selected, onCh
         {options.map((option, at) => (
           <Pressable key={option.key} accessibilityRole="tab" accessibilityState={{ selected: at === index }}
             accessibilityLabel={option.count ? `${option.label}, ${option.count} added` : option.label}
+            hitSlop={{ top: 5, bottom: 5 }}
             // It moves at once: the boxes of the next tab take a moment to draw.
             onPress={() => { if (at === index) return; slide(at); onChange(option.key); }}
             style={[styles.tab, !part && at === index && styles.highlight]}>
@@ -47,12 +48,12 @@ export function SlidingTabs<Key extends string>({ label, options, selected, onCh
 }
 
 const styles = StyleSheet.create({
-  track: { padding: 4, borderRadius: Radii.pill, backgroundColor: Colors.surface.tint, borderWidth: 1, borderColor: Colors.surface.border },
+  track: { padding: 3, borderRadius: Radii.pill, backgroundColor: Colors.surface.tint, borderWidth: 1, borderColor: Colors.surface.border },
   row: { flexDirection: 'row' },
   // A line and not a shadow: on Android a raised one is drawn over the words.
   highlight: { backgroundColor: Colors.surface.card, borderRadius: Radii.pill, borderWidth: 1, borderColor: Colors.surface.borderSecondary },
   thumb: { position: 'absolute', top: 0, bottom: 0, left: 0 },
-  tab: { flex: 1, minHeight: 44, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  tab: { flex: 1, minHeight: 34, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   text: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.text.muted, textAlign: 'center' },
   chosen: { color: Colors.brandAccent },
   count: { fontFamily: 'GeneralSans-Medium', fontSize: 13 },

@@ -7,7 +7,7 @@ import { ArrowLeft, CaretDown, CaretRight, Plus, Trash } from 'phosphor-react-na
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
-import { Colors, Radii } from '@/theme/tokens';
+import { Colors, FormBox, FormText } from '@/theme/tokens';
 import { MAX_LINES } from '@/utils/quickResume';
 
 export function QuickPage({ step, title, subtitle, onBack, onContinue, continueLabel = 'Continue', skip, busy = false, notSaved = false, jump, children }: {
@@ -49,7 +49,7 @@ export function QuickPage({ step, title, subtitle, onBack, onContinue, continueL
         </BuilderScroll>
         <View style={styles.footer}>
           {notSaved && <Text accessibilityLiveRegion="polite" style={styles.hint}>Not saved yet. Your answers are kept on this phone.</Text>}
-          <PrimaryButton label={continueLabel} onPress={onContinue} loading={busy} />
+          <PrimaryButton slim label={continueLabel} onPress={onContinue} loading={busy} />
           {skip && <Pressable onPress={skip} disabled={busy} accessibilityRole="button" hitSlop={6} style={styles.skip}><Text style={styles.link}>Skip for now</Text></Pressable>}
         </View>
       </KeyboardFrame>
@@ -145,16 +145,16 @@ export const styles = StyleSheet.create({
   heading: { gap: 6 },
   title: { fontFamily: 'GeneralSans-Semibold', fontSize: 26, lineHeight: 32, letterSpacing: -0.5, color: Colors.navy },
   subtitle: { fontFamily: 'GeneralSans-Regular', fontSize: 15, lineHeight: 22, color: Colors.text.muted },
-  footer: { gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: 1, borderTopColor: Colors.surface.hairline },
+  footer: { gap: 6, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, borderTopWidth: 1, borderTopColor: Colors.surface.hairline },
   skip: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   link: { fontFamily: 'GeneralSans-Semibold', fontSize: 15, lineHeight: 21, color: Colors.brandAccent },
   danger: { color: Colors.red.fg },
-  field: { gap: 7 },
+  field: { gap: 6 },
   label: { fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: Colors.navy },
   hint: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: Colors.text.muted },
   error: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 19, color: Colors.red.fg },
-  input: { minHeight: 52, borderWidth: 1, borderColor: Colors.surface.borderSecondary, borderRadius: Radii.input, paddingHorizontal: 14, paddingVertical: 13, fontFamily: 'GeneralSans-Regular', fontSize: 16, color: Colors.navy, backgroundColor: Colors.surface.card },
-  long: { minHeight: 120, textAlignVertical: 'top' },
+  input: { ...FormBox, borderWidth: 1, borderColor: Colors.surface.borderSecondary, fontFamily: 'GeneralSans-Regular', fontSize: FormText, color: Colors.navy, backgroundColor: Colors.surface.card },
+  long: { minHeight: 96, textAlignVertical: 'top' },
   focused: { borderColor: Colors.brandAccent },
   invalid: { borderColor: Colors.red.fg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -165,7 +165,7 @@ export const styles = StyleSheet.create({
   section: { gap: 10 },
   sectionTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 25, color: Colors.navy },
   toggle: { borderBottomWidth: 1, borderBottomColor: Colors.surface.border },
-  toggleRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  toggleRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   pressed: { opacity: 0.6 },
   toggleTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
   opened: { gap: 14, paddingTop: 6, paddingBottom: 14 },

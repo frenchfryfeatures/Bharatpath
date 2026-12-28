@@ -14,6 +14,8 @@ interface PrimaryButtonProps {
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   variant?: 'accent' | 'navy';
+  /** Under a form, where the boxes are slim too. */
+  slim?: boolean;
   style?: ViewStyle;
   accessibilityLabel?: string;
 }
@@ -26,6 +28,7 @@ export function PrimaryButton({
   leftIcon,
   rightIcon,
   variant = 'accent',
+  slim = false,
   style,
   accessibilityLabel,
 }: PrimaryButtonProps) {
@@ -40,6 +43,7 @@ export function PrimaryButton({
       style={({ pressed }) => [
         styles.button,
         isNavy && styles.buttonNavy,
+        slim && styles.slim,
         disabled && styles.disabled,
         pressed && !disabled && !loading && styles.pressed,
         style,
@@ -69,6 +73,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     borderRadius: Radii.pill,
     minHeight: Layout.minTouchTarget,
+  },
+  slim: {
+    paddingVertical: 14,
   },
   buttonNavy: {
     backgroundColor: Colors.button.primaryNavyBg, // #0A1931

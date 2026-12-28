@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: Colors.brandAccent,
-    height: 54,
+    height: 48,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

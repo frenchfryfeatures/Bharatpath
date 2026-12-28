@@ -21,7 +21,7 @@ import {
   type CountryCode,
 } from 'libphonenumber-js';
 import { CaretDown, Check, MagnifyingGlass, X } from 'phosphor-react-native';
-import { Colors } from '@/theme/tokens';
+import { Colors, FormBox, FormText } from '@/theme/tokens';
 import { indianMobileDigits } from '@/utils/indianMobile';
 
 export interface PhoneNumberInputProps {
@@ -415,9 +415,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     // >= 3:1 against white, so the field's edge is visible (BP-13).
     borderColor: '#8E8676',
-    borderRadius: 16,
-    height: 52,
-    minHeight: 52,
+    borderRadius: FormBox.borderRadius,
+    minHeight: FormBox.minHeight,
     overflow: 'hidden',
   },
   inputContainerFocused: {
@@ -446,8 +445,8 @@ const styles = StyleSheet.create({
   countryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     gap: 8,
     backgroundColor: 'transparent',
   },
@@ -462,18 +461,18 @@ const styles = StyleSheet.create({
   },
   divider: {
     width: 1,
-    height: 28,
+    height: 24,
     backgroundColor: '#E7E0D4',
   },
   textInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: FormText,
     fontFamily: 'GeneralSans-Regular',
     fontWeight: '400',
     color: '#0A1931',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    minHeight: 50,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 40,
   },
   hintText: {
     fontSize: 12,

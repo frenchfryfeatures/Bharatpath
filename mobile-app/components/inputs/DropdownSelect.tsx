@@ -14,6 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Text } from '@/components/AppText';
+import { FormBox, FormText } from '@/theme/tokens';
 import { CaretDown, Check, X } from 'phosphor-react-native';
 
 export interface SelectOption {
@@ -175,10 +176,7 @@ export function DropdownSelect({
 
 const styles = StyleSheet.create({
   trigger: {
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#FFFFFF',
@@ -201,7 +199,7 @@ const styles = StyleSheet.create({
   triggerText: {
     flex: 1,
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#0A1931',
   },
   triggerPlaceholder: {

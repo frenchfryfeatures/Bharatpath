@@ -258,7 +258,7 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
               : source === 'file' ? 'Your file stays your resume, exactly as it is.'
                 : 'What you change here goes into a new resume in our layout. A file you leave unchanged stays as it is.'}
         </Text>
-        <PrimaryButton label="This is right, continue" loading={busy} onPress={() => void approve()} />
+        <PrimaryButton slim label="This is right, continue" loading={busy} onPress={() => void approve()} />
       </View>
     </SafeAreaView>
   );
