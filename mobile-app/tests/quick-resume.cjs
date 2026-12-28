@@ -18,8 +18,13 @@ async function building(change = {}) {
   return { phone, app, ...app, page: app.page };
 }
 const about = async (app) => { await app.types('Full name', 'Meena Kulkarni'); await app.page.press('Pune'); await app.page.press('Continue'); };
+/** On to another tab. With nothing in it yet, its boxes are already open. */
+const tab = async (app, name) => {
+  app.page.all().find((node) => node.props.accessibilityRole === 'tab' && node.props.accessibilityLabel.startsWith(name)).props.onPress();
+  await app.page.settle();
+};
 const internship = async (app) => {
-  await app.page.press('Add internship');
+  await tab(app, 'Internship');
   await app.chooses('No');
   await app.types('Company name', 'Reliance Retail');
   await app.types('Your role', 'Sales Intern');
@@ -161,7 +166,7 @@ test('work: several jobs, internships and projects, each opened from its own lin
   await page.press('Add another job');
   await job(app, { company: 'Reliance', title: 'Cashier', start: '2020-01', end: '2022-12', salary: '' });
   await internship(app);
-  await page.press('Add project');
+  await tab(app, 'Project');
   await app.types('Project name', 'Shop billing app');
   await app.types('Description', 'Built it for my uncle’s shop.');
   await page.press('Continue');
@@ -172,6 +177,7 @@ test('work: several jobs, internships and projects, each opened from its own lin
   assert.equal(content.projects[0].name, 'Shop billing app');
   await app.back();
   assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name'), undefined, 'all closed');
+  assert.deepEqual(tabsOf(page), [['Job, 2 added', true], ['Internship, 1 added', false], ['Project, 1 added', false]]);
   await page.press('Teller');
   assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name').props.value, 'HDFC Bank');
   await page.press('Remove this job');
@@ -180,6 +186,40 @@ test('work: several jobs, internships and projects, each opened from its own lin
   assert.deepEqual(phone.server.draft.content.experience.map((row) => row.company), ['Reliance', 'Reliance Retail']);
   assert.match(page.text(), /Enter your annual salary/, 'the older one is the latest now');
   assert.deepEqual(phone.server.draft.records.jobs.map((each) => each.company_name), ['Reliance']);
+});
+
+const tabsOf = (page) => page.all().filter((node) => node.props.accessibilityRole === 'tab').map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.selected]);
+test('work: one kind at a time, and going to another tab and back loses nothing', async () => {
+  const { app, page } = await building();
+  await working(app);
+  assert.deepEqual(tabsOf(page), [['Job', true], ['Internship', false], ['Project', false]]);
+  assert.doesNotMatch(page.text(), /Add internship|Add project|Your role|Project name/, 'only jobs are showing');
+  await app.types('Company name', 'HDFC Bank');
+  await tab(app, 'Internship');
+  assert.match(page.text(), /Are you still interning here\?/);
+  assert.doesNotMatch(page.text(), /Total work experience|Annual salary/);
+  await tab(app, 'Job');
+  assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name').props.value, 'HDFC Bank', 'as they left it, still open');
+});
+
+test('work: Continue goes to the tab that still needs something', async () => {
+  const { app, page } = await building();
+  await working(app);
+  await job(app);
+  await tab(app, 'Internship');
+  await app.types('Company name', 'Reliance Retail');
+  await tab(app, 'Project');
+  await page.press('Continue');
+  assert.deepEqual(tabsOf(page).find(([, selected]) => selected), ['Internship, 1 added', true]);
+  assert.match(page.text(), /Enter your role|Enter your job title/);
+});
+
+test('work: a fresher has no job tab, and starts at an internship', async () => {
+  const { app, page } = await building();
+  await fresher(app);
+  assert.deepEqual(tabsOf(page), [['Internship', true], ['Project', false]]);
+  assert.match(page.text(), /Are you still interning here\?/);
+  assert.match(page.text(), /Skip for now/);
 });
 
 test('work: a fresher with a job is told what it means, and can say it was an internship', async () => {

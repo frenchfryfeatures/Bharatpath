@@ -11,7 +11,7 @@ import type { CareerDetails } from '@/services/api/career';
 import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import { taxonomyKeys } from '@/services/api/taxonomyState';
 import { CURRENCIES, NEW_JOB, NOTICE_PERIODS, NO_RECORDS, isNewJob, jobsBeside, monthsWorked, type CareerRecords, type JobRecord } from '@/utils/careerRecords';
-import { asInternship, blankRow, entryErrors, isBlank, kindOf, linesOf, monthBefore, outOfOrder, regroup, spanOf, type EntryKind, type EntryRow } from '@/utils/quickResume';
+import { asInternship, blankRow, isBlank, kindOf, linesOf, monthBefore, outOfOrder, regroup, spanOf, type EntryKind, type EntryRow } from '@/utils/quickResume';
 import { formatSalaryInput } from '@/utils/salaryInput';
 import { AddRow, Hint, Labelled, LinesBox, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
 
@@ -64,10 +64,10 @@ export function useWork({ content, records = NO_RECORDS, patch }: { content: Res
 /** The job their profile speaks of: where they work now, or the first one. */
 export const latestJob = (jobs: EntryRow[]) => Math.max(0, jobs.findIndex((job) => job.is_current));
 
-const WORDS: Record<EntryKind, { title: string; one: string; none: string; most: number }> = {
-  job: { title: 'Jobs', one: 'job', none: 'Add each place you have worked, the latest first.', most: 40 },
-  internship: { title: 'Internships', one: 'internship', none: 'Any internship, apprenticeship or articleship.', most: 40 },
-  project: { title: 'Projects', one: 'project', none: 'Something you made, at college, at work or on your own.', most: 40 },
+export const WORDS: Record<EntryKind, { tab: string; title: string; one: string; none: string; most: number }> = {
+  job: { tab: 'Job', title: 'Jobs', one: 'job', none: 'Add each place you have worked, the latest first.', most: 40 },
+  internship: { tab: 'Internship', title: 'Internships', one: 'internship', none: 'Any internship, apprenticeship or articleship.', most: 40 },
+  project: { tab: 'Project', title: 'Projects', one: 'project', none: 'Something you made, at college, at work or on your own.', most: 40 },
 };
 const YES_NO = [{ value: 'YES', label: 'Yes' }, { value: 'NO', label: 'No' }] as const;
 const LINES = 'Write one point on each line. Press Enter to start the next one.';
@@ -75,7 +75,7 @@ const text = (value: unknown) => String(value ?? '');
 const titleOf = (kind: EntryKind, row: EntryRow) => text(kind === 'project' ? row.name : row.job_title || row.company).trim() || `New ${WORDS[kind].one}`;
 const detailOf = (kind: EntryKind, row: EntryRow) => [kind === 'project' ? row.role : row.job_title ? row.company : '', spanOf(row)].filter(Boolean).join(' · ');
 
-export function WorkSection({ kind, work, open, setOpen, errorsOf, needed }: {
+export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, titled = true, look }: {
   kind: EntryKind;
   work: Work;
   open: OpenEntry;
@@ -83,13 +83,16 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed }: {
   /** What each still needs, once they have tried to go on. */
   errorsOf?: (kind: EntryKind, index: number) => Record<string, string>;
   needed?: React.ReactNode;
+  /** Off under a tab, which says it already. */
+  titled?: boolean;
+  look?: number;
 }) {
   const { title, one, none, most } = WORDS[kind];
   const rows = work.rows(kind);
   const shown = open?.kind === kind && open.index >= rows.length ? [...rows, blankRow(kind)] : rows;
   return (
     <View style={styles.section}>
-      <SectionTitle>{title}</SectionTitle>
+      {titled && <SectionTitle>{title}</SectionTitle>}
       {needed}
       {kind === 'job' && <TotalWork work={work} />}
       {!shown.length && <Hint>{none}</Hint>}
@@ -99,7 +102,7 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed }: {
         const form = { row, errors: { ...errors, ...(outOfOrder(row) ? { end_date: outOfOrder(row) as string } : {}) }, change: (values: EntryRow, record?: Partial<JobRecord>) => work.change(kind, index, values, record) };
         return (
           <Toggle key={index} title={titleOf(kind, row)} detail={detailOf(kind, row)} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
-            open={isOpen} onPress={() => setOpen(isOpen ? null : { kind, index })}>
+            open={isOpen} look={look} onPress={() => setOpen(isOpen ? null : { kind, index })}>
             {kind === 'project' ? <ProjectForm {...form} /> : <PlaceForm {...form} kind={kind} job={kind === 'job' ? work.jobs[index] ?? NEW_JOB : undefined} />}
             <RemoveRow label={`Remove this ${one}`} onPress={() => { if (index < rows.length) work.remove(kind, index); setOpen(null); }} />
           </Toggle>

@@ -9,6 +9,52 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Job, Internship and Project are tabs with a sliding highlight
+
+Asked for by the user, with a picture of the tabs they wanted.
+
+- **"Your work so far" has one tab bar** in place of three sections down the page. The white
+  highlight slides to the tab pressed (`components/ui/SlidingTabs.tsx`, 260 ms, on the phone's
+  own animation thread; no slide for somebody who asked their phone for less motion). A
+  number on a tab says how many they have added there.
+- **A tab with nothing in it shows its boxes at once**, and going away and back leaves an entry
+  as it was. A fresher has two tabs, Internship and Project, as before.
+- **Continue goes to the tab that still needs something** and scrolls to the entry's first box,
+  also when that entry was already open. "Add at least one job" is now said under the tabs.
+- **Check your details keeps its list**, so that everything on the resume is in view there.
+
+Tests: new `sliding-tabs.cjs`, three new and two rewritten tests in `quick-resume.cjs` (the
+sections moved under tabs). All 104 app test files pass, types clean, lint 0 errors. Watched
+in a browser at 390 and 320 wide: the highlight passes through 26 to 28 places on its way.
+Not seen on a real phone. No server change.
+
+**Next:** more app onboarding screens as the user sends them. The website waits until the user
+says the app's screens are finished.
+
+---
+
+## 2026-12-28 — A full draft of the Terms and Conditions
+
+Asked for by the user, with the Naukri and Kaabil terms as references. The draft is
+`docs/Terms and Conditions - BharatPath.docx`: 32 sections in seven parts (everyone, students,
+employers, colleges, payments, content and privacy, legal). The wording is ours and follows
+what the product does today. **It is a draft, not live**: the website and the app still show
+the short terms of 3 November 2026 (`tests/legal-links.cjs` holds those two equal).
+
+- **Blanks for the client:** registered company name, CIN, office address, Grievance Officer,
+  city for the courts, publishing date. They are highlighted.
+- **Decisions marked as Word comments:** refunds (E18, our proposal), under 18s, the limit on
+  what we pay, complaint times, video practice (E46), AI Interviews (E47), and the reminder of
+  the terms that the IT Rules now ask for every three months, which nothing sends yet.
+- **Found while checking:** deleting an account does not stop its UPI AutoPay renewal. The
+  mandate and the plan are kept, and the renewal sweep does not look at the account. No real
+  payment provider is connected yet, so nobody has been charged. Section 22.3 asks the student
+  to turn renewal off first.
+
+**Next:** the client fills the blanks, a lawyer reads it, then both screens take the new words.
+
+---
+
 ## 2026-12-28 — Every old job and course answer is back, with room to breathe
 
 Asked for by the user on the app's five quick pages and on Check your details. Changing the

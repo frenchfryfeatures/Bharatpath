@@ -1,0 +1,64 @@
+// The tabs whose highlight slides to the one chosen (2026-12-28).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, screen, reactNative } = require('./support/screen.cjs');
+
+const OPTIONS = [{ key: 'job', label: 'Job', count: 2 }, { key: 'internship', label: 'Internship', count: 0 }, { key: 'project', label: 'Project' }];
+
+async function tabs({ still = false } = {}) {
+  const moves = [];
+  const seen = { selected: 'job', chosen: [] };
+  const native = new Proxy({}, { get: (_, name) => (name === 'Animated' ? {
+    View: 'Animated.View',
+    Value: class { constructor(value) { this.value = value; } interpolate({ outputRange }) { return { of: this, outputRange }; } },
+    timing: (value, options) => ({ start() { moves.push(options); value.value = options.toValue; } }),
+  } : name === 'Easing' ? { out: () => 'out', cubic: 'cubic' } : reactNative[name]) });
+  let view;
+  const page = screen(() => view.SlidingTabs({ label: 'What to add', options: OPTIONS, selected: seen.selected, onChange: (key) => { seen.chosen.push(key); seen.selected = key; } }));
+  view = load('components/ui/SlidingTabs.tsx', {
+    react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': native,
+    '@/hooks/useReducedMotion': { useReducedMotion: () => still },
+    '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
+  });
+  await page.settle();
+  const flat = (style) => Object.assign({}, ...[style].flat(9).filter(Boolean));
+  const tab = (label) => page.all().find((node) => node.props.accessibilityRole === 'tab' && node.props.accessibilityLabel.startsWith(label));
+  const measure = async (width) => { page.all().find((node) => node.props.onLayout).props.onLayout({ nativeEvent: { layout: { width } } }); await page.settle(); };
+  return { page, seen, moves, flat, tab, measure, thumb: () => page.all().find((node) => node.type === 'Animated.View') };
+}
+
+test('the highlight slides to the tab pressed, on the phone’s own animation thread', async () => {
+  const { page, seen, moves, flat, measure, thumb } = await tabs();
+  await measure(300);
+  assert.equal(flat(thumb().props.style).width, 100, 'a third of the row');
+  assert.deepEqual(flat(thumb().props.style).transform[0].translateX.outputRange, [0, 100], 'one tab along for each step');
+  assert.equal(moves.length, 0, 'it starts in place');
+  await page.press('Project');
+  assert.deepEqual(seen.chosen, ['project']);
+  assert.equal(moves.length, 1, 'once, not again when the page answers');
+  assert.equal(moves[0].toValue, 2);
+  assert.ok(moves[0].duration >= 200 && moves[0].duration <= 350, `${moves[0].duration} ms`);
+  assert.equal(moves[0].useNativeDriver, true);
+  await page.press('Project');
+  assert.deepEqual([seen.chosen.length, moves.length], [1, 1], 'the one they are on does nothing');
+});
+
+test('the page can move it too, and nothing slides for somebody who asked for less motion', async () => {
+  const first = await tabs();
+  first.seen.selected = 'internship';
+  await first.page.settle();
+  assert.equal(first.moves.at(-1).toValue, 1);
+  const calm = await tabs({ still: true });
+  await calm.page.press('Internship');
+  assert.equal(calm.moves[0].duration, 0);
+});
+
+test('a screen reader hears which is chosen and how many are in each', async () => {
+  const { tab, page, flat } = await tabs();
+  assert.deepEqual(['Job', 'Internship', 'Project'].map((name) => [tab(name).props.accessibilityLabel, tab(name).props.accessibilityState.selected]),
+    [['Job, 2 added', true], ['Internship', false], ['Project', false]]);
+  assert.match(page.text(), /Job 2/);
+  assert.doesNotMatch(page.text(), /0/);
+  assert.ok(flat(tab('Job').props.style).backgroundColor, 'the first is marked before the row is measured');
+  assert.equal(flat(tab('Project').props.style).backgroundColor, undefined);
+});

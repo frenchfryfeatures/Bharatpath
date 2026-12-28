@@ -1,11 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { SlidingTabs } from '@/components/ui/SlidingTabs';
 import { entryErrors, isBlank, type EntryKind } from '@/utils/quickResume';
 import { isNewJob } from '@/utils/careerRecords';
 import type { StepProps } from './AboutStep';
 import type { WorkStatus } from './CareerStep';
 import { FieldError, QuickPage } from './QuickParts';
-import { WorkSection, latestJob, useWork, type OpenEntry } from './WorkSections';
+import { WORDS, WorkSection, latestJob, useWork } from './WorkSections';
 
 export function WorkStep({ content, records, patch, status, onStatus, onBack, onNext, notSaved }: StepProps & {
   status: WorkStatus | null;
@@ -17,8 +18,19 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
   latest.current = work;
   const experienced = status === 'EXPERIENCED';
   const kinds: EntryKind[] = experienced ? ['job', 'internship', 'project'] : [...(work.rows('job').length ? ['job' as const] : []), 'internship', 'project'];
-  // A working professional starts at their job, with its boxes showing.
-  const [open, setOpen] = useState<OpenEntry>(() => (experienced && !work.rows('job').length ? { kind: 'job', index: 0 } : null));
+  // One tab at a time: a working professional starts at their job, a fresher at what they have added.
+  const [tab, setTab] = useState<EntryKind>(() => (experienced ? 'job' : kinds.find((kind) => work.rows(kind).length) ?? kinds[0]));
+  const shown = kinds.includes(tab) ? tab : kinds[0];
+  // Which entry is open on each tab. One with nothing in it yet shows its boxes at once.
+  const [open, setOpen] = useState<Partial<Record<EntryKind, number | null>>>(() => Object.fromEntries(kinds.map((kind) => [kind, work.rows(kind).length ? null : 0])));
+  // A new number scrolls to what is open. Going to another tab leaves the page where it is.
+  const [look, setLook] = useState(0);
+  const [jump, setJump] = useState<{ y: number } | null>(null);
+  const show = (kind: EntryKind, index: number | null) => {
+    setTab(kind);
+    setOpen((now) => ({ ...now, [kind]: index }));
+    setLook((now) => now + 1);
+  };
   const [tried, setTried] = useState(false);
   const [wrong, setWrong] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -36,14 +48,17 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
       const index = work.rows(kind).findIndex((_, i) => Object.keys(errorsOf(kind, i)).length);
       if (index < 0) continue;
       setTried(true);
-      setOpen({ kind, index });
+      show(kind, index);
       return;
     }
     const jobs = work.rows('job').filter((_, i) => !isEmpty('job', i)).length;
     work.tidy();
     if (experienced && !jobs) {
       setWrong('Add at least one job. An internship or a project is not counted as one. If you have not had a job yet, go back and choose Fresher.');
-      setOpen({ kind: 'job', index: 0 });
+      setTab('job');
+      setOpen((now) => ({ ...now, job: 0 }));
+      setLook(0);
+      setJump({ y: 0 });
       return;
     }
     if (status !== 'FRESHER' || !jobs) { onNext(); return; }
@@ -59,9 +74,13 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
   const nothing = kinds.every((kind) => work.rows(kind).every((_, i) => isEmpty(kind, i)));
   return (
     <QuickPage step={3} title="Your work so far" subtitle={experienced ? 'Start with your latest job.' : 'An internship, a project, or anything you have done.'}
-      onBack={onBack} onContinue={next} busy={busy} notSaved={notSaved} skip={status === 'FRESHER' && nothing ? onNext : undefined}>
-      {kinds.map((kind) => <WorkSection key={kind} kind={kind} work={work} open={open} setOpen={(to) => { setWrong(undefined); setOpen(to); }} errorsOf={tried ? errorsOf : undefined} />)}
+      onBack={onBack} onContinue={next} busy={busy} notSaved={notSaved} jump={jump} skip={status === 'FRESHER' && nothing ? onNext : undefined}>
+      <SlidingTabs label="What to add" selected={shown} onChange={(kind) => { setWrong(undefined); setLook(0); setTab(kind); }}
+        options={kinds.map((kind) => ({ key: kind, label: WORDS[kind].tab, count: work.rows(kind).filter((_, i) => !isEmpty(kind, i)).length }))} />
       <FieldError>{wrong}</FieldError>
+      <WorkSection key={shown} kind={shown} work={work} titled={false} look={look} errorsOf={tried ? errorsOf : undefined}
+        open={typeof open[shown] === 'number' ? { kind: shown, index: open[shown] } : null}
+        setOpen={(to) => { setWrong(undefined); show(shown, to ? to.index : null); }} />
     </QuickPage>
   );
 }

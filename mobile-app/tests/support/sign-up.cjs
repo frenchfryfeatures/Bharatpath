@@ -172,7 +172,7 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     '@/services/profile/extractedResume': { extractCandidateResumeInfo: () => ({}) },
   };
   shared['@/components/feedback/AppToast'] = { AppToast: { error: (message) => phone.toasts.push(message), success() {}, info() {} } };
-  for (const name of ['Segmented', 'ChoiceCard', 'Chip']) shared[`@/components/ui/${name}`] = load(`components/ui/${name}.tsx`, shared);
+  for (const name of ['Segmented', 'SlidingTabs', 'ChoiceCard', 'Chip']) shared[`@/components/ui/${name}`] = load(`components/ui/${name}.tsx`, shared);
   shared['@/components/buttons/SecondaryButton'] = load('components/buttons/SecondaryButton.tsx', shared);
   shared['@/components/buttons/PrimaryButton'] = load('components/buttons/PrimaryButton.tsx', shared);
   shared['@/components/layout/AppModal'] = { AppModal: ({ visible, children }) => (visible ? children : null) };

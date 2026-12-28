@@ -10,7 +10,7 @@ import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
 import { Colors, Radii } from '@/theme/tokens';
 import { MAX_LINES } from '@/utils/quickResume';
 
-export function QuickPage({ step, title, subtitle, onBack, onContinue, continueLabel = 'Continue', skip, busy = false, notSaved = false, children }: {
+export function QuickPage({ step, title, subtitle, onBack, onContinue, continueLabel = 'Continue', skip, busy = false, notSaved = false, jump, children }: {
   step: number;
   title: string;
   subtitle: string;
@@ -21,6 +21,8 @@ export function QuickPage({ step, title, subtitle, onBack, onContinue, continueL
   skip?: () => void;
   busy?: boolean;
   notSaved?: boolean;
+  /** Scrolls here each time it is a new one. */
+  jump?: { y: number } | null;
   children: React.ReactNode;
 }) {
   const back = useRef(onBack);
@@ -38,7 +40,7 @@ export function QuickPage({ step, title, subtitle, onBack, onContinue, continueL
           </Pressable>
           <View style={styles.fill}><OnboardingProgress step={step - 1} total={5} bottomSpacing={0} /></View>
         </View>
-        <BuilderScroll>
+        <BuilderScroll jump={jump}>
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
@@ -102,13 +104,13 @@ export function LinesBox({ value, onChange, ...box }: { label: string; hint?: st
   );
 }
 
-/** One line that opens to its boxes and closes again. */
-export function Toggle({ title, detail, problem, open, onPress, children }: { title: string; detail?: string; problem?: string; open: boolean; onPress: () => void; children: React.ReactNode }) {
+/** One line that opens to its boxes and closes again. While open, the page scrolls to it for every new `look`; 0 stays put. */
+export function Toggle({ title, detail, problem, open, look = 1, onPress, children }: { title: string; detail?: string; problem?: string; open: boolean; look?: number; onPress: () => void; children: React.ReactNode }) {
   const Caret = open ? CaretDown : CaretRight;
   const reveal = useRef(useReveal());
   const place = useRef<View>(null);
   // The one closed above it was long, so this one has moved.
-  useEffect(() => { if (open) reveal.current?.(place.current, 0); }, [open]);
+  useEffect(() => { if (open && look) reveal.current?.(place.current, 0); }, [open, look]);
   return (
     <View ref={place} style={styles.toggle}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>

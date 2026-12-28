@@ -12,7 +12,7 @@ import { educationErrors } from '@/services/api/educationState';
 import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import { COURSE_TYPES, NEW_STUDY, NO_RECORDS, isBlankStudy, levelTitle, studiesOf, withCourse, withHighest, writeStudies, type CareerRecords, type EducationRecord, type Studies, type Study } from '@/utils/careerRecords';
 import { gradeError, readGrade, writeGrade, type EntryRow } from '@/utils/quickResume';
-import { AddRow, FieldError, Labelled, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
+import { AddRow, Labelled, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
 import type { SaveAnswers } from './WorkSections';
 
 const MOST = 20;
