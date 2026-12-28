@@ -206,6 +206,8 @@ const CODE_MESSAGES: Record<string, string> = {
   resume_builder_too_long: LONG_RESUME,
   resume_builder_draft_too_long: LONG_RESUME,
   resume_builder_incomplete: 'Add your name and at least one job, qualification or skill.',
+  resume_details_missing:
+    'Add your name and at least one job, internship, project, qualification or skill.',
   resume_builder_draft_missing: 'Save your resume first, then try again.',
   resume_render_failed: RESUME_NOT_DRAWN,
   resume_renderer_unavailable: RESUME_NOT_DRAWN,

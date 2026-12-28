@@ -851,6 +851,44 @@ uses `resume_state` (`NONE`, `WAITING`, `SAVED`) to offer the right action.
 `profile_percent` and `missing_fields` (key, label and editor `held_by`,
 either `RESUME` or `DETAILS`) include the pending review without saving it.
 
+### `POST /candidate/onboarding/approve` — "Continue" on Check your details
+
+Open before payment, and safe to send twice.
+
+```json
+{ "expected_updated_at": "<the draft's updated_at>",
+  "details": { "gender": "FEMALE", "course_type": "FULL_TIME" } }
+```
+
+An upload nobody changed keeps its own file. Anything else, pasted text
+included, becomes a new PDF of the draft. `resume_version_id` is only for
+"Use my file as it is", when we could not read it.
+
+`details` takes `phone`, `gender`, `work_status`, `course`, `course_type`,
+`annual_salary`, `annual_salary_currency` and `notice_period`. Send them here
+and not to `/profile/details`: that would change the open draft. Any other key
+is ignored, and `phone` is used only when the profile has none.
+
+**Answers it cannot use never refuse the student.** A reversed date, a course
+of nine years or a skill of 90 letters is left out of the profile and shown in
+`missing_fields` where it is required. The errors are:
+
+| Status | `code` | When |
+|---|---|---|
+| 409 | `draft_changed` | The draft was edited elsewhere since |
+| 422 | `resume_details_missing` | No name, or no experience, internship, project, education or skill |
+| 422 | `resume_builder_personal_detail` | The draft states a date of birth, marital status or the like |
+| 503 | `resume_renderer_unavailable` | A new PDF is needed and cannot be drawn. Nothing is saved |
+
+**Response** — the same body as `GET /candidate/onboarding`. With access
+already, the resume also goes for its first score.
+
+### `POST /candidate/onboarding/finish` — after payment
+
+Call it when payment or a college seat opens access. It confirms the approved
+resume if none was ever confirmed (`score_due`), and otherwise does nothing.
+402 `subscription_required` without access.
+
 ### `GET /candidate/profile/form` — the field definitions
 
 Both apps draw the form from this rather than keeping their own copies.

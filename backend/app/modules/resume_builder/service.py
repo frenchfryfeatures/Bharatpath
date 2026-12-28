@@ -25,6 +25,8 @@ Nothing here is paywalled: it happens before payment, by design.
 from __future__ import annotations
 
 import json
+import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Final, Literal
 
@@ -99,6 +101,13 @@ class DraftIncompleteError(AppError):
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     code = "resume_builder_incomplete"
     title = "Add your name and at least one job, qualification or skill"
+
+
+class ApprovalIncompleteError(DraftIncompleteError):
+    """Onboarding also counts an internship and a project (the client, 2026-12-28)."""
+
+    code = "resume_details_missing"
+    title = "Add your name and at least one job, internship, project, qualification or skill"
 
 
 def _candidate(ctx: TenantContext) -> None:
@@ -382,6 +391,7 @@ async def push(
     ctx: TenantContext,
     resolution: Literal["draft", "profile"] | None = None,
     expected_updated_at: datetime | None = None,
+    approving: bool = False,
 ) -> PushResponse:
     """Make the saved draft the candidate's resume.
 
@@ -389,6 +399,9 @@ async def push(
     profile. Unconfirmed: no score until the candidate confirms it, which
     needs a subscription. An unchanged draft returns the version it already
     became rather than writing an identical one.
+
+    `approving` is the end of onboarding: its own minimum, and its own rule
+    for what reaches the profile (`career_service.publish_facts`).
     """
     _candidate(ctx)
     await enforce("resume_builder.export", subject=str(ctx.user_id))
@@ -414,9 +427,11 @@ async def push(
     original = _checked(row.content)
     content = await _replace_masked_phone(session, ctx, original)
     _check_export_phone(content)
-    missing = domain.missing_for_push(content)
+    enough = domain.missing_for_approval if approving else domain.missing_for_push
+    missing = enough(content)
     if missing:
-        raise DraftIncompleteError(params={"fields": missing})
+        refused = ApprovalIncompleteError if approving else DraftIncompleteError
+        raise refused(params={"fields": missing})
 
     if content is not original:
         row = await repository.save_draft(
@@ -445,9 +460,16 @@ async def push(
             confirmed=existing.confirmed_at is not None,
         )
 
-    version = await render_version(session, ctx, content, row.template_key, row.style)
+    version = await render_version(
+        session, ctx, content, row.template_key, row.style, enough=enough
+    )
     await career_service.publish_facts(
-        session, ctx, base, content, {"template_key": row.template_key, "style": row.style}
+        session,
+        ctx,
+        base,
+        content,
+        {"template_key": row.template_key, "style": row.style},
+        approving=approving,
     )
     await career_service.attach_resume(
         session,
@@ -480,6 +502,45 @@ def visible(doc: dict[str, Any], style: dict[str, Any] | None) -> dict[str, Any]
             p for p in result["projects"] if p["name"] not in look.hidden_projects
         ]
     return result
+
+
+async def follow_published(
+    session: AsyncSession, ctx: TenantContext, doc: dict[str, Any], version_id: uuid.UUID
+) -> None:
+    """A draft that says exactly what was just saved starts from that version,
+    so onboarding has nothing more to ask about it."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row is None:
+        return
+    said = domain.content_hash(row.content)
+    if said == domain.content_hash(doc):
+        await repository.set_source(
+            session, user_id=ctx.user_id, version_id=version_id, source_hash=said
+        )
+
+
+async def start_from(session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID) -> None:
+    """The draft as it stands now belongs to this version."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row:
+        await repository.set_source(
+            session,
+            user_id=ctx.user_id,
+            version_id=version_id,
+            source_hash=domain.content_hash(row.content),
+        )
+
+
+async def replace_content(session: AsyncSession, ctx: TenantContext, doc: dict[str, Any]) -> None:
+    """The document as approved, in the template already chosen."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row is None or row.content != doc:
+        await repository.save_draft(
+            session,
+            user_id=ctx.user_id,
+            template_key=row.template_key if row else domain.DEFAULT_TEMPLATE,
+            content=doc,
+        )
 
 
 async def has_draft(session: AsyncSession, ctx: TenantContext) -> bool:
@@ -544,10 +605,12 @@ async def render_version(
     doc: dict[str, Any],
     template_key: str,
     style: dict[str, Any] | None,
+    *,
+    enough: Callable[[dict[str, Any]], list[str]] = domain.missing_for_approval,
 ) -> Any:
     content = visible(_checked(doc), style)
     _check_export_phone(content)
-    missing = domain.missing_for_push(content)
+    missing = enough(content)
     if missing:
         raise DraftIncompleteError(params={"fields": missing})
     picture = await _picture(session, ctx, template_key, style)

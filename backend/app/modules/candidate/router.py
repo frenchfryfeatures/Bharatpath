@@ -35,6 +35,7 @@ from app.modules.candidate.preferences import (
     WorkProfile,
 )
 from app.modules.candidate.schemas import (
+    ApproveRequest,
     CandidateProfileResponse,
     LocationRequest,
     NameRequest,
@@ -55,6 +56,31 @@ CandidateOnly = Depends(require_role(CANDIDATE))
 @router.get("/onboarding", dependencies=[CandidateOnly], summary="The next student onboarding step")
 async def onboarding(user: CurrentUser, session: DbSession) -> OnboardingState:
     return await onboarding_service.state(session, user)
+
+
+@router.post(
+    "/onboarding/approve",
+    dependencies=[CandidateOnly],
+    summary="Approve the checked details as my resume",
+)
+async def approve_onboarding(
+    payload: ApproveRequest, user: CurrentUser, session: DbSession
+) -> OnboardingState:
+    """Not paywalled: it comes before payment. An upload nobody changed keeps
+    its own file, and anything else becomes a new PDF. Missing profile answers
+    never refuse it. 422
+    `resume_details_missing` without a name or any content."""
+    return await onboarding_service.approve(session, user, payload)
+
+
+@router.post(
+    "/onboarding/finish",
+    dependencies=[CandidateOnly, Depends(require_active_subscription)],
+    summary="Send my approved resume for its first score",
+)
+async def finish_onboarding(user: CurrentUser, session: DbSession) -> OnboardingState:
+    """Called when payment or a college seat opens access, and safe to repeat."""
+    return await onboarding_service.finish(session, user)
 
 
 @router.get("/referrals", dependencies=[CandidateOnly])

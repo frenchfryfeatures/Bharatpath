@@ -500,6 +500,25 @@ def missing_for_push(doc: Mapping[str, Any]) -> list[str]:
     return missing
 
 
+def missing_for_approval(doc: Mapping[str, Any]) -> list[str]:
+    """The onboarding minimum for a new PDF (the client, 2026-12-28): a name,
+    and one of experience, internship, project, education or skills. A project
+    counts on its own here, and a row nobody filled in counts for nothing."""
+
+    def filled(row: Mapping[str, Any]) -> bool:
+        return any(
+            value.strip() if isinstance(value, str) else _nonblank(value)
+            for value in row.values()
+            if isinstance(value, str | list)
+        )
+
+    rows = [row for key in ("experience", "projects", "education") for row in _dicts(doc.get(key))]
+    missing = [] if _text(doc.get("full_name")).strip() else ["full_name"]
+    if not any(filled(row) for row in rows) and not _nonblank(doc.get("skills")):
+        missing.append("experience")
+    return missing
+
+
 # ---------------------------------------------------------------------------
 # The first draft
 # ---------------------------------------------------------------------------

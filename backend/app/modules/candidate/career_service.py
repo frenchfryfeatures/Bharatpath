@@ -301,6 +301,8 @@ async def refresh_document(
     )
     career["draft_conflicts"] = sorted(set(conflicts + old.draft_conflicts))
     row = await repository.set_career(session, user_id=ctx.user_id, career=career, city=row.city)
+    if row.approved_version_id and not generated:
+        await builder.follow_published(session, ctx, doc, row.approved_version_id)
     if generated and version is not None:
         return await attach_resume(
             session,
@@ -335,19 +337,26 @@ async def publish_facts(
     publication: dict[str, Any] | None,
     *,
     conflicts: list[str] | None = None,
+    approving: bool = False,
 ) -> None:
+    """`approving`: the student has just checked this document in onboarding.
+    What an earlier resume said about work goes, and what they typed about the
+    same job or college stays where this one is silent."""
     from app.modules.candidate.domain import normalise_full_name
     from app.modules.education_taxonomy.service import match_education
 
     row = await repository.get_profile(session, user_id=ctx.user_id)
     career = dict(row.career if row else {})
     old = _response(row)
-    details = professional.project(old.details, base, doc)
+    before = professional.without_earlier_job(old.details, base, doc) if approving else old.details
+    details = professional.project(before, base, doc)
     if (
         details.highest_qualification != old.details.highest_qualification
         or details.specialization != old.details.specialization
     ):
         details = await match_education(session, details)
+    if approving:
+        details = professional.with_typed_answers(old.details, details, doc)
     if publication and doc["full_name"] != base["full_name"]:
         try:
             name = normalise_full_name(doc["full_name"])
@@ -390,7 +399,21 @@ async def attach_resume(
     from app.modules.resume import history
 
     await history.record(session, ctx.user_id, resume_version_id, reason, row.career, restored_from)
+    if row.approved_version_id and row.approved_version_id != resume_version_id:
+        # Their own later save replaced the resume they approved.
+        await mark_approved(session, ctx, resume_version_id)
     return _response(row)
+
+
+async def mark_approved(session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID) -> None:
+    """This version is the one the student stands behind. A draft that says
+    the same has nothing left to check."""
+    from app.modules.resume_builder import service as builder
+
+    await repository.set_approved(session, user_id=ctx.user_id, version_id=version_id)
+    row = await repository.get_profile(session, user_id=ctx.user_id)
+    if row and row.career.get("professional"):
+        await builder.follow_published(session, ctx, row.career["professional"], version_id)
 
 
 async def review_upload(

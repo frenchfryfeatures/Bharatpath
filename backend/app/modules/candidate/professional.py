@@ -5,11 +5,14 @@ from __future__ import annotations
 import re
 from contextlib import suppress
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
+from pydantic import ValidationError as InvalidDetails
+
 from app.core.errors import ValidationError
-from app.modules.candidate.career import CareerDetails
+from app.core.pagination import IST
+from app.modules.candidate.career import CareerDetails, without_refused_dates
 from app.modules.candidate.domain import internship_label, normalise_city
 from app.modules.resume.structuring import StructuredResume
 
@@ -250,7 +253,9 @@ def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
         with suppress(ValueError):
             data["current_city"] = normalise_city(city) if city else ""
     if "skills" in changed:
-        data["key_skills"] = list(dict.fromkeys(s.strip() for s in doc["skills"] if s.strip()))
+        # What a profile can hold. The resume itself keeps every skill.
+        skills = dict.fromkeys(s.strip() for s in doc["skills"] if 0 < len(s.strip()) <= 80)
+        data["key_skills"] = list(skills)[:100]
     if "experience" in changed:
         jobs = doc["experience"]
         # An internship alone is not work experience: it would demand a salary
@@ -291,10 +296,94 @@ def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
                 specialization_id=None,
                 education_others={},
             )
+    return _held(data, changed)
+
+
+_SECTION_DATES = {
+    "experience": ("employment_start", "employment_end"),
+    "education": ("starting_year", "passing_year"),
+}
+
+
+def _held(data: Doc, changed: Doc) -> CareerDetails:
+    """The answers a profile can hold. A resume may say more than that, or end
+    before it starts: what does not fit is left empty for the person to fill,
+    never refused, because the resume is the only way to Payment."""
+    empty = CareerDetails().model_dump()
+    for start, end in _SECTION_DATES.values():
+        if data[start] and data[end] and data[end] < data[start]:
+            data[end] = empty[end]
     try:
-        return CareerDetails.model_validate(data)
-    except ValueError as exc:
-        raise ValidationError(
-            code="profile_sync_invalid",
-            title="Check the dates and skills before saving these profile changes.",
-        ) from exc
+        details = CareerDetails.model_validate(data)
+    except InvalidDetails as refused:
+        too_much = {str(error["loc"][0]) for error in refused.errors() if error["loc"]}
+        try:
+            details = CareerDetails.model_validate(
+                {key: empty[key] if key in too_much else value for key, value in data.items()}
+            )
+        except InvalidDetails as exc:
+            raise ValidationError(
+                code="profile_sync_invalid",
+                title="Check the dates and skills before saving these profile changes.",
+            ) from exc
+    allowed = without_refused_dates(details, datetime.now(IST).date())
+    # Dates in a section nobody touched were accepted when they were saved.
+    dates = [key for section, keys in _SECTION_DATES.items() if section in changed for key in keys]
+    return details.model_copy(update={key: getattr(allowed, key) for key in dates})
+
+
+_JOB_ANSWERS = (
+    "currently_employed",
+    "company_name",
+    "job_title",
+    "employment_start",
+    "employment_end",
+    "experience_years",
+    "experience_months",
+)
+_COURSE_ANSWERS = (
+    "highest_qualification",
+    "highest_qualification_id",
+    "course",
+    "course_id",
+    "specialization",
+    "specialization_id",
+    "education_others",
+)
+
+
+def without_earlier_job(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
+    """Before an approved resume with other jobs is read into the profile, so
+    that nothing the earlier one said about work is left beside it."""
+    if old["experience"] == doc["experience"]:
+        return details
+    empty = CareerDetails()
+    return details.model_copy(update={key: getattr(empty, key) for key in _JOB_ANSWERS})
+
+
+def with_typed_answers(before: CareerDetails, after: CareerDetails, doc: Doc) -> CareerDetails:
+    """What the student had typed about the same job or college stays wherever
+    the approved resume says nothing."""
+
+    def same(key: str) -> bool:
+        old, new = getattr(before, key), getattr(after, key)
+        return bool(old) and old.strip().casefold() == new.strip().casefold()
+
+    keep: list[str] = []
+    if doc["experience"] and after.work_status == "EXPERIENCED" and same("company_name"):
+        job = doc["experience"][summary_index(doc["experience"])]
+        keep += [key for key in ("job_title", "employment_start") if not getattr(after, key)]
+        if not job["is_current"] and not month(job["end_date"]):
+            keep += ["currently_employed", "employment_end", "notice_period"]
+        if duration(doc["experience"]) is None:
+            keep += ["experience_years", "experience_months"]
+    if doc["education"] and same("institution"):
+        keep += [key for key in ("starting_year", "passing_year") if not getattr(after, key)]
+        if not after.highest_qualification:
+            keep += _COURSE_ANSWERS
+        elif same("highest_qualification") and (not after.course or same("course")):
+            keep += ["course", "course_id"]
+            if not after.specialization:
+                keep += ["specialization", "specialization_id"]
+    data = after.model_dump() | {key: getattr(before, key) for key in keep}
+    return _held(data, {"experience": [], "education": []})

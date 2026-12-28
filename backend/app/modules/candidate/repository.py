@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -132,6 +132,14 @@ async def link_primary(
     profile = await get_profile(session, user_id=user_id)
     assert profile is not None
     return profile
+
+
+async def set_approved(session: AsyncSession, *, user_id: uuid.UUID, version_id: uuid.UUID) -> None:
+    await session.execute(
+        update(CandidateProfile)
+        .where(CandidateProfile.user_id == user_id)
+        .values(approved_version_id=version_id)
+    )
 
 
 async def lock_profile(session: AsyncSession, user_id: uuid.UUID) -> None:

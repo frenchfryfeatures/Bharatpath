@@ -93,6 +93,8 @@ Candidate's own profile, and — co-located because it needs the display score
 |---|---|---|---|---|---|
 | POST | `/candidate/resume-builder/draft/from-resume` | CANDIDATE | `{resume_version_id, replace?}` | `{readable, draft}` | Fill a private draft from this version. 409 for private edits unless replacement is explicit. |
 | GET | `/candidate/onboarding` | CANDIDATE | — | `OnboardingState` | Next screen, resume status, access and missing profile details. Open before payment. |
+| POST | `/candidate/onboarding/approve` | CANDIDATE | `{expected_updated_at?, resume_version_id?, details}` | `OnboardingState` | The checked details become their resume. Open before payment |
+| POST | `/candidate/onboarding/finish` | CANDIDATE + subscription or seat | — | `OnboardingState` | Sends the approved resume for its first score. Safe to repeat |
 | GET | `/candidate/profile` | CANDIDATE | — | `CandidateProfileResponse` | |
 | PUT | `/candidate/profile/location` | CANDIDATE | `{city?, state?}` | `CandidateProfileResponse` | Shown on masked employer cards; city rejects digits/`@` |
 | PUT | `/candidate/profile/name` | CANDIDATE | `{full_name}` | `CandidateProfileResponse` | Only ever shown to an employer who reveals the profile; never guessed from a CV |

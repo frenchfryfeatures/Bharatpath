@@ -63,7 +63,9 @@ async def test_saved_career_is_revealed_only_to_staff_and_the_read_is_audited(
         headline="Backend developer",
         preferred_locations=["Pune", "Bengaluru"],
         preferred_salary=1200000,
-        gender="PREFER_NOT_TO_SAY",
+        # A full profile is a finished one since 2026-12-28, whatever the save
+        # says, so the unfinished case leaves one required answer out.
+        gender="PREFER_NOT_TO_SAY" if complete else "",
     ).model_dump(mode="json")
     saved = await client.put(
         "/api/v1/candidate/profile/details",

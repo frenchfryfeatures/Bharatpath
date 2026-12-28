@@ -17,6 +17,7 @@ from pydantic import Field, field_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import CandidateShortlistState
+from app.modules.candidate.career import CareerDetails
 from app.modules.candidate.domain import (
     MAX_CITY_LENGTH,
     MAX_NAME_LENGTH,
@@ -50,6 +51,33 @@ class OnboardingState(_Base):
     profile_percent: int
     missing_fields: list[MissingField]
     score_due: bool
+
+
+#: The answers a resume does not hold. Sent with the approval, because saving
+#: them to the profile while the draft is open would change the draft.
+APPROVAL_ANSWERS = frozenset(
+    {
+        "phone",
+        "gender",
+        "work_status",
+        "course",
+        "course_type",
+        "annual_salary",
+        "annual_salary_currency",
+        "notice_period",
+    }
+)
+
+
+class ApproveRequest(_Base):
+    """What the student saw when they pressed Continue on "Check your details"."""
+
+    #: The draft's `updated_at`. A draft changed since on another device is 409.
+    expected_updated_at: datetime | None = None
+    #: Only for "Use my file as it is", when its details could not be read.
+    resume_version_id: uuid.UUID | None = None
+    #: Only `APPROVAL_ANSWERS` are used. Anything else belongs to the resume.
+    details: CareerDetails = Field(default_factory=CareerDetails)
 
 
 class LocationRequest(_Base):
