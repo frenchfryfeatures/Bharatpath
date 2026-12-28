@@ -1,6 +1,6 @@
 """Job preferences (2026-11-23): what a candidate wants from their next job.
 
-Filled from the profile's Preferences tab once the profile is complete, and
+Filled from the profile's Preferences tab, finished profile or not, and
 read by the job engine (`jobs.domain.score_job`). Stored as its own block,
 `candidate_profiles.career["preferences"]`, so saving the onboarding form
 never touches it; every writer of `career` carries it forward.
@@ -131,10 +131,10 @@ class PreferencesPayload(JobPreferences):
 
 
 class PreferencesResponse(PreferencesPayload):
-    #: False until the profile is complete; the tab then asks the candidate to
-    #: finish it first, and a save answers 409 `profile_incomplete`.
     notice_period: str = ""
-    profile_completed: bool
+    #: Always true since 2026-12-29, and nothing about the profile. The website
+    #: and the apps already installed keep the form shut while it is false.
+    profile_completed: Literal[True] = True
     updated_at: str | None = None
 
 

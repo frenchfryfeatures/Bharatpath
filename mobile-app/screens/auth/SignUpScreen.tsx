@@ -844,9 +844,7 @@ export function SignUpScreen({
               By creating an account, you agree to BharatPath&apos;s{' '}
               <Text accessibilityRole="link" onPress={() => router.push('/terms' as any)} style={styles.legalLink}>Terms of use</Text>
               {' '}and{' '}
-              <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>
-              . Your data is protected in accordance with the Digital Personal
-              Data Protection (DPDP) Act.
+              <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>.
             </Text>
           </ScrollView>
         </KeyboardFrame>

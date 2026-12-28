@@ -1,5 +1,5 @@
-"""The Preferences tab's endpoints (2026-11-23): only after the profile is
-complete, never lost when the onboarding form is saved again, and read by
+"""The Preferences tab's endpoints (2026-11-23): open to every student, whatever
+their profile lacks (2026-12-29), never lost when the onboarding form is saved again, and read by
 the job engine."""
 
 from __future__ import annotations
@@ -39,15 +39,44 @@ async def _mark_complete(who: dict[str, Any]) -> None:
         )
 
 
-async def test_preferences_wait_for_a_finished_profile(client: Any, mint_token: Any) -> None:
+async def test_preferences_open_before_the_profile_is_finished(
+    client: Any, mint_token: Any
+) -> None:
+    """The user, 2026-12-29. They used to answer 409 `profile_incomplete`."""
     me = await _candidate(mint_token)
+    await _draft(client, me, key_skills=["SQL"], current_city="Pune")
+    before = (await client.get(DETAILS, headers=me["headers"])).json()
+    body = {"work_modes": ["REMOTE"], "preferred_locations": ["Nagpur"], "preferred_salary": 600000}
+    saved = await client.put(PREFS, json=body, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    read = (await client.get(PREFS, headers=me["headers"])).json()
+    assert {key: read[key] for key in body} == body
+
+    # Nothing else in the profile moved, and it is as unfinished as it was.
+    after = (await client.get(DETAILS, headers=me["headers"])).json()
+    assert after["completed"] is False
+    wanted = {"preferred_locations": ["Nagpur"], "preferred_salary": 600000}
+    assert after["details"] == before["details"] | wanted
+
+
+async def test_somebody_with_no_profile_yet_can_say_what_they_want(
+    client: Any, mint_token: Any
+) -> None:
+    me = await _candidate(mint_token)
+    saved = await client.put(PREFS, json={"job_types": ["INTERNSHIP"]}, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    assert (await client.get(PREFS, headers=me["headers"])).json()["job_types"] == ["INTERNSHIP"]
+    # Filling in the profile later keeps them.
     await _draft(client, me, key_skills=["SQL"])
-    read = await client.get(PREFS, headers=me["headers"])
-    assert read.status_code == 200, read.text
-    assert read.json()["profile_completed"] is False
-    refused = await client.put(PREFS, json={"work_modes": ["REMOTE"]}, headers=me["headers"])
-    assert refused.status_code == 409
-    assert refused.json()["code"] == "profile_incomplete"
+    assert (await client.get(PREFS, headers=me["headers"])).json()["job_types"] == ["INTERNSHIP"]
+
+
+async def test_an_app_that_waits_for_the_profile_no_longer_does(
+    client: Any, mint_token: Any
+) -> None:
+    """Installed apps and the website draw "Finish your profile first" on false."""
+    me = await _candidate(mint_token)
+    assert (await client.get(PREFS, headers=me["headers"])).json()["profile_completed"] is True
 
 
 async def test_preferences_save_and_survive_an_onboarding_save(

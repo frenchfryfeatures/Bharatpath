@@ -10,13 +10,7 @@ import { ArrowLeft } from 'phosphor-react-native';
 import { Colors, Spacing } from '@/theme/tokens';
 import { JobPreferencesPanel } from './JobPreferencesPanel';
 
-export function JobPreferencesScreen({
-  onBack,
-  onOpenProfile,
-}: {
-  onBack: () => void;
-  onOpenProfile: () => void;
-}) {
+export function JobPreferencesScreen({ onBack }: { onBack: () => void }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <StatusBar style="dark" animated />
@@ -34,7 +28,7 @@ export function JobPreferencesScreen({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <JobPreferencesPanel onOpenProfile={onOpenProfile} />
+          <JobPreferencesPanel />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

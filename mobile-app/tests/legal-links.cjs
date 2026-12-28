@@ -49,6 +49,12 @@ test('the sign-up notice opens both pages', () => {
   }
 });
 
+test('the sign-up notice ends with the two links', () => {
+  // The line about the DPDP Act went on 2026-12-29 (the user).
+  assert.match(read('screens/auth/SignUpScreen.tsx'), />Privacy Policy<\/Text>\.\s*<\/Text>/);
+  assert.doesNotMatch(read('screens/auth/SignUpScreen.tsx'), /data is protected|DPDP/i);
+});
+
 test('someone signed in can still find the terms', () => {
   assert.match(read('screens/profile/PrivacyPolicyScreen.tsx'), /router\.push\('\/terms'/);
 });

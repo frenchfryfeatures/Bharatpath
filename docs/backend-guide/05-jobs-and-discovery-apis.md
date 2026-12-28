@@ -1012,8 +1012,10 @@ not paywalled.
   leaves that dimension out. Lists hold up to 5, trimmed and de-duplicated.
   `work_modes`: `ONSITE` `HYBRID` `REMOTE`. `job_types`: `FULL_TIME`
   `PART_TIME` `CONTRACT` `INTERNSHIP` `FREELANCE`.
-- **`PUT` needs a completed profile**: `409 profile_incomplete` before. `GET`
-  always answers, with `profile_completed`, so the tab can say why.
+- **Open to every student, however little of the profile is filled in**
+  (2026-12-29). `409 profile_incomplete` is gone. `profile_completed` is always
+  `true` and says nothing about the profile: older apps keep the form shut
+  while it is `false`.
 - **Stored as its own block** (`career.preferences`), so saving the onboarding
   form never erases it. `preferred_locations` and `preferred_salary*` are the
   profile details' own fields, written in place -- one copy, not two.

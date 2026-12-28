@@ -529,8 +529,6 @@ export interface JobPreferences {
 
 export interface JobPreferencesResponse extends JobPreferences {
   notice_period: string;
-  /** False until onboarding is finished; saving then answers 409. */
-  profile_completed: boolean;
   updated_at: string | null;
 }
 

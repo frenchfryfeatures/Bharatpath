@@ -110,8 +110,7 @@ async def save_career_details(
     "/profile/preferences", response_model=PreferencesResponse, dependencies=[CandidateOnly]
 )
 async def job_preferences(user: CurrentUser, session: DbSession) -> PreferencesResponse:
-    """The profile's Preferences tab: what the candidate wants from a job.
-    `profile_completed: false` until onboarding is finished."""
+    """The profile's Preferences tab: what the candidate wants from a job."""
     return await career_service.get_preferences(session, ctx=user)
 
 
@@ -121,8 +120,7 @@ async def job_preferences(user: CurrentUser, session: DbSession) -> PreferencesR
 async def save_job_preferences(
     payload: PreferencesPayload, user: CurrentUser, session: DbSession
 ) -> PreferencesResponse:
-    """Replace the preferences the job engine ranks by. 409
-    `profile_incomplete` before the profile is finished."""
+    """Replace the preferences the job engine ranks by, finished profile or not."""
     return await career_service.save_preferences(session, ctx=user, payload=payload)
 
 

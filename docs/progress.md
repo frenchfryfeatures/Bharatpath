@@ -9,6 +9,26 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Job preferences open before the profile is finished
+
+Asked for by the user.
+
+- **Job preferences open to every student**, however little of the profile is filled in, and even
+  before there is a profile. `409 profile_incomplete` is gone, and so is "Finish your profile
+  first" in the app. What is saved early survives filling in the profile and approving a resume.
+- `GET /candidate/profile/preferences` now always says `profile_completed: true`. That field did
+  one thing: the website and the apps already installed keep the form shut while it is false. So
+  they open too, as soon as the server is deployed, with no update.
+- **"Your data is protected in accordance with the ... DPDP Act" is gone** from the app's Create
+  your account. The line now ends after the two links.
+
+Tests: 4 new on the server (the one that expected the refusal is rewritten), 2 in the app. All
+pass, types clean.
+
+**Next:** the Complete your profile card on Home, then the profile page.
+
+---
+
 ## 2026-12-28 — An empty entry stays, and its card lines up
 
 Asked for by the user: closing an empty entry deleted it, and the card stuck out past the tabs

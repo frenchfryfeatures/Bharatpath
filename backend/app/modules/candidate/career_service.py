@@ -66,14 +66,6 @@ def _kept_blocks(profile: CandidateProfile | None) -> dict[str, object]:
     return {key: career[key] for key in KEPT_CAREER_BLOCKS if key in career}
 
 
-class ProfileIncompleteError(AppError):
-    """Preferences are asked once the profile exists, from the profile."""
-
-    status_code = status.HTTP_409_CONFLICT
-    code = "profile_incomplete"
-    title = "Finish your profile before setting job preferences."
-
-
 class CareerIncompleteError(AppError):
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     code = "career_profile_incomplete"
@@ -749,7 +741,6 @@ def _preferences_response(profile: CandidateProfile | None) -> PreferencesRespon
         preferred_locations=details.preferred_locations,
         preferred_salary=details.preferred_salary,
         preferred_salary_currency=details.preferred_salary_currency,
-        profile_completed=bool(career.get("completed")),
         updated_at=profile.updated_at.isoformat() if profile else None,
     )
 
@@ -770,13 +761,12 @@ async def save_preferences(
 ) -> PreferencesResponse:
     """Update the supplied preferences. Locations and salary are written into the
     profile details they already belong to; nothing else in the profile, its
-    completion or its resume link moves. Only a completed profile."""
+    completion or its resume link moves. Open however little of the profile is
+    filled in (the user, 2026-12-29)."""
     _candidate(ctx)
     await lock_profile(session, ctx)
     profile = await repository.get_profile(session, user_id=ctx.user_id)
     career = dict((profile.career if profile else None) or {})
-    if not career.get("completed"):
-        raise ProfileIncompleteError()
     details = _response(profile).details.model_copy(
         update=payload.model_dump(
             include={"preferred_locations", "preferred_salary", "preferred_salary_currency"},
@@ -796,9 +786,8 @@ async def save_preferences(
     block = JobPreferences.model_validate(values)
     career["details"] = details.model_dump(mode="json")
     career["preferences"] = block.model_dump(mode="json")
-    assert profile is not None
     row = await repository.set_career(
-        session, user_id=ctx.user_id, career=career, city=profile.city
+        session, user_id=ctx.user_id, career=career, city=profile.city if profile else None
     )
     return _preferences_response(row)
 

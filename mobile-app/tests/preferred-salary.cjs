@@ -56,6 +56,15 @@ for (const [typed, amount, shown] of [
   });
 }
 
+test('it opens whatever the profile still lacks, and what is chosen is sent', async () => {
+  const form = await open({ profile_completed: false });
+  assert.doesNotMatch(form.page.text(), /finish your profile|complete profile/i);
+  await form.type('600000');
+  await form.leave();
+  await form.save();
+  assert.equal(form.sent[0].preferred_salary, 600_000);
+});
+
 test('it is read when the box is left, not on each key', async () => {
   const { page, type, leave, box } = await open();
   for (const typed of ['1', '12', '12 ', '12 L', '12 LP']) {

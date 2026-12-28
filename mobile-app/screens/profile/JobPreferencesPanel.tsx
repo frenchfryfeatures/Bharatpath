@@ -7,8 +7,8 @@
  * suggestions and salary formatting -- so it looks like onboarding.
  *
  * Every choice with a known list is a dropdown showing all its options;
- * fields that take several answers add each pick as a removable chip. Open
- * only once the profile is complete (the server answers 409 before that).
+ * fields that take several answers add each pick as a removable chip. Open to
+ * everyone, however little of the profile is filled in (2026-12-29).
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -158,11 +158,7 @@ function MultiSelectField({
   );
 }
 
-export function JobPreferencesPanel({
-  onOpenProfile,
-}: {
-  onOpenProfile?: () => void;
-}) {
+export function JobPreferencesPanel() {
   const [loaded, setLoaded] = useState<JobPreferencesResponse | null>(null);
   const [options, setOptions] = useState<JobPreferenceOptions | null>(null);
   // Keep a missing backend route retryable after the server is updated.
@@ -188,7 +184,7 @@ export function JobPreferencesPanel({
     }
   }, []);
 
-  // Every visit: the profile may have been completed in the meantime.
+  // Every visit: the profile may have changed in the meantime.
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -234,26 +230,6 @@ export function JobPreferencesPanel({
         >
           <Text style={styles.secondaryButtonText}>Try again</Text>
         </Pressable>
-      </View>
-    );
-  }
-  if (!loaded.profile_completed) {
-    return (
-      <View style={[styles.card, styles.center]}>
-        <Text style={styles.title}>Finish your profile first</Text>
-        <Text style={[styles.help, { textAlign: 'center' }]}>
-          Job preferences open once your profile is complete. They decide which
-          jobs we recommend to you first.
-        </Text>
-        {onOpenProfile && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onOpenProfile}
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryButtonText}>Complete profile</Text>
-          </Pressable>
-        )}
       </View>
     );
   }

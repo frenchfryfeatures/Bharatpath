@@ -458,3 +458,20 @@ async def test_the_check_screen_asks_only_for_what_is_missing_after_it(
     assert (await client.post(BUILDER + "/push", headers=me["headers"])).status_code == 200
     after = await _details(client, me)
     assert {key: after[key] for key in TYPED} == {key: typed[key] for key in TYPED}
+
+
+async def test_job_preferences_said_first_survive_the_resume(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    """They are open before there is a profile (2026-12-29)."""
+    me = await _onboarded(client, mint_token, answers=False)
+    said = {
+        "work_modes": ["HYBRID"],
+        "preferred_locations": ["Nagpur"],
+        "preferred_salary": 600000,
+    }
+    url = DETAILS.replace("/details", "/preferences")
+    assert (await client.put(url, json=said, headers=me["headers"])).status_code == 200
+    await _use(client, me, {"experience": [JOB]})
+    kept = (await client.get(url, headers=me["headers"])).json()
+    assert {key: kept[key] for key in said} == said
