@@ -9,7 +9,6 @@ data it records the disclosure of.
 
 from __future__ import annotations
 
-import json
 import uuid
 from typing import Any
 
@@ -62,6 +61,14 @@ async def owner_id(tenant_id: str) -> uuid.UUID:
         )
 
 
+async def score_id(candidate_id: uuid.UUID) -> uuid.UUID:
+    async with sessions(_seed_url())() as session:
+        result = await session.execute(
+            text("SELECT id FROM scores WHERE user_id = :u"), {"u": str(candidate_id)}
+        )
+        return uuid.UUID(str(result.scalar_one()))
+
+
 async def test_every_open_writes_one_audit_row_and_one_view_event(
     client: Any, mint_token: Any
 ) -> None:
@@ -90,18 +97,20 @@ async def test_every_open_writes_one_audit_row_and_one_view_event(
 async def test_the_audit_row_holds_identifiers_and_no_personal_data(
     client: Any, mint_token: Any
 ) -> None:
-    """An audit table full of phone numbers is its own privacy problem."""
+    """An audit table full of phone numbers is its own privacy problem.
+
+    The whole entry is compared, so nothing else can be in it. Searching it for
+    the score's digits found them in a random id now and then (2026-12-25)."""
     candidate = await _candidate(mint_token, _token())
     employer = await _employer(client, mint_token)
-    revealed = (await client.get(f"{SEARCH}/{candidate['id']}", headers=employer["headers"])).json()
+    opened = await client.get(f"{SEARCH}/{candidate['id']}", headers=employer["headers"])
+    assert opened.status_code == 200, opened.text
 
     (row,) = await audit_rows(employer["tenant_id"])
-    metadata = row.metadata
-    assert set(metadata) == {"score_id", "resume_version_id"}
-    stored = json.dumps(metadata)
-    for private in (revealed["phone"], revealed["email"], revealed["full_name"], revealed["score"]):
-        if private is not None:
-            assert str(private) not in stored
+    assert row.metadata == {
+        "score_id": str(await score_id(candidate["id"])),
+        "resume_version_id": str(candidate["version_id"]),
+    }
 
 
 async def test_no_audit_row_means_no_reveal(client: Any, mint_token: Any, monkeypatch: Any) -> None:
