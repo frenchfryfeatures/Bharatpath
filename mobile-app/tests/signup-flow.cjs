@@ -10,8 +10,8 @@ const resumeDetails = fs.readFileSync(path.join(mobile, 'app/resume-details.tsx'
 assert.equal(fs.existsSync(path.join(mobile, 'app/resume-builder.tsx')), false);
 assert.doesNotMatch(route, /<ResumeDecisionScreen|setStep\('resume-decision'\)/);
 // Building one is the other answer on "Your resume", and only there.
-assert.equal((route.match(/setStep\('resume-builder'\)/g) || []).length, 1);
-assert.match(route, /<ResumeUploadRequiredScreen[\s\S]*?onBuildResume=\{\(\) => setStep\('resume-builder'\)\}/);
+assert.equal((route.match(/setStep\('quick'\)/g) || []).length, 1);
+assert.match(route, /<ResumeUploadRequiredScreen[\s\S]*?onBuildResume=\{\(\) => setStep\('quick'\)\}/);
 assert.doesNotMatch(resumeDetails, /Build with Resume Builder/);
 assert.match(parsing, /await onReviewFound\(versionId, versionDetails\)/,
   'Failed finalization must stay on parsing and offer a retry');

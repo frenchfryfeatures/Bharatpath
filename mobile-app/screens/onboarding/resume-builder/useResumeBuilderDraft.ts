@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthContext } from '@/context/AuthContext';
 import { getBaseUrl } from '@/services/api/client';
 import * as service from '@/services/api/resumeBuilder';
-import { DEFAULT_RESUME_STYLE, type ResumeAccentInfo, type ResumeBuilderContent, type ResumeFontInfo, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
+import { DEFAULT_RESUME_STYLE, type ResumeAccentInfo, type ResumeBuilderContent, type ResumeDraftResponse, type ResumeFontInfo, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
 import { ResumeDraftQueue, type SaveState } from '@/services/storage/resumeDraftQueue';
 import type { BuilderDraft } from './model';
 
@@ -42,6 +42,10 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<SaveState>('idle');
   const [outOfDate, setOutOfDate] = useState(false);
+  // Another device or tab saved since. Our saves are refused until it is opened.
+  const [changedElsewhere, setChangedElsewhere] = useState(false);
+  // The server's last answer, for what stands beside the draft.
+  const [server, setServer] = useState<ResumeDraftResponse | null>(null);
   const [recovery, setRecovery] = useState<BuilderDraft | null>(null);
   const queue = useRef<ResumeDraftQueue<BuilderDraft> | null>(null);
   const explicitSaves = useRef(0);
@@ -66,12 +70,15 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
         return;
       const content = replaceMaskedPhone(initialDocument.current ?? response.content, response.content);
       revision.current=response.updated_at ?? null;
+      setChangedElsewhere(false);
+      setServer(response);
       setConflicts(response.draft_conflicts ?? []);
       const hasStyleSupport = response.style !== undefined || Boolean(catalogue.fonts?.length);
       const style = response.style ?? DEFAULT_RESUME_STYLE;
-      const initial = { template_key: response.template_key, content, style };
+      const at = response.quick_step === undefined ? {} : { quick_step: response.quick_step };
+      const initial: BuilderDraft = { template_key: response.template_key, content, style, ...at };
       latest.current = initial;
-      opened.current = { template_key: response.template_key, content: response.content, style };
+      opened.current = { template_key: response.template_key, content: response.content, style, ...at };
       setPreviewSnapshot(JSON.stringify(initial));
       setDraft(initial);
       setTemplates(catalogue.templates);
@@ -93,8 +100,9 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       }
       queue.current?.dispose();
       queue.current = new ResumeDraftQueue(initial, response.saved && !initialDocument.current && content === response.content, async (value) => {
-        const result=await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined, revision.current, response.profile_revision);
+        const result=await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined, revision.current, response.profile_revision, value.quick_step);
         revision.current=result.updated_at ?? null;
+        if (mounted.current) setServer(result);
         setConflicts(result.draft_conflicts ?? []);
         if (JSON.stringify(latest.current) === JSON.stringify(value))
           await backup(null).catch(() => { });
@@ -110,7 +118,9 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
               setStatus('idle');
           }, 1600);
         }
-        if (state === 'error' && explicitSaves.current === 0)
+        const elsewhere = state === 'error' && (error as { code?: string } | undefined)?.code === 'draft_changed';
+        if (elsewhere) setChangedElsewhere(true);
+        if (state === 'error' && !elsewhere && explicitSaves.current === 0)
           AppToast.error(builderProblem(error, 'Your changes could not be saved. They are kept on this device. Check your connection and retry.'));
       });
     }
@@ -166,6 +176,19 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
     await backup(null).catch(() => { });
     await load();
   }, [flush, api, backup, load]);
+  /** The draft's revision again, after a profile save moved it on. */
+  const reread = useCallback(async () => {
+    const response = await api.getResumeDraft();
+    revision.current = response.updated_at ?? null;
+    if (mounted.current) setServer(response);
+  }, [api]);
+  /** What another device saved, in place of what this one holds. */
+  const openNewer = useCallback(async () => {
+    queue.current?.dispose();
+    queue.current = null;
+    await backup(null).catch(() => { });
+    await load();
+  }, [backup, load]);
   /** Edited since this session opened the builder? */
   const hasChanges = useCallback(
     () => Boolean(latest.current && opened.current && JSON.stringify(latest.current) !== JSON.stringify(opened.current)),
@@ -180,7 +203,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
     await backup(null).catch(() => { });
   }, [update, flush, backup]);
   return {
-    hasChanges, discardChanges, refill,
+    hasChanges, discardChanges, refill, reread, openNewer, changedElsewhere, server,
     previewChanged: Boolean(draft && JSON.stringify(draft) !== previewSnapshot),
     markPreviewed: (value: BuilderDraft) => setPreviewSnapshot(JSON.stringify(value)),
     conflicts,revision,draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,

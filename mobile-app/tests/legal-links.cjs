@@ -56,7 +56,7 @@ test('someone signed in can still find the terms', () => {
 test('a title shrinks on a narrow phone instead of being cut short', () => {
   // "Complete your pro..." at 375 points wide.
   for (const file of ['screens/profile/CareerDetailsScreen.tsx', 'screens/onboarding/ResumeUploadRequiredScreen.tsx']) {
-    const title = read(file).match(/<Text\b[^>]*accessibilityRole="header"[^>]*Complete your profile/)[0];
+    const title = read(file).match(/<Text\b[^>]*accessibilityRole="header"[^>]*(?:Complete your profile|Your resume)/)[0];
     assert.match(title, /adjustsFontSizeToFit/, file);
   }
 });

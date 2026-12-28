@@ -28,7 +28,7 @@ import { ParsingScreen } from '@/screens/onboarding/ParsingScreen';
 import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
 import { CareerDetailsScreen } from '@/screens/profile/CareerDetailsScreen';
 import { ResumeUploadRequiredScreen } from '@/screens/onboarding/ResumeUploadRequiredScreen';
-import { ResumeBuilderScreen } from '@/screens/onboarding/ResumeBuilderScreen';
+import { ResumeFlowScreen } from '@/screens/onboarding/quick/ResumeFlowScreen';
 import { resumeStep, stepFor } from '@/services/profile/signUpProgress';
 import { approveResume, finishOnboarding, getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
 import { fillDraftFromResume } from '@/services/api/resumeBuilder';
@@ -78,7 +78,6 @@ type AppStep =
   | 'subscribe'
   | 'parsing'
   | 'your-resume'
-  | 'resume-builder'
   | 'quick'
   | 'check-details'
   | 'score'
@@ -597,34 +596,36 @@ export default function FoundationPreview() {
         onBack={() => setStep('your-resume')}
         onDone={async (profile) => {
           const versionId = resumeVersionId ?? profile.resume_version_id;
-          if (!versionId) { setStep('your-resume'); return; }
-          const { draft } = await fillDraftFromResume(versionId, true);
-          follow(await approveResume({ expected_updated_at: draft.updated_at }));
+          const filled = versionId ? await fillDraftFromResume(versionId, true) : null;
+          follow(await approveResume(filled ? { expected_updated_at: filled.draft.updated_at } : {}));
         }}
       />
     );
   }
 
   // 10a. Your resume: upload one, or build one.
-  if (step === 'your-resume' || step === 'quick') {
+  if (step === 'your-resume') {
+    const member = onboarding?.next_step === 'HOME';
+    const waiting = onboarding?.resume_state === 'WAITING' && !onboarding.quick_step;
     return (
       <ResumeUploadRequiredScreen
-        onBack={onboarding?.next_step === 'HOME' ? () => router.replace('/home') : undefined}
-        onBuildResume={() => setStep('resume-builder')}
+        member={member}
+        appliedYesterday={onboarding?.applications_yesterday}
+        onBack={member ? () => router.replace('/home') : waiting ? () => setStep('check-details') : undefined}
+        onBuildResume={() => setStep('quick')}
         onUpload={() => chooseResume()}
       />
     );
   }
 
-  // 10b. Onboarding: build a resume from profile answers.
-  if (step === 'resume-builder') {
+  // 10b. The five quick screens.
+  if (step === 'quick') {
     return (
-      <ResumeBuilderScreen
+      <ResumeFlowScreen
         onBack={() => setStep('your-resume')}
-        onUploadCv={() => setStep('your-resume')}
         onDone={async () => {
           // It takes the place of any file chosen before.
-          void clearPendingResume().catch(() => undefined);
+          await clearPendingResume().catch(() => undefined);
           await openAccount(session?.email);
         }}
       />

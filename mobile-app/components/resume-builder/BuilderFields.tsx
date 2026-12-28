@@ -10,6 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Plus, PencilSimple, Trash, X } from 'phosphor-react-native';
 import { sections, rowErrors, validationMessage, proficiencyOptions, type Field, type Row } from '@/screens/onboarding/resume-builder/model';
 const FocusContext = createContext<(input: TextInput | null) => void>(() => { });
+/** Brings a box in this scroll above the keyboard. */
+export const useReveal = () => useContext(FocusContext);
 export function BuilderScroll({ children }: {
   children: React.ReactNode;
 }) {

@@ -9,6 +9,31 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B3: Your resume and the five quick screens
+
+"Your resume" offers two ways: upload one, or answer five quick screens (name and
+city, fresher or working, work, study, skills). `screens/onboarding/quick/`.
+
+- One draft is open for all five, saved as they type together with the screen they
+  are on. Closing the app or changing phone opens where they stopped. It says when
+  the draft could not be loaded, when answers stayed on the phone, and when another
+  device changed them. Nothing is saved over a newer draft.
+- Work: a fresher may skip it and a working professional adds at least one job. A
+  fresher who adds a job is asked whether it was an internship. The internship rule
+  is the server's, and a test holds the two equal.
+- After the work screen the AI turns their words into lines while they go on. Lines
+  go in only where the words are still the ones it was given.
+- The count of applications sent yesterday shows only when the server gives one.
+- *Ruling:* a job may start and end in the same month here; the long form refuses it.
+- *Ruling:* city, graduation year and marks are optional, as in the screenshots.
+- `OnboardingProgress` takes a total. The old builder left sign-up; it stays on the
+  resume page.
+
+Tests: `quick-resume.cjs` is new (14) and failed first. All app test files pass;
+types and lint are clean. Next: B4, "Check your details".
+
+---
+
 ## 2026-12-28 — Student onboarding B2: Sign Up in the app
 
 Sign Up asks for a name, an email, a phone, a password and, behind "Have a code?",

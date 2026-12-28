@@ -9,6 +9,7 @@
  * - PUT /candidate/resume-builder/draft
  * - POST /candidate/resume-builder/draft/from-resume
  * - POST /candidate/resume-builder/draft/reset
+ * - POST /candidate/resume-builder/polish
  * - POST /candidate/resume-builder/preview
  * - POST /candidate/resume-builder/download
  * - POST /candidate/resume-builder/push
@@ -128,7 +129,17 @@ export interface ResumeBuilderContent {
   other_sections?: StructuredResumeOtherSection[] | null;
 }
 
+/** What they typed about one job or project, and the lines the AI made from it. */
+export interface ResumeOwnWords {
+  section: 'experience' | 'projects';
+  own: string;
+  polished: string[];
+}
+
 export interface ResumeDraftResponse {
+  /** The quick screen they are on, 1 to 5. Null when they are not in them. */
+  quick_step?: number | null;
+  own_words?: ResumeOwnWords[];
   template_key: ResumeTemplateKey;
   content: ResumeBuilderContent;
   saved: boolean;
@@ -184,6 +195,7 @@ export async function saveResumeDraft(
   style?: ResumeStyle,
   expected_updated_at?: string | null,
   expected_profile_revision?: string | null,
+  quick_step?: number | null,
 ): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft', {
     method: 'PUT',
@@ -194,8 +206,18 @@ export async function saveResumeDraft(
       expected_profile_revision,
       // Omitted keeps the saved look.
       ...(style ? { style } : {}),
+      // Omitted keeps the saved one.
+      ...(quick_step === undefined ? {} : { quick_step }),
     },
   });
+}
+
+/**
+ * Resume lines from what they typed, for the client to put in where their
+ * words are unchanged. `UNAVAILABLE`: their own words stay.
+ */
+export async function polishResumeDraft(): Promise<{ status: 'READY' | 'UNAVAILABLE'; entries: ResumeOwnWords[]; skills: string[] }> {
+  return apiRequest('/candidate/resume-builder/polish', { method: 'POST' });
 }
 
 /**

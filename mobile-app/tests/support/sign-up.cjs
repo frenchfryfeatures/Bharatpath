@@ -26,6 +26,9 @@ function newPhone(onboarding = NEW_STUDENT) {
   const server = {
     onboarding: { ...onboarding }, details: {}, name: null, saves: [], read: [], finished: 0, approved: [], opened: [],
     failure: null, asked: 0,
+    // The resume draft: what is saved, every save, and what the AI answers.
+    draft: { content: {}, quick_step: null, saved: false, own_words: [], points: [], points_current: false, rev: 0 },
+    drafts: [], polish: null, conflict: null,
   };
   const auth = {
     session: null, candidateFullName: null, candidateScore: null, setCandidateScore() {}, refreshScore: async () => null,
@@ -48,7 +51,8 @@ function newPhone(onboarding = NEW_STUDENT) {
     },
   });
   const phone = {
-    auth, server, storage, alerts: [], went: [], chosen: null,
+    async: { getItem: async (key) => kept.get(key) ?? null, setItem: async (key, value) => { kept.set(key, value); }, removeItem: async (key) => { kept.delete(key); } },
+    auth, server, storage, alerts: [], toasts: [], went: [], chosen: null,
     /** The file the student picks next. */
     choose(name) { files.add(`file:///picker/${name}`); phone.chosen = { name, uri: `file:///picker/${name}`, size: 90_000, mimeType: 'application/pdf' }; return phone.chosen; },
     kept: () => storage.getPendingResume(),
@@ -61,7 +65,7 @@ function newPhone(onboarding = NEW_STUDENT) {
 }
 
 /** The real sign-up route and the real page that reads a CV, on `phone`. */
-async function openApp(phone, params = {}) {
+async function openApp(phone, params = {}, { real = false } = {}) {
   const { server, auth } = phone;
   const page = screen(() => view.default());
   const answer = async (value) => { if (server.failure) throw server.failure; return value; };
@@ -88,7 +92,25 @@ async function openApp(phone, params = {}) {
     },
     finishOnboarding: () => { server.finished += 1; return answer({ ...server.onboarding, next_step: 'HOME', has_access: true }); },
   };
+  const draft = () => ({ template_key: 'classic', style: { font: null, accent: null, show_photo: false }, profile_revision: 'p1', ...server.draft, updated_at: server.draft.saved ? `r${server.draft.rev}` : null });
+  const builder = {
+    DEFAULT_RESUME_STYLE: { font: null, accent: null, show_photo: false },
+    getResumeTemplates: async () => ({ templates: [{ key: 'classic', name: 'Classic', description: '', columns: 1 }], default: 'classic', version: '1' }),
+    getResumeDraft: () => answer(draft()),
+    saveResumeDraft: async (_template, content, _style, expected, _profile, quickStep) => {
+      await answer();
+      if (server.conflict || (server.draft.saved && expected !== `r${server.draft.rev}`)) throw new ApiError(409, 'draft_changed', 'A draft was saved elsewhere. Reopen the builder.');
+      Object.assign(server.draft, { content: JSON.parse(JSON.stringify(content)), saved: true, rev: server.draft.rev + 1 }, quickStep === undefined ? {} : { quick_step: quickStep });
+      server.drafts.push({ content: server.draft.content, quick_step: quickStep });
+      Object.assign(server.onboarding, { quick_step: server.draft.quick_step }, server.draft.quick_step || server.onboarding.next_step === 'HOME' ? {} : { next_step: 'REVIEW' });
+      return draft();
+    },
+    polishResumeDraft: async () => { server.polished = (server.polished ?? 0) + 1; return server.polish ? server.polish(server.draft.content) : { status: 'UNAVAILABLE', entries: [], skills: [] }; },
+    keepResumeDraft: () => answer(draft()), resetResumeDraft: () => answer(draft()), suggestResumeSkills: async () => [],
+    fillDraftFromResume: async (id) => { server.opened.push(id); return answer({ readable: true, draft: { updated_at: 'r1' } }); },
+  };
   const shared = {
+    '@react-native-async-storage/async-storage': { __esModule: true, default: phone.async },
     react: page.react,
     'react/jsx-runtime': page.jsx,
     'react-native': reactNative,
@@ -98,7 +120,7 @@ async function openApp(phone, params = {}) {
     '@/utils/logger': { logger: { step() {}, info() {}, warn() {}, error() {} } },
     '@/context/AuthContext': { useAuthContext: () => auth },
     '@/components/feedback/AppAlert': { AppAlert: { alert: (title, message, buttons = []) => phone.alerts.push({ title, message, buttons }) } },
-    '@/services/api/client': { ApiError },
+    '@/services/api/client': { ApiError, getBaseUrl: () => 'https://api.test' },
     '@/services/api/auth': {
       getCurrentSession: async () => auth.session,
       confirmSignUpWithCode: async () => {}, resendConfirmationCode: async () => {},
@@ -108,7 +130,12 @@ async function openApp(phone, params = {}) {
     '@/services/api/onboardingState': state,
     '@/services/api/career': { ...career, intakeCareerResume: (file) => read(file.fileName) },
     '@/services/api/resume': { submitPastedText: read, listResumeVersions: async () => [], getResumeVersionDetails: async () => ({ structured_status: 'UNAVAILABLE', parsed: {} }) },
-    '@/services/api/resumeBuilder': { fillDraftFromResume: async (id) => { server.opened.push(id); return answer({ readable: true, draft: { updated_at: 'r1' } }); } },
+    '@/services/api/resumeBuilder': builder,
+    '@/services/storage/resumeDraftQueue': load('services/storage/resumeDraftQueue.ts'),
+    '@/utils/indianMobile': load('utils/indianMobile.ts'),
+    '@/utils/fullName': load('utils/fullName.ts'),
+    '@/utils/resumeDate': load('utils/resumeDate.ts'),
+    '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') }),
     '@/services/api/scoring': { getMyScore: async () => null },
     '@/services/storage/locale': { LANGUAGE_CHOICE_ENABLED: false },
     '@/services/storage/pendingResume': phone.storage,
@@ -117,6 +144,15 @@ async function openApp(phone, params = {}) {
     '@/services/profile/resumeFile': load('services/profile/resumeFile.ts'),
     '@/services/profile/extractedResume': { extractCandidateResumeInfo: () => ({}) },
   };
+  shared['@/components/feedback/AppToast'] = { AppToast: { error: (message) => phone.toasts.push(message), success() {}, info() {} } };
+  for (const name of ['Segmented', 'ChoiceCard', 'Chip']) shared[`@/components/ui/${name}`] = load(`components/ui/${name}.tsx`, shared);
+  shared['@/components/buttons/SecondaryButton'] = load('components/buttons/SecondaryButton.tsx', shared);
+  shared['@/components/buttons/PrimaryButton'] = load('components/buttons/PrimaryButton.tsx', shared);
+  shared['@/screens/onboarding/OnboardingProgress'] = load('screens/onboarding/OnboardingProgress.tsx', shared);
+  shared['@/screens/onboarding/resume-builder/useResumeBuilderDraft'] = load('screens/onboarding/resume-builder/useResumeBuilderDraft.ts', shared);
+  for (const name of ['QuickParts', 'AboutStep', 'CareerStep', 'WorkStep', 'StudyStep', 'SkillsStep']) shared[`./${name}`] = load(`screens/onboarding/quick/${name}.tsx`, shared);
+  if (real) shared['@/screens/onboarding/ResumeUploadRequiredScreen'] = load('screens/onboarding/ResumeUploadRequiredScreen.tsx', shared);
+  shared['@/screens/onboarding/quick/ResumeFlowScreen'] = load('screens/onboarding/quick/ResumeFlowScreen.tsx', shared);
   shared['@/screens/onboarding/ParsingScreen'] = load('screens/onboarding/ParsingScreen.tsx', shared);
   const view = load('app/index.tsx', shared);
   const find = (type) => page.all().find((node) => node.type === type);
@@ -127,6 +163,20 @@ async function openApp(phone, params = {}) {
     async tells(type, name, ...given) {
       assert.ok(find(type), `${type} is on the page: ${page.text()}`);
       await find(type).props[name](...given);
+      await page.settle();
+    },
+    /** Types in the box with this label. */
+    async types(label, value) {
+      const box = page.all().find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === label);
+      assert.ok(box, `there is a "${label}" box: ${page.text()}`);
+      box.props.onChangeText(value);
+      await page.settle();
+    },
+    /** Picks in the control that is not drawn here. */
+    async picks(type, title, value) {
+      const control = page.all().find((node) => node.type === type && [node.props.modalTitle, node.props.accessibilityLabel, node.props.dateKind].includes(title));
+      assert.ok(control, `there is a ${type} for "${title}": ${page.text()}`);
+      control.props.onChange(value);
       await page.settle();
     },
     async back() {

@@ -6,6 +6,8 @@ export type BuilderDraft = {
   content: ResumeBuilderContent;
   /** Font, accent and photo switch (2026-12-03). */
   style: ResumeStyle;
+  /** The quick screen they are on (2026-12-28). Absent when the server does not say. */
+  quick_step?: number | null;
 };
 export const steps = ['Personal Information', 'Experience', 'Education', 'Skills', 'Projects', 'More'] as const;
 export type Row = Record<string, unknown>;

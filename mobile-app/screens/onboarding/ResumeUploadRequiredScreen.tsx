@@ -2,7 +2,7 @@ import { useLogout } from '@/hooks/useLogout';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, ArrowRight, NotePencil, UploadSimple } from 'phosphor-react-native';
+import { ArrowLeft, ArrowRight, NotePencil, PaperPlaneTilt, UploadSimple } from 'phosphor-react-native';
 import { LogOut } from 'lucide-react-native';
 import { Colors } from '@/theme/tokens';
 
@@ -10,11 +10,17 @@ export function ResumeUploadRequiredScreen({
   onUpload,
   onBuildResume,
   onBack,
+  member = false,
+  appliedYesterday,
 }: {
   onUpload: () => void;
   onBuildResume?: () => void;
-  /** A member came from Home. Nobody else has a page behind this one. */
+  /** A member came from Home, or a resume is waiting to be checked. A new student has no page behind this one. */
   onBack?: () => void;
+  /** Members log out from their own pages. */
+  member?: boolean;
+  /** Real applications sent yesterday, or null when the server says nothing. */
+  appliedYesterday?: number | null;
 }) {
   const logout = useLogout();
   const { height } = useWindowDimensions();
@@ -27,15 +33,15 @@ export function ResumeUploadRequiredScreen({
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
           <ArrowLeft size={20} color={Colors.navy} />
         </Pressable>}
-        <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header" accessibilityLabel="Complete your profile">Complete your profile</Text>
-        <Pressable onPress={() => void logout()} accessibilityRole="button" accessibilityLabel="Sign out" style={styles.back}><LogOut size={20} color={Colors.navy} /></Pressable>
+        <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header" accessibilityLabel="Your resume">Your resume</Text>
+        {!member && <Pressable onPress={() => void logout()} accessibilityRole="button" accessibilityLabel="Log out" style={styles.back}><LogOut size={20} color={Colors.navy} /></Pressable>}
       </View>
 
       <View style={[styles.content, compact && styles.contentCompact]}>
         <View style={styles.intro}>
-          <Text accessibilityRole="header" style={styles.title}>One last thing: your resume</Text>
+          <Text accessibilityRole="header" style={styles.title}>Give us your resume. Baaki hum dekh lenge.</Text>
           <Text style={styles.description}>
-            Your details are saved. Upload your resume so we can score your profile.
+            We read it and fill in your details. You check them before anything is used.
           </Text>
         </View>
 
@@ -57,18 +63,23 @@ export function ResumeUploadRequiredScreen({
 
         {onBuildResume && (
           <Pressable onPress={onBuildResume} accessibilityRole="button"
-            accessibilityLabel="Generate a resume instead"
-            accessibilityHint="Build and edit a resume from your saved profile details"
+            accessibilityLabel="Build one in a minute, 5 quick screens"
             style={({ pressed }) => [styles.build, pressed && styles.pressed]}>
             <View style={styles.buildIcon}>
               <NotePencil size={22} color="#FFFFFF" />
             </View>
             <View style={styles.buildCopy}>
-              <Text style={styles.buildTitle}>Generate a resume instead</Text>
-              <Text style={styles.buildDetail}>No file? Build one from your answers. Edit, add projects, preview and download.</Text>
+              <Text style={styles.buildTitle}>Build one in a minute</Text>
+              <Text style={styles.buildDetail}>No file? Answer 5 quick screens and we write it for you.</Text>
             </View>
             <ArrowRight size={18} color={Colors.brandAccent} />
           </Pressable>
+        )}
+        {appliedYesterday != null && (
+          <View style={styles.strip}>
+            <PaperPlaneTilt size={18} color={Colors.indigoSemantic.fg} weight="duotone" />
+            <Text style={styles.stripText}>{appliedYesterday.toLocaleString('en-IN')} applications sent yesterday</Text>
+          </View>
         )}
       </View>
     </SafeAreaView>
@@ -87,7 +98,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.surface.border, alignItems: 'center', justifyContent: 'center',
   },
   headerTitle: { flex: 1, minWidth: 0, marginHorizontal: 12, textAlign: 'left', fontFamily: 'GeneralSans-Semibold', fontSize: 24, lineHeight: 30, letterSpacing: -0.3, color: Colors.navy },
-  headerSpacer: { width: 40 },
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, backgroundColor: Colors.indigoSemantic.bg },
+  stripText: { flex: 1, fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: Colors.indigoSemantic.fg },
   content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 20, gap: 20 },
   contentCompact: { paddingTop: 16, gap: 16 },
   intro: { gap: 8 },
