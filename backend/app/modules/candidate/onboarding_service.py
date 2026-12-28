@@ -356,7 +356,10 @@ async def _keep_unread_file(
     )
     again = earlier is not None and earlier.source != "BUILDER"
     base = await career_service.master(session, ctx, career)
+    draft = await builder.onboarding_draft(session, ctx)
     doc = base
+    if draft and not draft.source_version_id and not again:
+        doc = await career_service._working(session, ctx, career, base)
     if again:
         blank = StructuredResume().model_dump(mode="json")
         contacts = {key: base["contacts"][key] for key in ("email", "phone")}
@@ -367,7 +370,6 @@ async def _keep_unread_file(
         }
     answers = professional.without_resume(career.details) if again else career.details
     await career_service.publish_facts(session, ctx, base, doc, None, answers=answers)
-    draft = await builder.onboarding_draft(session, ctx)
     if draft and (again or draft.source_version_id):
         await builder.replace_content(session, ctx, doc)
     return await _attach_file(session, ctx, source)

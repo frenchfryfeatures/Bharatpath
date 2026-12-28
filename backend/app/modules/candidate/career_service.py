@@ -31,6 +31,7 @@ from app.modules.candidate.career import (
 from app.modules.candidate.domain import normalise_city
 from app.modules.candidate.extraction import extract_career
 from app.modules.candidate.models import CandidateProfile
+from app.modules.candidate.onboarding_policy import longest_study
 from app.modules.candidate.preferences import (
     JOB_TYPE_OPTIONS,
     WORK_MODE_OPTIONS,
@@ -218,19 +219,25 @@ async def save_details(
     payload.details, old.details = trimmed(payload.details), trimmed(old.details)
     from app.modules.taxonomy.service import validate_profile
 
-    if not education_years_fit(payload.details):
+    changed = _date_changes(payload.details, old.details)
+    if changed & {"starting_year", "passing_year"} and not education_years_fit(payload.details):
+        longest = longest_study(payload.details.highest_qualification)
         raise ValidationError(
             code="education_years_invalid",
-            title="Graduation must be within seven years of the starting year.",
+            title=f"Graduation must be within {longest} years of the starting year.",
             params={"fields": ["passing_year"]},
         )
-    if not employment_dates_ordered(payload.details):
+    if changed & {"employment_start", "employment_end"} and not employment_dates_ordered(
+        payload.details
+    ):
         raise ValidationError(
             code="employment_dates_invalid",
-            title="The ending month must be after the starting month.",
+            title="The ending month cannot be before the starting month.",
             params={"fields": ["employment_end"]},
         )
-    if ahead := future_dates(payload.details, datetime.now(IST).date()):
+    if ahead := [
+        key for key in future_dates(payload.details, datetime.now(IST).date()) if key in changed
+    ]:
         raise ValidationError(
             code="profile_date_in_future",
             title="A work or study date is too far ahead.",
@@ -278,6 +285,20 @@ async def save_details(
     return await refresh_document(session, ctx, old, row)
 
 
+def _date_changes(new: CareerDetails, old: CareerDetails) -> set[str]:
+    """The dates this save changes. Only those are held to a rule: a long PhD
+    or a one-month job already on the profile never stops another answer."""
+    if (
+        not new.employment_end
+        and new.currently_employed != "YES"
+        and new.employment_start == old.employment_start == old.employment_end
+    ):
+        # An installed app empties an end that equals the start it shows.
+        new.employment_end = old.employment_end
+    dates = ("employment_start", "employment_end", "starting_year", "passing_year")
+    return {key for key in dates if getattr(new, key) != getattr(old, key)}
+
+
 async def lock_profile(session: AsyncSession, ctx: TenantContext) -> None:
     await repository.lock_profile(session, ctx.user_id)
 
@@ -319,6 +340,57 @@ async def master(
     return with_languages(doc, typed_languages(account.career if account else None))
 
 
+async def current_version(
+    session: AsyncSession, ctx: TenantContext, profile: CareerResponse
+) -> Any:
+    """The resume the profile points at, if there is one."""
+    if not profile.resume_version_id:
+        return None
+    return await resume_service.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=profile.resume_version_id
+    )
+
+
+def unpublished(row: CandidateProfile | None, version: Any) -> bool:
+    """Whether no resume is theirs yet, so that the draft is all there is."""
+    return not (row and row.primary_resume_id) and not (version and version.confirmed_at)
+
+
+def look_of(career: dict[str, Any], version: Any) -> dict[str, Any]:
+    """How the resume we drew looks, for drawing it again."""
+    saved = career.get("publication") or {}
+    meta = version.parsed.get("extractor") or {}
+    return {
+        "template_key": saved.get("template_key", meta.get("template_key", "classic")),
+        "style": saved.get(
+            "style",
+            {
+                "font": meta.get("font"),
+                "accent": meta.get("accent"),
+                "show_photo": meta.get("photo_printed", False),
+            },
+        ),
+    }
+
+
+async def _working(
+    session: AsyncSession, ctx: TenantContext, old: CareerResponse, base: dict[str, Any]
+) -> dict[str, Any]:
+    """The document an upload is added to. Until something is published, the
+    jobs, projects and studies they typed are in the draft and nowhere else."""
+    from app.modules.resume_builder import service as builder
+    from app.modules.resume_builder.domain import filled
+
+    row = await repository.get_profile(session, user_id=ctx.user_id)
+    if not unpublished(row, await current_version(session, ctx, old)):
+        return base
+    draft = await builder.onboarding_draft(session, ctx)
+    if draft is None:
+        return base
+    typed = filled(professional.checked(draft.content))
+    return {**base, **{key: typed[key] for key in professional.LISTS}}
+
+
 async def refresh_document(
     session: AsyncSession,
     ctx: TenantContext,
@@ -330,14 +402,8 @@ async def refresh_document(
     from app.modules.resume_builder import service as builder
 
     after = _response(row)
-    version = (
-        await resume_service.get_version_for_profile(
-            session, user_id=ctx.user_id, resume_version_id=old.resume_version_id
-        )
-        if old.resume_version_id
-        else None
-    )
-    pending = not row.primary_resume_id and not (version and version.confirmed_at)
+    version = await current_version(session, ctx, old)
+    pending = unpublished(row, version)
     if pending and not await builder.has_draft(session, ctx):
         return after
     base = await master(session, ctx, old)
@@ -350,21 +416,13 @@ async def refresh_document(
     career = dict(row.career)
     if not pending:
         career["professional"] = doc
-    publication = career.get("publication", {})
     generated = not pending and version is not None and version.source == "BUILDER"
     career["external_resume_unchanged"] = not pending and not generated
     if generated and version is not None:
-        meta = version.parsed.get("extractor", {})
-        template = publication.get("template_key", meta.get("template_key", "classic"))
-        style = publication.get(
-            "style",
-            {
-                "font": meta.get("font"),
-                "accent": meta.get("accent"),
-                "show_photo": meta.get("photo_printed", False),
-            },
+        look = look_of(career, version)
+        version = await builder.render_version(
+            session, ctx, doc, look["template_key"], look["style"]
         )
-        version = await builder.render_version(session, ctx, doc, template, style)
     settled = await builder.settled_on(session, ctx, row.approved_version_id)
     conflicts = await builder.rebase_draft(
         session, ctx, base, doc, version.id if generated and version is not None else None
@@ -638,7 +696,7 @@ async def review_upload(
     primary = await resume_service.saved_primary(session, user_id=ctx.user_id)
     if primary and primary.id == version_id:
         return {"changes": {}, "revision": old.updated_at, "readable": True}
-    base = await master(session, ctx, old)
+    base = await _working(session, ctx, old, await master(session, ctx, old))
     view, _ = structured_view(version.parsed)
     doc = professional.import_document(base, view.model_dump(mode="json")) if view else base
     return {
@@ -676,10 +734,11 @@ async def save_primary(
     if version.source == "BUILDER":
         raise ConflictError(code="use_builder", title="Save this resume from the builder.")
     base = await master(session, ctx, old)
+    working = await _working(session, ctx, old, base)
     view, _ = structured_view(version.parsed)
     if view:
-        doc = professional.import_document(base, view.model_dump(mode="json"))
-        conflicts = await builder.rebase_draft(session, ctx, base, doc, None)
+        doc = professional.import_document(working, view.model_dump(mode="json"))
+        conflicts = await builder.rebase_draft(session, ctx, working, doc, None)
         await publish_facts(
             session, ctx, base, doc, None, conflicts=sorted(set(old.draft_conflicts + conflicts))
         )
@@ -692,7 +751,7 @@ async def save_primary(
                 city=row.city,
                 career={
                     **row.career,
-                    "professional": base,
+                    "professional": working,
                     "publication": {},
                     "external_resume_unchanged": False,
                 },

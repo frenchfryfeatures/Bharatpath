@@ -637,6 +637,48 @@ async def replace_content(session: AsyncSession, ctx: TenantContext, doc: dict[s
         )
 
 
+async def working_copy(
+    session: AsyncSession, ctx: TenantContext
+) -> tuple[dict[str, Any], ResumeBuilderDraft | None]:
+    """The draft, or what a first one would hold."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    content = row.content if row else await _prefilled(session, ctx)
+    return professional.checked(content), row
+
+
+async def save_working_copy(
+    session: AsyncSession,
+    ctx: TenantContext,
+    doc: dict[str, Any],
+    row: ResumeBuilderDraft | None,
+    unread: datetime | None,
+) -> None:
+    """The profile's lists saved where they are kept until something is
+    published. `unread`: just before an upload that must stay on offer."""
+    await repository.save_draft(
+        session,
+        user_id=ctx.user_id,
+        template_key=row.template_key if row else domain.DEFAULT_TEMPLATE,
+        content=doc,
+        quick_step=row.quick_step if row else None,
+    )
+    if unread:
+        await repository.mark_synced(session, user_id=ctx.user_id, at=unread)
+
+
+async def draft_look(session: AsyncSession, ctx: TenantContext) -> dict[str, Any]:
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    return {
+        "template_key": row.template_key if row else domain.DEFAULT_TEMPLATE,
+        "style": row.style if row else None,
+    }
+
+
+def check_size(doc: dict[str, Any]) -> None:
+    if len(json.dumps(doc, ensure_ascii=False)) > domain.MAX_CONTENT_CHARS:
+        raise DraftTooLongError(params={"max_chars": domain.MAX_CONTENT_CHARS})
+
+
 async def has_draft(session: AsyncSession, ctx: TenantContext) -> bool:
     return await repository.get_draft(session, user_id=ctx.user_id) is not None
 
@@ -805,8 +847,7 @@ def _checked(content: StructuredResume | dict[str, Any]) -> dict[str, Any]:
         if isinstance(content, StructuredResume)
         else StructuredResume.model_validate(content)
     ).model_dump(mode="json")
-    if len(json.dumps(doc, ensure_ascii=False)) > domain.MAX_CONTENT_CHARS:
-        raise DraftTooLongError(params={"max_chars": domain.MAX_CONTENT_CHARS})
+    check_size(doc)
     personal = domain.personal_detail_fields(doc, stored=isinstance(content, dict))
     if personal:
         raise PersonalDetailError(params={"fields": personal})

@@ -11,7 +11,7 @@ from pydantic import Field, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.candidate.domain import normalise_city
-from app.modules.candidate.onboarding_policy import EDUCATION_MAX_YEARS, field_rules, matches
+from app.modules.candidate.onboarding_policy import field_rules, longest_study, matches
 from app.modules.candidate.preferences import JobPreferences
 from app.modules.jobs.availability import availability_days
 from app.modules.jobs.domain import MatchTerms
@@ -381,18 +381,20 @@ def form_fields() -> list[dict[str, Any]]:
 
 
 def employment_dates_ordered(details: CareerDetails) -> bool:
-    """Apply strict ordering on save without invalidating historical profile reads."""
+    """On save only: a profile saved before the rule still reads. A job may end
+    in the month it began."""
     return (
         not (details.employment_start and details.employment_end)
-        or details.employment_end > details.employment_start
+        or details.employment_end >= details.employment_start
     )
 
 
 def education_years_fit(details: CareerDetails) -> bool:
-    """No course is longer than `EDUCATION_MAX_YEARS`. On save only, as above."""
-    return (
-        not (details.starting_year and details.passing_year)
-        or details.passing_year <= details.starting_year + EDUCATION_MAX_YEARS
+    """No course is longer than `longest_study` says. On save only, as above."""
+    return not (
+        details.starting_year and details.passing_year
+    ) or details.passing_year <= details.starting_year + longest_study(
+        details.highest_qualification
     )
 
 
@@ -408,7 +410,7 @@ def future_dates(details: CareerDetails, today: date) -> list[str]:
         "employment_start": month,
         "employment_end": month,
         "starting_year": today.year,
-        "passing_year": today.year + EDUCATION_MAX_YEARS,
+        "passing_year": today.year + longest_study(details.highest_qualification),
     }
     return [key for key, last in latest.items() if (getattr(details, key) or last) > last]
 

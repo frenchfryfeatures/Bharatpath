@@ -29,6 +29,9 @@ IDENTITY = {
     "others": ("label",),
 }
 
+#: What the profile's own screen edits, one entry at a time.
+LISTS = ("experience", "projects", "education")
+
 #: Where, since when, and which one: another course at the same college is
 #: another study.
 Name = tuple[str, str, str]
@@ -530,7 +533,7 @@ def _held(data: Doc, said: Iterable[str]) -> CareerDetails:
     return details.model_copy(update={key: getattr(allowed, key) for key in dates})
 
 
-_JOB_ANSWERS = (
+JOB_ANSWERS = (
     "currently_employed",
     "company_name",
     "job_title",
@@ -567,12 +570,12 @@ def without_earlier_job(
     if earlier == jobs:
         return details
     if from_resume and _worked(earlier) and not _worked(jobs):
-        return emptied(details, ("work_status", *_JOB_ANSWERS))
+        return emptied(details, ("work_status", *JOB_ANSWERS))
     if jobs and earlier:
         now, before = jobs[summary_index(jobs)], earlier[summary_index(earlier)]
         if now["company"].strip().casefold() == before["company"].strip().casefold():
             return details
-    return emptied(details, _JOB_ANSWERS)
+    return emptied(details, JOB_ANSWERS)
 
 
 def without_resume(details: CareerDetails) -> CareerDetails:
@@ -584,7 +587,7 @@ def without_resume(details: CareerDetails) -> CareerDetails:
             "current_city",
             "headline",
             "key_skills",
-            *(key for key in _JOB_ANSWERS if key != "currently_employed"),
+            *(key for key in JOB_ANSWERS if key != "currently_employed"),
             "institution",
             "starting_year",
             "passing_year",

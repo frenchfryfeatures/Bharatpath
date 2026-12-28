@@ -186,7 +186,9 @@ async def test_review_survives_unusable_details_and_a_conflicting_city(
     saved = await _saved(client, me)
     d = saved["details"]
     assert d["current_city"] == "Mumbai" and d["phone"] == "+919876543212"
-    assert d["course_type"] == "FULL_TIME" and not d["passing_year"] and not d["employment_end"]
+    assert d["course_type"] == "FULL_TIME" and not d["passing_year"]
+    # A job may end in the month it began (2026-12-29), and never before it.
+    assert d["employment_end"] == ("2024-01" if end == "2024-01" else "")
     assert len(d["key_skills"]) == 100 and d["key_skills"][0] == "Skill 0"
     assert not saved["draft_conflicts"]
     assert (await client.get("/api/v1/candidate/profile", headers=me["headers"])).json()[

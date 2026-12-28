@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 - Read and save every job, project and study on the profile
+
+**Career details everywhere, server task S3.** `GET` and `PUT /candidate/profile/career` (`candidate/career_lists.py`,
+`backend-guide/05` §10b): every job, internship, project and study in one read and one save.
+
+- Before anything is published, the lists are the builder draft's. Afterwards, a changed list draws our own
+  resume again as a new, unconfirmed version; with an uploaded file the student is asked first
+  (`409 resume_choice_needed`), and nothing is saved until they answer.
+- A salary alone, or another order alone, makes no resume. Only a changed entry is checked, and
+  `422 career_entry_invalid` names it.
+- An upload is now added to what they typed in the draft, not only to the first job on the profile.
+- A PhD may take ten years, and a job may end in the month it began. The older details form checks only the
+  dates it changes.
+
+Decided while building: one new error code covers dates, links and grades, with the reason in `params`.
+Two tests changed their promise for the one-month job. Checked: 23 new tests and 343 related ones, lint, types.
+
+---
+
 ## 2026-12-29 - The profile's answers follow the lists on every save
 
 **Career details everywhere, server task S2.**

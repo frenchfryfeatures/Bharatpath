@@ -26,7 +26,13 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.candidate import career_service, onboarding_service, referrals, service
+from app.modules.candidate import (
+    career_lists,
+    career_service,
+    onboarding_service,
+    referrals,
+    service,
+)
 from app.modules.candidate.career import CareerResponse, CareerSaveRequest, form_fields
 from app.modules.candidate.preferences import (
     PreferenceOptions,
@@ -104,6 +110,22 @@ async def save_career_details(
     payload: CareerSaveRequest, user: CurrentUser, session: DbSession
 ) -> CareerResponse:
     return await career_service.save_details(session, ctx=user, payload=payload)
+
+
+@router.get("/profile/career", dependencies=[CandidateOnly])
+async def career_entries(user: CurrentUser, session: DbSession) -> career_lists.CareerListsResponse:
+    """Every job, internship, project and study, in the order they are printed,
+    with what each holds beside the resume. Only the student's own."""
+    return await career_lists.read(session, ctx=user)
+
+
+@router.put("/profile/career", dependencies=[CandidateOnly])
+async def save_career_entries(
+    payload: career_lists.CareerListsRequest, user: CurrentUser, session: DbSession
+) -> career_lists.CareerListsSaved:
+    """Replace the three lists. A resume we built is drawn again. With a file or
+    a text of their own, 409 `resume_choice_needed` asks whether to keep it."""
+    return await career_lists.save(session, ctx=user, payload=payload)
 
 
 @router.get(

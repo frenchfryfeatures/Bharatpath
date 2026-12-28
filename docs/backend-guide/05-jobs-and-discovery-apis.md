@@ -921,6 +921,25 @@ Each field also carries `rules`, and `rules.visible_when` says when to draw it.
 everybody, and never at sign-up. A client that does not know a value leaves the
 field out.
 
+### `GET` and `PUT /candidate/profile/career` — every job, internship, project and study
+
+`GET` gives `experience`, `projects` and `education` in the order they are printed, `records` (what each
+job and study holds beside the resume: salary, notice period, industry, course), `study_levels` (one for
+each study), `team_size_managed`, a `revision`, and `resume`:
+
+| `resume` | What a changed list does |
+|---|---|
+| `NONE` | Nothing is published yet. The lists are saved in the builder draft. |
+| `BUILT` | Our own resume is drawn again, as a new unconfirmed version. |
+| `FILE`, `TEXT` | They gave us a file or a text. `409 resume_choice_needed` (`params.resume`) until the save says `resume_choice`: `NEW` makes a resume of ours, `KEEP` saves the profile and leaves theirs. |
+
+`PUT` takes the lists, `records`, `team_size_managed` and `expected_revision` (`409 profile_changed` when it is
+an older one), and optionally `no_job_yet` and `resume_choice`. It answers as `GET` does, with `profile` beside it.
+A salary alone, or another order alone, makes no resume. Only an entry that was changed is checked:
+`422 career_entry_invalid` with `params.section`, `entry`, `field` and `reason` (`END_BEFORE_START`,
+`TOO_FAR_AHEAD`, `TOO_LONG`, `TOO_HIGH`, `NOT_A_LINK`, `NOT_A_DATE`). A missing answer never refuses a save.
+Adding the first job makes them experienced and removing the last one a fresher; nothing else changes that.
+
 ### `GET /candidate/profile/details` — read it back
 
 **Response** — `200 OK` (`CareerResponse`), empty rather than 404 before
@@ -972,8 +991,9 @@ never scored, never an employer filter, never a matching term).
   the current-job fields.
 - `422 profile_date_in_future` names in `params.fields` a work date after this
   month, or a study year further ahead than a course can run (2026-12-24).
-  `422 education_years_invalid` is a course longer than seven years, and
-  `422 employment_dates_invalid` a job that ends in the month it began.
+  `422 education_years_invalid` is a course longer than seven years (ten for a
+  PhD), and `422 employment_dates_invalid` a job that ends before it began. A date
+  this save does not change is never refused.
   **Filling the profile from a CV never answers these**: a date the CV has
   wrong is left empty and everything else is kept.
 - `resume_version_id` may be **any version of the caller's CV**: the save

@@ -246,6 +246,30 @@ def stored(saved: Any, details: CareerDetails) -> CareerRecords:
     return first
 
 
+def with_answers(
+    records: CareerRecords, details: CareerDetails, doc: Doc, levels: list[str]
+) -> CareerRecords:
+    """One record for each entry, and in the one the profile's answers are
+    about, those answers where it has none: an older profile kept them there
+    and nowhere else."""
+    result = fitted(records, doc).model_copy(deep=True)
+    at = job_named(details, _jobs(doc))
+    if at is not None:
+        for keys in (SALARY, ("notice_period",), TAXONOMY):
+            _fill(result.jobs, at, details, keys)
+    at = study_named(details, doc["education"], levels)
+    if at is not None:
+        for keys in (COURSE, ("course_type",)):
+            _fill(result.education, at, details, keys)
+    return result
+
+
+def _fill(rows: list[Any], at: int, details: CareerDetails, keys: tuple[str, ...]) -> None:
+    empty = type(rows[at])()
+    if all(getattr(rows[at], key) == getattr(empty, key) for key in keys):
+        rows[at] = rows[at].model_copy(update=_read(details, keys))
+
+
 def with_studies(
     records: CareerRecords, doc: Doc, found: dict[int, CareerDetails]
 ) -> CareerRecords:

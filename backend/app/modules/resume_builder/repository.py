@@ -130,11 +130,13 @@ async def record_push(
     )
 
 
-async def mark_synced(session: AsyncSession, *, user_id: uuid.UUID) -> None:
+async def mark_synced(
+    session: AsyncSession, *, user_id: uuid.UUID, at: datetime | None = None
+) -> None:
     """The draft has caught up with the candidate's resume: refilled from it,
     or kept as it is on purpose. `clock_timestamp()` for the reason above."""
     await session.execute(
         update(ResumeBuilderDraft)
         .where(ResumeBuilderDraft.user_id == user_id)
-        .values(synced_at=func.clock_timestamp())
+        .values(synced_at=at or func.clock_timestamp())
     )
