@@ -9,6 +9,26 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Every slide has the same number of lines
+
+The user asked for the latest uat, and for the same number of lines on every slide.
+
+- uat: nothing to merge. The server's `uat` is still `eec243ff` (26 December), which this
+  branch began from.
+- Every title is one line and every paragraph three, on phones from 320 to 480 wide. The
+  first slide keeps its words; the other four paragraphs are longer to match it, and
+  "Practise before the big day" is now "Practise for the big day". The title is 26, not 28.
+- Pictures, titles, paragraphs and good words are each a row across all the slides, as tall
+  as the tallest, so nothing starts higher on one slide than on another. With text 1.3
+  times the size one title stays on one line while the others take two, and still nothing jumps.
+- `tests/support/text-lines.cjs` works out line breaks from the app's own font files, so
+  new words that break the rule fail `welcome-slides.cjs` (13 tests).
+
+Counted in a browser at 320, 346, 360, 390 and 430 wide. Not on a phone. All 100 app test
+files pass; types clean, lint 0 errors.
+
+---
+
 ## 2026-12-28 — The app's first page has five moving slides
 
 The user asked for four or five positive slides that keep moving, in our purple.

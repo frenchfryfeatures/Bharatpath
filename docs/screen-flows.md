@@ -240,6 +240,7 @@ not the mockup's 3.9s. The user can tap to skip.
   still has the older page). A finger holds them, a swipe goes either way, and
   they stay still for less motion or a screen reader. A slide may say only what
   the app does: no promise of a job, pay or a score, and nothing called free.
+  Every title is one line and every paragraph three; a test measures them.
 - **"Create Account"** → S3. **"Have an account? Sign In"** → S4 (the language
   still defaults to the device language). The line under them opens the
   Terms and the Privacy Policy. No Apple or Google button: neither exists.

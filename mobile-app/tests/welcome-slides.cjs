@@ -4,8 +4,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const { lines } = require('./support/text-lines.cjs');
 
-const SLIDES = ['Build your career profile', 'Find jobs that fit you', 'Practise before the big day', 'Grow a little every day', 'Good news finds you'];
+const SLIDES = ['Build your career profile', 'Find jobs that fit you', 'Practise for the big day', 'Grow a little every day', 'Good news finds you'];
 
 /** React Native's animations, on a clock the test moves. */
 function clock() {
@@ -34,7 +35,7 @@ function clock() {
   return { Animated, pass, running };
 }
 
-async function open({ still = false, reader = false, os = 'android' } = {}) {
+async function open({ still = false, reader = false, os = 'android', width = 360, height = 800 } = {}) {
   const time = clock();
   const page = screen(() => view.WelcomeSlides({}));
   let focus;
@@ -44,7 +45,7 @@ async function open({ still = false, reader = false, os = 'android' } = {}) {
     Easing: { linear: 0, out: () => 0, cubic: 0 },
     PanResponder: { create: (handlers) => ({ panHandlers: { swipe: handlers } }) },
     AccessibilityInfo: { isScreenReaderEnabled: async () => reader, addEventListener: () => ({ remove() {} }) },
-    useWindowDimensions: () => ({ width: 360, height: 800, scale: 2, fontScale: 1 }),
+    useWindowDimensions: () => ({ width, height, scale: 2, fontScale: 1 }),
   }[name] ?? all[name]) });
   const view = load('screens/onboarding/WelcomeSlides.tsx', {
     react: page.react,
@@ -75,6 +76,37 @@ test('five slides, each with a picture, a title, a sentence and a good word', as
     for (const words of [slide.title, slide.text, slide.note]) assert.ok(page.shows(words), words);
     assert.ok(slide.text.length <= 140, `${slide.title}: short enough to read before it moves`);
     assert.ok(slide.note.length <= 32, slide.note);
+  }
+});
+
+const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+
+test('every title is one line and every paragraph three, on any phone', async () => {
+  for (const [width, height] of [[320, 568], [346, 740], [360, 592], [360, 800], [375, 667], [390, 844], [412, 915], [430, 932], [480, 1000]]) {
+    const { page, view } = await open({ width, height });
+    const taken = (words) => {
+      const style = flat(page.all().find((node) => node.type === 'Text' && node.props.children === words).props.style);
+      const beside = 2 * flat(page.all().find((node) => node.props.testID === 'slide-title').props.style).paddingHorizontal;
+      // A phone may draw a letter a little wider than the font says.
+      return lines(words, style, Math.min(style.maxWidth, width - beside) * 0.985).length;
+    };
+    for (const slide of view.WELCOME_SLIDES) {
+      assert.equal(taken(slide.title), 1, `${width}: ${slide.title}`);
+      assert.equal(taken(slide.text), 3, `${width}: ${slide.text}`);
+    }
+  }
+});
+
+test('titles, paragraphs and good words start at the same height on every slide, in any text size', async () => {
+  // Each kind is a row of its own, as tall as its tallest, so nothing jumps when
+  // large text makes one title longer than another.
+  const { page, view } = await open();
+  const rows = [['slide-title', 'title'], ['slide-text', 'text'], ['slide-note', 'note']];
+  for (const [id, part] of rows) {
+    const row = page.all().find((node) => [node.props.children].flat(Infinity).filter((child) => child?.props?.testID === id).length === 5);
+    assert.ok(row, id);
+    assert.equal(flat(row.props.style).flexDirection, 'row');
+    for (const slide of view.WELCOME_SLIDES) assert.ok(JSON.stringify(row.props.children).includes(slide[part]), slide[part]);
   }
 });
 

@@ -21,6 +21,7 @@ import { Colors, Layout, Radii, Spacing } from '@/theme/tokens';
 export const SLIDE_MS = 6000;
 const MOVE_MS = 420;
 
+/** Every title is one line and every paragraph three, on any phone: `welcome-slides.cjs` measures them. */
 export const WELCOME_SLIDES = [
   {
     picture: 'profile',
@@ -31,30 +32,31 @@ export const WELCOME_SLIDES = [
   {
     picture: 'jobs',
     title: 'Find jobs that fit you',
-    text: 'See jobs matched to your skills and your city, and apply in a few taps.',
+    text: 'See jobs matched to your skills, your city and your experience. Look through what each one asks for, and apply in a few taps.',
     note: 'Your skills count',
   },
   {
     picture: 'interview',
-    title: 'Practise before the big day',
-    text: 'Take a mock interview with questions written for your resume, and get feedback on every answer.',
+    title: 'Practise for the big day',
+    text: 'Take a mock interview with questions written for your resume. Answer out loud, then read helpful feedback on every answer.',
     note: 'It’s okay to be nervous',
   },
   {
     picture: 'course',
     title: 'Grow a little every day',
-    text: 'Learn new skills from short video lessons, and keep your daily streak going.',
+    text: 'Learn new skills from short video lessons whenever you have a few minutes, and come back each day to keep your streak going.',
     note: 'Small steps add up',
   },
   {
     picture: 'news',
     title: 'Good news finds you',
-    text: 'We let you know when an employer shortlists you, invites you to an interview or sends you a message.',
+    text: 'We let you know when an employer shortlists you, invites you to an interview or sends you a message, so you know what comes next.',
     note: 'We are cheering for you',
   },
 ] as const;
 
-type Picture = (typeof WELCOME_SLIDES)[number]['picture'];
+type Slide = (typeof WELCOME_SLIDES)[number];
+type Picture = Slide['picture'];
 const COUNT = WELCOME_SLIDES.length;
 const NOTE_ICON = { profile: Plant, jobs: Star, interview: Heart, course: Sparkle, news: Confetti } as const;
 
@@ -146,7 +148,26 @@ export function WelcomeSlides() {
     });
   }, [go, hold, position, still, width]);
 
-  const small = height < 640;
+  // Round and round: 2 is in the middle of the page, 1 waits on the right, 3 has gone to the left.
+  const places = useMemo(() => WELCOME_SLIDES.map((_, i) => {
+    const place = Animated.modulo(Animated.add(position, COUNT + 2 - i), COUNT);
+    return {
+      translateX: place.interpolate({ inputRange: [0, COUNT], outputRange: [(2 - i) * width, (2 - i - COUNT) * width] }),
+      scale: place.interpolate({ inputRange: [1, 2, 3], outputRange: [0.8, 1, 0.8], extrapolate: 'clamp' }),
+    };
+  }), [position, width]);
+  /** One part of every slide, side by side: the row is as tall as its tallest, so what is under it never jumps. */
+  const across = (testID: string, part: (slide: Slide, i: number) => React.ReactNode) => (
+    <View style={styles.row}>
+      {WELCOME_SLIDES.map((slide, i) => (
+        <Animated.View key={slide.title} testID={testID} style={[styles.part, { width, transform: [{ translateX: places[i].translateX }] }]}>
+          {part(slide, i)}
+        </Animated.View>
+      ))}
+    </View>
+  );
+
+  const small = width < 352 || height < 640;
   // As tall as the picture (3 by 2) at most, and smaller where the words need the room.
   const tall = Math.min((Math.min(width, Layout.maxContentWidth) - 2 * Spacing.xl) / 1.5, height * (small ? 0.2 : 0.28));
   const bar = (Math.min(width, Layout.maxContentWidth) - 2 * Spacing.xl - (COUNT - 1) * Spacing.opt6) / COUNT;
@@ -179,29 +200,23 @@ export function WelcomeSlides() {
 
       {/* Scrolls on a small phone or with large text. */}
       <ScrollView contentContainerStyle={styles.scroll} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
-        <View style={styles.row}>
-          {WELCOME_SLIDES.map((slide, i) => {
-            // Round and round: 2 is in the middle of the page, 1 waits on the right, 3 has gone to the left.
-            const place = Animated.modulo(Animated.add(position, COUNT + 2 - i), COUNT);
-            const translateX = place.interpolate({ inputRange: [0, COUNT], outputRange: [(2 - i) * width, (2 - i - COUNT) * width] });
-            const scale = place.interpolate({ inputRange: [1, 2, 3], outputRange: [0.8, 1, 0.8], extrapolate: 'clamp' });
-            const Icon = NOTE_ICON[slide.picture];
-            return (
-              <Animated.View key={slide.title} style={[styles.slide, { width, transform: [{ translateX }] }]}>
-                <Animated.View testID="slide-picture" style={[styles.picture, { height: tall, width: tall * 1.5, transform: [{ scale }] }]}>
-                  <View style={[styles.halo, { width: tall, height: tall, borderRadius: tall / 2 }]} />
-                  <View style={styles.image}><SlidePicture picture={slide.picture} /></View>
-                </Animated.View>
-                <Text style={[styles.title, small && styles.titleSmall]}>{slide.title}</Text>
-                <Text style={styles.text}>{slide.text}</Text>
-                <View style={styles.note}>
-                  <Icon size={16} color={Colors.brandAccent} weight="fill" />
-                  <Text style={styles.noteText}>{slide.note}</Text>
-                </View>
-              </Animated.View>
-            );
-          })}
-        </View>
+        {across('slide-art', (slide, i) => (
+          <Animated.View testID="slide-picture" style={[styles.picture, { height: tall, width: tall * 1.5, transform: [{ scale: places[i].scale }] }]}>
+            <View style={[styles.halo, { width: tall, height: tall, borderRadius: tall / 2 }]} />
+            <View style={styles.image}><SlidePicture picture={slide.picture} /></View>
+          </Animated.View>
+        ))}
+        {across('slide-title', (slide) => <Text style={[styles.title, small && styles.titleSmall]}>{slide.title}</Text>)}
+        {across('slide-text', (slide) => <Text style={[styles.text, small && styles.textSmall]}>{slide.text}</Text>)}
+        {across('slide-note', (slide) => {
+          const Icon = NOTE_ICON[slide.picture];
+          return (
+            <View style={styles.note}>
+              <Icon size={16} color={Colors.brandAccent} weight="fill" />
+              <Text style={styles.noteText}>{slide.note}</Text>
+            </View>
+          );
+        })}
       </ScrollView>
     </View>
   );
@@ -216,21 +231,21 @@ const styles = StyleSheet.create({
   fill: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.pill, backgroundColor: Colors.brandAccent },
   scroll: { flexGrow: 1, justifyContent: 'center', paddingVertical: Spacing.md },
   row: { flexDirection: 'row' },
-  slide: { alignItems: 'center', paddingHorizontal: Spacing.xl },
+  part: { alignItems: 'center', paddingHorizontal: Spacing.base },
   picture: { alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute', backgroundColor: 'rgba(255, 255, 255, 0.6)' },
   image: { width: '100%', height: '100%' },
   title: {
     fontFamily: 'GeneralSans-Semibold',
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 26,
+    lineHeight: 32,
     letterSpacing: -0.5,
     color: Colors.navy,
     textAlign: 'center',
-    maxWidth: 290,
+    maxWidth: 320,
     marginTop: Spacing.lg,
   },
-  titleSmall: { fontSize: 24, lineHeight: 30, marginTop: Spacing.sm },
+  titleSmall: { fontSize: 24, lineHeight: 30, maxWidth: 288, marginTop: Spacing.sm },
   text: {
     fontFamily: 'GeneralSans-Regular',
     fontSize: 14,
@@ -240,6 +255,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     maxWidth: 320,
   },
+  textSmall: { fontSize: 13, lineHeight: 20, maxWidth: 288 },
   note: {
     flexDirection: 'row',
     alignItems: 'center',
