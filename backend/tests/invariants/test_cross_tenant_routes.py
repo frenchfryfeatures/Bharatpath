@@ -230,12 +230,15 @@ def _ai_interview_job_case(method: str, suffix: str, body: dict[str, Any] | None
     return case
 
 
-def _ai_interview_applicant_case(method: str, suffix: str) -> Case:
+def _ai_interview_applicant_case(
+    method: str, suffix: str, body: dict[str, Any] | None = None
+) -> Case:
     async def case(client: Any, attacker: dict, victim: dict) -> Any:
         application = await _victim_application(victim)
         response = await client.request(
             method,
             f"{API}/employer/ai-interviews/applications/{application}{suffix}",
+            json=body,
             headers=attacker["headers"],
         )
         await _assert_untouched(application)
@@ -502,7 +505,7 @@ CROSS_TENANT_CASES: dict[tuple[str, str], Case] = {
     (
         "POST",
         f"{API}/employer/ai-interviews/applications/{{application_id}}/invitation",
-    ): _ai_interview_applicant_case("POST", "/invitation"),
+    ): _ai_interview_applicant_case("POST", "/invitation", {"kind": "AUDIO"}),
     (
         "DELETE",
         f"{API}/employer/ai-interviews/applications/{{application_id}}/invitation",

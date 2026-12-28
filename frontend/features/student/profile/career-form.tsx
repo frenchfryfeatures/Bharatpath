@@ -36,6 +36,7 @@ import {
   StepHeader,
 } from "@/features/student/onboarding/components/ui";
 import {
+  askedInProfileOnly,
   careerDetailsForSave,
   careerFieldRequired,
   visibleCareerField,
@@ -278,6 +279,7 @@ export function CareerForm({
           : field.section === section.key &&
           (!editing || field.key !== "headline"))) &&
       (visibleCareerField(field, draft) ||
+        (editing && askedInProfileOnly(field)) ||
         ((editing || serverRequiresSkills) && field.key === "key_skills")),
   );
   const conversational = !editing && step > 0 && mode === "conversation";
@@ -625,7 +627,7 @@ export function CareerForm({
           // Words are checked for length only: an old answer the server still
           // takes must not stop an edit beside it.
           const long = Array.isArray(value) ? value.length > 100 || value.some((item) => item.length > 80) : field.type === "text" && String(value).length > 300;
-          if (!dated && !long) continue;
+          if (!dated && !long && field.key !== "team_size_managed") continue;
           const validation = parseConversationAnswer(field, Array.isArray(value) ? value.join(", ") : String(value), false, employmentDetails);
           if (validation.error) nextErrors[field.key] = validation.error;
         }

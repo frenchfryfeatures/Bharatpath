@@ -47,7 +47,8 @@ class ExtractedCareer(CareerDetails):
 
 
 #: Fields that are internal database taxonomy foreign keys or dictionaries with
-#: dynamic property names that OpenAI Structured Outputs strict mode forbids.
+#: dynamic property names that OpenAI Structured Outputs strict mode forbids,
+#: and what sign-up shows nobody.
 _EXCLUDED_FROM_EXTRACTION: Final = frozenset(
     {
         "taxonomy_others",
@@ -59,6 +60,8 @@ _EXCLUDED_FROM_EXTRACTION: Final = frozenset(
         "course_id",
         "specialization_id",
         "education_others",
+        # Asked in the profile only, so nobody would check it at sign-up.
+        "team_size_managed",
     }
 )
 

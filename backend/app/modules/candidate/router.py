@@ -32,7 +32,6 @@ from app.modules.candidate.preferences import (
     PreferenceOptions,
     PreferencesPayload,
     PreferencesResponse,
-    WorkProfile,
 )
 from app.modules.candidate.schemas import (
     ApproveRequest,
@@ -105,18 +104,6 @@ async def save_career_details(
     payload: CareerSaveRequest, user: CurrentUser, session: DbSession
 ) -> CareerResponse:
     return await career_service.save_details(session, ctx=user, payload=payload)
-
-
-@router.get("/profile/work-details", dependencies=[CandidateOnly])
-async def work_details(user: CurrentUser, session: DbSession) -> WorkProfile:
-    return await career_service.get_work_profile(session, ctx=user)
-
-
-@router.put("/profile/work-details", dependencies=[CandidateOnly])
-async def update_work_details(
-    payload: WorkProfile, user: CurrentUser, session: DbSession
-) -> WorkProfile:
-    return await career_service.save_work_profile(session, ctx=user, payload=payload)
 
 
 @router.get(

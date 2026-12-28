@@ -318,12 +318,13 @@ async def opening(session: AsyncSession, ctx: TenantContext, view: Any) -> dict[
         session, ctx, await candidate_service.approved_resume(session, ctx=ctx)
     ):
         answers = {"phone": career.details.phone}
-    return domain.prefill(
+    doc = domain.prefill(
         full_name=profile.full_name or "",
         email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
         details=answers,
         resume=view.model_dump(mode="json"),
     )
+    return domain.with_languages(doc, await career_service.own_typed_languages(session, ctx=ctx))
 
 
 def _nothing_hidden(style: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -765,12 +766,13 @@ async def _prefilled(session: AsyncSession, ctx: TenantContext) -> dict[str, Any
     if career.professional is not None:
         return domain.printable(career.professional)
     email = await identity_service.email_of(session, user_id=ctx.user_id)
-    return domain.prefill(
+    first = domain.prefill(
         full_name=profile.full_name or "",
         email=email or "",
         details=career.details.model_dump(mode="json"),
         resume=await _read_cv(session, ctx),
     )
+    return domain.with_languages(first, await career_service.own_typed_languages(session, ctx=ctx))
 
 
 async def _read_cv(session: AsyncSession, ctx: TenantContext) -> dict[str, Any] | None:

@@ -57,6 +57,7 @@ class CareerDetails(ApiSchema):
     key_skills: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=80)]], Field(max_length=100)
     ] = Field(default_factory=list)
+    team_size_managed: Annotated[int | None, Field(default=None, ge=0, le=100_000)] = None
     industry: Text = ""
     department: Text = ""
     role_category: Text = ""
@@ -309,6 +310,7 @@ def form_fields() -> list[dict[str, Any]]:
                 ("department", "Department", "text", False),
                 ("role_category", "Role category", "text", False),
                 ("job_role", "Job role", "text", False),
+                ("team_size_managed", "Largest team managed", "number", False),
             ],
         ),
         (

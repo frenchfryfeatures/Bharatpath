@@ -23,7 +23,7 @@ export function SetupPage({ onBack, footer, refresh, swipeBack = false, children
     return () => back.remove();
   }, [onBack]);
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       <Stack.Screen options={{ gestureEnabled: swipeBack }} />
       <ScrollView
         style={styles.scroll}

@@ -548,6 +548,13 @@ def prefill(
     return printable(_merged(resume=resume, answers=answers))
 
 
+def with_languages(doc: dict[str, Any], names: Sequence[str]) -> dict[str, Any]:
+    """The document with these languages, if it names none of its own."""
+    if not names or doc.get("languages"):
+        return doc
+    return {**doc, "languages": [{"name": name, "proficiency": ""} for name in names]}
+
+
 def is_masked_phone(value: str) -> bool:
     return bool(
         re.search(r"[xX*\u2022]", value) and re.fullmatch(r"[+0-9().\s\-xX*\u2022]+", value)

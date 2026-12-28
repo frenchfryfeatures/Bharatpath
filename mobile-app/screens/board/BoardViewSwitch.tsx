@@ -7,8 +7,7 @@
  * tab holds both.
  */
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '@/components/AppText';
+import { TabSwitch } from '@/components/navigation/TabSwitch';
 
 export type BoardView = 'invites' | 'applications';
 
@@ -30,52 +29,5 @@ export function BoardViewSwitch({
   view: BoardView;
   onChange: (view: BoardView) => void;
 }) {
-  return (
-    <View style={styles.track} accessibilityRole="tablist">
-      {OPTIONS.map(({ key, label }) => {
-        const selected = key === view;
-        return (
-          <Pressable
-            key={key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={label}
-            onPress={() => {
-              if (!selected) onChange(key);
-            }}
-            style={[styles.option, selected && styles.optionSelected]}
-          >
-            <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  return <TabSwitch options={OPTIONS} selected={view} onChange={onChange} />;
 }
-
-const styles = StyleSheet.create({
-  track: {
-    flexDirection: 'row',
-    backgroundColor: '#F2EEE7',
-    borderRadius: 14,
-    padding: 4,
-    gap: 4,
-  },
-  option: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 40,
-    borderRadius: 11,
-  },
-  optionSelected: {
-    backgroundColor: 'white',
-    shadowColor: '#0A1931',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  label: { fontSize: 14, fontWeight: '600', color: '#516277' },
-  labelSelected: { color: '#5944AC' },
-});

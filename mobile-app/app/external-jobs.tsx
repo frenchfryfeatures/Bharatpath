@@ -76,7 +76,7 @@ function ExternalJobDetails({ id }: { id: string }) {
 
   if (!job) {
     return (
-      <SafeAreaView style={styles.root}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
         <Pressable style={styles.section} accessibilityRole="button" onPress={onBack}>
           <Text style={styles.link}>Back to jobs</Text>
         </Pressable>

@@ -68,7 +68,8 @@ play recordings, decide         <-------  "Your interview has been submitted"
 - Not offered on jobs that send applicants to another website, because those applications never
   reach us.
 - Owners and recruiters can buy. The package belongs to that job and does not move or copy.
-- More seats can be bought for the same job **(proposed)**. Audio or video is fixed per job.
+- More seats can be bought for the same job **(proposed)**. ~~Audio or video is fixed per job.~~
+  Since 2026-12-26 a job can hold both, each with its own seats (the user).
 
 ### Questions
 Six, in this order **(proposed)**:

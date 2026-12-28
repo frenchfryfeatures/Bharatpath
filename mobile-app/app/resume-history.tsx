@@ -484,7 +484,7 @@ export default function ResumeHistory() {
     else router.replace('/resume-details');
   }
   return (
-    <SafeAreaView style={s.screen}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={s.screen}>
       <View style={[s.row, { paddingHorizontal: 12 }]}>
         <Pressable
           accessibilityRole="button"

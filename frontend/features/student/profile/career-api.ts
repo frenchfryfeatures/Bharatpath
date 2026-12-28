@@ -67,15 +67,8 @@ export interface ResumeDraft {
   email: string;
   details: CareerDetails;
 }
-export type WorkProfile={ languages_spoken:string[]; languages_written:string[]; team_size_managed:number|null };
 export const careerApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getWorkProfile:builder.query<WorkProfile,void>({
-      query:()=>"/candidate/profile/work-details", providesTags:[{type:"Student",id:"WORK_DETAILS"}],
-    }),
-    saveWorkProfile:builder.mutation<WorkProfile,WorkProfile>({
-      query:body=>({url:"/candidate/profile/work-details",method:"PUT",body}), invalidatesTags:[{type:"Student",id:"WORK_DETAILS"}],
-    }),
     previewSignupResume: builder.mutation<ResumeDraft, File>({
       query: (file) => {
         const body = new FormData();
@@ -181,7 +174,6 @@ export const careerApi = baseApi.injectEndpoints({
 export const {
   usePreviewSignupResumeMutation,
   useIntakeCareerResumeMutation,
-  useGetWorkProfileQuery,useSaveWorkProfileMutation,
   useGetCareerIdentityQuery,
   useGetCareerFieldsQuery,
   useGetCareerProfileQuery,
@@ -284,6 +276,8 @@ export function careerFieldRequired(field: CareerField, details: CareerDetails) 
   return ['currently_employed', 'company_name', 'job_title', 'employment_start'].includes(field.key) ||
     (field.key === 'employment_end' && details.currently_employed === 'NO');
 }
+/** Asked in the profile, whoever they are, and never at sign-up. */
+export const askedInProfileOnly = (field: CareerField) => field.rules?.visible_when === "PROFILE";
 export function visibleCareerField(field: CareerField, details: CareerDetails) {
   if (field.key === "notice_period" && details.currently_employed === "NO") return true;
   if (field.key === "specialization_name") return false;

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -12,11 +12,34 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { referrals, type ReferralSummary } from '@/services/api/referrals';
+import { AppToast } from '@/components/feedback/AppToast';
 import { AppModal } from '@/components/layout/AppModal';
 import { gift, plane } from './referralArt';
 
 const purple = [Colors.indigoSemantic.fg, Colors.purple, '#755FCE'] as const;
 const count = (value: number) => value.toLocaleString('en-IN');
+
+/** A button's words. Android 15 draws them a little wider than React Native
+ * measures them, and the last word is then lost; the space after them is room. */
+function Label({ style, children }: { style: TextStyle; children: string }) {
+  return <Text style={[Typography.button, style]}>{children} </Text>;
+}
+
+function InviteCode({ code, label }: { code: string; label?: string }) {
+  const copy = () => void Clipboard.setStringAsync(code)
+    .then(() => AppToast.success('Code copied'))
+    .catch(() => AppToast.error('Couldn’t copy your code. Please try again.'));
+  return (
+    <View style={styles.ticket}>
+      <Text style={styles.code}>{code}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Copy Code" onPress={copy}
+        style={({ pressed }) => [styles.copy, pressed && styles.pressed]}>
+        <Copy size={label ? 16 : 20} color={Colors.purple} weight="bold" />
+        {label && <Label style={styles.actionText}>{label}</Label>}
+      </Pressable>
+    </View>
+  );
+}
 
 function Rewards({ data, fromReferrals }: { data: ReferralSummary; fromReferrals: boolean }) {
   const steps = [
@@ -50,7 +73,7 @@ function Rewards({ data, fromReferrals }: { data: ReferralSummary; fromReferrals
       <Pressable accessibilityRole="button"
         onPress={() => fromReferrals && router.canGoBack() ? router.back() : router.navigate('/refer-earn')}
         style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
-        <Text style={styles.whiteLabel}>Refer &amp; Earn</Text>
+        <Label style={styles.whiteLabel}>Refer &amp; Earn</Label>
         <ArrowRight size={18} color={Colors.surface.card} weight="bold" />
       </Pressable>
       <Text style={[styles.caption, styles.center]}>Referral points are separate from your BharatPath Score.</Text>
@@ -62,7 +85,7 @@ type ScreenProps = { rewards?: boolean; fromReferrals?: boolean };
 
 export function ReferralScreen({ rewards = false, fromReferrals = false }: ScreenProps) {
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <View style={styles.top}>
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} style={styles.back}
           onPress={() => router.canGoBack() ? router.back() : router.replace(rewards ? '/home' : '/you')}>
@@ -84,7 +107,6 @@ function ReferralContent({ rewards, fromReferrals }: Required<ScreenProps>) {
   const { offset } = request;
   const [failed, setFailed] = useState(false);
   const [qr, setQR] = useState(false);
-  const [message, setMessage] = useState('');
   useFocusEffect(useCallback(() => {
     let active = true;
     setFailed(false);
@@ -96,17 +118,15 @@ function ReferralContent({ rewards, fromReferrals }: Required<ScreenProps>) {
   }, [request]));
 
   async function share(link: string) {
-    setMessage('');
     try {
       if (Platform.OS === 'web') {
         await Clipboard.setStringAsync(link);
-        setMessage('Link copied');
+        AppToast.success('Link copied');
       } else {
         await Share.share({ message: `Join me on BharatPath! ${link}` });
       }
     } catch {
-      setQR(true);
-      setMessage('Select the link below to copy it.');
+      AppToast.error('Couldn’t share your link. Please try again.');
     }
   }
 
@@ -138,7 +158,7 @@ function ReferralContent({ rewards, fromReferrals }: Required<ScreenProps>) {
         <Text style={styles.eyebrow}>REFERRAL POINTS</Text>
         <Text style={styles.balance} numberOfLines={1} adjustsFontSizeToFit>{count(data.points)}</Text>
         <Pressable accessibilityRole="button" style={styles.rewardLink} onPress={() => router.push('/rewards?from=referrals')}>
-          <Text style={styles.linkLabel}>View rewards</Text>
+          <Label style={styles.linkLabel}>View rewards</Label>
           <ArrowRight size={16} color={Colors.goldWarm} weight="bold" />
         </Pressable>
       </LinearGradient>
@@ -151,47 +171,35 @@ function ReferralContent({ rewards, fromReferrals }: Required<ScreenProps>) {
               : 'Referral points are paused. You can still invite friends.'}
           </Text>
         </View>
-        <View style={styles.ticket}>
-          <Text selectable style={styles.code}>{data.code}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Copy Code" style={styles.copy}
-            onPress={() => void Clipboard.setStringAsync(data.code)
-              .then(() => setMessage('Code copied'))
-              .catch(() => setMessage('Select the code above to copy it.'))}>
-            <Copy size={16} color={Colors.purple} weight="bold" />
-            <Text style={styles.actionText}>{compact ? 'Copy' : 'Copy Code'}</Text>
-          </Pressable>
-        </View>
+        <InviteCode code={data.code} label={compact ? 'Copy' : 'Copy Code'} />
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" aria-expanded={qr} onPress={() => { setMessage(''); setQR(true); }}
+          <Pressable accessibilityRole="button" aria-expanded={qr} onPress={() => setQR(true)}
             style={({ pressed }) => [styles.outline, styles.flex, pressed && styles.pressed]}>
             <QrCode size={19} color={Colors.purple} />
-            <Text style={styles.actionText}>QR Code</Text>
+            <Label style={styles.actionText}>QR Code</Label>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => void share(data.link)}
             style={({ pressed }) => [styles.primary, styles.flex, pressed && styles.pressed]}>
             <ShareNetwork weight="bold" color={Colors.surface.card} size={17} />
-            <Text style={styles.whiteLabel}>Share Link</Text>
+            <Label style={styles.whiteLabel}>Share Link</Label>
           </Pressable>
         </View>
         {qr && (
-          <AppModal visible transparent animationType="fade" onRequestClose={() => { setQR(false); setMessage(''); }}>
-            <SafeAreaView style={styles.overlay}>
+          <AppModal visible transparent animationType="fade" onRequestClose={() => setQR(false)}>
+            <SafeAreaView edges={['top', 'left', 'right']} style={styles.overlay}>
               <View style={[styles.card, styles.qr]}>
                 <ScrollView contentContainerStyle={styles.qrContent}>
                   <Text accessibilityRole="header" style={styles.title}>Scan to join BharatPath</Text>
                   <QRCode value={data.link} size={190} quietZone={10} />
-                  <Text selectable style={styles.code}>{data.code}</Text>
-                  {!!message && <Text style={styles.caption}>{message}</Text>}
-                  <Text selectable style={[styles.caption, styles.center]}>{data.link}</Text>
+                  <InviteCode code={data.code} />
                 </ScrollView>
-                <Pressable accessibilityRole="button" style={styles.primary} onPress={() => { setQR(false); setMessage(''); }}>
+                <Pressable accessibilityRole="button" style={styles.primary} onPress={() => setQR(false)}>
                   <Text style={styles.whiteLabel}>Done</Text>
                 </Pressable>
               </View>
             </SafeAreaView>
           </AppModal>
         )}
-        {!qr && !!message && <Text accessibilityLiveRegion="polite" style={[styles.actionText, styles.center]}>{message}</Text>}
       </View>
       <View style={styles.stats}>
         {totals.map(({ label, value, Icon, tone }) => (
@@ -265,15 +273,15 @@ const styles = StyleSheet.create({
   card: { padding: Spacing.base, gap: Spacing.md, backgroundColor: Colors.surface.card, borderRadius: Radii.card, borderWidth: 1, borderColor: Colors.surface.border },
   ticket: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, alignItems: 'center', justifyContent: 'space-between', borderRadius: Radii.input, borderStyle: 'dashed', borderWidth: 1, borderColor: '#B8A9E2', backgroundColor: '#F7F4FD', paddingHorizontal: Spacing.opt10 },
   code: { ...Typography.monoNumber, fontSize: 14, color: Colors.indigoSemantic.fg, paddingVertical: Spacing.sm },
-  copy: { minWidth: 44, flexDirection: 'row', alignItems: 'center', minHeight: 46, gap: Spacing.xs },
+  copy: { minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 46, gap: Spacing.xs },
   actions: { flexDirection: 'row', gap: Spacing.sm },
-  outline: { flexDirection: 'row', paddingHorizontal: Spacing.sm, gap: Spacing.opt6, alignItems: 'center', justifyContent: 'center', minHeight: 46, borderRadius: Radii.pill, borderWidth: 1, borderColor: Colors.surface.border },
-  primary: { flexDirection: 'row', gap: Spacing.opt6, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.pill, backgroundColor: Colors.purple },
+  outline: { flexDirection: 'row', paddingHorizontal: Spacing.sm, gap: Spacing.opt6, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: Radii.pill, borderWidth: 1, borderColor: '#B8A9E2' },
+  primary: { flexDirection: 'row', paddingHorizontal: Spacing.sm, gap: Spacing.opt6, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.pill, borderWidth: 1, borderColor: Colors.purple, backgroundColor: Colors.purple },
   actionText: { ...Typography.button, flexShrink: 1, fontSize: 14, color: Colors.purple },
   whiteLabel: { ...Typography.button, flexShrink: 1, fontSize: 15, color: Colors.text.onNavy, textAlign: 'center' },
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.lg, backgroundColor: 'rgba(10,25,49,0.5)' },
   qr: { width: '100%', maxWidth: 390, maxHeight: '94%' },
-  qrContent: { alignItems: 'center', gap: Spacing.sm },
+  qrContent: { alignItems: 'center', gap: Spacing.md },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   stat: { flexDirection: 'row', alignItems: 'center', flexBasis: '46%', flexGrow: 1, gap: Spacing.sm, backgroundColor: Colors.surface.card, padding: Spacing.opt10, borderRadius: Radii.input, borderWidth: 1, borderColor: Colors.surface.border },
   statLabel: { ...Typography.caption, fontSize: 12, lineHeight: 16, color: Colors.text.muted },

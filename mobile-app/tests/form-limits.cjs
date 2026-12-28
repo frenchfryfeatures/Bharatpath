@@ -57,6 +57,7 @@ const FORM = [
   field('phone', 'Mobile number', 'basic', 'tel'), field('current_city', 'Current city', 'basic', 'text'),
   field('work_status', 'Work status', 'employment', 'select', [{ value: 'EXPERIENCED', label: 'Experienced' }, { value: 'FRESHER', label: 'Fresher' }]),
   field('company_name', 'Current Company', 'employment', 'text'), field('key_skills', 'Key skills', 'employment', 'list'),
+  { ...field('team_size_managed', 'Largest team managed', 'employment', 'number'), rules: { required_when: 'NEVER', visible_when: 'PROFILE', education_max_years: 7 } },
   field('starting_year', 'Starting year', 'education', 'number'), field('passing_year', 'Passing year', 'education', 'number'),
   field('headline', 'Profile headline', 'preferences', 'text'), field('preferred_locations', 'Preferred work locations', 'preferences', 'list'),
   field('preferred_salary_currency', 'Preferred salary currency', 'preferences', 'select', [{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]),
@@ -68,11 +69,12 @@ const PROFILE = {
   annual_salary_currency: 'INR', preferred_salary_currency: 'INR',
 };
 
-/** The saved profile, opened for editing at one of its four sections. */
-async function openProfile(title, details = {}, field) {
+/** The saved profile, opened for editing at one of its four sections or one answer, or just open. */
+async function openProfile(title, details = {}, professional = null, field = undefined) {
   const sent = [];
+  const opened = [];
   const names = [];
-  const profile = { details: { ...PROFILE, ...details }, details_revision: 'r1', resume_version_id: 'v1', resume_file_id: 'f1', completed: true };
+  const profile = { details: { ...PROFILE, ...details }, details_revision: 'r1', resume_version_id: 'v1', resume_file_id: 'f1', completed: true, professional };
   const page = screen(() => view.CareerDetailsScreen({ onBack() {}, onDone() {}, field }));
   const career = load('services/api/career.ts', { './client': { apiRequest: async (url, options) => {
     if (url.endsWith('/form')) return FORM;
@@ -83,6 +85,7 @@ async function openProfile(title, details = {}, field) {
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
   const view = load('screens/profile/CareerDetailsScreen.tsx', {
     ...shared(page),
+    'expo-router': { router: { push: (path) => opened.push(path) }, useRouter: () => ({ push: (path) => opened.push(path) }) },
     '@/context/AuthContext': { useAuthContext: () => signedIn },
     '@/services/api/client': { ApiError: class extends Error {} },
     '@/services/api/auth': { updateCandidateName: async (name) => { names.push(name); } },
@@ -105,7 +108,7 @@ async function openProfile(title, details = {}, field) {
   };
   if (title) await edit(title);
   const save = async () => { await page.press(page.shows('Save and continue') ? 'Save and continue' : 'Save'); };
-  return { page, sent, names, edit, save, find: (match) => page.all().find(match), ...boxes(page) };
+  return { page, sent, opened, names, edit, save, find: (match) => page.all().find(match), ...boxes(page) };
 }
 
 test('the profile form refuses a name the server would, beside the box, and keeps it', async () => {
@@ -124,14 +127,14 @@ test('the profile form refuses a name the server would, beside the box, and keep
 
 test('"Finish profile" on Home opens the form at the answer that is missing, ready to type', async () => {
   for (const [field, open, elsewhere] of [['passing_year', 'Passing year', 'Preferred work locations'], ['headline', 'Profile headline', 'Passing year'], ['full_name', 'Full name', 'Passing year']]) {
-    const { page } = await openProfile(null, {}, field);
+    const { page } = await openProfile(null, {}, null, field);
     assert.ok(page.shows('Save'), page.text());
     assert.ok(page.shows(open) || page.all().some((node) => node.props.accessibilityLabel === open), `${field}: ${page.text()}`);
     assert.ok(!page.shows(elsewhere), `${field} opened another section`);
   }
   // Told nothing, or something this form does not have, it opens as it always did.
   for (const field of [undefined, 'shoe_size']) {
-    const { page } = await openProfile(null, {}, field);
+    const { page } = await openProfile(null, {}, null, field);
     assert.ok(page.all().some((node) => node.props.accessibilityLabel === 'Edit Education details'));
   }
 });
@@ -248,44 +251,48 @@ test('a message too long for Saathi stays in its box, and says by how much', asy
   assert.deepEqual([sent, box(label).props.value], [[1_000], '']);
 });
 
-// ---- Languages and leadership ------------------------------------------------
-
-test('languages past the limit are said before anything is sent, and a refusal in its own words', async () => {
-  const preferences = server('candidate/preferences.py');
-  assert.ok(preferences.includes('Choice=Annotated[str,Field(min_length=1,max_length=160)]'));
-  for (const box of ['spoken', 'written']) assert.ok(preferences.includes(`languages_${box}:list[Choice]=Field(default_factory=list,max_length=20)`));
-  const sent = [];
-  let refusal = null;
-  const page = screen(() => view.default());
-  const view = load('app/work-details.tsx', {
-    ...shared(page),
-    '@/services/api/client': { apiRequest: async (url, options) => {
-      if (!options) return { languages_spoken: ['Marathi'], languages_written: [], team_size_managed: null };
-      if (refusal) throw refusal;
-      sent.push(options.body);
-    } },
-  });
-  await page.settle();
-  const { box, type } = boxes(page);
-  const languages = (count) => Array.from({ length: count }, (_, i) => `Language ${i + 1}`).join(', ');
-  for (const [label, typed, why] of [
-    ['Languages spoken', languages(21), 'Use up to 20 languages in each box.'],
-    ['Languages written', 'a'.repeat(161), 'Use up to 160 characters for each language, with commas between them.'],
-  ]) {
+test('the largest team managed is an employment answer, checked beside its box', async () => {
+  assert.ok(server('candidate/career.py').includes('team_size_managed:Annotated[int|None,Field(default=None,ge=0,le=100_000)]'));
+  const label = 'Largest team managed';
+  const { page, sent, type, save } = await openProfile('Employment details', { team_size_managed: 4 });
+  for (const [typed, why] of [['100001', 'from 0 to 100000'], ['2.5', 'whole number']]) {
     await type(label, typed);
-    await page.press('Save details');
+    await save();
     assert.ok(page.shows(why), page.text());
-    assert.deepEqual([sent, box(label).props.value], [[], typed]);
-    await type(label, '');
+    assert.deepEqual(sent, []);
   }
-  refusal = new Error('You appear to be offline. Check your connection and try again.');
-  await type('Languages spoken', languages(20));
-  await page.press('Save details');
-  assert.ok(page.shows('You appear to be offline.'), page.text());
-  assert.ok(!page.shows('Use up to 20'), 'twenty languages were never the trouble');
-  refusal = null;
-  await page.press('Save details');
-  assert.deepEqual([sent[0].languages_spoken.length, page.shows('Saved')], [20, true]);
+  await type(label, '12');
+  await save();
+  assert.equal(sent[0].team_size_managed, 12);
+  await save();
+  assert.equal(sent[1].team_size_managed, 12, 'and saving the next section keeps it');
+  const emptied = await openProfile('Employment details', { team_size_managed: 12 });
+  await emptied.type(label, '');
+  await emptied.save();
+  assert.equal(emptied.sent[0].team_size_managed, null, 'an emptied box is an answer');
+  // A server from before the field refuses one it does not know.
+  const older = await openProfile('Basic details');
+  await older.save();
+  assert.ok(!('team_size_managed' in older.sent[0]));
+});
+
+test('sign-up never asks for the largest team managed', () => {
+  const { askedInProfileOnly, fieldVisible } = load('services/api/career.ts');
+  const team = FORM.find((item) => item.key === 'team_size_managed');
+  assert.equal(askedInProfileOnly(team), true);
+  for (const work_status of ['EXPERIENCED', 'FRESHER']) assert.equal(fieldVisible(team, { work_status }), false);
+});
+
+test('languages are read from the resume, and changed there', async () => {
+  const known = await openProfile(null, {}, { languages: [{ name: 'Hindi', proficiency: 'Native' }, { name: 'English' }] });
+  assert.ok(known.page.shows('Hindi, Native · English'), known.page.text());
+  assert.ok(!known.page.shows('kept on your resume'));
+  for (const professional of [null, { languages: [], projects: [{ name: 'Sales dashboard' }] }]) {
+    const { page, opened } = await openProfile(null, {}, professional);
+    assert.ok(page.shows('Your languages are kept on your resume.'), page.text());
+    await page.press('See or add languages');
+    assert.deepEqual(opened, ['/resume-details']);
+  }
 });
 
 // ---- The resume builder ------------------------------------------------------

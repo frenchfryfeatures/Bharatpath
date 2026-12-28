@@ -21,6 +21,7 @@ from app.modules.candidate.career import (
     missing_required,
     trimmed,
 )
+from app.modules.candidate.extraction import extraction_schema
 from app.modules.resume.preview import render_pdf
 
 
@@ -357,6 +358,58 @@ async def test_owner_scoped_resume_and_revision_without_scoring(monkeypatch):
     assert result.resume_file_id == file_id
     assert result.completed
     revise.assert_not_awaited()
+
+
+def test_the_largest_team_is_an_optional_employment_answer_for_the_profile_only():
+    """Moved from its own section on 2026-12-26. Sign-up never asks it, and an
+    app that has not heard of `PROFILE` leaves the field out."""
+    field = next(f for f in form_fields() if f["key"] == "team_size_managed")
+    assert (field["section"], field["type"], field["required"]) == ("employment", "number", False)
+    assert field["rules"]["visible_when"] == "PROFILE"
+    assert missing_required(fresher()) == []
+    # Sign-up shows nobody this field, so nothing is read into it from a CV.
+    assert "team_size_managed" not in extraction_schema()["properties"]
+    # A fresher can have led people too, so becoming one clears nothing here.
+    assert fresher(team_size_managed=5).team_size_managed == 5
+    for refused in (-1, 100_001):
+        with pytest.raises(ValidationError):
+            fresher(team_size_managed=refused)
+
+
+@pytest.mark.asyncio
+async def test_an_app_that_does_not_know_the_team_field_never_clears_it(monkeypatch):
+    monkeypatch.setattr(
+        "app.modules.education_taxonomy.service.validate_profile",
+        AsyncMock(side_effect=lambda session, details, previous, user_id: details),
+    )
+    monkeypatch.setattr(
+        "app.modules.resume_builder.service.has_draft", AsyncMock(return_value=False)
+    )
+    row = SimpleNamespace(
+        career={"details": fresher(team_size_managed=5).model_dump(mode="json")},
+        full_name="Kavya Iyer",
+        city=None,
+        primary_resume_id=None,
+        updated_at=datetime.now(UTC),
+    )
+
+    async def write(session, *, user_id, career, city):
+        row.career = career
+        return row
+
+    monkeypatch.setattr(career_service.repository, "get_profile", AsyncMock(return_value=row))
+    monkeypatch.setattr(career_service.repository, "set_career", write)
+
+    async def save(**answers):
+        details = fresher().model_dump(mode="json", exclude={"team_size_managed"}) | answers
+        payload = CareerSaveRequest.model_validate({"details": details, "complete": True})
+        result = await career_service.save_details(AsyncMock(), ctx=context(), payload=payload)
+        return result.details.team_size_managed
+
+    assert await save(headline="Analyst") == 5
+    assert await save(team_size_managed=8) == 8
+    # Emptying the box is an answer.
+    assert await save(team_size_managed=None) is None
 
 
 def test_pdf_preview_is_local_and_bounded():

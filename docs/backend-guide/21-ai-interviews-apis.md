@@ -22,7 +22,7 @@ Off means nothing can be bought or added to. Packages already bought carry on.
 | Questions | 6. The employer's Priority ones are always asked; the AI writes the rest from the job, its duties, the CV and the employer's other ideas, and never repeats one |
 | Answer | up to **2 minutes** (3 until 2026-12-25), 30 seconds to read first, one recording each. Read `answer_seconds`; never type the number in |
 | Package | 25 seats. ₹2,499 audio, ₹3,999 video. Placeholders (`price_is_placeholder`), and tax is not in them (`tax_inclusive: false`) |
-| Kind | Fixed by the first package. A student may always answer a video one in audio |
+| Kind | Audio or video, for each package. **A job can hold both** (since 2026-12-26), counted apart: an audio seat never pays for a video interview, nor the other way. A student may always answer a video one in audio, and it stays a video seat |
 | Invitation | Open for 7 days. It reserves a seat; unopened, declined or cancelled, it gives the seat back |
 | Once started | 24 hours to finish. The seat is used, and so it stays |
 | Recordings | Deleted 30 days after the decision or the job closing, and never later than 180 days |
@@ -42,10 +42,10 @@ except recordings.
 |---|---|
 | `GET /employer/ai-interviews/offers` | What can be bought, for the job form before the job is saved. Empty while it is not on sale |
 | `GET /employer/ai-interviews/jobs/{job_id}` | The whole *AI Interview* panel: offers, seats, questions, `can_buy` and `cannot_buy_reason` (`JOB_CLOSED`, `APPLIES_ELSEWHERE`, `NOT_VERIFIED`) |
-| `POST /employer/ai-interviews/jobs/{job_id}/checkout` | Body `{"kind": "VIDEO"}`. Opens a payment and grants nothing: poll `GET /billing/payments/{id}`. Buying again adds seats |
+| `POST /employer/ai-interviews/jobs/{job_id}/checkout` | Body `{"kind": "VIDEO"}`. Opens a payment and grants nothing: poll `GET /billing/payments/{id}`. Buying again adds seats of that kind |
 | `PUT /employer/ai-interviews/jobs/{job_id}/questions` | The whole list, in the order asked. `409 ai_interview_not_bought` until the payment is confirmed |
 | `GET /employer/ai-interviews/applications/{application_id}` | This applicant's interview, `can_invite` and `cannot_invite_reason` |
-| `POST /employer/ai-interviews/applications/{application_id}/invitation` | Reserves a seat and moves the application to INTERVIEW |
+| `POST /employer/ai-interviews/applications/{application_id}/invitation` | Body `{"kind": "AUDIO"}`, **required**: whose seat it uses. Reserves it and moves the application to INTERVIEW |
 | `DELETE /employer/ai-interviews/applications/{application_id}/invitation` | Takes back an invitation that has not been opened |
 | `GET /employer/ai-interviews/applications/{application_id}/recordings` | Links that play for ten minutes. **Every call is an audit row**, so call it on a press and never on a page load |
 
@@ -54,6 +54,10 @@ are kept with the purchase.
 
 **Seats:** `total`, `used` (started or submitted), `reserved` (invited, not
 opened), `remaining`. They are counted from the interviews and never stored.
+`seats_by_kind` has one entry for each kind that was bought; `seats` is both
+together, and null before the first. **Decide from `seats_by_kind`**: `can_invite`
+stays true while either kind has a seat, and `NO_SEATS` means neither has.
+The questions and the language are the job's, shared by both kinds.
 
 A question about age, gender, marriage, pregnancy or family is refused by its words
 (`422 ai_interview_questions_invalid`, `params.problems`).
@@ -93,9 +97,9 @@ student agrees to different words from the mock interview's (`consents`).
 |---|---|
 | `404 ai_interview_not_offered` | Not on sale |
 | `409 ai_interview_not_for_this_job` | `params.reason`, as `cannot_buy_reason` |
-| `409 ai_interview_kind_fixed` | The job already has the other kind |
+| `409 ai_interview_not_bought` | The job has no seats of this kind (`params.kind`), or none at all |
 | `409 ai_interview_not_passed` | Only an applicant at SHORTLISTED or INTERVIEW can be invited |
-| `409 ai_interview_no_seats` | All seats used or reserved |
+| `409 ai_interview_no_seats` | All seats of this kind used or reserved (`params.kind`) |
 | `409 ai_interview_already_invited` | |
 | `409 ai_interview_applicant_unavailable` | Held by a review, withdrawn, or erased |
 | `409 ai_interview_not_open` | Declined, cancelled, run out or finished (`params.state`) |
@@ -109,7 +113,8 @@ student agrees to different words from the mock interview's (`consents`).
 ## 5. Around it
 
 - **On the job board**, `ai_interview` is `AUDIO`, `VIDEO` or null, public list
-  included. Draw the "AI Interview" label from it.
+  included. Draw the "AI Interview" label from it. A job with both kinds says
+  `VIDEO`, so say "on camera or in your own voice" for that one.
 - **Staff:** `GET /admin/candidates/{user_id}/ai-interviews`
   (`candidates.view`) lists them, and
   `GET /admin/candidates/{user_id}/ai-interviews/{interview_id}/recordings`

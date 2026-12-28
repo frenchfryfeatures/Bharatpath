@@ -124,9 +124,12 @@ async def passed_applicant(
     return a
 
 
-async def invite(client: Any, a: dict[str, Any], who: dict[str, Any] | None = None) -> Any:
+async def invite(
+    client: Any, a: dict[str, Any], who: dict[str, Any] | None = None, *, kind: str = "AUDIO"
+) -> Any:
     return await client.post(
         f"{BASE}/applications/{a['id']}/invitation",
+        json={"kind": kind},
         headers=(who or a["employer"])["headers"],
     )
 

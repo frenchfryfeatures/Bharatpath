@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from tests.conftest import config_row
-from tests.integration.ai_interview_helpers import API, bought_job, on_sale
+from tests.integration.ai_interview_helpers import API, bought_job, buy, on_sale
 from tests.integration.test_candidate_marketplace import _candidate, _employer, _job
 
 pytestmark = pytest.mark.integration
@@ -45,6 +45,19 @@ async def test_a_job_with_a_package_says_so_wherever_it_is_shown(
 
     shown = (await _get(client, "/public/jobs?limit=50"))["items"]
     assert [j["ai_interview"] for j in shown if j["id"] == job_id] == [kind]
+
+
+@pytest.mark.parametrize("first", ["AUDIO", "VIDEO"])
+async def test_a_job_with_both_kinds_is_labelled_video(
+    client: Any, mint_token: Any, first: str
+) -> None:
+    """Whichever was bought first: a student may be asked to go on camera, and
+    may always answer with their voice instead."""
+    employer, job = await bought_job(client, mint_token, kind=first)
+    await buy(client, employer, job, "VIDEO" if first == "AUDIO" else "AUDIO")
+    student = await _candidate(mint_token)
+    seen = await _get(client, f"/candidate/jobs/{job['id']}", student)
+    assert seen["ai_interview"] == "VIDEO"
 
 
 async def test_the_board_labels_the_right_job(client: Any, mint_token: Any) -> None:

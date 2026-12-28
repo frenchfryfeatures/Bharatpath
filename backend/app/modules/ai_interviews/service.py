@@ -68,7 +68,7 @@ class ApplicantInterview:
     interview: Any | None
     state: str | None
     cannot_invite_reason: str | None
-    seats: Seats | None
+    seats: dict[str, Seats]
 
 
 async def for_application(
@@ -84,17 +84,17 @@ async def for_application(
     )
     row = await repository.latest_for_application(session, application_id=application.id)
     state = state_now(row.state, expires_at=row.expires_at, now=now) if row is not None else None
-    if await repository.get_setup(session, job_id=application.job_id) is None:
-        return ApplicantInterview(row, state, "NOT_BOUGHT", None)
     seats = await seats_of(session, job_id=application.job_id, now=now)
     reason: str | None = None
-    if state in LIVE_STATES:
+    if not seats:
+        reason = "NOT_BOUGHT"
+    elif state in LIVE_STATES:
         reason = "ALREADY_INVITED"
     elif application.stage not in INVITABLE_STAGES:
         reason = "NOT_PASSED"
     elif application.job_status == "CLOSED":
         reason = "JOB_CLOSED"
-    elif seats.remaining == 0:
+    elif not any(kind.remaining for kind in seats.values()):
         reason = "NO_SEATS"
     return ApplicantInterview(row, state, reason, seats)
 
@@ -104,17 +104,17 @@ async def invite(
     *,
     ctx: TenantContext,
     application_id: uuid.UUID,
+    kind: str,
     now: datetime | None = None,
-) -> tuple[Any, Seats]:
-    """Reserve a seat for an applicant who was passed, and move them on to the
-    interview stage."""
+) -> tuple[Any, dict[str, Seats]]:
+    """Reserve a seat of this kind for an applicant who was passed, and move them
+    on to the interview stage."""
     now = _now(now)
     application = await applications_service.for_ai_interview(
         session, ctx=ctx, application_id=application_id, for_update=True
     )
-    setup = await repository.get_setup(session, job_id=application.job_id)
-    if setup is None:
-        raise NotBoughtError()
+    if kind not in await repository.seats_bought(session, job_id=application.job_id):
+        raise NotBoughtError(params={"kind": kind})
     previous = await repository.latest_for_application(
         session, application_id=application.id, for_update=True
     )
@@ -136,15 +136,15 @@ async def invite(
 
     # The lock the guard takes, taken first, so this count is the guard's.
     await repository.lock_job(session, purpose="seats", job_id=application.job_id)
-    if (await seats_of(session, job_id=application.job_id, now=now)).remaining == 0:
-        raise NoSeatsError()
+    if (await seats_of(session, job_id=application.job_id, now=now))[kind].remaining == 0:
+        raise NoSeatsError(params={"kind": kind})
     row = await repository.insert_invitation(
         session,
         tenant_id=application.tenant_id,
         job_id=application.job_id,
         application_id=application.id,
         candidate_id=application.candidate_id,
-        offered_kind=setup.kind,
+        offered_kind=kind,
         invited_by=ctx.user_id,
         invited_at=now,
         expires_at=now + timedelta(days=INVITATION_DAYS),
@@ -169,7 +169,7 @@ async def cancel(
     ctx: TenantContext,
     application_id: uuid.UUID,
     now: datetime | None = None,
-) -> tuple[Any, Seats]:
+) -> tuple[Any, dict[str, Seats]]:
     """Take back an invitation nobody has opened. The seat is free at once."""
     now = _now(now)
     application = await applications_service.for_ai_interview(

@@ -7,8 +7,8 @@ export function AiInterviewNotice({ kind }: Readonly<{ kind: "AUDIO" | "VIDEO" }
       <AiInterviewLabel />
       <p className="mt-2.5 max-w-[62ch] text-[15px] leading-[22px] text-[#33415c]">
         Only shortlisted applicants will be invited. It has 6 questions, and you answer each one{" "}
-        {kind === "VIDEO" ? "on camera" : "in your own voice"} for up to 2 minutes. It is free for you, and you take it when
-        it suits you.
+        {kind === "VIDEO" ? "on camera or in your own voice" : "in your own voice"}, for up to 2 minutes. It is free for
+        you, and you take it when it suits you.
       </p>
     </section>
   );

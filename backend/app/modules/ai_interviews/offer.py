@@ -113,8 +113,8 @@ async def record_purchase(
             kind=checkout.kind,
             seats=checkout.seats,
         )
-        setup = await repository.get_setup(session, job_id=checkout.job_id)
-        if setup is None:
+        # The language and the questions are the job's, whichever kinds it has.
+        if await repository.get_setup(session, job_id=checkout.job_id) is None:
             await repository.insert_setup(
                 session,
                 tenant_id=checkout.tenant_id,
@@ -122,13 +122,10 @@ async def record_purchase(
                 kind=checkout.kind,
                 language=DEFAULT_LANGUAGE,
             )
-        elif setup.kind != checkout.kind:
-            # Two checkouts of different kinds, both paid. The seats are theirs;
-            # the kind stays what the job had. Somebody should look.
-            logger.warning(
-                "ai_interview_kinds_differ", job_id=str(checkout.job_id), bought=checkout.kind
-            )
         logger.info(
-            "ai_interview_package_bought", job_id=str(checkout.job_id), seats=checkout.seats
+            "ai_interview_package_bought",
+            job_id=str(checkout.job_id),
+            kind=checkout.kind,
+            seats=checkout.seats,
         )
     await clear_transaction_tenant(session)

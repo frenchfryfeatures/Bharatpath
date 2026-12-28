@@ -39,6 +39,7 @@ import {
     careerDetailsForSave,
     missingRequiredCareerFields,
     fieldRequired as baseFieldRequired,
+    askedInProfileOnly,
     fieldVisible,
     type CareerField,
     type CareerDetails,
@@ -198,7 +199,7 @@ export function CareerDetailsScreen({
     fields.filter(
       (field) =>
         (field.section === groups[stepIndex]?.key) &&
-        (fieldVisible(field, details) || (field.key === "key_skills")) && !(field.key === "specialization" && hideEducationSpecialization),
+        (fieldVisible(field, details) || field.key === "key_skills" || askedInProfileOnly(field)) && !(field.key === "specialization" && hideEducationSpecialization),
     );
 
   const careerLabel = (key: string, label: string) => {
@@ -364,7 +365,8 @@ export function CareerDetailsScreen({
       const long = Array.isArray(value)
         ? value.length > 100 || value.some((item) => item.length > 80)
         : field.type === 'text' && String(value ?? '').length > 300;
-      const problem = long
+      const counted = field.key === 'team_size_managed' && value != null && value !== '';
+      const problem = long || counted
         ? parseConversationAnswer(field, Array.isArray(value) ? value.join(', ') : String(value), false, draft).error
         : salary?.error;
       if (problem) nextErrors[field.key] = problem;
@@ -582,12 +584,14 @@ export function CareerDetailsScreen({
             <Text style={styles.sectionTitle}>{fullName}</Text>
             <Text style={styles.help}>{session?.email}</Text>
             {profile.external_resume_unchanged && <Text style={styles.help}>Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.</Text>}
-            {profile.professional && <>
-              {Object.entries(profile.professional).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
-                <View key={key}><Text style={[styles.label,{textTransform:'capitalize'}]}>{key.replace('_',' ')}</Text>
-                  <Text style={styles.help}>{describeFact(value)}</Text></View>)}
-              <Pressable onPress={()=>router.push('/resume-details')}><Text style={styles.label}>Open resume to edit shared details</Text></Pressable>
+            {Object.entries(profile.professional ?? {}).filter(([key,value])=>!["full_name","location","headline","skills","contacts"].includes(key) && (Array.isArray(value)?value.length:value)).map(([key,value])=>
+              <View key={key}><Text style={[styles.label,{textTransform:'capitalize'}]}>{key.replace('_',' ')}</Text>
+                <Text style={styles.help}>{describeFact(value)}</Text></View>)}
+            {!profile.professional?.languages?.length && <>
+              <Text style={styles.help}>Your languages are kept on your resume.</Text>
+              <Pressable accessibilityRole="button" onPress={()=>router.push('/resume-details')}><Text style={styles.label}>See or add languages</Text></Pressable>
             </>}
+            {profile.professional && <Pressable accessibilityRole="button" onPress={()=>router.push('/resume-details')}><Text style={styles.label}>Open resume to edit shared details</Text></Pressable>}
           </View>
         )}
         {editing ? (

@@ -39,8 +39,8 @@ from app.modules.candidate.preferences import (
     PreferenceOptions,
     PreferencesPayload,
     PreferencesResponse,
-    WorkProfile,
     stored_preferences,
+    typed_languages,
 )
 from app.modules.candidate.service import _candidate
 from app.modules.jobs import service as jobs_service
@@ -153,6 +153,9 @@ async def save_details(
         raise ConflictError(
             code="profile_changed", title="The profile changed. Reopen it before saving."
         )
+    if "team_size_managed" not in payload.details.model_fields_set:
+        # An app from before the field drops it from what it sends back.
+        payload.details.team_size_managed = old.details.team_size_managed
     # Both, so that the spaces an older save kept are not a change either.
     payload.details, old.details = trimmed(payload.details), trimmed(old.details)
     from app.modules.taxonomy.service import validate_profile
@@ -233,7 +236,7 @@ async def master(
     says and the answers never took still reaches them."""
     from app.modules.identity.service import email_of
     from app.modules.resume.structuring import structured_view
-    from app.modules.resume_builder.domain import prefill
+    from app.modules.resume_builder.domain import prefill, with_languages
 
     if profile.professional is not None:
         return professional.checked(profile.professional)
@@ -255,7 +258,7 @@ async def master(
             return view.model_dump(mode="json")
         if view and ((account and account.primary_resume_id) or version.confirmed_at):
             doc = professional.import_document(doc, view.model_dump(mode="json"))
-    return doc
+    return with_languages(doc, typed_languages(account.career if account else None))
 
 
 async def refresh_document(
@@ -665,24 +668,10 @@ def _preferences_response(profile: CandidateProfile | None) -> PreferencesRespon
     )
 
 
-async def get_work_profile(session: AsyncSession, *, ctx: TenantContext) -> WorkProfile:
+async def own_typed_languages(session: AsyncSession, *, ctx: TenantContext) -> list[str]:
     _candidate(ctx)
     profile = await repository.get_profile(session, user_id=ctx.user_id)
-    return WorkProfile.model_validate((profile.career if profile else {}).get("work_profile", {}))
-
-
-async def save_work_profile(
-    session: AsyncSession, *, ctx: TenantContext, payload: WorkProfile
-) -> WorkProfile:
-    _candidate(ctx)
-    await lock_profile(session, ctx)
-    profile = await repository.get_profile(session, user_id=ctx.user_id)
-    career = dict(profile.career if profile else {})
-    career["work_profile"] = payload.model_dump(mode="json")
-    await repository.set_career(
-        session, user_id=ctx.user_id, career=career, city=profile.city if profile else None
-    )
-    return payload
+    return typed_languages(profile.career if profile else None)
 
 
 async def get_preferences(session: AsyncSession, *, ctx: TenantContext) -> PreferencesResponse:

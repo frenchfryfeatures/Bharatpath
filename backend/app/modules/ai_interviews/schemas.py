@@ -34,6 +34,10 @@ class SeatsSchema(ApiSchema):
     remaining: int
 
 
+class KindSeats(SeatsSchema):
+    kind: Kind
+
+
 class PackageOffer(ApiSchema):
     kind: Kind
     seats: int
@@ -58,9 +62,11 @@ class JobInterviewResponse(ApiSchema):
     can_buy: bool
     cannot_buy_reason: CannotBuyReason | None = None
     offers: list[PackageOffer]
-    kind: Kind | None = Field(description="Fixed by the first package; null before one.")
     language: str | None
-    seats: SeatsSchema | None = Field(description="Null until a package is paid for.")
+    seats: SeatsSchema | None = Field(
+        description="Both kinds together. Null until a package is paid for."
+    )
+    seats_by_kind: list[KindSeats] = Field(description="Only the kinds that were bought.")
     questions: list[EmployerQuestion]
     questions_per_interview: int
     answer_seconds: int
@@ -116,8 +122,13 @@ class InterviewSummary(ApiSchema):
         )
 
 
+class InviteRequest(ApiSchema):
+    kind: Kind = Field(description="Whose seat it uses. An applicant offered video may take audio.")
+
+
 class InvitationResponse(InterviewSummary):
-    seats: SeatsSchema
+    seats: SeatsSchema | None = Field(description="Both kinds together.")
+    seats_by_kind: list[KindSeats]
 
 
 class ApplicantInterviewResponse(ApiSchema):
@@ -125,8 +136,11 @@ class ApplicantInterviewResponse(ApiSchema):
 
     interview: InterviewSummary | None
     can_invite: bool
-    cannot_invite_reason: CannotInviteReason | None = None
-    seats: SeatsSchema | None
+    cannot_invite_reason: CannotInviteReason | None = Field(
+        default=None, description="`NO_SEATS` only when neither kind has one left."
+    )
+    seats: SeatsSchema | None = Field(description="Both kinds together.")
+    seats_by_kind: list[KindSeats]
 
 
 class Recording(ApiSchema):

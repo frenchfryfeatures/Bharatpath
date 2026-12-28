@@ -916,6 +916,11 @@ Both apps draw the form from this rather than keeping their own copies.
 `required` is the base rule; some employment fields become required only for
 an experienced, currently employed candidate (see `PUT` below).
 
+Each field also carries `rules`, and `rules.visible_when` says when to draw it.
+**`PROFILE`** (2026-12-26, `team_size_managed`) means: in the profile, for
+everybody, and never at sign-up. A client that does not know a value leaves the
+field out.
+
 ### `GET /candidate/profile/details` — read it back
 
 **Response** — `200 OK` (`CareerResponse`), empty rather than 404 before
@@ -948,6 +953,7 @@ anything is saved:
 `job_title`, `current_city`, `employment_start` / `employment_end` (`YYYY-MM`),
 `annual_salary` and `preferred_salary` (whole rupees a year), `notice_period`,
 `key_skills` (≤100), `industry`, `department`, `role_category`, `job_role`,
+`team_size_managed` (0 to 100,000, or `null`; **left out, the saved number stays**),
 `highest_qualification`, `course`, `course_type`, `specialization`,
 `specialization_name`, `institution`, `starting_year`, `passing_year`,
 `headline`, `preferred_locations` (≤5), `gender` (optional, candidate-owned:
@@ -977,6 +983,10 @@ never scored, never an employer filter, never a matching term).
   candidate's version is `404 resume_version_not_found`.
 
 **Response** — `200 OK`, the saved `CareerResponse`.
+
+**Languages are not a profile answer.** They are kept once, on the resume
+(`professional.languages`), and changed in the resume builder. The separate
+`/candidate/profile/work-details` was removed on 2026-12-26.
 
 ### `GET /candidate/profile/preferences` and `PUT /candidate/profile/preferences` — job preferences (2026-11-23)
 

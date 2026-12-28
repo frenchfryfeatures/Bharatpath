@@ -611,8 +611,8 @@ test('a question that cannot be read aloud is only shown', async () => {
 test('a job with an interview says so on its card and its page', () => {
   const parts = load('components/ai-interview/AiInterviewLabel.tsx', { react: { __esModule: true, default: {} }, 'react-native': native, 'phosphor-react-native': names, '@/theme/tokens': tokens });
   const notice = (kind) => textOf(open(parts.AiInterviewNotice({ kind })));
-  assert.match(notice('VIDEO'), /^AI Interview\nOnly shortlisted applicants will be invited\. It has 6 questions, and you answer each one on camera for up to 2 minutes\. It is free for you/);
-  assert.match(notice('AUDIO'), /in your own voice/);
+  assert.match(notice('VIDEO'), /^AI Interview\nOnly shortlisted applicants will be invited\. It has 6 questions, and you answer each one on camera or in your own voice, for up to 2 minutes\. It is free for you/);
+  assert.match(notice('AUDIO'), /you answer each one in your own voice, for up to 2 minutes/);
   assert.match(read('components/jobs/JobCard.tsx'), /job\.ai_interview \?/);
   assert.match(read('screens/profile/SavedJobsScreen.tsx'), /job\.ai_interview \?/);
   assert.match(read('screens/jobs/JobDetailScreen.tsx'), /<AiInterviewNotice kind=\{job\.ai_interview\} \/>/);

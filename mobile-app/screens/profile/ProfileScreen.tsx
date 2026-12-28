@@ -34,7 +34,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   UserCircle,
@@ -147,7 +147,6 @@ export function ProfileScreen({
   onRefresh,
 }: ProfileScreenProps) {
   const handleLogout = onLogoutPress || onDeleteAccountPress;
-  const insets = useSafeAreaInsets();
   const displayName = name?.trim() || 'Candidate';
   const displayInitials = initials?.trim() || '?';
   const scoreDisplay = score != null ? String(score) : '-';
@@ -159,10 +158,7 @@ export function ProfileScreen({
       <StatusBar style="dark" animated />
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: 130 + Math.max(insets.bottom, 24) },
-          ]}
+          contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={
@@ -303,11 +299,6 @@ export function ProfileScreen({
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
 
-            <Pressable style={styles.menuItem} onPress={()=>router.push('/work-details' as any)} accessibilityRole="button">
-             <UserCircle size={20} color={Colors.navy} weight="duotone"/>
-             <Text style={styles.menuItemTitle}>Languages and leadership</Text>
-             <CaretRight size={16} color="#5F6B80" weight="bold"/>
-            </Pressable>
             {/* Job preferences (2026-11-23) */}
             <Pressable
               style={({ pressed }) => [
@@ -472,7 +463,7 @@ export function ProfileScreen({
               onPress={onWhoHasSeenMePress}
               accessibilityRole="button"
             >
-              <Eye size={20} color={Colors.indigo} weight="duotone" />
+              <Eye size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.menuItemTitle}>Profile views</Text>
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
@@ -484,7 +475,7 @@ export function ProfileScreen({
               accessibilityRole="button"
               accessibilityLabel="Contact support"
             >
-              <Lifebuoy size={20} color={Colors.indigo} weight="duotone" />
+              <Lifebuoy size={20} color={Colors.navy} weight="duotone" />
               <Text style={styles.menuItemTitle}>Contact support</Text>
               <CaretRight size={16} color="#5F6B80" weight="bold" />
             </Pressable>
@@ -530,7 +521,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: Spacing.xl,
-    paddingBottom: 154, // Space for floating bottom tab bar so logout button is never cut
+    paddingBottom: 96, // The floating tab bar takes 78; Logout ends just above it.
     gap: 20,
   },
   header: {
