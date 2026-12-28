@@ -448,7 +448,9 @@ version, and this one stayed as it was.
 ### `GET /college/students/{candidate_id}/resume` — the CV
 
 **Response** — `200 OK`: `{ "confirmed_at", "source", "text", "fields",
-"file_url", "file_mime" }` — the confirmed CV the score was built from, as
+"file_url", "file_mime" }` — the CV in use (2026-12-29; it was the one last
+scored, and `confirmed_at` still speaks of that one). A CV that would be held
+back from employers is held back here too, and the confirmed one shown. As
 text (or a form-built CV's fields), and the uploaded file by a presigned GET
 that expires. Same consent rule and `409` as `/details`;
 `404 college_student_resume_not_found` before there is one. Its own audit row
