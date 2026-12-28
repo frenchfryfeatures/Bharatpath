@@ -10,12 +10,21 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
+from app.modules.resume.structuring import StructuredResume
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_draft_source import _open
 from tests.integration.test_education_prefill import ROWS, seed
 from tests.integration.test_onboarding_approval import _approve, _saved, _upload
-from tests.integration.test_resume_builder import DETAILS, DRAFT, _fill, _onboarded, _parsed
+from tests.integration.test_resume_builder import (
+    BUILDER,
+    DETAILS,
+    DRAFT,
+    _fill,
+    _onboarded,
+    _parsed,
+)
 from tests.integration.test_resume_builder import s3 as s3
+from tests.integration.test_student_onboarding import STATE
 
 pytestmark = pytest.mark.integration
 
@@ -212,3 +221,188 @@ async def test_a_resume_that_lists_school_first_still_gives_the_highest_study(
     assert details["institution"] == "COEP"
     assert details["highest_qualification"] == "Graduation (Bachelors)"
     assert (await _saved(client, me))["resume_file_id"] == fid, "their own file stays their resume"
+
+
+TITAN = {"company": "Titan", "job_title": "Lead", "start_date": "2025-01", "is_current": True}
+TITAN_ANSWERS = {
+    "company_name": "Titan",
+    "employment_start": "2025-01",
+    "annual_salary": 990_000,
+    "notice_period": "60_DAYS",
+}
+LEFT = {**BANK, "is_current": False, "end_date": "2024-12"}
+
+
+async def _push(client: Any, me: Any) -> Any:
+    response = await client.post(BUILDER + "/push", headers=me["headers"])
+    assert response.status_code == 200, response.text
+    return (await _saved(client, me))["details"]
+
+
+async def _records_of(client: Any, me: Any) -> Any:
+    return (await client.get(DRAFT, headers=me["headers"])).json()["records"]
+
+
+async def test_a_push_takes_the_new_jobs_salary_and_leaves_none_of_the_old_ones(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, _ = await _built(client, mint_token)
+    assert (await _approve(client, me)).status_code == 200
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    # Before the student says what the new job pays, nothing of the old one stays.
+    draft["content"]["experience"] = [TITAN, LEFT, PLACEMENT, SHOP]
+    draft = (await _put(client, me, draft)).json()
+    details = await _push(client, me)
+    assert details["company_name"] == "Titan"
+    assert details["annual_salary"] is None and details["notice_period"] == ""
+    assert details["industry"] == "" and details["taxonomy_others"] == {}
+    # The old job still has its own.
+    assert [job["annual_salary"] for job in draft["records"]["jobs"]] == [None, 845_321, 212_345]
+    said = {**draft["records"], "jobs": [TITAN_ANSWERS, *draft["records"]["jobs"][1:]]}
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    assert (await _put(client, me, draft, records=said)).status_code == 200
+    details = await _push(client, me)
+    assert (details["annual_salary"], details["notice_period"]) == (990_000, "60_DAYS")
+    # A typed total wins over the one the dates give, as it did when approving.
+    assert (details["experience_years"], details["experience_months"]) == (7, 0)
+
+
+async def test_a_job_removed_in_a_draft_keeps_its_salary_until_it_is_published(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, _ = await _built(client, mint_token)
+    assert (await _approve(client, me)).status_code == 200
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    jobs = draft["content"]["experience"]
+    without = {**draft, "content": {**draft["content"], "experience": jobs[:-1]}}
+    said = {**draft["records"], "jobs": draft["records"]["jobs"][:-1]}
+    left = (await _put(client, me, without, records=said)).json()
+    assert [job["annual_salary"] for job in left["records"]["jobs"]] == [845_321]
+    back = {**left, "content": draft["content"]}
+    again = (await _put(client, me, back)).json()
+    assert [job["annual_salary"] for job in again["records"]["jobs"]] == [845_321, 212_345]
+    left = (await _put(client, me, {**without, "updated_at": again["updated_at"]})).json()
+    await _push(client, me)
+    left = (await client.get(DRAFT, headers=me["headers"])).json()
+    again = (await _put(client, me, {**left, "content": draft["content"]})).json()
+    assert [job["annual_salary"] for job in again["records"]["jobs"]] == [845_321, None]
+
+
+async def test_two_jobs_at_one_company_keep_their_own_answers(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, draft = await _built(client, mint_token)
+    first = {**SHOP, "company": "HDFC Bank", "start_date": "2020-01"}
+    draft["content"]["experience"] = [first, {**BANK, "job_title": "Manager"}]
+    said = {
+        "jobs": [
+            {"company_name": "HDFC Bank", "employment_start": "2020-01", "annual_salary": 100},
+            {"company_name": "HDFC Bank", "employment_start": "2023-02", "annual_salary": 200},
+        ],
+        "education": [],
+    }
+    assert (await _put(client, me, draft, records=said)).status_code == 200
+    details = (await _approve(client, me)).json()
+    details = (await _saved(client, me))["details"]
+    assert (details["employment_start"], details["annual_salary"]) == ("2023-02", 200)
+    # The old form edits the one it shows.
+    raised = {**details, "annual_salary": 300, "job_title": "Head"}
+    saved = await client.put(DETAILS, json={"details": raised}, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    assert [j["annual_salary"] for j in (await _records_of(client, me))["jobs"]] == [100, 300]
+    titles = [j["job_title"] for j in (await _saved(client, me))["professional"]["experience"]]
+    assert titles == ["Cashier", "Head"]
+
+
+async def test_changing_the_course_on_the_old_form_keeps_the_course_type(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, _ = await _built(client, mint_token)
+    assert (await _approve(client, me)).status_code == 200
+    details = (await _saved(client, me))["details"]
+    changed = {**details, "course": "Executive MBA", "course_id": None, "education_others": {}}
+    saved = await client.put(DETAILS, json={"details": changed}, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    study = (await _records_of(client, me))["education"][0]
+    assert (study["qualification"], study["course_type"]) == ("Executive MBA", "PART_TIME")
+    await _fill(client, me, summary="Ready to lead.")
+    assert (await _push(client, me))["course_type"] == "PART_TIME"
+
+
+async def test_a_push_reads_the_highest_study_even_when_the_profile_named_another(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    async with sessions(_seed_url())() as session, session.begin():
+        await seed(session, ROWS)
+    me = await _onboarded(client, mint_token, answers=False)
+    await _fill(client, me, education=[BACHELORS], skills=["SQL"])
+    assert (await _approve(client, me)).status_code == 200
+    # As it was saved before the level decided: the first one was the highest.
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE candidate_profiles SET career=jsonb_set(career,"
+                "'{professional,education}', CAST(:both AS jsonb)) WHERE user_id=:u"
+            ),
+            {
+                "both": json.dumps(
+                    [
+                        {**_study(MASTERS), "qualification": "M.Com"},
+                        _study(BACHELORS),
+                    ]
+                ),
+                "u": str(me["id"]),
+            },
+        )
+    details = (await _saved(client, me))["details"]
+    assert details["institution"] == "Fergusson"
+    edited = {**details, "passing_year": 2019, "starting_year": 2015}
+    saved = await client.put(DETAILS, json={"details": edited}, headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    ends = [e["end_date"] for e in (await _saved(client, me))["professional"]["education"]]
+    assert ends == ["", "2019"], "the old form edits the study it was showing"
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    draft["content"]["summary"] = "Ready."
+    draft["content"]["education"] = (await _saved(client, me))["professional"]["education"]
+    assert (await _put(client, me, draft)).status_code == 200
+    details = await _push(client, me)
+    assert (details["institution"], details["course"]) == ("Symbiosis", "M.Com")
+    assert details["highest_qualification"] == "Post Graduation (Masters)"
+
+
+def _study(entry: dict[str, Any]) -> dict[str, Any]:
+    return StructuredResume.model_validate({"education": [entry]}).model_dump(mode="json")[
+        "education"
+    ][0]
+
+
+async def test_check_your_details_asks_for_what_approving_would_empty(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, _ = await _built(client, mint_token)
+    assert (await _approve(client, me)).status_code == 200
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    draft["content"]["experience"] = [TITAN, LEFT]
+    assert (await _put(client, me, draft)).status_code == 200
+    asked = (await client.get(STATE, headers=me["headers"])).json()
+    missing = {field["key"] for field in asked["missing_fields"]}
+    assert {"annual_salary", "notice_period"} <= missing
+    approved = (await _approve(client, me)).json()
+    assert {field["key"] for field in approved["missing_fields"]} == missing
+    assert (await _saved(client, me))["details"]["annual_salary"] is None
+
+
+async def test_a_salary_given_after_approving_reaches_the_profile_when_approved_again(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, _ = await _built(client, mint_token)
+    assert (await _approve(client, me)).status_code == 200
+    before = await _saved(client, me)
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    draft["records"]["jobs"][0]["annual_salary"] = 900_001
+    # Only what stands beside the resume changed, so no resume is made.
+    drawn = (await _put(client, me, draft, records=draft["records"])).json()
+    assert (await _approve(client, me, expected_updated_at=drawn["updated_at"])).status_code == 200
+    after = await _saved(client, me)
+    assert after["details"]["annual_salary"] == 900_001
+    assert after["resume_version_id"] == before["resume_version_id"]

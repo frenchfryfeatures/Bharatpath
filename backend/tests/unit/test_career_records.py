@@ -156,4 +156,66 @@ def test_a_later_change_on_the_profile_reaches_the_same_job_only() -> None:
     raised = CareerDetails(
         work_status="EXPERIENCED", company_name="hdfc bank", annual_salary=700_000
     )
-    assert [job.annual_salary for job in records.follow(kept, raised).jobs] == [240_000, 700_000]
+    after = records.follow(kept, raised, raised)
+    assert [job.annual_salary for job in after.jobs] == [240_000, 700_000]
+
+
+def test_answers_of_an_entry_only_the_profile_still_holds_are_kept() -> None:
+    before = CareerRecords(
+        jobs=[
+            JobRecord(company_name="Reliance", employment_start="2020-01", annual_salary=240_000),
+            JobRecord(company_name="HDFC Bank", employment_start="2023-02", annual_salary=600_000),
+        ],
+        education=[EducationRecord(institution="COEP", qualification="B.Tech", course="B.Tech")],
+    )
+    said = CareerRecords(
+        experience_years=4,
+        jobs=[JobRecord(company_name="HDFC Bank", employment_start="2023-02", annual_salary=700)],
+    )
+    draft, published = _doc(experience=[BANK]), _doc(experience=[SHOP, BANK])
+    after = records.kept(said, before, draft, published)
+    assert [(job.company_name, job.annual_salary) for job in after.jobs] == [
+        ("HDFC Bank", 700),
+        ("Reliance", 240_000),
+    ]
+    assert after.experience_years == 4 and after.education == []
+    # Published without it, it goes.
+    assert [job.company_name for job in records.kept(after, after, draft).jobs] == ["HDFC Bank"]
+
+
+def test_a_later_change_on_the_old_form_renames_the_record_it_is_about() -> None:
+    kept = CareerRecords(
+        jobs=[
+            JobRecord(company_name="TCS", employment_start="2018-01", annual_salary=1),
+            JobRecord(company_name="TCS", employment_start="2021-01", annual_salary=2),
+        ],
+        education=[
+            EducationRecord(institution="Symbiosis", qualification="M.Com", course_type="ONLINE"),
+            EducationRecord(
+                institution="COEP", qualification="B.Com", course="B.Com", course_type="FULL_TIME"
+            ),
+        ],
+    )
+    before = CareerDetails(
+        work_status="EXPERIENCED",
+        company_name="TCS",
+        employment_start="2021-01",
+        annual_salary=2,
+        institution="COEP",
+        course="B.Com",
+        highest_qualification="Graduation (Bachelors)",
+        course_type="FULL_TIME",
+    )
+    after = records.follow(
+        kept,
+        before,
+        before.model_copy(update={"company_name": "Infosys", "annual_salary": 3, "course": "BBA"}),
+    )
+    assert [(j.company_name, j.employment_start, j.annual_salary) for j in after.jobs] == [
+        ("TCS", "2018-01", 1),
+        ("Infosys", "2021-01", 3),
+    ]
+    assert [(s.qualification, s.course_type) for s in after.education] == [
+        ("M.Com", "ONLINE"),
+        ("BBA", "FULL_TIME"),
+    ]

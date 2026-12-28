@@ -112,11 +112,24 @@ async def get_records(session: AsyncSession, ctx: TenantContext) -> records.Care
 
 
 async def save_records(
-    session: AsyncSession, ctx: TenantContext, said: records.CareerRecords
+    session: AsyncSession,
+    ctx: TenantContext,
+    said: records.CareerRecords,
+    content: dict[str, Any],
 ) -> bool:
-    """Whether anything changed. The profile's own answers wait for approval."""
+    """What they say about each entry of `content`, the draft being saved. What
+    is only on the profile keeps its answers. Whether anything changed: the
+    profile's own answers wait until it is published."""
     row = await repository.get_profile(session, user_id=ctx.user_id)
-    if said == _records(row):
+    stored = _records(row)
+    published = (row.career if row else {}).get("professional")
+    said = records.kept(
+        said,
+        stored,
+        professional.checked(content),
+        *([professional.checked(published)] if published else []),
+    )
+    if said == stored:
         return False
     career = {**(row.career if row else {}), "records": said.model_dump(mode="json")}
     await repository.set_career(
@@ -140,15 +153,17 @@ async def open_studies(session: AsyncSession, ctx: TenantContext, doc: dict[str,
             )
             found[i] = await match_education(session, typed)
     if found:
-        await save_records(session, ctx, records.with_studies(kept, doc, found))
+        await save_records(session, ctx, records.with_studies(kept, doc, found), doc)
 
 
-def _followed(career: dict[str, Any], details: CareerDetails) -> dict[str, Any]:
+def _followed(
+    career: dict[str, Any], before: CareerDetails, details: CareerDetails
+) -> dict[str, Any]:
     """The career document after an answer on the profile changed."""
     if "records" not in career:
         return career
     kept = records.CareerRecords.model_validate(career["records"])
-    return {**career, "records": records.follow(kept, details).model_dump(mode="json")}
+    return {**career, "records": records.follow(kept, before, details).model_dump(mode="json")}
 
 
 async def jobs_matching_profile(
@@ -257,7 +272,7 @@ async def save_details(
     row = await repository.set_career(
         session,
         user_id=ctx.user_id,
-        career=_followed(saved, payload.details),
+        career=_followed(saved, old.details, payload.details),
         city=normalise_city(payload.details.current_city) if payload.details.current_city else None,
     )
     return await refresh_document(session, ctx, old, row)
@@ -326,7 +341,8 @@ async def refresh_document(
     if pending and not await builder.has_draft(session, ctx):
         return after
     base = await master(session, ctx, old)
-    doc = professional.apply_profile(base, old.details, after.details)
+    levels = await _levels(session, base, _records(row))
+    doc = professional.apply_profile(base, old.details, after.details, levels)
     if name is not None:
         doc["full_name"] = name
     if doc == base:
@@ -401,47 +417,45 @@ async def resume_gave_facts(
     return structured_view(version.parsed)[0] is not None
 
 
-async def _highest_first(
-    session: AsyncSession, docs: list[dict[str, Any]], beside: records.CareerRecords | None
-) -> list[dict[str, Any]]:
+async def _levels(
+    session: AsyncSession, doc: dict[str, Any], beside: records.CareerRecords
+) -> list[str]:
     """For the single answers, where what the student chose from our list
     says more than the resume."""
     from app.modules.education_taxonomy.service import study_levels
 
-    found = []
-    for doc in docs:
-        education = doc["education"]
-        chosen = records.fitted(beside, doc).education if beside else []
-        # One study needs no list to be the highest.
-        levels = (
-            await study_levels(session, education, [r.highest_qualification for r in chosen])
-            if len(education) > 1
-            else []
-        )
-        found.append(professional.in_order(doc, levels))
-    return found
+    chosen = [study.highest_qualification for study in records.fitted(beside, doc).education]
+    return await study_levels(session, doc["education"], chosen)
 
 
-async def read_details(
+async def settle(
     session: AsyncSession,
+    *,
     old: CareerDetails,
     base: dict[str, Any],
     doc: dict[str, Any],
-    *,
+    beside: records.CareerRecords,
     approving: bool,
-    from_resume: bool,
-    beside: records.CareerRecords | None = None,
+    from_resume: bool = False,
+    whole: bool = False,
 ) -> CareerDetails:
-    """The answers this document gives, over the ones already there.
+    """The profile's single answers for this document: those of the latest job
+    and the highest study. Reads and returns them; nothing is saved here.
+
+    `beside` is what they answered about each job and course that no resume
+    holds. `whole`: they had all of it before them, so an answer it does not
+    hold was emptied.
 
     `approving`: the student has just checked it in onboarding. What an
     earlier resume said about work goes. Where `base` is their own typing and
     not a resume (`from_resume`), what they typed about the same job or
-    college stays wherever this document is silent. `beside` is what they
-    answered about each job and course that no resume holds."""
+    college stays wherever this document is silent."""
     from app.modules.education_taxonomy.service import match_education
 
-    base, doc = await _highest_first(session, [base, doc], beside)
+    base = professional.in_order(base, await _levels(session, base, beside))
+    levels = await _levels(session, doc, beside)
+    order = professional.study_order(doc["education"], levels)
+    doc, levels = professional.in_order(doc, levels), [levels[i] for i in order]
     before = old
     if approving:
         before = professional.without_earlier_job(old, base, doc, from_resume=from_resume)
@@ -453,10 +467,23 @@ async def read_details(
         details = await match_education(session, details)
     if approving and not from_resume:
         details = professional.with_typed_answers(old, details, doc)
-    if not approving:
-        return details
+    jobs, education = doc["experience"], doc["education"]
+    if jobs and details.work_status == "EXPERIENCED" and professional.job_named(old, jobs) != 0:
+        # Compared with what the answers name and not with the last document:
+        # a profile from before the order was decided is put right here.
+        if old.company_name:
+            private = (*records.SALARY, "notice_period", *records.TAXONOMY)
+            details = professional.emptied(details, private)
+            details = professional.about_the_job(details, jobs[0])
+        elif not details.company_name:
+            details = professional.about_the_job(details, jobs[0])
+    if education and professional.study_named(old, education, levels) != 0:
+        named = old.institution or old.course or old.highest_qualification
+        if named or not (details.institution or details.highest_qualification):
+            details = professional.about_the_study(details, education[0])
+            details = await match_education(session, details)
     details = professional.asking_notice(old, details)
-    return records.onto(details, beside, doc) if beside else details
+    return records.onto(details, beside, doc, whole=whole)
 
 
 async def _from_the_lists(
@@ -492,8 +519,9 @@ async def publish_facts(
     answers: CareerDetails | None = None,
 ) -> None:
     """`answers` replaces what the document would give, for a resume we could
-    not read. See `read_details` for `approving`."""
+    not read. See `settle` for `approving`."""
     from app.modules.candidate.domain import normalise_full_name
+    from app.modules.resume_builder import service as builder
     from app.modules.resume_builder.domain import filled
 
     row = await repository.get_profile(session, user_id=ctx.user_id)
@@ -501,21 +529,23 @@ async def publish_facts(
     old = _response(row)
     earlier = row.approved_version_id if row and approving else None
     # An entry left empty is kept in the draft and is nobody's job or course.
-    draft, doc = doc, filled(doc)
-    details = answers or await read_details(
+    given, doc = doc, filled(doc)
+    beside = _records(row)
+    details = answers or await settle(
         session,
-        old.details,
-        base,
-        doc,
+        old=old.details,
+        base=base,
+        doc=doc,
+        beside=beside,
         approving=approving,
         from_resume=await resume_gave_facts(session, ctx, earlier),
-        beside=_records(row),
     )
-    if approving and "records" in career:
+    if not answers:
         details = await _from_the_lists(session, details, old.details, ctx.user_id)
-        # What belonged to an entry they took out goes with it.
-        kept = records.fitted(_records(row), draft)
-        career["records"] = kept.model_dump(mode="json")
+    # What belonged to an entry they took out goes with it.
+    draft = await builder.onboarding_draft(session, ctx)
+    drafted = [professional.checked(draft.content)] if draft else []
+    career["records"] = records.kept(beside, beside, given, *drafted).model_dump(mode="json")
     if publication and doc["full_name"] != base["full_name"]:
         try:
             name = normalise_full_name(doc["full_name"])
@@ -533,6 +563,26 @@ async def publish_facts(
     )
     await repository.set_career(
         session, user_id=ctx.user_id, career=career, city=details.current_city or None
+    )
+
+
+async def settle_answers(session: AsyncSession, ctx: TenantContext) -> None:
+    """Approved again with the resume unchanged: only what stands beside it can
+    have been answered since, and no resume is made for that."""
+    row = await repository.get_profile(session, user_id=ctx.user_id)
+    doc = row.career.get("professional") if row else None
+    if row is None or not doc:
+        return
+    old, doc = _response(row).details, professional.checked(doc)
+    details = await settle(
+        session, old=old, base=doc, doc=doc, beside=_records(row), approving=False
+    )
+    details = await _from_the_lists(session, details, old, ctx.user_id)
+    await repository.set_career(
+        session,
+        user_id=ctx.user_id,
+        career={**row.career, "details": details.model_dump(mode="json")},
+        city=row.city,
     )
 
 

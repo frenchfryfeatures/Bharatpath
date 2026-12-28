@@ -238,7 +238,7 @@ async def save_draft(
     if current and "quick_step" not in payload.model_fields_set:
         step = current.quick_step
     beside = payload.records is not None and await career_service.save_records(
-        session, ctx, payload.records
+        session, ctx, payload.records, content
     )
     if (
         current

@@ -35,11 +35,11 @@ async def _preview(
     if not content:
         return saved.details, name
     doc = filled(printable(professional.checked(content)))
-    details = await career_service.read_details(
+    details = await career_service.settle(
         session,
-        saved.details,
-        await career_service.master(session, ctx, saved, answers_only=True),
-        doc,
+        old=saved.details,
+        base=await career_service.master(session, ctx, saved, answers_only=True),
+        doc=doc,
         approving=True,
         from_resume=await career_service.resume_gave_facts(
             session, ctx, account.approved_version_id if account else None
@@ -189,6 +189,8 @@ async def approve(
             "phone": phone or domain.indian_mobile(career.details.phone or typed_phone),
         }
         approved = await _publish(session, ctx, career, doc, keep=keep)
+    else:
+        await career_service.settle_answers(session, ctx)
 
     await _save_answers(session, ctx, payload)
     assert approved is not None
@@ -413,7 +415,9 @@ async def _set_details(session: AsyncSession, ctx: TenantContext, answers: dict[
         session,
         user_id=ctx.user_id,
         career=career_service._followed(
-            {**(row.career if row else {}), "details": details.model_dump(mode="json")}, details
+            {**(row.career if row else {}), "details": details.model_dump(mode="json")},
+            saved,
+            details,
         ),
         city=row.city if row else None,
     )

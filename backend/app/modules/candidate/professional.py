@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from copy import deepcopy
 from datetime import date, datetime
@@ -28,6 +28,52 @@ IDENTITY = {
     "other_sections": ("heading",),
     "others": ("label",),
 }
+
+#: Where, since when, and which one: another course at the same college is
+#: another study.
+Name = tuple[str, str, str]
+_NAMED = {
+    "experience": ("company", "start_date", 7, "job_title"),
+    "education": ("institution", "start_date", 4, "qualification"),
+    "certifications": ("name", "issuer", None, ""),
+}
+
+
+def folded(value: Any) -> str:
+    return str(value or "").strip().casefold()
+
+
+def _name(section: str, row: Doc) -> Name:
+    about, second, length, third = _NAMED.get(section, (IDENTITY[section][0], "", None, ""))
+    return folded(row[about]), folded(row.get(second))[:length], folded(row.get(third))
+
+
+#: The surest match first. Without a company two entries are the same one only
+#: when everything else is.
+_SAME_ENTRY: tuple[Callable[[Name, Name], bool], ...] = (
+    lambda a, b: a == b,
+    lambda a, b: bool(a[0]) and a[:2] == b[:2],
+    lambda a, b: bool(a[0]) and (a[0], a[2]) == (b[0], b[2]),
+    # A company or a college spelled better than before.
+    lambda a, b: bool(a[1] and a[2]) and a[1:] == b[1:],
+)
+
+
+def paired[T](
+    entries: list[Name],
+    left: list[tuple[Name, T]],
+    rules: tuple[Callable[[Name, Name], bool], ...] = _SAME_ENTRY,
+) -> list[T | None]:
+    """What belongs to each entry, the surest match first. Never used twice."""
+    found: list[T | None] = [None] * len(entries)
+    left = list(left)
+    for same in rules:
+        for i, entry in enumerate(entries):
+            match = next((r for r in left if found[i] is None and same(entry, r[0])), None)
+            if match:
+                found[i] = match[1]
+                left.remove(match)
+    return found
 
 
 def checked(data: Doc) -> Doc:
@@ -117,11 +163,9 @@ def rebase(old: Doc, new: Doc, draft: Doc) -> tuple[Doc, list[str]]:
                 conflicts.append(key)
             else:
                 result[key] = merged
-        elif key in IDENTITY and len(new[key]) == len(old[key]) == len(draft[key]):
-            entries = [
-                merge_entry(a, b, c) for a, b, c in zip(old[key], new[key], draft[key], strict=True)
-            ]
-            if None in entries:
+        elif key in IDENTITY:
+            entries = _rebased(key, old[key], new[key], draft[key])
+            if entries is None:
                 conflicts.append(key)
             else:
                 result[key] = entries
@@ -140,6 +184,34 @@ def rebase(old: Doc, new: Doc, draft: Doc) -> tuple[Doc, list[str]]:
         else:
             conflicts.append(key)
     return checked(result), conflicts
+
+
+def _rebased(section: str, old: list[Doc], new: list[Doc], draft: list[Doc]) -> list[Doc] | None:
+    """Each entry merged with itself, wherever it stands: the order just saved,
+    then what only the draft holds. None when both sides changed one entry."""
+
+    def was(rows: list[Doc]) -> list[int | None]:
+        known = [(_name(section, row), i) for i, row in enumerate(old)]
+        return paired([_name(section, row) for row in rows], known)
+
+    saved, private = was(new), was(draft)
+    mine = {i: row for i, row in zip(private, draft, strict=True) if i is not None}
+    if any(i not in saved and row != old[i] for i, row in mine.items()):
+        return None  # The save took out what the draft changed.
+    result: list[Doc] = []
+    for i, row in zip(saved, new, strict=True):
+        if i is None:
+            result.append(row)
+        elif i in mine:
+            merged = merge_entry(old[i], row, mine[i])
+            if merged is None:
+                return None
+            result.append(merged)
+        elif row != old[i]:
+            return None  # The draft took out what the save changed.
+    return combine(
+        section, result, [row for i, row in zip(private, draft, strict=True) if i is None]
+    )
 
 
 def is_internship(job: Doc) -> bool:
@@ -191,7 +263,88 @@ def summary_index(jobs: list[Doc]) -> int:
     return next(iter(work_order(jobs)), 0)
 
 
-def apply_profile(doc: Doc, before: CareerDetails, after: CareerDetails) -> Doc:
+def job_named(details: CareerDetails, jobs: list[Doc]) -> int | None:
+    """Which of these jobs the profile's single answers are about."""
+    company = folded(details.company_name)
+    same = [i for i, job in enumerate(jobs) if company and folded(job["company"]) == company]
+    exact = (i for i in same if jobs[i]["start_date"][:7] == details.employment_start)
+    return next(exact, same[0] if same else None)
+
+
+def study_named(details: CareerDetails, education: list[Doc], levels: Sequence[str]) -> int | None:
+    """Which of these studies the profile's single answers are about. They
+    name a course as our lists do and a resume in its own words, so its level
+    and its first year say it too."""
+    where = folded(details.institution)
+    courses = {folded(details.course), folded(details.highest_qualification)} - {""}
+    since, level = str(details.starting_year or ""), folded(details.highest_qualification)
+
+    def rules(i: int) -> tuple[bool, ...]:
+        entry = education[i]
+        here, what = folded(entry["institution"]), folded(entry["qualification"])
+        course = what in courses
+        ranked = bool(level) and i < len(levels) and folded(levels[i]) == level
+        then = bool(since) and entry["start_date"][:4] == since
+        there = bool(where) and here == where
+        unsaid = not (where and here)
+        return (
+            there and course,
+            there and ranked,
+            there and then,
+            there and not (what and courses),
+            (then or unsaid) and (course or ranked),
+        )
+
+    fits = [rules(i) for i in range(len(education))]
+    for rule in range(5):
+        for i, fit in enumerate(fits):
+            if fit[rule]:
+                return i
+    return None
+
+
+_JOB_FIELDS = {
+    "company_name": "company",
+    "job_title": "job_title",
+    "employment_start": "start_date",
+    "employment_end": "end_date",
+    "currently_employed": "is_current",
+}
+_STUDY_FIELDS = {
+    "institution": "institution",
+    "course": "qualification",
+    "specialization": "field_of_study",
+    "starting_year": "start_date",
+    "passing_year": "end_date",
+}
+
+
+def _shown_job(details: CareerDetails, rows: list[Doc]) -> int | None:
+    """The entry the old form edits. A placement only where it is the one
+    shown: a job typed beside placements is a job of its own."""
+    named = job_named(details, rows)
+    if named is None and _worked(rows):
+        return summary_index(rows)
+    return named
+
+
+def _patched(item: Doc, before: CareerDetails, after: CareerDetails, fields: dict[str, str]) -> Doc:
+    result = dict(item)
+    for field, key in fields.items():
+        value = getattr(after, field)
+        if getattr(before, field) == value:
+            continue
+        if field == "currently_employed":
+            value = value == "YES"
+        elif field.endswith("_year"):
+            value = str(value or "")
+        result[key] = value
+    return result
+
+
+def apply_profile(
+    doc: Doc, before: CareerDetails, after: CareerDetails, levels: Sequence[str] = ()
+) -> Doc:
     """Patch only changed summary fields. Do not replace the rest of a role."""
     result = deepcopy(doc)
     for field, key in [
@@ -205,53 +358,33 @@ def apply_profile(doc: Doc, before: CareerDetails, after: CareerDetails) -> Doc:
         from app.modules.resume_builder.domain import indian_mobile
 
         result["contacts"]["phone"] = indian_mobile(after.phone)
-    for section, fields in {
-        "experience": {
-            "company_name": "company",
-            "job_title": "job_title",
-            "employment_start": "start_date",
-            "employment_end": "end_date",
-            "currently_employed": "is_current",
-        },
-        "education": {
-            "institution": "institution",
-            "course": "qualification",
-            "specialization": "field_of_study",
-            "starting_year": "start_date",
-            "passing_year": "end_date",
-        },
-    }.items():
-        rows = result[section]
-        index = summary_index(rows) if section == "experience" else 0
-        item = rows[index] if rows else {}
-        for field, key in fields.items():
-            if getattr(before, field) == getattr(after, field):
-                continue
-            value = getattr(after, field)
-            if field == "currently_employed":
-                value = value == "YES"
-            elif field.endswith("_year"):
-                value = str(value or "")
-            item[key] = value
-        if (
-            section == "education"
-            and not after.course
-            and (
-                before.highest_qualification != after.highest_qualification
-                or before.course != after.course
-            )
-        ):
-            item["qualification"] = after.highest_qualification
-        if not rows and any(item.values()):
-            rows.append(item)
-        elif (
-            rows
-            and section == "experience"
-            and before.work_status != "FRESHER"
-            and after.work_status == "FRESHER"
-        ):
-            # A status change never deletes past work.
-            rows[index] = {**doc[section][index], "is_current": False}
+    jobs = result["experience"]
+    at = _shown_job(before, jobs)
+    if at is not None:
+        stopped = before.work_status != "FRESHER" and after.work_status == "FRESHER"
+        # A status change never deletes past work.
+        jobs[at] = (
+            {**jobs[at], "is_current": False}
+            if stopped
+            else _patched(jobs[at], before, after, _JOB_FIELDS)
+        )
+    elif (after.company_name or after.job_title) and any(
+        getattr(before, field) != getattr(after, field) for field in _JOB_FIELDS
+    ):
+        jobs.append(_patched({}, CareerDetails(), after, _JOB_FIELDS))
+    studies = result["education"]
+    shown = study_named(before, studies, levels)
+    if shown is None:
+        shown = next(iter(study_order(studies, list(levels))), None)
+    study = _patched(studies[shown] if shown is not None else {}, before, after, _STUDY_FIELDS)
+    if not after.course and (
+        before.highest_qualification != after.highest_qualification or before.course != after.course
+    ):
+        study["qualification"] = after.highest_qualification
+    if shown is not None:
+        studies[shown] = study
+    elif any(study.values()):
+        studies.append(study)
     return checked(result)
 
 
@@ -458,6 +591,23 @@ def without_resume(details: CareerDetails) -> CareerDetails:
             *_COURSE_ANSWERS,
         ),
     )
+
+
+def about_the_job(details: CareerDetails, job: Doc) -> CareerDetails:
+    """Every answer from this job, and none left of the one before it."""
+    answers = _job_answers(job)
+    return _held(details.model_dump() | answers, answers)
+
+
+def about_the_study(details: CareerDetails, entry: Doc) -> CareerDetails:
+    """The same for a study. Its course is still to be found in the lists."""
+    answers = _college_answers(entry)
+    course = {
+        "highest_qualification": entry["qualification"],
+        "specialization": entry["field_of_study"],
+    }
+    emptied_ = emptied(details, (*_COURSE_ANSWERS, "course_type"))
+    return _held(emptied_.model_dump() | answers | course, answers)
 
 
 def asking_notice(before: CareerDetails, after: CareerDetails) -> CareerDetails:

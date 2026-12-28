@@ -22,7 +22,16 @@ from pydantic import Field
 
 from app.core.schemas import ApiSchema
 from app.modules.candidate.career import CareerDetails, NoticePeriod, Text
-from app.modules.candidate.professional import is_internship, summary_index
+from app.modules.candidate.professional import (
+    Name,
+    folded,
+    is_internship,
+    job_named,
+    paired,
+    study_named,
+    study_order,
+    summary_index,
+)
 
 Doc = dict[str, Any]
 Other = Annotated[str, Field(max_length=160)]
@@ -90,9 +99,6 @@ COURSE = (
     "education_others",
 )
 
-#: Where, since when, and for a study which one: another course at the same
-#: college is another study.
-Name = tuple[str, str, str]
 _SAME: tuple[Callable[[Name, Name], bool], ...] = (
     lambda a, b: a == b,
     lambda a, b: bool(a[0]) and (a[0], a[2]) == (b[0], b[2]),
@@ -101,21 +107,12 @@ _SAME: tuple[Callable[[Name, Name], bool], ...] = (
 )
 
 
-def _name(value: str) -> str:
-    return value.strip().casefold()
+def _job_name(job: Doc) -> Name:
+    return folded(job["company"]), job["start_date"][:7], ""
 
 
-def _paired(entries: list[Name], left: list[tuple[Name, Any]]) -> list[Any]:
-    """Each entry's record, the surest match first. One is never used twice."""
-    found: list[Any] = [None] * len(entries)
-    left = list(left)
-    for same in _SAME:
-        for i, entry in enumerate(entries):
-            match = next((r for r in left if found[i] is None and same(entry, r[0])), None)
-            if match:
-                found[i] = match[1]
-                left.remove(match)
-    return found
+def _study_name(entry: Doc) -> Name:
+    return folded(entry["institution"]), entry["start_date"][:4], folded(entry["qualification"])
 
 
 def _jobs(doc: Doc) -> list[Doc]:
@@ -127,22 +124,28 @@ def _starting_year(entry: Doc) -> int | None:
     return int(year) if year.isdigit() and 1950 <= int(year) <= 2100 else None
 
 
+def _as_job(record: JobRecord) -> Doc:
+    return {"company": record.company_name, "start_date": record.employment_start}
+
+
+def _as_study(record: EducationRecord) -> Doc:
+    return {
+        "institution": record.institution,
+        "start_date": str(record.starting_year or ""),
+        "qualification": record.qualification,
+    }
+
+
 def fitted(records: CareerRecords, doc: Doc) -> CareerRecords:
     """One record for each entry of this document, in its order."""
     jobs, education = _jobs(doc), doc["education"]
-    kept_jobs = _paired(
-        [(_name(job["company"]), job["start_date"][:7], "") for job in jobs],
-        [((_name(r.company_name), r.employment_start[:7], ""), r) for r in records.jobs],
+    kept_jobs = paired(
+        [_job_name(job) for job in jobs], [(_job_name(_as_job(r)), r) for r in records.jobs], _SAME
     )
-    kept_education = _paired(
-        [
-            (_name(e["institution"]), e["start_date"][:4], _name(e["qualification"]))
-            for e in education
-        ],
-        [
-            ((_name(r.institution), str(r.starting_year or ""), _name(r.qualification)), r)
-            for r in records.education
-        ],
+    kept_education = paired(
+        [_study_name(entry) for entry in education],
+        [(_study_name(_as_study(r)), r) for r in records.education],
+        _SAME,
     )
     return records.model_copy(
         update={
@@ -166,9 +169,39 @@ def fitted(records: CareerRecords, doc: Doc) -> CareerRecords:
     )
 
 
-def onto(details: CareerDetails, records: CareerRecords, doc: Doc) -> CareerDetails:
-    """The profile's answers with those of the latest job and the highest study.
-    What a record does not say leaves the profile's own answer."""
+def kept(said: CareerRecords, stored: CareerRecords, *docs: Doc) -> CareerRecords:
+    """What was just said about the entries of the first document. An entry
+    only the others hold keeps what is stored about it, so a job taken out of
+    a draft has its salary for as long as the profile still has the job."""
+    first, *others = docs
+    result = fitted(said, first)
+    jobs, education = list(result.jobs), list(result.education)
+    seen = [_job_name(job) for job in _jobs(first)]
+    studied = [_study_name(entry) for entry in first["education"]]
+    for doc in others:
+        beside = fitted(stored, doc)
+        left = _unseen([_job_name(job) for job in _jobs(doc)], seen)
+        jobs += [beside.jobs[i] for i in left]
+        left = _unseen([_study_name(entry) for entry in doc["education"]], studied)
+        education += [beside.education[i] for i in left]
+    return result.model_copy(update={"jobs": jobs[:40], "education": education[:20]})
+
+
+def _unseen(names: list[Name], seen: list[Name]) -> list[int]:
+    """Which of these entries `seen` does not have, and now has. One that
+    only shares a month may be another job, so it counts as another."""
+    found = paired(names, [(name, True) for name in seen], _SAME[:2])
+    left = [i for i, match in enumerate(found) if match is None and any(names[i])]
+    seen += [names[i] for i in left]
+    return left
+
+
+def onto(
+    details: CareerDetails, records: CareerRecords, doc: Doc, *, whole: bool = False
+) -> CareerDetails:
+    """The profile's answers with those of the latest job and the highest study,
+    which stand first in this document. What a record does not say leaves the
+    profile's own answer, unless it is `whole`: then it was emptied."""
     said: Doc = {}
     beside = fitted(records, doc)
     jobs = doc["experience"]
@@ -179,17 +212,17 @@ def onto(details: CareerDetails, records: CareerRecords, doc: Doc) -> CareerDeta
             said["experience_months"] = records.experience_months or 0
         if latest and not is_internship(latest):
             job = beside.jobs[next(i for i, each in enumerate(_jobs(doc)) if each is latest)]
-            if job.annual_salary is not None:
+            if whole or job.annual_salary is not None:
                 said |= _read(job, SALARY)
-            if job.notice_period and latest["is_current"]:
+            if latest["is_current"] and (whole or job.notice_period):
                 said["notice_period"] = job.notice_period
-            if job.industry or job.taxonomy_others:
+            if whole or job.industry or job.taxonomy_others:
                 said |= _read(job, TAXONOMY)
     if beside.education:
         study = beside.education[0]
         if study.highest_qualification or study.education_others:
             said |= _read(study, COURSE)
-        if study.course_type:
+        if whole or study.course_type:
             said["course_type"] = study.course_type
     return CareerDetails.model_validate(details.model_dump() | said) if said else details
 
@@ -225,19 +258,33 @@ def with_studies(
     return records.model_copy(update={"education": [*studies, *left][:20]})
 
 
-def follow(records: CareerRecords, details: CareerDetails) -> CareerRecords:
+def follow(records: CareerRecords, before: CareerDetails, details: CareerDetails) -> CareerRecords:
     """A change on the profile is a change to the job or the study it is about,
-    so the next resume they approve does not bring the older answer back."""
+    so the next resume they approve does not bring the older answer back. A
+    record is renamed with its entry (`professional.apply_profile`)."""
     after = records.model_copy(deep=True)
     if records.experience_years is not None and details.work_status == "EXPERIENCED":
         after.experience_years = details.experience_years
         after.experience_months = details.experience_months
-    for i, job in enumerate(after.jobs):
-        if details.company_name and _name(job.company_name) == _name(details.company_name):
-            answers = _read(details, (*SALARY, "notice_period", *TAXONOMY))
-            after.jobs[i] = job.model_copy(update=answers)
-            break
+    at = job_named(before, [_as_job(job) for job in after.jobs])
+    if at is not None and details.company_name:
+        answers = _read(
+            details, ("company_name", "employment_start", *SALARY, "notice_period", *TAXONOMY)
+        )
+        after.jobs[at] = after.jobs[at].model_copy(update=answers)
+    elif details.company_name and len(after.jobs) < 40:
+        after.jobs.append(JobRecord(**_read(details, tuple(JobRecord.model_fields))))
     if after.education and details.highest_qualification:
-        answers = _read(details, (*COURSE, "course_type"))
-        after.education[0] = after.education[0].model_copy(update=answers)
+        studies = [_as_study(study) for study in after.education]
+        levels = [study.highest_qualification for study in after.education]
+        at = study_named(before, studies, levels)
+        if at is None:
+            at = study_order([{**study, "end_date": ""} for study in studies], levels)[0]
+        answers = _read(details, ("institution", "starting_year", *COURSE, "course_type"))
+        if (before.course, before.highest_qualification) != (
+            details.course,
+            details.highest_qualification,
+        ):
+            answers["qualification"] = details.course or details.highest_qualification
+        after.education[at] = after.education[at].model_copy(update=answers)
     return after

@@ -9,6 +9,24 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 - The profile's answers follow the lists on every save
+
+**Career details everywhere, server task S2.**
+
+- `career_service.settle` works out the profile's single answers for a push, an upload save, a restore and
+  an approval alike. A new latest job brings its own salary, notice period and industry, and leaves none
+  of the last one's. "Check your details" uses the same function, so it asks for what approving empties.
+- A job taken out of a draft keeps its salary until the resume is published without it (`records.kept`).
+- A profile change and a private draft are merged entry by entry, by who the entry is and not by where
+  it stands. Reordering or adding an entry is no conflict. Changing one that the other side removed is.
+- The old profile form edits the job and the study it was showing. A first job typed beside internships is
+  added, and the internship stays. Records are renamed with their entries.
+
+Decided while building: records are now always stored on publishing, so that an older profile keeps the
+salary of a job that stops being the latest. Checked: 312 related tests, lint, types and imports.
+
+---
+
 ## 2026-12-29 - One order for jobs and studies, on every page and on the PDF
 
 **Career details everywhere, server task S1** (plan:
