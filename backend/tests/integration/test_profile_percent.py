@@ -103,3 +103,19 @@ async def test_staff_cannot_finish_and_custom_education_counts_once(
     saved = await client.put(DETAILS, headers=headers, json={"details": details})
     assert saved.status_code == 200
     await _check(client, me, 100, True)
+
+
+async def test_insights_and_onboarding_agree_after_a_location_save(
+    client: Any, mint_token: Any
+) -> None:
+    me = await _candidate(mint_token, scored=False)
+    headers = me["headers"]
+    saved = await client.put(f"{PROFILE}/location", headers=headers, json={"city": "Delhi"})
+    assert saved.status_code == 200
+    state = (await client.get(STATE, headers=headers)).json()
+    report = (await client.get("/api/v1/candidate/insights", headers=headers)).json()["strength"]
+    assert 0 < report["score"] == state["profile_percent"] < 100
+    assert [s["key"] for s in report["next_steps"] if not s["optional"]] == [
+        field["key"] for field in state["missing_fields"]
+    ]
+    assert all(s["gain"] == 0 for s in report["next_steps"])

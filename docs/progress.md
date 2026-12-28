@@ -9,6 +9,18 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A3
+
+Insights uses the saved profile checklist. Required fields come first and
+optional suggestions follow by weight then order. Every gain is zero.
+Staff page only on Rishabh/onboardingflow-staff at 363d8ff8. Release after server.
+26 backend tests and all seven static checks passed. App typecheck passed,
+lint had 40 warnings, 94/94 test files passed. Staff site passed 901 tests,
+lint (11 warnings) and build. App reruns passed 94/94 in both worktrees.
+The full backend coverage run continues. Next is A4 internships.
+
+---
+
 ## 2026-12-28 — Student onboarding A2
 
 Name, location and career saves now update the shared percentage. Student saves

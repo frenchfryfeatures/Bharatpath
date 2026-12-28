@@ -224,7 +224,7 @@ async def facts(session: AsyncSession, candidate: uuid.UUID) -> dict[str, Any]:
     row = (
         await session.execute(
             text(
-                """SELECT p.full_name,p.career,
+                """SELECT p.full_name,p.career,p.city,
                 EXISTS(SELECT 1 FROM user_photos ph WHERE ph.user_id=p.user_id) AS photo,
                 EXISTS(SELECT 1 FROM resume_versions v WHERE v.user_id=p.user_id) AS resume
                 FROM candidate_profiles p WHERE p.user_id=:candidate"""
@@ -235,7 +235,8 @@ async def facts(session: AsyncSession, candidate: uuid.UUID) -> dict[str, Any]:
     if not row:
         return {}
     return {
-        **((row.career or {}).get("details") or {}),
+        "career": row.career or {},
+        "city": row.city,
         "full_name": row.full_name,
         "photo": row.photo,
         "resume": row.resume,

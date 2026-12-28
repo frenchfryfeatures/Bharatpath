@@ -89,11 +89,7 @@ RULES = [
     ),
 ]
 RULE_KEYS = tuple(row[0] for row in RULES)
-#: Rules for things the profile form does not require (2026-11-23). They
-#: stay as suggestions in `next_steps` but never count toward the score, so a
-#: candidate who filled every required field reaches 100% -- before, an
-#: unwritten headline or a missing photo held a complete profile at 85%.
-OPTIONAL_RULE_KEYS = frozenset({"headline", "photo"})
+OPTIONAL_RULE_KEYS = frozenset({"headline", "photo", "key_skills", "resume"})
 
 
 def default_config() -> dict[str, Any]:
@@ -123,55 +119,46 @@ def comparison(current: int, previous: int) -> dict[str, Any]:
     }
 
 
-def strength(facts: dict[str, Any], rules: list[dict[str, Any]]) -> dict[str, Any]:
-    applicable = [
-        rule
-        for rule in rules
-        if rule["enabled"]
-        and not (rule["key"] == "company_name" and facts.get("work_status") == "FRESHER")
-    ]
-
-    def present(value: Any) -> bool:
-        if isinstance(value, str):
-            return bool(value.strip())
-        if isinstance(value, list):
-            return any(str(item).strip() for item in value)
-        return value is not None and value is not False
-
-    facts = dict(facts)
-    if isinstance(facts.get("key_skills"), list):
-        facts["key_skills"] = [
-            skill
-            for skill in facts["key_skills"]
-            if str(skill).strip().casefold() not in {"general", "fresher"}
-        ]
-
-    # If staff enabled only optional rules, those are what they asked to
-    # measure, so they count.
-    counted = [rule for rule in applicable if rule["key"] not in OPTIONAL_RULE_KEYS] or applicable
-    total = sum(rule["weight"] for rule in counted)
-    earned = sum(rule["weight"] for rule in counted if present(facts.get(rule["key"])))
-    # Required steps first, then optional suggestions, each in form order.
-    missing = sorted(
-        [rule for rule in applicable if not present(facts.get(rule["key"]))],
-        key=lambda rule: (rule["key"] in OPTIONAL_RULE_KEYS, rule["order"], -rule["weight"]),
-    )
-    return {
-        "score": round(100 * earned / total) if total else 0,
-        "earned_weight": earned,
-        "total_weight": total,
-        "next_steps": [
+def strength(
+    facts: dict[str, Any],
+    rules: list[dict[str, Any]],
+    percent: int,
+    missing: list[tuple[str, str]],
+) -> dict[str, Any]:
+    """Staff can customise wording and prioritise suggestions. The form owns completion."""
+    enabled = {rule["key"]: rule for rule in rules if rule["enabled"]}
+    steps = []
+    for key, label in missing:
+        rule = enabled.get(key, {})
+        steps.append(
             {
-                "key": rule["key"],
-                "label": rule["label"],
-                "benefit": rule["benefit"],
-                "optional": rule not in counted,
-                "gain": (
-                    round(100 * (earned + rule["weight"]) / total) - round(100 * earned / total)
-                    if rule in counted and total
-                    else 0
-                ),
+                "key": key,
+                "label": rule.get("label", label),
+                "benefit": rule.get("benefit", ""),
+                "optional": False,
+                "gain": 0,
             }
-            for rule in missing
-        ],
+        )
+
+    present = {
+        "key_skills": any(
+            str(s).strip().casefold() not in {"", "general", "fresher"}
+            for s in facts.get("key_skills") or []
+        ),
+        "headline": bool((facts.get("headline") or "").strip()),
+        "photo": bool(facts.get("photo")),
+        "resume": bool(facts.get("resume")),
     }
+    for rule in sorted(enabled.values(), key=lambda r: (-r["weight"], r["order"])):
+        key = rule["key"]
+        if key in OPTIONAL_RULE_KEYS and not present[key]:
+            steps.append(
+                {
+                    "key": key,
+                    "label": rule["label"],
+                    "benefit": rule["benefit"],
+                    "optional": True,
+                    "gain": 0,
+                }
+            )
+    return {"score": percent, "earned_weight": percent, "total_weight": 100, "next_steps": steps}

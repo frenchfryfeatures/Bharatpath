@@ -44,7 +44,7 @@ const sample = {
     score: 75,
     earned_weight: 75,
     total_weight: 100,
-    next_steps: [{ key: 'key_skills', label: 'Add your skills', benefit: 'Describe the work you can do.', gain: 15 }],
+    next_steps: [{ key: 'key_skills', label: 'Add your skills', benefit: 'Describe the work you can do.', gain: 0 }],
   },
   applications: {
     next_offset: null,
@@ -163,9 +163,10 @@ test('each measure says its change once, and picking one changes the chart', () 
   assert.ok(texts(view).includes('25 Nov: 1 profile view'));
 });
 
-test('a next step is one line with what it adds', () => {
+test('a next step is one line without a percentage promise', () => {
   const view = openScreen();
-  assert.ok(texts(view).includes('+15%'));
+  assert.ok(texts(view).includes('Add your skills'));
+  assert.ok(!texts(view).some(label => /\+\d+%/.test(label)));
   assert.ok(!texts(view).includes('Describe the work you can do.'));
   assert.ok(texts(view).includes('Not part of your Bharatpath Score.'));
 });

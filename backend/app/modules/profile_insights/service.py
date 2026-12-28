@@ -12,6 +12,8 @@ from app.core.audit import AuditAction, audit_event
 from app.core.db import get_admin_session_factory, set_transaction_tenant, set_transaction_user
 from app.core.errors import ConflictError, PermissionDeniedError
 from app.core.tenant import TenantContext
+from app.modules.candidate.career import stored_details
+from app.modules.candidate.onboarding import checklist
 
 from . import repository as repo
 from .domain import ACTIONS, IST, METRIC_FLAGS, METRICS, comparison, default_config, strength
@@ -258,7 +260,14 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         ]
         result["companies_truncated"] = len(companies) > 20
     if config["metrics"]["strength"]:
-        result["strength"] = strength(facts, config["rules"])
+        details = stored_details(facts.get("career", {}), facts.get("city"))
+        percent, missing = checklist(details, facts.get("full_name"))
+        result["strength"] = strength(
+            {**facts, "headline": details.headline, "key_skills": details.key_skills},
+            config["rules"],
+            percent,
+            [(field.key, field.label) for field in missing],
+        )
     if config["metrics"]["applications"]:
         result["applications"] = applications
     return result
