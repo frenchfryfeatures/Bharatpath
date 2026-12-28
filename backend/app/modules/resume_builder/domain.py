@@ -483,6 +483,10 @@ def content_hash(doc: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def points_hash(doc: Mapping[str, Any]) -> str:
+    return content_hash({k: v for k, v in doc.items() if k != "contacts"})
+
+
 def missing_for_push(doc: Mapping[str, Any]) -> list[str]:
     """What a draft must have before it can become the candidate's resume: a
     name (employers see it) and something to score."""

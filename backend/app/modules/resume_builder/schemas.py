@@ -197,6 +197,16 @@ class DraftResponse(ApiSchema):
     newer_resume_at: datetime | None = None
 
 
+class FromResumeRequest(ApiSchema):
+    resume_version_id: uuid.UUID
+    replace: bool = False
+
+
+class FromResumeResponse(ApiSchema):
+    readable: bool
+    draft: DraftResponse | None = None
+
+
 class PreviewRequest(DraftRequest):
     """Unsaved content is fine: this is the editor's right-hand pane. A
     missing `style` draws the template's own look (no photo)."""

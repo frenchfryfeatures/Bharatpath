@@ -59,6 +59,8 @@ from app.modules.resume_builder.schemas import (
     DraftResponse,
     DraftStyle,
     FontInfo,
+    FromResumeRequest,
+    FromResumeResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -240,6 +242,64 @@ async def save_draft(
     return await _synced_response(session, ctx, row)
 
 
+async def from_resume(
+    session: AsyncSession, *, ctx: TenantContext, payload: FromResumeRequest
+) -> FromResumeResponse:
+    """Import only the selected version, regardless of the published resume."""
+    _candidate(ctx)
+    await career_service.lock_profile(session, ctx)
+    version = await resume_service.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=payload.resume_version_id
+    )
+    view, status = structured_view(version.parsed)
+    if not view or status != "READY":
+        return FromResumeResponse(readable=False)
+    current = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if current and not payload.replace:
+        if current.quick_step or current.source_hash != domain.content_hash(current.content):
+            raise ConflictError(
+                code="draft_has_answers",
+                title="Choose whether to keep your draft or use this resume.",
+            )
+        if current.source_version_id == version.id:
+            return FromResumeResponse(readable=True, draft=await _response(session, ctx, current))
+
+    profile = await candidate_service.get_profile(session, ctx=ctx)
+    career = await career_service.get_details(session, ctx=ctx)
+    answers = career.details.model_dump(mode="json")
+    if await candidate_service.has_approved_resume(session, ctx=ctx):
+        answers = {"phone": career.details.phone}
+    content = _checked(
+        domain.prefill(
+            full_name=profile.full_name or "",
+            email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
+            details=answers,
+            resume=view.model_dump(mode="json"),
+        )
+    )
+    await career_service.clear_draft_conflicts(session, ctx)
+    await repository.save_draft(
+        session,
+        user_id=ctx.user_id,
+        template_key=current.template_key if current else domain.DEFAULT_TEMPLATE,
+        content=content,
+    )
+    record = version.parsed.get("structured_resume") or {}
+    points = record.get("points")
+    await repository.set_source(
+        session,
+        user_id=ctx.user_id,
+        version_id=version.id,
+        source_hash=domain.content_hash(content),
+        replace=True,
+        points=points,
+        points_for=domain.points_hash(content) if points else None,
+    )
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    assert row is not None
+    return FromResumeResponse(readable=True, draft=await _response(session, ctx, row))
+
+
 async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
     """Replace private edits with the published profile."""
     _candidate(ctx)
@@ -251,7 +311,9 @@ async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResp
     await repository.save_draft(
         session, user_id=ctx.user_id, template_key=template_key, content=content
     )
-    await repository.mark_synced(session, user_id=ctx.user_id)
+    await repository.set_source(
+        session, user_id=ctx.user_id, version_id=None, source_hash=None, replace=True
+    )
     row = await repository.get_draft(session, user_id=ctx.user_id)
     assert row is not None  # just written in this transaction
     return await _response(session, ctx, row)
@@ -262,6 +324,7 @@ async def keep_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespo
     `out_of_date` that is not a refill. The content does not change; the
     draft stops reporting that CV, and reports the next one."""
     _candidate(ctx)
+    await career_service.lock_profile(session, ctx)
     if await repository.get_draft(session, user_id=ctx.user_id) is None:
         raise DraftMissingError()
     await repository.mark_synced(session, user_id=ctx.user_id)

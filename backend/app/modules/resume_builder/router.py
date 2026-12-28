@@ -21,6 +21,8 @@ from app.modules.resume_builder import service
 from app.modules.resume_builder.schemas import (
     DraftRequest,
     DraftResponse,
+    FromResumeRequest,
+    FromResumeResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -75,6 +77,18 @@ async def get_draft(user: CurrentUser, session: DbSession) -> DraftResponse:
 )
 async def save_draft(user: CurrentUser, session: DbSession, payload: DraftRequest) -> DraftResponse:
     return await service.save_draft(session, ctx=user, payload=payload)
+
+
+@router.post(
+    "/draft/from-resume",
+    response_model=FromResumeResponse,
+    dependencies=[CandidateOnly],
+    summary="Start a draft from the chosen resume version",
+)
+async def from_resume(
+    user: CurrentUser, session: DbSession, payload: FromResumeRequest
+) -> FromResumeResponse:
+    return await service.from_resume(session, ctx=user, payload=payload)
 
 
 @router.post(

@@ -9,6 +9,21 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A5
+
+Added owner-scoped import of a named version, private edit protection and
+source tracking. Unreadable files leave the draft untouched. Brought the A8
+contact-free hash forward. The existing prefill already removes invalid dates.
+347 related tests plus one date regression passed. Seven static checks passed.
+API guide regenerated with 76 pre-existing gaps. Website passed 900 tests,
+lint (11 warnings) and build. App typecheck, lint (40 warnings) and 94/94 files
+passed, including the 94/94 rerun after build. Full backend coverage continues.
+Next is A6. The user clarified that a new PDF needs experience, an internship,
+a project, education or skills. An unchanged upload keeps its original file.
+Signup uses name, phone, email and password with email verification.
+
+---
+
 ## 2026-12-28 — Student onboarding A4
 
 Mixed histories now use jobs for duration, title, employer and edits. The

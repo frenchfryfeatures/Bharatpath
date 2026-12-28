@@ -209,6 +209,7 @@ const CODE_MESSAGES: Record<string, string> = {
   resume_builder_draft_missing: 'Save your resume first, then try again.',
   resume_render_failed: RESUME_NOT_DRAWN,
   resume_renderer_unavailable: RESUME_NOT_DRAWN,
+  draft_has_answers: 'Choose whether to keep what you typed or use the new file.',
   draft_changed: 'This draft was changed somewhere else, so nothing was saved. Open the resume builder again to see the latest one.',
   draft_conflict: 'Your profile and this draft say different things. Choose which one to keep for each section, then try again.',
   // Colleges, and your data.

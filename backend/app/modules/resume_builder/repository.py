@@ -65,6 +65,29 @@ async def save_draft(
     return row
 
 
+async def set_source(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    version_id: uuid.UUID | None,
+    source_hash: str | None,
+    points: list[dict[str, Any]] | None = None,
+    points_for: str | None = None,
+    replace: bool = False,
+) -> None:
+    values: dict[str, Any] = {
+        "source_version_id": version_id,
+        "source_hash": source_hash,
+        "quick_step": None,
+        "synced_at": func.clock_timestamp(),
+    }
+    if replace:
+        values.update(points=points, points_for=points_for, own_words=None)
+    await session.execute(
+        update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id).values(**values)
+    )
+
+
 async def record_download(session: AsyncSession, *, user_id: uuid.UUID) -> None:
     await session.execute(
         update(ResumeBuilderDraft)
