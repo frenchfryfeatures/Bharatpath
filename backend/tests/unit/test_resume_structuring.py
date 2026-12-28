@@ -128,8 +128,16 @@ def transport(
     yield install
 
 
-def _answer(payload: Any) -> httpx.Response:
-    text = payload if isinstance(payload, str) else json.dumps(payload)
+POINT = {"section": "experience", "entry": 0, "advice": "Name the tools you used at Infosys."}
+
+
+def _answer(payload: Any, points: Any = None) -> httpx.Response:
+    """The model's answer: the document, and the points that came with it."""
+    text = (
+        payload
+        if isinstance(payload, str)
+        else json.dumps({"resume": payload, "points": [POINT] if points is None else points})
+    )
     return httpx.Response(
         200,
         json={
@@ -207,6 +215,9 @@ async def test_switched_off_nothing_is_sent(
         (_answer("not json"), "invalid:not_json"),
         (_answer({**ANSWER, "invented_field": 1}), "invalid:schema"),
         (_answer({**ANSWER, "full_name": "x" * 301}), "invalid:schema"),
+        (_answer(None), "invalid:schema"),
+        (_answer(json.dumps({"points": [POINT]})), "invalid:schema"),
+        (_answer("[]"), "invalid:schema"),
     ],
 )
 async def test_a_failure_is_a_status_never_an_exception(
@@ -276,6 +287,39 @@ async def test_a_line_that_only_uses_one_of_those_words_is_kept(
     data = (await structure_resume(CV, settings=keyed))["data"]
     assert data["other_sections"] == [{"heading": "Volunteering", "items": kept}]
     assert data["interests"] == kept
+
+
+# --- the three points ---------------------------------------------------------
+async def test_the_points_come_in_the_same_request_and_stay_beside_the_document(
+    keyed: Settings, transport: Callable[[Handler], list[httpx.Request]]
+) -> None:
+    seen = transport(lambda _: _answer(ANSWER))
+    result = await structure_resume(CV, settings=keyed)
+    assert result["points"] == [POINT] and "points" not in result["data"]
+    (request,) = seen
+    body = json.loads(request.content)
+    assert body["max_output_tokens"] > 16_000
+    assert list(body["text"]["format"]["schema"]["properties"]) == ["resume", "points"]
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        "none",
+        [{"section": "hobbies", "entry": 0, "advice": "Unknown section."}],
+        [{**POINT, "advice": "This will raise your score."}],
+        [{**POINT, "advice": "Add your age."}],
+        [{**POINT, "advice": "x" * 201}],
+    ],
+)
+async def test_a_bad_point_never_costs_the_person_their_fields(
+    keyed: Settings, transport: Callable[[Handler], list[httpx.Request]], points: Any
+) -> None:
+    transport(lambda _: _answer(ANSWER, points))
+    result = await structure_resume(CV, settings=keyed)
+    assert result["status"] == "READY" and result["points"] == []
+    assert result["data"]["full_name"] == "Priya Sharma"
+    assert result["data"]["experience"][0]["company"] == "Infosys"
 
 
 # --- reading it back ----------------------------------------------------------

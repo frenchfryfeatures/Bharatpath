@@ -1,0 +1,58 @@
+"""The three points on a resume are for the person who wrote it.
+
+An employer, a college or our own staff reading "add numbers to this job"
+would be reading a judgement of the candidate. So the points are in no answer
+any of them can get, whichever module defines it.
+"""
+
+from collections.abc import Iterator
+from typing import Any
+
+from app.main import create_app
+from app.modules.resume.points import ResumePoint
+from app.modules.resume.service import shared_fields
+from app.modules.resume.structuring import STORED_KEY, StructuredResume, structured_view
+
+OTHERS = ("/employer", "/college", "/admin")
+POINT = {"section": "skills", "entry": None, "advice": "Group your skills by kind."}
+
+
+def _reachable(node: Any, schemas: dict[str, Any], seen: set[str]) -> Iterator[tuple[str, Any]]:
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            name = ref.rsplit("/", 1)[-1]
+            if name not in seen:
+                seen.add(name)
+                yield name, schemas[name]
+                yield from _reachable(schemas[name], schemas, seen)
+        for value in node.values():
+            yield from _reachable(value, schemas, seen)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _reachable(value, schemas, seen)
+
+
+def test_no_employer_college_or_staff_answer_can_hold_a_point() -> None:
+    spec = create_app().openapi()
+    schemas = spec["components"]["schemas"]
+    checked = 0
+    for path, operations in spec["paths"].items():
+        if not any(f"{part}/" in f"{path}/" for part in OTHERS):
+            continue
+        for operation in operations.values():
+            responses = operation.get("responses", {})
+            for name, schema in _reachable(responses, schemas, set()):
+                checked += 1
+                fields = set(schema.get("properties", {}))
+                assert name != ResumePoint.__name__, path
+                assert not fields & {"advice", "points_current", "own_words"}, (path, name)
+    assert checked > 100, "the walk found too little to mean anything"
+
+
+def test_the_shared_document_leaves_the_points_behind() -> None:
+    stored = {"status": "READY", "data": StructuredResume().model_dump(), "points": [POINT]}
+    view, status = structured_view({"raw_text": "CV", STORED_KEY: stored})
+    assert status == "READY" and view is not None
+    assert "Group your skills" not in view.model_dump_json()
+    assert "Group your skills" not in str(shared_fields({"skills": ["SQL"], STORED_KEY: stored}))

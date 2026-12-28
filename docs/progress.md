@@ -9,6 +9,31 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A6 and A7
+
+**A6.** `POST /candidate/onboarding/approve` and `/finish`. An untouched upload
+keeps its own file. Anything else becomes a new PDF, which needs a name and one
+of experience, internship, project, education or skills (the user, today; a
+project counts on its own here and still not on the builder's own button).
+Dates, skills and names the profile cannot hold are left empty, never refused.
+A later save of their own moves the approval with it. New error
+`resume_details_missing`, with words on the website and the app.
+**A7.** The three points come in the same AI request as the fields and are kept
+beside them. A bad point is dropped and never costs the fields. No employer,
+college or staff answer can hold one (`test_resume_points_reach.py`). The AI was
+not called: the tests use a stand-in answer, so the real wording is unseen.
+
+The whole backend suite ran in four parts at once, each on its own database:
+6,732 passed and 11 failed. Seven of those were the test database running out of
+its 100 connections and an eighth failed beside them. All eight passed when run
+alone. Two were A7's own (the
+no-age checker and the rule index) and are fixed. One came from A2: a full
+profile now counts as finished, so the unfinished case in
+`test_admin_candidate_page.py` leaves one answer out. The user approved that.
+Run at most two parts at once on that database. Next is A8.
+
+---
+
 ## 2026-12-28 — Student onboarding A5
 
 Added owner-scoped import of a named version, private edit protection and

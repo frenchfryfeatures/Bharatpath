@@ -99,6 +99,8 @@ def test_no_invariant_file_is_unaccounted_for() -> None:
         # A student's photo reaches the student and staff only (2026-10-09).
         "test_profile_photo_reach.py",
         "test_questionnaire_never_scores.py",
+        # Advice on a resume reaches the person who wrote it only (2026-12-28).
+        "test_resume_points_reach.py",
         "test_route_authorisation.py",
         "test_schema_guards.py",
         "test_score_never_explained.py",

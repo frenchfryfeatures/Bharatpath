@@ -83,7 +83,12 @@ def model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         output = [
             {
                 "type": "message",
-                "content": [{"type": "output_text", "text": json.dumps(_document(title))}],
+                "content": [
+                    {
+                        "type": "output_text",
+                        "text": json.dumps({"resume": _document(title), "points": []}),
+                    }
+                ],
             }
         ]
         return httpx.Response(200, json={"status": "completed", "output": output})
