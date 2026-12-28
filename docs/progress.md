@@ -9,6 +9,16 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A4
+
+Mixed histories now use jobs for duration, title, employer and edits. The
+builder shares the existing placement detector and labels placements in new
+version fields (parser 2). Stored versions are untouched. All 372 related
+tests passed, including replay, as did all seven static checks. Next is A5
+draft source tracking. A6's name-only approval question is pending.
+
+---
+
 ## 2026-12-28 — Student onboarding A3
 
 Insights uses the saved profile checklist. Required fields come first and

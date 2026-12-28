@@ -10,7 +10,7 @@ from typing import Any
 
 from app.core.errors import ValidationError
 from app.modules.candidate.career import CareerDetails
-from app.modules.candidate.domain import normalise_city
+from app.modules.candidate.domain import internship_label, normalise_city
 from app.modules.resume.structuring import StructuredResume
 
 Doc = dict[str, Any]
@@ -137,17 +137,18 @@ def rebase(old: Doc, new: Doc, draft: Doc) -> tuple[Doc, list[str]]:
     return checked(result), conflicts
 
 
-#: Study-time placements. "Trainee" is left out on purpose: a Management or
-#: Graduate Engineer Trainee holds a full-time first job.
-_INTERNSHIP = re.compile(r"\b(interns?|internships?|apprentice(ship)?s?|articleship)\b", re.I)
-
-
 def is_internship(job: Doc) -> bool:
-    return bool(_INTERNSHIP.search(f"{job['job_title']} {job['employment_type']}"))
+    return internship_label(job["job_title"]) or internship_label(job["employment_type"])
+
+
+def _work_indices(jobs: list[Doc]) -> list[int]:
+    """Keep original positions for edits, falling back to placements when there are no jobs."""
+    return [i for i, job in enumerate(jobs) if not is_internship(job)] or list(range(len(jobs)))
 
 
 def summary_index(jobs: list[Doc]) -> int:
-    return next((i for i, job in enumerate(jobs) if job["is_current"]), 0)
+    indices = _work_indices(jobs)
+    return next((i for i in indices if jobs[i]["is_current"]), indices[0] if indices else 0)
 
 
 def apply_profile(doc: Doc, before: CareerDetails, after: CareerDetails) -> Doc:
@@ -226,7 +227,8 @@ def duration(jobs: list[Doc]) -> int | None:
     """Count overlapping months only once. Incomplete dates cannot imply a total."""
     covered: set[int] = set()
     today = date.today().isoformat()
-    for job in jobs:
+    for i in _work_indices(jobs):
+        job = jobs[i]
         start = month(job["start_date"])
         end = month(today if job["is_current"] else job["end_date"])
         if not start or not end or start > end:

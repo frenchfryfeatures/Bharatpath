@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.core.forms import INDIAN_MOBILE_PATTERN
+from app.modules.candidate.domain import internship_label
 from app.modules.discovery.domain import option_key
 
 
@@ -301,7 +302,7 @@ TEMPLATES_VERSION: Final = "placeholder-2026-12-22"
 #: Stored as the version's `extractor`, like every other source records its
 #: parser: a different builder produces a different document.
 PARSER: Final = "builder"
-PARSER_VERSION: Final = "1"
+PARSER_VERSION: Final = "2"
 
 #: The longest draft, as stored JSON. A dense two-page CV is under 10,000
 #: characters; this leaves room and keeps the scored text under the 30,000
@@ -889,10 +890,13 @@ def scoring_fields(doc: Mapping[str, Any]) -> dict[str, Any]:
         used = _nonblank(e.get("skills_used"))
         if used:
             lines.append("Skills used: " + ", ".join(used))
+        title = _text(e.get("job_title")).strip()
+        if internship_label(_text(e.get("employment_type"))) and not internship_label(title):
+            title = f"{title} (Internship)" if title else "Internship"
         experience.append(
             {
                 "employer": _text(e.get("company")).strip(),
-                "title": _text(e.get("job_title")).strip(),
+                "title": title,
                 "start_year": _year_of(_text(e.get("start_date"))),
                 "end_year": None
                 if e.get("is_current") is True

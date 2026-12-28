@@ -9,10 +9,20 @@ this is the layer the invariant property tests exercise directly.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Final
 
 from app.core.reference import INDIAN_STATES
+
+#: Study-time placements. "Trainee" is left out on purpose: a Management or
+#: Graduate Engineer Trainee holds a full-time first job.
+_INTERNSHIP = re.compile(r"\b(interns?|internships?|apprentice(ship)?s?|articleship)\b", re.I)
+
+
+def internship_label(text: str) -> bool:
+    return bool(_INTERNSHIP.search(text))
+
 
 STATE_CODES: Final[frozenset[str]] = frozenset(region.code for region in INDIAN_STATES)
 
