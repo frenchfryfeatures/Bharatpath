@@ -15,6 +15,7 @@ from app.core.errors import ValidationError
 from app.core.pagination import IST
 from app.modules.candidate.career import CareerDetails, without_refused_dates
 from app.modules.candidate.domain import internship_label, normalise_city
+from app.modules.education_taxonomy.domain import level_rank
 from app.modules.resume.structuring import StructuredResume
 
 Doc = dict[str, Any]
@@ -150,9 +151,44 @@ def _work_indices(jobs: list[Doc]) -> list[int]:
     return [i for i, job in enumerate(jobs) if not is_internship(job)] or list(range(len(jobs)))
 
 
+def work_order(jobs: list[Doc]) -> list[int]:
+    """Jobs, then internships. In each the current one, then the latest to
+    start. One with no start follows, where the student put it."""
+    latest = sorted(range(len(jobs)), key=lambda i: jobs[i]["start_date"], reverse=True)
+    return sorted(
+        sorted(latest, key=lambda i: 0 if jobs[i]["start_date"] else i + 1),
+        key=lambda i: (is_internship(jobs[i]), not jobs[i]["is_current"]),
+    )
+
+
+def study_order(education: list[Doc], levels: list[str]) -> list[int]:
+    """The highest study first, and of two at one level the later. While one
+    level is unknown (`study_levels`) the student's own order stays."""
+    given = list(range(len(education)))
+    ranks = [level_rank(level) for level in levels]
+    if len(ranks) != len(given) or None in ranks:
+        return given
+    return sorted(
+        given,
+        key=lambda i: (ranks[i], year(education[i]["end_date"]) or 0),
+        reverse=True,
+    )
+
+
+def in_order(doc: Doc, levels: list[str]) -> Doc:
+    """The document as it is read and printed. The one stored keeps the order
+    it was typed in, so a point keeps its job and a draft equals its resume."""
+    jobs, education = doc["experience"], doc["education"]
+    return {
+        **doc,
+        "experience": [jobs[i] for i in work_order(jobs)],
+        "education": [education[i] for i in study_order(education, levels)],
+    }
+
+
 def summary_index(jobs: list[Doc]) -> int:
-    indices = _work_indices(jobs)
-    return next((i for i in indices if jobs[i]["is_current"]), indices[0] if indices else 0)
+    """The job the profile's single answers are about."""
+    return next(iter(work_order(jobs)), 0)
 
 
 def apply_profile(doc: Doc, before: CareerDetails, after: CareerDetails) -> Doc:

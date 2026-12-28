@@ -1211,6 +1211,15 @@ async def users_with_any_resume(
     return await repository.users_with_any_resume(session, user_ids=user_ids)
 
 
+async def printed(session: AsyncSession, doc: dict[str, Any]) -> dict[str, Any]:
+    """The document in the one order every reader sees. Only its own words
+    decide it, so a PDF and every portal agree."""
+    from app.modules.candidate import professional
+    from app.modules.education_taxonomy.service import study_levels
+
+    return professional.in_order(doc, await study_levels(session, doc["education"]))
+
+
 async def render_review_document(
     session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID, preview: bool
 ) -> bytes | dict[str, Any]:
@@ -1241,7 +1250,7 @@ async def render_review_document(
     # The look the version was built with, when it was built; never the photo:
     # this re-draws the reviewed text, and the built PDF is the version's file.
     style = {"font": extractor.get("font"), "accent": extractor.get("accent")}
-    view = builder_domain.template_view(document.model_dump(mode="json"))
+    view = builder_domain.template_view(await printed(session, document.model_dump(mode="json")))
     async with connection_given_back(session):
         if preview:
             pages, total = await rendering.preview(template, view, style=style)

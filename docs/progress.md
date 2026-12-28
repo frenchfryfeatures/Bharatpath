@@ -9,6 +9,32 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 - One order for jobs and studies, on every page and on the PDF
+
+**Career details everywhere, server task S1** (plan:
+`docs/superpowers/plans/2026-12-29-career-details-everywhere.md`).
+
+- Jobs come before internships, the current one first, then the latest to start. Studies come highest
+  first, by level: a PhD still running stands above a Master's that ended. If one level is unknown, the
+  student's own order stays.
+- The PDF, its previews and the re-drawn review document are printed in that order
+  (`resume.service.printed`). **The stored document keeps the order it was typed in**, so no content hash
+  and no scored text moved.
+- The profile's single answers read the latest job and the highest study by the same rule, so a B.Com
+  typed above an M.Com is no longer taken as the highest.
+- The resume reader is told to mark entries under an internship heading (`PROMPT_VERSION` v4). Resumes
+  already read are not read again.
+
+Decided while building: a start given as a year only still counts as a start; `study_levels` takes the
+levels the student chose, not their records, so that the education module does not depend on the
+candidate one; `printed` lives in the resume module, because an add-on module would otherwise reach
+scoring through it.
+
+Checked: 11 new tests. Full server suite passed, apart from `test_cors`, which fails here only because of
+the local `.env`. Twelve tests first failed for want of database connections and passed when run again.
+
+---
+
 ## 2026-12-29 — Profile details: what an independent review found
 
 An independent review of the three changes above found seven separate faults, each shown to be

@@ -55,7 +55,7 @@ logger = get_logger(__name__)
 STORED_KEY: Final = "structured_resume"
 
 #: Bump when the prompt changes. Stored beside every result.
-PROMPT_VERSION: Final = "v3-2026-12-28"
+PROMPT_VERSION: Final = "v4-2026-12-29"
 #: Bump when `ResumeReading` changes shape. Stored beside every result.
 SCHEMA_VERSION: Final = "v3-2026-12-28"
 
@@ -189,7 +189,9 @@ INSTRUCTIONS: Final = (
     "empty string and unknown lists are empty. Keep the person's own wording "
     "for descriptions and bullet points; put each bullet of a job in "
     "`highlights`. List every job and every qualification as its own entry, "
-    "most recent first. Use YYYY-MM-DD only when the day, month and year are "
+    "most recent first. An entry under an internship heading has the "
+    '`employment_type` "Internship". '
+    "Use YYYY-MM-DD only when the day, month and year are "
     "given. Otherwise use YYYY-MM, YYYY or empty, according to what is written. "
     "`is_current` only when the resume says present or "
     "current. Contacts: write profile links as full https URLs; normalise a "

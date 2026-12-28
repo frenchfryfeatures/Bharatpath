@@ -401,6 +401,27 @@ async def resume_gave_facts(
     return structured_view(version.parsed)[0] is not None
 
 
+async def _highest_first(
+    session: AsyncSession, docs: list[dict[str, Any]], beside: records.CareerRecords | None
+) -> list[dict[str, Any]]:
+    """For the single answers, where what the student chose from our list
+    says more than the resume."""
+    from app.modules.education_taxonomy.service import study_levels
+
+    found = []
+    for doc in docs:
+        education = doc["education"]
+        chosen = records.fitted(beside, doc).education if beside else []
+        # One study needs no list to be the highest.
+        levels = (
+            await study_levels(session, education, [r.highest_qualification for r in chosen])
+            if len(education) > 1
+            else []
+        )
+        found.append(professional.in_order(doc, levels))
+    return found
+
+
 async def read_details(
     session: AsyncSession,
     old: CareerDetails,
@@ -420,6 +441,7 @@ async def read_details(
     answered about each job and course that no resume holds."""
     from app.modules.education_taxonomy.service import match_education
 
+    base, doc = await _highest_first(session, [base, doc], beside)
     before = old
     if approving:
         before = professional.without_earlier_job(old, base, doc, from_resume=from_resume)

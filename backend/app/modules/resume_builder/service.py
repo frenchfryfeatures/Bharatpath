@@ -384,9 +384,10 @@ async def preview(
     style = _style(payload.style) or {}
     content = visible(content, style)
     picture = await _picture(session, ctx, payload.template_key, style)
+    view = await _view(session, content)
     async with connection_given_back(session):
         pages, count = await rendering.preview(
-            payload.template_key, domain.template_view(content), style=style, picture=picture
+            payload.template_key, view, style=style, picture=picture
         )
     return PreviewResponse(pages=pages, mime="image/png", page_count=count)
 
@@ -448,10 +449,9 @@ async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes,
     _check_export_phone(content)
     content = visible(content, row.style)
     picture = await _picture(session, ctx, row.template_key, row.style)
+    view = await _view(session, content)
     async with connection_given_back(session):
-        document = await rendering.pdf(
-            row.template_key, domain.template_view(content), style=row.style, picture=picture
-        )
+        document = await rendering.pdf(row.template_key, view, style=row.style, picture=picture)
     await repository.record_download(session, user_id=ctx.user_id)
     return document, _filename(content)
 
@@ -577,6 +577,11 @@ def visible(doc: dict[str, Any], style: dict[str, Any] | None) -> dict[str, Any]
             p for p in result["projects"] if p["name"] not in look.hidden_projects
         ]
     return result
+
+
+async def _view(session: AsyncSession, content: dict[str, Any]) -> dict[str, Any]:
+    """What is drawn. The order is for the page: the draft keeps its own."""
+    return domain.template_view(await resume_service.printed(session, content))
 
 
 async def follow_published(
@@ -708,9 +713,8 @@ async def render_version(
         raise DraftIncompleteError(params={"fields": missing})
     picture = await _picture(session, ctx, template_key, style)
     look = domain.resolved_style(template_key, style)
-    document = await rendering.pdf(
-        template_key, domain.template_view(content), style=style, picture=picture
-    )
+    view = await _view(session, content)
+    document = await rendering.pdf(template_key, view, style=style, picture=picture)
     version = await resume_service.create_builder_version(
         session,
         user_id=ctx.user_id,

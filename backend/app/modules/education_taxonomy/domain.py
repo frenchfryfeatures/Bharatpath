@@ -24,6 +24,18 @@ QUALIFICATION_ORDER = (
     "Below 10th",
 )
 
+#: Which study is the highest (2026-12-29). Not the order of the list, where a
+#: diploma stands above a professional qualification.
+_RANKS = {
+    normalize(name): rank
+    for name, rank in zip(QUALIFICATION_ORDER, (8, 7, 6, 4, 4, 5, 3, 2, 1), strict=True)
+}
+
+
+def level_rank(name: str) -> int | None:
+    """The higher the study, the higher the number. None: not on our list."""
+    return _RANKS.get(normalize(name)) if name.strip() else None
+
 
 def missing_custom_fields(details: object) -> list[str]:
     """Every descendant of an Others choice needs text when completing the form."""
