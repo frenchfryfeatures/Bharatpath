@@ -97,6 +97,7 @@ export function CareerDetailsScreen({
   onBack,
   onDone,
   initialSection = 0,
+  field: openAt,
 }: {
   versionId?: string;
   resumeFilename?: string;
@@ -104,6 +105,8 @@ export function CareerDetailsScreen({
   onBack: () => void;
   onDone: (profile: CareerProfile) => void | Promise<void>;
   initialSection?: number;
+  /** Opens in editing at this answer: "Finish profile" on Home. */
+  field?: string;
 }) {
   const { candidateFullName, session, rememberCandidate } = useAuthContext();
   const logout = useLogout();
@@ -137,6 +140,7 @@ export function CareerDetailsScreen({
   const scrollOffset = useRef(0);
   const inputRefs = useRef<Record<string, TextInput | null>>({});
   const phoneRef = useRef<TextInput>(null);
+  const openedAt = useRef(false);
   const [invalidTarget, setInvalidTarget] = useState<{ key: string } | null>(null);
   useEffect(() => {
     if (!invalidTarget) return;
@@ -870,6 +874,14 @@ export function CareerDetailsScreen({
           setProfile(saved);
           setDraft(saved.details);
           setActiveVersionId(versionId ?? saved.resume_version_id);
+          const section = openAt === 'full_name' ? 'basic' : specs.find((spec) => spec.key === openAt)?.section;
+          const place = groups.findIndex((group) => group.key === section);
+          if (openAt && place >= 0 && !openedAt.current) {
+            openedAt.current = true;
+            setStep(place);
+            setEditing(true);
+            setInvalidTarget({ key: openAt === 'full_name' ? 'fullName' : openAt });
+          }
         }
       })
       .catch((loadErr) => {
@@ -882,7 +894,7 @@ export function CareerDetailsScreen({
     return () => {
       alive = false;
     };
-  }, [versionId, onboarding, loadAttempt]);
+  }, [versionId, onboarding, loadAttempt, openAt]);
 
   const update = (key: string, value: CareerDetails[string]) => {
     setDraft((current) => {

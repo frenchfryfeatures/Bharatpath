@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="23 December 2026">
+    <LegalPage title="Privacy" updated="28 December 2026">
       <section>
         <h2>What we collect</h2>
         <ul>
@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         <p>Each one receives only what its part of the work needs.</p>
         <ul>
           <li>Amazon Web Services, in Mumbai: runs the service, stores files, handles sign-in and email, and reads scanned CVs.</li>
-          <li>OpenAI, outside India: reads the text of your CV, writes interview questions and feedback, and answers you in the job-search assistant.</li>
+          <li>OpenAI, outside India: reads the text of your CV, turns what you type about your work into resume lines, suggests ways to write your resume better, writes interview questions and feedback, and answers you in the job-search assistant.</li>
           <li>Sarvam AI: turns your spoken interview answers into text and reads questions aloud.</li>
           <li>Expo, Google and Apple: deliver notifications to your phone.</li>
           <li>YouTube: plays some course videos. OpenStreetMap and Photon: show maps and find places when you choose a location.</li>

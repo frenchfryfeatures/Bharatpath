@@ -69,11 +69,11 @@ const PROFILE = {
 };
 
 /** The saved profile, opened for editing at one of its four sections. */
-async function openProfile(title, details = {}) {
+async function openProfile(title, details = {}, field) {
   const sent = [];
   const names = [];
   const profile = { details: { ...PROFILE, ...details }, details_revision: 'r1', resume_version_id: 'v1', resume_file_id: 'f1', completed: true };
-  const page = screen(() => view.CareerDetailsScreen({ onBack() {}, onDone() {} }));
+  const page = screen(() => view.CareerDetailsScreen({ onBack() {}, onDone() {}, field }));
   const career = load('services/api/career.ts', { './client': { apiRequest: async (url, options) => {
     if (url.endsWith('/form')) return FORM;
     if (options?.method === 'PUT') { sent.push(options.body.details); Object.assign(profile, { details: options.body.details }); }
@@ -103,7 +103,7 @@ async function openProfile(title, details = {}) {
     page.all().find((node) => node.props.accessibilityLabel === `Edit ${section}`).props.onPress();
     await page.settle();
   };
-  await edit(title);
+  if (title) await edit(title);
   const save = async () => { await page.press(page.shows('Save and continue') ? 'Save and continue' : 'Save'); };
   return { page, sent, names, edit, save, find: (match) => page.all().find(match), ...boxes(page) };
 }
@@ -120,6 +120,20 @@ test('the profile form refuses a name the server would, beside the box, and keep
   await type('Full name', 'Meena D’Souza');
   await save();
   assert.deepEqual(names, ['Meena D’Souza']);
+});
+
+test('"Finish profile" on Home opens the form at the answer that is missing, ready to type', async () => {
+  for (const [field, open, elsewhere] of [['passing_year', 'Passing year', 'Preferred work locations'], ['headline', 'Profile headline', 'Passing year'], ['full_name', 'Full name', 'Passing year']]) {
+    const { page } = await openProfile(null, {}, field);
+    assert.ok(page.shows('Save'), page.text());
+    assert.ok(page.shows(open) || page.all().some((node) => node.props.accessibilityLabel === open), `${field}: ${page.text()}`);
+    assert.ok(!page.shows(elsewhere), `${field} opened another section`);
+  }
+  // Told nothing, or something this form does not have, it opens as it always did.
+  for (const field of [undefined, 'shoe_size']) {
+    const { page } = await openProfile(null, {}, field);
+    assert.ok(page.all().some((node) => node.props.accessibilityLabel === 'Edit Education details'));
+  }
 });
 
 test('words longer than the server keeps are said beside the box, not cut', async () => {

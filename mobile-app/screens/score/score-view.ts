@@ -116,7 +116,7 @@ export const SCORE_DETAILS = {
 export const SCORE_IMPROVE = {
   title: 'Update your resume',
   heading: 'Keep your resume accurate',
-  note: 'BharatPath does not generate point-targeted suggestions. Update your resume only when your real education, skills or experience changes.',
+  note: 'BharatPath does not explain your score or suggest how to raise it. Update your resume only when your real education, skills or experience changes.',
   button: 'Go to profile',
 } as const;
 

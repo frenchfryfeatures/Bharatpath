@@ -9,6 +9,19 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B5, step 3: finishing the profile, and the words about AI
+
+- "Finish profile" opens the profile form in editing, at the first missing answer.
+  Any section can finish the profile: the server completes it when nothing is missing.
+- The score page no longer says that nothing is suggested. It says that the score is not
+  explained and that we do not suggest how to raise it, in the app and on the website.
+- The privacy policy (app, website and the public page) says that AI turns what they
+  typed into resume lines and suggests ways to write it better. Dated 28 December 2026.
+
+The three website files here are words only. They are safe to publish before the rest.
+
+---
+
 ## 2026-12-28 — Student onboarding B5, step 2: the Home card and the first score in the app
 
 The second of B5's three steps.

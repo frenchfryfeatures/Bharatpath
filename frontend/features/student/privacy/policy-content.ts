@@ -9,7 +9,7 @@ import { CONTACT_EMAIL } from "@/lib/site";
  * of itself ("being finalised with legal counsel"); when counsel's policy
  * replaces either, replace both, and change this date with it.
  */
-export const PRIVACY_POLICY_UPDATED = "23 December 2026";
+export const PRIVACY_POLICY_UPDATED = "28 December 2026";
 
 export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
   {
@@ -30,7 +30,7 @@ export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
   },
   {
     title: "Service providers and automated tools",
-    text: "We use providers for hosting, authentication, document processing, payments, notifications and AI-assisted features. Information needed to perform a feature may be processed by those providers, including resume content, interview responses or assistant messages. Review automated suggestions before using them, and avoid entering sensitive information that the feature does not need.",
+    text: "We use providers for hosting, authentication, document processing, payments, notifications and AI-assisted features. Information needed to perform a feature may be processed by those providers, including resume content, interview responses or assistant messages. When you build or check your resume, its words go to an AI provider, which can turn what you typed into resume lines and suggest ways to write it better. Review automated suggestions before using them, and avoid entering sensitive information that the feature does not need.",
   },
   {
     title: "App permissions and device information",
