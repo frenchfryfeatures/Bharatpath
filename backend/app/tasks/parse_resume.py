@@ -269,6 +269,7 @@ async def _parse(resume_file_id: str) -> dict[str, Any]:
             user_id=row.user_id,
             source="UPLOAD",
             resume_file_id=file_id,
+            read_just_now=True,
             parsed={
                 "raw_text": extracted.text,
                 "page_count": extracted.page_count,

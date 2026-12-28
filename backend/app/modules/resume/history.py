@@ -36,13 +36,19 @@ async def published(session: AsyncSession, user_id: uuid.UUID, version_id: uuid.
     return await repository.previously_published(session, user_id, version_id)
 
 
+async def replaced(session: AsyncSession, version_id: uuid.UUID) -> bool:
+    """Read again or corrected since. A replaced version can never be scored."""
+    return await repository.successor_of(session, resume_version_id=version_id) is not None
+
+
 async def publishable(session: AsyncSession, user_id: uuid.UUID, version: Any) -> Any:
     """The version to save when a student chooses this file again. History
     lists a version once and a replaced one can never be confirmed, so either
     is copied with its original file. Nothing is drawn again."""
     current = await repository.primary_id(session, user_id=user_id) == version.id
-    replaced = await repository.successor_of(session, resume_version_id=version.id)
-    if replaced is None and (current or not await published(session, user_id, version.id)):
+    if not await replaced(session, version.id) and (
+        current or not await published(session, user_id, version.id)
+    ):
         return version
     return await repository.create_version(
         session,

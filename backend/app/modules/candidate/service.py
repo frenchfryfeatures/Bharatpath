@@ -66,10 +66,10 @@ async def get_profile(session: AsyncSession, *, ctx: TenantContext) -> Candidate
     return await _own_profile(session, ctx, profile)
 
 
-async def has_approved_resume(session: AsyncSession, *, ctx: TenantContext) -> bool:
+async def approved_resume(session: AsyncSession, *, ctx: TenantContext) -> uuid.UUID | None:
     _candidate(ctx)
     row = await repository.get_profile(session, user_id=ctx.user_id)
-    return row is not None and row.approved_version_id is not None
+    return row.approved_version_id if row else None
 
 
 async def set_location(

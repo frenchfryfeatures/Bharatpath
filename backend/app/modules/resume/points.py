@@ -53,20 +53,30 @@ INSTRUCTIONS: Final = (
     "Give fewer than three when there is less to say"
 )
 
-#: ASP.NET and Socket.io are tools, so those endings need a path after them.
+#: ASP.NET and Socket.io are tools, so those endings need a path after them,
+#: and B.Com is a degree.
 _CONTACT: Final = re.compile(
-    r"@|https?:|www\.|\b[\w-]+\.(?:com|in|org)\b|\b[\w-]+\.(?:net|dev|io|me)/|(?:\d[\s-]?){7,}",
+    r"@|https?:|www\.|\b(?![bm]\.com\b)[\w-]+\.(?:com|in|org)\b|"
+    r"\b[\w-]+\.(?:net|dev|io|me)/|(?:\d[\s().-]*){7,}",
     re.I,
 )
+#: "2019-2024" is a course, not a phone number.
+_YEAR: Final = re.compile(r"\b(?:19|20)\d\d\b")
 _PERSONAL: Final = re.compile(
-    r"\b(?:age|aged|years? old|born|birth(?:day|date)?|d\.?o\.?b|gender|sex|male|female|"
-    r"married|marital|marriage|unmarried|husband|wife|spouse|child(?:ren)?|pregnan\w*|"
-    r"famil(?:y|ies)|father|mother|parents?|religio\w*|caste|nationality|photo\w*)\b",
+    r"\b(?:age|aged|years?[\s-]old|born|birth(?:day|date)?|d\.?o\.?b|gender|sex|male|female|"
+    r"married|marital|marriage|unmarried|husband|wife|spouse|pregnan\w*|"
+    r"(?:mat|pat)ernity (?:leave|break)|(?:your|have) (?:own )?(?:child(?:ren)?|kids?|sons?|"
+    r"daughters?|parents?)|father|mother|famil(?:y|ies)(?! business)|"
+    r"religio\w*|caste|nationality|photos?|photographs?)\b",
     re.I,
 )
+#: A contest rank, an app's rating and a scoring model are their own work.
 _SCORE: Final = re.compile(
-    r"\b(?:scor(?:e|es|ed|ing)|rank(?:s|ed|ing)?|rating|rated|band|bharatpath|ats|"
-    r"guarantee\w*|chances?|get hired|shortlist\w*)\b",
+    r"\b(?:(?:your|resume|profile|higher|better) (?:resume |profile |overall )?"
+    r"(?:scores?|rank|ranking|ratings?|band)(?! (?:project|model|system))|"
+    r"(?:raise|improve|boost|increase) (?:the |a )?(?:scores?|rank|ratings?)|"
+    r"(?:score|rank|rate)s? (?:you )?(?:higher|better|more)|bharatpath|ats|guarantee\w*|chances?|"
+    r"(?:get|getting|be|being) (?:hired|shortlisted)|(?:get|land|win) (?:the|a|this|that) job)\b",
     re.I,
 )
 
@@ -81,7 +91,9 @@ def safe_points(raw: object, document: Mapping[str, Any]) -> list[dict[str, Any]
         except PydanticValidationError:
             continue
         advice = " ".join(point.advice.split())
-        if not advice or any(rule.search(advice) for rule in (_CONTACT, _PERSONAL, _SCORE)):
+        if not advice or _CONTACT.search(_YEAR.sub("", advice)):
+            continue
+        if _PERSONAL.search(advice) or _SCORE.search(advice):
             continue
         if any(advice.casefold() == other["advice"].casefold() for other in kept):
             continue

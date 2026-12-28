@@ -273,25 +273,14 @@ async def from_resume(
         if current.source_version_id == version.id:
             return FromResumeResponse(readable=True, draft=await _response(session, ctx, current))
 
-    profile = await candidate_service.get_profile(session, ctx=ctx)
-    career = await career_service.get_details(session, ctx=ctx)
-    answers = career.details.model_dump(mode="json")
-    if await candidate_service.has_approved_resume(session, ctx=ctx):
-        answers = {"phone": career.details.phone}
-    content = _checked(
-        domain.prefill(
-            full_name=profile.full_name or "",
-            email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
-            details=answers,
-            resume=view.model_dump(mode="json"),
-        )
-    )
+    content = _checked(await opening(session, ctx, view))
     await career_service.clear_draft_conflicts(session, ctx)
     await repository.save_draft(
         session,
         user_id=ctx.user_id,
         template_key=current.template_key if current else domain.DEFAULT_TEMPLATE,
         content=content,
+        style=_nothing_hidden(current.style if current else None),
     )
     record = version.parsed.get("structured_resume") or {}
     points = record.get("points")
@@ -307,6 +296,32 @@ async def from_resume(
     row = await repository.get_draft(session, user_id=ctx.user_id)
     assert row is not None
     return FromResumeResponse(readable=True, draft=await _response(session, ctx, row))
+
+
+async def opening(session: AsyncSession, ctx: TenantContext, view: Any) -> dict[str, Any]:
+    """What the draft holds when this resume is opened: everything it says,
+    and in its gaps what they typed. An earlier resume's facts fill no gap."""
+    profile = await candidate_service.get_profile(session, ctx=ctx)
+    career = await career_service.get_details(session, ctx=ctx)
+    answers = career.details.model_dump(mode="json")
+    if await career_service.resume_gave_facts(
+        session, ctx, await candidate_service.approved_resume(session, ctx=ctx)
+    ):
+        answers = {"phone": career.details.phone}
+    return domain.prefill(
+        full_name=profile.full_name or "",
+        email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
+        details=answers,
+        resume=view.model_dump(mode="json"),
+    )
+
+
+def _nothing_hidden(style: dict[str, Any] | None) -> dict[str, Any] | None:
+    """ "Check your details" shows every section, so none is left out of what
+    they approve there. The font, the colour and the order stay."""
+    if not style or not (style.get("hidden_sections") or style.get("hidden_projects")):
+        return None
+    return {**style, "hidden_sections": [], "hidden_projects": []}
 
 
 async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
@@ -407,7 +422,7 @@ async def push(
     await enforce("resume_builder.export", subject=str(ctx.user_id))
     await career_service.lock_profile(session, ctx)
     career = await career_service.get_details(session, ctx=ctx)
-    base = await career_service.master(session, ctx, career)
+    base = await career_service.master(session, ctx, career, answers_only=approving)
     # Locked: two taps on "use this resume" must not write two versions.
     row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
     if row is None:
@@ -424,6 +439,7 @@ async def push(
             row = await repository.save_draft(
                 session, user_id=ctx.user_id, template_key=row.template_key, content=merged
             )
+    look = {"template_key": row.template_key, "style": row.style}
     original = _checked(row.content)
     content = await _replace_masked_phone(session, ctx, original)
     _check_export_phone(content)
@@ -446,6 +462,9 @@ async def push(
         existing = await resume_service.get_version_for_profile(
             session, user_id=ctx.user_id, resume_version_id=row.pushed_version_id
         )
+        if approving:
+            # Built before a profile kept what its resume says.
+            await career_service.publish_facts(session, ctx, base, content, look, approving=True)
         await career_service.attach_resume(
             session,
             ctx=ctx,
@@ -468,7 +487,7 @@ async def push(
         ctx,
         base,
         content,
-        {"template_key": row.template_key, "style": row.style},
+        look,
         approving=approving,
     )
     await career_service.attach_resume(
@@ -519,6 +538,18 @@ async def follow_published(
         )
 
 
+async def settled_on(
+    session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID | None
+) -> bool:
+    """Whether the draft holds nothing to check beyond this approved version."""
+    row = await repository.get_draft(session, user_id=ctx.user_id) if version_id else None
+    return (
+        row is not None
+        and row.source_version_id == version_id
+        and row.source_hash == domain.content_hash(row.content)
+    )
+
+
 async def start_from(session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID) -> None:
     """The draft as it stands now belongs to this version."""
     row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
@@ -532,14 +563,16 @@ async def start_from(session: AsyncSession, ctx: TenantContext, version_id: uuid
 
 
 async def replace_content(session: AsyncSession, ctx: TenantContext, doc: dict[str, Any]) -> None:
-    """The document as approved, in the template already chosen."""
+    """The document as approved, all of it, in the template already chosen."""
     row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
-    if row is None or row.content != doc:
+    style = _nothing_hidden(row.style if row else None)
+    if row is None or row.content != doc or style:
         await repository.save_draft(
             session,
             user_id=ctx.user_id,
             template_key=row.template_key if row else domain.DEFAULT_TEMPLATE,
             content=doc,
+            style=style,
         )
 
 

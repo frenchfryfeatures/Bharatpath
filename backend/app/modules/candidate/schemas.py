@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import CandidateShortlistState
@@ -78,6 +78,22 @@ class ApproveRequest(_Base):
     resume_version_id: uuid.UUID | None = None
     #: Only `APPROVAL_ANSWERS` are used. Anything else belongs to the resume.
     details: CareerDetails = Field(default_factory=CareerDetails)
+    #: The keys of `details` they really sent. `CareerDetails` fills in others
+    #: (a fresher "can join immediately"), and those are not their answers.
+    _sent: frozenset[str] = PrivateAttr(default=frozenset())
+
+    @property
+    def sent(self) -> frozenset[str]:
+        return self._sent
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _remember_what_was_sent(cls, data: Any, handler: Any) -> Any:
+        made = handler(data)
+        details = data.get("details") if isinstance(data, dict) else None
+        if isinstance(details, dict):
+            made._sent = frozenset(details)
+        return made
 
 
 class LocationRequest(_Base):

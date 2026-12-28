@@ -9,6 +9,37 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — What two reviews found in A6 and A7, fixed
+
+Two independent reviews ran their own tests against A6 and A7 and reported
+twenty problems. Nineteen are fixed, each with a test that failed first
+(`test_onboarding_approval_cases.py`, `test_resume_points.py`). The worst:
+somebody who read their file again after approving it paid and was never scored;
+a resume built before 16 December never reached Payment; an upload saved before
+this release could not be approved, or lost its file; "Fresher" over dated work
+was a 500; sections hidden in the builder were missing from the approved resume;
+a second unread file wiped typed answers; a notice period of "Immediately" was
+made up for people in a job.
+
+Decided here:
+- A resume of ours that they typed or corrected leaves its answers on the
+  profile when they then use a file we cannot read. Only answers we read from an
+  upload go.
+- A save changes only the answers that changed in the resume. It used to read the
+  whole job or college again and empty what they had typed beside it. This
+  reaches the builder and history that installed apps use.
+- **Kept as the plan says, the twentieth:** a one-month job or a nine-year course
+  leaves the later date empty, in the builder too. The form refuses such dates,
+  so its next save was a 422 before.
+
+Tests: every backend test ran. Unit and invariant: 5,008 passed, 8 skipped.
+Integration: 1,822 passed; two of those first failed on the test database's
+connection limit and passed alone. Ruff, format, mypy, import contracts, age,
+vocabulary and module checks pass. No real AI, AWS or running app was used.
+Next: A8 (points and better lines for a typed resume).
+
+---
+
 ## 2026-12-28 — Student onboarding A6 and A7
 
 **A6.** `POST /candidate/onboarding/approve` and `/finish`. An untouched upload

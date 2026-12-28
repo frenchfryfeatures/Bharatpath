@@ -1,16 +1,14 @@
 """The signed-in candidate's next screen, and the two steps that move them on."""
 
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
-from app.core.pagination import IST
 from app.core.tenant import TenantContext
 from app.modules.candidate import career_service, onboarding, professional, repository
-from app.modules.candidate.career import CareerDetails, CareerResponse, without_refused_dates
+from app.modules.candidate.career import CareerDetails, CareerResponse
 from app.modules.candidate.domain import normalise_full_name
 from app.modules.candidate.models import CandidateProfile
 from app.modules.candidate.schemas import APPROVAL_ANSWERS, ApproveRequest, OnboardingState
@@ -23,26 +21,32 @@ from app.modules.subscriptions import service as subscriptions
 
 async def _preview(
     session: AsyncSession,
+    ctx: TenantContext,
     saved: CareerResponse,
-    name: str | None,
+    account: CandidateProfile | None,
     content: dict[str, Any] | None,
 ) -> tuple[CareerDetails, str | None]:
-    """A read-only projection. Private edits never become published facts here."""
+    """What the profile would hold after "Continue", so that nothing is asked
+    for that approving would keep. Read only: nothing is published here."""
     from app.modules.resume_builder.domain import indian_mobile, printable
 
+    name = account.full_name if account else None
     if not content:
         return saved.details, name
     doc = printable(professional.checked(content))
-    old = StructuredResume.model_validate(saved.professional or {}).model_dump(mode="json")
-    details = professional.project(saved.details, old, doc)
-    details = without_refused_dates(details, datetime.now(IST).date())
-    if not name:
-        name = doc["full_name"]
+    details = await career_service.read_details(
+        session,
+        saved.details,
+        await career_service.master(session, ctx, saved, answers_only=True),
+        doc,
+        approving=True,
+        from_resume=await career_service.resume_gave_facts(
+            session, ctx, account.approved_version_id if account else None
+        ),
+    )
     if not details.phone:
         details.phone = indian_mobile(doc["contacts"]["phone"])
-    if old["education"] != doc["education"]:
-        details = await match_education(session, details)
-    return details, name
+    return details, name or doc["full_name"]
 
 
 async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
@@ -89,6 +93,9 @@ async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
         approved=approved is not None,
         has_access=access.has_access,
     )
+    if not (joined or approved or draft or review):
+        # Saved before approving existed, and never opened in the builder.
+        review = primary
     result = OnboardingState(
         next_step=step,
         resume_state="NONE",
@@ -105,7 +112,7 @@ async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
     elif review or pending:
         result.resume_state = "WAITING"
 
-    details, name = career.details, account.full_name if account else None
+    details, name = await _preview(session, ctx, career, account, None)
     if review or pending:
         content = draft.content if draft else None
         if review:
@@ -113,9 +120,9 @@ async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
                 session, user_id=user_id, resume_version_id=review
             )
             view, _ = structured_view(version.parsed)
-            content = view.model_dump(mode="json") if view else None
+            content = await builder.opening(session, ctx, view) if view else None
         try:
-            details, name = await _preview(session, career, name, content)
+            details, name = await _preview(session, ctx, career, account, content)
         except ValidationError as exc:
             # A CV can exceed profile limits. The owner must still be able to review it.
             if exc.code != "profile_sync_invalid":
@@ -133,13 +140,21 @@ async def approve(
     what they saw. Nothing the resume says can refuse them here, apart from
     having no name or nothing in it: this is the only way to Payment.
     """
+    from app.modules.resume import history
     from app.modules.resume_builder import domain
     from app.modules.resume_builder import service as builder
     from app.modules.resume_builder.schemas import FromResumeRequest
 
     _candidate(ctx)
     await career_service.lock_profile(session, ctx)
+    account = await repository.get_profile(session, user_id=ctx.user_id)
     file_id = payload.resume_version_id
+    if not file_id:
+        draft = await builder.onboarding_draft(session, ctx)
+        builder.check_revision(draft, payload.expected_updated_at)
+        if draft is None and account:
+            # Saved before approving existed: what they see is that resume.
+            file_id = account.primary_resume_id
     if file_id:
         opened = await builder.from_resume(
             session, ctx=ctx, payload=FromResumeRequest(resume_version_id=file_id, replace=True)
@@ -149,19 +164,20 @@ async def approve(
     account = await repository.get_profile(session, user_id=ctx.user_id)
     career = career_service._response(account)
     approved = account.approved_version_id if account else None
+    # One read again since can never be scored, so it is approved afresh.
+    stands = approved is not None and not await history.replaced(session, approved)
     draft = await builder.onboarding_draft(session, ctx)
-    untouched = draft is not None and draft.source_hash == domain.content_hash(draft.content)
 
     if file_id:
-        if file_id != approved:
-            approved = await _keep_unread_file(session, ctx, career, file_id, again=bool(approved))
+        if not (stands and await _same_file(session, ctx, approved, file_id)):
+            approved = await _keep_unread_file(session, ctx, career, file_id, approved)
+        assert approved is not None
         # The file was chosen over the draft, so the draft waits for nothing.
         await builder.start_from(session, ctx, approved)
-    elif not (approved and draft and untouched and draft.source_version_id == approved):
-        if payload.resume_version_id is None:
-            builder.check_revision(draft, payload.expected_updated_at)
+    elif not (stands and await builder.settled_on(session, ctx, approved)):
         if draft is None:
             raise builder.DraftMissingError()
+        keep = await _unchanged_source(session, ctx, career, account, draft)
         doc = await _named(session, ctx, dict(draft.content), account)
         typed_phone = payload.details.phone
         phone = domain.indian_mobile(doc["contacts"]["phone"])
@@ -169,9 +185,7 @@ async def approve(
             **doc["contacts"],
             "phone": phone or domain.indian_mobile(career.details.phone or typed_phone),
         }
-        approved = await _publish(
-            session, ctx, career, doc, keep=draft.source_version_id if untouched else None
-        )
+        approved = await _publish(session, ctx, career, doc, keep=keep)
 
     await _save_answers(session, ctx, payload)
     assert approved is not None
@@ -182,15 +196,70 @@ async def approve(
 async def finish(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
     """After payment, send the approved resume for its first score. The confirm
     gate stays the only way in, and someone already scored spends nothing."""
+    from app.modules.resume import history
+    from app.modules.resume_builder import service as builder
+
     current = await state(session, ctx)
     if not current.score_due:
         return current
     account = await repository.get_profile(session, user_id=ctx.user_id)
     assert account is not None and account.approved_version_id is not None
-    await resumes.confirm_version(
-        session, user_id=ctx.user_id, resume_version_id=account.approved_version_id
-    )
+    approved = account.approved_version_id
+    if await history.replaced(session, approved):
+        # Read again after they approved it. What they approved is scored.
+        settled = await builder.settled_on(session, ctx, approved)
+        approved = await _attach_file(
+            session,
+            ctx,
+            await resumes.get_version_for_profile(
+                session, user_id=ctx.user_id, resume_version_id=approved
+            ),
+        )
+        if settled:
+            await builder.start_from(session, ctx, approved)
+    await resumes.confirm_version(session, user_id=ctx.user_id, resume_version_id=approved)
     return await state(session, ctx)
+
+
+async def _same_file(
+    session: AsyncSession, ctx: TenantContext, approved: UUID | None, chosen: UUID
+) -> bool:
+    """A file used before is approved as a copy, so its id alone does not say
+    that the same choice was sent twice."""
+    if approved is None or approved == chosen:
+        return approved == chosen
+    files = [
+        (
+            await resumes.get_version_for_profile(
+                session, user_id=ctx.user_id, resume_version_id=version_id
+            )
+        ).resume_file_id
+        for version_id in (approved, chosen)
+    ]
+    return files[0] is not None and files[0] == files[1]
+
+
+async def _unchanged_source(
+    session: AsyncSession,
+    ctx: TenantContext,
+    career: CareerResponse,
+    account: CandidateProfile | None,
+    draft: Any,
+) -> UUID | None:
+    """The resume this draft still says word for word, if there is one."""
+    from app.modules.resume_builder.domain import content_hash
+
+    said = content_hash(draft.content)
+    if draft.source_version_id:
+        return draft.source_version_id if draft.source_hash == said else None
+    primary = account.primary_resume_id if account else None
+    if not primary or not career.professional or content_hash(career.professional) != said:
+        return None
+    # An upload saved before drafts remembered where they came from.
+    version = await resumes.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=primary
+    )
+    return None if version.source == "BUILDER" else primary
 
 
 async def _named(
@@ -232,7 +301,7 @@ async def _publish(
         if keep
         else None
     )
-    base = await career_service.master(session, ctx, career)
+    base = await career_service.master(session, ctx, career, answers_only=True)
     await builder.replace_content(session, ctx, doc)
     if source is None or not source.resume_file_id:
         # Their draft is what they checked, so it also settles any conflict.
@@ -259,15 +328,28 @@ async def _attach_file(session: AsyncSession, ctx: TenantContext, source: Any) -
 
 
 async def _keep_unread_file(
-    session: AsyncSession, ctx: TenantContext, career: CareerResponse, file_id: UUID, *, again: bool
+    session: AsyncSession,
+    ctx: TenantContext,
+    career: CareerResponse,
+    file_id: UUID,
+    approved: UUID | None,
 ) -> UUID:
     """ "Use my file as it is": we could not read it, so it adds no answers.
-    Those from a resume it replaces go, and typed ones stay."""
+    Those we read from a file it replaces go. Typed ones stay, and so does
+    what they typed or corrected in a resume of ours."""
     from app.modules.resume_builder import service as builder
 
     source = await resumes.get_version_for_profile(
         session, user_id=ctx.user_id, resume_version_id=file_id
     )
+    earlier = (
+        await resumes.get_version_for_profile(
+            session, user_id=ctx.user_id, resume_version_id=approved
+        )
+        if approved and await career_service.resume_gave_facts(session, ctx, approved)
+        else None
+    )
+    again = earlier is not None and earlier.source != "BUILDER"
     base = await career_service.master(session, ctx, career)
     doc = base
     if again:
@@ -278,13 +360,11 @@ async def _keep_unread_file(
             "full_name": base["full_name"],
             "contacts": {**blank["contacts"], **contacts},
         }
-    await career_service.publish_facts(session, ctx, base, doc, None, approving=True)
+    answers = professional.without_resume(career.details) if again else career.details
+    await career_service.publish_facts(session, ctx, base, doc, None, answers=answers)
     draft = await builder.onboarding_draft(session, ctx)
     if draft and (again or draft.source_version_id):
         await builder.replace_content(session, ctx, doc)
-    if again:
-        # An unread resume says nothing about whether they have worked.
-        await _set_details(session, ctx, {"work_status": career.details.work_status})
     return await _attach_file(session, ctx, source)
 
 
@@ -292,9 +372,7 @@ async def _save_answers(session: AsyncSession, ctx: TenantContext, payload: Appr
     from app.modules.resume_builder import service as builder
     from app.modules.resume_builder.domain import indian_mobile
 
-    typed = payload.details.model_dump(
-        include=set(APPROVAL_ANSWERS & payload.details.model_fields_set)
-    )
+    typed = payload.details.model_dump(include=set(APPROVAL_ANSWERS & payload.sent))
     career = await career_service.get_details(session, ctx=ctx)
     draft = await builder.onboarding_draft(session, ctx)
     printed = indian_mobile(draft.content["contacts"]["phone"]) if draft else ""
@@ -306,18 +384,28 @@ async def _set_details(session: AsyncSession, ctx: TenantContext, answers: dict[
     """The answers the resume does not hold, straight to the profile: they are
     printed nowhere, so no document is drawn again."""
     row = await repository.get_profile(session, user_id=ctx.user_id)
-    before = career_service._response(row).details
+    saved = before = career_service._response(row).details
     doc = (row.career if row else {}).get("professional") or {}
-    if answers.get("work_status") == "EXPERIENCED" != before.work_status and doc.get("experience"):
+    if answers.get("work_status") == "EXPERIENCED" != saved.work_status and doc.get("experience"):
         # They say the placement was work, so it is read as work.
-        before = before.model_copy(update={"work_status": "EXPERIENCED"})
+        before = saved.model_copy(update={"work_status": "EXPERIENCED"})
         before = professional.project(before, {**doc, "experience": []}, doc)
+        before = professional.asking_notice(saved, before)
+    if answers.get("work_status") == "FRESHER":
+        # Their word, over the months a dated placement or job adds up to.
+        answers = {**answers, "experience_years": 0, "experience_months": 0}
     if answers.get("course") and answers["course"] != before.course:
         answers = {**answers, "course_id": None, "specialization_id": None}
         answers["highest_qualification_id"] = None
     details = CareerDetails.model_validate(before.model_dump() | answers)
     if answers.get("course"):
-        details = await match_education(session, details)
+        matched = await match_education(session, details)
+        if not matched.course:
+            # It comes back empty where a resume's text would be a guess.
+            # This was typed, so it stays, as the form keeps an "Others".
+            others = {**details.education_others, "course": details.course}
+            matched = details.model_copy(update={"education_others": others})
+        details = matched
     await repository.set_career(
         session,
         user_id=ctx.user_id,

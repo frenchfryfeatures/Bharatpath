@@ -846,7 +846,10 @@ Approval leads to `PAYMENT` or, with access, `HOME`.
 
 `has_access` and `through_college` follow the subscription endpoint. Home
 uses `resume_state` (`NONE`, `WAITING`, `SAVED`) to offer the right action.
-`review_version_id` identifies a newer upload the draft has yet to use.
+`review_version_id` is the resume to open on "Check your details": a newer
+upload the draft has yet to use, or one saved before approving existed. Open
+it with `POST /candidate/resume-builder/draft/from-resume`. When it is null,
+show the draft.
 `score_due` requires access, approval and no earlier confirmation.
 `profile_percent` and `missing_fields` (key, label and editor `held_by`,
 either `RESUME` or `DETAILS`) include the pending review without saving it.
@@ -871,7 +874,9 @@ is ignored, and `phone` is used only when the profile has none.
 
 **Answers it cannot use never refuse the student.** A reversed date, a course
 of nine years or a skill of 90 letters is left out of the profile and shown in
-`missing_fields` where it is required. The errors are:
+`missing_fields` where it is required. A `FRESHER` answer is believed over
+dated work, and someone in a job is asked for their notice period. The errors
+are:
 
 | Status | `code` | When |
 |---|---|---|
@@ -887,6 +892,7 @@ already, the resume also goes for its first score.
 
 Call it when payment or a college seat opens access. It confirms the approved
 resume if none was ever confirmed (`score_due`), and otherwise does nothing.
+A file read again after it was approved is still the one that is scored.
 402 `subscription_required` without access.
 
 ### `GET /candidate/profile/form` — the field definitions

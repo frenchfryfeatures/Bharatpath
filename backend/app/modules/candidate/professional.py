@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from copy import deepcopy
 from datetime import date, datetime
@@ -242,9 +243,45 @@ def duration(jobs: list[Doc]) -> int | None:
     return len(covered) if len(covered) < 732 else None
 
 
+def _said(entry: Doc, earlier: Doc | None, about: str, read: Callable[[Doc], Doc]) -> Doc:
+    """The answers this job or college gives. For the same one as before, only
+    those that changed: the rest may be the person's own, typed where the
+    resume was silent."""
+    answers = read(entry)
+    if earlier is None or (
+        entry.get(about, "").strip().casefold() != earlier.get(about, "").strip().casefold()
+    ):
+        return answers
+    before = read(earlier)
+    return {key: value for key, value in answers.items() if value != before[key]}
+
+
+def _job_answers(job: Doc) -> Doc:
+    return {
+        "currently_employed": "YES" if job["is_current"] else "NO",
+        "company_name": job["company"],
+        "job_title": job["job_title"],
+        "employment_start": month(job["start_date"]),
+        "employment_end": month(job["end_date"]),
+    }
+
+
+def _college_answers(education: Doc) -> Doc:
+    return {
+        "institution": education.get("institution", ""),
+        "starting_year": year(education.get("start_date", "")),
+        "passing_year": year(education.get("end_date", "")),
+    }
+
+
+def _worked(jobs: list[Doc]) -> bool:
+    return any(not is_internship(job) for job in jobs)
+
+
 def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
     data = details.model_dump()
     changed = changes(old, doc)
+    said: Doc = {}
     if "headline" in changed:
         data["headline"] = doc["headline"]
     if "location" in changed:
@@ -257,22 +294,19 @@ def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
         skills = dict.fromkeys(s.strip() for s in doc["skills"] if 0 < len(s.strip()) <= 80)
         data["key_skills"] = list(skills)[:100]
     if "experience" in changed:
-        jobs = doc["experience"]
+        jobs, earlier = doc["experience"], old["experience"]
         # An internship alone is not work experience: it would demand a salary
         # and shut a graduate out of "freshers only" jobs. Someone who says
         # they are experienced is believed.
-        if jobs and (
-            details.work_status == "EXPERIENCED" or not all(is_internship(job) for job in jobs)
-        ):
-            job = jobs[summary_index(jobs)]
-            data.update(
-                work_status="EXPERIENCED",
-                currently_employed="YES" if job["is_current"] else "NO",
-                company_name=job["company"],
-                job_title=job["job_title"],
-                employment_start=month(job["start_date"]),
-                employment_end=month(job["end_date"]),
+        if jobs and (details.work_status == "EXPERIENCED" or _worked(jobs)):
+            known = details.work_status == "EXPERIENCED" and earlier
+            said |= _said(
+                jobs[summary_index(jobs)],
+                earlier[summary_index(earlier)] if known else None,
+                "company",
+                _job_answers,
             )
+            data["work_status"] = "EXPERIENCED"
             total = duration(jobs)
             if total is not None:
                 data["experience_years"], data["experience_months"] = divmod(total, 12)
@@ -281,11 +315,7 @@ def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
     if "education" in changed:
         edu = (doc["education"] or [{}])[0]
         previous = (old["education"] or [{}])[0]
-        data.update(
-            institution=edu.get("institution", ""),
-            starting_year=year(edu.get("start_date", "")),
-            passing_year=year(edu.get("end_date", "")),
-        )
+        said |= _said(edu, previous if old["education"] else None, "institution", _college_answers)
         if any(edu.get(k) != previous.get(k) for k in ("qualification", "field_of_study")):
             data.update(
                 highest_qualification=edu.get("qualification", ""),
@@ -296,21 +326,20 @@ def project(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
                 specialization_id=None,
                 education_others={},
             )
-    return _held(data, changed)
+    return _held(data | said, said)
 
 
-_SECTION_DATES = {
-    "experience": ("employment_start", "employment_end"),
-    "education": ("starting_year", "passing_year"),
-}
+_SECTION_DATES = (("employment_start", "employment_end"), ("starting_year", "passing_year"))
 
 
-def _held(data: Doc, changed: Doc) -> CareerDetails:
+def _held(data: Doc, said: Iterable[str]) -> CareerDetails:
     """The answers a profile can hold. A resume may say more than that, or end
     before it starts: what does not fit is left empty for the person to fill,
-    never refused, because the resume is the only way to Payment."""
+    never refused, because the resume is the only way to Payment.
+
+    `said` names the answers just read from the resume."""
     empty = CareerDetails().model_dump()
-    for start, end in _SECTION_DATES.values():
+    for start, end in _SECTION_DATES:
         if data[start] and data[end] and data[end] < data[start]:
             data[end] = empty[end]
     try:
@@ -327,8 +356,8 @@ def _held(data: Doc, changed: Doc) -> CareerDetails:
                 title="Check the dates and skills before saving these profile changes.",
             ) from exc
     allowed = without_refused_dates(details, datetime.now(IST).date())
-    # Dates in a section nobody touched were accepted when they were saved.
-    dates = [key for section, keys in _SECTION_DATES.items() if section in changed for key in keys]
+    # Dates nobody touched were accepted when they were saved.
+    dates = [key for pair in _SECTION_DATES if not set(pair).isdisjoint(said) for key in pair]
     return details.model_copy(update={key: getattr(allowed, key) for key in dates})
 
 
@@ -352,13 +381,56 @@ _COURSE_ANSWERS = (
 )
 
 
-def without_earlier_job(details: CareerDetails, old: Doc, doc: Doc) -> CareerDetails:
-    """Before an approved resume with other jobs is read into the profile, so
-    that nothing the earlier one said about work is left beside it."""
-    if old["experience"] == doc["experience"]:
-        return details
+def _emptied(details: CareerDetails, keys: Iterable[str]) -> CareerDetails:
     empty = CareerDetails()
-    return details.model_copy(update={key: getattr(empty, key) for key in _JOB_ANSWERS})
+    return details.model_copy(update={key: getattr(empty, key) for key in keys})
+
+
+def without_earlier_job(
+    details: CareerDetails, old: Doc, doc: Doc, *, from_resume: bool
+) -> CareerDetails:
+    """Before an approved resume with another job is read into the profile, so
+    that nothing the earlier one said about work is left beside it.
+
+    `from_resume`: the earlier facts came from a resume. Then its job is also
+    why they count as working, which a resume with only a placement ends."""
+    jobs, earlier = doc["experience"], old["experience"]
+    if earlier == jobs:
+        return details
+    if from_resume and _worked(earlier) and not _worked(jobs):
+        return _emptied(details, ("work_status", *_JOB_ANSWERS))
+    if jobs and earlier:
+        now, before = jobs[summary_index(jobs)], earlier[summary_index(earlier)]
+        if now["company"].strip().casefold() == before["company"].strip().casefold():
+            return details
+    return _emptied(details, _JOB_ANSWERS)
+
+
+def without_resume(details: CareerDetails) -> CareerDetails:
+    """What is left when a resume we read gives way to one we could not: the
+    answers no resume holds. Whether they work now is theirs to change."""
+    return _emptied(
+        details,
+        (
+            "current_city",
+            "headline",
+            "key_skills",
+            *(key for key in _JOB_ANSWERS if key != "currently_employed"),
+            "institution",
+            "starting_year",
+            "passing_year",
+            *_COURSE_ANSWERS,
+        ),
+    )
+
+
+def asking_notice(before: CareerDetails, after: CareerDetails) -> CareerDetails:
+    """Not working is saved as "can join immediately". Nobody said that about
+    the job this has just given them, so it is asked."""
+    started = after.currently_employed == "YES" != before.currently_employed
+    if started and after.notice_period == "IMMEDIATE":
+        return _emptied(after, ("notice_period",))
+    return after
 
 
 def with_typed_answers(before: CareerDetails, after: CareerDetails, doc: Doc) -> CareerDetails:
@@ -386,4 +458,4 @@ def with_typed_answers(before: CareerDetails, after: CareerDetails, doc: Doc) ->
             if not after.specialization:
                 keep += ["specialization", "specialization_id"]
     data = after.model_dump() | {key: getattr(before, key) for key in keep}
-    return _held(data, {"experience": [], "education": []})
+    return _held(data, [key for pair in _SECTION_DATES for key in pair])

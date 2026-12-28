@@ -222,8 +222,15 @@ async def lock_profile(session: AsyncSession, ctx: TenantContext) -> None:
 
 
 async def master(
-    session: AsyncSession, ctx: TenantContext, profile: CareerResponse
+    session: AsyncSession,
+    ctx: TenantContext,
+    profile: CareerResponse,
+    *,
+    answers_only: bool = False,
 ) -> dict[str, Any]:
+    """`answers_only`: for a profile from before it kept a document, only what
+    its answers hold. Approving compares with that, so what an older resume
+    says and the answers never took still reaches them."""
     from app.modules.identity.service import email_of
     from app.modules.resume.structuring import structured_view
     from app.modules.resume_builder.domain import prefill
@@ -239,7 +246,7 @@ async def master(
             details=profile.details.model_dump(mode="json"),
         )
     )
-    if profile.resume_version_id:
+    if profile.resume_version_id and not answers_only:
         version = await resume_service.get_version_for_profile(
             session, user_id=ctx.user_id, resume_version_id=profile.resume_version_id
         )
@@ -296,12 +303,16 @@ async def refresh_document(
             },
         )
         version = await builder.render_version(session, ctx, doc, template, style)
+    settled = await builder.settled_on(session, ctx, row.approved_version_id)
     conflicts = await builder.rebase_draft(
         session, ctx, base, doc, version.id if generated and version is not None else None
     )
     career["draft_conflicts"] = sorted(set(conflicts + old.draft_conflicts))
     row = await repository.set_career(session, user_id=ctx.user_id, career=career, city=row.city)
-    if row.approved_version_id and not generated:
+    if row.approved_version_id and settled and not generated:
+        # Typed answers beside a kept file change with the profile, not on it.
+        await builder.start_from(session, ctx, row.approved_version_id)
+    elif row.approved_version_id and not generated:
         await builder.follow_published(session, ctx, doc, row.approved_version_id)
     if generated and version is not None:
         return await attach_resume(
@@ -329,6 +340,52 @@ async def clear_draft_conflicts(session: AsyncSession, ctx: TenantContext) -> No
         )
 
 
+async def resume_gave_facts(
+    session: AsyncSession, ctx: TenantContext, approved: uuid.UUID | None
+) -> bool:
+    """Whether an approved resume already put facts on the profile. A file we
+    could not read put none there, so what it holds is what they typed."""
+    from app.modules.resume.structuring import structured_view
+
+    if approved is None:
+        return False
+    version = await resume_service.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=approved
+    )
+    return structured_view(version.parsed)[0] is not None
+
+
+async def read_details(
+    session: AsyncSession,
+    old: CareerDetails,
+    base: dict[str, Any],
+    doc: dict[str, Any],
+    *,
+    approving: bool,
+    from_resume: bool,
+) -> CareerDetails:
+    """The answers this document gives, over the ones already there.
+
+    `approving`: the student has just checked it in onboarding. What an
+    earlier resume said about work goes. Where `base` is their own typing and
+    not a resume (`from_resume`), what they typed about the same job or
+    college stays wherever this document is silent."""
+    from app.modules.education_taxonomy.service import match_education
+
+    before = old
+    if approving:
+        before = professional.without_earlier_job(old, base, doc, from_resume=from_resume)
+    details = professional.project(before, base, doc)
+    if (
+        details.highest_qualification != old.highest_qualification
+        or details.specialization != old.specialization
+    ):
+        details = await match_education(session, details)
+    if approving and not from_resume:
+        details = professional.with_typed_answers(old, details, doc)
+    return professional.asking_notice(old, details) if approving else details
+
+
 async def publish_facts(
     session: AsyncSession,
     ctx: TenantContext,
@@ -338,25 +395,24 @@ async def publish_facts(
     *,
     conflicts: list[str] | None = None,
     approving: bool = False,
+    answers: CareerDetails | None = None,
 ) -> None:
-    """`approving`: the student has just checked this document in onboarding.
-    What an earlier resume said about work goes, and what they typed about the
-    same job or college stays where this one is silent."""
+    """`answers` replaces what the document would give, for a resume we could
+    not read. See `read_details` for `approving`."""
     from app.modules.candidate.domain import normalise_full_name
-    from app.modules.education_taxonomy.service import match_education
 
     row = await repository.get_profile(session, user_id=ctx.user_id)
     career = dict(row.career if row else {})
     old = _response(row)
-    before = professional.without_earlier_job(old.details, base, doc) if approving else old.details
-    details = professional.project(before, base, doc)
-    if (
-        details.highest_qualification != old.details.highest_qualification
-        or details.specialization != old.details.specialization
-    ):
-        details = await match_education(session, details)
-    if approving:
-        details = professional.with_typed_answers(old.details, details, doc)
+    earlier = row.approved_version_id if row and approving else None
+    details = answers or await read_details(
+        session,
+        old.details,
+        base,
+        doc,
+        approving=approving,
+        from_resume=await resume_gave_facts(session, ctx, earlier),
+    )
     if publication and doc["full_name"] != base["full_name"]:
         try:
             name = normalise_full_name(doc["full_name"])
