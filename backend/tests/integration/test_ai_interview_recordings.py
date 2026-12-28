@@ -62,7 +62,7 @@ async def _invited(client: Any, mint_token: Any, *, kind: str = "AUDIO") -> dict
     employer, job = await bought_job(client, mint_token, kind=kind)
     assert (await save_questions(client, employer, job, (PRIORITY, True))).status_code == 200
     a = await passed_applicant(client, mint_token, employer, job)
-    invited = await invite(client, a)
+    invited = await invite(client, a, kind=kind)
     assert invited.status_code == 201, invited.text
     return {
         **a,

@@ -344,6 +344,8 @@ export function parseConversationAnswer(
         ? 11
         : field.key === 'experience_years'
           ? 60
+          : field.key === 'team_size_managed'
+          ? 100_000
           : field.key === 'starting_year'
             ? currentYear
             : field.key === 'passing_year'

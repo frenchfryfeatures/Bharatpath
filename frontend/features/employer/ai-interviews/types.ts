@@ -15,6 +15,11 @@ export interface Seats {
   remaining: number;
 }
 
+/** Audio and video seats are bought, held and used apart. */
+export interface KindSeats extends Seats {
+  kind: InterviewKind;
+}
+
 export interface PackageOffer {
   kind: InterviewKind;
   seats: number;
@@ -34,9 +39,11 @@ export interface JobInterview {
   can_buy: boolean;
   cannot_buy_reason: string | null;
   offers: PackageOffer[];
-  kind: InterviewKind | null;
   language: string | null;
+  /** Both kinds together; null until something is bought. */
   seats: Seats | null;
+  /** Only the kinds that were bought. */
+  seats_by_kind: KindSeats[];
   questions: EmployerQuestion[];
   questions_per_interview: number;
   answer_seconds: number;
@@ -61,6 +68,7 @@ export interface ApplicantInterview {
   can_invite: boolean;
   cannot_invite_reason: string | null;
   seats: Seats | null;
+  seats_by_kind: KindSeats[];
 }
 
 export interface RecordedQuestion {

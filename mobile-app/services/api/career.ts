@@ -293,6 +293,13 @@ export function cleanCareerDetailsForApi(raw: CareerDetails): CareerDetails {
     cleaned.preferred_salary = null;
   }
 
+  // A server from before 2026-12-26 does not know this answer and refuses it.
+  if ('team_size_managed' in details) {
+    const team = details.team_size_managed;
+    cleaned.team_size_managed =
+      typeof team === 'number' && Number.isInteger(team) && team >= 0 && team <= 100_000 ? team : null;
+  }
+
   // 8. Notice period
   const np = String(details.notice_period || '');
   const validNp = [
@@ -483,6 +490,8 @@ export function fieldRequired(field: CareerField, details: CareerDetails) {
   return ['currently_employed', 'company_name', 'job_title', 'employment_start'].includes(field.key) ||
     (field.key === 'employment_end' && details.currently_employed === 'NO');
 }
+/** Asked in the profile, whoever they are, and never at sign-up. */
+export const askedInProfileOnly = (field: CareerField) => field.rules?.visible_when === 'PROFILE';
 export function fieldVisible(field: CareerField, details: CareerDetails) {
   if (field.key === "notice_period" && details.currently_employed === "NO") return true;
   if (field.key === "specialization_name") return false;

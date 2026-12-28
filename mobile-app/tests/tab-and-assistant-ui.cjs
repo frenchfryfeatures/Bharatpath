@@ -44,4 +44,9 @@ assert(modalContent.includes("fontSize: 13"), 'Composer input font size must mat
 
 console.log('✓ CareerAssistantModal typography and styles match web frontend (General Sans font family, sizes, weights)');
 
+// 5. No capsule above the headings of Saathi and sign-in (2026-12-26)
+assert(!/career navigator/i.test(modalContent), 'Saathi opens on its heading, with no capsule above it');
+assert(!/welcome back/i.test(fs.readFileSync(path.join(__dirname, '../screens/auth/LoginScreen.tsx'), 'utf8')), 'sign-in opens on its heading');
+console.log('✓ No capsule above the headings of Saathi and sign-in');
+
 console.log('All Tab Navigation and Assistant UI tests passed successfully!');

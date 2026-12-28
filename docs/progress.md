@@ -9,6 +9,63 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-26 — Phone app: Refer & Earn, interview reports, You
+
+From the user's screenshots. App only.
+
+- **Capsules gone** from Saathi ("Your career navigator") and sign-in ("Welcome back").
+- **Refer & Earn.** The QR box has no web address, and its code has a copy icon. Copying
+  or sharing says so in a toast and nowhere else. The grey behind the code was Android's
+  mark for a selectable text that has the focus, so the code is no longer selectable.
+- **"QR Code" read "QR"**, and "Copy Code" read "Copy": from Android 15 the phone draws
+  words a little wider than React Native 0.81 measures them, and the last word falls on a
+  second line nobody sees (facebook/react-native#53286). `Label` in `ReferralScreen.tsx` leaves
+  room. The same can happen to any short label elsewhere in the app; the cure for all of
+  them is `android:useBoundsForWidth="false"` in the Android theme, which needs a new build.
+- **A blank strip cut the end of the list.** `SystemNavigationFrame` already keeps the space
+  above the phone's bar, and a `SafeAreaView` that names no `edges` keeps it again. Fixed here
+  and in resume history, interview set-up, interview privacy and company listings.
+  `tests/system-navigation.cjs` fails on the next one.
+- **Interview reports has an Audio and a Video tab** (`components/navigation/TabSwitch.tsx`,
+  which the Track tab uses too). It opens on the kind of the latest interview.
+- **You**: every menu icon is navy, and Logout ends 18 above the bottom bar, not 76.
+
+## 2026-12-26 — "Languages and leadership" is gone from the student profile
+
+Students typed languages in this section and again on their resume, and nothing kept
+the two alike. The user asked for one place. Web, app and server.
+
+- **Languages live on the resume only.** The profile shows them from there under
+  *Professional details*, with a link to the resume builder.
+- **"Largest team managed" is an Employment answer** (`career.details.team_size_managed`),
+  shown in the profile to everybody and never asked at sign-up: `visible_when` is
+  `PROFILE`, which an older app does not know and so leaves out. An older app that sends
+  the profile back without it does not clear it.
+- **Nothing typed before is lost.** `0060_team_size_in_employment` moves the number. The
+  languages stay in `career.work_profile`: they start a resume that names none, and
+  interviews use them until the resume has some. They are not added to a resume somebody
+  has already saved, because employers read that and its owner has not agreed to it.
+- Interviews are told the languages (with how well, when the resume says) and the team size
+  as before.
+- `GET` and `PUT /candidate/profile/work-details` are removed. A test build of the app from
+  before today shows an error on that one screen until it is updated. **Deploy the server
+  before the website and the app**: an older server refuses the new answer.
+
+## 2026-12-26 — A job can have audio and video interview seats
+
+Buying audio seats for a job used to lock it to audio, because the first package
+fixed the job's kind. The user asked for both. Now each kind is bought, counted and
+used on its own, and the employer picks the kind when inviting an applicant.
+
+- `0059_both_interview_kinds` changes two database functions and no rows: the seat
+  guard counts per kind, and the job's label reads the packages. **0057 and 0058 are
+  taken by the store-launch branch**, so joining the two needs a merge revision.
+- `POST …/invitation` now needs `{"kind": …}`, and `seats_by_kind` is new. `kind` is
+  gone from the job's panel, and so is the error `ai_interview_kind_fixed`.
+- A job with both is labelled video. The words on the web and in the app now say
+  "on camera or in your own voice", which was already true of a video interview.
+- Still off everywhere but on the developer's own computer (`blockers.md` E47).
+
 ## 2026-12-25 — UAT interviews and paid referrals
 
 Combined UAT PR #121 with the referral branch. `0056_merge_referrals_interviews`

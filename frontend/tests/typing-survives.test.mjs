@@ -280,12 +280,6 @@ const PAGES = {
     draw: (page) => page.exports.CareerForm({ onDone() {}, onBack() {} }),
     kept: (tree) => nodes(tree).some((node) => node.type === "form"),
   },
-  "languages and leadership": {
-    file: "features/student/profile/work-details.tsx",
-    modules: (error) => ({ "./career-api": store({ useGetWorkProfileQuery: answered({ languages_spoken: ["Hindi"] }, error) }), "./profile-display": { profileValueText: String } }),
-    draw: (page) => page.exports.WorkDetails(),
-    kept: (tree) => /Hindi/.test(words(tree)),
-  },
   "the page around the resume builder": {
     file: "features/student/profile/resume-builder-editor.tsx",
     modules: (error) => ({

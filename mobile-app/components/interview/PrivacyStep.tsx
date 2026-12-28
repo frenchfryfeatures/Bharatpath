@@ -28,7 +28,7 @@ export function PrivacyStep({ video, busy = false, error = null, onBack, onConti
     return () => back.remove();
   }, [onBack]));
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page}>
         <Pressable accessibilityRole="button" style={styles.back} onPress={onBack}>
           <ArrowLeft size={17} color={Colors.text.muted} />

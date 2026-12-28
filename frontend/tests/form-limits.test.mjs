@@ -563,28 +563,82 @@ test("an organisation's name holds no web or email address, as the server says",
   assert.match(companyProblems(old, { ...old, tradeName: "Acme" }).tradeName, /without a web or email address/);
 });
 
-test("the languages form blames the number of languages only when that is what is wrong", async () => {
-  const sent = [];
-  let answer = async () => {};
-  let closed = 0;
-  const page = component("features/student/profile/work-details.tsx", {
-    ...shared,
-    "./career-api": { useSaveWorkProfileMutation: () => [(body) => { sent.push(body); return { unwrap: () => answer() }; }, { isLoading: false }] },
-  }, { FormData: class { constructor(values) { this.values = values; } get(key) { return this.values[key] ?? null; } } });
-  const draw = () => drawn(page.render(() => page.inside("WorkForm")({ data: { languages_spoken: [], languages_written: [] }, onDone: () => { closed += 1; } })));
-  const save = async (values) => {
-    nodes(draw()).find((node) => node.type === "form").props.onSubmit({ ...event, currentTarget: values });
-    await tick();
-    return words(draw());
+test("the largest team managed is asked in the profile and never at sign-up", async () => {
+  const saved = [];
+  let details = { work_status: "FRESHER" };
+  const rules = (visible_when) => ({ required_when: "NEVER", visible_when, education_max_years: 7 });
+  const answered = (data) => ({ data, currentData: data, isLoading: false, refetch() {} });
+  const nothing = () => [() => ({ unwrap: async () => ({}) }), { isLoading: false }];
+  const api = component("features/student/profile/career-api.ts", { "@/store/api/base-api": { baseApi: { injectEndpoints: () => ({}) } } }).exports;
+  const open = (props) => {
+    const page = component("features/student/profile/career-form.tsx", {
+      ...shared,
+      "@/store/student": { useGetStudentProfileQuery: () => answered({ fullName: "Kavya Nair" }), useUpdateStudentNameMutation: nothing },
+      "@/store/hooks": { useAppSelector: () => undefined },
+      "@/features/student/onboarding/components/ui": { Field: "Field", PillButton: "PillButton", fieldBorder: () => "", fieldClass: "" },
+      "./career-api": {
+        ...api,
+        useGetCareerFieldsQuery: () => answered([
+          { key: "work_status", type: "select", label: "Work status", section: "employment", options: [], rules: rules("ALWAYS") },
+          { key: "team_size_managed", type: "number", label: "Largest team managed", section: "employment", options: [], rules: rules("PROFILE") },
+        ]),
+        useGetCareerProfileQuery: () => answered({ details }), useGetCareerIdentityQuery: () => answered({}),
+        useSaveCareerProfileMutation: () => [(body) => { saved.push(body.details.team_size_managed); return { unwrap: async () => ({}) }; }, { isLoading: false }],
+        usePrefillCareerProfileMutation: nothing, usePreviewSignupResumeMutation: nothing, useIntakeCareerResumeMutation: nothing,
+      },
+      "./conversation-validation": component("features/student/profile/conversation-validation.ts", { "../salary": { isProfileSalary: () => false } }).exports,
+      "@/lib/ui/focus-form-error": { focusFormError() {} },
+      "./education-field": { useEducationAutoNA: () => false }, "./education-state": { isEducationKey: () => false, educationErrors: () => ({}) },
+      "./taxonomy-state": { isTaxonomyKey: () => false, taxonomyErrors: () => ({}) },
+      "../salary": { isProfileSalary: () => false, profileFieldLabel: (_, label) => label },
+    });
+    const draw = () => nodes(page.render(() => page.exports.CareerForm({ onDone() {}, onBack() {}, initialSection: 1, ...props })));
+    draw();
+    return { draw, box: () => draw().find((node) => node.type === "Field" && node.props.id === "career-team_size_managed") };
   };
-  assert.match(await save({ spoken: Array.from({ length: 21 }, (_, i) => `Language ${i}`).join(", ") }), /up to 20 languages/);
-  assert.match(await save({ written: "a".repeat(161) }), /160 characters/);
-  assert.deepEqual(sent, []);
-  answer = async () => { throw offline; };
-  const text = await save({ spoken: "Hindi, English" });
-  assert.ok(text.includes(said(offline)));
-  assert.doesNotMatch(text, /20 languages/);
-  assert.equal(closed, 0);
+  assert.equal(open({}).box(), undefined, "sign-up");
+  const profile = open({ editing: true, editSection: "employment" });
+  assert.equal(profile.box().props.label, "Largest team managed", "a fresher can have led people too");
+  for (const [typed, why] of [[100_001, /from 0 to 100000/], [-1, /whole number/], [2.5, /whole number/]]) {
+    details = { work_status: "FRESHER", team_size_managed: typed };
+    const page = open({ editing: true, editSection: "employment" });
+    page.draw().find((node) => node.type === "form").props.onSubmit(event);
+    await tick();
+    assert.match(page.box().props.error ?? "", why, String(typed));
+  }
+  assert.deepEqual(saved, []);
+  details = { work_status: "FRESHER", team_size_managed: 12 };
+  open({ editing: true, editSection: "employment" }).draw().find((node) => node.type === "form").props.onSubmit(event);
+  await tick();
+  assert.deepEqual(saved, [12]);
+  assert.match(server("modules/candidate/career.py"), /team_size_managed: .*ge=0, le=100_000/);
+});
+
+test("languages are read from the resume, and changed there", () => {
+  const open = (professional) => {
+    const page = component("features/student/profile/career-overview.tsx", {
+      ...shared,
+      "./career-api": {
+        ...component("features/student/profile/career-api.ts", { "@/store/api/base-api": { baseApi: { injectEndpoints: () => ({}) } } }).exports,
+        useGetCareerProfileQuery: () => ({ data: { details: {}, professional } }),
+        useGetCareerIdentityQuery: () => ({}), useGetCareerFieldsQuery: () => ({ data: [] }),
+      },
+      "./profile-display": { profileValueText: String },
+      "../salary": component("features/student/salary.ts", {}).exports,
+      "@/store/api/profile-image-api": { useGetProfileImageQuery: () => ({}) },
+    }, { document: { querySelector: () => null } });
+    const tree = drawn(page.render(() => page.exports.CareerOverview({ fullName: "Kavya Nair", email: "" })));
+    return { text: words(tree), links: nodes(tree).filter((node) => node.type === "Link" || node.type === "default").map((node) => node.props.href).filter(Boolean) };
+  };
+  const known = open({ languages: [{ name: "Hindi", proficiency: "Native" }, { name: "English" }], projects: [] });
+  assert.match(known.text, /Hindi, Native · English/);
+  assert.doesNotMatch(known.text, /projects|kept on your resume/);
+  for (const professional of [null, { languages: [], projects: [{ name: "Sales dashboard" }] }]) {
+    const page = open(professional);
+    assert.match(page.text, /Your languages are kept on your resume/);
+    assert.ok(page.links.includes("/student/profile/resume/edit?from=resume-details&section=languages"), page.links.join());
+  }
+  assert.doesNotMatch(known.text, /leadership/);
 });
 
 test("editing a profile says which limit an answer is over, beside it", async () => {

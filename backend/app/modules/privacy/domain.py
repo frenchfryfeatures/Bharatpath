@@ -518,7 +518,7 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
     "referral_codes": _not_personal("A college's credential; who used it is a consent row."),
     "plans": _not_personal("The catalogue."),
     "ai_interview_products": _not_personal("The price list of AI Interview packages."),
-    "ai_interview_setups": _not_personal("Audio or video, and the language, for one job."),
+    "ai_interview_setups": _not_personal("The language of one job's AI Interviews."),
     "ai_interview_questions": _not_personal(
         "An employer's own questions for a job, asked of every applicant alike. "
         "`created_by` is the employer's staff."

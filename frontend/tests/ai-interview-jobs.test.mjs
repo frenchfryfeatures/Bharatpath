@@ -35,7 +35,7 @@ test("the job page explains that only shortlisted applicants are invited", () =>
   assert.match(video, /Only shortlisted applicants will be invited/);
   assert.match(video, /6 questions/);
   assert.match(video, /up to 2 minutes/);
-  assert.match(video, /camera/);
+  assert.match(video, /on camera or in your own voice, for up to 2 minutes/, "a video interview may be answered in audio");
   assert.doesNotMatch(textOf(page.draw("AiInterviewNotice", { kind: "AUDIO" })), /camera/);
   const detail = fs.readFileSync(new URL("../features/student/jobs/job-detail.tsx", import.meta.url), "utf8");
   assert.match(detail, /<AiInterviewNotice kind=\{listing\.aiInterview\}/);

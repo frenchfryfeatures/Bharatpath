@@ -12,13 +12,15 @@ const offers = [
   { kind: "VIDEO", seats: 25, price_minor: 399900, tax_inclusive: false, terms: ["Video: " + TERMS[0], ...TERMS.slice(1)] },
 ];
 const job = (over = {}) => ({
-  job_id: "j1", can_buy: true, cannot_buy_reason: null, offers, kind: null, language: null, seats: null,
+  job_id: "j1", can_buy: true, cannot_buy_reason: null, offers, language: null, seats: null, seats_by_kind: [],
   questions: [], questions_per_interview: 6, answer_seconds: 120, max_priority: 6, price_is_placeholder: true, ...over,
 });
+const VIDEO_SEATS = { kind: "VIDEO", total: 25, used: 3, reserved: 2, remaining: 20 };
+const AUDIO_SEATS = { kind: "AUDIO", total: 50, used: 0, reserved: 0, remaining: 50 };
 const bought = (over = {}) => job({
-  kind: "VIDEO", language: "en", offers: [offers[1]],
-  seats: { total: 25, used: 3, reserved: 2, remaining: 20 }, ...over,
+  language: "en", seats: { total: 25, used: 3, reserved: 2, remaining: 20 }, seats_by_kind: [VIDEO_SEATS], ...over,
 });
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function panel({ view = job(), role = "EMPLOYER_OWNER", outcome = null, ...query } = {}) {
   const calls = { bought: [], refetched: 0 };
@@ -64,19 +66,53 @@ test("somebody who can only view is not offered a payment", () => {
   const { page } = panel({ role: "EMPLOYER_VIEWER" });
   assert.equal(page.draw("JobInterviewPanel", { jobId: "j1" }), null, "nothing bought, nothing they can do");
   const paid = panel({ view: bought(), role: "EMPLOYER_VIEWER" }).page.draw("JobInterviewPanel", { jobId: "j1" });
-  assert.match(textOf(paid), /20 of 25 seats left/);
-  assert.equal(button(paid, "Buy more seats"), undefined);
+  const [seats, ...others] = named(paid, "KindSeats");
+  assert.deepEqual(plain(seats.props.seats), VIDEO_SEATS);
+  assert.equal(seats.props.onBuy, undefined);
+  assert.equal(others.length, 0, "a kind nobody bought is only there for somebody who can buy it");
   assert.equal(named(paid, "QuestionsEditor")[0].props.readOnly, true);
 });
 
-test("after payment the seats are shown as total, used, invited and left, with the questions", () => {
-  const { page } = panel({ view: bought() });
+test("a job shows its audio and its video seats apart, with one list of questions", () => {
+  const { page } = panel({ view: bought({ seats_by_kind: [AUDIO_SEATS, VIDEO_SEATS] }) });
   const tree = page.draw("JobInterviewPanel", { jobId: "j1" });
-  assert.match(textOf(tree), /20 of 25 seats left/);
-  assert.deepEqual({ ...named(tree, "SeatMap")[0].props.seats }, { total: 25, used: 3, reserved: 2, remaining: 20 });
+  assert.deepEqual(plain(named(tree, "KindSeats").map((node) => node.props.seats)), [AUDIO_SEATS, VIDEO_SEATS]);
+  assert.equal(named(tree, "QuestionsEditor").length, 1);
   assert.equal(named(tree, "QuestionsEditor")[0].props.readOnly, false);
-  button(tree, "Buy more seats").props.onClick();
-  assert.equal(named(page.again(), "BuyPackageDialog")[0].props.offers.length, 1, "the kind is fixed by the first package");
+});
+
+test("having bought one kind, the other can still be bought", () => {
+  const { page } = panel({ view: bought({ seats_by_kind: [AUDIO_SEATS] }) });
+  const tree = page.draw("JobInterviewPanel", { jobId: "j1" });
+  const [audio, video] = named(tree, "KindSeats");
+  assert.deepEqual([audio.props.kind, video.props.kind, video.props.seats], ["AUDIO", "VIDEO", null]);
+  assert.equal(named(tree, "BuyPackageDialog").length, 0);
+  video.props.onBuy();
+  const dialog = named(page.again(), "BuyPackageDialog")[0].props;
+  assert.equal(dialog.first, "VIDEO", "the window opens on the kind that was pressed");
+  assert.deepEqual(plain(dialog.offers.map((offer) => offer.kind)), ["AUDIO", "VIDEO"]);
+  assert.deepEqual(plain(dialog.held), [AUDIO_SEATS]);
+});
+
+test("a kind that cannot be bought now is not offered, and seats already bought stay", () => {
+  const { page } = panel({ view: bought({ can_buy: false, cannot_buy_reason: "JOB_CLOSED", seats_by_kind: [AUDIO_SEATS] }) });
+  const rows = named(page.draw("JobInterviewPanel", { jobId: "j1" }), "KindSeats");
+  assert.deepEqual(rows.map((row) => [row.props.kind, row.props.onBuy]), [["AUDIO", undefined]]);
+});
+
+test("one kind says what is left and has its own way to buy more", () => {
+  const presses = [];
+  const page = drawer("../features/employer/ai-interviews/kind-seats.tsx");
+  const has = page.draw("KindSeats", { kind: "VIDEO", seats: VIDEO_SEATS, onBuy: () => presses.push("VIDEO") });
+  assert.match(textOf(has), /Video interviews.*20 of 25 seats left/s);
+  assert.deepEqual(plain(named(has, "SeatMap")[0].props.seats), VIDEO_SEATS);
+  button(has, "Buy more video seats").props.onClick();
+  assert.deepEqual(presses, ["VIDEO"]);
+  const none = page.draw("KindSeats", { kind: "AUDIO", seats: null, onBuy() {} });
+  assert.match(textOf(none), /No seats bought yet/);
+  assert.equal(named(none, "SeatMap").length, 0);
+  assert.ok(button(none, "Buy audio seats"));
+  assert.equal(all(page.draw("KindSeats", { kind: "AUDIO", seats: AUDIO_SEATS }), (node) => node.type === "Button").length, 0);
 });
 
 test("a failed payment is said, with a way to try again and nothing added", () => {
@@ -113,7 +149,7 @@ test("a server that does not know about interviews yet draws nothing", () => {
 function buyDialog(props = {}) {
   const calls = [];
   const page = drawer("../features/employer/ai-interviews/buy-package-dialog.tsx");
-  page.draw("BuyPackageDialog", { open: true, offers, busy: false, error: null, onBuy: (kind) => calls.push(kind), onClose() {}, ...props });
+  page.draw("BuyPackageDialog", { open: true, offers, held: [], busy: false, error: null, onBuy: (kind) => calls.push(kind), onClose() {}, ...props });
   return { page, calls };
 }
 
@@ -128,6 +164,14 @@ test("everything that is bought is on screen before payment, for the kind that i
   choices[1].props.onChange();
   page.again();
   assert.ok(textOf(page.tree).includes("Video: 6 questions"));
+  button(page.tree, "Pay ₹3,999").props.onClick();
+  assert.deepEqual(calls, ["VIDEO"]);
+});
+
+test("buying more says what the job has, and starts on the kind that was pressed", () => {
+  const { page, calls } = buyDialog({ held: [AUDIO_SEATS], first: "VIDEO" });
+  assert.equal(all(page.tree, (node) => node.props?.title === "Buy more interview seats").length, 1);
+  assert.equal(textOf(page.tree).match(/This job has 50 left now/g).length, 1, "beside audio, and not beside video");
   button(page.tree, "Pay ₹3,999").props.onClick();
   assert.deepEqual(calls, ["VIDEO"]);
 });
@@ -206,6 +250,8 @@ test("somebody who can only view reads the questions and changes none", () => {
 
 // --- one applicant ---------------------------------------------------------------------
 const seats = { total: 25, used: 3, reserved: 2, remaining: 20 };
+const seats_by_kind = [VIDEO_SEATS];
+const NONE_LEFT = { total: 25, used: 20, reserved: 5, remaining: 0 };
 const interview = (state, over = {}) => ({
   id: "i1", state, offered_kind: "VIDEO", kind: null, invited_at: "2026-12-24T06:00:00Z",
   expires_at: "2099-12-31T06:00:00Z", started_at: null, submitted_at: null, ended_at: null, ...over,
@@ -233,46 +279,80 @@ function applicant({ data, role = "EMPLOYER_OWNER", fail = null } = {}) {
 }
 
 test("a passed applicant is invited after the employer is told what it uses", async () => {
-  const { page, calls } = applicant({ data: { interview: null, can_invite: true, cannot_invite_reason: null, seats } });
-  button(page.tree, "Invite to AI Interview").props.onClick();
+  const { page, calls } = applicant({ data: { interview: null, can_invite: true, cannot_invite_reason: null, seats, seats_by_kind } });
+  assert.equal(button(page.tree, "Invite to audio interview"), undefined, "no audio seats were bought");
+  button(page.tree, "Invite to video interview").props.onClick();
   assert.equal(calls.invited.length, 0);
   const [question] = calls.asked;
-  assert.match(question.description, /one of your 20 seats/);
+  assert.match(question.title, /a video interview/);
+  assert.match(question.description, /one of your 20 video seats/);
   assert.match(question.description, /7 days/);
+  assert.match(question.description, /answer in audio instead/);
   await question.onConfirm();
-  assert.deepEqual(calls.invited, ["a1"]);
+  assert.deepEqual(plain(calls.invited), [{ applicationId: "a1", kind: "VIDEO" }]);
   assert.equal(calls.changed, 1, "the application has moved to Interview");
 });
 
-test("with no seats left the invite is blocked, and the way to more seats is there", () => {
-  const { page } = applicant({ data: { interview: null, can_invite: false, cannot_invite_reason: "NO_SEATS", seats: { ...seats, reserved: 22, remaining: 0 } } });
-  assert.equal(button(page.tree, "Invite to AI Interview").props.disabled, true);
+test("with both kinds on the job, the employer chooses which one to invite to", async () => {
+  const { page, calls } = applicant({ data: { interview: null, can_invite: true, cannot_invite_reason: null, seats, seats_by_kind: [AUDIO_SEATS, VIDEO_SEATS] } });
+  assert.match(textOf(page.tree), /50 of 50 seats left.*20 of 25 seats left/s);
+  button(page.tree, "Invite to audio interview").props.onClick();
+  assert.match(calls.asked[0].title, /an audio interview/);
+  assert.match(calls.asked[0].description, /one of your 50 audio seats/);
+  assert.doesNotMatch(calls.asked[0].description, /instead/);
+  await calls.asked[0].onConfirm();
+  assert.deepEqual(plain(calls.invited), [{ applicationId: "a1", kind: "AUDIO" }]);
+});
+
+test("one kind running out blocks only that kind, with the way to more of it", () => {
+  const { page } = applicant({ data: { interview: null, can_invite: true, cannot_invite_reason: null, seats, seats_by_kind: [{ kind: "AUDIO", ...NONE_LEFT }, VIDEO_SEATS] } });
+  assert.equal(button(page.tree, "Invite to audio interview").props.disabled, true);
+  assert.equal(button(page.tree, "Invite to video interview").props.disabled, false);
+  const links = all(page.tree, (node) => node.props?.href === "/employer/jobs/j1#ai-interview");
+  assert.deepEqual(links.map((link) => textOf(link)), ["Buy more audio seats"]);
+});
+
+test("with no seats left of any kind the reason is said", () => {
+  const { page } = applicant({ data: { interview: null, can_invite: false, cannot_invite_reason: "NO_SEATS", seats: NONE_LEFT, seats_by_kind: [{ kind: "AUDIO", ...NONE_LEFT }] } });
+  assert.equal(button(page.tree, "Invite to audio interview").props.disabled, true);
   assert.match(textOf(page.tree), /No seats are left/);
-  assert.equal(all(page.tree, (node) => node.props?.href === "/employer/jobs/j1#ai-interview").length, 1);
+});
+
+test("somebody who can only view reads the seats and invites nobody", () => {
+  const { page } = applicant({ role: "EMPLOYER_VIEWER", data: { interview: null, can_invite: true, cannot_invite_reason: null, seats, seats_by_kind: [AUDIO_SEATS, VIDEO_SEATS] } });
+  assert.match(textOf(page.tree), /Audio interviews: 50 of 50 seats left.*Video interviews: 20 of 25 seats left/s);
+  assert.equal(all(page.tree, (node) => node.type === "Button").length, 0);
+});
+
+test("an applicant who was not passed can be invited to neither", () => {
+  const { page } = applicant({ data: { interview: null, can_invite: false, cannot_invite_reason: "NOT_PASSED", seats, seats_by_kind: [AUDIO_SEATS, VIDEO_SEATS] } });
+  assert.match(textOf(page.tree), /Shortlist this applicant first/);
+  for (const kind of ["audio", "video"]) assert.equal(button(page.tree, `Invite to ${kind} interview`).props.disabled, true);
 });
 
 test("a job with no package says nothing beside its applicants", () => {
-  const { page } = applicant({ data: { interview: null, can_invite: false, cannot_invite_reason: "NOT_BOUGHT", seats: null } });
+  const { page } = applicant({ data: { interview: null, can_invite: false, cannot_invite_reason: "NOT_BOUGHT", seats: null, seats_by_kind: [] } });
   assert.equal(page.tree, null);
 });
 
 test("an invitation nobody has opened can be taken back", async () => {
-  const { page, calls } = applicant({ data: { interview: interview("INVITED"), can_invite: false, cannot_invite_reason: "ALREADY_INVITED", seats } });
+  const { page, calls } = applicant({ data: { interview: interview("INVITED"), can_invite: false, cannot_invite_reason: "ALREADY_INVITED", seats, seats_by_kind } });
   assert.equal(named(page.tree, "StatusBadge")[0].props.label, "Invited");
-  assert.equal(button(page.tree, "Invite to AI Interview"), undefined);
+  assert.match(textOf(page.tree), /Video interview\. They can start until/);
+  assert.equal(button(page.tree, "Invite to video interview"), undefined);
   button(page.tree, "Cancel invitation").props.onClick();
   await calls.asked[0].onConfirm();
   assert.deepEqual(calls.cancelled, ["a1"]);
 });
 
 test("an invitation that ran out can be sent again", () => {
-  const { page } = applicant({ data: { interview: interview("EXPIRED"), can_invite: true, cannot_invite_reason: null, seats } });
+  const { page } = applicant({ data: { interview: interview("EXPIRED"), can_invite: true, cannot_invite_reason: null, seats, seats_by_kind } });
   assert.match(textOf(page.tree), /did not start in time/);
-  assert.ok(button(page.tree, "Invite again"));
+  assert.ok(button(page.tree, "Invite again to video interview"));
 });
 
 test("a finished interview opens its recordings, for those allowed to play them", () => {
-  const data = { interview: interview("SUBMITTED", { kind: "VIDEO", submitted_at: "2026-12-25T06:00:00Z" }), can_invite: false, cannot_invite_reason: "ALREADY_INVITED", seats };
+  const data = { interview: interview("SUBMITTED", { kind: "VIDEO", submitted_at: "2026-12-25T06:00:00Z" }), can_invite: false, cannot_invite_reason: "ALREADY_INVITED", seats, seats_by_kind };
   const { page } = applicant({ data });
   button(page.tree, "Watch the answers").props.onClick();
   assert.equal(named(page.again(), "RecordingsDialog")[0].props.applicationId, "a1");
@@ -281,8 +361,8 @@ test("a finished interview opens its recordings, for those allowed to play them"
 });
 
 test("a refused invitation is said, and nothing is claimed to have moved", async () => {
-  const { page, calls } = applicant({ data: { interview: null, can_invite: true, cannot_invite_reason: null, seats }, fail: { status: 409 } });
-  button(page.tree, "Invite to AI Interview").props.onClick();
+  const { page, calls } = applicant({ data: { interview: null, can_invite: true, cannot_invite_reason: null, seats, seats_by_kind }, fail: { status: 409 } });
+  button(page.tree, "Invite to video interview").props.onClick();
   await calls.asked[0].onConfirm();
   page.again();
   assert.match(textOf(all(page.tree, (node) => node.props?.role === "alert")[0]), /No interview seats/);

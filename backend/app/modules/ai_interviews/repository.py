@@ -125,13 +125,14 @@ async def insert_package(session: AsyncSession, **values: Any) -> None:
     await session.flush()
 
 
-async def seats_bought(session: AsyncSession, *, job_id: uuid.UUID) -> int:
-    total = await session.scalar(
-        select(func.coalesce(func.sum(AiInterviewPackage.seats), 0)).where(
-            AiInterviewPackage.job_id == job_id
-        )
+async def seats_bought(session: AsyncSession, *, job_id: uuid.UUID) -> dict[str, int]:
+    """Kind -> seats, for the kinds this job has a package of."""
+    result = await session.execute(
+        select(AiInterviewPackage.kind, func.sum(AiInterviewPackage.seats))
+        .where(AiInterviewPackage.job_id == job_id)
+        .group_by(AiInterviewPackage.kind)
     )
-    return int(total or 0)
+    return {kind: int(seats) for kind, seats in result}
 
 
 # --- setup and questions ----------------------------------------------------------------
@@ -188,14 +189,18 @@ async def replace_questions(
 
 
 # --- invitations --------------------------------------------------------------------------
-async def held_seats(session: AsyncSession, *, job_id: uuid.UUID) -> list[tuple[str, datetime]]:
+async def held_seats(
+    session: AsyncSession, *, job_id: uuid.UUID
+) -> list[tuple[str, str, datetime]]:
+    """`(offered_kind, state, expires_at)`: a video seat answered in audio is
+    still a video seat."""
     result = await session.execute(
-        select(AiInterview.state, AiInterview.expires_at).where(
+        select(AiInterview.offered_kind, AiInterview.state, AiInterview.expires_at).where(
             AiInterview.job_id == job_id,
             AiInterview.state.in_(("INVITED", "STARTED", "SUBMITTED")),
         )
     )
-    return [(row[0], row[1]) for row in result]
+    return [(row[0], row[1], row[2]) for row in result]
 
 
 async def latest_for_application(
@@ -423,7 +428,8 @@ async def cancelled_with_job(session: AsyncSession, *, job_id: uuid.UUID) -> lis
 
 
 async def kinds_by_job(session: AsyncSession, *, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """Which of these jobs an AI Interview was bought for. Through a function
+    """Which of these jobs an AI Interview was bought for: VIDEO if any of it
+    was video, because a student may be asked to go on camera. Through a function
     that says that and nothing else, because a student may not read the rows."""
     result = await session.execute(
         text("SELECT job_id, kind FROM jobs_with_ai_interview(CAST(:ids AS uuid[]))"),

@@ -9,8 +9,8 @@ bucket. Rules, grants and triggers are migration `0054_ai_interviews`.
 * `ai_interview_checkouts` -- what an employer was shown before paying. The
   payment names this row, so what was bought is exactly what was shown.
 * `ai_interview_packages` -- what a verified payment bought for one job.
-* `ai_interview_setups` -- one row per job with a package: audio or video, and
-  the language the questions are asked in.
+* `ai_interview_setups` -- one row per job with a package: the language the
+  questions are asked in. Audio or video is each package's and each invitation's.
 * `ai_interview_questions` -- the employer's own questions for the job.
 * `ai_interviews` -- one row per invitation, which becomes the interview.
 * `ai_interview_answers` -- one row per question asked, and its recording.
@@ -165,6 +165,7 @@ class AiInterviewSetup(Base, UUIDPrimaryKey, Timestamps):
         PGUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
     )
     job_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    #: What was bought first. Nothing reads it since `0059_both_interview_kinds`.
     kind: Mapped[str] = mapped_column(String(8), nullable=False)
     language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
 

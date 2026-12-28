@@ -2,8 +2,8 @@
  * BharatPath - Interview Sessions List Screen
  *
  * Lists the candidate's past mock interview sessions from
- * `GET /candidate/interview/sessions` (newest first) and lets them open the
- * feedback report for any finished one.
+ * `GET /candidate/interview/sessions` (newest first), audio and video on a tab
+ * each, and lets them open the feedback report for any finished one.
  *
  * Backend contract (`backend/app/modules/interview/schemas.py`):
  *   - `SessionSummary`: id, session_number, state, question_set_code,
@@ -42,7 +42,9 @@ import {
 } from 'phosphor-react-native';
 import { Radii } from '@/theme/tokens';
 import { AppToast } from '@/components/feedback/AppToast';
+import { TabSwitch } from '@/components/navigation/TabSwitch';
 import {
+  InterviewMode,
   InterviewSessionSummary,
   interviewErrorMessage,
   listInterviewSessions,
@@ -53,11 +55,19 @@ interface Props {
   onBack?: () => void;
 }
 
+const TABS: { key: InterviewMode; label: string }[] = [
+  { key: 'AUDIO', label: 'Audio' },
+  { key: 'VIDEO', label: 'Video' },
+];
+/** A session from before there was a choice was audio. */
+const kindOf = (session?: InterviewSessionSummary): InterviewMode => session?.mode ?? 'AUDIO';
+
 export function InterviewSessionsScreen({ onBack }: Props) {
   const router = useRouter();
   const [sessions, setSessions] = useState<InterviewSessionSummary[] | null>(
     null,
   );
+  const [chosen, setChosen] = useState<InterviewMode>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [membershipNeeded, setMembershipNeeded] = useState(false);
@@ -99,13 +109,17 @@ export function InterviewSessionsScreen({ onBack }: Props) {
     router.push({ pathname: '/interview-report', params: { sessionId } });
   };
 
-  const completed = (sessions ?? []).filter((s) =>
+  // Newest first, so it opens on the kind the person did last.
+  const kind = chosen ?? kindOf(sessions?.[0]);
+  const listed = (sessions ?? []).filter((s) => kindOf(s) === kind);
+  const completed = listed.filter((s) =>
     ['COMPLETED', 'EVALUATED', 'FAILED'].includes(s.state),
   );
-  const inProgress = (sessions ?? []).filter((s) => s.state === 'IN_PROGRESS' || s.state === 'CREATED');
-  const other = (sessions ?? []).filter(
+  const inProgress = listed.filter((s) => s.state === 'IN_PROGRESS' || s.state === 'CREATED');
+  const other = listed.filter(
     (s) => !completed.includes(s) && !inProgress.includes(s),
   );
+  const EmptyIcon = kind === 'VIDEO' ? VideoCamera : MicrophoneStage;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
@@ -115,6 +129,11 @@ export function InterviewSessionsScreen({ onBack }: Props) {
         </Pressable>
         <Text style={styles.headerTitle}>Interview reports</Text>
       </View>
+      {sessions && !error ? (
+        <View style={styles.tabs}>
+          <TabSwitch options={TABS} selected={kind} onChange={setChosen} />
+        </View>
+      ) : null}
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -143,12 +162,12 @@ export function InterviewSessionsScreen({ onBack }: Props) {
               <Text style={styles.primaryText}>{membershipNeeded ? 'See membership plans' : 'Try again'}</Text>
             </Pressable>
           </View>
-        ) : (sessions ?? []).length === 0 ? (
+        ) : listed.length === 0 ? (
           <View style={styles.centerState}>
-            <MicrophoneStage size={44} color="#5F4DB2" weight="duotone" />
-            <Text style={styles.centerTitle}>No interviews yet</Text>
+            <EmptyIcon size={44} color="#5F4DB2" weight="duotone" />
+            <Text style={styles.centerTitle}>No {kind === 'VIDEO' ? 'video' : 'audio'} interviews yet</Text>
             <Text style={styles.centerBody}>
-              When you finish a mock interview, your feedback report will appear
+              When you finish {kind === 'VIDEO' ? 'a video' : 'an audio'} interview, your feedback report will appear
               here.
             </Text>
             <Pressable
@@ -215,7 +234,7 @@ function SessionRow({
   const dateLabel = formatSessionDate(
     session.completed_at ?? session.created_at,
   );
-  const isVideo = session.mode === 'VIDEO';
+  const isVideo = kindOf(session) === 'VIDEO';
   const Icon = isVideo ? VideoCamera : MicrophoneStage;
   return (
     <Pressable
@@ -328,6 +347,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#0A1931',
   },
+  tabs: { paddingHorizontal: 20, paddingVertical: 4 },
   content: {
     flexGrow: 1,
     padding: 20,

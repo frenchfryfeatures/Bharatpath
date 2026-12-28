@@ -134,6 +134,17 @@ def count_seats(*, total: int, held: Iterable[HeldSeat], now: datetime) -> Seats
     return Seats(total=total, used=used, reserved=reserved)
 
 
+def all_seats(kinds: Iterable[Seats]) -> Seats:
+    """A job's audio and video seats together. For reading: whether somebody can
+    be invited is a question about one kind."""
+    each = tuple(kinds)
+    return Seats(
+        total=sum(s.total for s in each),
+        used=sum(s.used for s in each),
+        reserved=sum(s.reserved for s in each),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Questions
 # ---------------------------------------------------------------------------
@@ -298,6 +309,7 @@ __all__ = [
     "HeldSeat",
     "Kind",
     "Seats",
+    "all_seats",
     "count_seats",
     "kind_allowed",
     "max_bytes",

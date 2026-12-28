@@ -202,6 +202,51 @@ async def test_a_candidate_with_a_read_cv_gets_all_of_it_in_the_first_draft(
     assert reset.json()["content"]["projects"][0]["name"] == "Sales dashboard"
 
 
+async def test_languages_typed_in_the_old_section_start_the_first_draft(
+    client: Any, mint_token: Any
+) -> None:
+    """The profile had its own two boxes for languages until 2026-12-26. They
+    fill the first draft, where the resume keeps them, unless a CV names some."""
+    me = await _onboarded(client, mint_token)
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE candidate_profiles SET career = career || CAST(:w AS jsonb) "
+                "WHERE user_id = :u"
+            ),
+            {
+                "u": str(me["id"]),
+                "w": json.dumps(
+                    {
+                        "work_profile": {
+                            "languages_spoken": ["Hindi", "English"],
+                            "languages_written": ["english", "Marathi"],
+                        }
+                    }
+                ),
+            },
+        )
+
+    async def languages() -> list[str]:
+        draft = (await client.get(DRAFT, headers=me["headers"])).json()["content"]
+        return [language["name"] for language in draft["languages"]]
+
+    assert await languages() == ["Hindi", "English", "Marathi"]
+    # A profile save keeps them, and the profile's own copy starts the same way.
+    version = await _read_version(me["id"], document={"skills": ["Python"]})
+    saved = await client.post(
+        f"{API}/candidate/profile/resume/{version}/save", headers=me["headers"]
+    )
+    assert saved.status_code == 200, saved.text
+    named = saved.json()["professional"]["languages"]
+    assert [language["name"] for language in named] == ["Hindi", "English", "Marathi"]
+
+    other = await _onboarded(client, mint_token)
+    await _read_version(other["id"], document={"languages": [{"name": "Tamil"}]})
+    me = other
+    assert await languages() == ["Tamil"]
+
+
 async def test_a_legacy_masked_draft_recovers_the_candidates_phone(
     client: Any, mint_token: Any, s3: FakeImageS3
 ) -> None:

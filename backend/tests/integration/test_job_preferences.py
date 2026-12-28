@@ -146,11 +146,8 @@ async def test_consolidated_preferences_and_job_feeds(client: Any, mint_token: A
     ]
     me = await _candidate(mint_token)
     headers = me["headers"]
-    await _draft(client, me, key_skills=[skill], preferred_locations=["Pune"])
+    await _draft(client, me, key_skills=[skill], preferred_locations=["Pune"], team_size_managed=4)
     await _mark_complete(me)
-    work = {"languages_spoken": ["Hindi"], "languages_written": ["English"], "team_size_managed": 4}
-    path = f"{API}/candidate/profile/work-details"
-    assert (await client.put(path, json=work, headers=headers)).json() == work
     new = {
         "shifts": ["DAY"],
         "travel": "OCCASIONAL",
@@ -162,7 +159,8 @@ async def test_consolidated_preferences_and_job_feeds(client: Any, mint_token: A
     legacy = await client.put(PREFS, json={"open_to_relocation": False}, headers=headers)
     assert {key: legacy.json()[key] for key in new} == new
     assert legacy.json()["preferred_locations"] == ["Pune"]
-    assert (await client.get(path, headers=headers)).json() == work
+    kept = await client.get(DETAILS, headers=headers)
+    assert kept.json()["details"]["team_size_managed"] == 4
     for shift, best in zip(("DAY", "NIGHT"), jobs, strict=True):
         await client.put(PREFS, json={"shifts": [shift]}, headers=headers)
         for url in (PROFILE_SECTION, f"{API}/candidate/jobs"):
@@ -237,3 +235,75 @@ async def test_import_only_submitted_answers_and_preserve_profile_choices() -> N
         assert rows[2]["preferences"]["relocation"] == "YES"
         assert rows[4]["details"]["preferred_locations"] == []
         assert "private" not in json.dumps(rows)
+
+
+async def test_the_team_size_moves_into_the_profile_and_back() -> None:
+    """0060: the number joins the Employment answers, one already there wins,
+    and the languages somebody typed stay where they were."""
+    import runpy
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy.engine import Connection
+
+    path = Path(__file__).parents[2] / "alembic/versions/0060_team_size_in_employment.py"
+
+    def run(step: str) -> Any:
+        def migrate(conn: Connection) -> None:
+            with Operations.context(MigrationContext.configure(conn)):
+                runpy.run_path(str(path))[step]()
+
+        return migrate
+
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "CREATE TEMP TABLE candidate_profiles("
+                "user_id int primary key, career jsonb, updated_at timestamptz) ON COMMIT DROP"
+            )
+        )
+        before = {
+            1: {"details": {"phone": "x"}, "work_profile": {"team_size_managed": 7}},
+            2: {
+                "details": {"team_size_managed": 3},
+                "work_profile": {"team_size_managed": 7, "languages_spoken": ["Hindi"]},
+            },
+            3: {"work_profile": {"team_size_managed": 0, "languages_written": ["English"]}},
+            4: {"details": {}, "work_profile": {"team_size_managed": None}},
+            5: {"details": {"phone": "x"}, "work_profile": {}},
+            6: {"details": {"phone": "x"}},
+            # The profile would refuse to open with this in it.
+            7: {"details": {"phone": "x"}, "work_profile": {"team_size_managed": 5_000_000}},
+        }
+        for user_id, career in before.items():
+            await session.execute(
+                text("INSERT INTO candidate_profiles VALUES (:u, cast(:c as jsonb), '2026-01-01')"),
+                {"u": user_id, "c": json.dumps(career)},
+            )
+
+        async def rows() -> dict[int, Any]:
+            found = await session.execute(text("SELECT user_id, career FROM candidate_profiles"))
+            return {row.user_id: row.career for row in found}
+
+        await (await session.connection()).run_sync(run("upgrade"))
+        assert await rows() == {
+            1: {"details": {"phone": "x", "team_size_managed": 7}},
+            2: {
+                "details": {"team_size_managed": 3},
+                "work_profile": {"languages_spoken": ["Hindi"]},
+            },
+            3: {
+                "details": {"team_size_managed": 0},
+                "work_profile": {"languages_written": ["English"]},
+            },
+            4: {"details": {}},
+            5: {"details": {"phone": "x"}},
+            6: {"details": {"phone": "x"}},
+            7: {"details": {"phone": "x"}},
+        }
+        await (await session.connection()).run_sync(run("downgrade"))
+        after = await rows()
+        assert after[1] == before[1]
+        assert after[2]["work_profile"] == {"team_size_managed": 3, "languages_spoken": ["Hindi"]}
+        assert after[6] == before[6]

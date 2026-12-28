@@ -9,10 +9,11 @@ import { useSessionIdentity } from "@/lib/auth/use-session-identity";
 import { useGetJobInterviewQuery } from "@/store/employer/ai-interviews";
 
 import { BuyPackageDialog } from "./buy-package-dialog";
+import { KindSeats } from "./kind-seats";
 import { QuestionsEditor } from "./questions-editor";
 import { HIRING_ROLES } from "./roles";
-import { buyRefusal, packageName, seatLine } from "./rules";
-import { SeatMap } from "./seat-map";
+import { buyRefusal, kindRows } from "./rules";
+import type { InterviewKind } from "./types";
 import { usePackagePayment } from "./use-package-payment";
 
 /**
@@ -28,7 +29,8 @@ export function JobInterviewPanel({
   const role = useSessionIdentity().user?.backendRole ?? "";
   const canManage = HIRING_ROLES.includes(role);
   const payment = usePackagePayment({ jobId, onPaid: refetch });
-  const [buying, setBuying] = useState(false);
+  // The window is open for a kind, or for whichever they pick in it.
+  const [buying, setBuying] = useState<InterviewKind | "EITHER" | null>(null);
 
   // A server from before AI Interviews: the same as not on sale.
   if (isMissingRoute(interview.error)) return null;
@@ -50,27 +52,23 @@ export function JobInterviewPanel({
   if (!seats && (!canManage || (!view.can_buy && !refusal))) return null;
 
   const perQuestion = `${view.answer_seconds / 60} minutes`;
-  const open = () => setBuying(true);
+  const open = () => setBuying("EITHER");
 
   return (
     <Frame framed={framed}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-[62ch]">
           {/* The form section around an unframed panel already has the title. */}
-          {framed || (seats && view.kind) ? (
-            <h2 className="text-[15px] font-bold text-[#151b2b]">
-              {seats && view.kind ? `AI Interview: ${packageName(view.kind).toLowerCase()}` : "AI Interview"}
-            </h2>
-          ) : null}
+          {framed ? <h2 className="text-[15px] font-bold text-[#151b2b]">AI Interview</h2> : null}
           <p className="mt-0.5 text-[13px] leading-[19px] text-[#4f5969]">
             {seats
-              ? `${seatLine(seats)}. Shortlist an applicant, then invite them from their application.`
+              ? "Shortlist an applicant, then invite them from their application, to an audio or a video interview."
               : `Shortlisted applicants record answers to ${view.questions_per_interview} questions about this job, up to ${perQuestion} each. You play them back and decide.`}
           </p>
         </div>
-        {canManage && view.can_buy ? (
-          <Button variant={seats ? "secondary" : "dark"} onClick={open}>
-            {seats ? "Buy more seats" : "See prices"}
+        {!seats && canManage && view.can_buy ? (
+          <Button variant="dark" onClick={open}>
+            See prices
           </Button>
         ) : null}
       </div>
@@ -114,11 +112,20 @@ export function JobInterviewPanel({
 
       {seats ? (
         <>
-          <div className="mt-4">
-            <SeatMap seats={seats} />
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {kindRows(view, canManage).map((row) => (
+              <KindSeats
+                key={row.kind}
+                kind={row.kind}
+                seats={row.seats}
+                onBuy={row.canBuy ? () => setBuying(row.kind) : undefined}
+              />
+            ))}
           </div>
           <div className="mt-5 border-t border-[#eef0f3] pt-4">
-            <h3 className="mb-1 text-[13px] font-semibold text-[#151b2b]">Your questions</h3>
+            <h3 className="mb-1 text-[13px] font-semibold text-[#151b2b]">
+              Your questions, for audio and video interviews
+            </h3>
             <QuestionsEditor
               // A saved list replaces what is being typed; nothing else does.
               key={JSON.stringify([view.language, view.questions])}
@@ -133,16 +140,20 @@ export function JobInterviewPanel({
         </>
       ) : null}
 
-      <BuyPackageDialog
-        open={buying}
-        offers={view.offers}
-        busy={payment.busy}
-        error={payment.error}
-        onBuy={async (kind) => {
-          if (await payment.buy(kind)) setBuying(false);
-        }}
-        onClose={() => setBuying(false)}
-      />
+      {buying ? (
+        <BuyPackageDialog
+          open
+          offers={view.offers}
+          held={view.seats_by_kind}
+          first={buying === "EITHER" ? undefined : buying}
+          busy={payment.busy}
+          error={payment.error}
+          onBuy={async (kind) => {
+            if (await payment.buy(kind)) setBuying(null);
+          }}
+          onClose={() => setBuying(null)}
+        />
+      ) : null}
       {payment.testPayment ? (
         <SimulatedPaymentDialog
           paymentId={payment.testPayment.payment_id}
