@@ -13,7 +13,7 @@ import { uploadAsync, FileSystemUploadType } from 'expo-file-system/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
 import { describeDownload, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
 import { apiRequest, getBaseUrl, storageTransfer } from './client';
-import { ManualResumeData } from '@/screens/onboarding/ManualResumeModal';
+import { ManualResumeData } from '@/services/profile/resumeIntake';
 import { logger } from '@/utils/logger';
 
 export interface UploadTicketResponse {

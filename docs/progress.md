@@ -9,6 +9,27 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — One way to show a job, everywhere in the app
+
+Task A4, the last one of the app's half.
+
+- **"Your resume" and "Changes to your profile" name an entry as every other
+  page does** (`utils/entryView.ts`): jobs, then internships under their own
+  heading, projects, education; dates as "Feb 2023 – Present".
+- **After a new resume is saved**, one line leads to Profile details when an
+  employment or education answer is missing (`lacks`, the same rule as the
+  percentage). A missing phone or city does not bring it up.
+- **A refused entry is opened and named**: "Job 2, Big Bazaar: …".
+- **An insight's step opens the field it is about** (`/profile-details?field=`).
+- **Seven forms nobody could reach are gone**: `ResumeDocumentEditor`,
+  `ManualResumeModal`, `ResumeIntakeScreen`, `SectionEditModal`,
+  `AddSectionModal`, `FixSkillModal`, `FixSuggestionModal`. Their three types
+  moved to `services/profile/resumeIntake.ts`. Two tests read the old upload
+  page; they read `ResumeUploadRequiredScreen`, which replaced it, for the same
+  promises.
+
+---
+
 ## 2026-12-29 — The resume builder asks for work and studies like onboarding (app)
 
 - Steps are now Personal, Work, Education, Skills and More. Work holds Jobs, Internships

@@ -25,7 +25,7 @@ assert.match(resumeFileError({ name: 'large.pdf', size: MAX_RESUME_BYTES + 1, ur
 const root = path.resolve(__dirname, '../..');
 assert.match(fs.readFileSync(path.join(root, 'backend/app/settings.py'), 'utf8'), /resume_max_upload_bytes: int = 10 \* 1024 \* 1024/);
 assert.equal(MAX_RESUME_BYTES, 10 * 1024 * 1024);
-assert.match(fs.readFileSync(path.join(root, 'mobile-app/screens/onboarding/ResumeIntakeScreen.tsx'), 'utf8'), /UP TO 10 MB/);
+assert.match(fs.readFileSync(path.join(root, 'mobile-app/screens/onboarding/ResumeUploadRequiredScreen.tsx'), 'utf8'), /UP TO 10 MB/);
 assert.match(resumeFileError({ name: 'resume.pdf', size: 2048 }), /unavailable/);
 
 const { normalizeResumeVersionDetails } = load('services/api/resume.ts', {

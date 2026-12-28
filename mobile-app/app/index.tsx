@@ -23,7 +23,7 @@ import { HowItWorksScreen } from '@/screens/onboarding/HowItWorksScreen';
 import type {
   UploadedFileMeta,
   ResumeIntakePayload,
-} from '@/screens/onboarding/ResumeIntakeScreen';
+} from '@/services/profile/resumeIntake';
 import { ParsingScreen } from '@/screens/onboarding/ParsingScreen';
 import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
 import { ResumeUploadRequiredScreen } from '@/screens/onboarding/ResumeUploadRequiredScreen';

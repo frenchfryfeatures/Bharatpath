@@ -22,7 +22,7 @@ import {
   ArrowLeft,
 } from 'phosphor-react-native';
 import { Radii } from '@/theme/tokens';
-import { UploadedFileMeta, ResumeIntakePayload } from './ResumeIntakeScreen';
+import { UploadedFileMeta, ResumeIntakePayload } from '@/services/profile/resumeIntake';
 import {
   submitPastedText,
   submitManualResume,

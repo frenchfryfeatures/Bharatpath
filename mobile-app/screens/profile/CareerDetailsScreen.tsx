@@ -637,8 +637,12 @@ export function CareerDetailsScreen({
       }
       if (handleIncompleteError(failure)) return;
       if (code === 'career_entry_invalid') {
-        const tab = tabs.current?.show(String(params?.section), Number(params?.entry));
-        if (tab) setStep(groups.findIndex((group) => group.key === tab));
+        const refused = tabs.current?.show(String(params?.section), Number(params?.entry));
+        if (refused) {
+          setStep(groups.findIndex((group) => group.key === refused.tab));
+          setError([refused.name, (failure as Error).message].filter(Boolean).join(': '));
+          return;
+        }
       }
       setError(failure instanceof Error ? failure.message : 'Check your details and try again.');
     } finally {

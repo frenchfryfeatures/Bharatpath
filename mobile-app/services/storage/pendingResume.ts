@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
-import type { UploadedFileMeta } from '@/screens/onboarding/ResumeIntakeScreen';
+import type { UploadedFileMeta } from '@/services/profile/resumeIntake';
 
 const KEY = '@bharatpath:pending_resume';
 

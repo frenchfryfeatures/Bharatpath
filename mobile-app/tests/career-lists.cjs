@@ -245,3 +245,14 @@ test('a job that began and ended in one month keeps its end', async () => {
   await saveCareerProfile({ work_status: 'EXPERIENCED', currently_employed: 'NO', employment_start: '2024-05', employment_end: '2024-05' }, null, false);
   assert.equal(sent[0].details.employment_end, '2024-05');
 });
+
+test('an entry the server refuses is opened and named', async () => {
+  const { page, go, types } = await openProfile({ refuse: (what) => (what === 'lists' ? new ApiError(422, 'career_entry_invalid', { section: 'experience', entry: 1, field: 'end_date', reason: 'TOO_FAR_AHEAD' }) : null) });
+  await go('Edit Jobs');
+  await page.press('Store assistant');
+  await types('Job title', 'Store lead');
+  await page.press('Store lead');
+  await go('Save profile');
+  assert.match(page.text(), /Job 2, Big Bazaar: /);
+  assert.ok(page.shows('Employment ending month'), page.text());
+});

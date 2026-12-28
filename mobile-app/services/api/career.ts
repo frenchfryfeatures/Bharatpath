@@ -1,7 +1,7 @@
 import { apiRequest } from './client';
 import { Platform } from 'react-native';
 import { File as ExpoFile } from 'expo-file-system';
-import type { UploadedFileMeta } from '@/screens/onboarding/ResumeIntakeScreen';
+import type { UploadedFileMeta } from '@/services/profile/resumeIntake';
 import { logger } from '@/utils/logger';
 
 export type CareerDetails = Record<string, string | number | string[] | Record<string, string> | null>;

@@ -19,9 +19,10 @@ export interface EntryTabsHandle {
   /** Opens what cannot be true and says which tab it is on. */
   wrong: () => EntryTab | null;
   /** Opens the entry the server refused. */
-  show: (section: string, entry: number) => EntryTab | null;
+  show: (section: string, entry: number) => { tab: EntryTab; name: string } | null;
 }
 const KINDS: EntryKind[] = ['job', 'internship', 'project'];
+const WHAT = { job: 'Job', internship: 'Internship', project: 'Project', study: 'Education' };
 export const MAX_TEAM = 100_000;
 /** The answers whose box has another name in an entry. */
 const BOXES: Record<string, string> = { company_name: 'company', employment_start: 'start_date', employment_end: 'end_date', currently_employed: 'is_current', starting_year: 'start_date', passing_year: 'end_date' };
@@ -75,9 +76,15 @@ export function EntryTabs({ career, tab, at, never, handle, children }: {
       return null;
     },
     show: (section, index) => {
-      if (section === 'education') { openStudy(all.findIndex((each) => each.row === (career.content.education as unknown as EntryRow[])?.[index])); return 'education'; }
-      openWork(section === 'projects' ? { kind: 'project', index } : work.find(index));
-      return 'employment';
+      const named = (type: EntryKind | 'study', place: number, row: EntryRow) => [`${WHAT[type]} ${place + 1}`, type === 'study' ? row.institution : type === 'project' ? row.name : row.company].filter(Boolean).join(', ');
+      if (section === 'education') {
+        const place = all.findIndex((each) => each.row === (career.content.education as unknown as EntryRow[])?.[index]);
+        openStudy(place);
+        return { tab: 'education', name: named('study', place, all[place]?.row ?? {}) };
+      }
+      const at = section === 'projects' ? { kind: 'project' as const, index } : work.find(index);
+      openWork(at);
+      return { tab: 'employment', name: at ? named(at.kind, at.index, work.rows(at.kind)[at.index] ?? {}) : '' };
     },
   };
 

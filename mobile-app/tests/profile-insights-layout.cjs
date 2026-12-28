@@ -54,6 +54,7 @@ const sample = {
   },
 };
 
+const visited = [];
 function openScreen(data = sample) {
   const cells = new Map();
   let scope = '';
@@ -75,7 +76,7 @@ function openScreen(data = sample) {
       ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: (styles) => styles },
     },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'expo-router': { useRouter: () => ({ push() {}, back() {}, replace() {}, canGoBack: () => true }) },
+    'expo-router': { useRouter: () => ({ push: (to) => visited.push(to), back() {}, replace() {}, canGoBack: () => true }) },
     'phosphor-react-native': new Proxy({}, { get: (_, name) => name }),
     '@/hooks/useScreenRefresh': { useScreenRefresh() {} },
     '@/services/profile/useProfileInsights': { useProfileInsights: () => ({ data, loading: false, error: null, refresh() {} }) },
@@ -184,4 +185,9 @@ test('application history shows three, then the rest when asked', () => {
   assert.equal(rows(), 5);
   press(view, 'Show fewer');
   assert.equal(rows(), 3);
+});
+
+test('a missing answer opens the page where it is asked', () => {
+  press(openScreen(), 'Add your skills');
+  assert.equal(JSON.stringify(visited.at(-1)), JSON.stringify({ pathname: '/profile-details', params: { field: 'key_skills' } }));
 });

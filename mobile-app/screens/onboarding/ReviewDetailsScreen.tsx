@@ -35,7 +35,7 @@ import {
   ArrowLeft,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
-import type { ManualResumeData } from './ManualResumeModal';
+import type { ManualResumeData } from '@/services/profile/resumeIntake';
 import {
   previewResumeVersion,
   downloadResumeVersion,
@@ -694,10 +694,10 @@ export function ReviewDetailsScreen({
                             </View>
                           );
                         })()
-                      ) : section.kind === 'education' ? (
+                      ) : section.kind === 'education' && !structuredResume ? (
                         /* EDUCATION LIST */
                         <View style={styles.eduList}>
-                          {!structuredResume && structuredData.education.length > 0 ? (
+                          {structuredData.education.length > 0 ? (
                             structuredData.education.map((edu, eduIdx) => (
                               <React.Fragment key={`edu-${eduIdx}`}>
                                 {eduIdx > 0 && <View style={styles.hairlineDivider} />}
@@ -729,8 +729,8 @@ export function ReviewDetailsScreen({
                             })
                           )}
                         </View>
-                      ) : section.kind === 'experience' || section.kind === 'projects' ? (
-                        /* EXPERIENCE & PROJECTS LIST */
+                      ) : section.kind === 'experience' || section.kind === 'projects' || section.kind === 'education' ? (
+                        /* JOBS, INTERNSHIPS, PROJECTS & EDUCATION */
                         <View style={styles.expList}>
                           {!structuredResume &&
                           section.kind === 'experience' &&
