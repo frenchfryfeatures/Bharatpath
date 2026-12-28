@@ -40,6 +40,7 @@ async def save_draft(
     template_key: str,
     content: dict[str, Any],
     style: dict[str, Any] | None = None,
+    quick_step: int | None = None,
 ) -> ResumeBuilderDraft:
     """Upsert, so the first save and every autosave after it are one
     statement, and two concurrent saves cannot both try to insert.
@@ -48,6 +49,7 @@ async def save_draft(
     typing never hides that a newer CV arrived. `style=None` keeps the stored
     style (an app from before styles existed sends none)."""
     values: dict[str, Any] = {"template_key": template_key, "content": content}
+    values["quick_step"] = quick_step
     if style is not None:
         values["style"] = style
     await session.execute(

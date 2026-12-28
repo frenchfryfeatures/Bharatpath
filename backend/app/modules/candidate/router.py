@@ -26,7 +26,7 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.candidate import career_service, referrals, service
+from app.modules.candidate import career_service, onboarding_service, referrals, service
 from app.modules.candidate.career import CareerResponse, CareerSaveRequest, form_fields
 from app.modules.candidate.preferences import (
     PreferenceOptions,
@@ -38,6 +38,7 @@ from app.modules.candidate.schemas import (
     CandidateProfileResponse,
     LocationRequest,
     NameRequest,
+    OnboardingState,
     RevealedCandidate,
 )
 from app.modules.discovery.schemas import ProfileView
@@ -49,6 +50,11 @@ router = APIRouter()
 employer_router = APIRouter()
 
 CandidateOnly = Depends(require_role(CANDIDATE))
+
+
+@router.get("/onboarding", dependencies=[CandidateOnly], summary="The next student onboarding step")
+async def onboarding(user: CurrentUser, session: DbSession) -> OnboardingState:
+    return await onboarding_service.state(session, user)
 
 
 @router.get("/referrals", dependencies=[CandidateOnly])

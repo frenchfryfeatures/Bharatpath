@@ -162,6 +162,12 @@ def templates() -> TemplatesResponse:
 # ---------------------------------------------------------------------------
 # The draft
 # ---------------------------------------------------------------------------
+async def onboarding_draft(session: AsyncSession, ctx: TenantContext) -> ResumeBuilderDraft | None:
+    """Only the stored draft. A prefilled first screen is not a saved answer."""
+    _candidate(ctx)
+    return await repository.get_draft(session, user_id=ctx.user_id)
+
+
 async def get_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
     """The stored draft, or a first one filled in from the onboarding answers
     and not yet stored. Reading never writes."""
@@ -209,8 +215,13 @@ async def save_draft(
             )
         check_revision(current, payload.expected_updated_at)
     content = await _replace_masked_phone(session, ctx, _checked(payload.content))
+    # Installed clients and profile rebases have no screen number to send.
+    step = payload.quick_step
+    if current and "quick_step" not in payload.model_fields_set:
+        step = current.quick_step
     if (
         current
+        and current.quick_step == step
         and current.template_key == payload.template_key
         and current.content == content
         and (
@@ -224,6 +235,7 @@ async def save_draft(
         template_key=payload.template_key,
         content=content,
         style=_style(payload.style),
+        quick_step=step,
     )
     return await _synced_response(session, ctx, row)
 
@@ -451,7 +463,11 @@ async def rebase_draft(
     clean = _pushed_is_current(row)
     merged, conflicts = professional.rebase(base, doc, professional.checked(row.content))
     await repository.save_draft(
-        session, user_id=ctx.user_id, template_key=row.template_key, content=merged
+        session,
+        user_id=ctx.user_id,
+        template_key=row.template_key,
+        content=merged,
+        quick_step=row.quick_step,
     )
     await repository.mark_synced(session, user_id=ctx.user_id)
     if clean and version_id and merged == doc:
@@ -630,6 +646,7 @@ async def _response(
     """The stored draft. `out_of_date` is left False: a response from an
     action that just caught the draft up (refill, keep) has nothing newer."""
     return DraftResponse(
+        quick_step=row.quick_step,
         template_key=row.template_key,
         content=StructuredResume.model_validate(row.content),
         style=DraftStyle.model_validate(row.style or {}),

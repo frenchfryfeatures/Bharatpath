@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
@@ -32,6 +32,24 @@ from app.modules.resume.schemas import SharedResumeView
 class _Base(ApiSchema):
     """Every schema in this module. `ApiSchema` strips the control
     characters Postgres cannot store -- see `app/core/schemas.py`."""
+
+
+class MissingField(_Base):
+    key: str
+    label: str
+    held_by: Literal["RESUME", "DETAILS"]
+
+
+class OnboardingState(_Base):
+    next_step: Literal["RESUME", "REVIEW", "PAYMENT", "HOME"]
+    resume_state: Literal["NONE", "WAITING", "SAVED"]
+    review_version_id: uuid.UUID | None
+    quick_step: int | None
+    has_access: bool
+    through_college: bool
+    profile_percent: int
+    missing_fields: list[MissingField]
+    score_due: bool
 
 
 class LocationRequest(_Base):

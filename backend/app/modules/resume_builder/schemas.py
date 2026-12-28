@@ -154,6 +154,7 @@ class DraftStyle(ApiSchema):
 
 
 class DraftRequest(ApiSchema):
+    quick_step: int | None = Field(default=None, ge=1, le=5)
     expected_updated_at: datetime | None = None
     expected_profile_revision: str | None = None
     template_key: TemplateKey
@@ -163,6 +164,7 @@ class DraftRequest(ApiSchema):
 
 
 class DraftResponse(ApiSchema):
+    quick_step: int | None = None
     profile_revision: str | None = None
     draft_conflicts: list[str] = Field(default_factory=list)
     template_key: TemplateKey

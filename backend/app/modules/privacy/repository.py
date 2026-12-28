@@ -410,7 +410,8 @@ _EXPORT_QUERIES: dict[str, str] = {
           FROM users WHERE id = :user_id
     """,
     "profile": """
-        SELECT full_name, city, state_code, career, updated_at
+        SELECT full_name, city, state_code, career, approved_version_id,
+               profile_percent, updated_at
           FROM candidate_profiles WHERE user_id = :user_id
     """,
     "resume_checkpoints": """
@@ -438,7 +439,8 @@ _EXPORT_QUERIES: dict[str, str] = {
     "resume_builder": """
         SELECT template_key, content, created_at, updated_at, first_downloaded_at,
                last_downloaded_at, download_count, pushed_version_id, pushed_at,
-               synced_at
+               synced_at, source_version_id, source_hash, quick_step,
+               points, points_for, own_words
           FROM resume_builder_drafts WHERE user_id = :user_id
     """,
     # Their conversations with support (2026-11-26), every message in order.

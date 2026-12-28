@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding A1
+
+Added the candidate-only next-step read, quick-build position, preview checklist
+and owner-scoped upload lookup. Brought forward the shared calculation and
+migrations 0057–0058 for A2/A5/A6. The user confirmed that a paid member with
+no resume activity gets HOME/NONE and an upload awaiting review gets HOME/WAITING.
+Approval opens payment even with details left. For B/C use the seven supplied
+screenshots for structure and keep BharatPath styling.
+
+The new endpoint first returned 404. Then 66 related tests passed, including
+eight onboarding cases. Both invariant scripts, Ruff, formatting, mypy,
+15 import contracts and module registration passed. The guide regenerated
+481 operations and reported 76 existing missing descriptions. Full coverage
+run started. Local Compose project bp-onboardingflow uses ports 55478 and
+56478. From backend in Git Bash activate the venv, source .test-env.sh,
+then export the ignored .env overrides before bare pytest. Next is A2.
+The user authorised changing only the downloaded student's setup in the
+existing SQL-stage test to give it one missing answer.
+
 ## 2026-12-25 — UAT interviews and paid referrals
 
 Combined UAT PR #121 with the referral branch. `0056_merge_referrals_interviews`

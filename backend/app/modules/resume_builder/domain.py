@@ -29,6 +29,8 @@ Three things leave this module:
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
 from calendar import monthrange
 from collections.abc import Mapping, Sequence
@@ -472,6 +474,12 @@ def malformed_date_fields(doc: Mapping[str, Any]) -> list[str]:
             if start_parts and end_parts and end[:precision] < start[:precision]:
                 found.append(f"{section}[{i}].{keys[1]}")
     return found
+
+
+def content_hash(doc: Mapping[str, Any]) -> str:
+    """Stable across a JSONB round trip, including the order of entries."""
+    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def missing_for_push(doc: Mapping[str, Any]) -> list[str]:

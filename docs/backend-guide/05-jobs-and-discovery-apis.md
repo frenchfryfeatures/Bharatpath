@@ -835,6 +835,22 @@ this section is the contract. All four routes need the `CANDIDATE` role and
 *unconfirmed* resume version; scoring starts only when that version is
 confirmed after payment ([04](04-resume-and-scoring-apis.md) §9).
 
+### `GET /candidate/onboarding` — where to continue
+
+Any signed-in candidate can ask. `next_step` is `HOME` for a current or past
+personal member, someone who confirmed a resume, or a college member who
+completed their details. Otherwise a new upload opens `REVIEW`, followed in
+priority by a paused quick build (`RESUME` with `quick_step` from 1 to 5),
+a draft ready to check (`REVIEW`), or `RESUME` for someone starting out.
+Approval leads to `PAYMENT` or, with access, `HOME`.
+
+`has_access` and `through_college` follow the subscription endpoint. Home
+uses `resume_state` (`NONE`, `WAITING`, `SAVED`) to offer the right action.
+`review_version_id` identifies a newer upload the draft has yet to use.
+`score_due` requires access, approval and no earlier confirmation.
+`profile_percent` and `missing_fields` (key, label and editor `held_by`,
+either `RESUME` or `DETAILS`) include the pending review without saving it.
+
 ### `GET /candidate/profile/form` — the field definitions
 
 Both apps draw the form from this rather than keeping their own copies.

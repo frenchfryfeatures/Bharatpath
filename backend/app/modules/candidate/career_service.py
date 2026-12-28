@@ -23,7 +23,7 @@ from app.modules.candidate.career import (
     employment_dates_ordered,
     future_dates,
     match_terms,
-    missing_required,
+    progress,
     trimmed,
     without_refused_dates,
 )
@@ -177,17 +177,12 @@ async def save_details(
             params={"fields": ahead},
         )
     await validate_profile(session, payload.details, old.details, ctx.user_id)
-    from app.modules.education_taxonomy.domain import missing_custom_fields
     from app.modules.education_taxonomy.service import validate_profile as validate_education
 
     await validate_education(session, payload.details, old.details, ctx.user_id)
-    missing = missing_required(payload.details) if payload.complete else []
-    if payload.complete:
-        missing = list(dict.fromkeys([*missing, *missing_custom_fields(payload.details)]))
     profile = await repository.get_profile(session, user_id=ctx.user_id)
-    if payload.complete and not (profile and profile.full_name):
-        missing.append("full_name")
-    if missing:
+    _, missing = progress(payload.details, profile.full_name if profile else None)
+    if payload.complete and missing:
         raise CareerIncompleteError(params={"fields": missing})
     # Keep the selected document until shared edits are applied below.
     version_id = (

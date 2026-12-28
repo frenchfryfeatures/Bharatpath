@@ -665,6 +665,15 @@ async def saved_primary(session: AsyncSession, *, user_id: uuid.UUID) -> Any:
     return await repository.get_version(session, user_id=user_id, resume_version_id=primary_id)
 
 
+async def onboarding_versions(
+    session: AsyncSession, *, user_id: uuid.UUID
+) -> tuple[tuple[uuid.UUID, datetime] | None, bool]:
+    """Include a newer upload even when history has a saved primary."""
+    newest = await repository.newest_text_version(session, user_id=user_id)
+    confirmed = await repository.last_confirmed_at(session, user_id=user_id)
+    return newest, confirmed is not None
+
+
 async def newest_text_version(
     session: AsyncSession, *, user_id: uuid.UUID
 ) -> tuple[uuid.UUID, datetime] | None:

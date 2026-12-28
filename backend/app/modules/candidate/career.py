@@ -161,6 +161,34 @@ class CareerSaveRequest(ApiSchema):
     complete: bool = False
 
 
+def required_keys(details: CareerDetails) -> list[str]:
+    """Use the published form conditions, including one check for total experience."""
+    from app.modules.education_taxonomy.domain import PROFILE_KEYS
+
+    required = ["full_name"]
+    for field in form_fields():
+        if matches(field["rules"]["required_when"], details):
+            required.append(field["key"])
+    if details.work_status == "EXPERIENCED":
+        required.append("experience_years")
+    custom = False
+    for key in PROFILE_KEYS.values():
+        custom = custom or key in details.education_others
+        if custom and key not in required:
+            required.append(key)
+    return required
+
+
+def progress(details: CareerDetails, full_name: str | None) -> tuple[int, list[str]]:
+    from app.modules.education_taxonomy.domain import missing_custom_fields
+
+    missing = list(dict.fromkeys([*missing_required(details), *missing_custom_fields(details)]))
+    if not full_name or not full_name.strip():
+        missing.append("full_name")
+    total = len(required_keys(details))
+    return 100 * (total - len(missing)) // total, missing
+
+
 def missing_required(details: CareerDetails) -> list[str]:
     missing = []
     for field in form_fields():

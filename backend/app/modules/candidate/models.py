@@ -54,6 +54,10 @@ class CandidateProfile(Base):
         ForeignKey("resume_versions.id", ondelete="SET NULL"),
         index=True,
     )
+    approved_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("resume_versions.id", ondelete="SET NULL"), index=True
+    )
+    profile_percent: Mapped[int | None]
     career: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
