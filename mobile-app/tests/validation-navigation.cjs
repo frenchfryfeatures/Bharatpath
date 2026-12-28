@@ -70,10 +70,10 @@ findMissing(careerAst);
 const missingCompiled = ts.transpileModule(`exports.reveal = ${missingHandler}`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
-for (const [missing, mode, expectedStep, expectedTarget] of [
-  [['full_name'], 'manual', 0, 'fullName'],
-  [['phone'], 'manual', 1, 'phone'],
-  [['qualification'], 'conversation', 2, 'conversation-answer'],
+for (const [missing, expectedStep, expectedTarget] of [
+  [['full_name'], 0, 'fullName'],
+  [['phone'], 0, 'phone'],
+  [['qualification'], 2, 'qualification'],
 ]) {
   let step, target;
   const fields = [
@@ -81,11 +81,10 @@ for (const [missing, mode, expectedStep, expectedTarget] of [
     { key: 'qualification', section: 'education', label: 'Qualification' },
   ];
   const context = {
-    exports: {}, fields, draft: {}, onboarding: true, step: 3, onboardingMode: mode,
+    exports: {}, fields, draft: {}, step: 3,
     groups: [{ key: 'basic' }, { key: 'employment' }, { key: 'education' }, { key: 'preferences' }],
-    fieldVisible: () => true, conversationFieldsForStep: () => fields,
-    setErrors() {}, setError() {}, setServerRequiresSkills() {}, setStepDone() {},
-    setQuestionIndex() {}, setConversationHistory() {}, setConversationInput() {}, setAttempts() {}, setConversationError() {},
+    fieldVisible: () => true,
+    setErrors() {}, setError() {}, setServerRequiresSkills() {},
     setStep: (value) => { step = value; }, setInvalidTarget: (value) => { target = value.key; },
   };
   vm.runInNewContext(missingCompiled, context);

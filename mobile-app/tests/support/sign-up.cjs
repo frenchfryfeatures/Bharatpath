@@ -147,6 +147,7 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     },
     '@/services/api/onboardingState': state,
     '@/services/api/career': { ...career, intakeCareerResume: (file) => read(file.fileName), getCareerFields: async () => [
+      { key: 'work_status', label: 'Work status', type: 'select', required: true, section: 'employment', options: [{ value: 'FRESHER', label: 'Fresher' }] },
       { key: 'gender', label: 'Gender', type: 'select', required: true, section: 'preferences', options: [{ value: 'FEMALE', label: 'Female' }, { value: 'MALE', label: 'Male' }] },
       { key: 'course_type', label: 'Course type', type: 'select', required: true, section: 'education', options: [{ value: 'FULL_TIME', label: 'Full time' }] },
       { key: 'annual_salary', label: 'Annual Salary', type: 'number', required: false, section: 'employment', options: [] },

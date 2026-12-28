@@ -207,7 +207,7 @@ test('the guided questions: an answer needs a letter or a digit, as on the websi
 // ---- When scoring starts -----------------------------------------------------
 
 test('every page says that a plan or a college seat starts the scoring', () => {
-  for (const file of ['screens/onboarding/IntroScreen.tsx', 'screens/onboarding/ParsingScreen.tsx', 'screens/profile/CareerDetailsScreen.tsx']) {
+  for (const file of ['screens/onboarding/IntroScreen.tsx', 'screens/onboarding/ParsingScreen.tsx']) {
     const words = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\s+/g, ' ');
     assert.ok(words.includes('Scoring starts once you have a plan or a college seat.'), file);
     assert.doesNotMatch(words, /scoring starts after/i, file);

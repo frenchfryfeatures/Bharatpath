@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B5: the old sign-up form and chat are gone from the app
+
+B5 is finished, and with it Part B, the app.
+
+- `CareerDetailsScreen` lost the sign-up form and the chat, which only sign-up opened:
+  2,340 lines became 1,192. A member's profile form works as before.
+- Tests that read the old form now hold the same promises on the screens that replaced
+  it: `sign-up-steps`, `profile-not-loaded`, `validation-navigation`, `legal-links` and
+  `sign-up-reasons`.
+- *Left on purpose:* `ConversationPrompt`, the chat's questions and storage, and
+  `PaidScoringScreen` are no longer opened, but tests outside the plan's list still read
+  them. Removing them with those tests is a separate decision.
+
+All 98 app test files pass; types and lint are clean. The app needs a new store build,
+after the server is deployed. Not tried with a real AI or a real phone.
+Next: Part C, the website, on its own branch.
+
+---
+
 ## 2026-12-28 — Student onboarding B5, step 3: finishing the profile, and the words about AI
 
 - "Finish profile" opens the profile form in editing, at the first missing answer.
