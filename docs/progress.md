@@ -9,6 +9,22 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — The app's first page has a white panel with the ways in
+
+From the user's own reference. The picture, the title and the words are the same.
+
+- Below them is a white panel: "Create Account", "Have an account? Sign In", and
+  "By continuing, you agree to our Terms and Privacy Policy." Both names open their page.
+- The page is a little warmer (`surface.tint`) so the panel stands out from it.
+- The picture is never taller than its own shape, and gives way on a small phone.
+- No Apple or Google button: neither sign-in exists.
+- `tests/first-screen.cjs` (7 tests). Looked at in a browser at 320, 360 and 430 wide.
+
+All 99 app test files pass; types clean, lint 0 errors. The website keeps its own first
+page for now: the user wants the app's screens finished before the website starts.
+
+---
+
 ## 2026-12-28 — The student onboarding, walked through in the app
 
 The app was built for the browser and driven at phone size against its own server, a new

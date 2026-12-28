@@ -235,9 +235,11 @@ Logo animation. Hold it only until the router has decided, up to about 1.5s,
 not the mockup's 3.9s. The user can tap to skip.
 
 #### S2 · Intro — mockup 02
-- Headline and one sentence about the score.
-- **"Get started"** → S3. **"I already have an account"** → S4 (the language
-  still defaults to the device language).
+- The picture, a headline and one sentence about the score, with a white panel
+  below (the app, 2026-12-28; the website still has the older buttons).
+- **"Create Account"** → S3. **"Have an account? Sign In"** → S4 (the language
+  still defaults to the device language). The line under them opens the
+  Terms and the Privacy Policy. No Apple or Google button: neither exists.
 - Change the mockup's "Get started free" copy. Nothing is free.
 
 #### S3 · Language — mockup 03
