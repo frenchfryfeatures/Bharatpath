@@ -200,7 +200,8 @@ async def save(
         if waiting := await builder.onboarding_draft(session, ctx):
             others = [professional.checked(waiting.content)]
 
-    beside = records.kept(payload.records, stored, doc, *others)
+    said = await career_service.listed(session, payload.records, profile.details, ctx.user_id)
+    beside = records.kept(said, stored, doc, *others)
     details = await career_service.settle(
         session,
         old=old,

@@ -9,6 +9,20 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 - An answer under Others is reviewed for every job and study
+
+**Career details everywhere, server task S4.** Migration `0062_others_in_every_entry`.
+
+- What a student types under "Others" on any job or study is now checked and sent for staff review, not only
+  the latest job's. When staff approve or merge it, that entry is corrected too, and an option used only by
+  an earlier job counts as used. Who may resolve a suggestion did not change.
+- On the way to a resume nothing refuses: typed text that is on the list becomes that option, a choice
+  that is gone is emptied, and past 40 suggestions a day the text is kept and not sent.
+  `PUT /candidate/profile/details` still refuses, as installed apps expect.
+- In a list, an entry is corrected only under the parent the text was typed below.
+
+---
+
 ## 2026-12-29 - Read and save every job, project and study on the profile
 
 **Career details everywhere, server task S3.** `GET` and `PUT /candidate/profile/career` (`candidate/career_lists.py`,

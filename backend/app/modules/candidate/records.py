@@ -124,11 +124,11 @@ def _starting_year(entry: Doc) -> int | None:
     return int(year) if year.isdigit() and 1950 <= int(year) <= 2100 else None
 
 
-def _as_job(record: JobRecord) -> Doc:
+def as_job(record: JobRecord) -> Doc:
     return {"company": record.company_name, "start_date": record.employment_start}
 
 
-def _as_study(record: EducationRecord) -> Doc:
+def as_study(record: EducationRecord) -> Doc:
     return {
         "institution": record.institution,
         "start_date": str(record.starting_year or ""),
@@ -140,11 +140,11 @@ def fitted(records: CareerRecords, doc: Doc) -> CareerRecords:
     """One record for each entry of this document, in its order."""
     jobs, education = _jobs(doc), doc["education"]
     kept_jobs = paired(
-        [_job_name(job) for job in jobs], [(_job_name(_as_job(r)), r) for r in records.jobs], _SAME
+        [_job_name(job) for job in jobs], [(_job_name(as_job(r)), r) for r in records.jobs], _SAME
     )
     kept_education = paired(
         [_study_name(entry) for entry in education],
-        [(_study_name(_as_study(r)), r) for r in records.education],
+        [(_study_name(as_study(r)), r) for r in records.education],
         _SAME,
     )
     return records.model_copy(
@@ -290,7 +290,7 @@ def follow(records: CareerRecords, before: CareerDetails, details: CareerDetails
     if records.experience_years is not None and details.work_status == "EXPERIENCED":
         after.experience_years = details.experience_years
         after.experience_months = details.experience_months
-    at = job_named(before, [_as_job(job) for job in after.jobs])
+    at = job_named(before, [as_job(job) for job in after.jobs])
     if at is not None and details.company_name:
         answers = _read(
             details, ("company_name", "employment_start", *SALARY, "notice_period", *TAXONOMY)
@@ -299,7 +299,7 @@ def follow(records: CareerRecords, before: CareerDetails, details: CareerDetails
     elif details.company_name and len(after.jobs) < 40:
         after.jobs.append(JobRecord(**_read(details, tuple(JobRecord.model_fields))))
     if after.education and details.highest_qualification:
-        studies = [_as_study(study) for study in after.education]
+        studies = [as_study(study) for study in after.education]
         levels = [study.highest_qualification for study in after.education]
         at = study_named(before, studies, levels)
         if at is None:

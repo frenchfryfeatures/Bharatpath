@@ -544,25 +544,53 @@ async def settle(
     return records.onto(details, beside, doc, whole=whole)
 
 
-async def _from_the_lists(
-    session: AsyncSession, details: CareerDetails, before: CareerDetails, user_id: uuid.UUID
-) -> CareerDetails:
+async def _from_the_lists[T: (CareerDetails, records.JobRecord, records.EducationRecord)](
+    session: AsyncSession, answers: T, before: Any, user_id: uuid.UUID
+) -> T:
     """The choices checked against the lists. One that is gone is left out for
     them to answer again: nothing may refuse them on the way to Payment."""
     from app.modules.education_taxonomy.service import validate_profile as validate_education
     from app.modules.taxonomy.service import validate_profile
 
+    empty = type(answers)()
     for validate, keys in (
         (validate_profile, records.TAXONOMY),
         (validate_education, records.COURSE),
     ):
-        tried = details.model_copy(deep=True)
+        if not hasattr(answers, keys[0]) or all(
+            getattr(answers, key) == getattr(empty, key) for key in keys
+        ):
+            continue
+        tried = answers.model_copy(deep=True)
         try:
-            await validate(session, tried, before, user_id)
+            await validate(session, tried, before, user_id, forgiving=True)
         except ValidationError:
-            tried = professional.emptied(details, keys)
-        details = tried
-    return details
+            tried = answers.model_copy(update={key: getattr(empty, key) for key in keys})
+        answers = tried
+    return answers
+
+
+async def listed(
+    session: AsyncSession, said: records.CareerRecords, before: CareerDetails, user_id: uuid.UUID
+) -> records.CareerRecords:
+    """The same for every job and study, so that what they typed under "Others"
+    on an earlier job is reviewed like the latest one's."""
+    jobs = []
+    for job in said.jobs:
+        named = professional.job_named(before, [records.as_job(job)]) == 0
+        known = before if named else records.JobRecord()
+        jobs.append(await _from_the_lists(session, job, known, user_id))
+    education = []
+    for study in said.education:
+        named = (
+            professional.study_named(
+                before, [records.as_study(study)], [study.highest_qualification]
+            )
+            == 0
+        )
+        chosen = before if named else records.EducationRecord()
+        education.append(await _from_the_lists(session, study, chosen, user_id))
+    return said.model_copy(update={"jobs": jobs, "education": education})
 
 
 async def publish_facts(
@@ -588,7 +616,7 @@ async def publish_facts(
     earlier = row.approved_version_id if row and approving else None
     # An entry left empty is kept in the draft and is nobody's job or course.
     given, doc = doc, filled(doc)
-    beside = _records(row)
+    beside = await listed(session, _records(row), old.details, ctx.user_id)
     details = answers or await settle(
         session,
         old=old.details,
@@ -632,14 +660,17 @@ async def settle_answers(session: AsyncSession, ctx: TenantContext) -> None:
     if row is None or not doc:
         return
     old, doc = _response(row).details, professional.checked(doc)
-    details = await settle(
-        session, old=old, base=doc, doc=doc, beside=_records(row), approving=False
-    )
+    beside = await listed(session, _records(row), old, ctx.user_id)
+    details = await settle(session, old=old, base=doc, doc=doc, beside=beside, approving=False)
     details = await _from_the_lists(session, details, old, ctx.user_id)
     await repository.set_career(
         session,
         user_id=ctx.user_id,
-        career={**row.career, "details": details.model_dump(mode="json")},
+        career={
+            **row.career,
+            "details": details.model_dump(mode="json"),
+            "records": beside.model_dump(mode="json"),
+        },
         city=row.city,
     )
 

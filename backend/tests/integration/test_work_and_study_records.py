@@ -150,21 +150,35 @@ async def test_a_job_taken_out_takes_its_salary_and_a_later_raise_is_kept(
     assert (await _saved(client, me))["details"]["annual_salary"] == 1_200_000
 
 
+@pytest.mark.parametrize("known", [True, False])
 async def test_a_choice_that_is_gone_from_the_list_never_stops_them(
-    client: Any, mint_token: Any, s3: Any
+    client: Any, mint_token: Any, s3: Any, known: bool
 ) -> None:
+    """The entry is asked again, unless their resume says it in its own words:
+    then it is read from there, as for somebody who never chose (2026-12-29)."""
+    async with sessions(_seed_url())() as session, session.begin():
+        await seed(session, ROWS)
     me, draft = await _built(client, mint_token)
     gone = json.loads(json.dumps(BESIDE))
     gone["jobs"][0] |= {"industry": "Old", "industry_id": str(uuid.uuid4()), "taxonomy_others": {}}
     gone["education"][0] |= {"course": "Old", "course_id": str(uuid.uuid4())}
     gone["education"][0]["highest_qualification"] = "Old"
-    assert (await _put(client, me, draft, records=gone)).status_code == 200
+    content = json.loads(json.dumps(draft["content"]))
+    if not known:
+        for study in content["education"]:
+            study |= {"qualification": "Own studies", "field_of_study": ""}
+    said = await _put(client, me, draft, records=gone, content=content)
+    assert said.status_code == 200, said.text
     approved = await _approve(client, me)
     assert approved.status_code == 200, approved.text
     details = (await _saved(client, me))["details"]
     assert details["industry"] == "" and details["industry_id"] is None
-    assert details["course"] == "" and details["annual_salary"] == 845_321
-    assert "course" in {field["key"] for field in approved.json()["missing_fields"]}
+    assert (details["course"], bool(details["course_id"])) == (
+        ("MBA / PGDM", True) if known else ("", False)
+    )
+    assert details["annual_salary"] == 845_321
+    missing = {field["key"] for field in approved.json()["missing_fields"]}
+    assert ("course" in missing) is not known
 
 
 async def test_an_uploaded_resume_opens_with_its_courses_found_in_the_lists(

@@ -368,8 +368,14 @@ async def submit_other(
     return row
 
 
-async def validate_profile(session: AsyncSession, details: Any, previous: Any, user_id: Any) -> Any:
-    """Labels are snapshots. Existing hidden IDs remain valid; new IDs must be visible."""
+async def validate_profile(
+    session: AsyncSession, details: Any, previous: Any, user_id: Any, *, forgiving: bool = False
+) -> Any:
+    """Labels are snapshots. Existing hidden IDs remain valid; new IDs must be visible.
+
+    `forgiving`: on the way to a resume, where nothing may refuse. Typed text
+    that is on the list becomes that option, and past the day's limit it stays
+    as text without being suggested."""
     chain: dict[str, str] = {}
     custom_parent = False
     for level in LEVELS:
@@ -445,6 +451,8 @@ async def validate_profile(session: AsyncSession, details: Any, previous: Any, u
                     == (UUID(parent) if parent else None)
                 )
             match = await session.scalar(query) if not custom_parent else None
+            if match and match.is_visible and forgiving:
+                details.taxonomy_others.pop(key, None)
             explicitly_other = key in details.taxonomy_others
             if match and explicitly_other and match.is_visible:
                 raise ConflictError(
@@ -459,13 +467,22 @@ async def validate_profile(session: AsyncSession, details: Any, previous: Any, u
             else:
                 setattr(details, key, clean_name(value))
                 details.taxonomy_others[key] = clean_name(value)
-                await submit_other(
-                    session, level, value, UUID(parent) if parent else None, dict(chain), user_id
-                )
+                try:
+                    await submit_other(
+                        session,
+                        level,
+                        value,
+                        UUID(parent) if parent else None,
+                        dict(chain),
+                        user_id,
+                    )
+                except RateLimitedError:
+                    if not forgiving:
+                        raise
                 chain[level + "_text"] = normalize(value)
                 custom_parent = True
         else:
-            if any(
+            if not forgiving and any(
                 getattr(details, PROFILE_KEYS[child] + "_id")
                 for child in LEVELS[LEVELS.index(level) + 1 :]
             ):
