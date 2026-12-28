@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, CaretDown, CaretRight, Plus, Trash } from 'phosphor-react-native';
+import { ArrowLeft, CaretDown, CaretLeft, Plus, Trash } from 'phosphor-react-native';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
@@ -104,21 +104,21 @@ export function LinesBox({ value, onChange, ...box }: { label: string; hint?: st
   );
 }
 
-/** One line that opens to its boxes and closes again. While open, the page scrolls to it for every new `look`; 0 stays put. */
+/** A white card whose one line opens to its boxes and closes again. While open, the page scrolls to it for every new `look`; 0 stays put. */
 export function Toggle({ title, detail, problem, open, look = 1, onPress, children }: { title: string; detail?: string; problem?: string; open: boolean; look?: number; onPress: () => void; children: React.ReactNode }) {
-  const Caret = open ? CaretDown : CaretRight;
+  const Caret = open ? CaretDown : CaretLeft;
   const reveal = useRef(useReveal());
   const place = useRef<View>(null);
   // The one closed above it was long, so this one has moved.
-  useEffect(() => { if (open && look) reveal.current?.(place.current, 0); }, [open, look]);
+  useEffect(() => { if (open && look) reveal.current?.(place.current, 8); }, [open, look]);
   return (
     <View ref={place} style={styles.toggle}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
-        <Caret size={18} color={Colors.brandAccent} weight="bold" />
         <View style={styles.fill}>
           <Text style={styles.toggleTitle}>{title}</Text>
           {!open && !!(problem ?? detail) && <Text style={problem ? styles.error : styles.hint}>{problem ?? detail}</Text>}
         </View>
+        <Caret size={18} color={Colors.brandAccent} weight="bold" />
       </Pressable>
       {open && <View style={styles.opened}>{children}</View>}
     </View>
@@ -161,13 +161,13 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   apart: { alignItems: 'flex-start' },
   currency: { width: 124 },
-  // No box around a form: the page's own margins are all it gives up.
-  section: { gap: 10 },
+  section: { gap: 12 },
   sectionTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 25, color: Colors.navy },
-  toggle: { borderBottomWidth: 1, borderBottomColor: Colors.surface.border },
-  toggleRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  // As far out into the page's margins as its own go in, so its words and boxes start where the page's do and lose no width.
+  toggle: { marginHorizontal: -10, borderWidth: 1, borderRadius: 16, borderColor: Colors.surface.border, backgroundColor: Colors.surface.card },
+  toggleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 9, paddingVertical: 10 },
   pressed: { opacity: 0.6 },
   toggleTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
-  opened: { gap: 14, paddingTop: 6, paddingBottom: 14 },
+  opened: { gap: 14, paddingHorizontal: 9, paddingTop: 2, paddingBottom: 12 },
   add: { minHeight: 44, alignSelf: 'flex-start' },
 });

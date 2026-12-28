@@ -9,6 +9,29 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Each entry is a white card with its arrow at the end
+
+Asked for by the user: the arrow before the words pushed them out of line with the labels, and
+each toggle should be white with very little margin around its boxes.
+
+- **A job, internship, project or degree is a white card** (`Toggle` in `QuickParts.tsx`). Its
+  words are on the left and its arrow ends the row: towards the words while closed, down while
+  open.
+- **The card reaches 10 out into the page's margins and its own come 10 in**, so its words,
+  labels and boxes start on the same line as everything else on the page and no box lost any
+  width. Change one of the two numbers and the other must follow; `entry-cards.cjs` holds them.
+- An opened card stops 8 below the top of the page, so its upper edge shows.
+- The same card is on "Your work so far", "Where did you study?" and Check your details.
+
+Tests: new `entry-cards.cjs` (2). All 106 app test files pass, types clean, lint 0 errors.
+Looked at in a browser: work, education and Check your details at 390 wide, education at 320
+too, with entries open, closed and with answers missing. Not seen on a real phone. No server
+change.
+
+**Next:** the user's next onboarding screen. The website waits until they say the app is done.
+
+---
+
 ## 2026-12-28 — Slimmer boxes, switches and tabs on the forms
 
 Asked for by the user: the boxes and the Yes/No switch looked too tall.
