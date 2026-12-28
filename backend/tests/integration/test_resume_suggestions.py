@@ -1,5 +1,5 @@
-"""Points and resume lines for a typed resume (A8, 2026-12-28). They help, and
-nothing about them can stop or change what the student is doing."""
+"""Points for a typed resume (A8, 2026-12-28). They help, and nothing about them
+can stop or change what the student is doing."""
 
 import json
 from typing import Any
@@ -10,7 +10,6 @@ from pydantic import SecretStr
 from app.core import db, ratelimit
 from app.core.openai_responses import OpenAIUnavailableError
 from app.modules.resume import points as resume_points
-from app.modules.resume import polish as resume_polish
 from app.settings import get_settings
 from tests.integration.test_draft_source import _open
 from tests.integration.test_resume_builder import BUILDER, DRAFT, _fill, _onboarded, _read_version
@@ -20,7 +19,6 @@ pytestmark = pytest.mark.integration
 
 POINT = {"section": "experience", "entry": 0, "advice": "Say what changed after your work."}
 WORK = {"job_title": "Cashier", "company": "Reliance", "description": "billing for 40 people daily"}
-MAP = {"name": "Campus map", "description": "made a map of the campus with friends"}
 
 
 class Model:
@@ -59,7 +57,6 @@ def model(monkeypatch: pytest.MonkeyPatch) -> Model:
     )
     monkeypatch.setattr(resume_points, "get_settings", lambda: settings)
     monkeypatch.setattr(resume_points, "create_json_response", fake)
-    monkeypatch.setattr(resume_polish, "create_json_response", fake)
     return fake
 
 
@@ -134,21 +131,20 @@ async def test_points_about_words_changed_meanwhile_are_not_kept(
     assert draft["points"] == [] and draft["content"]["experience"][0]["company"] == "D-Mart"
 
 
-@pytest.mark.parametrize("what", ["points", "polish"])
 @pytest.mark.parametrize("trouble", ["down", "nonsense", "limit", "not set up"])
 async def test_trouble_is_an_answer_and_never_an_error(
-    client: Any, mint_token: Any, model: Model, monkeypatch: Any, what: str, trouble: str
+    client: Any, mint_token: Any, model: Model, monkeypatch: Any, trouble: str
 ) -> None:
     me = await _onboarded(client, mint_token, answers=False)
     before = await _fill(client, me, experience=[WORK])
     model.answer = "nonsense" if trouble == "nonsense" else OpenAIUnavailableError("timeout")
     if trouble == "limit":
-        policy = ratelimit.policies()[f"resume.{what}"]
+        policy = ratelimit.policies()["resume.points"]
         for _ in range(policy.limit):
-            await ratelimit.enforce(f"resume.{what}", subject=str(me["id"]))
+            await ratelimit.enforce("resume.points", subject=str(me["id"]))
     if trouble == "not set up":
         monkeypatch.setattr(resume_points, "get_settings", get_settings)
-    answer = await _post(client, me, what)
+    answer = await _post(client, me, "points")
     asked = trouble in ("down", "nonsense")
     assert len(model.asked) == int(asked)
     assert answer["status"] == "UNAVAILABLE"
@@ -171,52 +167,9 @@ async def test_nothing_to_say_about_an_empty_resume(
 ) -> None:
     me = await _onboarded(client, mint_token, answers=False)
     assert (await _post(client, me, "points"))["status"] == "UNAVAILABLE"
-    empty = {"status": "READY", "entries": [], "skills": []}
-    assert await _post(client, me, "polish") == empty
     await _fill(client, me)
     assert (await _post(client, me, "points"))["status"] == "UNAVAILABLE"
-    assert await _post(client, me, "polish") == empty
     assert not model.asked
-
-
-async def test_lines_come_back_beside_their_own_words_while_they_type_on(
-    client: Any, mint_token: Any, model: Model
-) -> None:
-    me = await _onboarded(client, mint_token, answers=False)
-    await _fill(client, me, experience=[WORK], projects=[MAP], skills=["Excel"])
-    job = {"section": "experience", "entry": 0, "lines": ["Handled billing for 40 people a day."]}
-    project = {"section": "projects", "entry": 0, "lines": ["Mapped the campus for 900 people."]}
-    ghost = {"section": "projects", "entry": 7, "lines": ["Made something else."]}
-    model.answer = {"entries": [job, project, ghost], "skills": ["Billing", "excel"]}
-
-    async def next_screen() -> None:
-        model.meanwhile = None
-        await _fill(client, me, education=[{"institution": "Fergusson College"}])
-
-    model.meanwhile = next_screen
-    answer = await _post(client, me, "polish")
-    kept = {"section": "experience", "own": WORK["description"], "polished": job["lines"]}
-    # The project line held a number they never wrote, so their words stay.
-    assert answer == {"status": "READY", "entries": [kept], "skills": ["Billing"]}
-    assert model.held == [0]
-    assert "Priya" not in model.asked[0]["user_text"]
-    draft = await _draft(client, me)
-    assert draft["own_words"] == [kept]
-    assert draft["content"]["experience"][0]["description"] == WORK["description"]
-    assert draft["content"]["education"][0]["institution"] == "Fergusson College"
-    # The screen puts the lines in. They are not polished a second time.
-    lines = {**WORK, "description": "", "highlights": job["lines"]}
-    accepted = await _fill(client, me, experience=[lines])
-    assert accepted["own_words"] == [kept]
-    model.answer = {
-        "entries": [{**project, "lines": ["Mapped the campus with friends."]}],
-        "skills": [],
-    }
-    again = await _post(client, me, "polish")
-    assert [entry["section"] for entry in again["entries"]] == ["projects"]
-    await _fill(client, me, projects=[{**MAP, "description": "Mapped the campus with friends."}])
-    assert await _post(client, me, "polish") == {"status": "READY", "entries": [], "skills": []}
-    assert len(model.asked) == 2 and len((await _draft(client, me))["own_words"]) == 2
 
 
 async def test_saving_the_resume_never_asks_the_ai(

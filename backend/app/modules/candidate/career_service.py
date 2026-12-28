@@ -14,7 +14,7 @@ from app.core.db import connection_given_back
 from app.core.errors import AppError, ConflictError, ValidationError
 from app.core.pagination import IST
 from app.core.tenant import TenantContext
-from app.modules.candidate import professional, repository
+from app.modules.candidate import professional, records, repository
 from app.modules.candidate.career import (
     CareerDetails,
     CareerResponse,
@@ -55,6 +55,7 @@ KEPT_CAREER_BLOCKS: tuple[str, ...] = (
     "name_checks",
     "professional",
     "publication",
+    "records",
     "draft_conflicts",
     "external_resume_unchanged",
 )
@@ -106,6 +107,56 @@ async def get_details(session: AsyncSession, *, ctx: TenantContext) -> CareerRes
     if profile and len(await active_attempts(session, ctx.user_id, profile.career)) >= 3:
         result.resume_name_notice = REVIEW
     return result
+
+
+def _records(profile: CandidateProfile | None) -> records.CareerRecords:
+    saved = (profile.career if profile else None) or {}
+    return records.stored(saved.get("records"), _response(profile).details)
+
+
+async def get_records(session: AsyncSession, ctx: TenantContext) -> records.CareerRecords:
+    """What each job and course holds beside its resume entry. Their own only."""
+    return _records(await repository.get_profile(session, user_id=ctx.user_id))
+
+
+async def save_records(
+    session: AsyncSession, ctx: TenantContext, said: records.CareerRecords
+) -> bool:
+    """Whether anything changed. The profile's own answers wait for approval."""
+    row = await repository.get_profile(session, user_id=ctx.user_id)
+    if said == _records(row):
+        return False
+    career = {**(row.career if row else {}), "records": said.model_dump(mode="json")}
+    await repository.set_career(
+        session, user_id=ctx.user_id, career=career, city=row.city if row else None
+    )
+    return True
+
+
+async def open_studies(session: AsyncSession, ctx: TenantContext, doc: dict[str, Any]) -> None:
+    """Each course of an uploaded resume found in the lists, so that it can be
+    edited as a choice and not as loose text."""
+    from app.modules.education_taxonomy.service import match_education
+
+    kept = await get_records(session, ctx)
+    known = records.fitted(kept, doc).education
+    found = {}
+    for i, entry in enumerate(doc["education"]):
+        if entry["qualification"] and not known[i].highest_qualification:
+            typed = CareerDetails(
+                highest_qualification=entry["qualification"], specialization=entry["field_of_study"]
+            )
+            found[i] = await match_education(session, typed)
+    if found:
+        await save_records(session, ctx, records.with_studies(kept, doc, found))
+
+
+def _followed(career: dict[str, Any], details: CareerDetails) -> dict[str, Any]:
+    """The career document after an answer on the profile changed."""
+    if "records" not in career:
+        return career
+    kept = records.CareerRecords.model_validate(career["records"])
+    return {**career, "records": records.follow(kept, details).model_dump(mode="json")}
 
 
 async def jobs_matching_profile(
@@ -214,7 +265,7 @@ async def save_details(
     row = await repository.set_career(
         session,
         user_id=ctx.user_id,
-        career=saved,
+        career=_followed(saved, payload.details),
         city=normalise_city(payload.details.current_city) if payload.details.current_city else None,
     )
     return await refresh_document(session, ctx, old, row)
@@ -366,13 +417,15 @@ async def read_details(
     *,
     approving: bool,
     from_resume: bool,
+    beside: records.CareerRecords | None = None,
 ) -> CareerDetails:
     """The answers this document gives, over the ones already there.
 
     `approving`: the student has just checked it in onboarding. What an
     earlier resume said about work goes. Where `base` is their own typing and
     not a resume (`from_resume`), what they typed about the same job or
-    college stays wherever this document is silent."""
+    college stays wherever this document is silent. `beside` is what they
+    answered about each job and course that no resume holds."""
     from app.modules.education_taxonomy.service import match_education
 
     before = old
@@ -386,7 +439,31 @@ async def read_details(
         details = await match_education(session, details)
     if approving and not from_resume:
         details = professional.with_typed_answers(old, details, doc)
-    return professional.asking_notice(old, details) if approving else details
+    if not approving:
+        return details
+    details = professional.asking_notice(old, details)
+    return records.onto(details, beside, doc) if beside else details
+
+
+async def _from_the_lists(
+    session: AsyncSession, details: CareerDetails, before: CareerDetails, user_id: uuid.UUID
+) -> CareerDetails:
+    """The choices checked against the lists. One that is gone is left out for
+    them to answer again: nothing may refuse them on the way to Payment."""
+    from app.modules.education_taxonomy.service import validate_profile as validate_education
+    from app.modules.taxonomy.service import validate_profile
+
+    for validate, keys in (
+        (validate_profile, records.TAXONOMY),
+        (validate_education, records.COURSE),
+    ):
+        tried = details.model_copy(deep=True)
+        try:
+            await validate(session, tried, before, user_id)
+        except ValidationError:
+            tried = professional.emptied(details, keys)
+        details = tried
+    return details
 
 
 async def publish_facts(
@@ -415,7 +492,13 @@ async def publish_facts(
         doc,
         approving=approving,
         from_resume=await resume_gave_facts(session, ctx, earlier),
+        beside=_records(row),
     )
+    if approving and "records" in career:
+        details = await _from_the_lists(session, details, old.details, ctx.user_id)
+        # What belonged to an entry they took out goes with it.
+        kept = records.fitted(_records(row), doc)
+        career["records"] = kept.model_dump(mode="json")
     if publication and doc["full_name"] != base["full_name"]:
         try:
             name = normalise_full_name(doc["full_name"])

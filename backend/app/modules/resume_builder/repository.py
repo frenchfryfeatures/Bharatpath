@@ -83,7 +83,7 @@ async def set_source(
         "synced_at": func.clock_timestamp(),
     }
     if replace:
-        values.update(points=points, points_for=points_for, own_words=None)
+        values.update(points=points, points_for=points_for)
     await session.execute(
         update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id).values(**values)
     )
@@ -92,7 +92,7 @@ async def set_source(
 async def keep_beside(
     session: AsyncSession, *, user_id: uuid.UUID, asked: datetime | None = None, **values: Any
 ) -> bool:
-    """Points or their own words, kept beside the draft. It is not an edit, so
+    """Points, kept beside the draft. It is not an edit, so
     `updated_at` stays and an open editor saves as before. With `asked`, only
     if the draft is still the one they were made for."""
     query = update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id)

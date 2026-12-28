@@ -24,7 +24,6 @@ from app.modules.resume_builder.schemas import (
     FromResumeRequest,
     FromResumeResponse,
     PointsResponse,
-    PolishResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -127,19 +126,6 @@ async def points(user: CurrentUser, session: DbSession) -> PointsResponse:
     """For a typed or edited resume; an upload has its points already. Save
     first. `UNAVAILABLE` never stops anything: say so and carry on."""
     return await service.points(session, ctx=user)
-
-
-@router.post(
-    "/polish",
-    response_model=PolishResponse,
-    dependencies=[CandidateOnly],
-    summary="Turn what they typed about their work into resume lines",
-)
-async def polish(user: CurrentUser, session: DbSession) -> PolishResponse:
-    """Save first, ask, and put the lines in the draft yourself. A job's lines
-    are its `highlights` and its `description` is emptied; a project's lines
-    are its `description`, one per line."""
-    return await service.polish(session, ctx=user)
 
 
 @router.post(

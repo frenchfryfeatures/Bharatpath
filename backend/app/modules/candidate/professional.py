@@ -381,7 +381,7 @@ _COURSE_ANSWERS = (
 )
 
 
-def _emptied(details: CareerDetails, keys: Iterable[str]) -> CareerDetails:
+def emptied(details: CareerDetails, keys: Iterable[str]) -> CareerDetails:
     empty = CareerDetails()
     return details.model_copy(update={key: getattr(empty, key) for key in keys})
 
@@ -398,18 +398,18 @@ def without_earlier_job(
     if earlier == jobs:
         return details
     if from_resume and _worked(earlier) and not _worked(jobs):
-        return _emptied(details, ("work_status", *_JOB_ANSWERS))
+        return emptied(details, ("work_status", *_JOB_ANSWERS))
     if jobs and earlier:
         now, before = jobs[summary_index(jobs)], earlier[summary_index(earlier)]
         if now["company"].strip().casefold() == before["company"].strip().casefold():
             return details
-    return _emptied(details, _JOB_ANSWERS)
+    return emptied(details, _JOB_ANSWERS)
 
 
 def without_resume(details: CareerDetails) -> CareerDetails:
     """What is left when a resume we read gives way to one we could not: the
     answers no resume holds. Whether they work now is theirs to change."""
-    return _emptied(
+    return emptied(
         details,
         (
             "current_city",
@@ -429,7 +429,7 @@ def asking_notice(before: CareerDetails, after: CareerDetails) -> CareerDetails:
     the job this has just given them, so it is asked."""
     started = after.currently_employed == "YES" != before.currently_employed
     if started and after.notice_period == "IMMEDIATE":
-        return _emptied(after, ("notice_period",))
+        return emptied(after, ("notice_period",))
     return after
 
 

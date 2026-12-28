@@ -18,6 +18,7 @@ from typing import Literal, get_args
 from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
+from app.modules.candidate.records import CareerRecords
 from app.modules.resume.points import ResumePoint
 from app.modules.resume.structuring import StructuredResume
 
@@ -162,15 +163,9 @@ class DraftRequest(ApiSchema):
     content: StructuredResume
     #: Omitted by an app from before 2026-12-03: the stored style is kept.
     style: DraftStyle | None = None
-
-
-class OwnWords(ApiSchema):
-    """What they typed about one job or project, and the lines made from it.
-    Matched by its words, never by position, so entries can move."""
-
-    section: Literal["experience", "projects"]
-    own: str
-    polished: list[str]
+    #: What each job and course holds that no resume does: salary, industry,
+    #: course type (2026-12-28). Kept on their profile. Omitted: unchanged.
+    records: CareerRecords | None = None
 
 
 class DraftResponse(ApiSchema):
@@ -178,7 +173,8 @@ class DraftResponse(ApiSchema):
     points: list[ResumePoint] = Field(default_factory=list)
     #: False once they edited what the points are about.
     points_current: bool = False
-    own_words: list[OwnWords] = Field(default_factory=list)
+    #: In the order of the jobs and courses in `content`. Theirs only.
+    records: CareerRecords = Field(default_factory=CareerRecords)
     quick_step: int | None = None
     profile_revision: str | None = None
     draft_conflicts: list[str] = Field(default_factory=list)
@@ -243,15 +239,6 @@ class PointsResponse(ApiSchema):
 
     status: Literal["READY", "UNAVAILABLE"]
     points: list[ResumePoint] = Field(default_factory=list)
-
-
-class PolishResponse(ApiSchema):
-    status: Literal["READY", "UNAVAILABLE"]
-    #: Only what got better. The draft itself is not changed: the screen puts
-    #: these in and saves, because they may be typing the next answer.
-    entries: list[OwnWords] = Field(default_factory=list)
-    #: To offer, never added for them.
-    skills: list[str] = Field(default_factory=list)
 
 
 class PushResponse(ApiSchema):

@@ -18,6 +18,16 @@ from app.modules.jobs.domain import MatchTerms
 from app.modules.jobs.domain import education_level_of as education_level_of
 
 Text = Annotated[str, Field(max_length=300)]
+NoticePeriod = Literal[
+    "",
+    "IMMEDIATE",
+    "15_DAYS",
+    "30_DAYS",
+    "60_DAYS",
+    "90_DAYS",
+    "MORE_THAN_90_DAYS",
+    "NOT_WORKING",
+]
 
 INACTIVE_EMPLOYMENT_DEFAULTS = {
     "company_name": "",
@@ -44,16 +54,7 @@ class CareerDetails(ApiSchema):
     annual_salary_currency: Literal["INR", "USD"] = "INR"
     preferred_salary_currency: Literal["INR", "USD"] = "INR"
     annual_salary: Annotated[int | None, Field(default=None, ge=0, le=1_000_000_000)] = None
-    notice_period: Literal[
-        "",
-        "IMMEDIATE",
-        "15_DAYS",
-        "30_DAYS",
-        "60_DAYS",
-        "90_DAYS",
-        "MORE_THAN_90_DAYS",
-        "NOT_WORKING",
-    ] = ""
+    notice_period: NoticePeriod = ""
     key_skills: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=80)]], Field(max_length=100)
     ] = Field(default_factory=list)

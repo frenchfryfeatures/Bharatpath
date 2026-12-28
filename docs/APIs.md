@@ -93,7 +93,6 @@ Candidate's own profile, and — co-located because it needs the display score
 |---|---|---|---|---|---|
 | POST | `/candidate/resume-builder/draft/from-resume` | CANDIDATE | `{resume_version_id, replace?}` | `{readable, draft}` | Fill a private draft from this version. 409 for private edits unless replacement is explicit. |
 | POST | `/candidate/resume-builder/points` | CANDIDATE | — | `{status, points}` | Three ways to improve the saved draft. `UNAVAILABLE` is an answer, never an error |
-| POST | `/candidate/resume-builder/polish` | CANDIDATE | — | `{status, entries, skills}` | Resume lines from what they typed about their work. Does not change the draft |
 | GET | `/candidate/onboarding` | CANDIDATE | — | `OnboardingState` | Next screen, resume status, access and missing profile details. Open before payment. |
 | POST | `/candidate/onboarding/approve` | CANDIDATE | `{expected_updated_at?, resume_version_id?, details}` | `OnboardingState` | The checked details become their resume. Open before payment |
 | POST | `/candidate/onboarding/finish` | CANDIDATE + subscription or seat | — | `OnboardingState` | Sends the approved resume for its first score. Safe to repeat |

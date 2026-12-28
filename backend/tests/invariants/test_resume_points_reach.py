@@ -45,8 +45,9 @@ def test_no_employer_college_or_staff_answer_can_hold_a_point() -> None:
             for name, schema in _reachable(responses, schemas, set()):
                 checked += 1
                 fields = set(schema.get("properties", {}))
-                assert name != ResumePoint.__name__, path
-                assert not fields & {"advice", "points_current", "own_words"}, (path, name)
+                # Nor what they earned at each job, which no resume says.
+                assert name not in {ResumePoint.__name__, "CareerRecords", "JobRecord"}, path
+                assert not fields & {"advice", "points_current"}, (path, name)
     assert checked > 100, "the walk found too little to mean anything"
 
 

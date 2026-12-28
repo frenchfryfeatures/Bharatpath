@@ -440,7 +440,7 @@ _EXPORT_QUERIES: dict[str, str] = {
         SELECT template_key, content, created_at, updated_at, first_downloaded_at,
                last_downloaded_at, download_count, pushed_version_id, pushed_at,
                synced_at, source_version_id, source_hash, quick_step,
-               points, points_for, own_words
+               points, points_for
           FROM resume_builder_drafts WHERE user_id = :user_id
     """,
     # Their conversations with support (2026-11-26), every message in order.

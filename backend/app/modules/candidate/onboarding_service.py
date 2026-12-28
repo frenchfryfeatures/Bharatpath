@@ -44,6 +44,7 @@ async def _preview(
         from_resume=await career_service.resume_gave_facts(
             session, ctx, account.approved_version_id if account else None
         ),
+        beside=career_service._records(account),
     )
     if not details.phone:
         details.phone = indian_mobile(doc["contacts"]["phone"])
@@ -411,6 +412,8 @@ async def _set_details(session: AsyncSession, ctx: TenantContext, answers: dict[
     await repository.set_career(
         session,
         user_id=ctx.user_id,
-        career={**(row.career if row else {}), "details": details.model_dump(mode="json")},
+        career=career_service._followed(
+            {**(row.career if row else {}), "details": details.model_dump(mode="json")}, details
+        ),
         city=row.city if row else None,
     )

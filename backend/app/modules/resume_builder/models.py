@@ -87,7 +87,6 @@ class ResumeBuilderDraft(Base):
     quick_step: Mapped[int | None]
     points: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     points_for: Mapped[str | None] = mapped_column(String(64))
-    own_words: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
 
     __table_args__ = (
         CheckConstraint(_TEMPLATES, name="ck_resume_builder_drafts_template"),

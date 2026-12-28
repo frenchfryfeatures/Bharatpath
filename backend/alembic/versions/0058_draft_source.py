@@ -16,8 +16,7 @@ def upgrade() -> None:
         ADD COLUMN IF NOT EXISTS source_hash varchar(64),
         ADD COLUMN IF NOT EXISTS quick_step integer,
         ADD COLUMN IF NOT EXISTS points jsonb,
-        ADD COLUMN IF NOT EXISTS points_for varchar(64),
-        ADD COLUMN IF NOT EXISTS own_words jsonb
+        ADD COLUMN IF NOT EXISTS points_for varchar(64)
     """)
     op.execute("""
         CREATE INDEX IF NOT EXISTS ix_resume_builder_drafts_source_version_id
@@ -27,7 +26,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     for column in (
-        "own_words",
         "points_for",
         "points",
         "quick_step",

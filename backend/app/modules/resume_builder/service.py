@@ -44,15 +44,15 @@ from app.core.errors import (
 )
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
-from app.modules.candidate import career_service, professional
+from app.modules.candidate import career_service, professional, records
 from app.modules.candidate import service as candidate_service
+from app.modules.candidate.records import CareerRecords
 from app.modules.discovery import service as discovery_service
 from app.modules.discovery.domain import option_key
 from app.modules.identity import service as identity_service
 from app.modules.profile_images import service as photo_service
 from app.modules.resume import domain as resume_domain
 from app.modules.resume import points as resume_points
-from app.modules.resume import polish as resume_polish
 from app.modules.resume import service as resume_service
 from app.modules.resume.points import ResumePoint
 from app.modules.resume.structuring import StructuredResume, structured_view
@@ -67,9 +67,7 @@ from app.modules.resume_builder.schemas import (
     FontInfo,
     FromResumeRequest,
     FromResumeResponse,
-    OwnWords,
     PointsResponse,
-    PolishResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -77,9 +75,6 @@ from app.modules.resume_builder.schemas import (
     TemplateInfo,
     TemplatesResponse,
 )
-
-#: Kept so that the switch back to their own words works on another device.
-MAX_OWN_WORDS: Final = 40
 
 
 class DraftMissingError(NotFoundError):
@@ -196,10 +191,12 @@ async def get_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespon
     row = await repository.get_draft(session, user_id=ctx.user_id)
     if row is None:
         career = await career_service.get_details(session, ctx=ctx)
+        first = await _prefilled(session, ctx)
         return DraftResponse(
             profile_revision=career.updated_at or "empty",
             template_key=domain.DEFAULT_TEMPLATE,
-            content=await _prefilled(session, ctx),
+            content=first,
+            records=await _records(session, ctx, first),
             saved=False,
             photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         )
@@ -240,8 +237,12 @@ async def save_draft(
     step = payload.quick_step
     if current and "quick_step" not in payload.model_fields_set:
         step = current.quick_step
+    beside = payload.records is not None and await career_service.save_records(
+        session, ctx, payload.records
+    )
     if (
         current
+        and not beside
         and current.quick_step == step
         and current.template_key == payload.template_key
         and current.content == content
@@ -303,6 +304,7 @@ async def from_resume(
         points=points,
         points_for=domain.points_hash(content) if points else None,
     )
+    await career_service.open_studies(session, ctx, content)
     row = await repository.get_draft(session, user_id=ctx.user_id)
     assert row is not None
     return FromResumeResponse(readable=True, draft=await _response(session, ctx, row))
@@ -415,41 +417,6 @@ async def points(session: AsyncSession, *, ctx: TenantContext) -> PointsResponse
     return PointsResponse(
         status="READY", points=[ResumePoint.model_validate(point) for point in found]
     )
-
-
-async def polish(session: AsyncSession, *, ctx: TenantContext) -> PolishResponse:
-    """Resume lines from what they typed. The draft is not touched: they are
-    on the next screen by now, and their next save would undo it."""
-    _candidate(ctx)
-    row = await repository.get_draft(session, user_id=ctx.user_id)
-    content = dict(row.content) if row else {}
-    before = list(row.own_words or []) if row else []
-    done = [["\n".join(kept["polished"]), kept["section"]] for kept in before]
-    entries = [
-        entry
-        for entry in resume_polish.wanting(content)
-        if [entry["words"], entry["section"]] not in done
-    ]
-    if not entries:
-        return PolishResponse(status="READY")
-    try:
-        await enforce("resume.polish", subject=str(ctx.user_id))
-        async with connection_given_back(session):
-            better, skills = await resume_polish.polished(content, entries)
-    except (RateLimitedError, resume_points.SuggestionsUnavailable):
-        return PolishResponse(status="UNAVAILABLE")
-    made = [
-        OwnWords(section=entry["section"], own=entry["words"], polished=lines)
-        for entry, lines in better
-    ]
-    if made:
-        again = {(words.section, words.own) for words in made}
-        kept = [words for words in before if (words["section"], words["own"]) not in again]
-        new = [words.model_dump(mode="json") for words in made]
-        await repository.keep_beside(
-            session, user_id=ctx.user_id, own_words=[*new, *kept][:MAX_OWN_WORDS]
-        )
-    return PolishResponse(status="READY", entries=made, skills=skills)
 
 
 def _points(row: ResumeBuilderDraft) -> list[ResumePoint]:
@@ -878,18 +845,23 @@ async def _synced_response(
     )
 
 
+async def _records(session: AsyncSession, ctx: TenantContext, doc: dict[str, Any]) -> CareerRecords:
+    return records.fitted(await career_service.get_records(session, ctx), professional.checked(doc))
+
+
 async def _response(
     session: AsyncSession, ctx: TenantContext, row: ResumeBuilderDraft
 ) -> DraftResponse:
     """The stored draft. `out_of_date` is left False: a response from an
     action that just caught the draft up (refill, keep) has nothing newer."""
+    content = StructuredResume.model_validate(row.content)
     return DraftResponse(
+        records=await _records(session, ctx, content.model_dump(mode="json")),
         points=_points(row),
         points_current=bool(row.points) and row.points_for == domain.points_hash(row.content),
-        own_words=[OwnWords.model_validate(words) for words in row.own_words or []],
         quick_step=row.quick_step,
         template_key=row.template_key,
-        content=StructuredResume.model_validate(row.content),
+        content=content,
         style=DraftStyle.model_validate(row.style or {}),
         photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         saved=True,

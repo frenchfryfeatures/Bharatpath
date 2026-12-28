@@ -51,6 +51,7 @@ console (`/admin/integrity/*`, listed below).
 | GET | `/auth/me` | The caller's resolved identity | [03](03-login-signup-apis.md) |
 | POST | `/auth/referrals` | Track Referral | **missing** |
 | POST | `/auth/referrals/complete` | Referred Signup | **missing** |
+| POST | `/auth/dev/token` | Mint a local test token (local development only) | [03](03-login-signup-apis.md) |
 | POST | `/auth/otp/start` | Phone OTP: rate-limit a sign-in code (deferred; no SMS) — only with `AUTH_PHONE_OTP_ENABLED=true` | [03](03-login-signup-apis.md) |
 
 ## Shared — your own photo (`profile_images`, `/profile`)
@@ -159,7 +160,6 @@ console (`/admin/integrity/*`, listed below).
 | POST | `/candidate/resume-builder/draft/reset` | Start the draft again from the onboarding answers | [18](18-resume-builder-apis.md) |
 | POST | `/candidate/resume-builder/draft/keep` | Keep the draft as it is although a newer CV exists | [18](18-resume-builder-apis.md) |
 | POST | `/candidate/resume-builder/points` | Three ways to improve the resume being built | [18](18-resume-builder-apis.md) |
-| POST | `/candidate/resume-builder/polish` | Turn what they typed about their work into resume lines | [18](18-resume-builder-apis.md) |
 | POST | `/candidate/resume-builder/preview` | Draw a draft in a template, without saving it | [18](18-resume-builder-apis.md) |
 | POST | `/candidate/resume-builder/download` | Download the saved draft as a PDF (counted) | [18](18-resume-builder-apis.md) |
 | POST | `/candidate/resume-builder/push` | Use the saved draft as my resume | [18](18-resume-builder-apis.md) |

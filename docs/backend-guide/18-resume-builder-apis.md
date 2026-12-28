@@ -60,14 +60,13 @@ All require a **candidate** token. Others get 403, no token 401.
 |---|---|
 | `GET /candidate/resume-builder/templates` | The thirteen layouts (`key`, `name`, `description`, `columns`, `supports_photo`, `font`, `accent`), plus `fonts` and `accents` to choose from (§3a) |
 | `GET /candidate/resume-builder/draft` | The saved draft, or a first draft from the CV and the onboarding answers (`saved: false`) |
-| `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content`, optional `style` (§3a; omitted keeps the saved one) |
+| `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content`, optional `style` (§3a) and `records` (below); omitted keeps the saved one |
 | `POST /candidate/resume-builder/draft/from-resume` | Send `resume_version_id` to open that specific version. Returns `{readable, draft}`. If unreadable the draft is null and saved work stays intact. On `409 draft_has_answers`, offer Keep (POST draft/keep) or repeat with `replace: true` after consent. A version belonging to someone else returns 404. |
 | `POST /candidate/resume-builder/draft/reset` | Start again from the CV and the onboarding answers, keeping the template |
 | `POST /candidate/resume-builder/draft/keep` | Keep the draft as it is although a newer CV exists: clears `out_of_date` without changing the content. `404 resume_builder_draft_missing` if nothing is saved |
 | `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `style`. PNG only since 2026-12-03 (`format: "svg"` is 422) |
 | `POST /candidate/resume-builder/download` | The **saved** draft as `application/pdf`. Counted |
 | `POST /candidate/resume-builder/points` | Three ways to improve the saved draft (below) |
-| `POST /candidate/resume-builder/polish` | Resume lines from what they typed about their work (below) |
 | `POST /candidate/resume-builder/push` | Use the saved draft as my resume: an unconfirmed `BUILDER` version with the PDF as its file |
 | `GET /candidate/resume-builder/skills?q=` | Suggestions for the skills box (§3, below), `{"items": ["FastAPI", …]}`, at most 8 |
 
@@ -301,24 +300,36 @@ after an edit. The draft carries them as `points`, with `points_current: false`
 once the resume changed: mark them as older and offer "Get new points". They are
 the student's alone, and never mention the score.
 
-**`POST /candidate/resume-builder/polish`** turns what they typed about each job
-and project into resume lines:
+**What each job and course holds beside the resume** travels with the draft as
+`records` (2026-12-28), on `GET` and on `PUT`:
 
 ```json
-{ "status": "READY",
-  "entries": [ { "section": "experience", "own": "billing for 40 people daily",
-                 "polished": ["Handled billing for 40 people a day."] } ],
-  "skills": ["Billing"] }
+{ "experience_years": 7, "experience_months": 0,
+  "jobs": [ { "company_name": "HDFC Bank", "employment_start": "2023-02",
+              "annual_salary_currency": "INR", "annual_salary": 600000,
+              "notice_period": "30_DAYS", "industry": "Banking", "industry_id": "…",
+              "department": "…", "role_category": "…", "job_role": "…", "taxonomy_others": {} } ],
+  "education": [ { "qualification": "M.Tech", "institution": "IIT Bombay", "starting_year": 2018,
+                   "highest_qualification": "Post Graduation (Masters)", "highest_qualification_id": "…",
+                   "course": "M.Tech", "course_id": "…", "specialization": "…",
+                   "education_others": {}, "course_type": "FULL_TIME" } ] }
 ```
 
-- **It does not change the draft**, because they are typing the next answer by
-  then. Find the entry whose `description` still equals `own` and put the lines
-  in: for a job they become `highlights` and `description` is emptied; for a
-  project they become `description`, one per line. Then save.
-- An entry is missing when nothing better was found: their own words stay.
-- `skills` are to offer, never to add for them.
-- The draft keeps the pairs as `own_words`. Show "Use my own words" while an
-  entry still reads as its `polished` lines.
+- **It is the student's own, and never part of the resume.** `content` goes to
+  employers, so it has no place for a salary. `records` is kept on their profile.
+- `jobs` is in the order of the jobs in `content.experience`, internships left
+  out; `education` is in the order of `content.education`. A record names its
+  entry, so send `company_name` and `employment_start` (or `qualification`,
+  `institution` and `starting_year`) exactly as the entry has them.
+- An internship is an entry in `experience` with `employment_type: "Internship"`;
+  a project is an entry in `projects`. Neither has anything private.
+- `experience_years` null means count it from the dates. A number is theirs and wins.
+- Leave `records` out of a `PUT` and nothing in it changes.
+- Approving gives the profile the answers of the latest job and of the first
+  entry in `education`, and drops the record of an entry that is gone.
+- **The student writes their own description.** One line for each thing they
+  did goes into `highlights`; a project has `description`, one line each. No
+  model rewrites it.
 
 ### `push` response
 
