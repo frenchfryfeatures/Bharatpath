@@ -32,35 +32,6 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const signUp = load('services/profile/signUpProgress.ts');
 const app = load('screens/score/score-view.ts');
 const site = load('features/student/score/missing-score.ts', {}, web);
-const siteSignUp = load('features/student/onboarding/onboarding-status.ts', {}, web);
-
-const saved = { current: true, confirmed: false };
-const scored = { current: true, confirmed: true };
-const draft = { current: false, confirmed: false };
-
-test('who has finished signing up is the same question on the website and in the app', () => {
-  for (const completed of [true, false]) {
-    for (const versions of [[], [draft], [saved], [scored], [draft, { current: false, confirmed: true }]]) {
-      assert.equal(
-        signUp.finishedSignUp({ completed }, versions),
-        siteSignUp.isStudentOnboardingComplete({ fullName: 'Asha' }, { completed }, versions),
-        JSON.stringify({ completed, versions }),
-      );
-    }
-  }
-});
-
-test('nobody who has signed up is sent back to sign-up for having no score', () => {
-  const profile = { completed: true };
-  assert.equal(signUp.opensHome(profile, [saved], { status: 'NOT_REQUESTED' }), true, 'saved a resume, no score asked for');
-  assert.equal(signUp.opensHome(profile, [scored], null), true, 'the plan ended, or the score could not be read');
-  assert.equal(signUp.opensHome(profile, [scored], { status: 'NOT_REQUESTED' }), true, 'the request failed for good');
-  assert.equal(signUp.opensHome(profile, [scored], { status: 'READY' }), true);
-  // A score that is on its way is waited for where it will be revealed.
-  assert.equal(signUp.opensHome(profile, [scored], { status: 'PENDING' }), false);
-  assert.equal(signUp.opensHome(profile, [draft], null), false, 'nothing saved yet');
-  assert.equal(signUp.opensHome({ completed: false }, [scored], null), false);
-});
 
 test('a failed request says nothing about the person', () => {
   for (const status of [0, 408, 429, 500, 502, 503]) assert.equal(signUp.isTemporaryFailure({ status }), true, String(status));
@@ -70,7 +41,7 @@ test('a failed request says nothing about the person', () => {
 });
 
 /** Runs the real home route: where it sent the person, and what the page was given. */
-async function openHome({ score, profile = { completed: true }, versions = [saved], cached = null }) {
+async function openHome({ score, cached = null }) {
   const moved = [];
   const state = [];
   let cursor = 0;
@@ -108,9 +79,6 @@ async function openHome({ score, profile = { completed: true }, versions = [save
     '@/services/api/scoring': {
       getMyScore: answer(score), bandIndex: () => 3, bandLabel: (band) => band && 'Solid', UI_SCORE_MAX: 1000,
     },
-    '@/services/api/career': { getCareerProfile: answer(profile) },
-    '@/services/api/resume': { listResumeVersions: answer(versions) },
-    '@/services/profile/signUpProgress': signUp,
     '@/screens/score/score-view': app,
   });
   const render = () => { cursor = 0; return route.default(); };
@@ -139,7 +107,7 @@ test('the home page opens for a member, with or without a score', async () => {
 });
 
 test('a plan that has ended shows no old score, and leads to the plans', async () => {
-  const ended = await openHome({ score: failure(402), cached: ready, versions: [scored] });
+  const ended = await openHome({ score: failure(402), cached: ready });
   assert.deepEqual(ended.moved, []);
   assert.equal(ended.page.score, undefined);
   assert.equal(ended.page.scoreGain, null);
@@ -148,41 +116,16 @@ test('a plan that has ended shows no old score, and leads to the plans', async (
 });
 
 test('a server that is down moves nobody, and keeps the score the phone has', async () => {
-  const down = await openHome({ score: failure(503), profile: failure(503), cached: ready });
+  const down = await openHome({ score: failure(503), cached: ready });
   assert.deepEqual(down.moved, []);
   assert.equal(down.page.score, 827);
-  assert.deepEqual((await openHome({ score: failure(0), profile: failure(0) })).moved, []);
+  assert.deepEqual((await openHome({ score: failure(0) })).moved, []);
 });
 
-test('only somebody who has not finished, or is signed out, is sent back', async () => {
-  const unfinished = await openHome({ score: failure(402), profile: { completed: false }, versions: [] });
-  assert.deepEqual(unfinished.moved, ['/?step=review']);
-  const signedOut = await openHome({ score: failure(401), profile: failure(401), cached: ready });
-  assert.deepEqual(signedOut.moved, ['/?step=review']);
-});
-
-test('opening the app follows that rule', () => {
-  const index = read('app/index.tsx');
-  const restore = index.split('const restoreOnboarding = async')[1].split('\n  };\n')[0];
-  const home = restore.indexOf('if (opensHome(profile, versions, score))');
-  assert.ok(home > 0, 'the home page is decided by opensHome');
-  assert.ok(home < restore.indexOf("if (!profile.resume_file_id)"), 'before asking for another file');
-  assert.ok(home < restore.indexOf("setStep('scoring')", home), 'and before waiting for a score');
-
-  const failed = restore.split('catch (restoreErr)')[1];
-  assert.ok(failed.indexOf('isTemporaryFailure(restoreErr)') > 0);
-  assert.ok(
-    failed.indexOf('isTemporaryFailure(restoreErr)') < failed.indexOf("setStep('review')"),
-    'a server that is down never sends anyone to sign-up',
-  );
-  assert.match(failed, /status === 401[\s\S]*setStep\('login'\)[\s\S]*setStep\('review'\)/, 'an expired login is asked to log in');
-  assert.match(failed, /Try again/);
-  assert.match(failed, /Log out/, 'nobody is left on a page with no way out');
-
-  // Home only sends back somebody who has not finished; they carry on from the
-  // step they stopped at, not from the first form.
-  const param = index.split("if (params.step === 'review') {")[1].split('return;')[0];
-  assert.match(param, /setStep\('splash'\)/);
+test('a login that has ended is sorted out where the app starts', async () => {
+  // Who may be on Home at all is `OnboardingGate`'s to say (`onboarding-flow.cjs`).
+  const signedOut = await openHome({ score: failure(401), cached: ready });
+  assert.deepEqual(signedOut.moved, ['/?step=continue']);
 });
 
 test('each missing score says what is true, and what to do about it', () => {
@@ -306,10 +249,8 @@ test('a score that failed for good stops the waiting page and says what happened
   }
 });
 
-test('signing up without a score opens no score reveal and no card to share', () => {
-  const index = read('app/index.tsx');
-  assert.match(index, /onContinueWithoutScore=\{\(\) => setStep\('notifications'\)\}/);
-  assert.match(index, /const afterNotifications = \(\) => \{\s*if \(candidateScore\?\.value != null\) setStep\('share'\);\s*else router\.replace\('\/home'\);/);
+test('the notification question leads to the card only when there is a score to share', () => {
+  assert.match(read('app/index.tsx'), /const afterNotifications = \(\) => \{\s*if \(candidateScore\?\.value != null\) setStep\('share'\);\s*else router\.replace\('\/home'\);/);
 });
 
 test('the score reveal draws no dial, and says nothing about the next band', () => {

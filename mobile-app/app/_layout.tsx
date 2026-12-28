@@ -12,6 +12,7 @@ import { configureNotificationPresentation } from '@/services/notifications/devi
 import { AppAlertRoot } from '@/components/feedback/AppAlert';
 import { AppToastRoot } from '@/components/feedback/AppToast';
 import { PushNotificationBridge } from '@/components/PushNotificationBridge';
+import { OnboardingGate } from '@/components/OnboardingGate';
 import { installGlobalErrorLogger, logger } from '@/utils/logger';
 import { getBaseUrl } from '@/services/api/client';
 import { SystemNavigationFrame } from '@/components/layout/SystemNavigationFrame';
@@ -68,6 +69,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <PushNotificationBridge />
+      <OnboardingGate />
       <AppProvider>
         <SystemNavigationFrame manageNativeBar>
           <ThemeProvider value={APP_THEME}>

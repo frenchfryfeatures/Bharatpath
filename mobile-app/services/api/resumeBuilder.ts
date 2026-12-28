@@ -7,6 +7,7 @@
  * - GET /candidate/resume-builder/templates
  * - GET /candidate/resume-builder/draft
  * - PUT /candidate/resume-builder/draft
+ * - POST /candidate/resume-builder/draft/from-resume
  * - POST /candidate/resume-builder/draft/reset
  * - POST /candidate/resume-builder/preview
  * - POST /candidate/resume-builder/download
@@ -194,6 +195,18 @@ export async function saveResumeDraft(
       // Omitted keeps the saved look.
       ...(style ? { style } : {}),
     },
+  });
+}
+
+/**
+ * Fill the draft from one named resume, for "Check your details". 409
+ * `draft_has_answers` when it holds something they typed: ask which to use,
+ * then send `replace`. `readable: false`: the file has no sections we can show.
+ */
+export async function fillDraftFromResume(resumeVersionId: string, replace = false): Promise<{ readable: boolean; draft: ResumeDraftResponse }> {
+  return apiRequest('/candidate/resume-builder/draft/from-resume', {
+    method: 'POST',
+    body: { resume_version_id: resumeVersionId, ...(replace ? { replace } : {}) },
   });
 }
 

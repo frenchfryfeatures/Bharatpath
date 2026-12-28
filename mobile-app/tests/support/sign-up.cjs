@@ -1,0 +1,142 @@
+// The real sign-up route on a pretend phone, with a pretend server that says
+// where a student goes next (GET /candidate/onboarding).
+const assert = require('node:assert/strict');
+const { load, screen, reactNative } = require('./screen.cjs');
+
+class ApiError extends Error {
+  constructor(status, code, title) { super(title); Object.assign(this, { status, code, problem: { title } }); }
+}
+const LOST = new ApiError(0, 'network_error', 'Cannot reach the service. Check your connection and try again.');
+const LOCKED = 'This file is password-protected. Save a copy without a password and upload that.';
+const EMAIL = 'meena@example.test';
+
+/** The server's answer for somebody who has just signed up. */
+const NEW_STUDENT = {
+  next_step: 'RESUME', resume_state: 'NONE', review_version_id: null, quick_step: null, has_access: false,
+  through_college: false, profile_percent: 18, missing_fields: [], score_due: false, applications_yesterday: null,
+};
+const TO_CHECK = { ...NEW_STUDENT, next_step: 'REVIEW', resume_state: 'WAITING' };
+const TO_PAY = { ...NEW_STUDENT, next_step: 'PAYMENT', resume_state: 'SAVED' };
+const MEMBER = { ...NEW_STUDENT, next_step: 'HOME', resume_state: 'SAVED', has_access: true };
+
+/** A phone and an account that outlive the app, which can be closed and opened again. */
+function newPhone(onboarding = NEW_STUDENT) {
+  const files = new Set();
+  const kept = new Map();
+  const server = {
+    onboarding: { ...onboarding }, details: {}, name: null, saves: [], read: [], finished: 0, approved: [], opened: [],
+    failure: null, asked: 0,
+  };
+  const auth = {
+    session: null, candidateFullName: null, candidateScore: null, setCandidateScore() {}, refreshScore: async () => null,
+    rememberCandidate(session) { auth.session = session; }, signOut: async () => { auth.session = null; }, isLoading: false,
+  };
+  const uri = (parts) => parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/');
+  const storage = load('services/storage/pendingResume.ts', {
+    'react-native': reactNative,
+    '@react-native-async-storage/async-storage': { __esModule: true, default: {
+      getItem: async (key) => kept.get(key) ?? null, setItem: async (key, value) => { kept.set(key, value); }, removeItem: async (key) => { kept.delete(key); } } },
+    'expo-file-system': {
+      Paths: { document: 'file:///documents' },
+      Directory: class { constructor(...parts) { this.uri = uri(parts); } create() {} },
+      File: class {
+        constructor(...parts) { this.uri = uri(parts); }
+        get exists() { return files.has(this.uri); }
+        copy(target) { files.add(target.uri); }
+        delete() { files.delete(this.uri); }
+      },
+    },
+  });
+  const phone = {
+    auth, server, storage, alerts: [], went: [], chosen: null,
+    /** The file the student picks next. */
+    choose(name) { files.add(`file:///picker/${name}`); phone.chosen = { name, uri: `file:///picker/${name}`, size: 90_000, mimeType: 'application/pdf' }; return phone.chosen; },
+    kept: () => storage.getPendingResume(),
+    copies: () => [...files].filter((each) => each.startsWith('file:///documents')).length,
+    signIn(email = EMAIL) { auth.session = { userId: 'u1', email }; return phone; },
+    replace: (to) => phone.went.push(to),
+  };
+  return phone;
+}
+
+/** The real sign-up route and the real page that reads a CV, on `phone`. */
+async function openApp(phone, params = {}) {
+  const { server, auth } = phone;
+  const page = screen(() => view.default());
+  const answer = async (value) => { if (server.failure) throw server.failure; return value; };
+  const career = load('services/api/career.ts', { './client': { apiRequest: async (_url, options) => {
+    if (options?.method === 'PUT') { server.saves.push(options.body); server.details = options.body.details; }
+    return answer({ details: server.details, completed: false, resume_version_id: null, resume_file_id: null });
+  } } });
+  const read = async (what) => {
+    server.read.push(what);
+    if (server.slow) await new Promise(() => {});
+    if (/locked/.test(what)) throw new ApiError(422, 'resume_document_encrypted', LOCKED);
+    const id = `00000000-0000-4000-8000-00000000000${server.read.length}`;
+    Object.assign(server.onboarding, { resume_state: 'WAITING', review_version_id: id, quick_step: null });
+    if (server.onboarding.next_step !== 'HOME') server.onboarding.next_step = 'REVIEW';
+    return { resume_version_id: id };
+  };
+  const state = {
+    getOnboardingState: () => { server.asked += 1; return answer({ ...server.onboarding }); },
+    approveResume: (request) => {
+      server.approved.push(request);
+      Object.assign(server.onboarding, { resume_state: 'SAVED', review_version_id: null });
+      if (server.onboarding.next_step !== 'HOME') server.onboarding.next_step = server.onboarding.has_access ? 'HOME' : 'PAYMENT';
+      return answer({ ...server.onboarding });
+    },
+    finishOnboarding: () => { server.finished += 1; return answer({ ...server.onboarding, next_step: 'HOME', has_access: true }); },
+  };
+  const shared = {
+    react: page.react,
+    'react/jsx-runtime': page.jsx,
+    'react-native': reactNative,
+    'expo-router': { Redirect: 'Redirect', useRouter: () => phone, useLocalSearchParams: () => params, useFocusEffect() {} },
+    'expo-document-picker': { getDocumentAsync: async () => ({ canceled: !phone.chosen, assets: [phone.chosen] }) },
+    '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
+    '@/utils/logger': { logger: { step() {}, info() {}, warn() {}, error() {} } },
+    '@/context/AuthContext': { useAuthContext: () => auth },
+    '@/components/feedback/AppAlert': { AppAlert: { alert: (title, message, buttons = []) => phone.alerts.push({ title, message, buttons }) } },
+    '@/services/api/client': { ApiError },
+    '@/services/api/auth': {
+      getCurrentSession: async () => auth.session,
+      confirmSignUpWithCode: async () => {}, resendConfirmationCode: async () => {},
+      signInWithEmail: async ({ email }) => ({ session: { userId: 'u1', email }, profile: null }),
+      updateCandidateName: async (name) => { server.name = await answer(name); },
+    },
+    '@/services/api/onboardingState': state,
+    '@/services/api/career': { ...career, intakeCareerResume: (file) => read(file.fileName) },
+    '@/services/api/resume': { submitPastedText: read, listResumeVersions: async () => [], getResumeVersionDetails: async () => ({ structured_status: 'UNAVAILABLE', parsed: {} }) },
+    '@/services/api/resumeBuilder': { fillDraftFromResume: async (id) => { server.opened.push(id); return answer({ readable: true, draft: { updated_at: 'r1' } }); } },
+    '@/services/api/scoring': { getMyScore: async () => null },
+    '@/services/storage/locale': { LANGUAGE_CHOICE_ENABLED: false },
+    '@/services/storage/pendingResume': phone.storage,
+    '@/services/profile/onboarding': load('services/profile/onboarding.ts'),
+    '@/services/profile/signUpProgress': load('services/profile/signUpProgress.ts'),
+    '@/services/profile/resumeFile': load('services/profile/resumeFile.ts'),
+    '@/services/profile/extractedResume': { extractCandidateResumeInfo: () => ({}) },
+  };
+  shared['@/screens/onboarding/ParsingScreen'] = load('screens/onboarding/ParsingScreen.tsx', shared);
+  const view = load('app/index.tsx', shared);
+  const find = (type) => page.all().find((node) => node.type === type);
+  const app = {
+    page,
+    find,
+    /** What a page we do not draw here reports to the route. */
+    async tells(type, name, ...given) {
+      assert.ok(find(type), `${type} is on the page: ${page.text()}`);
+      await find(type).props[name](...given);
+      await page.settle();
+    },
+    async back() {
+      const button = page.all().find((node) => node.props.accessibilityLabel === 'Go back');
+      button.props.onPress();
+      await page.settle();
+    },
+  };
+  await page.settle();
+  if (find('SplashScreen')) await app.tells('SplashScreen', 'onFinish');
+  return app;
+}
+
+module.exports = { ApiError, LOST, LOCKED, EMAIL, NEW_STUDENT, TO_CHECK, TO_PAY, MEMBER, newPhone, openApp };

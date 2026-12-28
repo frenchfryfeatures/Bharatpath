@@ -35,33 +35,6 @@ export const passwordRequirements = (password: string) => [
   { label: 'A number', met: /[0-9]/.test(password) },
 ];
 
-export function onboardingDestination(
-  profile: CareerProfile,
-  latest?: { resume_version_id: string; confirmed: boolean },
-): 'home' | 'subscribe' | 'review' {
-  if (latest?.confirmed) return 'home';
-  if (latest && profile.completed && profile.resume_version_id === latest.resume_version_id)
-    return 'subscribe';
-  return 'review';
-}
-
-export function membershipResumeVersion(
-  profile: Pick<CareerProfile, 'completed' | 'resume_version_id'>,
-): string | undefined {
-  return profile.completed
-    ? profile.resume_version_id ?? undefined
-    : undefined;
-}
-
-export function nextAfterProfile(
-  profile: Pick<CareerProfile, 'completed' | 'resume_file_id' | 'resume_version_id'>,
-  hasAccess: boolean,
-): 'review' | 'resume-required' | 'subscribe' | 'paid-scoring' {
-  if (!profile.completed) return 'review';
-  if (!profile.resume_file_id || !profile.resume_version_id) return 'resume-required';
-  return hasAccess ? 'paid-scoring' : 'subscribe';
-}
-
 /**
  * Profile pages follow the resume already linked to the saved career profile.
  * A newer version is imported only for legacy profiles that have no link yet,

@@ -9,6 +9,28 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — Student onboarding B1: the app follows the server
+
+The app follows the server. `GET /candidate/onboarding` decides every step:
+opening the app, after sign-up, after logging in, the email code, the paywall.
+The six places in `app/index.tsx` that worked it out from "is the profile
+complete" are gone, with `nextAfterProfile`, `opensHome` and `onboardingDestination`.
+
+- One check stands in front of every page (`components/OnboardingGate.tsx`), so a
+  notification or link opens nothing to somebody who has not paid. Open before
+  that: sign-up, `/college`, support, the two policies, the plans.
+- A failed check moves nobody. A member is asked about once per run.
+- After paying, the app calls `finish` and opens Home by itself.
+- `/?step=resume` lets a member with no saved resume add one from Home.
+- *Ruling:* until B4 replaces it, "Check your details" is still the old form, and
+  finishing it approves the resume it was opened with.
+
+Tests: `onboarding-flow.cjs` is new (12) and failed first; `unreadable-cv` now runs
+the new route. All 95 app test files pass; types and lint are clean.
+Next: B2, the sign-up screen.
+
+---
+
 ## 2026-12-28 — Student onboarding A10. Part A is complete
 
 `GET /candidate/onboarding` has `applications_yesterday`: how many applications
