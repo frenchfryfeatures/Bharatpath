@@ -70,6 +70,25 @@ test('adding under Internships makes it one, and the order of the file is kept',
   assert.equal(server.draft.content.experience[2].employment_type, 'Internship');
 });
 
+test('one added and closed while empty stays on the page, and their file stays their resume', async () => {
+  const { app, page, server } = await checking();
+  const cards = () => page.all().filter((node) => node.props.accessibilityState?.expanded !== undefined).map((node) => page.textOf(node));
+  await page.press('Add another job');
+  await page.press('New job');
+  await page.press('Add another qualification');
+  await page.press('New qualification');
+  assert.equal(cards().filter((words) => /^New (job|qualification)$/.test(words)).length, 2);
+  assert.match(page.text(), /Your file stays your resume, exactly as it is/);
+  await page.press('New qualification');
+  await page.press('Remove this');
+  assert.ok(!cards().includes('New qualification'));
+  await app.types('Headline', 'Cashier');
+  assert.match(page.text(), /a new resume made from these details/);
+  await continues(page);
+  assert.equal(server.approved.length, 1);
+  assert.deepEqual(server.draft.content.experience.map((row) => row.company), ['Reliance Retail', 'DMart', undefined], 'the server leaves it off the resume');
+});
+
 test('a row stays where it is while it is edited', () => {
   const rows = [INTERN, JOB];
   const kinds = rows.map(quick.kindOf);

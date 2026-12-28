@@ -29,12 +29,12 @@ async def _preview(
 ) -> tuple[CareerDetails, str | None]:
     """What the profile would hold after "Continue", so that nothing is asked
     for that approving would keep. Read only: nothing is published here."""
-    from app.modules.resume_builder.domain import indian_mobile, printable
+    from app.modules.resume_builder.domain import filled, indian_mobile, printable
 
     name = account.full_name if account else None
     if not content:
         return saved.details, name
-    doc = printable(professional.checked(content))
+    doc = filled(printable(professional.checked(content)))
     details = await career_service.read_details(
         session,
         saved.details,

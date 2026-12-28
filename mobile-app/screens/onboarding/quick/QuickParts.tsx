@@ -129,7 +129,7 @@ export const AddRow = ({ label, onPress }: { label: string; onPress: () => void 
   <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Plus size={18} color={Colors.brandAccent} weight="bold" /><Text style={styles.link}>{label}</Text></Pressable>
 );
 export const RemoveRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Trash size={18} color={Colors.red.fg} /><Text style={[styles.link, styles.danger]}>{label}</Text></Pressable>
+  <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add, styles.remove]}><Trash size={18} color={Colors.red.fg} /><Text style={[styles.link, styles.danger]}>{label}</Text></Pressable>
 );
 
 // The words of these screens, drawn where their font is named.
@@ -163,11 +163,13 @@ export const styles = StyleSheet.create({
   currency: { width: 124 },
   section: { gap: 12 },
   sectionTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 25, color: Colors.navy },
-  // As far out into the page's margins as its own go in, so its words and boxes start where the page's do and lose no width.
-  toggle: { marginHorizontal: -10, borderWidth: 1, borderRadius: 16, borderColor: Colors.surface.border, backgroundColor: Colors.surface.card },
-  toggleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 9, paddingVertical: 10 },
+  // As wide as the tabs above it and the button below, with one slim space on every side of its boxes.
+  toggle: { borderWidth: 1, borderRadius: 14, borderColor: Colors.surface.border, backgroundColor: Colors.surface.card },
+  toggleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12 },
   pressed: { opacity: 0.6 },
   toggleTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
-  opened: { gap: 14, paddingHorizontal: 9, paddingTop: 2, paddingBottom: 12 },
+  opened: { gap: 14, padding: 12, borderTopWidth: 1, borderTopColor: Colors.surface.hairline },
   add: { minHeight: 44, alignSelf: 'flex-start' },
+  // 44 to press, and no more room on the page than its words need.
+  remove: { marginVertical: -8 },
 });

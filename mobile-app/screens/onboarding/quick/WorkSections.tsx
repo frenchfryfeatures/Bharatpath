@@ -16,7 +16,7 @@ import { formatSalaryInput } from '@/utils/salaryInput';
 import { AddRow, Hint, Labelled, LinesBox, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
 
 export type SaveAnswers = (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => void;
-/** The entry whose boxes are showing. One past the last is a new one, kept only once they type. */
+/** The entry whose boxes are showing. One past the last is an empty tab's first, kept once they type in it or close it. */
 export type OpenEntry = { kind: EntryKind; index: number } | null;
 type Work = ReturnType<typeof useWork>;
 
@@ -42,6 +42,8 @@ export function useWork({ content, records = NO_RECORDS, patch }: { content: Res
       const items = index < now.length ? now.map((row, i) => (i === index ? { ...row, ...values } : row)) : [...now, { ...blankRow(kind), ...values }];
       save(kind, items, kind === 'job' ? items.map((_, i) => ({ ...(jobs[i] ?? NEW_JOB), ...(i === index ? record : {}) })) : []);
     },
+    /** An empty one. It stays, open or closed, until they remove it, and the resume leaves it out. */
+    add: (kind: EntryKind, count = 1) => save(kind, [...rows(kind), ...Array.from({ length: count }, () => blankRow(kind))], kind === 'job' ? [...jobs, ...Array.from({ length: count }, () => NEW_JOB)] : []),
     remove: (kind: EntryKind, index: number) => save(kind, rows(kind).filter((_, i) => i !== index), jobs.filter((_, i) => i !== index)),
     total: (years: number, months: number) => patch({}, { ...records, jobs, experience_years: years, experience_months: months }),
     /** Every job as an internship: a fresher said so. Nobody is paid a yearly salary for one. */
@@ -49,20 +51,13 @@ export function useWork({ content, records = NO_RECORDS, patch }: { content: Res
       setSorted(work.map(() => 'internship'));
       patch({ experience: work.map(asInternship) } as unknown as Partial<ResumeBuilderContent>, { ...records, jobs: [], experience_years: null, experience_months: null });
     },
-    /** Without the ones opened and left empty. */
-    tidy: () => {
-      const paid = jobs.filter((job, i) => !isBlank(rows('job')[i]) || !isNewJob(job));
-      const left = work.map((row, i) => !isBlank(row) || (kinds[i] === 'job' && !isNewJob(jobs[kinds.slice(0, i).filter((kind) => kind === 'job').length])));
-      const made = projects.filter((row) => !isBlank(row));
-      if (left.every(Boolean) && made.length === projects.length) return false;
-      setSorted(kinds.filter((_, i) => left[i]));
-      patch({ experience: work.filter((_, i) => left[i]), projects: made } as unknown as Partial<ResumeBuilderContent>, { ...records, jobs: paid });
-      return true;
-    },
   };
 }
-/** The job their profile speaks of: where they work now, or the first one. */
-export const latestJob = (jobs: EntryRow[]) => Math.max(0, jobs.findIndex((job) => job.is_current));
+/** The job their profile speaks of: where they work now, or the first one that says anything. */
+export const latestJob = (jobs: EntryRow[]) => {
+  const now = jobs.findIndex((job) => job.is_current);
+  return now >= 0 ? now : Math.max(0, jobs.findIndex((job) => !isBlank(job)));
+};
 
 export const WORDS: Record<EntryKind, { tab: string; title: string; one: string; none: string; most: number }> = {
   job: { tab: 'Job', title: 'Jobs', one: 'job', none: 'Add each place you have worked, the latest first.', most: 40 },
@@ -102,13 +97,13 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
         const form = { row, errors: { ...errors, ...(outOfOrder(row) ? { end_date: outOfOrder(row) as string } : {}) }, change: (values: EntryRow, record?: Partial<JobRecord>) => work.change(kind, index, values, record) };
         return (
           <Toggle key={index} title={titleOf(kind, row)} detail={detailOf(kind, row)} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
-            open={isOpen} look={look} onPress={() => setOpen(isOpen ? null : { kind, index })}>
+            open={isOpen} look={look} onPress={() => { if (isOpen && index >= rows.length) work.add(kind); setOpen(isOpen ? null : { kind, index }); }}>
             {kind === 'project' ? <ProjectForm {...form} /> : <PlaceForm {...form} kind={kind} job={kind === 'job' ? work.jobs[index] ?? NEW_JOB : undefined} />}
             <RemoveRow label={`Remove this ${one}`} onPress={() => { if (index < rows.length) work.remove(kind, index); setOpen(null); }} />
           </Toggle>
         );
       })}
-      {shown.length < most && <AddRow label={shown.length ? `Add another ${one}` : `Add ${one}`} onPress={() => setOpen({ kind, index: rows.length })} />}
+      {shown.length < most && <AddRow label={shown.length ? `Add another ${one}` : `Add ${one}`} onPress={() => { work.add(kind, shown.length - rows.length + 1); setOpen({ kind, index: shown.length }); }} />}
     </View>
   );
 }
@@ -118,7 +113,7 @@ const MONTHS = Array.from({ length: 12 }, (_, n) => ({ value: String(n), label: 
 /** Counted from the dates of the jobs until they choose it themselves. */
 function TotalWork({ work }: { work: Work }) {
   const { experience_years: years, experience_months: months } = work.records;
-  const counted = years === null && months === null ? monthsWorked(work.rows('job')) : null;
+  const counted = years === null && months === null ? monthsWorked(work.rows('job').filter((row) => !isBlank(row))) : null;
   const total = counted === null ? { years, months } : { years: Math.min(50, Math.floor(counted / 12)), months: counted % 12 };
   return (
     <Labelled label="Total work experience" hint={counted === null ? undefined : 'Counted from your dates. Change it if it is not right.'}>

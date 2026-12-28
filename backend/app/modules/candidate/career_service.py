@@ -480,11 +480,14 @@ async def publish_facts(
     """`answers` replaces what the document would give, for a resume we could
     not read. See `read_details` for `approving`."""
     from app.modules.candidate.domain import normalise_full_name
+    from app.modules.resume_builder.domain import filled
 
     row = await repository.get_profile(session, user_id=ctx.user_id)
     career = dict(row.career if row else {})
     old = _response(row)
     earlier = row.approved_version_id if row and approving else None
+    # An entry left empty is kept in the draft and is nobody's job or course.
+    draft, doc = doc, filled(doc)
     details = answers or await read_details(
         session,
         old.details,
@@ -497,7 +500,7 @@ async def publish_facts(
     if approving and "records" in career:
         details = await _from_the_lists(session, details, old.details, ctx.user_id)
         # What belonged to an entry they took out goes with it.
-        kept = records.fitted(_records(row), doc)
+        kept = records.fitted(_records(row), draft)
         career["records"] = kept.model_dump(mode="json")
     if publication and doc["full_name"] != base["full_name"]:
         try:

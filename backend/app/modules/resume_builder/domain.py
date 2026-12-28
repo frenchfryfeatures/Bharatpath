@@ -477,9 +477,39 @@ def malformed_date_fields(doc: Mapping[str, Any]) -> list[str]:
     return found
 
 
+#: The lists a student adds entries to, one by one.
+ENTRIES: Final = ("experience", "education", "projects", "certifications", "languages")
+
+
+def says_something(row: Mapping[str, Any]) -> bool:
+    """Whether anything was typed in this entry. A press on "Internship" or on
+    "I work here now" describes a job nobody has named yet."""
+    return any(
+        _text(value).strip() or _nonblank(value)
+        for key, value in row.items()
+        if key not in ("employment_type", "is_current")
+    )
+
+
+def filled(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The document without the entries left empty (the user, 2026-12-28).
+
+    The draft keeps them until the student removes them. Whatever is made from
+    the draft -- the PDF, the scored text, the profile -- is made from this."""
+    return {
+        **doc,
+        **{
+            key: [row for row in _dicts(doc[key]) if says_something(row)]
+            for key in ENTRIES
+            if doc.get(key)
+        },
+    }
+
+
 def content_hash(doc: Mapping[str, Any]) -> str:
-    """Stable across a JSONB round trip, including the order of entries."""
-    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+    """Stable across a JSONB round trip, including the order of entries. An
+    empty entry changes nothing: beside it, a file they kept is still theirs."""
+    canonical = json.dumps(filled(doc), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -508,6 +538,7 @@ def latest_study_first(
 def missing_for_push(doc: Mapping[str, Any]) -> list[str]:
     """What a draft must have before it can become the candidate's resume: a
     name (employers see it) and something to score."""
+    doc = filled(doc)
     missing = []
     if not _text(doc.get("full_name")).strip():
         missing.append("full_name")

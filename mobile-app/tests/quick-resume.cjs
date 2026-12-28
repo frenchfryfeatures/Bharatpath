@@ -202,6 +202,67 @@ test('work: one kind at a time, and going to another tab and back loses nothing'
   assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name').props.value, 'HDFC Bank', 'as they left it, still open');
 });
 
+const cards = (page) => page.all().filter((node) => node.props.accessibilityState?.expanded !== undefined).map((node) => [page.textOf(node), node.props.accessibilityState.expanded]);
+test('work: one closed while empty stays until they remove it, and asks for nothing', async () => {
+  const { app, page, phone } = await building();
+  await working(app);
+  await job(app);
+  await tab(app, 'Internship');
+  assert.deepEqual(cards(page), [['New internship', true]]);
+  await page.press('New internship');
+  assert.deepEqual(cards(page), [['New internship', false]], 'closed, and still there');
+  await page.press('Add another internship');
+  await app.chooses('No');
+  await page.press('Add another internship');
+  assert.deepEqual(cards(page).map(([, open]) => open), [false, false, true]);
+  await page.press('Remove this internship');
+  assert.equal(cards(page).length, 2);
+  await tab(app, 'Project');
+  await page.press('Add another project');
+  assert.deepEqual(cards(page), [['New project', false], ['New project', true]], 'the one already showing stays too');
+  await tab(app, 'Internship');
+  assert.deepEqual(cards(page), [['New internship', false], ['New internship', false]]);
+  assert.deepEqual(tabsOf(page)[1], ['Internship', true], 'nothing is counted as added');
+  await page.press('Continue');
+  assert.match(page.text(), /Where did you study/);
+  await app.saved();
+  const again = await openApp(phone);
+  await again.back();
+  await tab(again, 'Internship');
+  assert.deepEqual(cards(again.page), [['New internship', false], ['New internship', false]], 'and after closing the app');
+});
+
+test('work: an empty first job is not the one their profile speaks of', async () => {
+  const { app, page } = await building();
+  await working(app);
+  await page.press('New job');
+  await page.press('Continue');
+  assert.match(page.text(), /Add at least one job/);
+  assert.deepEqual(cards(page), [['New job', true]]);
+  await page.press('Add another job');
+  await job(app, { start: '2020-01', end: '2021-12', salary: '' });
+  assert.match(page.text(), /Counted from your dates/);
+  await page.press('Continue');
+  assert.match(page.text(), /Enter your annual salary/, 'asked of the job they did add');
+  await app.types('Annual salary', '600000');
+  await page.press('Continue');
+  assert.match(page.text(), /Where did you study/);
+});
+
+test('work: a fresher with only empty ones may still skip, and an empty job is no job', async () => {
+  const { app, page, phone } = await building();
+  await working(app);
+  await page.press('New job');
+  await app.back();
+  await page.press('Fresher');
+  await page.press('Continue');
+  assert.deepEqual(tabsOf(page), [['Internship', true], ['Project', false]]);
+  await page.press('New internship');
+  await page.press('Skip for now');
+  assert.match(page.text(), /Where did you study/);
+  assert.equal(phone.alerts.length, 0);
+});
+
 test('work: Continue goes to the tab that still needs something', async () => {
   const { app, page } = await building();
   await working(app);

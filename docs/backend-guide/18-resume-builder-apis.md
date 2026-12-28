@@ -323,6 +323,10 @@ the student's alone, and never mention the score.
   `institution` and `starting_year`) exactly as the entry has them.
 - An internship is an entry in `experience` with `employment_type: "Internship"`;
   a project is an entry in `projects`. Neither has anything private.
+- **An entry with nothing typed in it may stay in the draft** (2026-12-28), so a
+  screen can keep one the student opened and closed. It counts as nothing:
+  not printed, not scored, not on the profile, and an uploaded file beside it is
+  still their own. `employment_type` and `is_current` alone are not an answer.
 - `experience_years` null means count it from the dates. A number is theirs and wins.
 - `content.education[0]` is read as the highest study. A resume we read that lists
   school first is put latest first, when every entry has a year.

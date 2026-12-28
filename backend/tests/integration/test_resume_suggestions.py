@@ -96,6 +96,22 @@ async def test_points_are_asked_for_once_and_again_only_after_an_edit(
     assert len(model.asked) == 2
 
 
+async def test_an_empty_entry_is_not_sent_and_a_point_still_finds_its_job(
+    client: Any, mint_token: Any, model: Model
+) -> None:
+    me = await _onboarded(client, mint_token, answers=False)
+    await _fill(client, me, experience=[{}, WORK], projects=[{}], skills=["Tally"])
+    skill = {"section": "skills", "entry": 0, "advice": "Name the version you used."}
+    model.answer = {"points": [POINT, skill]}
+    placed = [{**POINT, "entry": 1}, skill]
+    assert (await _post(client, me, "points"))["points"] == placed
+    sent = json.loads(model.asked[0]["user_text"])
+    assert len(sent["experience"]) == 1 and "projects" not in sent
+    assert (await _draft(client, me))["points"] == placed
+    more = await _fill(client, me, experience=[{}, WORK, {}])
+    assert more["points_current"], "another empty one is no edit"
+
+
 async def test_an_upload_brings_its_own_points(client: Any, mint_token: Any, model: Model) -> None:
     me = await _onboarded(client, mint_token, answers=False)
     vid = await _read_version(me["id"], document={"experience": [WORK]})

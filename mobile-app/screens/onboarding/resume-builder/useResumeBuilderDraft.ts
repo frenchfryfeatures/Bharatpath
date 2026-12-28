@@ -8,6 +8,7 @@ import { getBaseUrl } from '@/services/api/client';
 import * as service from '@/services/api/resumeBuilder';
 import { DEFAULT_RESUME_STYLE, type ResumeAccentInfo, type ResumeBuilderContent, type ResumeDraftResponse, type ResumeFontInfo, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
 import { ResumeDraftQueue, type SaveState } from '@/services/storage/resumeDraftQueue';
+import { withoutEmpty } from '@/utils/quickResume';
 import type { BuilderDraft } from './model';
 
 export type ResumeBuilderApi = Pick<typeof service, 'getResumeDraft' | 'getResumeTemplates' | 'saveResumeDraft' | 'previewResumeDraft' | 'downloadAndShareResumePdf' | 'pushResumeDraft' | 'resetResumeDraft' | 'keepResumeDraft'> & {
@@ -24,8 +25,8 @@ function replaceMaskedPhone(content: ResumeBuilderContent, fallback: ResumeBuild
   return { ...content, contacts: { ...content.contacts, phone: hasPhoneMask(phone) ? '' : phone } };
 }
 
-/** Everything the resume is made of: a salary changes the profile, and the file stays as it is. */
-const printed = ({ records: _, ...draft }: BuilderDraft) => JSON.stringify(draft);
+/** Everything the resume is made of: a salary changes the profile, an empty entry changes nothing, and the file stays as it is. */
+const printed = ({ records: _, ...draft }: BuilderDraft) => JSON.stringify({ ...draft, content: withoutEmpty(draft.content) });
 
 export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialContent?: ResumeBuilderContent) {
   const revision=useRef<string|null>(null);

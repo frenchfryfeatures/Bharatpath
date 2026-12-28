@@ -16,6 +16,15 @@ export const blankRow = (kind: EntryKind): EntryRow => (kind === 'internship' ? 
 export const isBlank = (row: EntryRow) =>
   Object.entries(row).every(([key, value]) => key === 'employment_type' || !value || (Array.isArray(value) ? !value.length : !said(value) && value !== true));
 
+/** What the resume is made from: everything but the entries left empty, which stay on the page until they are removed.
+ *  The server's rule (`filled` in `resume_builder/domain.py`), where "I work here now" alone says nothing either. */
+export function withoutEmpty<T extends object>(content: T): T {
+  const rows = (key: string) => (content as Record<string, EntryRow[] | null | undefined>)[key];
+  const kept = ['experience', 'education', 'projects', 'certifications', 'languages'].filter(rows)
+    .map((key) => [key, rows(key)?.filter((row) => !isBlank({ ...row, is_current: false }))]);
+  return { ...content, ...Object.fromEntries(kept) };
+}
+
 /** The same answers, as an internship. */
 export const asInternship = (row: EntryRow): EntryRow => (kindOf(row) === 'internship' ? row : { ...row, employment_type: 'Internship' });
 

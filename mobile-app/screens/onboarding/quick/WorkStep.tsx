@@ -13,15 +13,17 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
   onStatus: (status: WorkStatus) => Promise<boolean>;
 }) {
   const work = useWork({ content, records, patch });
-  // The question below is answered after the empty ones were taken out.
+  // The question below is answered later, about the work as it is then.
   const latest = useRef(work);
   latest.current = work;
+  const isEmpty = (kind: EntryKind, index: number) => isBlank(work.rows(kind)[index]) && (kind !== 'job' || isNewJob(work.jobs[index]));
+  const added = (kind: EntryKind) => work.rows(kind).filter((_, i) => !isEmpty(kind, i)).length;
   const experienced = status === 'EXPERIENCED';
-  const kinds: EntryKind[] = experienced ? ['job', 'internship', 'project'] : [...(work.rows('job').length ? ['job' as const] : []), 'internship', 'project'];
+  const kinds: EntryKind[] = experienced ? ['job', 'internship', 'project'] : [...(added('job') ? ['job' as const] : []), 'internship', 'project'];
   // One tab at a time: a working professional starts at their job, a fresher at what they have added.
-  const [tab, setTab] = useState<EntryKind>(() => (experienced ? 'job' : kinds.find((kind) => work.rows(kind).length) ?? kinds[0]));
+  const [tab, setTab] = useState<EntryKind>(() => (experienced ? 'job' : kinds.find(added) ?? kinds[0]));
   const shown = kinds.includes(tab) ? tab : kinds[0];
-  // Which entry is open on each tab. One with nothing in it yet shows its boxes at once.
+  // Which entry is open on each tab. A tab with none yet shows a first one's boxes at once.
   const [open, setOpen] = useState<Partial<Record<EntryKind, number | null>>>(() => Object.fromEntries(kinds.map((kind) => [kind, work.rows(kind).length ? null : 0])));
   // A new number scrolls to what is open. Going to another tab leaves the page where it is.
   const [look, setLook] = useState(0);
@@ -35,7 +37,6 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
   const [wrong, setWrong] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const isEmpty = (kind: EntryKind, index: number) => isBlank(work.rows(kind)[index]) && (kind !== 'job' || isNewJob(work.jobs[index]));
   const errorsOf = (kind: EntryKind, index: number) => {
     const row = work.rows(kind)[index];
     if (!row || isEmpty(kind, index)) return {};
@@ -51,8 +52,7 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
       show(kind, index);
       return;
     }
-    const jobs = work.rows('job').filter((_, i) => !isEmpty('job', i)).length;
-    work.tidy();
+    const jobs = added('job');
     if (experienced && !jobs) {
       setWrong('Add at least one job. An internship or a project is not counted as one. If you have not had a job yet, go back and choose Fresher.');
       setTab('job');
@@ -71,12 +71,12 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
     ], { showCloseButton: true, closeButtonLabel: 'Keep editing', stackActions: true });
   };
 
-  const nothing = kinds.every((kind) => work.rows(kind).every((_, i) => isEmpty(kind, i)));
+  const nothing = !kinds.some(added);
   return (
     <QuickPage step={3} title="Your work so far" subtitle={experienced ? 'Start with your latest job.' : 'An internship, a project, or anything you have done.'}
       onBack={onBack} onContinue={next} busy={busy} notSaved={notSaved} jump={jump} skip={status === 'FRESHER' && nothing ? onNext : undefined}>
       <SlidingTabs label="What to add" selected={shown} onChange={(kind) => { setWrong(undefined); setLook(0); setTab(kind); }}
-        options={kinds.map((kind) => ({ key: kind, label: WORDS[kind].tab, count: work.rows(kind).filter((_, i) => !isEmpty(kind, i)).length }))} />
+        options={kinds.map((kind) => ({ key: kind, label: WORDS[kind].tab, count: added(kind) }))} />
       <FieldError>{wrong}</FieldError>
       <WorkSection key={shown} kind={shown} work={work} titled={false} look={look} errorsOf={tried ? errorsOf : undefined}
         open={typeof open[shown] === 'number' ? { kind: shown, index: open[shown] } : null}

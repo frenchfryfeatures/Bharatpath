@@ -9,6 +9,34 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — An empty entry stays, and its card lines up
+
+Asked for by the user: closing an empty entry deleted it, and the card stuck out past the tabs
+and heading, with uneven room inside.
+
+- **An empty job, internship, project or degree stays until the student removes it.** It is saved
+  in the draft when it is added, or when the first one on a tab is closed, so it is still there
+  after changing tab, step or closing the app.
+- **It is on nothing made from the draft.** `filled` in `resume_builder/domain.py` leaves out rows
+  with nothing typed in them (`employment_type` and `is_current` alone say nothing). The preview,
+  PDF, scored text, profile, AI points and the check for "enough to make a resume" all use it.
+- Three things it would have broken, each with a test: a student with one empty job was asked the
+  questions for people with experience; an uploaded file beside an empty entry stopped being their
+  own; and an AI point was put on the wrong entry, since the AI is not shown the empty ones.
+- **The card is now as wide as the tabs, heading and button**, with 12 inside on every side and a
+  thin line under its title. This replaces the "10 out and 10 in" rule in the entry below.
+
+Tests: 3 new on the server and 4 in the app, `entry-cards.cjs` rewritten for the new width. All
+106 app test files pass, types clean, lint 0 errors. Whole server suite in five parts at once:
+6,869 passed and 11 failed. One is `test_cors.py[...5173]`, which fails on this computer because of
+`backend/.env`. The other ten came when the test database ran out of connections; their six files
+pass when run again two at a time (185 passed). Looked at in a browser at 320, 360 and 390 wide:
+work, education and Check your details. Not seen on a real phone.
+
+**Next:** the user's next onboarding screen. The website waits until they say the app is done.
+
+---
+
 ## 2026-12-28 — Each entry is a white card with its arrow at the end
 
 Asked for by the user: the arrow before the words pushed them out of line with the labels, and

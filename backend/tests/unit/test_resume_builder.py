@@ -774,6 +774,27 @@ def test_the_template_view_formats_everything() -> None:
     assert view["projects"][0]["url"] == "https://x.dev"
 
 
+def test_an_entry_with_nothing_in_it_is_on_no_resume() -> None:
+    """It stays in the draft, closed, until the student removes it (the user,
+    2026-12-28). A press on "Internship" or "I work here" is not an answer."""
+    full = _doc()
+    empty = _doc(
+        experience=[{"employment_type": "Internship", "is_current": True}, {}],
+        education=[{}],
+        projects=[{"description": " "}],
+        certifications=[{}],
+        languages=[{}],
+    )
+    sections = ("experience", "education", "projects", "certifications", "languages")
+    doc = {**full, **{key: [*empty[key], *full[key]] for key in sections}}
+    assert domain.filled(doc) == full
+    assert service.visible(doc, None) == full, "previewed, printed and scored"
+    assert domain.content_hash(doc) == domain.content_hash(full), "a file they left as it was"
+    assert domain.missing_for_push({**empty, "skills": []}) == ["experience"]
+    started = _doc(experience=[{"start_date": "2024-01"}], projects=[{"technologies": ["SQL"]}])
+    assert domain.filled(started) == started, "one answer is enough to keep it"
+
+
 # ---------------------------------------------------------------------------
 # What is scored
 # ---------------------------------------------------------------------------

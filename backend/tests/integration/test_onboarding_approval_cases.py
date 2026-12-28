@@ -243,6 +243,53 @@ async def test_a_file_that_finishes_reading_late_is_still_offered(
     assert (await _state(client, me, "REVIEW", "WAITING"))["review_version_id"] == vid
 
 
+async def test_an_entry_left_empty_stays_in_the_draft_and_off_the_resume(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me = await _onboarded(client, mint_token, answers=False)
+    vid, fid = await _upload(me, {"experience": [PLACEMENT], "education": [{"institution": "ABC"}]})
+    draft = (await _open(client, me, vid)).json()["draft"]
+    before = await _state(client, me, "REVIEW", "WAITING")
+    empty = {
+        "experience": [{}, *draft["content"]["experience"], {"employment_type": "Internship"}],
+        "education": [{}, *draft["content"]["education"]],
+        "projects": [{}],
+    }
+
+    async def kept() -> list[int]:
+        now = (await client.get(DRAFT, headers=me["headers"])).json()["content"]
+        return [len(now[key]) for key in ("experience", "education", "projects")]
+
+    await _fill(client, me, **empty)
+    after = await _state(client, me, "REVIEW", "WAITING")
+    assert after["missing_fields"] == before["missing_fields"], "an empty job is not a job"
+    assert (await _approve(client, me)).status_code == 200
+    saved = await _saved(client, me)
+    assert (saved["resume_version_id"], saved["resume_file_id"]) == (vid, fid), "still their file"
+    assert saved["details"]["institution"] == "ABC"
+    assert await kept() == [3, 2, 1]
+    await _state(client, me, "PAYMENT", "SAVED")
+
+    await _fill(client, me, location="Mumbai")
+    assert (await _approve(client, me)).status_code == 200
+    saved = await _saved(client, me)
+    source, parsed, _ = await _parsed(saved["resume_version_id"])
+    data = parsed["structured_resume"]["data"]
+    assert source == "BUILDER" and data["projects"] == []
+    assert [row["company"] for row in data["experience"]] == ["Acme"]
+    assert [row["company"] for row in saved["professional"]["experience"]] == ["Acme"]
+    assert len(parsed["experience"]) == len(data["education"]) == 1
+    assert await kept() == [3, 2, 1]
+
+    # The profile changes the placement. An empty entry is nothing to choose between.
+    details = {**saved["details"], "institution": "ABC College"}
+    changed = await client.put(
+        DETAILS, headers=me["headers"], json={"details": details, "complete": False}
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["draft_conflicts"] == []
+
+
 # --- fresher or working -------------------------------------------------------
 @pytest.mark.parametrize("jobs", [[JOB], [PLACEMENT]])
 @pytest.mark.parametrize("typed", ["", "EXPERIENCED"])

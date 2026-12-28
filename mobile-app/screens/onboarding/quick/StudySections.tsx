@@ -36,10 +36,12 @@ export function useStudies({ content, records = NO_RECORDS, patch }: { content: 
     choose: (record: EducationRecord) => save(withHighest(rows, records.education, options, record, stash.current)),
     /** Where it stands afterwards: choosing its level may move it among the ones asked for. */
     change: (index: number, study: Study) => {
-      const next = save(split(index < all.length ? all.map((each, i) => (i === index ? study : each)) : [...all, study]));
+      const next = save(split(all.map((each, i) => (i === index ? study : each))));
       const now = studiesOf(next.education, next.records, options);
       return [...now.asked, ...now.others].findIndex((each) => each.row === study.row);
     },
+    /** An empty one. It stays, open or closed, until they remove it, and the resume leaves it out. */
+    add: () => { save(split([...all, { level: null, row: {}, record: NEW_STUDY }])); },
     remove: (index: number) => { save(split(all.filter((_, i) => i !== index))); },
     /** Without a first one that was opened and left empty. */
     tidy: () => { if (asked[0] && isBlankStudy(asked[0]) && !asked[0].record.highest_qualification) save({ asked: [], others }); },
@@ -75,7 +77,6 @@ export function StudySection({ studies, open, setOpen, errorsOf, highestError, m
   const { asked, others } = studies;
   const [top] = asked;
   const list = [...asked, ...others];
-  if (open !== null && open >= list.length) list.push({ level: null, row: {}, record: NEW_STUDY });
   const unsorted = top && !top.record.highest_qualification && said(top.row.qualification);
   return (
     <View style={styles.section}>
@@ -96,11 +97,11 @@ export function StudySection({ studies, open, setOpen, errorsOf, highestError, m
           <Toggle key={isAsked ? study.level ?? 'highest' : index} title={titleOf(study, isAsked)} detail={detailOf(study, isAsked)} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
             open={open === index} onPress={() => setOpen(open === index ? null : index)}>
             <StudyForm study={study} errors={errors} highest={!isAsked} change={(next) => { const at = studies.change(index, next); if (at >= 0 && at !== index) setOpen(at); }} />
-            {!isAsked && <RemoveRow label="Remove this" onPress={() => { if (index < asked.length + others.length) studies.remove(index); setOpen(null); }} />}
+            {!isAsked && <RemoveRow label="Remove this" onPress={() => { studies.remove(index); setOpen(null); }} />}
           </Toggle>
         );
       })}
-      {more && list.length < MOST && Boolean(top) && <AddRow label="Add another qualification" onPress={() => setOpen(asked.length + others.length)} />}
+      {more && list.length < MOST && Boolean(top) && <AddRow label="Add another qualification" onPress={() => { studies.add(); setOpen(list.length); }} />}
     </View>
   );
 }

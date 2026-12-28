@@ -405,11 +405,12 @@ async def points(session: AsyncSession, *, ctx: TenantContext) -> PointsResponse
     try:
         await enforce("resume.points", subject=str(ctx.user_id))
         async with connection_given_back(session):
-            found = await resume_points.suggest(content)
+            found = await resume_points.suggest(domain.filled(content))
     except (RateLimitedError, resume_points.SuggestionsUnavailable):
         return PointsResponse(status="UNAVAILABLE")
     if not found:
         return PointsResponse(status="UNAVAILABLE")
+    found = [{**point, "entry": _place(content, point)} for point in found]
     # An edit made meanwhile leaves them unsaved: they are about the old words.
     await repository.keep_beside(
         session, user_id=ctx.user_id, asked=asked, points=found, points_for=said
@@ -417,6 +418,16 @@ async def points(session: AsyncSession, *, ctx: TenantContext) -> PointsResponse
     return PointsResponse(
         status="READY", points=[ResumePoint.model_validate(point) for point in found]
     )
+
+
+def _place(content: dict[str, Any], point: dict[str, Any]) -> int | None:
+    """Where the draft holds the entry a point is about: the AI was not shown
+    the empty ones."""
+    shown: int | None = point["entry"]
+    if shown is None or point["section"] not in domain.ENTRIES:
+        return shown
+    rows: list[dict[str, Any]] = content[point["section"]]
+    return [i for i, row in enumerate(rows) if domain.says_something(row)][shown]
 
 
 def _points(row: ResumeBuilderDraft) -> list[ResumePoint]:
@@ -558,7 +569,7 @@ def check_revision(row: ResumeBuilderDraft | None, expected: datetime | None) ->
 
 def visible(doc: dict[str, Any], style: dict[str, Any] | None) -> dict[str, Any]:
     look = DraftStyle.model_validate(style or {})
-    result = dict(doc)
+    result = domain.filled(doc)
     for key in look.hidden_sections:
         result[key] = "" if key == "summary" else []
     if look.hidden_projects:
@@ -663,7 +674,11 @@ async def rebase_draft(
     if row is None:
         return []
     clean = _pushed_is_current(row)
-    merged, conflicts = professional.rebase(base, doc, professional.checked(row.content))
+    draft = professional.checked(row.content)
+    merged, conflicts = professional.rebase(base, doc, draft)
+    if conflicts:
+        # An entry left empty is nothing to choose between.
+        merged, conflicts = professional.rebase(base, doc, domain.filled(draft))
     await repository.save_draft(
         session,
         user_id=ctx.user_id,
@@ -672,7 +687,7 @@ async def rebase_draft(
         quick_step=row.quick_step,
     )
     await repository.mark_synced(session, user_id=ctx.user_id)
-    if clean and version_id and merged == doc:
+    if clean and version_id and domain.filled(merged) == domain.filled(doc):
         await repository.record_push(session, user_id=ctx.user_id, resume_version_id=version_id)
     return conflicts
 
