@@ -13,10 +13,10 @@ import { AppToast } from '@/components/feedback/AppToast';
 import { getCareerProfile, saveCareerProfile } from '@/services/api/career';
 import { approveResume, getOnboardingState, type OnboardingState } from '@/services/api/onboardingState';
 import { getResumeVersionDetails } from '@/services/api/resume';
-import { fillDraftFromResume, keepResumeDraft, polishResumeDraft, type ResumeBuilderContent } from '@/services/api/resumeBuilder';
+import { fillDraftFromResume, keepResumeDraft, type ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import { CheckDetailsScreen, type ResumeSource } from '@/screens/onboarding/CheckDetailsScreen';
 import { builderProblem, useResumeBuilderDraft } from '@/screens/onboarding/resume-builder/useResumeBuilderDraft';
-import { withPolished, type OwnWords } from '@/utils/quickResume';
+import type { CareerRecords } from '@/utils/careerRecords';
 import { Colors } from '@/theme/tokens';
 import { AboutStep } from './AboutStep';
 import { CareerStep, type WorkStatus } from './CareerStep';
@@ -134,8 +134,6 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
   const { draft, getLatest, update, flush, outOfDate } = builder;
   const [status, setStatus] = useState<WorkStatus | null>();
   const [lost, setLost] = useState(false);
-  const [made, setMade] = useState<OwnWords[]>([]);
-  const [suggested, setSuggested] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<'quick' | 'check' | 'as-it-is' | null>(start === 'quick' ? 'quick' : null);
   const [from, setFrom] = useState(source);
@@ -157,9 +155,9 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
 
   const step = draft?.quick_step ?? lastStep.current;
   lastStep.current = step;
-  const save = (values: Partial<ResumeBuilderContent>, quick_step: number | null = step) => {
+  const save = (values: Partial<ResumeBuilderContent>, records?: CareerRecords, quick_step: number | null = step) => {
     const latest = getLatest();
-    if (latest) update({ ...latest, content: { ...latest.content, ...values }, quick_step });
+    if (latest) update({ ...latest, content: { ...latest.content, ...values }, quick_step, ...(records ? { records } : {}) });
   };
   // Started, from the first save on: a draft with no screen counts as finished.
   const entered = useRef(false);
@@ -179,7 +177,7 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
     if (!latest.quick_step) update({ ...latest, quick_step: 1 });
   }, [ready, view, state?.resume_state, outOfDate, getLatest, update]);
   const go = (next: number) => {
-    save({}, next);
+    save({}, undefined, next);
     return flush().catch(() => undefined);
   };
   const back = () => {
@@ -202,26 +200,9 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
       return false;
     }
   };
-  /** While they do the next screen. Slow, down or refused: their own words stay. */
-  const polish = async () => {
-    try {
-      const { entries, skills } = await polishResumeDraft();
-      const latest = getLatest();
-      if (!here.current || !latest) return;
-      setSuggested(skills);
-      setMade((before) => [...entries, ...before]);
-      const { content, changed } = withPolished(latest.content, entries);
-      if (changed) update({ ...latest, content });
-    } catch { /* their own words stay */ }
-  };
-  const afterWork = () => {
-    const content = getLatest()?.content;
-    const told = [...(content?.experience ?? []), ...(content?.projects ?? [])].some((row) => row.description);
-    void go(4).then(() => { if (told) void polish(); });
-  };
   const finish = async () => {
     setBusy(true);
-    save({}, null);
+    save({}, undefined, null);
     try {
       await flush();
       onBuilt();
@@ -253,7 +234,6 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
     </Ask>
   );
   if (view === null) return <Opening />;
-  const ownWords = [...made, ...(builder.server?.own_words ?? [])];
   if (view === 'as-it-is') return (
     <Ask title="Your file is your resume, as it is" words="We could not sort it into sections, so there is nothing to check here.">
       <PrimaryButton label="Go on" loading={busy} onPress={() => {
@@ -268,13 +248,13 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
     </Ask>
   );
   if (view === 'check') return (
-    <CheckDetailsScreen builder={builder} ownWords={ownWords} state={state} source={from} nameNotice={notice} onBack={onBack} onApproved={onApproved} />
+    <CheckDetailsScreen builder={builder} state={state} source={from} nameNotice={notice} onBack={onBack} onApproved={onApproved} />
   );
 
-  const shared = { content: draft.content, patch: save, onBack: back, notSaved: builder.status === 'error' };
+  const shared = { content: draft.content, records: draft.records, patch: save, onBack: back, notSaved: builder.status === 'error' };
   if (step === 1) return <AboutStep {...shared} onNext={() => void go(2)} />;
   if (step === 2) return <CareerStep saved={status} onSave={saveStatus} onBack={back} notSaved={shared.notSaved} onNext={() => void go(3)} />;
-  if (step === 3) return <WorkStep {...shared} status={status} onStatus={saveStatus} ownWords={ownWords} onNext={afterWork} />;
+  if (step === 3) return <WorkStep {...shared} status={status} onStatus={saveStatus} onNext={() => void go(4)} />;
   if (step === 4) return <StudyStep {...shared} onNext={() => void go(5)} />;
-  return <SkillsStep {...shared} suggested={suggested} busy={busy} onNext={() => void finish()} />;
+  return <SkillsStep {...shared} busy={busy} onNext={() => void finish()} />;
 }

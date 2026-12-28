@@ -24,6 +24,9 @@ function replaceMaskedPhone(content: ResumeBuilderContent, fallback: ResumeBuild
   return { ...content, contacts: { ...content.contacts, phone: hasPhoneMask(phone) ? '' : phone } };
 }
 
+/** Everything the resume is made of: a salary changes the profile, and the file stays as it is. */
+const printed = ({ records: _, ...draft }: BuilderDraft) => JSON.stringify(draft);
+
 export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialContent?: ResumeBuilderContent) {
   const revision=useRef<string|null>(null);
   const [conflicts,setConflicts]=useState<string[]>([]);
@@ -75,7 +78,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       setConflicts(response.draft_conflicts ?? []);
       const hasStyleSupport = response.style !== undefined || Boolean(catalogue.fonts?.length);
       const style = response.style ?? DEFAULT_RESUME_STYLE;
-      const at = response.quick_step === undefined ? {} : { quick_step: response.quick_step };
+      const at = { ...(response.quick_step === undefined ? {} : { quick_step: response.quick_step }), ...(response.records ? { records: response.records } : {}) };
       const initial: BuilderDraft = { template_key: response.template_key, content, style, ...at };
       latest.current = initial;
       opened.current = { template_key: response.template_key, content: response.content, style, ...at };
@@ -100,7 +103,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       }
       queue.current?.dispose();
       queue.current = new ResumeDraftQueue(initial, response.saved && !initialDocument.current && content === response.content, async (value) => {
-        const result=await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined, revision.current, response.profile_revision, value.quick_step);
+        const result=await api.saveResumeDraft(value.template_key, value.content, hasStyleSupport ? value.style : undefined, revision.current, response.profile_revision, value.quick_step, response.records ? value.records : undefined);
         revision.current=result.updated_at ?? null;
         if (mounted.current) setServer(result);
         setConflicts(result.draft_conflicts ?? []);
@@ -191,7 +194,7 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   }, [backup, load]);
   /** Edited since this session opened the builder? */
   const hasChanges = useCallback(
-    () => Boolean(latest.current && opened.current && JSON.stringify(latest.current) !== JSON.stringify(opened.current)),
+    () => Boolean(latest.current && opened.current && printed(latest.current) !== printed(opened.current)),
     [],
   );
   /** Put the saved draft back as this session found it, and save that. The

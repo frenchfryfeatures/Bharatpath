@@ -88,6 +88,9 @@ const styles = StyleSheet.create({
   invalid: {borderColor: '#A33A2B'}, help: {fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#5F4DB2'}, error: {fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#A33A2B'},
 });
 
+/** Every highest qualification there is, to find the ones below a Master's or a PhD. */
+export const useQualifications = () => useOptions(educationPath('highest_qualification', ''), false, false).items;
+
 export function useEducationAutoNA(details: CareerDetails, onChange: (details: CareerDetails) => void): boolean {
   const state = educationState(details, "specialization");
   const {items} = useOptions(educationPath("specialization", state.parentId), state.disabled, state.freeText);

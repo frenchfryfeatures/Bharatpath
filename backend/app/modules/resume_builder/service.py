@@ -284,7 +284,9 @@ async def from_resume(
         if current.source_version_id == version.id:
             return FromResumeResponse(readable=True, draft=await _response(session, ctx, current))
 
-    content = _checked(await opening(session, ctx, view))
+    record = version.parsed.get("structured_resume") or {}
+    points = record.get("points")
+    content, points = domain.latest_study_first(_checked(await opening(session, ctx, view)), points)
     await career_service.clear_draft_conflicts(session, ctx)
     await repository.save_draft(
         session,
@@ -293,8 +295,6 @@ async def from_resume(
         content=content,
         style=_nothing_hidden(current.style if current else None),
     )
-    record = version.parsed.get("structured_resume") or {}
-    points = record.get("points")
     await repository.set_source(
         session,
         user_id=ctx.user_id,

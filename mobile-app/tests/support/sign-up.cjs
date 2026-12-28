@@ -26,9 +26,9 @@ function newPhone(onboarding = NEW_STUDENT) {
   const server = {
     onboarding: { ...onboarding }, details: {}, name: null, saves: [], read: [], finished: 0, approved: [], opened: [],
     failure: null, asked: 0,
-    // The resume draft: what is saved, every save, and what the AI answers.
-    draft: { content: {}, quick_step: null, saved: false, own_words: [], points: [], points_current: false, rev: 0 },
-    drafts: [], polish: null, conflict: null,
+    // The resume draft: what is saved, and every save.
+    draft: { content: {}, quick_step: null, saved: false, points: [], points_current: false, rev: 0 },
+    drafts: [], conflict: null,
     // What we read from their file, by the server; null is a file we could not sort into sections.
     file: { full_name: 'Meena Kulkarni', skills: ['Sales'] }, notice: null, morePoints: null, refuse: null,
   };
@@ -95,20 +95,19 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     },
     finishOnboarding: () => { server.finished += 1; return answer({ ...server.onboarding, next_step: 'HOME', has_access: true }); },
   };
-  const draft = () => ({ template_key: 'classic', style: { font: null, accent: null, show_photo: false }, profile_revision: 'p1', ...server.draft, updated_at: server.draft.saved ? `r${server.draft.rev}` : null });
+  const draft = () => ({ template_key: 'classic', style: { font: null, accent: null, show_photo: false }, profile_revision: 'p1', records: { experience_years: null, experience_months: null, jobs: [], education: [] }, ...server.draft, updated_at: server.draft.saved ? `r${server.draft.rev}` : null });
   const builder = {
     DEFAULT_RESUME_STYLE: { font: null, accent: null, show_photo: false },
     getResumeTemplates: async () => ({ templates: [{ key: 'classic', name: 'Classic', description: '', columns: 1 }], default: 'classic', version: '1' }),
     getResumeDraft: () => answer(draft()),
-    saveResumeDraft: async (_template, content, _style, expected, _profile, quickStep) => {
+    saveResumeDraft: async (_template, content, _style, expected, _profile, quickStep, records) => {
       await answer();
       if (server.conflict || (server.draft.saved && expected !== `r${server.draft.rev}`)) throw new ApiError(409, 'draft_changed', 'A draft was saved elsewhere. Reopen the builder.');
-      Object.assign(server.draft, { content: JSON.parse(JSON.stringify(content)), saved: true, points_current: false, rev: server.draft.rev + 1 }, quickStep === undefined ? {} : { quick_step: quickStep });
+      Object.assign(server.draft, { content: JSON.parse(JSON.stringify(content)), saved: true, points_current: false, rev: server.draft.rev + 1 }, quickStep === undefined ? {} : { quick_step: quickStep }, records ? { records: JSON.parse(JSON.stringify(records)) } : {});
       server.drafts.push({ content: server.draft.content, quick_step: quickStep });
       Object.assign(server.onboarding, { quick_step: server.draft.quick_step }, server.draft.quick_step || server.onboarding.next_step === 'HOME' ? {} : { next_step: 'REVIEW' });
       return draft();
     },
-    polishResumeDraft: async () => { server.polished = (server.polished ?? 0) + 1; return server.polish ? server.polish(server.draft.content) : { status: 'UNAVAILABLE', entries: [], skills: [] }; },
     resetResumeDraft: () => answer(draft()), suggestResumeSkills: async () => [],
     keepResumeDraft: async () => { server.keptDraft = true; server.onboarding.review_version_id = null; return answer(draft()); },
     requestResumePoints: async () => {
@@ -159,6 +158,11 @@ async function openApp(phone, params = {}, { real = false } = {}) {
     '@/utils/fullName': load('utils/fullName.ts'),
     '@/utils/resumeDate': load('utils/resumeDate.ts'),
     '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts') }),
+    '@/utils/careerRecords': load('utils/careerRecords.ts'),
+    '@/services/api/educationState': load('services/api/educationState.ts'),
+    '@/services/api/taxonomyState': load('services/api/taxonomyState.ts'),
+    '@/components/inputs/EducationField': { EducationField: 'EducationField', useEducationAutoNA: () => false,
+      useQualifications: () => ['Doctorate / PhD', 'Post Graduation (Masters)', 'Graduation (Bachelors)', '12th Pass'].map((name) => ({ id: `q-${name}`, name })) },
     '@/services/api/scoring': { getMyScore: async () => null },
     '@/services/storage/locale': { LANGUAGE_CHOICE_ENABLED: false },
     '@/services/storage/pendingResume': phone.storage,
@@ -179,9 +183,9 @@ async function openApp(phone, params = {}, { real = false } = {}) {
   }
   shared['@/screens/onboarding/OnboardingProgress'] = load('screens/onboarding/OnboardingProgress.tsx', shared);
   shared['@/screens/onboarding/resume-builder/useResumeBuilderDraft'] = load('screens/onboarding/resume-builder/useResumeBuilderDraft.ts', shared);
-  for (const name of ['QuickParts', 'AboutStep', 'CareerStep', 'WorkStep', 'StudyStep', 'SkillsStep']) shared[`./${name}`] = load(`screens/onboarding/quick/${name}.tsx`, shared);
+  for (const name of ['QuickParts', 'WorkSections', 'StudySections', 'AboutStep', 'CareerStep', 'WorkStep', 'StudyStep', 'SkillsStep']) shared[`./${name}`] = load(`screens/onboarding/quick/${name}.tsx`, shared);
   if (real) shared['@/screens/onboarding/ResumeUploadRequiredScreen'] = load('screens/onboarding/ResumeUploadRequiredScreen.tsx', shared);
-  if (real) shared['@/screens/onboarding/CheckDetailsScreen'] = load('screens/onboarding/CheckDetailsScreen.tsx', { ...shared, './quick/QuickParts': shared['./QuickParts'] });
+  if (real) shared['@/screens/onboarding/CheckDetailsScreen'] = load('screens/onboarding/CheckDetailsScreen.tsx', { ...shared, ...Object.fromEntries(['QuickParts', 'WorkSections', 'StudySections'].map((name) => [`./quick/${name}`, shared[`./${name}`]])) });
   shared['@/screens/onboarding/quick/ResumeFlowScreen'] = load('screens/onboarding/quick/ResumeFlowScreen.tsx', shared);
   shared['@/screens/onboarding/ParsingScreen'] = load('screens/onboarding/ParsingScreen.tsx', shared);
   const view = load('app/index.tsx', shared);
@@ -202,11 +206,23 @@ async function openApp(phone, params = {}, { real = false } = {}) {
       box.props.onChangeText(value);
       await page.settle();
     },
-    /** Picks in the control that is not drawn here. */
+    /** Long enough for what was typed to be saved by itself. */
+    async saved() {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await page.settle();
+    },
+    /** One of two or three, side by side. */
+    async chooses(label) {
+      const choice = page.all().find((node) => node.props.accessibilityRole === 'radio' && node.props.children?.props?.children === label);
+      assert.ok(choice, `there is a "${label}" choice: ${page.text()}`);
+      choice.props.onPress();
+      await page.settle();
+    },
+    /** Picks in the control that is not drawn here; a function is given what it holds. */
     async picks(type, title, value) {
-      const control = page.all().find((node) => node.type === type && [node.props.modalTitle, node.props.accessibilityLabel, node.props.dateKind].includes(title));
+      const control = page.all().find((node) => node.type === type && [node.props.modalTitle, node.props.accessibilityLabel, node.props.dateKind, node.props.label].includes(title));
       assert.ok(control, `there is a ${type} for "${title}": ${page.text()}`);
-      control.props.onChange(value);
+      control.props.onChange(typeof value === 'function' ? value(control.props.details) : value);
       await page.settle();
     },
     async back() {

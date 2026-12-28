@@ -1,35 +1,23 @@
-/** The five quick screens' rules (2026-12-28): what a row is, what it needs, and what the AI may replace. */
+/** The five quick screens' rules (2026-12-28): what a row is, and what it needs. */
 import { resumeDatesOutOfOrder } from './resumeDate';
 
 export type EntryKind = 'job' | 'internship' | 'project';
 export type EntryRow = Record<string, unknown>;
-export type WorkSection = 'experience' | 'projects';
-export interface OwnWords { section: WorkSection; own: string; polished: string[] }
-type Content = { [K in WorkSection]?: unknown };
 
 /** The server's rule (`candidate/domain.py`), so both sides sort a row the same way. A test holds them equal. */
 export const INTERNSHIP = /\b(interns?|internships?|apprentice(ship)?s?|articleship)\b/i;
-export const MIN_WORDS = 20;
+/** How many lines the server keeps for one job. */
+export const MAX_LINES = 40;
 
 const said = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-export const rowsOf = (content: Content, section: WorkSection) => (content[section] ?? []) as EntryRow[];
 export const kindOf = (row: EntryRow): EntryKind =>
   INTERNSHIP.test(said(row.job_title)) || INTERNSHIP.test(said(row.employment_type)) ? 'internship' : 'job';
-export const sectionOf = (kind: EntryKind): WorkSection => (kind === 'project' ? 'projects' : 'experience');
 export const blankRow = (kind: EntryKind): EntryRow => (kind === 'internship' ? { employment_type: 'Internship' } : {});
 export const isBlank = (row: EntryRow) =>
   Object.entries(row).every(([key, value]) => key === 'employment_type' || !value || (Array.isArray(value) ? !value.length : !said(value) && value !== true));
 
-/** The same answers as another kind of work. A job and a project name their parts differently. */
-export function asKind(row: EntryRow, from: EntryKind, to: EntryKind): EntryRow {
-  if (from === to) return row;
-  if (to === 'project') return { name: said(row.company), role: said(row.job_title), description: row.description ?? '', start_date: row.start_date ?? '', end_date: row.end_date ?? '' };
-  const { employment_type, ...rest } = from === 'project'
-    ? { job_title: said(row.role), company: said(row.name), description: row.description ?? '', start_date: row.start_date ?? '', end_date: row.end_date ?? '' } as EntryRow
-    : row;
-  if (to === 'internship') return { ...rest, employment_type: 'Internship' };
-  return INTERNSHIP.test(said(employment_type)) || !employment_type ? rest : { ...rest, employment_type };
-}
+/** The same answers, as an internship. */
+export const asInternship = (row: EntryRow): EntryRow => (kindOf(row) === 'internship' ? row : { ...row, employment_type: 'Internship' });
 
 /** A job may end in the month it began; the picker offers only months after the one given. */
 export function monthBefore(date: unknown): string {
@@ -38,29 +26,14 @@ export function monthBefore(date: unknown): string {
   return month === '01' ? `${Number(year) - 1}-12` : `${year}-${String(Number(month) - 1).padStart(2, '0')}`;
 }
 
-const linesOf = (section: WorkSection, row: EntryRow) =>
-  section === 'projects' ? said(row.description) : ((row.highlights as string[] | null) ?? []).join('\n');
+/** What they did there, a line for each thing. A resume we read may have a paragraph as well. */
+export const linesOf = (row: EntryRow): string[] =>
+  [...(typeof row.description === 'string' ? row.description.split('\n') : []), ...((row.highlights as string[] | null | undefined) ?? [])].map((line) => line.trim()).filter(Boolean);
 
-/** What they typed about this entry, also where the AI's lines now stand in its place. */
-export function wordsOf(section: WorkSection, row: EntryRow, own: OwnWords[]): string {
-  const lines = linesOf(section, row);
-  const mine = lines && own.find((each) => each.section === section && each.polished.join('\n') === lines);
-  if (mine) return mine.own;
-  return typeof row.description === 'string' && row.description ? row.description : lines;
-}
-
-/** The other way of telling this entry: their words, or the AI's lines. Null once they have edited either. */
-export function otherWords(section: WorkSection, row: EntryRow, own: OwnWords[]): { to: 'own' | 'improved'; values: EntryRow } | null {
-  const lines = linesOf(section, row);
-  const plain = section === 'projects' || !lines ? said(row.description) : '';
-  for (const each of own) {
-    if (each.section !== section || !each.polished.length) continue;
-    const improved = each.polished.join('\n');
-    if (lines === improved) return { to: 'own', values: section === 'projects' ? { description: each.own } : { description: each.own, highlights: [] } };
-    if (plain === each.own) return { to: 'improved', values: section === 'projects' ? { description: improved } : { description: '', highlights: each.polished } };
-  }
-  return null;
-}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthOf = (date: string) => [MONTHS[Number(date.slice(5, 7)) - 1], date.slice(0, 4)].filter(Boolean).join(' ');
+/** "Feb 2023 – Present" */
+export const spanOf = (row: EntryRow): string => [monthOf(said(row.start_date)), row.is_current ? 'Present' : monthOf(said(row.end_date))].filter(Boolean).join(' – ');
 
 /** One group's new rows put back among the others, in the order the resume had. */
 export function regroup(rows: EntryRow[], kinds: EntryKind[], group: EntryKind, items: EntryRow[]): { rows: EntryRow[]; kinds: EntryKind[] } {
@@ -76,39 +49,28 @@ export function regroup(rows: EntryRow[], kinds: EntryKind[], group: EntryKind, 
   };
 }
 
-/** The AI's lines, only where the words are still the ones it was given. */
-export function withPolished<T extends Content>(content: T, entries: OwnWords[]): { content: T; changed: boolean } {
-  let changed = false;
-  const next = { ...content } as T;
-  for (const section of ['experience', 'projects'] as const) {
-    if (!rowsOf(content, section).length) continue;
-    (next as Record<string, unknown>)[section] = rowsOf(content, section).map((row) => {
-      const made = entries.find((each) => each.section === section && each.polished.length && each.own === said(row.description));
-      if (!made || (section === 'experience' && linesOf(section, row))) return row;
-      changed = true;
-      return section === 'projects' ? { ...row, description: made.polished.join('\n') } : { ...row, description: '', highlights: made.polished };
-    });
-  }
-  return { content: changed ? next : content, changed };
-}
+/** The dates that cannot be true, for an entry that may be left unfinished. */
+export const outOfOrder = (row: EntryRow): string | undefined =>
+  !row.is_current && resumeDatesOutOfOrder(said(row.start_date), said(row.end_date)) ? 'This is before the month you started.' : undefined;
 
-/** What still has to be said about one entry, by the box it belongs to. */
-export function entryErrors(kind: EntryKind, row: EntryRow, words: string): Record<string, string> {
+/** What still has to be said about one entry, by the box it belongs to. `paid`: the job their profile speaks of. */
+export function entryErrors(kind: EntryKind, row: EntryRow, paid?: { annual_salary: number | null; notice_period: string } | null): Record<string, string> {
   const errors: Record<string, string> = {};
   if (kind === 'project') {
     if (!said(row.name)) errors.name = 'Enter the project’s name.';
+    if (!said(row.description)) errors.description = 'Write at least one line about it.';
   } else {
-    if (!said(row.job_title)) errors.job_title = 'Enter your role.';
+    if (typeof row.is_current !== 'boolean') errors.is_current = 'Say whether you work here now.';
     if (!said(row.company)) errors.company = 'Enter the company.';
+    if (!said(row.job_title)) errors.job_title = kind === 'job' ? 'Enter your job title.' : 'Enter your role.';
     if (!said(row.start_date)) errors.start_date = 'Choose the month and year you started.';
-    if (!row.is_current && !said(row.end_date)) errors.end_date = 'Choose the month and year you left, or say you work here now.';
-    else if (!row.is_current && resumeDatesOutOfOrder(said(row.start_date), said(row.end_date))) errors.end_date = 'This is before the month you started.';
+    if (row.is_current === false && !said(row.end_date)) errors.end_date = 'Choose the month and year you left.';
   }
-  if (words.trim().length < MIN_WORDS) errors.description = `Say a little more: at least ${MIN_WORDS} characters.`;
-  return errors;
+  if (paid && !paid.annual_salary) errors.annual_salary = 'Enter your annual salary.';
+  if (paid && row.is_current && !paid.notice_period) errors.notice_period = 'Choose your notice period.';
+  const order = outOfOrder(row);
+  return order ? { ...errors, end_date: order } : errors;
 }
-
-export const DEGREES = ['12th', 'ITI', 'Diploma', 'BA', 'B.Com', 'B.Sc', 'BBA', 'BCA', 'B.Tech', 'MBA', 'MCA'] as const;
 
 /** "8.2 CGPA" and "78%" are how a grade is written on the resume. */
 export function readGrade(grade: unknown): { scale: 'CGPA' | '%'; value: string } {

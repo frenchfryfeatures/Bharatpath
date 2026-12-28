@@ -10,7 +10,6 @@
  * - POST /candidate/resume-builder/draft/from-resume
  * - POST /candidate/resume-builder/draft/reset
  * - POST /candidate/resume-builder/points
- * - POST /candidate/resume-builder/polish
  * - POST /candidate/resume-builder/preview
  * - POST /candidate/resume-builder/download
  * - POST /candidate/resume-builder/push
@@ -18,6 +17,7 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { attachmentName, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
+import type { CareerRecords } from '@/utils/careerRecords';
 import { apiRequest } from './client';
 export type {
   StructuredResumeContacts,
@@ -138,17 +138,11 @@ export interface ResumePoint {
   advice: string;
 }
 
-/** What they typed about one job or project, and the lines the AI made from it. */
-export interface ResumeOwnWords {
-  section: 'experience' | 'projects';
-  own: string;
-  polished: string[];
-}
-
 export interface ResumeDraftResponse {
   /** The quick screen they are on, 1 to 5. Null when they are not in them. */
   quick_step?: number | null;
-  own_words?: ResumeOwnWords[];
+  /** What each job and course holds beside the resume. Theirs only. */
+  records?: CareerRecords;
   points?: ResumePoint[];
   /** False once they edited what the points are about. */
   points_current?: boolean;
@@ -208,6 +202,7 @@ export async function saveResumeDraft(
   expected_updated_at?: string | null,
   expected_profile_revision?: string | null,
   quick_step?: number | null,
+  records?: CareerRecords,
 ): Promise<ResumeDraftResponse> {
   return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft', {
     method: 'PUT',
@@ -218,18 +213,11 @@ export async function saveResumeDraft(
       expected_profile_revision,
       // Omitted keeps the saved look.
       ...(style ? { style } : {}),
-      // Omitted keeps the saved one.
+      // Omitted keeps what is saved, for each of these two.
       ...(quick_step === undefined ? {} : { quick_step }),
+      ...(records ? { records } : {}),
     },
   });
-}
-
-/**
- * Resume lines from what they typed, for the client to put in where their
- * words are unchanged. `UNAVAILABLE`: their own words stay.
- */
-export async function polishResumeDraft(): Promise<{ status: 'READY' | 'UNAVAILABLE'; entries: ResumeOwnWords[]; skills: string[] }> {
-  return apiRequest('/candidate/resume-builder/polish', { method: 'POST' });
 }
 
 /** Three points on the saved draft. `UNAVAILABLE`: show none. */

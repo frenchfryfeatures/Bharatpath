@@ -19,12 +19,38 @@ async function building(change = {}) {
 }
 const about = async (app) => { await app.types('Full name', 'Meena Kulkarni'); await app.page.press('Pune'); await app.page.press('Continue'); };
 const internship = async (app) => {
-  await app.types('Role', 'Sales Intern');
-  await app.types('Company', 'Reliance Retail');
+  await app.page.press('Add internship');
+  await app.chooses('No');
+  await app.types('Company name', 'Reliance Retail');
+  await app.types('Your role', 'Sales Intern');
   await app.picks('MonthYearPicker', 'starting', '2024-01');
   await app.picks('MonthYearPicker', 'ending', '2024-06');
-  await app.types('What did you do?', DID);
+  await app.types('Description', DID);
 };
+const job = async (app, { company = 'HDFC Bank', title = 'Teller', start = '2023-02', end, salary = '600000' } = {}) => {
+  await app.chooses(end ? 'No' : 'Yes');
+  await app.types('Company name', company);
+  await app.types('Job title', title);
+  await app.picks('MonthYearPicker', 'starting', start);
+  if (end) await app.picks('MonthYearPicker', 'ending', end);
+  if (salary) await app.types('Annual salary', salary);
+  if (!end) await app.picks('DropdownSelect', 'Notice period', '30_DAYS');
+};
+const bcom = async (app) => {
+  await app.picks('EducationField', 'Highest qualification', HIGHEST('Graduation (Bachelors)'));
+  await study(app, 'B.Com', 'Fergusson College', 2018, 2021);
+};
+/** Fills the degree that is open. */
+const study = async (app, course, institution, from, to) => {
+  await app.picks('EducationField', 'Course', (now) => ({ ...now, course, course_id: `c-${course}`, specialization: '', specialization_id: null }));
+  await app.picks('DropdownSelect', 'Course type', 'FULL_TIME');
+  await app.types('University / Institute', institution);
+  await app.picks('YearDropdownPicker', 'Starting year', from);
+  await app.picks('YearDropdownPicker', 'Passing / expected passing year', to);
+};
+const HIGHEST = (name) => (now) => ({ ...now, highest_qualification: name, highest_qualification_id: `q-${name}`, course: '', course_id: null, specialization: '', specialization_id: null, education_others: {} });
+const working = async (app) => { await about(app); await app.page.press('Working professional'); await app.page.press('Continue'); };
+const fresher = async (app) => { await about(app); await app.page.press('Fresher'); await app.page.press('Continue'); };
 
 test('"Your resume" offers two ways, and says how many applied yesterday only when there is a number', async () => {
   const phone = newPhone().signIn();
@@ -57,8 +83,8 @@ test('five screens, from a name to a finished draft', async () => {
   assert.match(page.text(), /Your work so far/);
   await internship(app);
   await page.press('Continue');
-  await page.press('B.Com');
-  await app.types('College or school', 'Fergusson College');
+  await bcom(app);
+  await app.types('CGPA', '8.2');
   await page.press('Continue');
   await page.press('Create my resume');
   assert.match(page.text(), /at least 3 skills/i);
@@ -67,8 +93,9 @@ test('five screens, from a name to a finished draft', async () => {
   const saved = phone.server.draft;
   assert.equal(saved.quick_step, null, 'finished');
   assert.deepEqual([saved.content.full_name, saved.content.location, saved.content.skills], ['Meena Kulkarni', 'Pune', ['Sales', 'MS Excel', 'Hindi typing']]);
-  assert.deepEqual(saved.content.experience, [{ job_title: 'Sales Intern', company: 'Reliance Retail', start_date: '2024-01', end_date: '2024-06', description: DID, employment_type: 'Internship' }]);
-  assert.deepEqual(saved.content.education, [{ qualification: 'B.Com', institution: 'Fergusson College' }]);
+  assert.deepEqual(saved.content.experience, [{ job_title: 'Sales Intern', company: 'Reliance Retail', start_date: '2024-01', end_date: '2024-06', is_current: false, description: '', highlights: [DID], employment_type: 'Internship' }]);
+  assert.deepEqual(saved.content.education, [{ qualification: 'B.Com', institution: 'Fergusson College', start_date: '2018', end_date: '2021', grade: '8.2 CGPA' }]);
+  assert.deepEqual([saved.records.education[0].course_type, saved.records.education[0].course_id], ['FULL_TIME', 'c-B.Com']);
   assert.match(page.text(), /Check your details/);
 });
 
@@ -93,32 +120,75 @@ test('opened and left again is not a finished resume', async () => {
 });
 
 test('work: a fresher may skip it, a working professional adds a job', async () => {
-  const fresher = await building();
-  await about(fresher.app);
-  await fresher.page.press('Fresher');
-  await fresher.page.press('Continue');
-  await fresher.page.press('Skip for now');
-  assert.match(fresher.page.text(), /Where did you study/);
+  const first = await building();
+  await fresher(first.app);
+  assert.doesNotMatch(first.page.text(), /Add job|Total work experience/);
+  await first.page.press('Skip for now');
+  assert.match(first.page.text(), /Where did you study/);
 
-  const working = await building();
-  await about(working.app);
-  await working.page.press('Working professional');
-  await working.page.press('Continue');
-  assert.doesNotMatch(working.page.text(), /Skip for now/);
-  await working.page.press('Internship');
-  await internship(working.app);
-  await working.page.press('Continue');
-  assert.match(working.page.text(), /Add at least one job/);
+  const second = await building();
+  await working(second.app);
+  assert.doesNotMatch(second.page.text(), /Skip for now/);
+  await internship(second.app);
+  await second.page.press('Continue');
+  assert.match(second.page.text(), /Add at least one job/);
 });
 
-test('work: a fresher who adds a job is told what it means, and can say it was an internship', async () => {
+test('work: every old question about a job is asked, and what employers must not read stays off the resume', async () => {
+  const { app, page, phone } = await building();
+  await working(app);
+  const words = page.text();
+  for (const label of ['Total work experience', 'Are you currently employed here?', 'Company name', 'Job title', 'Employment starting month', 'Salary currency', 'Annual salary', 'Industry', 'Department', 'Role category', 'Job role', 'Description']) assert.ok(words.includes(label), label);
+  assert.doesNotMatch(words, /\bAI\b|resume lines|What did you do/i);
+  await job(app);
+  await app.picks('TaxonomyField', 'Industry', (now) => ({ ...now, industry: 'Banking', industry_id: 'i1' }));
+  await app.types('Description', 'Served forty customers a day.\nTrained two new tellers.\n');
+  await app.picks('DropdownSelect', 'Total work experience: years', '7');
+  await page.press('Continue');
+  assert.match(page.text(), /Where did you study/);
+  const { content, records } = phone.server.draft;
+  assert.deepEqual(content.experience, [{ is_current: true, end_date: '', company: 'HDFC Bank', job_title: 'Teller', start_date: '2023-02', description: '', highlights: ['Served forty customers a day.', 'Trained two new tellers.'] }]);
+  const [kept] = records.jobs;
+  assert.deepEqual([kept.company_name, kept.employment_start, kept.annual_salary, kept.annual_salary_currency, kept.notice_period, kept.industry], ['HDFC Bank', '2023-02', 600000, 'INR', '30_DAYS', 'Banking']);
+  assert.equal(records.experience_years, 7);
+  assert.doesNotMatch(JSON.stringify(content), /600000|30_DAYS|Banking/);
+});
+
+test('work: several jobs, internships and projects, each opened from its own line', async () => {
+  const { app, page, phone } = await building();
+  await working(app);
+  await job(app);
+  await page.press('Add another job');
+  await job(app, { company: 'Reliance', title: 'Cashier', start: '2020-01', end: '2022-12', salary: '' });
+  await internship(app);
+  await page.press('Add project');
+  await app.types('Project name', 'Shop billing app');
+  await app.types('Description', 'Built it for my uncle’s shop.');
+  await page.press('Continue');
+  assert.match(page.text(), /Where did you study/, 'an older job needs no salary');
+  const { content, records } = phone.server.draft;
+  assert.deepEqual(content.experience.map((row) => row.company), ['HDFC Bank', 'Reliance', 'Reliance Retail']);
+  assert.deepEqual(records.jobs.map((each) => [each.company_name, each.annual_salary]), [['HDFC Bank', 600000], ['Reliance', null]]);
+  assert.equal(content.projects[0].name, 'Shop billing app');
+  await app.back();
+  assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name'), undefined, 'all closed');
+  await page.press('Teller');
+  assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'Company name').props.value, 'HDFC Bank');
+  await page.press('Remove this job');
+  await page.press('Continue');
+  await app.saved();
+  assert.deepEqual(phone.server.draft.content.experience.map((row) => row.company), ['Reliance', 'Reliance Retail']);
+  assert.match(page.text(), /Enter your annual salary/, 'the older one is the latest now');
+  assert.deepEqual(phone.server.draft.records.jobs.map((each) => each.company_name), ['Reliance']);
+});
+
+test('work: a fresher with a job is told what it means, and can say it was an internship', async () => {
   const { phone, app, page } = await building();
-  await about(app);
+  await working(app);
+  await job(app);
+  await app.back();
   await page.press('Fresher');
   await page.press('Continue');
-  await page.press('Job');
-  await internship(app);
-  await app.types('Role', 'Sales executive');
   await page.press('Continue');
   const [asked] = phone.alerts;
   assert.match(asked.message, /working professional/);
@@ -126,68 +196,44 @@ test('work: a fresher who adds a job is told what it means, and can say it was a
   asked.buttons.find((button) => /internship/i.test(button.text)).onPress();
   await page.settle();
   assert.equal(phone.server.draft.content.experience[0].employment_type, 'Internship');
+  assert.deepEqual(phone.server.draft.records.jobs, []);
   assert.equal(phone.server.details.work_status, 'FRESHER');
   assert.match(page.text(), /Where did you study/);
 });
 
-test('work: what is missing is said at the box, and a short answer says how much more', async () => {
+test('work: what is missing is said at the box, and nothing typed is thrown away', async () => {
   const { app, page, phone } = await building();
-  await about(app);
-  await page.press('Working professional');
+  await working(app);
+  await app.types('Annual salary', '4,80,000');
   await page.press('Continue');
-  await app.types('Role', 'Cashier');
-  await app.types('What did you do?', 'Billing');
-  assert.match(page.text(), /13 more characters/);
-  await page.press('Continue');
-  assert.match(page.text(), /Enter the company/);
-  assert.match(page.text(), /Choose the month and year you started/);
-  await page.press('Led');
-  assert.match(page.all().find((node) => node.props.accessibilityLabel === 'What did you do?').props.value, /^Billing\nLed $/);
+  for (const said of [/Enter the company/, /Enter your job title/, /Choose the month and year you started/, /Say whether you work here now/]) assert.match(page.text(), said);
+  await app.saved();
+  assert.equal(phone.server.draft.records.jobs[0].annual_salary, 480000);
   assert.equal(phone.server.draft.quick_step, 3);
 });
 
-test('work: two entries, one taken away', async () => {
+test('study: a Master’s asks for the Bachelor’s too, each in its own box to open', async () => {
   const { app, page, phone } = await building();
-  await about(app);
-  await page.press('Fresher');
-  await page.press('Continue');
-  await internship(app);
-  await page.press('Add another');
-  await page.press('Project');
-  await app.types('Project name', 'Shop billing app');
-  await app.types('What did you do?', 'Built a billing app for my uncle’s shop.');
-  await page.press('Continue');
-  assert.equal(phone.server.draft.content.projects[0].name, 'Shop billing app');
-  await app.back();
-  page.all().find((node) => node.props.accessibilityLabel === 'Remove Sales Intern').props.onPress();
-  await page.settle();
-  await page.press('Continue');
-  assert.deepEqual(phone.server.draft.content.experience, []);
-});
-
-test('the AI turns their words into lines while they go on, and never over a newer answer', async () => {
-  const lines = ['Served 40 customers a day.', 'Kept the stock register accurate.'];
-  const { app, page, phone } = await building();
-  phone.server.polish = () => ({ status: 'READY', entries: [{ section: 'experience', own: DID, polished: lines }], skills: ['Customer service', 'Stock keeping'] });
-  await about(app);
-  await page.press('Fresher');
-  await page.press('Continue');
-  await internship(app);
-  await page.press('Continue');
-  assert.equal(phone.server.polished, 1);
+  await fresher(app);
   await page.press('Skip for now');
-  assert.deepEqual(phone.server.draft.content.experience[0].highlights, lines);
-  assert.equal(phone.server.draft.content.experience[0].description, '');
-  assert.match(page.text(), /Suggested from your work/);
-  await page.press('Customer service');
-  assert.deepEqual(phone.server.draft.content.skills ?? [], [], 'saved as they go on');
-  await app.back();
-  await app.back();
-  // Going back shows what they wrote, not the lines made from it.
-  assert.equal(page.all().find((node) => node.props.accessibilityLabel === 'What did you do?').props.value, DID);
-  // Words changed since the AI read them keep their place.
-  const { content } = quick.withPolished({ experience: [{ description: 'Something newer that I typed.' }] }, [{ section: 'experience', own: DID, polished: lines }]);
-  assert.deepEqual(content.experience, [{ description: 'Something newer that I typed.' }]);
+  await page.press('Continue');
+  assert.match(page.text(), /Choose your highest qualification/);
+  await app.picks('EducationField', 'Highest qualification', HIGHEST('Post Graduation (Masters)'));
+  assert.match(page.text(), /Master’s degree/);
+  assert.match(page.text(), /Bachelor’s degree/);
+  assert.doesNotMatch(page.text(), /PhD/);
+  await study(app, 'MBA', 'Symbiosis', 2021, 2023);
+  await page.press('Continue');
+  assert.match(page.text(), /Where did you study/, 'the Bachelor’s opens and says what it needs');
+  assert.match(page.text(), /Choose your course/);
+  await study(app, 'B.Com', 'Fergusson College', 2018, 2021);
+  await page.press('Percentage');
+  await app.types('Percentage', '78');
+  await page.press('Continue');
+  assert.match(page.text(), /Pick your skills/);
+  const { content, records } = phone.server.draft;
+  assert.deepEqual(content.education.map((row) => [row.qualification, row.institution, row.start_date, row.end_date, row.grade]), [['MBA', 'Symbiosis', '2021', '2023', undefined], ['B.Com', 'Fergusson College', '2018', '2021', '78%']]);
+  assert.deepEqual(records.education.map((each) => [each.highest_qualification, each.course, each.course_type, each.starting_year]), [['Post Graduation (Masters)', 'MBA', 'FULL_TIME', 2021], ['Graduation (Bachelors)', 'B.Com', 'FULL_TIME', 2018]]);
 });
 
 test('no connection: what they typed stays on the phone and is offered again', async () => {

@@ -3,11 +3,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'phosphor-react-native';
+import { ArrowLeft, CaretDown, CaretRight, Plus, Trash } from 'phosphor-react-native';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
 import { Colors, Radii } from '@/theme/tokens';
+import { MAX_LINES } from '@/utils/quickResume';
 
 export function QuickPage({ step, title, subtitle, onBack, onContinue, continueLabel = 'Continue', skip, busy = false, notSaved = false, children }: {
   step: number;
@@ -82,13 +83,56 @@ export function TextBox({ label, error, hint, optional, multiline, ...input }: T
   );
 }
 
+/** One point on each line. What is kept is the lines; the box keeps their spaces and empty lines while they type. */
+export function LinesBox({ value, onChange, ...box }: { label: string; hint?: string; optional?: boolean; placeholder?: string; value: string[]; onChange: (lines: string[]) => void }) {
+  const kept = value.join('\n');
+  const [raw, setRaw] = useState(kept);
+  const own = useRef(kept);
+  useEffect(() => { if (own.current !== kept) { own.current = kept; setRaw(kept); } }, [kept]);
+  const many = raw.split('\n').filter((line) => line.trim()).length > MAX_LINES;
+  return (
+    <TextBox {...box} multiline value={raw} maxLength={Math.max(5000, kept.length)} error={many ? `Only the first ${MAX_LINES} lines are kept.` : undefined}
+      onChangeText={(typed) => {
+        const lines = typed.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, MAX_LINES);
+        own.current = lines.join('\n');
+        setRaw(typed);
+        onChange(lines);
+      }} />
+  );
+}
+
+/** One line that opens to its boxes and closes again. */
+export function Toggle({ title, detail, problem, open, onPress, children }: { title: string; detail?: string; problem?: string; open: boolean; onPress: () => void; children: React.ReactNode }) {
+  const Caret = open ? CaretDown : CaretRight;
+  const reveal = useRef(useReveal());
+  const place = useRef<View>(null);
+  // The one closed above it was long, so this one has moved.
+  useEffect(() => { if (open) reveal.current?.(place.current); }, [open]);
+  return (
+    <View ref={place} style={styles.toggle}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
+        <Caret size={18} color={Colors.brandAccent} weight="bold" />
+        <View style={styles.fill}>
+          <Text style={styles.toggleTitle}>{title}</Text>
+          {!open && !!(problem ?? detail) && <Text style={problem ? styles.error : styles.hint}>{problem ?? detail}</Text>}
+        </View>
+      </Pressable>
+      {open && <View style={styles.opened}>{children}</View>}
+    </View>
+  );
+}
+export const SectionTitle = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={styles.sectionTitle}>{children}</Text>;
+export const AddRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Plus size={18} color={Colors.brandAccent} weight="bold" /><Text style={styles.link}>{label}</Text></Pressable>
+);
+export const RemoveRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Trash size={18} color={Colors.red.fg} /><Text style={[styles.link, styles.danger]}>{label}</Text></Pressable>
+);
+
 // The words of these screens, drawn where their font is named.
 export const Title = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={styles.title}>{children}</Text>;
 export const Subtitle = ({ children }: { children: React.ReactNode }) => <Text style={styles.subtitle}>{children}</Text>;
-export const CardTitle = ({ children }: { children: React.ReactNode }) => <Text style={styles.cardTitle}>{children}</Text>;
 export const Hint = ({ children }: { children: React.ReactNode }) => <Text style={styles.hint}>{children}</Text>;
-export const Label = ({ children }: { children: React.ReactNode }) => <Text style={styles.label}>{children}</Text>;
-export const LinkText = ({ children, danger = false }: { children: React.ReactNode; danger?: boolean }) => <Text style={[styles.link, danger && styles.danger]}>{children}</Text>;
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.offWhite },
@@ -112,9 +156,15 @@ export const styles = StyleSheet.create({
   invalid: { borderColor: Colors.red.fg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  card: { gap: 14, padding: 16, borderRadius: Radii.card, borderWidth: 1, borderColor: Colors.surface.border, backgroundColor: Colors.surface.card },
-  cardTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
-  tick: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: Colors.brandAccent, alignItems: 'center', justifyContent: 'center' },
-  ticked: { backgroundColor: Colors.brandAccent },
-  action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  apart: { alignItems: 'flex-start' },
+  currency: { width: 124 },
+  // No box around a form: the page's own margins are all it gives up.
+  section: { gap: 10 },
+  sectionTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 25, color: Colors.navy },
+  toggle: { borderBottomWidth: 1, borderBottomColor: Colors.surface.border },
+  toggleRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  pressed: { opacity: 0.6 },
+  toggleTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
+  opened: { gap: 14, paddingTop: 6, paddingBottom: 14 },
+  add: { minHeight: 44, alignSelf: 'flex-start' },
 });

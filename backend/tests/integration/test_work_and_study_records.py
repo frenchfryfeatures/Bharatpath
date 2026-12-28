@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
 from tests.conftest import _seed_url, sessions
 from tests.integration.test_draft_source import _open
@@ -176,3 +177,38 @@ async def test_an_uploaded_resume_opens_with_its_courses_found_in_the_lists(
     assert draft["records"]["education"][1]["course_id"]
     # The resume still says it in its own words.
     assert draft["content"]["education"][1]["qualification"] == studied[1]["qualification"]
+
+
+async def test_a_resume_that_lists_school_first_still_gives_the_highest_study(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    async with sessions(_seed_url())() as session, session.begin():
+        await seed(session, ROWS)
+    me = await _onboarded(client, mint_token, answers=False)
+    degree = "Bachelor of Technology in Computer Science"
+    studied = [
+        {"qualification": "SSC", "institution": "City School", "end_date": "2015"},
+        {"qualification": "HSC", "institution": "City College", "end_date": "2017"},
+        {"qualification": degree, "institution": "COEP", "end_date": "2021"},
+    ]
+    advice = [{"section": "education", "entry": 2, "advice": "Say what you studied."}]
+    vid, fid = await _upload(me, {"education": studied, "skills": ["SQL"]})
+    async with sessions(_seed_url())() as session, session.begin():
+        await session.execute(
+            text(
+                "UPDATE resume_versions SET parsed=jsonb_set(parsed,"
+                "'{structured_resume,points}', CAST(:points AS jsonb)) WHERE id=:id"
+            ),
+            {"points": json.dumps(advice), "id": vid},
+        )
+    draft = (await _open(client, me, vid)).json()["draft"]
+    names = [study["institution"] for study in draft["content"]["education"]]
+    assert names == ["COEP", "City College", "City School"]
+    assert draft["records"]["education"][0]["highest_qualification"] == "Graduation (Bachelors)"
+    assert draft["points"][0]["entry"] == 0, "the point still opens the degree it is about"
+    approved = await _approve(client, me, expected_updated_at=draft["updated_at"])
+    assert approved.status_code == 200, approved.text
+    details = (await client.get(DETAILS, headers=me["headers"])).json()["details"]
+    assert details["institution"] == "COEP"
+    assert details["highest_qualification"] == "Graduation (Bachelors)"
+    assert (await _saved(client, me))["resume_file_id"] == fid, "their own file stays their resume"

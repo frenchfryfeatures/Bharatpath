@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, ArrowsClockwise } from 'phosphor-react-native';
+import { ArrowLeft } from 'phosphor-react-native';
 import { BuilderField, BuilderRepeater, BuilderScroll } from '@/components/resume-builder/BuilderFields';
 import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
@@ -21,9 +21,12 @@ import { requestResumePoints, type ResumeBuilderContent, type ResumePoint } from
 import { contacts, type Row } from '@/screens/onboarding/resume-builder/model';
 import { builderProblem, type useResumeBuilderDraft } from '@/screens/onboarding/resume-builder/useResumeBuilderDraft';
 import { nameProblem } from '@/utils/fullName';
-import { kindOf, otherWords, regroup, type EntryKind, type OwnWords, type WorkSection } from '@/utils/quickResume';
+import type { CareerRecords } from '@/utils/careerRecords';
+import type { EntryKind } from '@/utils/quickResume';
 import { Colors, Radii } from '@/theme/tokens';
 import { FieldError, Labelled, TextBox } from './quick/QuickParts';
+import { StudySection, useStudies } from './quick/StudySections';
+import { WorkSection, useWork, type OpenEntry } from './quick/WorkSections';
 
 /** Where the draft came from, for the line that says what employers will get. */
 export type ResumeSource = 'file' | 'typed' | 'unknown';
@@ -32,14 +35,14 @@ type Part = 'about' | 'jobs' | 'internships' | 'projects' | 'education' | 'skill
 /** The section that holds each answer the profile still lacks. */
 const HOLDS: Record<string, Part> = {
   company_name: 'jobs', job_title: 'jobs', employment_start: 'jobs', employment_end: 'jobs', currently_employed: 'jobs', experience_years: 'jobs',
-  institution: 'education', starting_year: 'education', passing_year: 'education',
+  annual_salary: 'jobs', annual_salary_currency: 'jobs', notice_period: 'jobs', industry: 'jobs', department: 'jobs', role_category: 'jobs', job_role: 'jobs',
+  highest_qualification: 'education', course: 'education', specialization: 'education', course_type: 'education', institution: 'education', starting_year: 'education', passing_year: 'education',
 };
 const LINKS = contacts.filter((field) => field.kind === 'url');
 const USUAL_LINKS = 3;
 
-export function CheckDetailsScreen({ builder, ownWords, state, source, nameNotice, onBack, onApproved }: {
+export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack, onApproved }: {
   builder: ReturnType<typeof useResumeBuilderDraft>;
-  ownWords: OwnWords[];
   state: OnboardingState | null;
   source: ResumeSource;
   nameNotice: string | null;
@@ -56,27 +59,22 @@ export function CheckDetailsScreen({ builder, ownWords, state, source, nameNotic
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [jump, setJump] = useState<{ y: number } | null>(null);
+  // One entry open on the whole page: a job, or a course.
+  const [entry, setEntry] = useState<OpenEntry>(null);
+  const [study, setStudy] = useState<number | null>(null);
+  const openWork = (next: OpenEntry) => { setStudy(null); setEntry(next); };
+  const openStudy = (next: number | null) => { setEntry(null); setStudy(next); };
   const [opened, setOpened] = useState<{ part: Part; index: number } | null>(null);
   const places = useRef<Partial<Record<Part, number>>>({});
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
-  const patch = (values: Partial<ResumeBuilderContent>) => {
+  const patch = (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => {
     const latest = getLatest();
-    if (latest) update({ ...latest, content: { ...latest.content, ...values } });
+    if (latest) update({ ...latest, content: { ...latest.content, ...values }, ...(records ? { records } : {}) });
   };
-
-  // Sorted once, on opening: sorting as they type would move the row at the word "Intern".
-  const work = (content.experience ?? []) as unknown as Row[];
-  const [sorted, setSorted] = useState<EntryKind[]>(() => work.map(kindOf));
-  const kinds = sorted.length === work.length ? sorted : work.map(kindOf);
-  const group = (kind: EntryKind) => work.filter((_, i) => kinds[i] === kind);
-  const saveGroup = (kind: EntryKind, items: Row[]) => {
-    const next = regroup(work, kinds, kind, kind === 'internship' ? items.map((row) => (kindOf(row) === 'internship' ? row : { ...row, employment_type: 'Internship' })) : items);
-    // Comparing rows finds the one taken away, so an unlabelled one keeps its place.
-    setSorted(next.kinds);
-    patch({ experience: next.rows } as unknown as Partial<ResumeBuilderContent>);
-  };
+  const work = useWork({ content, records: draft?.records, patch });
+  const studies = useStudies({ content, records: draft?.records, patch });
 
   useEffect(() => { void getCareerFields().then((all) => { if (here.current) setFields(all); }, () => undefined); }, []);
   // What is still missing changes with every save.
@@ -111,19 +109,21 @@ export function CheckDetailsScreen({ builder, ownWords, state, source, nameNotic
 
   const show = (part: Part) => setJump({ y: places.current[part] ?? 0 });
   const openPoint = (point: ResumePoint) => {
-    const { section, entry } = point;
+    const { section, entry: at } = point;
     if (section === 'summary') { show('about'); return; }
     if (section === 'skills') { show('skills'); return; }
     if (section === 'achievements') { show('more'); return; }
     if (section === 'experience') {
-      const kind = entry === null ? undefined : kinds[entry];
-      const part: Part = (kind ?? kinds[0]) === 'internship' ? 'internships' : 'jobs';
-      show(part);
-      if (kind && entry !== null) setOpened({ part, index: kinds.slice(0, entry).filter((each) => each === kind).length });
+      const kind = at === null ? undefined : work.kinds[at];
+      show((kind ?? work.kinds[0]) === 'internship' ? 'internships' : 'jobs');
+      if (kind && at !== null) openWork({ kind, index: work.kinds.slice(0, at).filter((each) => each === kind).length });
       return;
     }
     show(section);
-    if (entry !== null && content[section]?.[entry]) setOpened({ part: section, index: entry });
+    if (at === null || !content[section]?.[at]) return;
+    if (section === 'projects') openWork({ kind: 'project', index: at });
+    else if (section === 'education') openStudy([...studies.asked, ...studies.others].findIndex((each) => each.row === (content.education as unknown as Row[])[at]));
+    else setOpened({ part: section, index: at });
   };
 
   const name = content.full_name ?? '';
@@ -145,39 +145,26 @@ export function CheckDetailsScreen({ builder, ownWords, state, source, nameNotic
 
   const contactValue = (key: string) => String((content.contacts as Row | null | undefined)?.[key] ?? '');
   const setContact = (key: string, value: unknown) => patch({ contacts: { ...content.contacts, [key]: value } as ResumeBuilderContent['contacts'] });
-  const inResume = missing.filter((field) => field.held_by === 'RESUME' && field.key !== 'full_name');
+  // A salary or a course type has its box with its own job or course; the rest is asked at the end.
+  const inSections = missing.filter((field) => field.key in HOLDS || (field.held_by === 'RESUME' && field.key !== 'full_name'));
   // Once asked for, a detail stays on the page while they answer it.
-  const asked = fields.filter((field) => field.key in details || missing.some((each) => each.held_by === 'DETAILS' && each.key === field.key));
-  const needed = (part: Part) => inResume.filter((field) => (HOLDS[field.key] ?? 'about') === part).map((field) => field.label).join(', ');
+  const asked = fields.filter((field) => field.key in details || missing.some((each) => !inSections.includes(each) && each.held_by === 'DETAILS' && each.key === field.key));
+  const needed = (part: Part) => {
+    const labels = inSections.filter((field) => (HOLDS[field.key] ?? 'about') === part).map((field) => field.label).join(', ');
+    return labels ? <Text style={styles.needed}>Still needed: {labels}</Text> : null;
+  };
 
   const part = (key: Part, title: string | null, children: React.ReactNode) => (
     <View key={key} onLayout={(event) => { places.current[key] = event.nativeEvent.layout.y; }} style={styles.part}>
-      {title && <Text accessibilityRole="header" style={styles.heading}>{title}</Text>}
-      {!!needed(key) && <Text style={styles.needed}>Still needed: {needed(key)}</Text>}
+      {title && <><Text accessibilityRole="header" style={styles.heading}>{title}</Text>{needed(key)}</>}
       {children}
     </View>
   );
-  const switchWords = (section: WorkSection, save: (values: Row, index: number) => void) => function Words(row: Row, index: number) {
-    const other = otherWords(section, row, ownWords);
-    return other && (
-      <Pressable accessibilityRole="button" onPress={() => save(other.values, index)} hitSlop={6} style={styles.switch}>
-        <ArrowsClockwise size={16} color={Colors.brandAccent} />
-        <Text style={styles.link}>{other.to === 'own' ? 'Use my own words' : 'Use the improved lines'}</Text>
-      </Pressable>
-    );
-  };
-  const workGroup = (kind: 'job' | 'internship', key: Part, title: string, singular: string) => {
-    const items = group(kind);
-    return part(key, null, <BuilderRepeater relaxed section="experience" title={title} singular={singular} items={items} start={kind === 'internship' ? { employment_type: 'Internship' } : undefined}
-      openAt={opened?.part === key ? opened : null} onChange={(next) => saveGroup(kind, next)}
-      note={switchWords('experience', (values, index) => saveGroup(kind, items.map((row, i) => (i === index ? { ...row, ...values } : row))))} />);
-  };
-  const list = (key: Part, section: 'projects' | 'education' | 'certifications' | 'languages') => {
-    const items = (content[section] ?? []) as unknown as Row[];
-    const save = (next: Row[]) => patch({ [section]: next } as unknown as Partial<ResumeBuilderContent>);
-    return part(key, null, <BuilderRepeater relaxed section={section} items={items} openAt={opened?.part === key ? opened : null} onChange={save}
-      note={section === 'projects' ? switchWords('projects', (values, index) => save(items.map((row, i) => (i === index ? { ...row, ...values } : row)))) : undefined} />);
-  };
+  const workPart = (kind: EntryKind, key: Part) => part(key, null, <WorkSection kind={kind} work={work} open={entry} setOpen={openWork} needed={needed(key)} />);
+  const list = (key: Part, section: 'certifications' | 'languages') => part(key, null, (
+    <BuilderRepeater relaxed section={section} items={(content[section] ?? []) as unknown as Row[]} openAt={opened?.part === key ? opened : null}
+      onChange={(next) => patch({ [section]: next } as unknown as Partial<ResumeBuilderContent>)} />
+  ));
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -231,10 +218,10 @@ export function CheckDetailsScreen({ builder, ownWords, state, source, nameNotic
           {!allLinks && <Pressable accessibilityRole="button" onPress={() => setAllLinks(true)} hitSlop={8} style={styles.edit}><Text style={styles.link}>More links</Text></Pressable>}
           {(allLinks || Boolean(content.contacts?.others?.length)) && <BuilderRepeater relaxed section="contact_links" items={(content.contacts?.others ?? []) as unknown as Row[]} onChange={(others) => setContact('others', others)} />}
         </>)}
-        {workGroup('job', 'jobs', 'Jobs', 'Job')}
-        {workGroup('internship', 'internships', 'Internships', 'Internship')}
-        {list('projects', 'projects')}
-        {list('education', 'education')}
+        {workPart('job', 'jobs')}
+        {workPart('internship', 'internships')}
+        {workPart('project', 'projects')}
+        {part('education', null, <StudySection title="Education" more studies={studies} open={study} setOpen={openStudy} needed={needed('education')} />)}
         {part('skills', 'Skills', <BuilderField field={{ key: 'skills', label: 'Your skills, separated by commas', kind: 'list', suggestSkills: true }} value={content.skills ?? []} onChange={(skills) => patch({ skills: skills as string[] })} />)}
         {list('certifications', 'certifications')}
         {list('languages', 'languages')}
@@ -284,7 +271,8 @@ const styles = StyleSheet.create({
   title: { flex: 1, minWidth: 0, fontFamily: 'GeneralSans-Semibold', fontSize: 24, lineHeight: 30, letterSpacing: -0.3, color: Colors.navy },
   body: { fontFamily: 'GeneralSans-Regular', fontSize: 15, lineHeight: 22, color: Colors.text.primary },
   heading: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 25, color: Colors.navy },
-  part: { gap: 14, padding: 16, borderRadius: Radii.card, borderWidth: 1, borderColor: Colors.surface.border, backgroundColor: Colors.surface.card },
+  // A line between sections and no box, so every answer has the page's whole width.
+  part: { gap: 14, paddingTop: 20, borderTopWidth: 1, borderTopColor: Colors.surface.border },
   needed: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 19, color: Colors.amber.fg, backgroundColor: Colors.amber.bg, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, overflow: 'hidden' },
   points: { gap: 12, padding: 16, borderRadius: Radii.card, backgroundColor: Colors.indigoSemantic.bg },
   waiting: { flexDirection: 'row', alignItems: 'center' },
@@ -293,7 +281,6 @@ const styles = StyleSheet.create({
   advice: { flex: 1, minWidth: 0, fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 21, color: Colors.navy },
   edit: { minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' },
   older: { gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#DCCFF3', alignItems: 'flex-start' },
-  switch: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6 },
   link: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent },
   hint: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: Colors.text.muted },
   footer: { gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: 1, borderTopColor: Colors.surface.hairline, backgroundColor: Colors.offWhite },

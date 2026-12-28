@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { Chip } from '@/components/ui/Chip';
 import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
+import type { CareerRecords } from '@/utils/careerRecords';
 import { nameProblem } from '@/utils/fullName';
 import { Labelled, QuickPage, TextBox, styles } from './QuickParts';
 
@@ -10,7 +11,9 @@ const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'];
 
 export interface StepProps {
   content: ResumeBuilderContent;
-  patch: (values: Partial<ResumeBuilderContent>) => void;
+  /** What their jobs and courses hold beside the resume. */
+  records?: CareerRecords;
+  patch: (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => void;
   onBack: () => void;
   onNext: () => void;
   notSaved: boolean;

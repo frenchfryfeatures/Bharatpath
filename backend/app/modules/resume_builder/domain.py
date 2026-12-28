@@ -487,6 +487,24 @@ def points_hash(doc: Mapping[str, Any]) -> str:
     return content_hash({k: v for k, v in doc.items() if k != "contacts"})
 
 
+def latest_study_first(
+    doc: dict[str, Any], points: list[dict[str, Any]] | None
+) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+    """The profile speaks of the first course, and some resumes start with
+    school. Left as it is while a year is missing. A point keeps its course."""
+    ends = [_text(e.get("end_date") or e.get("start_date"))[:4] for e in doc["education"]]
+    if not all(ends):
+        return doc, points
+    order = sorted(range(len(ends)), key=lambda i: ends[i], reverse=True)
+    moved = [
+        {**point, "entry": order.index(point["entry"])}
+        if point.get("section") == "education" and point.get("entry") in order
+        else point
+        for point in points or []
+    ]
+    return {**doc, "education": [doc["education"][i] for i in order]}, moved or points
+
+
 def missing_for_push(doc: Mapping[str, Any]) -> list[str]:
     """What a draft must have before it can become the candidate's resume: a
     name (employers see it) and something to score."""

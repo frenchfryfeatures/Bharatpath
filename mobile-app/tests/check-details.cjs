@@ -50,7 +50,7 @@ test('one press approves it: the draft they saw, with the few details they answe
 
 test('details still missing are marked in their own section and never stop them; a missing name does', async () => {
   const { app, page, server } = await checking();
-  assert.match(page.text(), /Still needed: Starting year/);
+  assert.match(page.text(), /Still needed: Course type, Starting year/, 'both are answered with the degree they are about');
   await app.types('Full name', ' ');
   await continues(page);
   assert.equal(server.approved.length, 0);
@@ -62,11 +62,9 @@ test('details still missing are marked in their own section and never stop them;
 
 test('adding under Internships makes it one, and the order of the file is kept', async () => {
   const { app, page, server } = await checking();
-  button(page, 'Add Internship').props.onPress();
-  await page.settle();
-  await app.types('Job title', 'Trainee');
-  await app.types('Company', 'Tata Motors');
-  await page.press('Save Internship');
+  await page.press('Add another internship');
+  await app.types('Your role', 'Trainee');
+  await app.types('Company name', 'Tata Motors');
   await continues(page);
   assert.deepEqual(server.draft.content.experience.map((row) => row.company), ['Reliance Retail', 'DMart', 'Tata Motors']);
   assert.equal(server.draft.content.experience[2].employment_type, 'Internship');
@@ -91,12 +89,10 @@ test('three points on top; each opens what it is about; an edit makes them older
   assert.doesNotMatch(page.text(), /Get new points/);
   button(page, 'Edit: Say how many customers you served at DMart.').props.onPress();
   await page.settle();
-  assert.equal(box(page, 'Company').props.value, 'DMart', 'the job it speaks of, though it is second in the file');
-  await app.types('What you did', 'Served 200 customers a day.');
+  assert.equal(box(page, 'Company name').props.value, 'DMart', 'the job it speaks of, though it is second in the file');
+  await app.types('Description', 'Served 200 customers a day.');
   server.morePoints = [{ section: 'summary', entry: null, advice: 'Open with two lines about yourself.' }];
-  await page.press('Save Job');
-  await new Promise((resolve) => setTimeout(resolve, 800));
-  await page.settle();
+  await app.saved();
   assert.match(page.text(), /You have edited your resume since/);
   await page.press('Get new points');
   assert.match(page.text(), /Open with two lines about yourself/);
@@ -112,16 +108,29 @@ test('a quick build asks for its points by itself, and shows no card when the AI
   assert.doesNotMatch(down.page.text(), /improve your resume/);
 });
 
-test('their own words are one press away until they edit the lines', async () => {
-  const own = { section: 'experience', own: 'billing for 40 people daily', polished: ['Handled billing for 40 people a day.'] };
-  const content = { ...FILE, experience: [{ ...JOB, description: '', highlights: own.polished }] };
-  const { page, server } = await checking({ onboarding: { review_version_id: null }, draft: { content, own_words: [own], saved: true, rev: 1 } });
-  await page.press('Use my own words');
-  await page.press('Use the improved lines');
-  await page.press('Use my own words');
+test('an upload gets the old questions too, and the answers stay with their job and their degree', async () => {
+  const { app, page, server } = await checking();
+  await page.press('Cashier');
+  await app.types('Annual salary', '3,60,000');
+  await app.picks('DropdownSelect', 'Notice period', '30_DAYS');
+  assert.match(page.text(), /Your file stays your resume, exactly as it is/, 'a salary is not on the resume');
+  await app.picks('EducationField', 'Highest qualification', (now) => ({ ...now, highest_qualification: 'Graduation (Bachelors)', highest_qualification_id: 'q1' }));
+  assert.equal(box(page, 'Company name'), undefined, 'one open at a time');
+  assert.equal(box(page, 'University / Institute').props.value, 'Fergusson College');
+  assert.match(page.text(), /Your resume says “B.Com”/);
+  await app.picks('DropdownSelect', 'Course type', 'FULL_TIME');
+  assert.match(page.text(), /Your file stays your resume, exactly as it is/);
   await continues(page);
-  assert.deepEqual([server.draft.content.experience[0].description, server.draft.content.experience[0].highlights], [own.own, []]);
-  assert.equal(quick.otherWords('experience', { highlights: ['Something I typed.'] }, [own]), null);
+  assert.deepEqual(server.draft.content, { ...FILE }, 'the resume is untouched');
+  assert.deepEqual(server.draft.records.jobs.map((job) => [job.company_name, job.annual_salary, job.notice_period]), [['DMart', 360000, '30_DAYS']]);
+  assert.deepEqual(server.draft.records.education.map((each) => [each.qualification, each.highest_qualification, each.course_type]), [['B.Com', 'Graduation (Bachelors)', 'FULL_TIME']]);
+});
+
+test('no answer sits in a box of its own: every part has the page’s whole width', async () => {
+  const { page } = await checking();
+  const part = page.all().find((node) => node.type === 'View' && node.props.onLayout);
+  const style = Object.assign({}, ...[part.props.style].flat(9));
+  assert.deepEqual([style.backgroundColor, style.padding, style.paddingHorizontal, style.borderWidth], [undefined, undefined, undefined, undefined]);
 });
 
 test('it says what employers will get: their own file, or a new one in our layout', async () => {

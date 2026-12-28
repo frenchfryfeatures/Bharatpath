@@ -1,6 +1,7 @@
 import { parseResumeDate, resumeDatesOutOfOrder } from '@/utils/resumeDate';
 import { indianMobileError } from '@/utils/indianMobile';
 import type { ResumeBuilderContent, ResumeStyle, ResumeTemplateKey } from '@/services/api/resumeBuilder';
+import type { CareerRecords } from '@/utils/careerRecords';
 export type BuilderDraft = {
   template_key: ResumeTemplateKey;
   content: ResumeBuilderContent;
@@ -8,6 +9,8 @@ export type BuilderDraft = {
   style: ResumeStyle;
   /** The quick screen they are on (2026-12-28). Absent when the server does not say. */
   quick_step?: number | null;
+  /** What each job and course holds beside the resume. Never printed on it. */
+  records?: CareerRecords;
 };
 export const steps = ['Personal Information', 'Experience', 'Education', 'Skills', 'Projects', 'More'] as const;
 export type Row = Record<string, unknown>;
