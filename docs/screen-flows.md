@@ -235,8 +235,11 @@ Logo animation. Hold it only until the router has decided, up to about 1.5s,
 not the mockup's 3.9s. The user can tap to skip.
 
 #### S2 · Intro — mockup 02
-- The picture, a headline and one sentence about the score, with a white panel
-  below (the app, 2026-12-28; the website still has the older buttons).
+- Five moving slides (picture, title, sentence, a good word), six seconds each,
+  round and round, with a white panel below (the app, 2026-12-28; the website
+  still has the older page). A finger holds them, a swipe goes either way, and
+  they stay still for less motion or a screen reader. A slide may say only what
+  the app does: no promise of a job, pay or a score, and nothing called free.
 - **"Create Account"** → S3. **"Have an account? Sign In"** → S4 (the language
   still defaults to the device language). The line under them opens the
   Terms and the Privacy Policy. No Apple or Google button: neither exists.

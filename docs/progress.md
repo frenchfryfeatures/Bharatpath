@@ -9,6 +9,29 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-28 — The app's first page has five moving slides
+
+The user asked for four or five positive slides that keep moving, in our purple.
+
+- `WelcomeSlides.tsx`: career profile (the same picture and words), jobs, mock interview,
+  courses and streak, good news. Each has a picture, a title, a sentence and a good word.
+- Six seconds each, round and round, with five bars on top. A finger holds the timer, a
+  swipe goes either way, and it stops while another page is on top. Nobody is moved along
+  who asked for less motion or uses a screen reader.
+- The top of the page goes from lavender to our cream. `FeatureArt` has a jobs drawing and
+  a purple version of the interview one; Home's cards are unchanged.
+- Found by watching it, not by the first tests: the timer was drawn inside its own slide's
+  bar, and React Native stops an animation when what shows it leaves the page, so the
+  slides moved once and stopped. One bar now goes from slide to slide. Both this and a
+  circle painted over the drawings have a test.
+- `welcome-slides.cjs` is new (11 tests). `first-screen` and `sign-up-reasons` look for the
+  picture and the scoring sentence where they are now.
+
+Looked at in a browser at 320, 360 and 430 wide, a full round, a swipe, and away to the
+Terms and back. Not on a phone. All 100 app test files pass; types clean, lint 0 errors.
+
+---
+
 ## 2026-12-28 — The app's first page has a white panel with the ways in
 
 From the user's own reference. The picture, the title and the words are the same.

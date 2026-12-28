@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { WelcomeSlides } from './WelcomeSlides';
 import { Colors, Layout, Radii, Spacing } from '@/theme/tokens';
 
 interface IntroScreenProps {
@@ -13,21 +15,12 @@ interface IntroScreenProps {
 export function IntroScreen({ onGetStarted, onAlreadyHaveAccount }: IntroScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  // As tall as the picture (3 by 2) at most, and smaller where the words need the room.
-  const hero = { flexBasis: height * 0.21, maxHeight: (Math.min(width, Layout.maxContentWidth) - 2 * Spacing.xl) / 1.5 };
   return (
     <View style={styles.screen}>
       <StatusBar style="dark" animated />
+      <LinearGradient colors={['#DFD6F8', '#EFEAFB', Colors.surface.tint]} locations={[0, 0.4, 0.8]} style={StyleSheet.absoluteFill} />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.top}>
-        {/* Scrolls on a small phone or with large text; the panel below stays. */}
-        <ScrollView contentContainerStyle={styles.topContent} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
-          <Image source={require('../../assets/icons/intro-hero.png')} style={[styles.hero, hero]} resizeMode="contain" accessible={false} />
-          <Text accessibilityRole="header" style={styles.title}>Build your career profile</Text>
-          <Text style={styles.subtitle}>
-            Start with your resume/CV, review your details, and discover opportunities. Scoring starts once you have a plan or a college seat.
-          </Text>
-        </ScrollView>
+        <WelcomeSlides />
       </SafeAreaView>
 
       <View testID="first-screen-panel" style={[styles.panel, { paddingBottom: Math.max(insets.bottom, Spacing.sm) + Spacing.md }]}>
@@ -56,33 +49,6 @@ const styles = StyleSheet.create({
   // Warmer than the other pages, so the white panel stands out from it.
   screen: { flex: 1, backgroundColor: Colors.surface.tint },
   top: { flex: 1 },
-  topContent: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.base,
-  },
-  hero: { width: '100%', flexGrow: 1 },
-  title: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.5,
-    color: Colors.navy,
-    textAlign: 'center',
-    maxWidth: 290,
-    marginTop: Spacing.lg,
-  },
-  subtitle: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 14,
-    lineHeight: 22,
-    color: Colors.text.primary,
-    textAlign: 'center',
-    marginTop: Spacing.sm,
-    maxWidth: 320,
-  },
   panel: {
     backgroundColor: Colors.surface.card,
     borderTopLeftRadius: Radii.sheet,

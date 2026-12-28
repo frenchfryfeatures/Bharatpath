@@ -1,6 +1,7 @@
 /* global __dirname */
-// The first page a new student sees (2026-12-28): the same picture and words
-// as before on top, and a white panel below with one button, a way in for
+// The first page a new student sees (2026-12-28): moving slides on top, the
+// first with the same picture and words as before (their own rules are in
+// welcome-slides.cjs), and a white panel below with one button, a way in for
 // somebody who has an account, and what they agree to.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,14 +12,29 @@ const { load, screen, reactNative } = require('./support/screen.cjs');
 async function open({ homeBar = 0, width = 360, height = 800 } = {}) {
   const went = [];
   const page = screen(() => view.IntroScreen({ onGetStarted: () => went.push('sign up'), onAlreadyHaveAccount: () => went.push('sign in') }));
+  class Value { setValue() {} stopAnimation() {} interpolate() { return this; } }
+  const native = new Proxy(reactNative, { get: (all, name) => ({
+    useWindowDimensions: () => ({ width, height, scale: 2, fontScale: 1 }),
+    Animated: { Value, View: 'View', timing: () => ({ start() {} }), add: (a) => a, modulo: (a) => a },
+    Easing: { linear: 0, out: () => 0, cubic: 0 },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
+    AccessibilityInfo: { isScreenReaderEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
+  }[name] ?? all[name]) });
+  const slides = load('screens/onboarding/WelcomeSlides.tsx', {
+    react: page.react,
+    'react/jsx-runtime': page.jsx,
+    'react-native': native,
+    '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
+    '../../assets/icons/intro-hero.png': 'intro-hero.png',
+  });
   const view = load('screens/onboarding/IntroScreen.tsx', {
     react: page.react,
     'react/jsx-runtime': page.jsx,
-    'react-native': new Proxy(reactNative, { get: (all, name) => (name === 'useWindowDimensions' ? () => ({ width, height, scale: 2, fontScale: 1 }) : all[name]) }),
+    'react-native': native,
+    './WelcomeSlides': slides,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: homeBar, left: 0 }) },
     'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }) },
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
-    '../../assets/icons/intro-hero.png': 'intro-hero.png',
   });
   await page.settle();
   const role = (name, words) => page.all().find((node) => node.props.accessibilityRole === name && JSON.stringify(node.props).includes(words));
@@ -69,12 +85,13 @@ test('both choices are big enough to touch and stay clear of the bar at the bott
 });
 
 test('the picture gives way on a small phone, and never leaves a gap above the title', async () => {
-  const box = async (size) => flat((await open(size)).page.all().find((node) => node.type === 'Image').props.style);
+  const box = async (size) => flat((await open(size)).page.all().find((node) => node.props.testID === 'slide-picture').props.style);
   const small = await box({ width: 320, height: 568 });
-  assert.ok(small.flexBasis <= 125, `${small.flexBasis}`);
-  // The picture is 3 wide by 2 high: a taller box would be empty above and below it.
+  assert.ok(small.height <= 125, `${small.height}`);
+  // The picture is 3 wide by 2 high: any other box would be empty above and below it, or run off the page.
   for (const [width, height] of [[320, 568], [360, 800], [430, 932]]) {
-    assert.ok(Math.abs((await box({ width, height })).maxHeight - (width - 48) / 1.5) < 1, `${width}`);
+    const style = await box({ width, height });
+    assert.ok(Math.abs(style.width - style.height * 1.5) < 1 && style.width <= width - 48, `${width}`);
   }
 });
 
