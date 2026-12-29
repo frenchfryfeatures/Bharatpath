@@ -28,7 +28,7 @@ test("the score page has one top score on it, and it is 1000", () => {
     "@/features/student/components": new Proxy({ ScoreBandBar }, { get: (known, key) => known[key] ?? String(key) }),
     "@/features/student/components/score-ring": { ScoreRing: "ScoreRing" },
     "@/store/student": {
-      useGetStudentScoreQuery: () => ({ data: { status: "READY", value: 830, band: "SOLID", computedAt: null } }),
+      useGetStudentScoreQuery: () => ({ data: { status: "READY", value: 830, band: "SOLID", computedAt: "2026-12-01T05:00:00Z" } }),
       useGetStudentScoreScaleQuery: () => ({ data: SCALE }),
     },
     "./missing-score": { missingScore: () => ({}) },
@@ -38,4 +38,5 @@ test("the score page has one top score on it, and it is 1000", () => {
   assert.equal(nodes(tree).find((node) => node.type === "ScoreRing").props.max, 1000);
   assert.match(words(tree), /1000/);
   assert.doesNotMatch(words(tree), /990/);
+  assert.doesNotMatch(words(tree), /point-by-point|Last computed|Continue to dashboard|Bharatpath Score details|Update your resume/i);
 });

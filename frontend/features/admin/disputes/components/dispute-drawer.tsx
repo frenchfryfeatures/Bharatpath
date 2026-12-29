@@ -62,7 +62,7 @@ export function DisputeDrawer() {
 
   const detail = detailQuery.data;
   const selectedDispute = {
-    title: detail ? `${detail.kind[0]}${detail.kind.slice(1).toLowerCase()} dispute` : "Loading dispute",
+    title: detail ? (detail.report_label ?? `${detail.kind[0]}${detail.kind.slice(1).toLowerCase()} dispute`) : "Loading dispute",
     parties: detail ? detail.party : "",
     raised: detail ? new Date(detail.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "",
     status: detail?.state === "IN_REVIEW" ? "Investigating" : detail ? `${detail.state[0]}${detail.state.slice(1).toLowerCase()}` : "Pending",
@@ -114,7 +114,7 @@ export function DisputeDrawer() {
           ================================================================ */}
 
       <div
-        className="fixed inset-0 z-40 bg-black/30"
+        className="fixed inset-0 z-40 cursor-pointer bg-black/30"
         aria-hidden="true"
         onClick={closeDispute}
       />
@@ -184,7 +184,7 @@ export function DisputeDrawer() {
               CLAIM
             </span>
 
-            <p className="text-[13px] font-normal leading-[18px] text-[#3e4757] [text-wrap:pretty]">
+            <p className="text-[13px] font-normal leading-[18px] whitespace-pre-wrap break-words text-[#3e4757] [text-wrap:pretty]">
               {selectedDispute.claim}
             </p>
           </section>

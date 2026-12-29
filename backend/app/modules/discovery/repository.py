@@ -66,7 +66,10 @@ visible_candidates AS (
         ON u.id = latest.user_id
        AND u.status = 'ACTIVE'
        AND u.pool = 'CANDIDATE'
-     WHERE EXISTS (
+     WHERE NOT employer_contact_blocked(
+               latest.user_id, NULLIF(current_setting('app.tenant_id', true), '')::uuid
+           )
+       AND EXISTS (
              SELECT 1
                FROM integrity_checks c
               WHERE c.resume_version_id = latest.resume_version_id

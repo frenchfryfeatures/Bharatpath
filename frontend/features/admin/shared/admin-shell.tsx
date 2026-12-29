@@ -21,7 +21,7 @@ export function Drawer({
 
   return (
     <div data-scroll-lock-root className="fixed inset-0 z-50 flex justify-end bg-[#141b2e]/30" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" className="absolute inset-0 cursor-default" aria-label="Close drawer" onClick={onClose} />
+      <button type="button" className="absolute inset-0" aria-label="Close drawer" onClick={onClose} />
       <section className="relative h-full w-full max-w-xl overflow-y-auto bg-white p-6 shadow-xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>

@@ -2003,6 +2003,9 @@ website**: it asks for `/candidate/onboarding`, `/profile/career` and `/referral
   press, no download, and the layout is not named. Nothing on that page may stop anyone.
 - **Never remove the notifications page without asking for the yes somewhere else**: it is
   the only page that asks for it at sign-up.
+- **On a wide screen the website has "Your path" on the left of every counted page**
+  (`SignupFrame` in `components/ui.tsx`; the user, 2026-12-29), so a page there has about 650px: lay it out by
+  its container (`@container`), not by the screen. A phone has the slides first and no card.
 
 ## Portal dashboards — 2026-09-29
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ReportMessage } from "@/features/student/support/report-message";
 import { RankedCard } from "@/features/student/jobs/ranked-card";
 import { BrandWordmark } from "@/components/common/brand-wordmark";
 
@@ -484,6 +485,7 @@ function AssistantAnswer({
         <p className="mb-1.5 text-[10px] font-bold tracking-[.12em]"><BrandWordmark /> Saathi</p>
         <div aria-live="polite" className="rounded-2xl rounded-tl-[6px] border border-[#E9E2F0] bg-white px-4 py-3 text-[13px] leading-[1.6] text-[#26334B] shadow-[0_5px_16px_rgba(42,30,84,.045)]"><span className="sr-only">{response.reply}</span><span aria-hidden="true" className="whitespace-pre-wrap">{characters.slice(0, shown).join("")}{!complete && <span className="bp-assistant-caret">|</span>}</span></div>
       </div>
+      <ReportMessage source={{ type: "ai", body: response.reply }} />
       {complete && <>
         {response.jobs.length > 0 && <div className="space-y-2">{response.jobs.map((job) => <RankedCard key={job.id} job={job}><AssistantJobCard job={job} onClose={onClose} selection={selection} isApplying={isJobApplying(job.id)} isApplied={isJobApplied(job)} /></RankedCard>)}</div>}
         {response.job && <AssistantJobCard job={response.job} onClose={onClose} selection={selection} isApplying={isJobApplying(response.job.id)} isApplied={isJobApplied(response.job)} />}

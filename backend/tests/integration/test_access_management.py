@@ -422,10 +422,10 @@ async def test_a_super_admin_is_not_asked_why_and_is_still_audited(
     row = await _last_sensitive_use(quiet["user_id"])
     assert row["reason"] is None and row["path"] == LEADS
 
-    # Only the question is gone: the authenticator and the recent sign-in stay.
+    # Neither the reason nor the authenticator is asked of SUPER_ADMIN; recent sign-in stays.
     no_mfa = await _staff(mint_token, reason=False, mfa=False)
-    refused = await client.get(LEADS, headers=no_mfa["headers"])
-    assert refused.status_code == 403 and refused.json()["code"] == "mfa_required"
+    allowed = await client.get(LEADS, headers=no_mfa["headers"])
+    assert allowed.status_code == 200, allowed.text
     stale, _ = mint_token(
         pool="BUSINESS",
         subject=quiet["subject"],

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Building2, GraduationCap, LifeBuoy, Mail, UserRound } from "lucide-react";
 
+import { Detail } from "@/components/marketing/legal-text";
+import { LEGAL_VISIBLE } from "@/lib/legal/company";
 import { CONTACT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -41,9 +43,27 @@ export default function ContactPage() {
           </li>
         ))}
       </ul>
-      <p className="mt-10 max-w-[70ch] text-[15px] text-muted">
-        Registered office and Grievance Officer details will be published here before launch, as the Information Technology Rules, 2021 and the Digital Personal Data Protection Act, 2023 require.
-      </p>
+      {LEGAL_VISIBLE ? (
+        <div className="mt-10 grid gap-8 text-[15px] md:grid-cols-2">
+          <address className="not-italic">
+            <p className="font-semibold">Registered office</p>
+            <p className="mt-2 text-muted"><Detail field="company" /></p>
+            <p className="text-muted"><Detail field="address" /></p>
+            <p className="text-muted">Phone: <Detail field="phone" /></p>
+            <p className="text-muted">CIN: <Detail field="cin" /></p>
+          </address>
+          <address className="not-italic">
+            <p className="font-semibold">Grievance Officer</p>
+            <p className="mt-2 text-muted"><Detail field="grievanceName" /></p>
+            <p className="text-muted">Email: <Detail field="grievanceEmail" /></p>
+            <p className="text-muted">Phone: <Detail field="phone" /></p>
+          </address>
+        </div>
+      ) : (
+        <p className="mt-10 max-w-[70ch] text-[15px] text-muted">
+          Registered office and Grievance Officer details will be published here before launch, as the Information Technology Rules, 2021 and the Digital Personal Data Protection Act, 2023 require.
+        </p>
+      )}
     </section>
   );
 }

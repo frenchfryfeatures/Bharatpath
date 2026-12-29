@@ -20,7 +20,7 @@ function PanelSkeleton({ rows = 3 }: { rows?: number }) {
 
 export function CandidatePageSkeleton() {
   return (
-    <div className="min-w-0 space-y-5 pb-6" role="status" aria-label="Loading student details">
+    <div className="min-w-0 space-y-5 pb-6 pt-4" role="status" aria-label="Loading student details">
       <div><Skeleton width={148} height={36} radius={999} /></div>
       <div className="flex items-center gap-4">
         <Skeleton width={48} height={48} radius={12} />

@@ -133,6 +133,19 @@ async def test_the_student_sees_who_is_asking_for_which_job_and_until_when(
     assert view["questions"] == [] and view["resume_at"] is None
 
 
+async def test_block_hides_pending_interview_until_unblocked(
+    client: Any, mint_token: Any, writer: Writer
+) -> None:
+    a, interview_id = await _invited(client, mint_token)
+    headers = a["candidate"]["headers"]
+    url = f"/api/v1/candidate/applications/employer-blocks/{a['job']['id']}"
+    assert (await client.put(url, headers=headers)).status_code == 204
+    assert (await client.get(MINE, headers=headers)).json()["items"] == []
+    assert (await client.get(f"{MINE}/{interview_id}", headers=headers)).status_code == 404
+    assert (await client.delete(url, headers=headers)).status_code == 204
+    assert (await look(client, a, interview_id))["state"] == "INVITED"
+
+
 async def test_the_student_is_never_told_about_seats_or_whose_question_it_is(
     client: Any, mint_token: Any, writer: Writer
 ) -> None:

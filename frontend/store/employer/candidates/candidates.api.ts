@@ -83,6 +83,7 @@ export interface RevealedCandidateResponse {
     sections: Array<{ kind: string; heading: string | null; body: string }>;
     fields: Record<string, unknown>;
     structured_resume?: import("@/components/resume/structured-resume").StructuredResume | null;
+    study_levels?: string[];
     structured_status?: import("@/components/resume/structured-resume").StructuredStatus;
     file_url: string | null;
     file_mime: string | null;

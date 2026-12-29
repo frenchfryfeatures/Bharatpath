@@ -1,3 +1,4 @@
+import { StructuredResumeView } from "@/components/resume/structured-resume";
 import { choiceLabel } from "@/lib/format/labels";
 import type { CandidateOnboarding } from "@/store/api/admin-api";
 import type { CareerDetails, CareerField } from "@/features/student/profile/career-api";
@@ -14,6 +15,10 @@ function Field({ label, value }: { label: string; value: string | number | null 
 }
 
 function displayValue(field: CareerField, details: CareerDetails): string | number | null {
+  const others = field.section === "education" ? details.education_others : details.taxonomy_others;
+  if (others && typeof others === "object" && !Array.isArray(others) && others[field.key]) {
+    return others[field.key];
+  }
   const value = details[field.key];
   if (value === null || value === undefined || value === "") return null;
   if (Array.isArray(value)) return value.join(", ") || null;
@@ -23,7 +28,7 @@ function displayValue(field: CareerField, details: CareerDetails): string | numb
   }
   if (field.key === "annual_salary" || field.key === "preferred_salary") {
     return typeof value === "number"
-      ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value)
+      ? new Intl.NumberFormat("en-IN", { style: "currency", currency: String(details[field.key + "_currency"] || "INR"), maximumFractionDigits: 0 }).format(value)
       : value;
   }
   if (field.type === "month" && typeof value === "string" && /^\d{4}-\d{2}$/.test(value)) {
@@ -33,9 +38,22 @@ function displayValue(field: CareerField, details: CareerDetails): string | numb
   return field.options.find((option) => option.value === value)?.label ?? (field.options.length && typeof value === "string" ? choiceLabel(value) : value);
 }
 
+function StaffAnswers({ answers }: { answers: CareerDetails }) {
+  const entries = Object.entries(answers).filter(([, value]) => value !== "" && value != null);
+  if (!entries.length) return null;
+  return (
+    <dl className="grid gap-3 rounded-lg bg-[#f5f8fc] p-3 sm:grid-cols-2">
+      {entries.map(([key, value]) => (
+        <Field key={key} label={choiceLabel(key.toUpperCase())} value={String(value)} />
+      ))}
+    </dl>
+  );
+}
+
 export function CandidateOnboardingDetails({ onboarding }: { onboarding: CandidateOnboarding }) {
   const career = onboarding.career;
   const fields = onboarding.career_fields ?? [];
+  const records = onboarding.private_answers?.records;
   const basicFields = fields.filter((field) => field.section === "basic" && field.key !== "phone");
   const updated = career?.updated_at ? new Date(career.updated_at) : null;
   const declaredPhone = career?.details.phone;
@@ -64,7 +82,37 @@ export function CandidateOnboardingDetails({ onboarding }: { onboarding: Candida
         </dl>
       </section>
 
-      {!fields.length && (
+      {career?.professional && (
+        <section className="border-t border-[#edf0f3] pt-4" aria-label="Career history">
+          <h3 className="mb-3 text-[13px] font-semibold">Career history</h3>
+          <StructuredResumeView
+            resume={career.professional}
+            studyLevels={onboarding.study_levels}
+            jobDetails={records?.jobs.map((job, index) => (
+              <StaffAnswers key={index} answers={{
+                annual_salary: job.annual_salary == null ? null : new Intl.NumberFormat("en-IN", {
+                  style: "currency", currency: job.annual_salary_currency || "INR", maximumFractionDigits: 0,
+                }).format(job.annual_salary),
+                notice_period: choiceLabel(job.notice_period),
+                industry: job.taxonomy_others?.industry || job.industry,
+                department: job.taxonomy_others?.department || job.department,
+                role_category: job.taxonomy_others?.role_category || job.role_category,
+                job_role: job.taxonomy_others?.job_role || job.job_role,
+              }} />
+            ))}
+            studyDetails={records?.education.map((study, index) => (
+              <StaffAnswers key={index} answers={{
+                highest_qualification: study.education_others?.highest_qualification || study.highest_qualification,
+                course: study.education_others?.course || study.course,
+                specialization: study.education_others?.specialization || study.specialization,
+                course_type: choiceLabel(study.course_type),
+              }} />
+            ))}
+          />
+        </section>
+      )}
+
+      {!fields.length && !career?.professional && (
         <p className="rounded-lg border border-dashed border-[#e1e5eb] bg-[#fbfcfd] p-4 text-[12px] text-[#7b8494]">Career details are not available for this candidate.</p>
       )}
       {([

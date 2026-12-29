@@ -56,7 +56,7 @@ async function open(t, { draft = {}, props = {}, answers = {}, wide = false } = 
   const run = hook((load) => load(STEP).ResumeBuilderStep, {
     ...given(),
     "@/store/hooks": { useAppDispatch: () => dispatch, useAppSelector: (pick) => pick({ auth: { user: { id: "u1" } } }) },
-    "@/store/student/resume-builder.api": { studentResumeBuilderApi: { endpoints } },
+    "@/store/student/resume-builder.api": { readBuilderDraft: () => endpoints.getBuilderDraft.initiate().unwrap(), studentResumeBuilderApi: { endpoints } },
     "@/store/student": {
       ...given()["@/store/student"], useGetBuilderTemplatesQuery: () => ({ data: { templates: TEMPLATES, fonts: [], accents: [] } }),
       usePreviewBuilderMutation: mutation("preview", () => ({ mime: "image/png", pages: ["page"] })), useDownloadBuilderMutation: mutation("download", () => ({ url: "blob:x", filename: "Meena.pdf" })),

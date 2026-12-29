@@ -9,6 +9,21 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — The website branch and the rest put together, and "Your path" on the left of sign-up
+
+- `Rishabh/onboardingflow-website` and `Rishabh/onboardingflow` are one now, locally. A review found nothing lost from either.
+- On a wide screen every page of sign-up has the purple "Your path" card on the left (Account, Resume, Check, Payment) and
+  the page on the right, with "Step n of 4" over it. It replaces the slides there; a phone still has the slides first and no
+  card. The five quick questions keep their own count.
+- The box "I have read and agree" is just above **Create Account**. Nobody makes an account without ticking it.
+- Fixed: Back from the AI comments said "Your answers could not be loaded" every time. The comments page let go of the draft
+  as it closed, which cancelled the next page's request for it (`readBuilderDraft`).
+- Website: 1,229 tests pass, types, lint and build clean. Looked at with a practice student, 360 to 1366 wide. Server: the
+  new blocking and agreement tests pass; its full suite was not run. App tests known to be out of date still wait for the
+  full app run, `entry-cards`, `entry-fields`, `resume-screen-parity` and `missing-score` among them.
+
+---
+
 ## 2026-12-29 — The student website follows the app
 
 The student website now has what the app got between 25 and 29 December: sign-up in the app's order (Your resume, quick
@@ -25,6 +40,73 @@ internships, projects and studies, Profile details in tabs, the resume builder, 
   from the website, and lists with many applications or courses.
 - Website: 1,212 tests pass, types and build clean. App tests that were already out of date, left for its full run:
   `check-details` (15), `sign-up-reasons` (7), `onboarding-flow`, `sign-up-steps` and `profile-overview` (1 each).
+
+---
+
+## 2026-12-29 — Sign-up asks permission for AI, with a required box
+
+The user's request. Nobody can create an account without ticking "I have read and agree to the Terms of use and
+Privacy Policy…", which names OpenAI and Sarvam AI: the app's Create your account, and the website's student,
+employer and college forms. On the website student form the box sits **above** the resume upload, and the upload
+is blocked until it is ticked, because that upload is read by OpenAI before any account exists. The privacy
+policy (app screen, portals, `/privacy`, `docs/Privacy Policy - BharatPath.docx`) has the matching section.
+Uncommitted.
+
+- **Each tick is recorded** (added the same day): a `signup_agreement_accepted` row in the audit log, sent at the
+  account's first sign-in (`POST /auth/sign-up-agreement`). No database change. The words for each version are in
+  `backend/app/modules/identity/sign_up_agreement.py`; a test on each client holds its screen to them. **New words
+  need a new version** there and in both clients.
+- **Deploy the API before the app and website**, or ticks wait on the device until the next sign-in.
+- **Not recorded**: a visitor who ticks, has a resume read on the website and never makes an account.
+- **Existing and staff-created accounts are never asked.**
+- The Terms (Word draft, app, website) carry the matching section, "AI features and your permission", added by
+  the Terms session.
+- Tests: the 84 app tests in files that load what changed pass. On the website 914 of 915 pass; the one that
+  fails could not load a module in admin pages another session was editing. The whole app
+  suite fails in other files (career lists, resume builder lists, quick resume and more): many open
+  `LanguageSection.tsx`, which commit 4c76f9a1 deleted. `test_cors` fails on this machine because its `.env`
+  leaves `localhost:5173` out.
+
+## 2026-12-29 — Website pages for Razorpay and Google Play, not published
+
+Built in `frontend/`, uncommitted and not deployed: the full Terms at `/terms`, and new `/pricing`, `/refunds` and
+`/delete-account`; the Contact page gains the office and Grievance Officer.
+
+- **One switch** (`lib/legal/company.ts`, `PUBLISH_LEGAL_PAGES`, off) plus every company detail filled. Until then
+  a built site shows the old short terms, the three new pages are 404 and nothing links to them; checked on a
+  production build. `npm run dev` shows them, blanks highlighted.
+- `lib/legal/terms.ts` holds the words of the Word draft: change both. `/refunds` reuses its sections.
+- `lib/legal/prices.ts` copies the server's placeholder prices; a test holds them equal. Video practice and AI
+  Interviews are left off while they are not on sale.
+- **Before switching on:** fill the details, confirm prices and the refund, delivery and complaint times, and give
+  the app the same full Terms (it still has the short ones, and `legal-links.cjs` compares only the short ones).
+- Website tests: one fails, `typing-survives.test.mjs`, on `employer-safety.tsx:114` from the uncommitted report
+  and block work. Not fixed here.
+
+---
+
+## 2026-12-29 — Terms checked against Razorpay, D-U-N-S, the App Store and Google Play
+
+The Terms draft had not been checked against these four. Official pages were read and
+`docs/Terms and Conditions - BharatPath.docx` updated (35 sections, 14 pages): reporting, blocking and
+moderation; what is not allowed; third-party AI named; delivery, refund times and Razorpay; account deletion
+steps; Apple's ten minimum licence terms. **Still a draft, not published anywhere**, and the website and app
+still show the short terms.
+
+**Words alone do not fix these. Before a store or Razorpay review:**
+
+- **In-app payments.** The app has no Apple or Google billing. Apple requires in-app purchase for plans, courses
+  and interview practice; Google requires Play Billing, with Razorpay in India only as a second choice beside it.
+- **AI permission.** Apple (5.1.2(i)) wants the app to say what goes to an AI company and ask first. Resume
+  upload and Saathi do not.
+- **Razorpay's pages.** The website has no Pricing page and no Refunds page, and Contact has no phone or
+  address. Razorpay is not connected in code.
+- **Google** wants a public web page about deleting an account.
+- **D-U-N-S** does not read the Terms. The legal name and address must match the records, and Apple and Google
+  want an email on the company's own domain, not Gmail.
+- Report, block and the abuse filter that the Terms now describe are on disk, uncommitted and not tested in this
+  check.
+- The review time of 24 hours, the refund times and the delivery time are proposals.
 
 ---
 

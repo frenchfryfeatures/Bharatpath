@@ -227,6 +227,27 @@ Authorization: Bearer <token>
 | `403 pool_role_mismatch` | A candidate-pool token somehow resolved to a business membership (or vice versa) — refused, never honoured. |
 | `403 no_active_membership` | A verified business account with no membership yet (invited but hasn't joined, or just removed). |
 
+### `POST /auth/sign-up-agreement`
+
+Records the box ticked at sign-up (Terms, Privacy Policy and the use of AI companies). The client keeps the tick on
+the device until there is an account, then sends it with the first signed-in request.
+
+Requires: a valid bearer token from **either pool, with or without an organisation**.
+
+```json
+{ "version": "2026-12-29", "surface": "APP", "ticked_at": "2026-12-29T10:15:00+05:30" }
+```
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | string | Which words the box showed. The server holds them, per pool, in `identity/sign_up_agreement.py`. |
+| `surface` | `APP` or `WEB` | Where it was ticked. |
+| `ticked_at` | datetime, optional | The device's clock. The server's own time is on the record. |
+
+**Response** — `204`. Sending it again writes nothing.
+
+It is kept as a `signup_agreement_accepted` row in the audit log: it cannot be edited, it stays after the account is
+deleted, and `GET /admin/audit-events?action=signup_agreement_accepted` (`audit.view`) reads it back.
+
 ---
 
 ## 3. Dev-only token (local/test environments only)
@@ -566,6 +587,7 @@ The friend earns points at the first payment, as for a code used at sign-up.
 |---|---|---|
 | `POST /auth/otp/start` | none | public |
 | `GET /auth/me` | `current_user` | any valid token |
+| `POST /auth/sign-up-agreement` | `signed_in_account` | any valid token, **no membership looked up** |
 | `GET /employer/reference`, `POST /employer/organisation` | `current_business_identity` | verified business account, **org optional** |
 | `GET/PATCH /employer/organisation`, `GET /employer/team` | `require_role(OWNER, RECRUITER, VIEWER)` | any employer role |
 | `POST/PATCH/DELETE /employer/team/*` | `require_role(OWNER)` | Owner only |

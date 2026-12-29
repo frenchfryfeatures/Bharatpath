@@ -91,6 +91,8 @@ test('signing up: an email of a business account is not told to sign in, one of 
     await page.settle();
     for (const field of page.all().filter((node) => node.props.secureTextEntry)) field.props.onChangeText('Kavya2026');
     await page.settle();
+    page.all().find((node) => node.props.accessibilityRole === 'checkbox').props.onPress();
+    await page.settle();
     await page.press('Create Account');
     answers[`${status} ${code}`] = page.text();
   }

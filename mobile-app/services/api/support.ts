@@ -9,6 +9,7 @@
  * - GET  /candidate/support/threads/:id        (marks it read)
  * - POST /candidate/support/threads/:id/messages
  * - POST /candidate/support/threads/:id/close  (mark solved; writing reopens)
+ * - POST /disputes                             (report a message)
  * - GET  /disputes                             (theirs, with our reply)
  *
  * Every conversation is a ticket (2026-11-27): a number to quote
@@ -99,6 +100,21 @@ export function isSupportTopic(value: unknown): value is SupportTopic {
 
 export async function listSupportThreads(): Promise<{ items: SupportThreadSummary[]; unread_count: number }> {
   return apiRequest('/candidate/support/threads');
+}
+
+export type EmployerBlock = { job_id: string; name: string };
+const blocks = '/candidate/applications/employer-blocks';
+
+export function employerBlocks(jobId?: string): Promise<EmployerBlock[]> {
+  return apiRequest(jobId ? blocks + '?job_id=' + encodeURIComponent(jobId) : blocks);
+}
+
+export function changeEmployerBlock(jobId: string, block: boolean): Promise<void> {
+  return apiRequest(blocks + '/' + encodeURIComponent(jobId), { method: block ? 'PUT' : 'DELETE' });
+}
+
+export async function reportMessage(description: string): Promise<Dispute> {
+  return apiRequest('/disputes', { method: 'POST', body: { kind: 'OTHER', description } });
 }
 
 /** Newest first. */

@@ -32,10 +32,10 @@ export interface StructuredResume {
 }
 
 const labels: Record<string, string> = {
-  full_name: "Full name", url: "URL", others: "Other links", x_twitter: "X / Twitter", dev_to: "DEV Community",
+  full_name: "Full name", others: "Other links", x_twitter: "X / Twitter", dev_to: "DEV Community",
   stack_overflow: "Stack Overflow", github: "GitHub", linkedin: "LinkedIn",
   tiktok: "TikTok", skills_used: "Skills used", field_of_study: "Field of study",
-  is_current: "Current role", credential_id: "Credential ID",
+  url: "Link", is_current: "Current role", credential_id: "Credential ID",
 };
 export const resumeLabel = (key: string) => labels[key] ?? key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -80,14 +80,17 @@ const sections: Array<{ key: keyof StructuredResume; title: string }> = [
   { key: "interests", title: "Interests" }, { key: "other_sections", title: "Other sections" },
 ];
 
-/** `studyLevels`: the heading of each study. An older server does not send it. */
-export function StructuredResumeView({ resume, studyLevels }: { resume: StructuredResume; studyLevels?: string[] }) {
+/** `studyLevels`: the heading of each study. An older server does not send it. `jobDetails` and
+ *  `studyDetails` are what our team's page adds to each job, internships left out, and to each study. */
+export function StructuredResumeView({ resume, studyLevels, jobDetails, studyDetails }: {
+  resume: StructuredResume; studyLevels?: string[]; jobDetails?: ReactNode[]; studyDetails?: ReactNode[];
+}) {
   return <div className="space-y-4">
     <section className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="text-[17px] font-semibold text-[#172033]">{resume.full_name || "Name not provided"}</h3>
       {[resume.headline, resume.location, resume.summary].filter(Boolean).map((line, index) => <p key={index} className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-[#344054]">{line}</p>)}
     </section>
-    <CareerEntries resume={resume} studyLevels={studyLevels} />
+    <CareerEntries resume={resume} studyLevels={studyLevels} jobDetails={jobDetails} studyDetails={studyDetails} />
     {sections.filter(({ key }) => isVisible(resume[key]) && (key !== "contacts" || Object.values(resume.contacts).some(isVisible))).map(({ key, title }) => <section key={key} className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="mb-3 text-[13px] font-semibold text-[#172033]">{title}</h3>
       {key === "skills" ? <SkillBadges skills={resume.skills} /> : key === "languages" ? <LanguageList languages={resume.languages} /> : key === "certifications" ? <CertificationList certifications={resume.certifications} /> : <Value value={resume[key]} />}

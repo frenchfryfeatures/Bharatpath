@@ -108,7 +108,7 @@ function StudentConfirmation({
       onClick={(event) => {
         if (event.target === event.currentTarget) press(onClose)();
       }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-y-auto overscroll-contain rounded-[22px] border border-[#E7E0D4] bg-white p-0 font-sans text-[#0A1931] shadow-[0_24px_80px_rgba(10,25,49,0.22)] backdrop:bg-[#0A1931]/45 backdrop:backdrop-blur-[2px]"
+      className={"fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-y-auto overscroll-contain rounded-[22px] border border-[#E7E0D4] bg-white p-0 font-sans text-[#0A1931] shadow-[0_24px_80px_rgba(10,25,49,0.22)] backdrop:bg-[#0A1931]/45 backdrop:backdrop-blur-[2px]" + (confirmLoading ? "" : " backdrop:cursor-pointer")}
     >
       <div className="p-5 sm:p-6">
         <header className="flex items-center gap-3">

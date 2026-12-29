@@ -37,8 +37,8 @@ function PreviewWindow({ open, onClose, title = "Resume preview", children }: { 
   return createPortal(
     // The scroll lock freezes everything outside data-scroll-lock-root,
     // so without it the preview's own pages cannot scroll.
-    <div data-scroll-lock-root data-popup="window" data-state={open ? "open" : "closing"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }} className="fixed inset-0 z-[130] flex items-center justify-center bg-[#151b2b]/60 p-4 sm:p-8">
-      <div role="dialog" aria-modal="true" aria-label={title} className="flex h-full w-full max-w-[820px] flex-col rounded-[20px] bg-[#FFFCF7] p-3 font-sans sm:p-5">
+    <div data-scroll-lock-root data-popup="window" data-state={open ? "open" : "closing"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }} className="fixed inset-0 z-[130] flex cursor-pointer items-center justify-center bg-[#151b2b]/60 p-4 sm:p-8">
+      <div role="dialog" aria-modal="true" aria-label={title} className="flex h-full w-full max-w-[820px] cursor-auto flex-col rounded-[20px] bg-[#FFFCF7] p-3 font-sans sm:p-5">
         <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
           <h2 className="text-[18px] font-semibold text-[#0A1931]">{title}</h2>
           <button ref={closeButton} type="button" aria-label="Close resume preview" onClick={onClose} className={`grid h-10 w-10 place-items-center rounded-full ${OUTLINE_BUTTON}`}><X size={20} aria-hidden="true" /></button>

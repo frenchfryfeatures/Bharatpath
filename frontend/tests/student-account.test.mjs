@@ -7,18 +7,19 @@ import { component, drawn, nodes, tick, words } from "./support/component.mjs";
 
 const names = component("lib/career/full-name.ts", {}).exports;
 const rules = component("features/student/onboarding/sign-up-rules.ts", { "@/lib/career/full-name": names }).exports;
-const GOOD = { fullName: "Kavya Nair", email: "kavya@example.com", phone: "+919876543210", password: "Password1", confirmPassword: "Password1" };
+const GOOD = { fullName: "Kavya Nair", email: "kavya@example.com", phone: "+919876543210", password: "Password1", confirmPassword: "Password1", agreed: true };
 
 test("one thing is asked for at a time, in the order of the form", () => {
-  const wrong = { fullName: "", email: "", phone: "", password: "", confirmPassword: "x" };
+  const wrong = { fullName: "", email: "", phone: "", password: "", confirmPassword: "x", agreed: false };
   const asked = [];
   for (;;) {
     const problem = rules.signUpProblem(wrong);
     if (!problem) break;
     asked.push(problem.field);
-    wrong[problem.field] = GOOD[problem.field];
+    const box = problem.field === "terms" ? "agreed" : problem.field;
+    wrong[box] = GOOD[box];
   }
-  assert.deepEqual(asked, ["fullName", "email", "phone", "password", "confirmPassword"]);
+  assert.deepEqual(asked, ["fullName", "email", "phone", "password", "confirmPassword", "terms"]);
 });
 
 test("a password needs eight characters, both cases and a number, and no symbol", () => {
@@ -49,13 +50,15 @@ function account({ register = async () => true, phase = "DETAILS", left = 0, err
     "./ui": { ErrorNote: "ErrorNote", Field: "Field", PillButton: "PillButton", StepHeader: "StepHeader", fieldBorder: () => "", fieldClass: "" },
   });
   const show = () => page.render(() => page.exports.AccountStep({ onBack() {}, onSignedUp() {} }));
+  const box = () => nodes(show()).find((node) => node.type === "SignUpTerms").props;
   const fill = (form) => {
     for (const [id, value] of [["signup-full-name", form.fullName], ["signup-email", form.email]]) nodes(show()).find((node) => node.type === "input" && node.props.id === id).props.onChange({ target: { value } });
     nodes(show()).find((node) => node.type === "PhoneNumberInput").props.onChange(form.phone);
     for (const field of ["password", "confirmPassword"]) nodes(show()).find((node) => node.props.field === field).props.onChange(form[field]);
+    box().onChange(form.agreed);
   };
   const submit = async () => { nodes(show()).find((node) => node.type === "form").props.onSubmit({ preventDefault() {}, currentTarget: {} }); await tick(); };
-  return { show, fill, submit, calls };
+  return { show, fill, submit, calls, box };
 }
 
 test("the first wrong answer is said beside its box, and nothing is sent", async () => {
@@ -65,6 +68,22 @@ test("the first wrong answer is said beside its box, and nothing is sent", async
   assert.deepEqual(page.calls, [["focus", "signup-email"]]);
   const said = nodes(page.show()).filter((node) => node.type === "Field" && node.props.error).map((node) => [node.props.label, node.props.error]);
   assert.deepEqual(said, [["Email address *", "Please enter a valid email address."]]);
+});
+
+test("nobody makes an account without ticking the box, which is just above the button", async () => {
+  const page = account();
+  page.fill({ ...GOOD, agreed: false });
+  await page.submit();
+  assert.deepEqual(page.calls, [["focus", "signup-terms"]]);
+  assert.equal(page.box().error, "Tick the box to create your account.");
+  page.box().onChange(true);
+  assert.equal(page.box().error, undefined, "the words go as soon as it is ticked");
+  const order = nodes(page.show()).map((node) => node.props.field ?? node.type);
+  const at = order.indexOf("SignUpTerms");
+  assert.ok(order.lastIndexOf("confirmPassword") < at);
+  assert.equal(order[at + 1], "PillButton");
+  await page.submit();
+  assert.equal(page.calls[1][0], "register");
 });
 
 test("the name and the number wait for the account, and the password never does", async () => {
@@ -198,7 +217,7 @@ test("the website and the app say the same on these pages", () => {
   const form = app("screens/auth/SignUpScreen.tsx");
   for (const wrong of [
     { email: "" }, { email: "kavya" }, { phone: "" }, { password: "x", confirmPassword: "x" },
-    { password: "password", confirmPassword: "password" }, { confirmPassword: "x" },
+    { password: "password", confirmPassword: "password" }, { confirmPassword: "x" }, { agreed: false },
   ]) {
     const { message } = rules.signUpProblem({ ...GOOD, ...wrong });
     assert.ok(form.includes(message), message);

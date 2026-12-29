@@ -479,6 +479,9 @@ class CollegeDrilldown(_Base):
 # ---------------------------------------------------------------------------
 class DisputeRow(_Base):
     id: uuid.UUID
+    report_label: (
+        Literal["Employer message report", "AI reply report", "Employer or job report"] | None
+    ) = None
     kind: str
     party: str
     source: str

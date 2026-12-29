@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ApiError } from "@/lib/api/errors";
 import { beginInvite } from "@/lib/auth/referral";
+import { rememberAgreement } from "@/lib/auth/sign-up-agreement";
 import { authService } from "../services/auth.service";
 import type { SignupResponse } from "../types";
 
@@ -77,6 +78,8 @@ export function useSignupFlow(
     run(async () => {
       if (pool === "CANDIDATE") await beginInvite(invite, nextEmail);
       await authService.signup({ email: nextEmail, password: nextPassword, pool });
+      // Both forms that call this refuse to until the box is ticked.
+      rememberAgreement(nextEmail);
       setEmail(nextEmail);
       setPassword(nextPassword);
       setPhase("CONFIRM");

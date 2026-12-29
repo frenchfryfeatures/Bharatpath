@@ -231,6 +231,7 @@ export type PulseStrip = {
   hires_7_days: number;
   hires_previous_7_days: number;
   payments_today: number | null;
+  lifetime_revenue_minor: number | null;
   revenue_today_minor: number | null;
   failed_payments_today: number | null;
   outbox_pending: number;

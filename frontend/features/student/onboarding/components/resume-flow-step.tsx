@@ -6,7 +6,7 @@
  * typed, with the screen it was typed on, so any device opens where they
  * stopped. The app's `ResumeFlowScreen.tsx` has the same rules.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 
 import type { StructuredResume } from "@/components/resume/structured-resume";
@@ -61,6 +61,8 @@ export interface ResumeFlowStepProps {
   /** The server's last answer about this student. */
   state: OnboardingState | null;
   onBack: () => void;
+  /** The five questions are on the page, or the check that follows them. */
+  onPart: (part: "quick" | "check") => void;
   /** The draft holds that resume now. */
   onOpened: () => void;
   /** The five are finished: it takes the place of any file chosen before. */
@@ -148,7 +150,7 @@ export function ResumeFlowStep(props: Readonly<ResumeFlowStepProps>) {
 const isEmpty = (content: StructuredResume) =>
   !content.experience?.length && !content.projects?.length && !content.education?.length && !content.skills?.length;
 
-function DraftFlow({ start, source, notice, state, onBack, onBuilt, onChecked, onApproved }: Readonly<ResumeFlowStepProps & { source: ResumeSource; notice: string | null }>): ReactNode {
+function DraftFlow({ start, source, notice, state, onBack, onPart, onBuilt, onChecked, onApproved }: Readonly<ResumeFlowStepProps & { source: ResumeSource; notice: string | null }>): ReactNode {
   const builder = useResumeDraft();
   const { draft, round, getLatest, update, flush } = builder;
   const [readProfile] = useLazyGetCareerProfileQuery();
@@ -184,6 +186,8 @@ function DraftFlow({ start, source, notice, state, onBack, onBuilt, onChecked, o
     setFirst({ round, view: draft.quick_step ? "quick" : !isEmpty(draft.content) ? "check" : state?.resume_state === "SAVED" ? "as-it-is" : "quick" });
   }
   const view = chosen ?? first?.view ?? null;
+  const sayPart = useEffectEvent(onPart);
+  useEffect(() => { if (view) sayPart(view === "quick" ? "quick" : "check"); }, [view]);
 
   // The last of the five stays on the page while the finished draft is being saved.
   const [last, setLast] = useState(1);

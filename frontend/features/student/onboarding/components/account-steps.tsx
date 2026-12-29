@@ -26,6 +26,7 @@ const FIELD_IDS: Record<SignUpField, string> = {
   phone: "signup-mobile",
   password: "signup-password",
   confirmPassword: "signup-confirm-password",
+  terms: "signup-terms",
 };
 const ICON = "pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-[#5F6B80]";
 const LINK = "font-semibold text-[#0A1931] underline underline-offset-2";
@@ -110,6 +111,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
   const [phone, setPhone] = useState(draft.phone);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [problem, setProblem] = useState<{ field: SignUpField; message: string } | null>(null);
   const [invite, setInvite] = useState(initialInvite);
   const [code, setCode] = useState("");
@@ -131,7 +133,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
   const submitDetails = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (flow.busy) return;
-    const wrong = signUpProblem({ fullName, email, phone, password, confirmPassword });
+    const wrong = signUpProblem({ fullName, email, phone, password, confirmPassword, agreed });
     setProblem(wrong);
     if (wrong) { focusFormError(event.currentTarget, [FIELD_IDS[wrong.field]]); return; }
     setCode("");
@@ -343,14 +345,18 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
         </div>
       )}
 
+      <SignUpTerms
+        checked={agreed}
+        error={errorOf("terms")}
+        onChange={(ticked) => { setAgreed(ticked); if (problem?.field === "terms") setProblem(null); }}
+      />
       <PillButton type="submit" size="compact" isLoading={flow.busy} className="mt-2">
         Create Account <ArrowRight size={19} aria-hidden="true" />
       </PillButton>
-      <p className="text-center text-[14px] leading-5 text-[#5F6B80]">
+      <p className="text-center text-[14px] leading-5 text-[#5F6B80] lg:hidden">
         Already have an account?{" "}
         <Link href="/login?as=student" className={LINK}>Sign In</Link>
       </p>
-      <SignUpTerms className="text-center" />
     </form>
   );
 }

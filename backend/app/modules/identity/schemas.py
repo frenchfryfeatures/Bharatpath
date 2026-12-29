@@ -15,8 +15,9 @@ system.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import AwareDatetime, Field, field_validator
 
 from app.core.auth.tokens import Pool
 from app.core.schemas import ApiSchema
@@ -145,3 +146,12 @@ class DevTokenResponse(_Base):
     token_type: str = "Bearer"  # noqa: S105 - a scheme name, not a credential
     subject: str
     expires_in: int
+
+
+class SignUpAgreementRequest(_Base):
+    """The box ticked before the account was made, sent at its first sign-in."""
+
+    version: Literal["2026-12-29"]
+    surface: Literal["APP", "WEB"]
+    #: When it was ticked, by the device's own clock. Ours is on the audit row.
+    ticked_at: AwareDatetime | None = None

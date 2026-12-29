@@ -13,11 +13,11 @@ import { StudentPage } from "@/features/student/shell";
 import { MonogramTile } from "@/features/student/components";
 import { employerMonogram } from "@/features/student/formatters";
 import type { JobApplication } from "@/features/student/types";
+import { BoardTabs } from "./board-tabs";
 import { useStudentBoardInfiniteQuery } from "./board-api";
 import { BoardFilterForm } from "./board-filter-form";
 import { useKeptBoard } from "./use-kept-board";
 import {
-  tabs,
   tabKeys,
   defaults,
   changeTab,
@@ -115,12 +115,13 @@ function Row({
     </Link>
   );
 }
-export function ApplicationBoard() {
-  const [filters, set] = useState<Filters>(() =>
-    typeof window !== "undefined"
-      ? (window.history.state?.studentBoard?.filters ?? defaults)
-      : defaults,
-  );
+export function ApplicationBoard({ initialTab }: { initialTab?: string | string[] }) {
+  const [filters, set] = useState<Filters>(() => {
+    const saved = typeof window !== "undefined" && window.history.state?.studentBoard?.filters;
+    if (saved) return saved;
+    const tab = tabKeys.find((key) => key === initialTab) ?? defaults.tab;
+    return { ...defaults, tab };
+  });
   const [search, type] = useState(filters.q);
   const [filtering, setFiltering] = useState(false);
   const [now, tick] = useState(() => Date.now());
@@ -185,6 +186,12 @@ export function ApplicationBoard() {
     );
   }
   function apply(f: Filters) {
+    if (f.tab !== filters.tab) {
+      const url = new URL(window.location.href);
+      if (f.tab === defaults.tab) url.searchParams.delete("tab");
+      else url.searchParams.set("tab", f.tab);
+      window.history.replaceState(window.history.state, "", url);
+    }
     set(f);
     type(f.q);
     panel.current?.closest("main")?.scrollTo({ top: 0 });
@@ -195,44 +202,11 @@ export function ApplicationBoard() {
     <StudentPage className="!pt-0">
       <div ref={panel} className="mx-auto max-w-[1440px]">
         <div className="sticky top-0 z-10 bg-[#FFFCF7] pb-3 pt-2">
-          <nav
-            aria-label="Application views"
-            className="bp-scrollbar flex gap-5 overflow-x-auto border-b border-[#E9E1D5] sm:gap-7"
-          >
-            {tabKeys.map((key) => {
-              const selected = key === filters.tab;
-              const n = kept.counts?.[key];
-              return (
-                <button
-                  key={key}
-                  aria-pressed={selected}
-                  onClick={() =>
-                    apply({ ...changeTab(filters, key), q: search })
-                  }
-                  className={
-                    "flex shrink-0 items-center gap-2 border-b-2 px-0.5 py-3 text-sm font-semibold " +
-                    (selected
-                      ? "border-[#604AB7] text-[#503A9B]"
-                      : "border-transparent text-slate-600 hover:text-[#5944AC]")
-                  }
-                >
-                  {tabs[key]}{" "}
-                  <span
-                    className={
-                      "rounded-full px-2 py-0.5 text-xs " +
-                      (key === "ACTION" && n
-                        ? "bg-orange-100 text-orange-900"
-                        : selected
-                          ? "bg-[#EDE7FC]"
-                          : "bg-[#F2EEE7]")
-                    }
-                  >
-                    {n ?? "–"}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
+          <BoardTabs
+            counts={kept.counts}
+            selected={filters.tab}
+            onChange={(key) => apply({ ...changeTab(filters, key), q: search })}
+          />
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <label className={control + " w-full sm:max-w-lg sm:flex-1"}>
               <Search size={17} className="text-slate-500" />

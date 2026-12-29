@@ -12,7 +12,7 @@ const FULL = { full_name: "Meena", skills: ["Sales"] };
 
 /** The page, with a server that remembers what it was asked. `world` is changed by the test as it goes. */
 function flow(given = {}) {
-  const world = { calls: [], toasts: [], told: [], draft: { content: FULL, quick_step: null, updated_at: "r1" }, profile: { work_status: "FRESHER", phone: "9" }, ...given };
+  const world = { calls: [], toasts: [], told: [], parts: [], draft: { content: FULL, quick_step: null, updated_at: "r1" }, profile: { work_status: "FRESHER", phone: "9" }, ...given };
   const server = (name, answer) => (body) => ({
     unwrap: async () => {
       world.calls.push(body === undefined ? [name] : [name, body]);
@@ -53,6 +53,8 @@ function flow(given = {}) {
   }, { window: {} });
   const props = { start: "check", versionId: "v1", state: ONBOARDING };
   for (const name of ["onBack", "onOpened", "onBuilt", "onChecked", "onApproved"]) props[name] = (value) => { world.told.push(value === undefined ? name : [name, value]); };
+  // Which part is open, for "Your path" beside it.
+  props.onPart = (part) => { if (world.parts.at(-1) !== part) world.parts.push(part); };
   Object.assign(props, given.props);
   const draw = () => page.render(props);
   const show = async () => { for (let i = 0; i < 4; i++) { draw(); await settled(); } return draw(); };
@@ -180,6 +182,7 @@ test("the last screen finishes the draft and shows it to be checked: nothing is 
   assert.equal(page.props.source, "typed");
   assert.equal(world.draft.quick_step, null);
   assert.deepEqual([world.told, asked("approve")], [["onBuilt"], []]);
+  assert.deepEqual(world.parts, ["quick", "check"], "the path beside it moves on with them");
 });
 
 test("a file used as it is has nothing to check: Go on asks where they are", async () => {

@@ -145,6 +145,17 @@ test("a file that was not read leaves nothing behind", async () => {
   assert.equal(node.props.versionId, undefined);
 });
 
+test("the path beside the page follows the five questions into the check", async () => {
+  const page = signUp([NEW]);
+  await page.act("YourResumeStep", "onBuild");
+  const frame = async () => { const { step, counted } = page.find(await page.show(), "SignupFrame").props; return [step, counted]; };
+  assert.deepEqual(await frame(), ["resume", false], "they count their own five");
+  await page.act("ResumeFlowStep", "onPart", "check");
+  assert.deepEqual(await frame(), ["check", true]);
+  await page.act("ResumeFlowStep", "onBack");
+  assert.deepEqual(await frame(), ["resume", true]);
+});
+
 test("a new student has no way back from Your resume, unless one is waiting to be checked", async () => {
   assert.equal((await opens(signUp([NEW]), "YourResumeStep")).props.onBack, undefined);
   const waiting = signUp([{ ...NEW, next_step: "REVIEW", resume_state: "WAITING" }]);
@@ -179,6 +190,12 @@ test("someone with access and no score yet sees their first one", async () => {
   await page.act("ResumeFlowStep", "onApproved", HOME);
   await opens(page, "ScoringStep");
   assert.deepEqual(page.marks, [["u1", "waiting"]]);
+  // Done with the check, and still signing up: the path and Log out stay.
+  const checked = signUp([seat]);
+  await checked.act("ResumeFlowStep", "onChecked", HOME);
+  const frame = checked.find(await checked.show(), "SignupFrame").props;
+  assert.equal(frame.step, "check");
+  assert.equal(typeof frame.onSignOut, "function");
   const unknown = signUp([seat], { scoreFails: true });
   await unknown.act("ResumeFlowStep", "onApproved", HOME);
   assert.deepEqual(unknown.went, ["/student"]);

@@ -774,7 +774,9 @@ async def college_rows(reader: AsyncSession, *, limit: int = 10) -> list[RowMapp
 # ---------------------------------------------------------------------------
 # Strips
 # ---------------------------------------------------------------------------
-async def pulse(reader: AsyncSession, *, now: datetime, today_start: datetime) -> RowMapping:
+async def pulse(
+    reader: AsyncSession, *, now: datetime, today_start: datetime, money: bool
+) -> RowMapping:
     return await _one(
         reader,
         """
@@ -802,11 +804,16 @@ async def pulse(reader: AsyncSession, *, now: datetime, today_start: datetime) -
             AS payments_today,
           (SELECT coalesce(sum(amount_minor), 0) FROM payments, b
             WHERE status = 'SUCCEEDED' AND settled_at >= b.d) AS revenue_today,
+          CASE WHEN :money THEN (
+              SELECT coalesce(sum(amount_minor), 0) FROM payments, b
+              WHERE status = 'SUCCEEDED' AND settled_at <= b.n
+          ) END AS lifetime_revenue_minor,
           (SELECT count(*) FROM payments, b WHERE status = 'FAILED' AND updated_at >= b.d)
             AS failed_today
         """,
         now=now,
         today=today_start,
+        money=money,
     )
 
 

@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.listing import Key, Ordering, SortField, contains
+from app.core.models import AuditEvent
 from app.modules.identity.models import Membership, Tenant, TenantSuspension, User
 
 
@@ -426,3 +427,19 @@ async def candidates_signed_up_before(
     if after_id is not None:
         stmt = stmt.where(User.id > after_id)
     return list((await session.execute(stmt.order_by(User.id).limit(limit))).scalars().all())
+
+
+async def has_audit_event(
+    session: AsyncSession, *, actor_id: uuid.UUID, action: str, version: str
+) -> bool:
+    """Whether this account already has that row for that version of the words."""
+    found = await session.execute(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.actor_id == actor_id,
+            AuditEvent.action == action,
+            AuditEvent.event_metadata["version"].astext == version,
+        )
+        .limit(1)
+    )
+    return found.first() is not None

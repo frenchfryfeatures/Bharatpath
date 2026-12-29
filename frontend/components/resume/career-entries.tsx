@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { careerGroups, openFacts, type CareerEntry, type CareerGroup, type CareerLists } from "@/lib/career/careerGroups";
 import type { EntryType } from "@/lib/career/entryFields";
+import { kindOf, type EntryRow } from "@/lib/career/quickResume";
 
 /** One job, internship, project or study. `children` is what a page adds of its own. */
 function Entry({ type, entry: { view }, children }: { type: EntryType; entry: CareerEntry; children?: ReactNode }) {
@@ -35,11 +36,17 @@ export function EntryList({ group: { type, entries }, extra }: { group: CareerGr
 }
 
 /** Jobs, internships, projects and education, as every portal draws them. A list with nothing in it is left out. */
-export function CareerEntries({ resume, studyLevels }: { resume: CareerLists; studyLevels?: string[] }) {
+export function CareerEntries({ resume, studyLevels, jobDetails = [], studyDetails = [] }: {
+  resume: CareerLists; studyLevels?: string[]; jobDetails?: ReactNode[]; studyDetails?: ReactNode[];
+}) {
+  // By the entry itself: the page may sort them again, and leaves out the empty ones.
+  const jobs = ((resume.experience ?? []) as EntryRow[]).filter((row) => kindOf(row) === "job");
+  const studies = (resume.education ?? []) as EntryRow[];
+  const beside = ({ row }: CareerEntry) => jobDetails[jobs.indexOf(row)] ?? studyDetails[studies.indexOf(row)];
   return careerGroups(resume, studyLevels).filter(({ entries }) => entries.length > 0).map((group) => (
     <section key={group.type} aria-label={group.title} className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="mb-3 text-[13px] font-semibold text-[#315c9f]">{group.title}</h3>
-      <EntryList group={group} />
+      <EntryList group={group} extra={beside} />
     </section>
   ));
 }

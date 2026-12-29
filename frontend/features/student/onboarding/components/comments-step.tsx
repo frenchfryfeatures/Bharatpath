@@ -68,10 +68,10 @@ export function CommentsStep({ onBack, onNothing, onContinue }: Readonly<{
 
   const mime = resume?.mime ?? "image/png";
   return (
-    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-5">
+    <div className="@container mx-auto flex w-full max-w-[1080px] flex-col gap-5">
       <StepTop title="Your resume" onBack={onBack} />
-      <div className="grid items-start gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-8">
-        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
+      <div className="grid items-start gap-5 @3xl:grid-cols-[360px_minmax(0,1fr)] @3xl:gap-8">
+        <div className="flex min-w-0 flex-col gap-4 @3xl:sticky @3xl:top-20">
           <section aria-labelledby="ai-comments" className="flex flex-col gap-3 rounded-[20px] bg-[#F1EAF7] p-4 sm:p-5">
             <h2 id="ai-comments" className="text-[18px] font-semibold leading-[25px] text-[#0A1931]">AI comments</h2>
             <div aria-live="polite">
@@ -91,7 +91,7 @@ export function CommentsStep({ onBack, onNothing, onContinue }: Readonly<{
               ) : <p className={HINT}>There are no comments right now. You can go on.</p>}
             </div>
           </section>
-          <PillButton size="compact" onClick={onContinue} className="max-lg:hidden">Continue</PillButton>
+          <PillButton size="compact" onClick={onContinue} className="@max-3xl:hidden">Continue</PillButton>
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
@@ -110,7 +110,7 @@ export function CommentsStep({ onBack, onNothing, onContinue }: Readonly<{
           )}
         </div>
       </div>
-      <div ref={pinnedBar} data-pinned-bar className="sticky bottom-0 z-20 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      <div ref={pinnedBar} data-pinned-bar className="sticky bottom-0 z-20 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur @3xl:hidden">
         <PillButton size="compact" onClick={onContinue} className="w-full">Continue</PillButton>
       </div>
       <ResumePreviewDialog open={Boolean(resume) && open !== null} title="Your resume" onClose={() => setOpen(null)}>

@@ -122,10 +122,17 @@ test("everyone who signs up is shown the terms and the privacy page", () => {
     assert.match(read(form), /<SignUpTerms/, form);
 });
 
+test("a resume is not read before the box is ticked: reading it sends it to an AI company", () => {
+  // It is asked for only once there is an account, and there is none without the box.
+  const form = read("features/student/onboarding/components/account-steps.tsx");
+  assert.doesNotMatch(form, /type="file"|resume/i);
+  assert.match(read("features/student/onboarding/sign-up-rules.ts"), /if \(!form\.agreed\) return \{ field: "terms"/);
+});
+
 test("search engines are given no invented jobs", () => {
   const EXAMPLE_JOBS = [{ id: "store-supervisor-kolkata" }];
   const pages = Array.from(load("app/sitemap.ts", {
-    "@/content/jobs": { EXAMPLE_JOBS }, "@/lib/site": { AUDIENCES: ["student"], SITE_URL: "https://site.test" },
+    "@/content/jobs": { EXAMPLE_JOBS }, "@/lib/site": { AUDIENCES: ["student"], SITE_URL: "https://site.test" }, "@/lib/legal/company": { LEGAL_PUBLISHED: false },
   }).default(), (entry) => entry.url);
   assert.ok(pages.includes("https://site.test/jobs"));
   assert.deepEqual(pages.filter((url) => /\/jobs\/./.test(url)), []);

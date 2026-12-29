@@ -35,7 +35,7 @@ async function page(t, { person = "u1", server = {}, kept = new Map(), online = 
   const dispatch = (action) => action;
   const run = hook((load) => load("features/student/onboarding/use-resume-draft.ts").useResumeDraft, {
     "@/store/hooks": { useAppDispatch: () => dispatch, useAppSelector: (pick) => pick({ auth: { user: person ? { id: person } : null } }) },
-    "@/store/student/resume-builder.api": { studentResumeBuilderApi: { endpoints } },
+    "@/store/student/resume-builder.api": { readBuilderDraft: () => endpoints.getBuilderDraft.initiate().unwrap(), studentResumeBuilderApi: { endpoints } },
     "@/lib/feedback/success-feedback": { showErrorFeedback: (words) => world.toasts.push(words) },
   }, { window: { ...listen, localStorage }, document: { ...listen, get visibilityState() { return view.state; } } });
   const draw = () => run.render();

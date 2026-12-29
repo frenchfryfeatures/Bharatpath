@@ -539,6 +539,10 @@ def _listed() -> Any:
     return and_(
         func.coalesce(Job.details["settings"]["visibility"].astext, "PUBLIC") == "PUBLIC",
         _employer_active(),
+        ~func.employer_contact_blocked(
+            func.nullif(func.current_setting("app.user_id", True), "").cast(PGUUID(as_uuid=True)),
+            Job.tenant_id,
+        ),
     )
 
 
@@ -778,7 +782,10 @@ async def list_saved(
     stmt = (
         select(Job, SavedJob.created_at, SavedJob.id, still_open)
         .join(SavedJob, SavedJob.job_id == Job.id)
-        .where(SavedJob.candidate_id == candidate_id)
+        .where(
+            SavedJob.candidate_id == candidate_id,
+            ~func.employer_contact_blocked(candidate_id, Job.tenant_id),
+        )
     )
     if after is not None:
         stmt = stmt.where(

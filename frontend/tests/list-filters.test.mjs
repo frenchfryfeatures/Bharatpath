@@ -233,14 +233,16 @@ test("custom dates have to be right before they are applied", () => {
 function board() {
   const answer = {};
   const kept = component("features/student/board/use-kept-board.ts", {});
+  const tabs = component("features/student/board/board-tabs.tsx", { "./board-filters": BOARD, "@/store/student/ai-interviews.api": { useGetMyAiInterviewsQuery: () => ({}) } });
   const page = component("features/student/board/application-board.tsx", {
+    "./board-tabs": { BoardTabs: (props) => tabs.render(() => tabs.exports.BoardTabs(props)) },
     "./board-filters": BOARD,
     "./use-kept-board": { useKeptBoard: (...args) => kept.render(() => kept.exports.useKeptBoard(...args)) },
     "./board-api": { useStudentBoardInfiniteQuery: (filters) => { answer.asked = filters; return { refetch() {}, fetchNextPage() {}, ...answer.now }; } },
     "@/features/student/formatters": { employerMonogram: () => "AC" },
-  }, { window: { history: { state: null } }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Intl });
+  }, { window: { location: { href: "https://site.test/student/board" }, history: { state: null, replaceState: (_state, _title, url) => { answer.address = String(url); } } }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Intl });
   const draw = () => {
-    const tree = page.render(() => drawn(page.exports.ApplicationBoard()));
+    const tree = page.render(() => drawn(page.exports.ApplicationBoard({})));
     const all = nodes(tree);
     const press = (name) => all.find((node) => node.type === "button" && words(node).includes(name)).props.onClick();
     const section = all.find((node) => node.type === "section");
@@ -271,6 +273,7 @@ test("applications keep their place while another tab is asked for, and go only 
   answer.now = { isFetching: true };
   const waiting = draw();
   assert.equal(answer.asked.tab, "CLOSED");
+  assert.equal(answer.address, "https://site.test/student/board?tab=CLOSED");
   assert.deepEqual([waiting.rows, waiting.dim, waiting.waits], [1, true, false]);
   answer.now = { isError: true };
   const failed = draw();

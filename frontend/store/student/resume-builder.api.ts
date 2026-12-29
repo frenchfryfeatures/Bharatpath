@@ -214,6 +214,12 @@ export const studentResumeBuilderApi = baseApi.injectEndpoints({
   overrideExisting: false,
 });
 
+/** The newest draft. Held until it has answered: the page before this one lets go of it as it closes, and one nobody holds is cancelled. */
+export const readBuilderDraft = () => async (dispatch: ThunkDispatch<unknown, unknown, UnknownAction>): Promise<BuilderDraft> => {
+  const asked = dispatch(studentResumeBuilderApi.endpoints.getBuilderDraft.initiate(undefined, { forceRefetch: true }));
+  try { return await asked.unwrap(); } finally { asked.unsubscribe(); }
+};
+
 /** The draft the server answered with, for the next page that reads it. No request is made. */
 async function keepDraft(
   dispatch: ThunkDispatch<unknown, unknown, UnknownAction>,

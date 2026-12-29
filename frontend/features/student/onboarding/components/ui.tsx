@@ -29,27 +29,36 @@ import { COUNTED_STEPS, type CountedStep } from "../constants";
  * ---------------------------------------------------------------------- */
 interface SignupFrameProps {
   children: ReactNode;
-  /** The step the side panel shows. Without one there is no panel: those pages come after the steps. */
+  /** The step "Your path" shows. Without one there is no path: those pages come after the steps. */
   step?: CountedStep;
-  /** The whole width, for a page that is laid out in columns of its own. */
+  /** "Step 2 of 4" over the page. Not where a page counts screens of its own. */
+  counted?: boolean;
+  /** Nobody is signed in yet: the way to sign in, in place of Log out. */
+  signIn?: boolean;
+  /** All the room there is, for a page that is laid out in columns of its own. */
   wide?: boolean;
-  /** Under the steps, in the side panel. */
+  /** Under the path. */
   aside?: ReactNode;
   /** Not for a member who came from Home to add a resume: they have Back instead. */
   onSignOut?: () => void;
 }
 
-/** Around every page of sign-up after the account is made. */
-export function SignupFrame({ children, step, wide = false, aside, onSignOut }: Readonly<SignupFrameProps>) {
-  const panel = Boolean(step) && !wide;
+/** Around every page of sign-up: "Your path" on the left of a wide screen, the page on the right. */
+export function SignupFrame({ children, step, counted = true, signIn = false, wide = false, aside, onSignOut }: Readonly<SignupFrameProps>) {
   return (
     <div className="min-h-dvh bg-[#FFFCF7] text-[#0A1931]">
-      <header className="sticky top-0 z-30 border-b border-[#F0EBDF] bg-[#FFFCF7]/90 backdrop-blur">
+      <header className={`sticky top-0 z-30 border-b border-[#F0EBDF] bg-[#FFFCF7]/90 backdrop-blur ${signIn ? "max-lg:hidden" : ""}`}>
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <div className="flex min-w-0 items-center gap-4">
             <Wordmark />
-            <span className="truncate text-[15px] font-semibold text-[#3A4761] max-sm:hidden">Create your profile</span>
+            {!signIn && <span className="truncate text-[15px] font-semibold text-[#3A4761] max-sm:hidden">Create your profile</span>}
           </div>
+          {signIn && (
+            <p className="shrink-0 text-[14px] text-[#5F6B80]">
+              Have an account?{" "}
+              <Link href="/login?as=student" className="font-semibold text-[#5F4DB2] hover:text-[#4A3E8F]">Sign in</Link>
+            </p>
+          )}
           {onSignOut && (
             <button
               type="button"
@@ -64,14 +73,18 @@ export function SignupFrame({ children, step, wide = false, aside, onSignOut }: 
         </div>
       </header>
 
-      <main className={`mx-auto w-full max-w-6xl px-4 sm:px-8 ${panel ? "grid gap-14 lg:grid-cols-[360px_minmax(0,1fr)]" : ""}`}>
-        {panel && step && (
+      <main className={`mx-auto w-full max-w-6xl px-4 sm:px-8 ${step ? "lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-14" : ""}`}>
+        {step && (
           <aside className="sticky top-16 hidden max-h-[calc(100dvh-4rem)] flex-col gap-4 self-start overflow-y-auto no-scrollbar py-8 lg:flex">
             <JourneyAside step={step} />
             {aside}
           </aside>
         )}
-        <div className={`min-w-0 py-6 sm:py-8 ${wide ? "" : panel ? "mx-auto w-full max-w-[640px] lg:mx-0" : "mx-auto w-full max-w-[640px]"}`}>{children}</div>
+        {/* On a phone the form has a bar of its own on top, with the way back in it. */}
+        <div className={`min-w-0 ${signIn ? "max-lg:pb-10 lg:py-8" : "py-6 sm:py-8"} ${wide ? "" : `mx-auto w-full ${signIn ? "max-w-[520px]" : "max-w-[640px]"}`} ${step ? "lg:mx-0 lg:max-w-none" : ""}`}>
+          {step && counted && <StepBar step={step} className="mb-3 max-lg:hidden" />}
+          {children}
+        </div>
       </main>
     </div>
   );
@@ -105,7 +118,7 @@ const JOURNEY: Readonly<Record<CountedStep, { title: string; body: string; icon:
   },
   check: {
     title: "Check",
-    body: "Look over what your resume says, and correct it.",
+    body: "See what we read, and correct it.",
     icon: <ClipboardCheck className="h-4 w-4" aria-hidden="true" />,
   },
   payment: {
@@ -119,8 +132,9 @@ function JourneyAside({ step }: Readonly<{ step: CountedStep }>) {
   const current = COUNTED_STEPS.indexOf(step);
   return (
     <div className="rounded-[24px] bg-[#5E4DB2] p-6 text-white">
-      <p className="text-[20px] font-bold leading-[26px] tracking-[-0.02em]">Your path</p>
-      <ol className="mt-4 flex list-none flex-col gap-2 p-0">
+      <p className="text-[11px] font-bold uppercase leading-4 tracking-[0.14em] text-[#E0DBF4]">Your path</p>
+      <p className="mt-2 text-[22px] font-bold leading-[28px] tracking-[-0.02em]">From your resume to your career profile.</p>
+      <ol className="mt-5 flex list-none flex-col gap-3 p-0">
         {COUNTED_STEPS.map((key, index) => {
           const { title, body, icon } = JOURNEY[key];
           const done = index < current;
@@ -181,8 +195,26 @@ export function TrustAside() {
   );
 }
 
+/** Where they are in the four steps. */
+function StepBar({ step, className = "" }: Readonly<{ step: CountedStep; className?: string }>) {
+  const index = COUNTED_STEPS.indexOf(step);
+  return (
+    <div className={`flex flex-col gap-2 ${className}`}>
+      <span className="text-[11px] font-bold uppercase leading-3 tracking-[0.12em] text-[#5F6B80]">
+        Step {index + 1} of {COUNTED_STEPS.length}
+      </span>
+      <div className="flex gap-1.5" aria-hidden="true">
+        {COUNTED_STEPS.map((item, position) => (
+          <div key={item} className={`h-1 flex-1 rounded-full ${position <= index ? "bg-[#5F4DB2]" : "bg-[#E7E0D4]"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------
- * Step header - "STEP n OF N", segmented bar, title
+ * Step header - title, and on a phone the step bar, which the frame draws on a
+ * wide screen
  * ---------------------------------------------------------------------- */
 interface StepHeaderProps {
   step?: CountedStep;
@@ -197,28 +229,10 @@ export function StepHeader({
   subtitle,
   badge,
 }: Readonly<StepHeaderProps>) {
-  const index = step ? COUNTED_STEPS.indexOf(step) : -1;
-
   return (
     <div className="flex flex-col gap-2">
-      {index >= 0 && (
-        <>
-          <span className="text-[11px] font-bold uppercase leading-3 tracking-[0.12em] text-[#5F6B80]">
-            Step {index + 1} of {COUNTED_STEPS.length}
-          </span>
-          <div className="flex gap-1.5" aria-hidden="true">
-            {COUNTED_STEPS.map((item, position) => (
-              <div
-                key={item}
-                className={`h-1 flex-1 rounded-full ${
-                  position <= index ? "bg-[#5F4DB2]" : "bg-[#E7E0D4]"
-                }`}
-              />
-            ))}
-          </div>
-        </>
-      )}
-      <div className={`flex flex-col ${index >= 0 ? "mt-1" : ""}`}>
+      {step && <StepBar step={step} className="mb-1 lg:hidden" />}
+      <div className="flex flex-col">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[28px] font-semibold leading-8 tracking-[-0.025em] text-[#0A1931] sm:text-[30px] sm:leading-[34px]">
             {title}

@@ -134,8 +134,9 @@ export function CheckDetails({ builder, state, source, nameNotice, busy, setBusy
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1000px] lg:grid lg:grid-cols-[180px_minmax(0,760px)] lg:gap-10">
-      <nav aria-label="On this page" className="sticky top-20 hidden self-start lg:block">
+    // By the room this page has, not the screen: beside "Your path" there is none for a second list.
+    <div className="@container"><div className="mx-auto w-full max-w-[1000px] @4xl:grid @4xl:grid-cols-[180px_minmax(0,760px)] @4xl:gap-10">
+      <nav aria-label="On this page" className="sticky top-20 hidden self-start @4xl:block">
         <ul className="flex list-none flex-col gap-0.5 p-0">
           {PARTS.map(([part, title]) => (
             <li key={part}>
@@ -194,6 +195,6 @@ export function CheckDetails({ builder, state, source, nameNotice, busy, setBusy
           <PillButton size="compact" isLoading={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => void onward()} className="shrink-0">This is right, continue</PillButton>
         </div>
       </div>
-    </div>
+    </div></div>
   );
 }

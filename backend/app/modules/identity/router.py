@@ -25,7 +25,13 @@ from typing import Any
 
 from fastapi import APIRouter, File, Request, UploadFile, status
 
-from app.core.deps import CurrentUser, DbSession, stop_if_gone
+from app.core.deps import (
+    CurrentSignedInAccount,
+    CurrentUser,
+    DbSession,
+    get_request_id,
+    stop_if_gone,
+)
 from app.modules.candidate import referrals
 from app.modules.candidate import service as candidate_service
 from app.modules.identity import service
@@ -35,6 +41,7 @@ from app.modules.identity.schemas import (
     MeResponse,
     OtpStartRequest,
     OtpStartResponse,
+    SignUpAgreementRequest,
     StaffAccessSummary,
 )
 from app.modules.profile_images import service as profile_images_service
@@ -129,6 +136,25 @@ async def me(user: CurrentUser, session: DbSession) -> MeResponse:
         organisation_logo_url=await profile_images_service.logo_url(
             session, tenant_id=user.tenant_id
         ),
+    )
+
+
+@router.post("/sign-up-agreement", status_code=204, summary="Record the box ticked at sign-up")
+async def record_sign_up_agreement(
+    payload: SignUpAgreementRequest,
+    request: Request,
+    account: CurrentSignedInAccount,
+    session: DbSession,
+) -> None:
+    """Either pool, with or without an organisation. Safe to send again."""
+    await service.record_sign_up_agreement(
+        session,
+        user_id=account.user_id,
+        pool=account.pool,
+        version=payload.version,
+        surface=payload.surface,
+        ticked_at=payload.ticked_at,
+        request_id=get_request_id(request),
     )
 
 

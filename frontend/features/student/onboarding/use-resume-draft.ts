@@ -14,7 +14,7 @@ import { showErrorFeedback } from "@/lib/feedback/success-feedback";
 import { hasPhoneMask } from "@/lib/phone/indian-mobile";
 import { DraftQueue, type SaveState } from "@/lib/resume/draft-queue";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { studentResumeBuilderApi, type BuilderDraft } from "@/store/student/resume-builder.api";
+import { readBuilderDraft, studentResumeBuilderApi, type BuilderDraft } from "@/store/student/resume-builder.api";
 import { BUILDER_TEMPLATE_KEYS } from "@/store/student/resume-builder-keys";
 
 /** What they can change. The rest of a draft is the server's to say. */
@@ -106,7 +106,7 @@ export function useResumeDraft() {
     if (mounted.current) setDraft(next);
   }, []);
   const read = useCallback(
-    () => dispatch(studentResumeBuilderApi.endpoints.getBuilderDraft.initiate(undefined, { forceRefetch: true, subscribe: false })).unwrap(),
+    () => dispatch(readBuilderDraft()),
     [dispatch],
   );
 

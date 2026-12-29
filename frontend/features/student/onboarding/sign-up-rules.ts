@@ -10,9 +10,11 @@ export interface SignUpForm {
   phone: string;
   password: string;
   confirmPassword: string;
+  /** The box beside the terms, AI companies included. */
+  agreed: boolean;
 }
 
-export type SignUpField = keyof SignUpForm;
+export type SignUpField = Exclude<keyof SignUpForm, "agreed"> | "terms";
 
 export const PASSWORD_RULES: ReadonlyArray<{ label: string; met: (password: string) => boolean }> = [
   { label: "At least 8 characters", met: (password) => password.length >= 8 },
@@ -35,5 +37,6 @@ export function signUpProblem(form: SignUpForm): { field: SignUpField; message: 
     return { field: "password", message: "Password must include uppercase, lowercase and a number. Symbols are optional." };
   }
   if (form.password !== form.confirmPassword) return { field: "confirmPassword", message: "Passwords do not match." };
+  if (!form.agreed) return { field: "terms", message: "Tick the box to create your account." };
   return null;
 }

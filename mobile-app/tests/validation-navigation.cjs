@@ -26,7 +26,7 @@ function validate(overrides = {}) {
   const context = {
     exports: {}, nameProblem,
     fullName: 'Test Candidate', email: 'test@example.com', phone: '+919876543210',
-    password: 'Testing123', confirmPassword: 'Testing123',
+    password: 'Testing123', confirmPassword: 'Testing123', agreed: true,
     fullNameRef: ref('fullName'), emailRef: ref('email'), phoneRef: ref('phone'),
     passwordRef: ref('password'), confirmPasswordRef: ref('confirmPassword'),
     setErrorMsg: (message) => { if (message) calls.push(`error:${message}`); },
@@ -52,6 +52,10 @@ for (const [values, target] of [
   assert.ok(result.calls.includes(`scroll:${target}`));
   assert.ok(result.calls.includes(`focus:${target}`));
 }
+// The box has nothing to type into, so it is scrolled to and not focused.
+const unticked = validate({ agreed: false });
+assert.equal(unticked.valid, false);
+assert.deepEqual(unticked.calls, ['error:Tick the box to create your account.', 'invalid:terms', 'scroll:terms']);
 assert.equal(validate().valid, true);
 assert.deepEqual(validate().calls, []);
 assert.ok(!source.includes('CANDIDATE SIGNUP'));

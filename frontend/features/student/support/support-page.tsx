@@ -35,6 +35,7 @@ import {
 } from "@/store/student/support.api";
 import { BackLink } from "@/components/common/back-link";
 
+import { BlockedEmployers } from "./employer-safety";
 import { YourDisputes } from "./your-disputes";
 
 export const TOPIC_LABEL: Record<SupportTopic, string> = {
@@ -112,6 +113,7 @@ export function StudentSupportPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
         <div className={`${showingDetail ? "hidden lg:flex" : "flex"} min-w-0 flex-col gap-4`}>
+          <BlockedEmployers />
           <YourDisputes />
           <section aria-label="Your tickets">
             <StudentCard padded={false} className="overflow-hidden">

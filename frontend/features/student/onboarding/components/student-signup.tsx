@@ -85,6 +85,10 @@ export function StudentSignup() {
   const [state, setState] = useState<OnboardingState | null>(null);
   const [versionId, setVersionId] = useState<string>();
   const [source, setSource] = useState<Source | null>(null);
+  /** Which part the resume pages are on: the five questions lead to the check by themselves. */
+  const [part, setPart] = useState<"quick" | "check-details" | null>(null);
+  /** They came from Home, and go back there. Somebody signing up may have access before they are done, through a college. */
+  const [member, setMember] = useState(false);
   /** Each new file or text is read from the start. */
   const [reading, setReading] = useState(0);
   /** Nothing to be shown first: they came by a friend's link, or have started typing. */
@@ -94,6 +98,7 @@ export function StudentSignup() {
 
   const go = (next: Step) => {
     setStep(next);
+    setPart(null);
     window.scrollTo({ top: 0 });
   };
   const goHome = () => router.replace("/student");
@@ -146,6 +151,7 @@ export function StudentSignup() {
         clearSignUp();
       }
       const answer = await askState(undefined, false).unwrap();
+      setMember(answer.next_step === "HOME");
       setSource(null);
       setVersionId(answer.review_version_id ?? undefined);
       // "Add your resume" on Home, for a member with none saved.
@@ -250,10 +256,9 @@ export function StudentSignup() {
     );
   }
 
-  const member = state?.next_step === "HOME";
   // Theirs to leave by: a member came from Home, where Log out is.
   const frame = (content: ReactNode, wide = false) => (
-    <SignupFrame step={member ? undefined : COUNTED[step]} wide={wide} aside={step === "plans" && <TrustAside />} onSignOut={member ? undefined : () => void logOut()}>
+    <SignupFrame step={member ? undefined : COUNTED[part ?? step]} counted={(part ?? step) !== "quick"} wide={wide} aside={step === "plans" && <TrustAside />} onSignOut={member ? undefined : () => void logOut()}>
       {content}
     </SignupFrame>
   );
@@ -306,6 +311,7 @@ export function StudentSignup() {
           versionId={versionId}
           state={state}
           onBack={backToYourResume}
+          onPart={(at) => setPart(at === "quick" ? "quick" : "check-details")}
           // What was opened is in the draft now: opening it again would undo what they change.
           onOpened={() => setVersionId(undefined)}
           onBuilt={() => setVersionId(undefined)}

@@ -75,6 +75,15 @@ class Dispute(Base, UUIDPrimaryKey, Timestamps):
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    @property
+    def report_label(self) -> str | None:
+        """Only expose a fixed category in the queue. Staff open the case to see the text."""
+        if self.kind == "OTHER" and self.party == "CANDIDATE":
+            for label in ("Employer message report", "AI reply report", "Employer or job report"):
+                if self.description.startswith(label + "\n"):
+                    return label
+        return None
+
     __table_args__ = (
         CheckConstraint(_in("kind", DISPUTE_KINDS), name="ck_disputes_kind"),
         CheckConstraint(_in("party", DISPUTE_PARTIES), name="ck_disputes_party"),

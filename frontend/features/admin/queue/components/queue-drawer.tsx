@@ -705,7 +705,7 @@ function QueueDrawerBody() {
         type="button"
         aria-label="Close drawer"
         onClick={closeReview}
-        className="absolute inset-0 cursor-default bg-[#172033]/30"
+        className="absolute inset-0 bg-[#172033]/30"
       />
 
       {/* ============================================================

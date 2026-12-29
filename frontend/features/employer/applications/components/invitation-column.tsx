@@ -90,7 +90,7 @@ function InvitationDrawer({ invitation, status, onClose, onCancel }: { invitatio
   const isPending = status === "INVITED";
   return (
     <div data-scroll-lock-root className="fixed inset-0 z-50">
-      <button type="button" aria-label="Close invitation drawer" onClick={onClose} className="absolute inset-0 cursor-default bg-[#172033]/35 backdrop-blur-[2px]" />
+      <button type="button" aria-label="Close invitation drawer" onClick={onClose} className="absolute inset-0 bg-[#172033]/35 backdrop-blur-[2px]" />
       <aside role="dialog" aria-modal="true" aria-labelledby="invitation-candidate-title" className="absolute inset-y-0 right-0 flex h-full w-[560px] max-w-full flex-col bg-white shadow-[-20px_0_60px_-24px_rgba(0,0,0,0.5)]">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#e8ebf0] bg-gradient-to-r from-white via-white to-[#f8f7ff] px-6 py-5">
           <div className="flex min-w-0 items-center gap-3">

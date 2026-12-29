@@ -41,7 +41,7 @@ test("the app's terms are the website's, word for word", () => {
 
 test('the sign-up notice opens both pages', () => {
   const screen = read('screens/auth/SignUpScreen.tsx');
-  const notice = screen.slice(screen.indexOf('By creating an account'), screen.indexOf('By creating an account') + 900);
+  const notice = screen.slice(screen.indexOf('I have read and agree'), screen.indexOf('I have read and agree') + 900);
   for (const [route, words] of [['/terms', 'Terms of use'], ['/privacy-policy', 'Privacy Policy']]) {
     assert.match(notice, new RegExp(`accessibilityRole="link" onPress=\\{\\(\\) => router\\.push\\('${route}'[^<]{0,60}>${words}<`), route);
     assert.ok(fs.existsSync(path.join(root, `app${route}.tsx`)), `${route} is a page`);
@@ -49,9 +49,11 @@ test('the sign-up notice opens both pages', () => {
   }
 });
 
-test('the sign-up notice ends with the two links', () => {
-  // The line about the DPDP Act went on 2026-12-29 (the user).
-  assert.match(read('screens/auth/SignUpScreen.tsx'), />Privacy Policy<\/Text>\.\s*<\/Text>/);
+test('the box names the AI companies, in the same words on the website', () => {
+  // The user, 2026-12-29: permission for AI is asked on the sign-up screen itself.
+  const words = ', and I allow BharatPath to share my resume, profile, messages and interview recordings with AI companies (OpenAI, outside India, and Sarvam AI) to run its features.';
+  assert.ok(read('screens/auth/SignUpScreen.tsx').includes(words));
+  assert.ok(read('../frontend/components/auth/sign-up-terms.tsx').includes(words));
   assert.doesNotMatch(read('screens/auth/SignUpScreen.tsx'), /data is protected|DPDP/i);
 });
 

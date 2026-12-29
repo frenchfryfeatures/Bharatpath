@@ -73,7 +73,7 @@ export function SlidePanel(props: Readonly<SlidePanelProps>) {
         data-popup-scrim
         aria-hidden="true"
         onClick={() => { if (!busy) onClose(); }}
-        className="absolute inset-0 bg-[#0A1931]/45"
+        className={`absolute inset-0 bg-[#0A1931]/45 ${busy ? "" : "cursor-pointer"}`}
       />
       <span tabIndex={0} aria-hidden="true" onFocus={toLast} />
       <div

@@ -40,6 +40,11 @@ async def stale(session: AsyncSession, row: Any, now: datetime) -> bool:
         return False
     kind, agg, payload = await repository.source_event_of(session, event_id=row.source_event_id)
     data = payload or {}
+    code = row.template_code.removeprefix("EMAIL_").removeprefix("IN_APP_").removeprefix("PUSH_")
+    if code == "INTERVIEW_ALARM":
+        code = "INTERVIEW_BOOKED"
+    if await repository.contact_blocked(session, row.user_id, code, data):
+        return True
     if (
         data.get("tenant_id")
         and row.template_code.startswith(("EMAIL_KYB_", "EMAIL_TEAM_"))

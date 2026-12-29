@@ -6,6 +6,7 @@
  * Accepting files an application at SHORTLISTED; declining is final for that
  * job. Reading invitations is not paywalled, and neither is answering.
  */
+import { EmployerSafety } from '@/components/support/EmployerSafety';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -93,12 +94,14 @@ function Choice({
 }
 
 function InvitationCard({
+  onBlockChange,
   item,
   busy,
   onAnswer,
   onOpenApplication,
   onOpenJob,
 }: {
+  onBlockChange: () => void;
   item: Invitation;
   busy: boolean;
   onAnswer: (item: Invitation, action: 'accept' | 'decline') => void;
@@ -167,6 +170,12 @@ function InvitationCard({
           <Text style={s.highlight}>View application</Text>
         </Pressable>
       ) : null}
+      <EmployerSafety
+        jobId={item.job_id}
+        name={company}
+        content={'Invitation ' + item.id + ' · ' + (item.job_title ?? 'Job invitation')}
+        onChange={onBlockChange}
+      />
       {item.job_title ? (
         <Pressable accessibilityRole="link" hitSlop={8} onPress={() => onOpenJob?.(item.job_id)}>
           <Text style={s.highlight}>View job details</Text>
@@ -387,6 +396,7 @@ export function InvitesScreen({
           onRefresh={refresh}
           renderItem={({ item }) => (
             <InvitationCard
+              onBlockChange={() => void refresh()}
               item={item}
               busy={answering !== null}
               onAnswer={confirm}

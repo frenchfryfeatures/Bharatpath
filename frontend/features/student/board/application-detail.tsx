@@ -16,6 +16,8 @@ import {
 } from "@/features/jobs";
 import { useGetStudentJobQuery } from "@/store/student";
 import { useParams } from "next/navigation";
+import { EmployerSafety } from "@/features/student/support/employer-safety";
+import { ReportMessage } from "@/features/student/support/report-message";
 import { useGetApplicationMessagesQuery } from "@/store/student/learning.api";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import {
@@ -66,6 +68,7 @@ export function ApplicationDetail() {
   const params = useParams<{ id: string }>();
   const application = useGetStudentApplicationQuery(params.id);
   const messages = useGetApplicationMessagesQuery(params.id);
+  const [blockedJob, setBlockedJob] = useState("");
   const [withdraw, withdrawState] = useWithdrawStudentApplicationMutation();
   const [confirmHire, confirmState] = useConfirmStudentHireMutation();
   const [disputeHire, disputeState] = useDisputeStudentHireMutation();
@@ -205,14 +208,24 @@ export function ApplicationDetail() {
                 {status.label}
               </span>
             </div>
+            <EmployerSafety
+              jobId={item.jobId}
+              name={employer}
+              content={item.jobTitle ?? employer}
+              onChange={(blocked) => {
+                setBlockedJob(blocked ? item.jobId : "");
+                void messages.refetch();
+                void application.refetch();
+              }}
+            />
           </section>
 
           <div className="flex flex-col gap-3">
-            <ApplicationInterview jobId={item.jobId} />
+            {blockedJob !== item.jobId && <ApplicationInterview jobId={item.jobId} />}
             {!status.join && (
               <p className="text-sm text-slate-700">{status.hint}</p>
             )}
-            {status.join && item.interview ? (
+            {blockedJob !== item.jobId && status.join && item.interview ? (
               <StudentCard>
                 <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#4A3E8F]">
                   Interview scheduled
@@ -305,7 +318,7 @@ export function ApplicationDetail() {
               </PillButton>
             </StudentCard>
           )}
-          {messages.data && messages.data.length > 0 ? (
+          {blockedJob === item.jobId ? null : messages.data && messages.data.length > 0 ? (
             <StudentCard>
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
@@ -382,6 +395,13 @@ export function ApplicationDetail() {
                           <span className="sr-only"> (opens in a new tab)</span>
                         </a>
                       ) : null}
+                      <ReportMessage source={{
+                        type: "employer",
+                        applicationId: item.id,
+                        messageId: message.id,
+                        employer: message.employer_name || item.employerName || "Employer",
+                        body: message.body,
+                      }} />
                     </li>
                   );
                 })}

@@ -50,11 +50,13 @@ function site(answers = {}) {
   load("store/student/index.ts");
   load("store/api/payment.api.ts");
   load("features/student/profile/career-api.ts");
+  const { readBuilderDraft } = load("store/student/resume-builder.api.ts");
   const store = configureStore({ reducer: { api: baseApi.reducer }, middleware: (own) => own({ serializableCheck: false, immutableCheck: false }).concat(baseApi.middleware) });
   stores.push(() => store.dispatch(baseApi.util.resetApiState()));
   const { endpoints } = baseApi;
   return {
     asked,
+    readDraft: () => store.dispatch(readBuilderDraft()),
     run: (name, arg) => store.dispatch(endpoints[name].initiate(arg)),
     kept: (name) => endpoints[name].select(undefined)(store.getState()),
     times: (route) => asked.filter((call) => call.route === route).length,
@@ -79,6 +81,19 @@ test("a save while typing asks for nothing again, and the next page has what was
   assert.equal(web.kept("getBuilderDraft").data.content.headline, "Store manager");
   assert.equal(web.kept("getBuilderDraft").data.updated_at, "2");
   assert.equal("__suppressSuccessFeedback" in web.sent(PUT_DRAFT), false, "the server refuses a field it does not know");
+});
+
+test("Back from the comments opens the details, though the comments let go of the same draft", async () => {
+  const slow = async () => { await new Promise((done) => setTimeout(done, 30)); return DRAFT; };
+  const web = site({ [GET_DRAFT]: slow });
+  const comments = web.run("getBuilderDraft");
+  await comments;
+  // One page closes and the next asks, in the same moment.
+  comments.unsubscribe();
+  assert.equal((await web.readDraft()).updated_at, "1");
+  assert.equal(web.times(GET_DRAFT), 2, "it is the newest");
+  await web.settle();
+  assert.equal(web.kept("getBuilderDraft").data, undefined, "and nothing is kept once it is read");
 });
 
 test("a save that failed leaves the draft that was read", async () => {

@@ -120,7 +120,7 @@ function BoardLoading() {
     <StudentPage>
       <Region label="Loading application board">
         <div className="mb-5 flex gap-4 overflow-hidden">
-          {[85, 140, 76, 88, 62].map((width) => (
+          {[85, 140, 155, 76, 88, 62].map((width) => (
             <Skeleton key={width} width={width} height={28} radius={8} />
           ))}
         </div>
@@ -306,24 +306,9 @@ function ScoreLoading() {
     <StudentPage>
       <Region label="Loading Bharatpath Score">
         <TopBar />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="flex flex-col items-center gap-5 rounded-[24px] bg-[#5F4DB2] p-6">
-            <Skeleton className="opacity-55" width={190} height={190} circle />
-            <Skeleton
-              className="opacity-55"
-              width={110}
-              height={16}
-              radius={7}
-            />
-          </div>
-          <div className="flex flex-col gap-4">
-            <div className={card}>
-              <Skeleton width="58%" height={18} radius={7} />
-              <Skeleton className="mt-5" width="100%" height={14} radius={6} />
-              <Skeleton className="mt-3" width="80%" height={14} radius={6} />
-            </div>
-            <Skeleton width={150} height={44} radius={999} />
-          </div>
+        <div className="mx-auto flex max-w-2xl flex-col items-center gap-5 rounded-[24px] bg-[#5F4DB2] p-6">
+          <Skeleton className="opacity-55" width={190} height={190} circle />
+          <Skeleton className="opacity-55" width={110} height={16} radius={7} />
         </div>
       </Region>
     </StudentPage>
@@ -488,7 +473,7 @@ export function StudentPortalLoading({ pathname }: { pathname: string }) {
   if (pathname.startsWith("/student/jobs/"))
     return <StudentJobDetailSkeleton />;
   if (pathname === "/student/invites") return <InvitesLoading />;
-  if (pathname === "/student/board") return <BoardLoading />;
+  if (pathname === "/student/board" || pathname === "/student/ai-interviews") return <BoardLoading />;
   if (pathname.startsWith("/student/board/"))
     return <StudentApplicationDetailSkeleton />;
   if (pathname === "/student/interview") return <InterviewLoading />;

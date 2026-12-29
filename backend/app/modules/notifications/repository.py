@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, text, update
+from sqlalchemy import Uuid, exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -346,6 +346,46 @@ async def get_notification(
     return result.scalar_one_or_none()
 
 
+# These templates contain employer-authored content or a direct invitation.
+# Application decisions and dispute updates are still available to the candidate.
+CONTACT_CODES = (
+    "EMPLOYER_MESSAGE",
+    "ASSESSMENT_INVITATION",
+    "ASSESSMENT_INVITATION_DEADLINE",
+    "INTERVIEW_INVITATION",
+    "INTERVIEW_BOOKED",
+    "SHORTLIST_INVITED",
+    "AI_INTERVIEW_INVITED",
+    "AI_INTERVIEW_REMINDER",
+)
+
+
+async def contact_blocked(
+    session: AsyncSession, user_id: uuid.UUID | None, code: str, payload: dict[str, Any]
+) -> bool:
+    if not user_id or code not in CONTACT_CODES or payload.get("candidate_id") != str(user_id):
+        return False
+    tenant = payload.get("tenant_id")
+    if not tenant:
+        return False
+    return bool(
+        await session.scalar(select(func.employer_contact_blocked(user_id, uuid.UUID(str(tenant)))))
+    )
+
+
+def _visible_contact() -> Any:
+    event = OutboxEvent.__table__.alias("contact_event")
+    return or_(
+        Notification.template_code.not_in(["IN_APP_" + code for code in CONTACT_CODES]),
+        ~exists().where(
+            event.c.id == Notification.source_event_id,
+            func.employer_contact_blocked(
+                Notification.user_id, event.c.payload["tenant_id"].astext.cast(Uuid)
+            ),
+        ),
+    )
+
+
 async def inbox(
     session: AsyncSession,
     *,
@@ -367,6 +407,7 @@ async def inbox(
         .where(
             Notification.user_id == user_id,
             Notification.dismissed_at.is_(None),
+            _visible_contact(),
             Notification.channel == "IN_APP",
             Notification.state == "DELIVERED",
         )
@@ -409,6 +450,7 @@ async def unread_count(session: AsyncSession, *, user_id: uuid.UUID) -> int:
             .where(
                 Notification.user_id == user_id,
                 Notification.dismissed_at.is_(None),
+                _visible_contact(),
                 Notification.channel == "IN_APP",
                 Notification.state == "DELIVERED",
                 Notification.read_at.is_(None),
@@ -429,6 +471,7 @@ async def mark_read(
             Notification.id == notification_id,
             Notification.user_id == user_id,
             Notification.dismissed_at.is_(None),
+            _visible_contact(),
             Notification.channel == "IN_APP",
             Notification.state == "DELIVERED",
             Notification.read_at.is_(None),
@@ -441,6 +484,7 @@ async def mark_read(
             Notification.id == notification_id,
             Notification.user_id == user_id,
             Notification.dismissed_at.is_(None),
+            _visible_contact(),
             Notification.channel == "IN_APP",
             Notification.state == "DELIVERED",
         )
