@@ -1,4 +1,3 @@
-import Svg, { Path } from 'react-native-svg';
 import React, { useState, useRef, useEffect } from 'react';
 import { passwordRequirements } from '@/services/profile/onboarding';
 import {
@@ -368,19 +367,10 @@ export function SignUpScreen({
             {/* Header / Intro */}
             <View style={styles.headerSection}>
               <View style={styles.intro}>
-                <View style={styles.introText}>
-                  <Text style={styles.title}>Let’s get you started</Text>
-                  <Text style={styles.subtitle}>
-                    Take your first step towards the career you want.
-                  </Text>
-                </View>
-                <Svg width={88} height={72} viewBox="0 0 96 76" accessible={false}>
-                  <Path d="M2 60C25 77 43 55 29 50S25 78 56 46" fill="none" stroke={Colors.purple} strokeWidth={1.6} strokeDasharray="4 4" />
-                  <Path d="M31 26L89 7 73 54 55 40 47 49 47 35Z" fill={Colors.indigoSemantic.bg} stroke={Colors.indigoSemantic.fg} strokeWidth={1.5} strokeLinejoin="round" />
-                  <Path d="M47 35L89 7 55 40 47 49Z" fill={Colors.purple} />
-                  <Path d="M55 40L89 7 73 54Z" fill={Colors.goldWarm} stroke={Colors.indigoSemantic.fg} strokeWidth={1.5} strokeLinejoin="round" />
-                  <Path d="M20 12L22 19 29 21 22 23 20 30 18 23 11 21 18 19ZM84 53L86 58 91 60 86 62 84 67 82 62 77 60 82 58Z" fill={Colors.goldWarm} />
-                </Svg>
+                <Text style={styles.title}>Let’s get you started</Text>
+                <Text style={styles.subtitle}>
+                  Take your first step towards the career you want.
+                </Text>
               </View>
             </View>
 
@@ -863,8 +853,7 @@ function SectionTitle({ title }: { title: string }) {
 }
 
 const styles = StyleSheet.create({
-  intro: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center' },
-  introText: { flex: 1, gap: Spacing.xs },
+  intro: { gap: Spacing.xs },
   section: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.sm },
   sectionLabel: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, color: Colors.navy, letterSpacing: -0.3 },
   rule: { flex: 1, height: 1, backgroundColor: Colors.surface.border },
