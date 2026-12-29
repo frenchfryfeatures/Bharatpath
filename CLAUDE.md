@@ -1975,6 +1975,10 @@ are built; the portals (P1, P2) and the student website (W1-W3) are not.
 - **Only an entry they changed is checked, and nothing missing refuses a save.**
 - **The builder's "More" is saved with them** (`career_lists.MORE`), each list optional in
   the request: an app that does not send one must never clear it.
+- **Every app panel that comes from the bottom is `BottomSheet`** (`components/layout`), and every
+  filter is drawn with `FilterPanel` (`components/filters`), 2026-12-29. Keep the sheet mounted and
+  change `visible`; anything that must wait until it has gone goes in `onClosed`. While a filter
+  or a list asks again, the last answer stays on screen, about what was asked then.
 - **`MoreSections.tsx` is the only place the app draws those lists**, in the builder, Check
   your details and Profile details alike, and `ListTitle` is the only Add button.
 - **How an app page ends above the phone's own bar is `pageBottom`** in the app's

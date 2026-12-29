@@ -15,8 +15,10 @@ export const UnderSystemNavigation = createContext<((under: boolean) => void) | 
  * bottom inset so their SafeAreaViews and pinned footers do not double-pad.
  * Native modals use their own provider/frame because they have another window.
  */
-export function SystemNavigationFrame({ children, tone = 'light', manageNativeBar = false, transparent = false, path }: {
+export function SystemNavigationFrame({ children, tone = 'light', manageNativeBar = false, transparent = false, underBar = false, path }: {
   children: React.ReactNode; tone?: SystemBarTone; manageNativeBar?: boolean; transparent?: boolean;
+  /** What is shown goes on behind the bar from its first moment. */
+  underBar?: boolean;
   /** The page shown, for the app's own window: it says how that page ends. */
   path?: string;
 }) {
@@ -26,7 +28,7 @@ export function SystemNavigationFrame({ children, tone = 'light', manageNativeBa
   const bar = systemNavigationLayout(frame.height, Platform.OS === 'web' ? 0 : insets.bottom, tone);
   const layout = page ? { ...bar, backgroundColor: page.color } : bar;
   const [asked, setUnder] = useState(false);
-  const under = asked || Boolean(page?.behind && layout.bottom <= SLIM_BAR);
+  const under = asked || underBar || Boolean(page?.behind && layout.bottom <= SLIM_BAR);
   const metrics = useMemo(() => ({ insets, frame }), [insets, frame]);
   const contentInsets = useMemo(() => ({ ...insets, bottom: under ? layout.bottom : 0 }), [insets, layout.bottom, under]);
   const contentFrame = useMemo(() => ({ ...frame, height: under ? frame.height : layout.contentHeight }), [frame, layout.contentHeight, under]);

@@ -384,6 +384,7 @@ test('the job filters stop at what one search can carry, and keep what was typed
   const page = screen(() => view.JobFiltersSheet({ visible: true, currentFilters, onApply: (filters) => applied.push(filters.skill), onClose() {}, onReset() {} }));
   const view = load('screens/jobs/JobFiltersSheet.tsx', {
     ...shared(page),
+    '@/components/filters/FilterPanel': load('components/filters/FilterPanel.tsx', shared(page)),
     '@/types/job': load('types/job.ts'),
     '@/hooks/useJobCount': { useJobCount: () => ({ count: null, loading: false, error: true }) },
     '@/services/api/jobs': { getBoardSkills: async () => ['Tally'] },

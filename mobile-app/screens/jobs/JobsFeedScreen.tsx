@@ -219,8 +219,17 @@ export function JobsFeedScreen({
     );
   };
 
+  // What an empty list says is about what was last answered, never about what is being
+  // typed or asked: it stays, dimmed like the list, until the next answer.
+  const answered = useRef({ jobs, error, searched: false, filtered: false });
+  if (answered.current.jobs !== jobs) {
+    answered.current = { jobs, error, searched: Boolean(search.trim()), filtered: hasActiveFilters };
+  }
+  if (!searching) answered.current.error = error;
+
   const renderEmpty = () => {
-    if (loading || searching) return null; // nothing to judge "no results" on yet
+    if (loading) return null; // nothing to judge "no results" on yet
+    const { error, searched, filtered } = answered.current;
     // More pages exist: what is loaded was all hidden, and the next is coming.
     if (!error && !hasReachedEnd && jobs.length > 0) {
       return (
@@ -248,19 +257,18 @@ export function JobsFeedScreen({
         </View>
       );
     }
-    const searched = Boolean(search.trim());
     return (
       <View style={styles.emptyState}>
         <View style={styles.emptyIcon}>
           <Briefcase size={24} color={Colors.brandAccent} weight="duotone" />
         </View>
         <Text style={styles.emptyTitle}>
-          {searched ? 'No results found' : hasActiveFilters ? 'No jobs match these filters' : 'No jobs match right now'}
+          {searched ? 'No results found' : filtered ? 'No jobs match these filters' : 'No jobs match right now'}
         </Text>
         <Text style={styles.emptySubtitle}>
           {searched
             ? 'Try a different search or clear your search.'
-            : hasActiveFilters
+            : filtered
               ? 'Try clearing a filter.'
               : 'Change your filters, or check back soon.'}
         </Text>
@@ -393,8 +401,8 @@ export function JobsFeedScreen({
             visibleJobs.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={styles.cardGap} />}
-          ListFooterComponent={renderFooter}
-          ListEmptyComponent={renderEmpty}
+          ListFooterComponent={renderFooter()}
+          ListEmptyComponent={renderEmpty()}
           onScrollBeginDrag={() => { scrolledOn.current = true; }}
           onEndReached={() => {
             if (error && !scrolledOn.current) return;
@@ -427,7 +435,6 @@ export function JobsFeedScreen({
         visible={isFilterSheetOpen}
         onClose={() => setIsFilterSheetOpen(false)}
         onApply={handleApplyFilters}
-        onReset={handleResetFilters}
         currentFilters={filters}
         search={search}
       />

@@ -166,7 +166,7 @@ test('Proceed opens the payment in the sheet', async () => {
 
 test('the payment sheet comes up from the bottom and knows what is being bought', () => {
   const source = read('screens/subscription/PaymentSheet.tsx');
-  assert.match(source, /<Modal transparent animationType="slide"/);
+  assert.match(source, /<BottomSheet visible=\{open\}/);
   const interview = source.slice(source.indexOf('  interview: {'), source.indexOf('} as const'));
   assert.ok(interview.includes('Full AI evaluation and diagnostic'));
   assert.ok(!interview.includes('membership'));

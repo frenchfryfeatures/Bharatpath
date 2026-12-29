@@ -422,12 +422,13 @@ test('local sign-in needs no list of addresses', async () => {
 /** The change-password dialog, once Cognito has answered `outcome`. */
 async function dialog(outcome) {
   const seen = { alerts: [], loggedOut: 0, closed: 0 };
-  const page = screen(() => view.ChangePasswordModal({ visible: true, onClose: () => { seen.closed++; } }));
+  const page = screen(() => view.ChangePasswordModal({ visible: !seen.closed, onClose: () => { seen.closed++; } }));
   const view = load('screens/profile/ChangePasswordModal.tsx', {
     react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative,
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
     '@/services/profile/onboarding': load('services/profile/onboarding.ts'),
     '@/services/api/auth': { changePassword: async () => outcome },
+    '@/components/layout/BottomSheet': require('./support/sheet.cjs')(page),
     '@/hooks/useLogout': { useLogout: () => async () => { seen.loggedOut++; } },
     '@/components/feedback/AppAlert': { AppAlert: { alert: (title, message) => seen.alerts.push(`${title}. ${message}`) } },
   });

@@ -9,6 +9,23 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Matching filters, and popups that slide
+
+The user asked for matching filters, no flicker in them, bottom popups that slide, no icons beside the builder's
+headings, and no "Recently updated" or "[n] applications" on Your applications.
+
+- `BottomSheet` is every panel that comes from the bottom (eight files): it slides up as the page dims and slides down
+  before it goes. `FilterPanel` is the one design of the Jobs, Applications and Courses filters.
+- Flicker, found by reading the code and **never reproduced on a phone** (none was connected): the skills row turned
+  into a spinner and back at every letter; the "no jobs" words and button blinked at every press; the button's spinner
+  pushed its words; the applications list emptied at each search or tab. What was last answered now stays until the next answer.
+- An empty job list says only what was answered, so trying again after a failure no longer says "No jobs match".
+- Payment window: its words scroll when they are taller than the phone.
+- Looked at in a browser with made-up data (both filters, city list, password). A real phone with its keyboard is not checked.
+- Still to update at the full test run, from earlier changes: `check-details.cjs`, `sign-up-steps.cjs`, one in `onboarding-flow.cjs`.
+
+---
+
 ## 2026-12-29 — Codes moved from Create your account to the plans page
 
 The user asked for "Have a code?" to move from Create your account to the paywall, so sign-up is less crowded.

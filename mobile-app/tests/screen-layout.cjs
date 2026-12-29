@@ -67,7 +67,7 @@ test('an icon dropdown draws the icon alone and still opens its choices', () => 
   const imports = {
     react: { __esModule: true, default: React, ...React },
     'react-native': native,
-    '@/components/layout/AppModal': { AppModal: 'Modal' },
+    '@/components/layout/BottomSheet': { BottomSheet: 'BottomSheet' },
     '@/components/AppText': { Text: 'Text' },
     'phosphor-react-native': { CaretDown: 'caret', Check: 'check', X: 'x' },
     '@/theme/tokens': { FormBox: { minHeight: 44 }, FormText: 15 },
@@ -93,7 +93,7 @@ test('an icon dropdown draws the icon alone and still opens its choices', () => 
   assert.deepEqual([...trigger.props.children], ['sort-icon'], 'no label or caret beside the icon');
   assert.equal(trigger.props.accessibilityValue.text, 'Newest', 'a screen reader still hears the order');
   trigger.props.onPress();
-  assert.equal(find(render(), (node) => node.type === 'Modal').props.visible, true);
+  assert.equal(find(render(), (node) => node.type === 'BottomSheet').props.visible, true);
 });
 
 // Android can measure a label narrower than it draws it; a label that only

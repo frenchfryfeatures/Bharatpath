@@ -30,7 +30,8 @@ import {
   GraduationCap,
   X,
 } from 'phosphor-react-native';
-import { AppModal as Modal } from '@/components/layout/AppModal';
+import { BottomSheet } from '@/components/layout/BottomSheet';
+import { FilterChips, FilterPanel, FilterSection } from '@/components/filters/FilterPanel';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import { CourseSummary } from '@/types/course';
 import {
@@ -669,101 +670,23 @@ export function CoursesListScreen({ onBack }: Props) {
         })}
       </ScrollView>
 
-      {/* Filter & Sort Bottom Sheet */}
-      <Modal
-        visible={filterSheetOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterSheetOpen(false)}
-      >
-        <View style={styles.sheetOverlay}>
-          <Pressable accessible={false} style={styles.sheetScrim} onPress={() => setFilterSheetOpen(false)} />
-          <View style={styles.sheetCard}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Filter courses</Text>
-              <Pressable
-                style={styles.sheetCloseBtn}
-                onPress={() => setFilterSheetOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Close filters"
-              >
-                <X size={18} color={Colors.navy} weight="bold" />
-              </Pressable>
-            </View>
-
-            <View style={styles.sheetSection}>
-              <Text style={styles.sheetSectionLabel}>COURSE STATUS</Text>
-              <View style={styles.sheetChipsWrap}>
-                {STATUS_FILTER_OPTIONS.map((option) => {
-                  const active = draftStatus === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      style={[styles.sheetChip, active && styles.sheetChipActive]}
-                      onPress={() => setDraftStatus(option.value)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[styles.sheetChipText, active && styles.sheetChipTextActive]}>
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.sheetSection}>
-              <Text style={styles.sheetSectionLabel}>SORT BY</Text>
-              <View style={styles.sheetChipsWrap}>
-                {SORT_OPTIONS.map((option) => {
-                  const active = draftSort === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      style={[styles.sheetChip, active && styles.sheetChipActive]}
-                      onPress={() => setDraftSort(option.value)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[styles.sheetChipText, active && styles.sheetChipTextActive]}>
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.sheetFooter}>
-              <Pressable
-                style={({ pressed }) => [styles.sheetResetBtn, pressed && styles.btnPressed]}
-                onPress={() => {
-                  setDraftStatus('all');
-                  setDraftSort('default');
-                  setStatusFilter('all');
-                  setSortBy('default');
-                  setFilterSheetOpen(false);
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={styles.sheetResetBtnText}>Reset</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.sheetApplyBtn, pressed && styles.btnPressed]}
-                onPress={() => {
-                  setStatusFilter(draftStatus);
-                  setSortBy(draftSort);
-                  setFilterSheetOpen(false);
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={styles.sheetApplyBtnText}>Apply filters</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <BottomSheet visible={filterSheetOpen} onClose={() => setFilterSheetOpen(false)}>
+        <FilterPanel
+          onClose={() => setFilterSheetOpen(false)}
+          onReset={() => {
+            setDraftStatus('all');
+            setDraftSort('default');
+          }}
+          onApply={() => {
+            setStatusFilter(draftStatus);
+            setSortBy(draftSort);
+            setFilterSheetOpen(false);
+          }}
+        >
+          <FilterSection title="Sort by"><FilterChips options={SORT_OPTIONS} value={draftSort} onSelect={setDraftSort} /></FilterSection>
+          <FilterSection title="Course status"><FilterChips options={STATUS_FILTER_OPTIONS} value={draftStatus} onSelect={setDraftStatus} /></FilterSection>
+        </FilterPanel>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
@@ -1020,111 +943,6 @@ const styles = StyleSheet.create({
   clearFiltersBtnText: {
     fontFamily: 'GeneralSans-Semibold',
     fontSize: 13,
-    color: '#FFFFFF',
-  },
-  sheetOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: Colors.surface.overlay,
-  },
-  sheetScrim: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  sheetCard: {
-    backgroundColor: Colors.offWhite,
-    borderTopLeftRadius: Radii.sheet,
-    borderTopRightRadius: Radii.sheet,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
-    gap: Spacing.lg,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sheetTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 18,
-    color: Colors.navy,
-  },
-  sheetCloseBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.surface.card,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetSection: {
-    gap: Spacing.opt10,
-  },
-  sheetSectionLabel: {
-    fontFamily: 'SpaceMono-Bold',
-    fontSize: 11,
-    letterSpacing: 0.8,
-    color: Colors.text.muted,
-  },
-  sheetChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  sheetChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.surface.card,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-  },
-  sheetChipActive: {
-    backgroundColor: Colors.brandAccent,
-    borderColor: Colors.brandAccent,
-  },
-  sheetChipText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 13,
-    color: Colors.navy,
-  },
-  sheetChipTextActive: {
-    color: '#FFFFFF',
-  },
-  sheetFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingTop: Spacing.xs,
-  },
-  sheetResetBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.surface.card,
-    borderWidth: 1,
-    borderColor: Colors.surface.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetResetBtnText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    color: Colors.navy,
-  },
-  sheetApplyBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.brandAccent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetApplyBtnText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
     color: '#FFFFFF',
   },
   centerContainer: {

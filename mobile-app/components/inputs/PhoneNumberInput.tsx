@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { AppModal as Modal } from '@/components/layout/AppModal';
+import { BottomSheet } from '@/components/layout/BottomSheet';
 import {
   View,
   Text,
@@ -9,9 +9,7 @@ import {
   StyleSheet,
   StyleProp,
   ViewStyle,
-  KeyboardAvoidingView,
   Platform,
-  TouchableWithoutFeedback,
   Keyboard,
 } from 'react-native';
 import {
@@ -183,7 +181,6 @@ export function PhoneNumberInput({
   const handleSelectCountry = (country: CountryItem) => {
     setSelectedCountry(country.code);
     setModalVisible(false);
-    setSearchQuery('');
     emitChange(country.code, nationalDigits);
   };
 
@@ -280,117 +277,92 @@ export function PhoneNumberInput({
       ) : null}
 
       {/* Country Code Selection Modal */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => {
-          setModalVisible(false);
-          setSearchQuery('');
-        }}
-      >
-        <KeyboardAvoidingView
-          behavior="padding"
-          style={styles.modalOverlay}
-        >
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-            <View style={styles.modalBackdrop} />
-          </TouchableWithoutFeedback>
+      <BottomSheet visible={modalVisible} typing maxHeight="82%" onClose={() => setModalVisible(false)} onClosed={() => setSearchQuery('')}>
+        {/* Header */}
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>Select Country Code</Text>
+          <Pressable
+            accessibilityRole="button" accessibilityLabel="Close"
+            onPress={() => setModalVisible(false)}
+            hitSlop={12}
+            style={styles.closeButton}
+          >
+            <X size={20} color="#1E293B" weight="bold" />
+          </Pressable>
+        </View>
 
-          <View style={styles.modalSheet}>
-            {/* Sheet Handle */}
-            <View style={styles.dragHandle} />
+        {/* Search Bar */}
+        <View style={styles.searchBarContainer}>
+          <MagnifyingGlass size={18} color="#94A3B8" weight="bold" />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search country or dial code"
+            placeholderTextColor="#94A3B8"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            style={styles.searchInput}
+          />
+          {searchQuery ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery('')} hitSlop={8}>
+              <X size={16} color="#94A3B8" weight="bold" />
+            </Pressable>
+          ) : null}
+        </View>
 
-            {/* Header */}
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Country Code</Text>
+        {/* Country List */}
+        <FlatList
+          data={filteredCountries}
+          keyExtractor={(item, index) => `${item.code}-${index}`}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={true}
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => {
+            const isSelected = item.code === selectedCountry;
+            return (
               <Pressable
-                accessibilityRole="button" accessibilityLabel="Close"
-                onPress={() => {
-                  setModalVisible(false);
-                  setSearchQuery('');
-                }}
-                hitSlop={12}
-                style={styles.closeButton}
+                style={({ pressed }) => [
+                  styles.countryRow,
+                  isSelected && styles.countryRowSelected,
+                  pressed && styles.countryRowPressed,
+                ]}
+                onPress={() => handleSelectCountry(item)}
               >
-                <X size={20} color="#1E293B" weight="bold" />
+                <Text style={styles.flagEmoji}>{item.flag}</Text>
+                <Text
+                  style={[
+                    styles.countryName,
+                    isSelected && styles.countryNameSelected,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.name}
+                </Text>
+                <Text
+                  style={[
+                    styles.countryDialCode,
+                    isSelected && styles.countryDialCodeSelected,
+                  ]}
+                >
+                  {item.dialCode}
+                </Text>
+                {isSelected ? (
+                  <View style={styles.checkIcon}>
+                    <Check size={18} color="#5F4DB2" weight="bold" />
+                  </View>
+                ) : (
+                  <View style={styles.checkPlaceholder} />
+                )}
               </Pressable>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>No country found</Text>
             </View>
-
-            {/* Search Bar */}
-            <View style={styles.searchBarContainer}>
-              <MagnifyingGlass size={18} color="#94A3B8" weight="bold" />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search country or dial code"
-                placeholderTextColor="#94A3B8"
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-                style={styles.searchInput}
-              />
-              {searchQuery ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery('')} hitSlop={8}>
-                  <X size={16} color="#94A3B8" weight="bold" />
-                </Pressable>
-              ) : null}
-            </View>
-
-            {/* Country List */}
-            <FlatList
-              data={filteredCountries}
-              keyExtractor={(item, index) => `${item.code}-${index}`}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={true}
-              contentContainerStyle={styles.listContent}
-              renderItem={({ item }) => {
-                const isSelected = item.code === selectedCountry;
-                return (
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.countryRow,
-                      isSelected && styles.countryRowSelected,
-                      pressed && styles.countryRowPressed,
-                    ]}
-                    onPress={() => handleSelectCountry(item)}
-                  >
-                    <Text style={styles.flagEmoji}>{item.flag}</Text>
-                    <Text
-                      style={[
-                        styles.countryName,
-                        isSelected && styles.countryNameSelected,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.name}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.countryDialCode,
-                        isSelected && styles.countryDialCodeSelected,
-                      ]}
-                    >
-                      {item.dialCode}
-                    </Text>
-                    {isSelected ? (
-                      <View style={styles.checkIcon}>
-                        <Check size={18} color="#5F4DB2" weight="bold" />
-                      </View>
-                    ) : (
-                      <View style={styles.checkPlaceholder} />
-                    )}
-                  </Pressable>
-                );
-              }}
-              ListEmptyComponent={
-                <View style={styles.emptyContainer}>
-                  <Text style={styles.emptyText}>No country found</Text>
-                </View>
-              }
-            />
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          }
+        />
+      </BottomSheet>
     </View>
   );
 }
@@ -487,35 +459,6 @@ const styles = StyleSheet.create({
     color: '#B42318',
     marginTop: 4,
     lineHeight: 16,
-  },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-  },
-  modalBackdrop: {
-    flex: 1,
-  },
-  modalSheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '82%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 10,
-  },
-  dragHandle: {
-    width: 44,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 8,
   },
   modalHeader: {
     flexDirection: 'row',

@@ -11,14 +11,14 @@
  */
 import { backoffDelay } from '@/utils/backoff';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppModal as Modal } from '@/components/layout/AppModal';
+import { BottomSheet } from '@/components/layout/BottomSheet';
 import {
   ActivityIndicator,
   Linking,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import {
@@ -28,7 +28,6 @@ import {
   WarningCircle,
   Wrench,
 } from 'phosphor-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Radii } from '@/theme/tokens';
 import { paidFor } from '@/services/profile/planStatus';
 import { logger } from '@/utils/logger';
@@ -85,16 +84,19 @@ type SheetStatus = 'waiting' | 'settling' | 'paid' | 'failed';
 export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid, onClose }: PaymentSheetProps) {
   const copy = COPY[kind];
   const isStub = isStubCheckout(checkout.redirect_url);
-  const insets = useSafeAreaInsets();
-  
-  // Cache the bottom inset. On Android, insets.bottom can drop to 0 when the app is
-  // backgrounded and resumed while a Modal is open. This prevents the buttons from
-  // getting cut off again after a resume.
-  const bottomInsetRef = useRef(insets.bottom);
-  if (insets.bottom > bottomInsetRef.current) {
-    bottomInsetRef.current = insets.bottom;
-  }
-  const safeBottom = bottomInsetRef.current;
+
+  // Whoever opened this takes it away, so it slides down first and answers then.
+  const [open, setOpen] = useState(true);
+  const next = useRef<(() => void) | null>(null);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const leave = useCallback((then: () => void) => {
+    // On its way out, or gone: nothing left to wait for.
+    if (next.current || !here.current) return then();
+    next.current = then;
+    setOpen(false);
+  }, []);
+  const close = () => { if (!next.current) leave(onClose); };
 
   const [status, setStatus] = useState<SheetStatus>('waiting');
   const [message, setMessage] = useState<string | null>(null);
@@ -113,8 +115,8 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
     setStatus('paid');
     setMessage(null);
     // A beat on the confirmation, so the payer sees what happened.
-    setTimeout(() => onPaid(subscription), 700);
-  }, [kind, onPaid]);
+    setTimeout(() => leave(() => onPaid(subscription)), 700);
+  }, [kind, leave, onPaid]);
 
   const checkOnce = useCallback(async (): Promise<boolean> => {
     if (settledRef.current) return true;
@@ -199,165 +201,132 @@ export function PaymentSheet({ checkout, planLabel, kind = 'membership', onPaid,
     checkout.list_amount_minor != null && checkout.list_amount_minor > checkout.amount_minor;
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
-      <TouchableWithoutFeedback onPress={status === 'paid' ? undefined : onClose}>
-        <View style={styles.overlay}>
-          <TouchableWithoutFeedback>
-            <View style={[styles.sheet, { paddingBottom: 36 + safeBottom }]}>
-              <View style={styles.dragHandle} />
-
-              <View style={styles.headerRow}>
-                <View style={styles.headerInfo}>
-                  <Text style={styles.itemTitle}>{planLabel}</Text>
-                  <Text style={styles.itemSubtitle}>{copy.subtitle}</Text>
-                </View>
-                <View style={styles.amountBlock}>
-                  {hasDiscount && (
-                    <Text style={styles.listAmount}>
-                      {formatMinor(checkout.list_amount_minor as number)}
-                    </Text>
-                  )}
-                  <Text style={styles.amount}>{amount}</Text>
-                </View>
-              </View>
-
-              <View style={styles.divider} />
-
-              {status === 'paid' ? (
-                <View style={styles.resultBlock}>
-                  <CheckCircle size={40} color="#1F6B45" weight="fill" />
-                  <Text style={styles.resultTitle}>Payment confirmed</Text>
-                  <Text style={styles.resultBody}>{copy.paid}</Text>
-                </View>
-              ) : status === 'failed' ? (
-                <View style={styles.resultBlock}>
-                  <WarningCircle size={40} color="#993A22" weight="fill" />
-                  <Text style={styles.resultTitle}>Payment not completed</Text>
-                  <Text style={styles.resultBody}>{message}</Text>
-                  <Pressable
-                    style={({ pressed }) => [styles.payButton, pressed && styles.buttonPressed]}
-                    onPress={onClose}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.payButtonText}>{copy.back}</Text>
-                  </Pressable>
-                </View>
-              ) : isStub ? (
-                <View style={styles.block}>
-                  <View style={styles.devNote}>
-                    <Wrench size={18} color="#7A5C0E" weight="bold" />
-                    <Text style={styles.devNoteText}>
-                      This is a test payment. No money will be charged.
-                    </Text>
-                  </View>
-
-                  <Text style={styles.paymentRef}>PAYMENT {checkout.payment_id.slice(0, 8)}</Text>
-
-                  <Pressable
-                    style={({ pressed }) => [styles.payButton, pressed && styles.buttonPressed]}
-                    onPress={() => handleStubOutcome('SUCCEEDED')}
-                    disabled={status === 'settling'}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Pay ${amount}`}
-                  >
-                    {status === 'settling' ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.payButtonText}>Pay {amount}</Text>
-                    )}
-                  </Pressable>
-
-                  <Pressable
-                    style={({ pressed }) => [styles.ghostButton, pressed && styles.buttonPressed]}
-                    onPress={() => handleStubOutcome('FAILED')}
-                    disabled={status === 'settling'}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.ghostButtonText}>Simulate a failed payment</Text>
-                  </Pressable>
-
-                  {message && <Text style={styles.errorText}>{message}</Text>}
-                </View>
-              ) : (
-                <View style={styles.block}>
-                  <View style={styles.noteBox}>
-                    <ShieldCheck size={18} color="#3A4761" weight="bold" />
-                    <Text style={styles.noteText}>
-                      {copy.pending} If the payment fails, nothing is charged.
-                    </Text>
-                  </View>
-
-                  <Text style={styles.paymentRef}>PAYMENT {checkout.payment_id.slice(0, 8)}</Text>
-
-                  <Pressable
-                    style={({ pressed }) => [styles.payButton, pressed && styles.buttonPressed]}
-                    onPress={handleOpenGateway}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Pay ${amount}`}
-                  >
-                    <ArrowSquareOut size={18} color="#FFFFFF" weight="bold" />
-                    <Text style={styles.payButtonText}>Pay {amount}</Text>
-                  </Pressable>
-
-                  <View style={styles.waitingRow}>
-                    <ActivityIndicator size="small" color="#5F4DB2" />
-                    <Text style={styles.waitingText}>
-                      {pollCount >= MAX_POLLS
-                        ? 'Still unconfirmed. Check again once your bank has replied.'
-                        : 'Waiting for the bank to confirm…'}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    style={({ pressed }) => [styles.ghostButton, pressed && styles.buttonPressed]}
-                    onPress={handleCheckNow}
-                    disabled={isChecking}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.ghostButtonText}>
-                      {isChecking ? 'Checking…' : 'I have paid - check now'}
-                    </Text>
-                  </Pressable>
-
-                  {message && <Text style={styles.errorText}>{message}</Text>}
-                </View>
-              )}
-            </View>
-          </TouchableWithoutFeedback>
+    <BottomSheet visible={open} onClose={status === 'paid' ? () => {} : close} onClosed={() => next.current?.()}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.sheet} keyboardShouldPersistTaps="handled">
+        <View style={styles.headerRow}>
+          <View style={styles.headerInfo}>
+            <Text style={styles.itemTitle}>{planLabel}</Text>
+            <Text style={styles.itemSubtitle}>{copy.subtitle}</Text>
+          </View>
+          <View style={styles.amountBlock}>
+            {hasDiscount && (
+              <Text style={styles.listAmount}>
+                {formatMinor(checkout.list_amount_minor as number)}
+              </Text>
+            )}
+            <Text style={styles.amount}>{amount}</Text>
+          </View>
         </View>
-      </TouchableWithoutFeedback>
-    </Modal>
+
+        <View style={styles.divider} />
+
+        {status === 'paid' ? (
+          <View style={styles.resultBlock}>
+            <CheckCircle size={40} color="#1F6B45" weight="fill" />
+            <Text style={styles.resultTitle}>Payment confirmed</Text>
+            <Text style={styles.resultBody}>{copy.paid}</Text>
+          </View>
+        ) : status === 'failed' ? (
+          <View style={styles.resultBlock}>
+            <WarningCircle size={40} color="#993A22" weight="fill" />
+            <Text style={styles.resultTitle}>Payment not completed</Text>
+            <Text style={styles.resultBody}>{message}</Text>
+            <Pressable
+              style={({ pressed }) => [styles.payButton, pressed && styles.buttonPressed]}
+              onPress={close}
+              accessibilityRole="button"
+            >
+              <Text style={styles.payButtonText}>{copy.back}</Text>
+            </Pressable>
+          </View>
+        ) : isStub ? (
+          <View style={styles.block}>
+            <View style={styles.devNote}>
+              <Wrench size={18} color="#7A5C0E" weight="bold" />
+              <Text style={styles.devNoteText}>
+                This is a test payment. No money will be charged.
+              </Text>
+            </View>
+
+            <Text style={styles.paymentRef}>PAYMENT {checkout.payment_id.slice(0, 8)}</Text>
+
+            <Pressable
+              style={({ pressed }) => [styles.payButton, pressed && styles.buttonPressed]}
+              onPress={() => handleStubOutcome('SUCCEEDED')}
+              disabled={status === 'settling'}
+              accessibilityRole="button"
+              accessibilityLabel={`Pay ${amount}`}
+            >
+              {status === 'settling' ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.payButtonText}>Pay {amount}</Text>
+              )}
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [styles.ghostButton, pressed && styles.buttonPressed]}
+              onPress={() => handleStubOutcome('FAILED')}
+              disabled={status === 'settling'}
+              accessibilityRole="button"
+            >
+              <Text style={styles.ghostButtonText}>Simulate a failed payment</Text>
+            </Pressable>
+
+            {message && <Text style={styles.errorText}>{message}</Text>}
+          </View>
+        ) : (
+          <View style={styles.block}>
+            <View style={styles.noteBox}>
+              <ShieldCheck size={18} color="#3A4761" weight="bold" />
+              <Text style={styles.noteText}>
+                {copy.pending} If the payment fails, nothing is charged.
+              </Text>
+            </View>
+
+            <Text style={styles.paymentRef}>PAYMENT {checkout.payment_id.slice(0, 8)}</Text>
+
+            <Pressable
+              style={({ pressed }) => [styles.payButton, pressed && styles.buttonPressed]}
+              onPress={handleOpenGateway}
+              accessibilityRole="button"
+              accessibilityLabel={`Pay ${amount}`}
+            >
+              <ArrowSquareOut size={18} color="#FFFFFF" weight="bold" />
+              <Text style={styles.payButtonText}>Pay {amount}</Text>
+            </Pressable>
+
+            <View style={styles.waitingRow}>
+              <ActivityIndicator size="small" color="#5F4DB2" />
+              <Text style={styles.waitingText}>
+                {pollCount >= MAX_POLLS
+                  ? 'Still unconfirmed. Check again once your bank has replied.'
+                  : 'Waiting for the bank to confirm…'}
+              </Text>
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [styles.ghostButton, pressed && styles.buttonPressed]}
+              onPress={handleCheckNow}
+              disabled={isChecking}
+              accessibilityRole="button"
+            >
+              <Text style={styles.ghostButtonText}>
+                {isChecking ? 'Checking…' : 'I have paid - check now'}
+              </Text>
+            </Pressable>
+
+            {message && <Text style={styles.errorText}>{message}</Text>}
+          </View>
+        )}
+      </ScrollView>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(10, 25, 49, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 36,
-    gap: 16,
-    shadowColor: '#0A1931',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  dragHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: Radii.pill,
-    backgroundColor: '#E7E0D4',
-    alignSelf: 'center',
-    marginBottom: 8,
-  },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  sheet: { gap: 16, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
