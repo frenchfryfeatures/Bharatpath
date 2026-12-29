@@ -1,5 +1,5 @@
 /**
- * The Work and Education tabs of Profile details: the same boxes as onboarding.
+ * The Work, Education and Languages tabs of Profile details: the same boxes as onboarding.
  * It stays while they move between tabs, so a half-typed salary does too, and
  * is made anew when the lists are saved: their order may have changed.
  */
@@ -14,9 +14,10 @@ import { Colors } from '@/theme/tokens';
 import { ENTRY_FIELDS } from '@/utils/entryFields';
 import { jobsBeside, studiesOf } from '@/utils/careerRecords';
 import { entryErrors, isBlank, kindOf, type EntryKind, type EntryRow } from '@/utils/quickResume';
+import { LanguageSection, languageError } from './LanguageSection';
 import type { CareerListsState } from './useCareerLists';
 
-export type EntryTab = 'employment' | 'education';
+export type EntryTab = 'employment' | 'education' | 'languages';
 export interface EntryTabsHandle {
   /** Opens what cannot be true and says which tab it is on. */
   wrong: () => EntryTab | null;
@@ -64,6 +65,8 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
   const jobAt = tab === 'employment' && at && !WHOLE.includes(at) ? latest : null;
   const [entry, setEntry] = useState<OpenEntry>(jobAt === null ? null : { kind: 'job', index: jobAt });
   const [study, setStudy] = useState<number | null>(studyAt);
+  const languages = (career.content.languages ?? []);
+  const [language, setLanguage] = useState<number | null>(null);
   const [wanted, setWanted] = useState(jobAt !== null ? boxOf('job', at!) : studyAt !== null ? boxOf('study', at!) : '');
   const openWork = (next: OpenEntry) => { setWanted(''); setEntry(next); };
   const openStudy = (next: number | null) => { setWanted(''); setStudy(next); };
@@ -77,6 +80,8 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
       }
       const index = all.findIndex((each) => Object.keys(studyMistakes(each)).length && !career.wasSaid('education', each.row));
       if (index >= 0) { openStudy(index); return 'education'; }
+      const unnamed = languages.findIndex((row) => languageError(row) && !career.wasSaid('languages', row));
+      if (unnamed >= 0) { setLanguage(unnamed); return 'languages'; }
       return null;
     },
     show: (section, index) => {
@@ -99,7 +104,9 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
   return (
     <WantedBox.Provider value={wanted}>
       <BuilderScroll key={tab} bottom={bottom}>
-        {tab === 'education' ? (
+        {tab === 'languages' ? (
+          <LanguageSection languages={languages} onChange={(next) => career.patch({ languages: next })} open={language} setOpen={setLanguage} />
+        ) : tab === 'education' ? (
           <StudySection title="Education" more studies={studies} open={study} setOpen={openStudy} errorsOf={(each) => (each === highest && !isBlank(each.row) ? studyErrors(each) : {})} />
         ) : KINDS.map((kind) => (
           <View key={kind} style={[styles.list, kind !== 'job' && styles.next]}>

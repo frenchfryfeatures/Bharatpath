@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFCF7' },
   safeArea: { flex: 1 },
   padded: { paddingHorizontal: 20, paddingTop: 12 },
-  listContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, flexGrow: 1 },
+  listContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40, flexGrow: 1 },
   headerBlock: { gap: 4, paddingBottom: 16 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 12 },
   backButton: {

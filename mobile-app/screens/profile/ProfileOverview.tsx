@@ -115,10 +115,11 @@ function entries(key: string, value: unknown): string[] {
 
 /** What the resume holds. It is changed there, not here. */
 /** `listed`: each job, project and qualification has a card of its own above. */
-export function ResumeFacts({ facts, note, listed = false, onOpen }: { facts: ResumeBuilderContent | null; note?: string; listed?: boolean; onOpen: () => void }) {
+/** `languages`: they have a card above too, and a tab where they are changed. */
+export function ResumeFacts({ facts, note, listed = false, languages = false, onOpen }: { facts: ResumeBuilderContent | null; note?: string; listed?: boolean; languages?: boolean; onOpen: () => void }) {
   const place = (key: string) => (FIRST.includes(key) ? FIRST.indexOf(key) : FIRST.length);
   const parts = Object.entries(facts ?? {})
-    .filter(([key, value]) => !HIDDEN.includes(key) && !(listed && LISTED.includes(key)) && (Array.isArray(value) ? value.length : value))
+    .filter(([key, value]) => !HIDDEN.includes(key) && !(listed && LISTED.includes(key)) && !(languages && key === 'languages') && (Array.isArray(value) ? value.length : value))
     .sort(([one], [other]) => place(one) - place(other));
   return (
     <View style={styles.card}>
@@ -133,7 +134,7 @@ export function ResumeFacts({ facts, note, listed = false, onOpen }: { facts: Re
           {entries(key, value).map((said, index) => <Text key={index} numberOfLines={3} style={styles.fact}>{said}</Text>)}
         </View>
       ))}
-      {!facts?.languages?.length && (
+      {!languages && !facts?.languages?.length && (
         <View style={styles.part}>
           <Text style={styles.muted}>Your languages are kept on your resume.</Text>
           <Pressable accessibilityRole="button" hitSlop={10} onPress={onOpen}><Text style={styles.editText}>See or add languages</Text></Pressable>

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Text } from '@/components/AppText';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { useRouter } from 'expo-router';
 import {
@@ -181,6 +181,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
 
   // The assessment being taken, over the course and its paused video.
   const [assessing, setAssessing] = useState<AssessmentSummary | null>(null);
+  const insets = useSafeAreaInsets();
   const playerRef = useRef<WebView>(null);
 
   // Payment checkout state
@@ -725,7 +726,7 @@ export function CourseDetailScreen({ courseId, onBack }: Props) {
 
       {/* Sticky Bottom Purchase Bar if Course is Locked */}
       {course?.locked && (
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(24, insets.bottom + 8) }]}>
           <View style={styles.bottomPriceCol}>
             <Text style={styles.bottomPriceLabel}>One-time price</Text>
             <Text style={styles.bottomPriceValue}>

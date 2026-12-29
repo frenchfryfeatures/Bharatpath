@@ -63,18 +63,26 @@ test('a screen reader hears which is chosen and how many are in each', async () 
   assert.equal(flat(tab('Project').props.style).backgroundColor, undefined);
 });
 
-test('four names are each as wide as their word, with the room shared between them', async () => {
-  const { page, flat, tab, thumb, moves } = await tabs({ fit: true });
-  const at = [['Job', 0, 60], ['Internship', 60, 110], ['Project', 170, 80]];
+test('a row of many keeps the room each word needs and moves sideways to the one chosen', async () => {
+  const { page, seen, flat, tab, thumb, moves } = await tabs({ scrolls: true });
+  const scroller = page.all().find((node) => node.type === 'ScrollView');
+  assert.equal(scroller.props.horizontal, true);
+  const went = [];
+  if (scroller.props.ref) scroller.props.ref.current = { scrollTo: (to) => went.push(to) };
+  scroller.props.onLayout({ nativeEvent: { layout: { width: 200 } } });
+  const at = [['Job', 0, 72], ['Internship', 72, 110], ['Project', 182, 90]];
   for (const [name, x, width] of at) tab(name).props.onLayout({ nativeEvent: { layout: { x, width } } });
   await page.settle();
   for (const [name] of at) {
     const style = flat(tab(name).props.style);
-    assert.deepEqual([style.flexGrow, style.flexShrink, style.flexBasis], [1, 1, 'auto'], `${name} takes what its word needs first`);
+    assert.equal(style.flex, undefined, `${name}: a phone gives them all the same width when this is set`);
+    assert.ok(style.paddingHorizontal >= 16, `${name} has room on both sides`);
   }
   const style = flat(thumb().props.style);
-  assert.deepEqual([style.left.outputRange, style.width.outputRange], [[0, 60, 170], [60, 110, 80]], 'the highlight takes the size of the tab it is on');
+  assert.deepEqual([style.left.outputRange, style.width.outputRange], [[0, 72, 182], [72, 110, 90]], 'the highlight takes the size of the tab it is on');
+  assert.deepEqual(went.at(-1), { x: 0, animated: false }, 'it starts in place');
   await page.press('Project');
-  assert.equal(moves.at(-1).toValue, 2);
+  assert.equal(seen.selected, 'project');
+  assert.deepEqual(went.at(-1), { x: 127, animated: true }, 'the one chosen is brought to the middle');
   assert.equal(moves.at(-1).useNativeDriver, false, 'a width cannot be moved on the other thread');
 });

@@ -66,7 +66,7 @@ export function ScoreInfoScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFCF7' },
-  content: { padding: 20, gap: 16 },
+  content: { padding: 20, paddingBottom: 40, gap: 16 },
   heading: { fontSize: 24, lineHeight: 30, fontWeight: '700', color: '#0A1931' },
   note: {
     flexDirection: 'row',

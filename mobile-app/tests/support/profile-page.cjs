@@ -61,7 +61,7 @@ function partsOf(page, apiRequest, opened, asked) {
   for (const name of ['MissingChips', 'SlidingTabs', 'Segmented', 'Chip']) add(`components/ui/${name}`, 'tsx');
   for (const name of ['QuickParts', 'WorkSections', 'StudySections']) { add(`screens/onboarding/quick/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/onboarding/quick/${name}`]; }
   add('screens/profile/useCareerLists', 'ts');
-  for (const name of ['ProfileOverview', 'EntryCards', 'EntryTabs']) { add(`screens/profile/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/profile/${name}`]; }
+  for (const name of ['ProfileOverview', 'EntryCards', 'LanguageSection', 'EntryTabs']) { add(`screens/profile/${name}`, 'tsx'); shared[`./${name}`] = shared[`@/screens/profile/${name}`]; }
   return shared;
 }
 

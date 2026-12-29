@@ -71,7 +71,7 @@ export default function RootLayout() {
       <PushNotificationBridge />
       <OnboardingGate />
       <AppProvider>
-        <SystemNavigationFrame manageNativeBar>
+        <SystemNavigationFrame manageNativeBar path={pathname}>
           <ThemeProvider value={APP_THEME}>
           <Stack screenOptions={{ headerShown: false, navigationBarHidden: false, autoHideHomeIndicator: false, contentStyle: SCREEN_BACKGROUND }}>
             <Stack.Screen name="index" />

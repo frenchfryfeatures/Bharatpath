@@ -3,7 +3,7 @@ import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaFrameContext, SafeAreaInsetsContext, useSafeAreaFrame, useSafeAreaInsets, type Metrics } from 'react-native-safe-area-context';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as SystemUI from 'expo-system-ui';
-import { systemNavigationLayout, type SystemBarTone } from '@/utils/systemNavigation';
+import { SLIM_BAR, pageBottom, systemNavigationLayout, type SystemBarTone } from '@/utils/systemNavigation';
 import { logger } from '@/utils/logger';
 
 const WindowMetricsContext = createContext<Metrics | null>(null);
@@ -15,13 +15,18 @@ export const UnderSystemNavigation = createContext<((under: boolean) => void) | 
  * bottom inset so their SafeAreaViews and pinned footers do not double-pad.
  * Native modals use their own provider/frame because they have another window.
  */
-export function SystemNavigationFrame({ children, tone = 'light', manageNativeBar = false, transparent = false }: {
+export function SystemNavigationFrame({ children, tone = 'light', manageNativeBar = false, transparent = false, path }: {
   children: React.ReactNode; tone?: SystemBarTone; manageNativeBar?: boolean; transparent?: boolean;
+  /** The page shown, for the app's own window: it says how that page ends. */
+  path?: string;
 }) {
   const insets = useSafeAreaInsets();
   const frame = useSafeAreaFrame();
-  const layout = systemNavigationLayout(frame.height, Platform.OS === 'web' ? 0 : insets.bottom, tone);
-  const [under, setUnder] = useState(false);
+  const page = path === undefined ? null : pageBottom(path);
+  const bar = systemNavigationLayout(frame.height, Platform.OS === 'web' ? 0 : insets.bottom, tone);
+  const layout = page ? { ...bar, backgroundColor: page.color } : bar;
+  const [asked, setUnder] = useState(false);
+  const under = asked || Boolean(page?.behind && layout.bottom <= SLIM_BAR);
   const metrics = useMemo(() => ({ insets, frame }), [insets, frame]);
   const contentInsets = useMemo(() => ({ ...insets, bottom: under ? layout.bottom : 0 }), [insets, layout.bottom, under]);
   const contentFrame = useMemo(() => ({ ...frame, height: under ? frame.height : layout.contentHeight }), [frame, layout.contentHeight, under]);

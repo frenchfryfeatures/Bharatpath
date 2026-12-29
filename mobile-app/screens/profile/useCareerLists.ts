@@ -5,7 +5,7 @@ import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import type { SaveAnswers } from '@/screens/onboarding/quick/WorkSections';
 
 type Edits = CareerListsBody & { noJobYet: boolean };
-const editsOf = ({ experience, projects, education, records, team_size_managed }: CareerLists): Edits => ({ experience, projects, education, records, team_size_managed, noJobYet: false });
+const editsOf = ({ experience, projects, education, records, team_size_managed, languages }: CareerLists): Edits => ({ experience, projects, education, records, team_size_managed, ...(languages ? { languages } : {}), noJobYet: false });
 
 export function useCareerLists() {
   const [saved, setSaved] = useState<CareerLists | null>(null);
@@ -17,8 +17,8 @@ export function useCareerLists() {
   const edit = (values: Partial<Edits>) => { if (latest.current) keep({ ...latest.current, ...values }); };
   const patch: SaveAnswers = (values, records) => edit({ ...(values as Partial<Edits>), ...(records ? { records } : {}) });
 
-  const wasSaid = (section: 'experience' | 'projects' | 'education', row: unknown) =>
-    Boolean(saved?.[section].some((each) => JSON.stringify(each) === JSON.stringify(row)));
+  const wasSaid = (section: 'experience' | 'projects' | 'education' | 'languages', row: unknown) =>
+    Boolean(saved?.[section]?.some((each) => JSON.stringify(each) === JSON.stringify(row)));
   return {
     saved,
     content: (now ?? {}) as unknown as ResumeBuilderContent,

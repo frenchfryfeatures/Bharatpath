@@ -75,10 +75,11 @@ test('profile invite actions share one link and Rewards shows the same points', 
 
 test('the profile menu opens a separate referral screen', async () => {
   const routes = [];
+  let phoneBar = 0;
   const page = screen(() => view.ProfileScreen({ name: 'Asha' }));
   const view = load('screens/profile/ProfileScreen.tsx', {
     react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative,
-    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: phoneBar }) },
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
     'expo-router': { router: { push: route => routes.push(route) } },
   });
@@ -101,6 +102,11 @@ test('the profile menu opens a separate referral screen', async () => {
   const list = page.all().find(node => node.type === 'ScrollView');
   const { paddingBottom } = Object.assign({}, ...[list.props.contentContainerStyle].flat(9));
   assert.ok(paddingBottom >= 90 && paddingBottom <= 102, String(paddingBottom));
+  // Where the page goes on behind the phone's own bar, the floating one is that much higher.
+  phoneBar = 34;
+  await page.press('Refer & Earn');
+  const higher = Object.assign({}, ...[page.all().find(node => node.type === 'ScrollView').props.contentContainerStyle].flat(9)).paddingBottom;
+  assert.ok(higher >= 108 + 4 && higher <= 108 + 24, String(higher));
 });
 
 test('an invite that could not be shared or copied says so in a toast, and nowhere else', async () => {

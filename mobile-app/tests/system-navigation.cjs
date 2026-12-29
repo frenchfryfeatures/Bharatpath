@@ -57,7 +57,21 @@ assert.equal(Object.assign({},...find(behind,node=>node.props?.collapsable===fal
 assert.equal(find(behind,node=>node.props?.testID==='system-navigation-area').props.style.backgroundColor,'transparent');
 assert.equal(find(behind,node=>node.type==='Frame').props.value.height,844);
 assert.equal(find(behind,node=>node.type==='Insets').props.value.bottom,34,'A message on that page still clears the bar');
-under=false;effects=[];
+under=false;
+// The app's own window: each page says how it ends (2026-12-29).
+const area=tree=>find(tree,node=>node.props?.testID==='system-navigation-area').props.style;
+const ends=(path,bottom=24)=>{metrics.insets={...metrics.insets,bottom};return SystemNavigationFrame({children:'content',path})};
+const layoutSource=fs.readFileSync(path.join(root,'app/_layout.tsx'),'utf8');
+assert.match(layoutSource,/<SystemNavigationFrame manageNativeBar path=\{pathname\}>/);
+for(const page of ['/home','/you','/profile-details','/score','/terms']){
+  assert.equal(area(ends(page)).backgroundColor,'transparent',`${page} goes on behind the bar`);
+  assert.equal(area(ends(page,48)).backgroundColor,'#FFFCF7',`${page}: nothing is read behind three buttons, and the strip is not white`);
+}
+assert.equal(area(ends('/support')).backgroundColor,'#FFFCF7','a pinned box keeps its place, on the colour of the page');
+assert.equal(area(ends('/job-detail')).backgroundColor,'#F1EDFB','and on its own colour where it has one');
+for(const page of fs.readFileSync(path.join(root,'utils/systemNavigation.ts'),'utf8').match(/'\/[a-z-]+'/g)) assert.ok(fs.existsSync(path.join(root,'app',`${page.slice(2,-1)}.tsx`)),`${page} is a page`);
+metrics.insets={...metrics.insets,bottom:34};
+effects=[];
 
 const dialogBarCalls = [];
 const modalImports = {

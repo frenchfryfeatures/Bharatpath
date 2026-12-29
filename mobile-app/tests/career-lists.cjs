@@ -256,3 +256,41 @@ test('an entry the server refuses is opened and named', async () => {
   assert.match(page.text(), /Job 2, Big Bazaar: /);
   assert.ok(page.shows('Employment ending month'), page.text());
 });
+
+test('languages have a tab after About you, and are saved with everything else', async () => {
+  const { page, server, go, types, named } = await openProfile({ lists: { languages: [{ name: 'Hindi', proficiency: 'Native' }] }, profile: { professional: { summary: 'Sells well', languages: [{ name: 'Hindi', proficiency: 'Native' }] } } });
+  assert.match(page.text(), /About you.*Languages.*Hindi.*Native.*From your resume/s);
+  assert.equal(count(page.text(), 'Hindi'), 1, 'not again with the resume');
+  await go('Edit Languages');
+  const names = page.all().filter((node) => node.props.accessibilityRole === 'tab').map((node) => node.props.accessibilityLabel.split(',')[0]);
+  assert.deepEqual(names, ['Basic', 'Work', 'Education', 'About you', 'Languages']);
+  await go('Add another language');
+  const level = page.all().find((node) => node.props.modalTitle === 'How well you know it');
+  level.props.onChange('Fluent');
+  await page.settle();
+  await go('Save profile');
+  assert.equal(server.sent.length, 0, 'a level without its language says nothing');
+  assert.match(page.text(), /Enter the language/);
+  await types('Language', 'English');
+  await go('Save profile');
+  assert.deepEqual(lists(server).at(-1).languages, [{ name: 'Hindi', proficiency: 'Native' }, { name: 'English', proficiency: 'Fluent' }]);
+});
+
+test('with no language yet the profile offers to add one here, not on the resume', async () => {
+  const { page, opened, go, named } = await openProfile({ lists: { languages: [] } });
+  assert.ok(!page.shows('Your languages are kept on your resume.'));
+  await go('Add languages, optional');
+  assert.ok(named('Add language'), page.text());
+  assert.deepEqual(opened, []);
+});
+
+test('a server that does not take languages here is never sent them', async () => {
+  const { page, server, go, types, named } = await openProfile();
+  assert.ok(page.shows('See or add languages'));
+  await go('Edit Jobs');
+  assert.ok(!named('Languages'));
+  await page.press('Sales executive');
+  await types('Job title', 'Lead');
+  await go('Save profile');
+  assert.ok(!('languages' in lists(server)[0]));
+});

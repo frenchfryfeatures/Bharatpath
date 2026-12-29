@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { useUnderSystemNavigation } from '@/hooks/useUnderSystemNavigation';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
@@ -15,6 +16,8 @@ interface IntroScreenProps {
 export function IntroScreen({ onGetStarted, onAlreadyHaveAccount }: IntroScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Its white panel goes on to the very bottom.
+  useUnderSystemNavigation();
   return (
     <View style={styles.screen}>
       <StatusBar style="dark" animated />

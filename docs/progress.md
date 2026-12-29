@@ -9,6 +9,22 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Languages on the profile, tabs that scroll, and no white strip
+
+From the user's phone, after the first tidy of the edit page.
+
+- **The tabs scroll sideways.** Each keeps the room its word needs, and the one chosen comes to the middle
+  (`SlidingTabs`, `scrolls`). On a phone `flex: 1` had still made all four equally wide; a browser did not show it.
+- **Languages is a tab after About you**, with its own card on Profile details. `GET`/`PUT /candidate/profile/career`
+  carries `languages`. An app that does not send them leaves them as they are, and an app that is not given them
+  shows the old way to the resume. A changed language redraws our resume and asks about their own file, as a job does.
+- **No white strip above the phone's own bar.** `utils/systemNavigation.ts` lists the pages that scroll on behind it.
+  Every other page, and every phone with three buttons, keeps the strip, in the colour of the page.
+
+Not seen on a real phone yet: a browser has no such bar.
+
+---
+
 ## 2026-12-29 — The Profile details edit page, tidied
 
 From the user's phone: the four tabs ran into each other, and a white strip cut the page off at the bottom.

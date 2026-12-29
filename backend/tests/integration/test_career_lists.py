@@ -451,3 +451,48 @@ async def test_a_changed_entry_that_cannot_be_right_is_named(
         "field": field,
         "reason": reason,
     }
+
+
+HINDI = {"name": "Hindi", "proficiency": "Native"}
+
+
+async def test_languages_are_read_and_changed_with_the_lists(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me = await _published(client, mint_token)
+    lists = await _lists(client, me)
+    before = await _versions(me)
+    after = await _ok(client, me, lists, languages=[HINDI, {"name": "", "proficiency": ""}])
+    assert after["languages"] == [HINDI], "an empty one is not printed"
+    assert after["profile"]["professional"]["languages"] == [HINDI]
+    assert await _versions(me) == before + 1, "the resume says it too"
+    draft = (await client.get(DRAFT, headers=me["headers"])).json()
+    assert draft["content"]["languages"] == [HINDI]
+    # An installed app does not know of them: its save leaves them as they are.
+    kept = await _ok(client, me, after)
+    assert kept["languages"] == [HINDI] and await _versions(me) == before + 1
+    assert (await _ok(client, me, kept, languages=[]))["languages"] == []
+
+
+async def test_a_language_waits_in_the_draft_until_something_is_published(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me, _ = await _built(client, mint_token)
+    lists = await _lists(client, me)
+    assert lists["resume"] == "NONE"
+    before = await _versions(me)
+    assert (await _ok(client, me, lists, languages=[HINDI]))["languages"] == [HINDI]
+    assert await _versions(me) == before
+    refused = await _save(client, me, lists, languages=[])
+    assert refused.json()["code"] == "profile_changed", "a language makes an older copy older"
+
+
+async def test_a_language_asks_about_a_file_of_their_own(
+    client: Any, mint_token: Any, s3: Any
+) -> None:
+    me = await _with_file(client, mint_token)
+    lists = await _lists(client, me)
+    refused = await _save(client, me, lists, languages=[HINDI])
+    assert (refused.status_code, refused.json()["code"]) == (409, "resume_choice_needed")
+    kept = await _ok(client, me, lists, languages=[HINDI], resume_choice="KEEP")
+    assert kept["languages"] == [HINDI] and kept["resume"] == "FILE"

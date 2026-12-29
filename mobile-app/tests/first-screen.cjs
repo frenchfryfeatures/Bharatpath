@@ -34,6 +34,7 @@ async function open({ homeBar = 0, width = 360, height = 800 } = {}) {
     './WelcomeSlides': slides,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: homeBar, left: 0 }) },
     'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }) },
+    '@/hooks/useUnderSystemNavigation': { useUnderSystemNavigation: () => homeBar },
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
   });
   await page.settle();

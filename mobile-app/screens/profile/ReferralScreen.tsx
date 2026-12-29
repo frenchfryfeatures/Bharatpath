@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   navTitle: { ...Typography.button, color: Colors.navy },
   back: { width: 40, height: 40, borderRadius: Radii.pill, backgroundColor: Colors.surface.card, borderColor: Colors.surface.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   spacer: { width: 40 },
-  body: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.base, paddingBottom: Spacing.xl, gap: Spacing.opt14 },
+  body: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.base, paddingBottom: Spacing.xxl, gap: Spacing.opt14 },
   pressed: { opacity: 0.78 },
   intro: { gap: Spacing.xs },
   title: { ...Typography.cardTitle, color: Colors.navy },

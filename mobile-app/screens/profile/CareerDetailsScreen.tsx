@@ -59,7 +59,15 @@ const groups = [
   { key: 'education', title: 'Education details', tab: 'Education' },
   { key: 'preferences', title: 'About you', tab: 'About you' },
 ];
+/** Kept with the jobs and studies: only where the server takes them there. */
+const LANGUAGES = { key: 'languages', title: 'Languages', tab: 'Languages' };
 const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
+/** Each with how well they know it. */
+const languageRows = (languages: { name?: string | null; proficiency?: string | null }[]): DetailRow[] => {
+  const named = languages.filter((row) => row.name?.trim());
+  const row = (key: string, label: string, value: string | null) => ({ key, label, value, required: false, needed: false });
+  return named.length ? named.map((each, at) => row(`language-${at}`, each.name!.trim(), each.proficiency?.trim() || 'Added')) : [row('languages', 'Languages', null)];
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const plural = (count: number, word: string) => (count ? `${count} ${word}${count === 1 ? '' : 's'}` : '');
 /** Where an answer is edited once every job and study has its own entry. Skills are about them, not about one job. */
@@ -101,6 +109,7 @@ export function CareerDetailsScreen({
   /** Every job, internship, project and study. Without them, on an older server, the page is the one it was. */
   const career = useCareerLists();
   const listed = Boolean(career.saved);
+  const pages = career.saved?.languages ? [...groups, LANGUAGES] : groups;
   const tabs = useRef<EntryTabsHandle | null>(null);
   const [cameFor, setCameFor] = useState<string | null>(null);
   const hideEducationSpecialization = useEducationAutoNA(draft, setDraft);
@@ -586,7 +595,7 @@ export function CareerDetailsScreen({
   const saveAll = async (details: CareerDetails, phone: string, choice?: ResumeChoice) => {
     if (!profile) return;
     const wrong = career.changed ? (career.teamSize ?? 0) > MAX_TEAM ? 'employment' : tabs.current?.wrong() : null;
-    if (wrong) { setStep(groups.findIndex((group) => group.key === wrong)); return; }
+    if (wrong) { setStep(pages.findIndex((group) => group.key === wrong)); return; }
     setBusy(true);
     setError('');
     const typed = () => Object.fromEntries([...typedIn.current].map((key) => [key, key === 'phone' ? phone : details[key]]));
@@ -691,7 +700,7 @@ export function CareerDetailsScreen({
   const missingIn = (section: string) => progress.missing.filter((key) => fields.find((field) => field.key === key)?.section === section).length;
   const typedNeeds = listed && editing ? neededOn(career, never, { employment: missingIn('employment'), education: missingIn('education') }) : null;
   const neededAt = (at: number) => (typedNeeds && at === 1 ? typedNeeds.employment : typedNeeds && at === 2 ? typedNeeds.education : lacking(at, draft, fullName).length);
-  const onLists = listed && editing && (step === 1 || step === 2);
+  const onLists = listed && editing && (step === 1 || step === 2 || step === 4);
   const show = (at: number) => { setInvalidTarget(null); setCameFor(null); setStep(at); setEditing(true); };
   /** What is said of their work as a whole, and what the latest job or the highest study still needs. */
   const aboutAll = (at: number) => rowsOf(at).filter((row) => row.needed || (row.value && (row.key === 'experience_years' || row.key === 'team_size_managed')));
@@ -738,8 +747,8 @@ export function CareerDetailsScreen({
       </View>
       {editing && (
         <View style={styles.tabs}>
-          <SlidingTabs fit label="Profile sections" disabled={busy} selected={groups[step].key} onChange={(key) => goTo(groups.findIndex((group) => group.key === key))}
-            options={groups.map((group, at) => ({ key: group.key, label: group.tab, needed: neededAt(at) }))} />
+          <SlidingTabs scrolls label="Profile sections" disabled={busy} selected={pages[step].key} onChange={(key) => goTo(pages.findIndex((group) => group.key === key))}
+            options={pages.map((group, at) => ({ key: group.key, label: group.tab, needed: neededAt(at) }))} />
         </View>
       )}
       <KeyboardAvoidingView
@@ -748,7 +757,7 @@ export function CareerDetailsScreen({
         keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
       >
         {listed && editing && (
-          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : null} at={cameFor} never={never} handle={tabs} bottom={bottom}>
+          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : step === 4 ? 'languages' : null} at={cameFor} never={never} handle={tabs} bottom={bottom}>
             {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {saveButton}
           </EntryTabs>
@@ -1076,10 +1085,11 @@ export function CareerDetailsScreen({
               <EntryCards lists={career.saved} jobRows={aboutAll(1)} studyRows={aboutAll(2)} onEdit={(tab) => show(tab === 'employment' ? 1 : 2)} onAdd={openForm} />
               {skills.length > 0 && <DetailSection title="Skills" rows={skills} onEdit={() => openForm('key_skills')} onAdd={openForm} />}
               <DetailSection title={groups[3].title} rows={rowsOf(3).filter((row) => row.key !== 'key_skills')} onEdit={() => show(3)} onAdd={openForm} />
+              {career.saved.languages && <DetailSection title={LANGUAGES.title} rows={languageRows(career.saved.languages)} onEdit={() => show(4)} onAdd={() => show(4)} />}
             </> : groups.map((group, at) => (
               <DetailSection key={group.key} title={group.title} rows={rowsOf(at)} onEdit={() => show(at)} onAdd={openForm} />
             ))}
-            <ResumeFacts listed={listed} facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
+            <ResumeFacts listed={listed} languages={Boolean(career.saved?.languages)} facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
               note={profile.external_resume_unchanged ? 'Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.' : undefined} />
           </>}
       </ScrollView>}

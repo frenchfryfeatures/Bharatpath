@@ -30,12 +30,16 @@ from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import (
     ResumeEducation,
     ResumeExperience,
+    ResumeLanguage,
     ResumeProject,
     structured_view,
 )
 
 Doc = dict[str, Any]
 ResumeKind = Literal["NONE", "BUILT", "FILE", "TEXT"]
+#: Languages have no dates and nothing private beside them, so nothing but the
+#: reading and the saving of them is here.
+SHOWN = (*professional.LISTS, "languages")
 
 
 class CareerLists(ApiSchema):
@@ -49,6 +53,7 @@ class CareerLists(ApiSchema):
 class CareerListsResponse(CareerLists):
     """In the order they are printed. `study_levels` has one for each study."""
 
+    languages: Annotated[list[ResumeLanguage], Field(max_length=20)]
     study_levels: list[str]
     revision: str
     #: What a changed list does to the resume: nothing is published yet, ours is
@@ -62,6 +67,8 @@ class CareerListsSaved(CareerListsResponse):
 
 class CareerListsRequest(CareerLists):
     expected_revision: str
+    #: Absent from an app that does not know of them: they stay as they are.
+    languages: Annotated[list[ResumeLanguage] | None, Field(max_length=20)] = None
     no_job_yet: bool = False
     resume_choice: Literal["NEW", "KEEP"] | None = None
 
@@ -97,7 +104,7 @@ async def _shown(
     printed, levels = professional.in_order(doc, levels), [levels[i] for i in order]
     answers = records.with_answers(beside, profile.details, printed, levels)
     said = {
-        **{key: printed[key] for key in professional.LISTS},
+        **{key: printed[key] for key in SHOWN},
         "records": answers.model_dump(mode="json"),
         "team_size_managed": profile.details.team_size_managed,
     }
@@ -155,7 +162,8 @@ async def save(
         # Another order alone is no change: it is worked out when it is shown.
         **{
             key: base[key] if _counted(sent[key]) == _counted(base[key]) else sent[key]
-            for key in professional.LISTS
+            for key in SHOWN
+            if sent[key] is not None
         },
     }
     levels = await career_service._levels(session, new, payload.records)
@@ -170,7 +178,7 @@ async def save(
     others: list[Doc] = []
 
     if shown.resume == "NONE":
-        if any(new[key] != base[key] for key in professional.LISTS):
+        if any(new[key] != base[key] for key in SHOWN):
             unread = None if draft else await _unread_upload(session, ctx)
             await builder.save_working_copy(session, ctx, new, draft, unread)
         doc = new

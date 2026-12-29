@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, gap: 12, borderBottomWidth: 1, borderBottomColor: '#E7E0D4' },
   back: { minWidth: 40, minHeight: 44, justifyContent: 'center' },
   title: { flex: 1, fontFamily: 'GeneralSans-Semibold', fontSize: 24, lineHeight: 30, letterSpacing: -0.3, color: '#0A1931' },
-  content: { padding: 20, gap: 24, paddingBottom: 32 },
+  content: { padding: 20, gap: 24, paddingBottom: 40 },
   date: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 20, color: '#5F6B80' },
   section: { gap: 8 },
   heading: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 24, color: '#0A1931' },

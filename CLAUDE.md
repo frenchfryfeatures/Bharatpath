@@ -1963,6 +1963,11 @@ are built; the portals (P1, P2) and the student website (W1-W3) are not.
   says which. The student's own screens show them beside the latest; **our team's page never
   guesses** (`records.for_staff`, `private_answers`) and no client matches them itself.
 - **Only an entry they changed is checked, and nothing missing refuses a save.**
+- **Languages are saved with them** (`career_lists.SHOWN`), optional in the request: an app
+  that does not send them must never clear them.
+- **How an app page ends above the phone's own bar is `pageBottom`** in the app's
+  `utils/systemNavigation.ts`. A new page that only scrolls is added there; one that pins
+  something to the bottom adds `insets.bottom` to it first.
 
 ## Portal dashboards — 2026-09-29
 
