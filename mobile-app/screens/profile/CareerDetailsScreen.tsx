@@ -6,6 +6,7 @@ import { EntryCards } from '@/screens/profile/EntryCards';
 import { EntryTabs, MAX_TEAM, neededOn, type EntryTabsHandle } from '@/screens/profile/EntryTabs';
 import { useCareerLists } from '@/screens/profile/useCareerLists';
 import type { ResumeChoice } from '@/services/api/careerLists';
+import { useUnderSystemNavigation } from '@/hooks/useUnderSystemNavigation';
 import { SlidingTabs } from '@/components/ui/SlidingTabs';
 import { lacks, profileProgress, requires } from '@/services/profile/profileProgress';
 import { AppAlert } from '@/components/feedback/AppAlert';
@@ -113,6 +114,7 @@ export function CareerDetailsScreen({
   // once its box is left: half of an amount is a different amount.
   const [typingSalary, setTypingSalary] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const underBar = useUnderSystemNavigation();
   const scrollRef = useRef<ScrollView>(null);
   const fieldOffsets = useRef<Record<string, number>>({});
   const fieldViews = useRef<Record<string, View | null>>({});
@@ -694,6 +696,7 @@ export function CareerDetailsScreen({
   /** What is said of their work as a whole, and what the latest job or the highest study still needs. */
   const aboutAll = (at: number) => rowsOf(at).filter((row) => row.needed || (row.value && (row.key === 'experience_years' || row.key === 'team_size_managed')));
   const skills = listed ? rowsOf(3).filter((row) => row.key === 'key_skills') : [];
+  const bottom = keyboardHeight > 0 ? 20 : 12 + underBar;
   const saveButton = (
     <Pressable disabled={busy} onPress={() => void save()} style={[styles.primary, busy && styles.primaryDisabled]} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
       <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save'}</Text>
@@ -735,7 +738,7 @@ export function CareerDetailsScreen({
       </View>
       {editing && (
         <View style={styles.tabs}>
-          <SlidingTabs label="Profile sections" disabled={busy} selected={groups[step].key} onChange={(key) => goTo(groups.findIndex((group) => group.key === key))}
+          <SlidingTabs fit label="Profile sections" disabled={busy} selected={groups[step].key} onChange={(key) => goTo(groups.findIndex((group) => group.key === key))}
             options={groups.map((group, at) => ({ key: group.key, label: group.tab, needed: neededAt(at) }))} />
         </View>
       )}
@@ -745,7 +748,7 @@ export function CareerDetailsScreen({
         keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
       >
         {listed && editing && (
-          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : null} at={cameFor} never={never} handle={tabs}>
+          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : null} at={cameFor} never={never} handle={tabs} bottom={bottom}>
             {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {saveButton}
           </EntryTabs>
@@ -758,8 +761,7 @@ export function CareerDetailsScreen({
           pointerEvents={busy ? 'none' : 'auto'}
           contentContainerStyle={[
             styles.content,
-            // SafeAreaView and KeyboardAvoidingView already provide system clearance.
-            { paddingBottom: keyboardHeight > 0 ? 20 : 12 },
+            { paddingBottom: bottom },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

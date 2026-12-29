@@ -5,7 +5,7 @@ const { load, screen, reactNative } = require('./support/screen.cjs');
 
 const OPTIONS = [{ key: 'job', label: 'Job', count: 2 }, { key: 'internship', label: 'Internship', count: 0 }, { key: 'project', label: 'Project' }];
 
-async function tabs({ still = false } = {}) {
+async function tabs({ still = false, ...more } = {}) {
   const moves = [];
   const seen = { selected: 'job', chosen: [] };
   const native = new Proxy({}, { get: (_, name) => (name === 'Animated' ? {
@@ -14,7 +14,7 @@ async function tabs({ still = false } = {}) {
     timing: (value, options) => ({ start() { moves.push(options); value.value = options.toValue; } }),
   } : name === 'Easing' ? { out: () => 'out', cubic: 'cubic' } : reactNative[name]) });
   let view;
-  const page = screen(() => view.SlidingTabs({ label: 'What to add', options: OPTIONS, selected: seen.selected, onChange: (key) => { seen.chosen.push(key); seen.selected = key; } }));
+  const page = screen(() => view.SlidingTabs({ label: 'What to add', options: OPTIONS, selected: seen.selected, onChange: (key) => { seen.chosen.push(key); seen.selected = key; }, ...more }));
   view = load('components/ui/SlidingTabs.tsx', {
     react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': native,
     '@/hooks/useReducedMotion': { useReducedMotion: () => still },
@@ -61,4 +61,20 @@ test('a screen reader hears which is chosen and how many are in each', async () 
   assert.doesNotMatch(page.text(), /0/);
   assert.ok(flat(tab('Job').props.style).backgroundColor, 'the first is marked before the row is measured');
   assert.equal(flat(tab('Project').props.style).backgroundColor, undefined);
+});
+
+test('four names are each as wide as their word, with the room shared between them', async () => {
+  const { page, flat, tab, thumb, moves } = await tabs({ fit: true });
+  const at = [['Job', 0, 60], ['Internship', 60, 110], ['Project', 170, 80]];
+  for (const [name, x, width] of at) tab(name).props.onLayout({ nativeEvent: { layout: { x, width } } });
+  await page.settle();
+  for (const [name] of at) {
+    const style = flat(tab(name).props.style);
+    assert.deepEqual([style.flexGrow, style.flexShrink, style.flexBasis], [1, 1, 'auto'], `${name} takes what its word needs first`);
+  }
+  const style = flat(thumb().props.style);
+  assert.deepEqual([style.left.outputRange, style.width.outputRange], [[0, 60, 170], [60, 110, 80]], 'the highlight takes the size of the tab it is on');
+  await page.press('Project');
+  assert.equal(moves.at(-1).toValue, 2);
+  assert.equal(moves.at(-1).useNativeDriver, false, 'a width cannot be moved on the other thread');
 });

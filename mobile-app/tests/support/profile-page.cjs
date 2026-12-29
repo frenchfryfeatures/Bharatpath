@@ -43,6 +43,7 @@ const copy = (value) => JSON.parse(JSON.stringify(value));
 function partsOf(page, apiRequest, opened, asked) {
   const shared = { react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative, '@/services/api/client': { ApiError, apiRequest }, './client': { ApiError, apiRequest } };
   const add = (name, ext, extra = {}) => { shared[`@/${name}`] = load(`${name}.${ext}`, { ...shared, ...extra }); };
+  shared['@/hooks/useUnderSystemNavigation'] = { useUnderSystemNavigation: () => 24 };
   shared['expo-router'] = { router: { push: (path) => opened.push(path) } };
   shared['@/context/AuthContext'] = { useAuthContext: () => ({ candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} }) };
   shared['@/services/api/auth'] = { updateCandidateName: async () => ({}) };

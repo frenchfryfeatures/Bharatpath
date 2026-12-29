@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowsLeftRight, CaretDown, CaretLeft, Plus, Trash } from 'p
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
-import { Colors, FormBox, FormText } from '@/theme/tokens';
+import { Colors, FormBox, FormText, Radii } from '@/theme/tokens';
 import { MAX_LINES } from '@/utils/quickResume';
 
 export function QuickPage({ step, title, subtitle, onBack, onContinue, continueLabel = 'Continue', skip, busy = false, notSaved = false, jump, children }: {
@@ -143,6 +143,15 @@ export function MoreDetails({ filled, children }: { filled: boolean; children: R
   </>;
 }
 export const SectionTitle = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={styles.sectionTitle}>{children}</Text>;
+/** A list's name with the button that adds to it on the same line. `add`: absent when the list is full. */
+export const ListTitle = ({ children, label, add }: { children: string; label: string; add?: () => void }) => (
+  <View style={[styles.row, styles.listTitle]}>
+    <SectionTitle>{children}</SectionTitle>
+    {add && <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 5, bottom: 5, left: 12, right: 8 }} onPress={add} style={({ pressed }) => [styles.row, styles.addBeside, pressed && styles.pressed]}>
+      <Plus size={14} color={Colors.brandAccent} weight="bold" /><Text style={styles.addWord}>Add</Text>
+    </Pressable>}
+  </View>
+);
 export const AddRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
   <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Plus size={18} color={Colors.brandAccent} weight="bold" /><Text style={styles.link}>{label}</Text></Pressable>
 );
@@ -190,6 +199,9 @@ export const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   toggleTitle: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22, color: Colors.navy },
   opened: { gap: 14, padding: 12, borderTopWidth: 1, borderTopColor: Colors.surface.hairline },
+  listTitle: { justifyContent: 'space-between' },
+  addBeside: { minHeight: 34, gap: 5, paddingHorizontal: 12, borderRadius: Radii.pill, borderWidth: 1, borderColor: Colors.surface.borderSecondary },
+  addWord: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent },
   add: { minHeight: 44, alignSelf: 'flex-start' },
   more: { minHeight: 44, marginVertical: -8 },
   // 44 to press, and no more room on the page than its words need.

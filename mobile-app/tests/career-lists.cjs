@@ -36,7 +36,7 @@ test('two jobs are both edited, a new one leaves them, and an internship is neve
   await types('Job title', 'Senior sales executive');
   await page.press('Store assistant');
   await types('Job title', 'Store lead');
-  await page.press('Add another job');
+  await go('Add another job');
   await types('Company name', 'Croma');
   await go('Save profile');
   const [sent] = lists(server);

@@ -14,8 +14,10 @@ type Place = Pick<TextInput, 'measureInWindow'>;
 const FocusContext = createContext<(place: Place | null, above?: number) => void>(() => { });
 /** Brings a box in this scroll above the keyboard, or an entry just opened to the top. */
 export const useReveal = () => useContext(FocusContext);
-export function BuilderScroll({ children, jump }: {
+export function BuilderScroll({ children, jump, bottom }: {
   children: React.ReactNode;
+  /** The room below the last line, when it is not the usual. */
+  bottom?: number;
   /** Scrolls here each time it is a new one. */
   jump?: { y: number } | null;
 }) {
@@ -34,7 +36,7 @@ export function BuilderScroll({ children, jump }: {
   };
   useEffect(() => { if (jump) scroll.current?.scrollTo?.({ y: Math.max(0, jump.y - 12), animated: true }); }, [jump]);
   useEffect(() => { const listener = Keyboard.addListener('keyboardDidShow', reveal); return () => listener.remove(); }, []);
-  return <FocusContext.Provider value={(place, above = 36) => { active.current = place; room.current = above; if (drawn.current) reveal(); }}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.form} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} showsVerticalScrollIndicator={false}>{children}</ScrollView></FocusContext.Provider>;
+  return <FocusContext.Provider value={(place, above = 36) => { active.current = place; room.current = above; if (drawn.current) reveal(); }}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.form, bottom !== undefined && { paddingBottom: bottom }]} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} showsVerticalScrollIndicator={false}>{children}</ScrollView></FocusContext.Provider>;
 }
 export function BuilderField({ field, value, onChange, error }: {
   field: Field;

@@ -9,6 +9,17 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — The Profile details edit page, tidied
+
+From the user's phone: the four tabs ran into each other, and a white strip cut the page off at the bottom.
+
+- **Four tabs are each as wide as their word** (`SlidingTabs fit`), and the highlight takes the size of the one it is on. Pages with two or three tabs keep equal ones.
+- **On the Work tab "Add" is beside each list's name**, with a line between Jobs, Internships and Projects. A screen reader still hears "Add another job". Onboarding and the resume builder are as they were.
+- **The page scrolls behind the phone's own bar** (`useUnderSystemNavigation`): only while Profile details is the page shown. Its last line and the "saved" message still clear the bar. Every other page keeps the white strip.
+- Looked at in a browser at 360 and 320 wide. A browser has no such bar, so the bottom was checked by tests only, **not on a phone**.
+
+---
+
 ## 2026-12-29 — Salaries beside the right job, and all of them for staff
 
 Three of the four things left open after the portals were tried signed in (the

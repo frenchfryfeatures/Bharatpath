@@ -4,11 +4,13 @@
  * is made anew when the lists are saved: their order may have changed.
  */
 import React, { useState, type MutableRefObject } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { BuilderScroll } from '@/components/resume-builder/BuilderFields';
 import { Chip } from '@/components/ui/Chip';
 import { Hint, TextBox, WantedBox } from '@/screens/onboarding/quick/QuickParts';
 import { StudySection, studyErrors, studyMistakes, useStudies } from '@/screens/onboarding/quick/StudySections';
 import { WorkSection, latestJob, useWork, type OpenEntry } from '@/screens/onboarding/quick/WorkSections';
+import { Colors } from '@/theme/tokens';
 import { ENTRY_FIELDS } from '@/utils/entryFields';
 import { jobsBeside, studiesOf } from '@/utils/careerRecords';
 import { entryErrors, isBlank, kindOf, type EntryKind, type EntryRow } from '@/utils/quickResume';
@@ -40,7 +42,7 @@ export function neededOn(career: CareerListsState, never: boolean, left: { emplo
   };
 }
 
-export function EntryTabs({ career, tab, at, never, handle, children }: {
+export function EntryTabs({ career, tab, at, never, handle, bottom, children }: {
   career: CareerListsState;
   tab: EntryTab | null;
   /** The answer they came to fill. */
@@ -48,6 +50,8 @@ export function EntryTabs({ career, tab, at, never, handle, children }: {
   /** They were never asked whether they have worked. */
   never: boolean;
   handle: MutableRefObject<EntryTabsHandle | null>;
+  /** The room below the last line. */
+  bottom?: number;
   /** Drawn after the boxes: the button that saves them. */
   children?: React.ReactNode;
 }) {
@@ -94,22 +98,28 @@ export function EntryTabs({ career, tab, at, never, handle, children }: {
   const highest = all[0];
   return (
     <WantedBox.Provider value={wanted}>
-      <BuilderScroll key={tab}>
+      <BuilderScroll key={tab} bottom={bottom}>
         {tab === 'education' ? (
           <StudySection title="Education" more studies={studies} open={study} setOpen={openStudy} errorsOf={(each) => (each === highest && !isBlank(each.row) ? studyErrors(each) : {})} />
         ) : KINDS.map((kind) => (
-          <React.Fragment key={kind}>
-            <WorkSection kind={kind} work={work} open={entry} setOpen={openWork} errorsOf={errorsOf} lastOne />
+          <View key={kind} style={[styles.list, kind !== 'job' && styles.next]}>
+            <WorkSection addBeside kind={kind} work={work} open={entry} setOpen={openWork} errorsOf={errorsOf} lastOne />
             {kind === 'job' && never && !jobs.length && <>
               <Chip label="I have not had a job yet" selected={career.noJobYet} onPress={() => career.setNoJobYet(!career.noJobYet)} />
               {career.noJobYet && <Hint>We will save you as a fresher. You can add a job at any time.</Hint>}
             </>}
             {kind === 'job' && <TextBox label="Largest team managed" optional value={career.teamSize === null ? '' : String(career.teamSize)} keyboardType="number-pad" maxLength={6} placeholder="e.g. 12"
               error={(career.teamSize ?? 0) > MAX_TEAM ? 'Enter a number up to 1,00,000.' : undefined} onChangeText={(typed) => { const digits = typed.replace(/\D/g, ''); career.setTeamSize(digits ? Number(digits) : null); }} />}
-          </React.Fragment>
+          </View>
         ))}
         {children}
       </BuilderScroll>
     </WantedBox.Provider>
   );
 }
+
+const styles = StyleSheet.create({
+  list: { gap: 16 },
+  // A line between the three lists, and no box.
+  next: { paddingTop: 18, borderTopWidth: 1, borderTopColor: Colors.surface.border },
+});

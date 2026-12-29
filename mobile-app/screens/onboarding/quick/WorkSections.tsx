@@ -17,7 +17,7 @@ import { LIMITS } from '@/utils/entryFields';
 import { entryView } from '@/utils/entryView';
 import { asInternship, asJob, blankRow, isBlank, kindOf, linesOf, monthBefore, regroup, workOrder, wrongDates, type EntryKind, type EntryRow } from '@/utils/quickResume';
 import { formatSalaryDisplay, formatSalaryInput } from '@/utils/salaryInput';
-import { AddRow, Hint, Labelled, LinesBox, MoreDetails, MoveRow, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
+import { AddRow, Hint, Labelled, LinesBox, ListTitle, MoreDetails, MoveRow, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
 
 export type SaveAnswers = (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => void;
 /** The entry whose boxes are showing. One past the last is an empty tab's first, kept once they type in it or close it. */
@@ -132,7 +132,7 @@ const YES_NO = [{ value: 'YES', label: 'Yes' }, { value: 'NO', label: 'No' }] as
 const LINES = 'Write one point on each line. Press Enter to start the next one.';
 const text = (value: unknown) => String(value ?? '');
 
-export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, titled = true, look, lastOne = false }: {
+export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, titled = true, addBeside = false, look, lastOne = false }: {
   kind: EntryKind;
   work: Work;
   open: OpenEntry;
@@ -142,6 +142,8 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
   needed?: React.ReactNode;
   /** Off under a tab, which says it already. */
   titled?: boolean;
+  /** All three lists on one page: the button is beside the name, not a line of its own. */
+  addBeside?: boolean;
   look?: number;
   /** On a saved profile, taking out the only job makes them a fresher: say so first. */
   lastOne?: boolean;
@@ -150,6 +152,8 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
   const rows = work.rows(kind);
   const shown = open?.kind === kind && open.index >= rows.length ? [...rows, blankRow(kind)] : rows;
   const full = kind === 'project' ? shown.length >= LIMITS.projects : shown.length + work.rows(kind === 'job' ? 'internship' : 'job').length >= LIMITS.work;
+  const addLabel = shown.length ? `Add another ${one}` : `Add ${one}`;
+  const add = () => { work.add(kind, shown.length - rows.length + 1); setOpen({ kind, index: shown.length }); };
   const move = (from: 'job' | 'internship', index: number) => {
     const to = from === 'job' ? 'internship' : 'job';
     const go = () => { const next = work.rows(to).length; if (work.move(from, index)) setOpen({ kind: to, index: next }); };
@@ -169,9 +173,9 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
   };
   return (
     <View style={styles.section}>
-      {titled && <SectionTitle>{title}</SectionTitle>}
+      {titled && (addBeside ? <ListTitle label={addLabel} add={full ? undefined : add}>{title}</ListTitle> : <SectionTitle>{title}</SectionTitle>)}
       {needed}
-      {kind === 'job' && <TotalWork work={work} />}
+      {kind === 'job' && !addBeside && <TotalWork work={work} />}
       {!shown.length && <Hint>{none}</Hint>}
       {shown.map((row, index) => {
         const isOpen = open?.kind === kind && open.index === index;
@@ -189,7 +193,8 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
         );
       })}
       {full && <Hint>{kind === 'project' ? `You can add up to ${LIMITS.projects} projects.` : `You can add up to ${LIMITS.work} jobs and internships together.`}</Hint>}
-      {!full && <AddRow label={shown.length ? `Add another ${one}` : `Add ${one}`} onPress={() => { work.add(kind, shown.length - rows.length + 1); setOpen({ kind, index: shown.length }); }} />}
+      {!full && !addBeside && <AddRow label={addLabel} onPress={add} />}
+      {kind === 'job' && addBeside && <TotalWork work={work} />}
     </View>
   );
 }
