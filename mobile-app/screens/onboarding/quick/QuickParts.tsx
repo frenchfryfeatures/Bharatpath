@@ -5,6 +5,7 @@ import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ArrowsLeftRight, CaretDown, CaretLeft, Plus, Trash } from 'phosphor-react-native';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
+import { DetailHead, DetailHeads } from '@/components/resume-details/DetailHead';
 import { changesWord, FieldDiff, useEntryChanges } from '@/components/resume-builder/DraftChanges';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
@@ -147,7 +148,7 @@ export function MoreDetails({ filled, children }: { filled: boolean; children: R
     {open && children}
   </>;
 }
-export const SectionTitle = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={styles.sectionTitle}>{children}</Text>;
+export const SectionTitle = ({ children }: { children: string }) => (useContext(DetailHeads) ? <DetailHead title={children} /> : <Text accessibilityRole="header" style={styles.sectionTitle}>{children}</Text>);
 /** A list's name with the button that adds to it on the same line. `add`: absent when the list is full. */
 export const ListTitle = ({ children, label, add }: { children: string; label: string; add?: () => void }) => (
   <View style={[styles.row, styles.listTitle]}>
@@ -156,9 +157,6 @@ export const ListTitle = ({ children, label, add }: { children: string; label: s
       <Plus size={14} color={Colors.brandAccent} weight="bold" /><Text style={styles.addWord}>Add</Text>
     </Pressable>}
   </View>
-);
-export const AddRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add]}><Plus size={18} color={Colors.brandAccent} weight="bold" /><Text style={styles.link}>{label}</Text></Pressable>
 );
 export const MoveRow = ({ label, onPress }: { label: string; onPress: () => void }) => (
   <Pressable accessibilityRole="button" onPress={onPress} style={[styles.row, styles.add, styles.remove]}><ArrowsLeftRight size={18} color={Colors.brandAccent} /><Text style={styles.link}>{label}</Text></Pressable>

@@ -56,7 +56,7 @@ export function BuilderEntries({ content, records, patch, step, wrong, disabled,
       {step === 'Education' ? <StudySection more studies={studies} open={study} setOpen={setStudy} /> : <>
         <SlidingTabs label="What to add" selected={tab} disabled={disabled} onChange={(kind) => { setLook(0); setTab(kind); }}
           options={KINDS.map((kind) => ({ key: kind, label: WORDS[kind].tab, count: added(kind) }))} />
-        <WorkSection key={tab} kind={tab} work={work} titled={false} look={look} open={open} setOpen={show} lastOne />
+        <WorkSection key={tab} kind={tab} work={work} look={look} open={open} setOpen={show} lastOne />
       </>}
     </BuilderScroll>
   );

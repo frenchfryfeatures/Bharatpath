@@ -13,8 +13,12 @@ export interface CareerListsBody {
   education: NonNullable<ResumeBuilderContent['education']>;
   records: CareerRecords;
   team_size_managed: number | null;
-  /** Absent from a server that does not take them here yet. */
+  /** Each absent from a server that does not take it here yet. */
+  certifications?: NonNullable<ResumeBuilderContent['certifications']>;
   languages?: NonNullable<ResumeBuilderContent['languages']>;
+  achievements?: string[];
+  interests?: string[];
+  other_sections?: NonNullable<ResumeBuilderContent['other_sections']>;
 }
 export interface CareerLists extends CareerListsBody {
   /** The level of each qualification, in words. */

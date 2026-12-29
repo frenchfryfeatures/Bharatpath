@@ -15,7 +15,7 @@ import { COURSE_TYPES, NEW_STUDY, NO_RECORDS, isBlankStudy, levelTitle, studiesO
 import { LIMITS } from '@/utils/entryFields';
 import { entryView } from '@/utils/entryView';
 import { readGrade, writeGrade, wrongStudy, type EntryRow, type Scale } from '@/utils/quickResume';
-import { AddRow, Hint, Labelled, MoreDetails, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
+import { Hint, Labelled, ListTitle, MoreDetails, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
 import type { SaveAnswers } from './WorkSections';
 
 const said = (value: unknown) => String(value ?? '').trim();
@@ -84,7 +84,7 @@ export function StudySection({ studies, open, setOpen, errorsOf, highestError, m
   const unsorted = top && !top.record.highest_qualification && said(top.row.qualification);
   return (
     <View style={styles.section}>
-      {title && <SectionTitle>{title}</SectionTitle>}
+      {more ? <ListTitle label="Add another qualification" add={top && list.length < LIMITS.studies ? () => { studies.add(); setOpen(list.length); } : undefined}>Education</ListTitle> : title && <SectionTitle>{title}</SectionTitle>}
       {needed}
       <Labelled label="Highest qualification" error={highestError} hint={unsorted ? `Your resume says “${unsorted}”. Choose the level it belongs to.` : undefined}>
         <EducationField fieldKey="highest_qualification" label="Highest qualification" details={(top?.record ?? NEW_STUDY) as CareerDetails} invalid={Boolean(highestError)}
@@ -112,7 +112,6 @@ export function StudySection({ studies, open, setOpen, errorsOf, highestError, m
         );
       })}
       {more && list.length >= LIMITS.studies && <Hint>You can add up to {LIMITS.studies} qualifications.</Hint>}
-      {more && list.length < LIMITS.studies && Boolean(top) && <AddRow label="Add another qualification" onPress={() => { studies.add(); setOpen(list.length); }} />}
     </View>
   );
 }

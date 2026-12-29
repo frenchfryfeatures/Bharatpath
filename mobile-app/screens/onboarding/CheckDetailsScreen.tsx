@@ -8,7 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'phosphor-react-native';
-import { BuilderField, BuilderRepeater, BuilderScroll } from '@/components/resume-builder/BuilderFields';
+import { BuilderField, BuilderScroll } from '@/components/resume-builder/BuilderFields';
 import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
 import { AppToast } from '@/components/feedback/AppToast';
@@ -25,6 +25,7 @@ import type { CareerRecords } from '@/utils/careerRecords';
 import type { EntryKind } from '@/utils/quickResume';
 import { Colors, Radii } from '@/theme/tokens';
 import { FieldError, Labelled, TextBox } from './quick/QuickParts';
+import { ListSection, WrittenSection } from './quick/MoreSections';
 import { StudySection, useStudies } from './quick/StudySections';
 import { WorkSection, useWork, type OpenEntry } from './quick/WorkSections';
 
@@ -165,7 +166,7 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
   );
   const workPart = (kind: EntryKind, key: Part) => part(key, null, <WorkSection kind={kind} work={work} open={entry} setOpen={openWork} needed={needed(key)} />);
   const list = (key: Part, section: 'certifications' | 'languages') => part(key, null, (
-    <BuilderRepeater relaxed section={section} items={(content[section] ?? []) as unknown as Row[]} openAt={opened?.part === key ? opened : null}
+    <ListSection section={section} items={(content[section] ?? []) as unknown as Row[]} openAt={opened?.part === key ? opened : null}
       onChange={(next) => patch({ [section]: next } as unknown as Partial<ResumeBuilderContent>)} />
   ));
 
@@ -219,7 +220,7 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
             <BuilderField key={field.key} field={field} value={contactValue(field.key)} onChange={(value) => setContact(field.key, value)} />
           ))}
           {!allLinks && <Pressable accessibilityRole="button" onPress={() => setAllLinks(true)} hitSlop={8} style={styles.edit}><Text style={styles.link}>More links</Text></Pressable>}
-          {(allLinks || Boolean(content.contacts?.others?.length)) && <BuilderRepeater relaxed section="contact_links" items={(content.contacts?.others ?? []) as unknown as Row[]} onChange={(others) => setContact('others', others)} />}
+          {(allLinks || Boolean(content.contacts?.others?.length)) && <ListSection section="contact_links" items={(content.contacts?.others ?? []) as unknown as Row[]} onChange={(others) => setContact('others', others)} />}
         </>)}
         {workPart('job', 'jobs')}
         {workPart('internship', 'internships')}
@@ -228,10 +229,10 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
         {part('skills', 'Skills', <BuilderField field={{ key: 'skills', label: 'Your skills, separated by commas', kind: 'list', suggestSkills: true }} value={content.skills ?? []} onChange={(skills) => patch({ skills: skills as string[] })} />)}
         {list('certifications', 'certifications')}
         {list('languages', 'languages')}
-        {part('more', 'More about you', <>
-          <BuilderField field={{ key: 'achievements', label: 'Achievements', kind: 'lines' }} value={content.achievements ?? []} onChange={(achievements) => patch({ achievements: achievements as string[] })} />
-          <BuilderField field={{ key: 'interests', label: 'Interests', kind: 'list' }} value={content.interests ?? []} onChange={(interests) => patch({ interests: interests as string[] })} />
-          <BuilderRepeater relaxed section="other_sections" items={(content.other_sections ?? []) as unknown as Row[]} onChange={(rows) => patch({ other_sections: rows } as unknown as Partial<ResumeBuilderContent>)} />
+        {part('more', null, <>
+          <WrittenSection what="achievements" content={content} patch={patch} />
+          <WrittenSection what="interests" content={content} patch={patch} />
+          <ListSection section="other_sections" items={(content.other_sections ?? []) as unknown as Row[]} onChange={(rows) => patch({ other_sections: rows } as unknown as Partial<ResumeBuilderContent>)} />
         </>)}
 
         {asked.length > 0 && (

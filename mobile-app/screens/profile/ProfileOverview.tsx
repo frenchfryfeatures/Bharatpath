@@ -102,6 +102,7 @@ const FIRST = ['summary', 'experience', 'projects', 'education', 'certifications
 /** Said elsewhere on this page, or not a detail of theirs. */
 const HIDDEN = ['full_name', 'location', 'headline', 'skills', 'contacts'];
 const LISTED = ['experience', 'projects', 'education'];
+const MORE = ['certifications', 'languages', 'achievements', 'interests', 'other_sections'];
 /** What an entry says about itself. Its name and dates are enough here. */
 const PROSE = ['highlights', 'description', 'summary', 'url', 'technologies'];
 
@@ -115,11 +116,11 @@ function entries(key: string, value: unknown): string[] {
 
 /** What the resume holds. It is changed there, not here. */
 /** `listed`: each job, project and qualification has a card of its own above. */
-/** `languages`: they have a card above too, and a tab where they are changed. */
-export function ResumeFacts({ facts, note, listed = false, languages = false, onOpen }: { facts: ResumeBuilderContent | null; note?: string; listed?: boolean; languages?: boolean; onOpen: () => void }) {
+/** `more`: so have those, and a tab where they are changed. */
+export function ResumeFacts({ facts, note, listed = false, more = false, onOpen }: { facts: ResumeBuilderContent | null; note?: string; listed?: boolean; more?: boolean; onOpen: () => void }) {
   const place = (key: string) => (FIRST.includes(key) ? FIRST.indexOf(key) : FIRST.length);
   const parts = Object.entries(facts ?? {})
-    .filter(([key, value]) => !HIDDEN.includes(key) && !(listed && LISTED.includes(key)) && !(languages && key === 'languages') && (Array.isArray(value) ? value.length : value))
+    .filter(([key, value]) => !HIDDEN.includes(key) && !(listed && LISTED.includes(key)) && !(more && MORE.includes(key)) && (Array.isArray(value) ? value.length : value))
     .sort(([one], [other]) => place(one) - place(other));
   return (
     <View style={styles.card}>
@@ -134,7 +135,7 @@ export function ResumeFacts({ facts, note, listed = false, languages = false, on
           {entries(key, value).map((said, index) => <Text key={index} numberOfLines={3} style={styles.fact}>{said}</Text>)}
         </View>
       ))}
-      {!languages && !facts?.languages?.length && (
+      {!more && !facts?.languages?.length && (
         <View style={styles.part}>
           <Text style={styles.muted}>Your languages are kept on your resume.</Text>
           <Pressable accessibilityRole="button" hitSlop={10} onPress={onOpen}><Text style={styles.editText}>See or add languages</Text></Pressable>

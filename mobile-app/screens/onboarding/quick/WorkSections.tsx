@@ -18,7 +18,7 @@ import { LIMITS } from '@/utils/entryFields';
 import { entryView } from '@/utils/entryView';
 import { asInternship, asJob, blankRow, isBlank, kindOf, linesOf, monthBefore, regroup, workOrder, wrongDates, type EntryKind, type EntryRow } from '@/utils/quickResume';
 import { formatSalaryDisplay, formatSalaryInput } from '@/utils/salaryInput';
-import { AddRow, Hint, Labelled, LinesBox, ListTitle, MoreDetails, MoveRow, RemoveRow, SectionTitle, TextBox, Toggle, styles } from './QuickParts';
+import { Hint, Labelled, LinesBox, ListTitle, MoreDetails, MoveRow, RemoveRow, TextBox, Toggle, styles } from './QuickParts';
 
 export type SaveAnswers = (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => void;
 /** The entry whose boxes are showing. One past the last is an empty tab's first, kept once they type in it or close it. */
@@ -137,7 +137,7 @@ const YES_NO = [{ value: 'YES', label: 'Yes' }, { value: 'NO', label: 'No' }] as
 const LINES = 'Write one point on each line. Press Enter to start the next one.';
 const text = (value: unknown) => String(value ?? '');
 
-export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, titled = true, addBeside = false, look, lastOne = false }: {
+export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, look, lastOne = false }: {
   kind: EntryKind;
   work: Work;
   open: OpenEntry;
@@ -145,10 +145,6 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
   /** What each still needs, once they have tried to go on. */
   errorsOf?: (kind: EntryKind, index: number) => Record<string, string>;
   needed?: React.ReactNode;
-  /** Off under a tab, which says it already. */
-  titled?: boolean;
-  /** All three lists on one page: the button is beside the name, not a line of its own. */
-  addBeside?: boolean;
   look?: number;
   /** On a saved profile, taking out the only job makes them a fresher: say so first. */
   lastOne?: boolean;
@@ -178,9 +174,8 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
   };
   return (
     <View style={styles.section}>
-      {titled && (addBeside ? <ListTitle label={addLabel} add={full ? undefined : add}>{title}</ListTitle> : <SectionTitle>{title}</SectionTitle>)}
+      <ListTitle label={addLabel} add={full ? undefined : add}>{title}</ListTitle>
       {needed}
-      {kind === 'job' && !addBeside && <TotalWork work={work} />}
       {!shown.length && <Hint>{none}</Hint>}
       <FieldDiff of={LISTED[kind]} />
       <FieldDiff titled of={`${LISTED[kind]} · Order`} />
@@ -203,8 +198,7 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
         );
       })}
       {full && <Hint>{kind === 'project' ? `You can add up to ${LIMITS.projects} projects.` : `You can add up to ${LIMITS.work} jobs and internships together.`}</Hint>}
-      {!full && !addBeside && <AddRow label={addLabel} onPress={add} />}
-      {kind === 'job' && addBeside && <TotalWork work={work} />}
+      {kind === 'job' && <TotalWork work={work} />}
     </View>
   );
 }

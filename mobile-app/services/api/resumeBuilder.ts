@@ -240,8 +240,8 @@ export async function fillDraftFromResume(resumeVersionId: string, replace = fal
 /**
  * Reset draft back to onboarding & CV answers, retaining current template.
  */
-export async function resetResumeDraft(): Promise<ResumeDraftResponse> {
-  return apiRequest<ResumeDraftResponse>('/candidate/resume-builder/draft/reset', {
+export async function resetResumeDraft(source: 'PROFILE' | 'RESUME' = 'RESUME'): Promise<ResumeDraftResponse> {
+  return apiRequest<ResumeDraftResponse>(`/candidate/resume-builder/draft/reset${source === 'PROFILE' ? '?source=PROFILE' : ''}`, {
     method: 'POST',
   });
 }

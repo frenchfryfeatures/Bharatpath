@@ -337,13 +337,22 @@ def _nothing_hidden(style: dict[str, Any] | None) -> dict[str, Any] | None:
     return {**style, "hidden_sections": [], "hidden_projects": []}
 
 
-async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
-    """Replace private edits with the published profile."""
+async def reset_draft(
+    session: AsyncSession, *, ctx: TenantContext, source: Literal["RESUME", "PROFILE"] = "RESUME"
+) -> DraftResponse:
+    """Replace private edits with the published profile.
+
+    Before anything is published, `RESUME` reads their uploaded CV again and
+    `PROFILE` takes what the profile's own pages show."""
     _candidate(ctx)
     await career_service.lock_profile(session, ctx)
     current = await repository.get_draft(session, user_id=ctx.user_id)
     template_key = current.template_key if current is not None else domain.DEFAULT_TEMPLATE
-    content = _checked(await _prefilled(session, ctx))
+    content = _checked(
+        await _of_the_profile(session, ctx, current)
+        if source == "PROFILE"
+        else await _prefilled(session, ctx)
+    )
     await career_service.clear_draft_conflicts(session, ctx)
     await repository.save_draft(
         session, user_id=ctx.user_id, template_key=template_key, content=content
@@ -801,6 +810,22 @@ async def _prefilled(session: AsyncSession, ctx: TenantContext) -> dict[str, Any
         resume=await _read_cv(session, ctx),
     )
     return domain.with_languages(first, await career_service.own_typed_languages(session, ctx=ctx))
+
+
+async def _of_the_profile(
+    session: AsyncSession, ctx: TenantContext, draft: ResumeBuilderDraft | None
+) -> dict[str, Any]:
+    career = await career_service.get_details(session, ctx=ctx)
+    if career.professional is not None:
+        return domain.printable(career.professional)
+    profile = await candidate_service.get_profile(session, ctx=ctx)
+    answers = domain.prefill(
+        full_name=profile.full_name or "",
+        email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
+        details=career.details.model_dump(mode="json"),
+    )
+    kept = draft.content if draft is not None else await _prefilled(session, ctx)
+    return domain.from_profile(kept, answers)
 
 
 async def _read_cv(session: AsyncSession, ctx: TenantContext) -> dict[str, Any] | None:

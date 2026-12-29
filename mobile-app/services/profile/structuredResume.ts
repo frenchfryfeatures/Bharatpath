@@ -209,6 +209,36 @@ export function structuredResumeSections(
   return sections;
 }
 
+/** Every part a resume can have, in the order of the page. One with nothing in it has no `body`. */
+export function everySection(found: ResumeSection[]): ResumeSection[] {
+  const left = [...found];
+  const parts: [ResumeSection['kind'], string | null][] = [
+    ['header', null], ['summary', 'Summary'], ['experience', 'Experience'], ['experience', 'Internships'], ['projects', 'Projects'], ['education', 'Education'],
+    ['skills', 'Skills'], ['certifications', 'Certifications'], ['languages', 'Languages'], ['achievements', 'Achievements'], ['activities', 'Interests'],
+  ];
+  const all = parts.map(([kind, heading]) => {
+    const at = left.findIndex((section) => section.kind === kind && (section.heading ?? null) === heading);
+    return at < 0 ? { kind, heading, body: '' } : left.splice(at, 1)[0];
+  });
+  return [...all, ...left];
+}
+
+/** Who they are and how to reach them, the usual ones said even when they are missing. */
+export function basicRows(resume: ParsedStructuredResume): { label: string; value: string }[] {
+  const contacts = resume.contacts;
+  const text = (value: string | null | undefined) => (present(value) ? value.trim() : '');
+  const usual = [
+    ['Name', resume.full_name], ['Headline', resume.headline], ['Email', contacts?.email], ['Phone', contacts?.phone], ['City', resume.location],
+    ['LinkedIn', contacts?.linkedin], ['GitHub', contacts?.github], ['Website', contacts?.website],
+  ] as const;
+  const rest = [
+    ['Behance', contacts?.behance], ['Instagram', contacts?.instagram], ['TikTok', contacts?.tiktok], ['Pinterest', contacts?.pinterest],
+    ['X / Twitter', contacts?.x_twitter], ['Medium', contacts?.medium], ['DEV Community', contacts?.dev_to], ['Stack Overflow', contacts?.stack_overflow],
+    ...(contacts?.others ?? []).map(({ label, url }) => [text(label) || 'Link', url] as const),
+  ] as const;
+  return [...usual.map(([label, value]) => ({ label, value: text(value) })), ...rest.map(([label, value]) => ({ label, value: text(value) })).filter(({ value }) => value)];
+}
+
 const monthValue = (value: string | null | undefined): string => {
   if (!present(value)) return '';
   const match = value.match(/((?:19|20)\d{2})(?:-(0[1-9]|1[0-2]))?/);

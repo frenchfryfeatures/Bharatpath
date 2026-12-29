@@ -98,10 +98,15 @@ async def from_resume(
     dependencies=[CandidateOnly],
     summary="Start the draft again from the onboarding answers",
 )
-async def reset_draft(user: CurrentUser, session: DbSession) -> DraftResponse:
+async def reset_draft(
+    user: CurrentUser,
+    session: DbSession,
+    source: Annotated[Literal["RESUME", "PROFILE"], Query()] = "RESUME",
+) -> DraftResponse:
     """Keeps the template. Edits never write back to the profile, so this is
-    how a changed profile reaches the draft."""
-    return await service.reset_draft(session, ctx=user)
+    how a changed profile reaches the draft. `source=PROFILE` never reads the
+    uploaded CV: it takes only what the profile says."""
+    return await service.reset_draft(session, ctx=user, source=source)
 
 
 @router.post(

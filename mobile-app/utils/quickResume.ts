@@ -21,9 +21,11 @@ export const isBlank = (row: EntryRow) =>
  *  The server's rule (`filled` in `resume_builder/domain.py`), where "I work here now" alone says nothing either. */
 export function withoutEmpty<T extends object>(content: T): T {
   const rows = (key: string) => (content as Record<string, EntryRow[] | null | undefined>)[key];
-  const kept = ['experience', 'education', 'projects', 'certifications', 'languages'].filter(rows)
+  const kept = ['experience', 'education', 'projects', 'certifications', 'languages', 'other_sections'].filter(rows)
     .map((key) => [key, rows(key)?.filter((row) => !isBlank({ ...row, is_current: false }))]);
-  return { ...content, ...Object.fromEntries(kept) };
+  const contacts = (content as { contacts?: { others?: EntryRow[] | null } | null }).contacts;
+  const links = contacts?.others?.length ? { contacts: { ...contacts, others: contacts.others.filter((link) => !isBlank(link)) } } : {};
+  return { ...content, ...Object.fromEntries(kept), ...links };
 }
 
 /** The same answers, as an internship. */

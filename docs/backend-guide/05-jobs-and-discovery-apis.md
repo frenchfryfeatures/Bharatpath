@@ -923,8 +923,8 @@ field out.
 
 ### `GET` and `PUT /candidate/profile/career` — every job, internship, project and study
 
-`GET` gives `experience`, `projects` and `education` in the order they are printed, `languages`
-(`name`, `proficiency`), `records` (what each
+`GET` gives `experience`, `projects` and `education` in the order they are printed, the builder's
+"More" (`certifications`, `languages`, `achievements`, `interests`, `other_sections`), `records` (what each
 job and study holds beside the resume: salary, notice period, industry, course), `study_levels` (one for
 each study), `team_size_managed`, a `revision`, and `resume`:
 
@@ -935,8 +935,9 @@ each study), `team_size_managed`, a `revision`, and `resume`:
 | `FILE`, `TEXT` | They gave us a file or a text. `409 resume_choice_needed` (`params.resume`) until the save says `resume_choice`: `NEW` makes a resume of ours, `KEEP` saves the profile and leaves theirs. |
 
 `PUT` takes the lists, `records`, `team_size_managed` and `expected_revision` (`409 profile_changed` when it is
-an older one), and optionally `languages`, `no_job_yet` and `resume_choice`. Without `languages`, as an older app
-sends it, they stay as they are. It answers as `GET` does, with `profile` beside it.
+an older one), and optionally the five lists of "More", `no_job_yet` and `resume_choice`. A list that is not
+sent, as from an older app, stays as it is. A date of birth or another personal detail written in `interests` or
+`other_sections` is `422 resume_builder_personal_detail`. It answers as `GET` does, with `profile` beside it.
 A salary alone, or another order alone, makes no resume. Only an entry that was changed is checked:
 `422 career_entry_invalid` with `params.section`, `entry`, `field` and `reason` (`END_BEFORE_START`,
 `TOO_FAR_AHEAD`, `TOO_LONG`, `TOO_HIGH`, `NOT_A_LINK`, `NOT_A_DATE`). A missing answer never refuses a save.

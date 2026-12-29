@@ -2,6 +2,7 @@ import { parseResumeDate, resumeDatesOutOfOrder } from '@/utils/resumeDate';
 import { indianMobileError } from '@/utils/indianMobile';
 import type { ResumeBuilderContent, ResumeStyle, ResumeTemplateKey } from '@/services/api/resumeBuilder';
 import type { CareerRecords } from '@/utils/careerRecords';
+import { isBlank, type EntryRow } from '@/utils/quickResume';
 export type BuilderDraft = {
   template_key: ResumeTemplateKey;
   content: ResumeBuilderContent;
@@ -21,6 +22,8 @@ export type Row = Record<string, unknown>;
 export type Field = {
   key: string;
   label: string;
+  /** What a screen reader calls it, when the label beside it is only a hint. */
+  spoken?: string;
   kind?: 'long' | 'list' | 'lines' | 'date' | 'boolean' | 'email' | 'phone' | 'url' | 'city' | 'select';
   required?: boolean;
   /** A comma-separated list that offers skill names while it is typed. */
@@ -162,7 +165,7 @@ const listLimits: Record<string, { one: string; many: string; items: number; len
   achievements: { one: 'achievement', many: 'achievements', items: 60, length: 5000 },
   interests: { one: 'interest', many: 'interests', items: 40, length: 300 },
 };
-function listError(key: string, value: unknown): string | undefined {
+export function listError(key: string, value: unknown): string | undefined {
   const limit = listLimits[key];
   if (!limit || !Array.isArray(value)) return undefined;
   if (value.some(item => String(item).length > limit.length)) return `Keep each ${limit.one} under ${limit.length} characters.`;
@@ -193,6 +196,8 @@ export function rowErrors(section: string, row: Row, relaxed = false): Record<st
     errors[endKey] = 'The ending date must not be before the starting date.';
   return errors;
 }
+/** What cannot stay as it is in one of the lists beside work and studies. One left empty is only left off the resume. */
+export const moreErrors = (section: string, row: Row): Record<string, string> => (isBlank(row as EntryRow) ? {} : rowErrors(section, row, section !== 'contact_links'));
 export function stepErrors(step: number, content: ResumeBuilderContent, names = steps): string[] {
   const name = names[step];
   if (name === 'Personal Information') {
@@ -200,13 +205,13 @@ export function stepErrors(step: number, content: ResumeBuilderContent, names = 
     if(content.contacts?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(content.contacts.email.trim()))errors.push('Enter a valid email address.');
     const phoneError = indianMobileError(content.contacts?.phone);
     if (phoneError) errors.push(phoneError);
-    for(const link of content.contacts?.others||[])errors.push(...Object.values(rowErrors('contact_links',link)));
+    for(const link of content.contacts?.others||[])errors.push(...Object.values(moreErrors('contact_links',link as unknown as Row)));
     return errors;
   }
   const keys = name === 'Experience' ? ['experience'] : name === 'Education' && names === steps ? ['education'] : name === 'Projects' ? ['projects'] : name === 'More' ? ['certifications', 'languages', 'other_sections'] : [];
   const lists = name === 'Skills' ? ['skills'] : name === 'More' ? ['achievements', 'interests'] : [];
   const tooMuch = lists.flatMap(key => listError(key, content[key as keyof ResumeBuilderContent]) ?? []);
-  return tooMuch.concat(keys.flatMap(key => ((content[key as keyof ResumeBuilderContent] || []) as Row[]).flatMap((row, index) => Object.values(rowErrors(key, row)).map(error => `${sections[key].singular} ${index + 1}: ${error}`))));
+  return tooMuch.concat(keys.flatMap(key => ((content[key as keyof ResumeBuilderContent] || []) as Row[]).flatMap((row, index) => Object.values(name === 'More' ? moreErrors(key, row) : rowErrors(key, row)).map(error => `${sections[key].singular} ${index + 1}: ${error}`))));
 }
 export function finalErrors(content: ResumeBuilderContent, names = steps) {
   const errors = names.flatMap((_, step) => stepErrors(step, content, names));

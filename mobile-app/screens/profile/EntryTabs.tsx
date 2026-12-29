@@ -1,5 +1,5 @@
 /**
- * The Work, Education and Languages tabs of Profile details: the same boxes as onboarding.
+ * The Work, Education and More tabs of Profile details: the same boxes as onboarding.
  * It stays while they move between tabs, so a half-typed salary does too, and
  * is made anew when the lists are saved: their order may have changed.
  */
@@ -8,16 +8,17 @@ import { StyleSheet, View } from 'react-native';
 import { BuilderScroll } from '@/components/resume-builder/BuilderFields';
 import { Chip } from '@/components/ui/Chip';
 import { Hint, TextBox, WantedBox } from '@/screens/onboarding/quick/QuickParts';
+import { MORE_LISTS, MoreSections, type MoreList } from '@/screens/onboarding/quick/MoreSections';
 import { StudySection, studyErrors, studyMistakes, useStudies } from '@/screens/onboarding/quick/StudySections';
 import { WorkSection, latestJob, useWork, type OpenEntry } from '@/screens/onboarding/quick/WorkSections';
+import { listError, moreErrors, type Row } from '@/screens/onboarding/resume-builder/model';
 import { Colors } from '@/theme/tokens';
 import { ENTRY_FIELDS } from '@/utils/entryFields';
 import { jobsBeside, studiesOf } from '@/utils/careerRecords';
 import { entryErrors, isBlank, kindOf, type EntryKind, type EntryRow } from '@/utils/quickResume';
-import { LanguageSection, languageError } from './LanguageSection';
 import type { CareerListsState } from './useCareerLists';
 
-export type EntryTab = 'employment' | 'education' | 'languages';
+export type EntryTab = 'employment' | 'education' | 'more';
 export interface EntryTabsHandle {
   /** Opens what cannot be true and says which tab it is on. */
   wrong: () => EntryTab | null;
@@ -65,8 +66,7 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
   const jobAt = tab === 'employment' && at && !WHOLE.includes(at) ? latest : null;
   const [entry, setEntry] = useState<OpenEntry>(jobAt === null ? null : { kind: 'job', index: jobAt });
   const [study, setStudy] = useState<number | null>(studyAt);
-  const languages = (career.content.languages ?? []);
-  const [language, setLanguage] = useState<number | null>(null);
+  const [more, setMore] = useState<{ section: MoreList; index: number } | null>(null);
   const [wanted, setWanted] = useState(jobAt !== null ? boxOf('job', at!) : studyAt !== null ? boxOf('study', at!) : '');
   const openWork = (next: OpenEntry) => { setWanted(''); setEntry(next); };
   const openStudy = (next: number | null) => { setWanted(''); setStudy(next); };
@@ -80,8 +80,11 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
       }
       const index = all.findIndex((each) => Object.keys(studyMistakes(each)).length && !career.wasSaid('education', each.row));
       if (index >= 0) { openStudy(index); return 'education'; }
-      const unnamed = languages.findIndex((row) => languageError(row) && !career.wasSaid('languages', row));
-      if (unnamed >= 0) { setLanguage(unnamed); return 'languages'; }
+      for (const section of MORE_LISTS) {
+        const at = ((career.content[section] ?? []) as unknown as Row[]).findIndex((row) => Object.keys(moreErrors(section, row)).length && !career.wasSaid(section, row));
+        if (at >= 0) { setMore({ section, index: at }); return 'more'; }
+      }
+      if ((['achievements', 'interests'] as const).some((key) => listError(key, career.content[key]))) return 'more';
       return null;
     },
     show: (section, index) => {
@@ -90,6 +93,10 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
         const place = all.findIndex((each) => each.row === (career.content.education as unknown as EntryRow[])?.[index]);
         openStudy(place);
         return { tab: 'education', name: named('study', place, all[place]?.row ?? {}) };
+      }
+      if (section === 'certifications') {
+        setMore({ section, index });
+        return { tab: 'more', name: String(career.content.certifications?.[index]?.name || `Certification ${index + 1}`) };
       }
       const at = section === 'projects' ? { kind: 'project' as const, index } : work.find(index);
       openWork(at);
@@ -104,13 +111,13 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
   return (
     <WantedBox.Provider value={wanted}>
       <BuilderScroll key={tab} bottom={bottom}>
-        {tab === 'languages' ? (
-          <LanguageSection languages={languages} onChange={(next) => career.patch({ languages: next })} open={language} setOpen={setLanguage} />
+        {tab === 'more' ? (
+          <MoreSections content={career.content} patch={(values) => career.patch(values)} openAt={more} />
         ) : tab === 'education' ? (
           <StudySection title="Education" more studies={studies} open={study} setOpen={openStudy} errorsOf={(each) => (each === highest && !isBlank(each.row) ? studyErrors(each) : {})} />
         ) : KINDS.map((kind) => (
           <View key={kind} style={[styles.list, kind !== 'job' && styles.next]}>
-            <WorkSection addBeside kind={kind} work={work} open={entry} setOpen={openWork} errorsOf={errorsOf} lastOne />
+            <WorkSection kind={kind} work={work} open={entry} setOpen={openWork} errorsOf={errorsOf} lastOne />
             {kind === 'job' && never && !jobs.length && <>
               <Chip label="I have not had a job yet" selected={career.noJobYet} onPress={() => career.setNoJobYet(!career.noJobYet)} />
               {career.noJobYet && <Hint>We will save you as a fresher. You can add a job at any time.</Hint>}

@@ -78,7 +78,7 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
       <SlidingTabs label="What to add" selected={shown} onChange={(kind) => { setWrong(undefined); setLook(0); setTab(kind); }}
         options={kinds.map((kind) => ({ key: kind, label: WORDS[kind].tab, count: added(kind) }))} />
       <FieldError>{wrong}</FieldError>
-      <WorkSection key={shown} kind={shown} work={work} titled={false} look={look} errorsOf={tried ? errorsOf : undefined}
+      <WorkSection key={shown} kind={shown} work={work} look={look} errorsOf={tried ? errorsOf : undefined}
         open={typeof open[shown] === 'number' ? { kind: shown, index: open[shown] } : null}
         setOpen={(to) => { setWrong(undefined); show(to?.kind ?? shown, to ? to.index : null); }} />
     </QuickPage>

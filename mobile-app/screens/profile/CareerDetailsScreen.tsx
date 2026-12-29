@@ -4,6 +4,7 @@ import { profileValueText } from "@/services/profile/profileDisplay";
 import { DetailSection, ProfileSummary, ResumeFacts, SectionStatus, type DetailRow } from '@/screens/profile/ProfileOverview';
 import { EntryCards } from '@/screens/profile/EntryCards';
 import { EntryTabs, MAX_TEAM, neededOn, type EntryTabsHandle } from '@/screens/profile/EntryTabs';
+import type { CareerLists } from '@/services/api/careerLists';
 import { useCareerLists } from '@/screens/profile/useCareerLists';
 import type { ResumeChoice } from '@/services/api/careerLists';
 import { useUnderSystemNavigation } from '@/hooks/useUnderSystemNavigation';
@@ -60,13 +61,18 @@ const groups = [
   { key: 'preferences', title: 'About you', tab: 'About you' },
 ];
 /** Kept with the jobs and studies: only where the server takes them there. */
-const LANGUAGES = { key: 'languages', title: 'Languages', tab: 'Languages' };
+const MORE = { key: 'more', title: 'More', tab: 'More' };
 const NOT_LOADED = 'Your profile details could not be loaded. Check your connection and try again.';
-/** Each with how well they know it. */
-const languageRows = (languages: { name?: string | null; proficiency?: string | null }[]): DetailRow[] => {
-  const named = languages.filter((row) => row.name?.trim());
-  const row = (key: string, label: string, value: string | null) => ({ key, label, value, required: false, needed: false });
-  return named.length ? named.map((each, at) => row(`language-${at}`, each.name!.trim(), each.proficiency?.trim() || 'Added')) : [row('languages', 'Languages', null)];
+/** The builder's "More", one line for each part. */
+const moreRows = ({ certifications, languages, achievements, interests, other_sections }: CareerLists): DetailRow[] => {
+  const row = (key: string, label: string, said: (string | null | undefined)[]) => ({ key, label, value: said.map((each) => each?.trim()).filter(Boolean).join(', ') || null, required: false, needed: false });
+  return [
+    row('certifications', 'Certifications', (certifications ?? []).map((each) => each.name)),
+    row('languages', 'Languages', (languages ?? []).map((each) => each.name && (each.proficiency ? `${each.name} (${each.proficiency})` : each.name))),
+    row('achievements', 'Achievements', achievements ?? []),
+    row('interests', 'Interests', interests ?? []),
+    ...(other_sections?.length ? other_sections.map((each, at) => row(`other-${at}`, each.heading?.trim() || 'Additional information', each.items ?? [])) : [row('other', 'Additional information', [])]),
+  ];
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const plural = (count: number, word: string) => (count ? `${count} ${word}${count === 1 ? '' : 's'}` : '');
@@ -109,7 +115,7 @@ export function CareerDetailsScreen({
   /** Every job, internship, project and study. Without them, on an older server, the page is the one it was. */
   const career = useCareerLists();
   const listed = Boolean(career.saved);
-  const pages = career.saved?.languages ? [...groups, LANGUAGES] : groups;
+  const pages = career.saved?.certifications ? [...groups, MORE] : groups;
   const tabs = useRef<EntryTabsHandle | null>(null);
   const [cameFor, setCameFor] = useState<string | null>(null);
   const hideEducationSpecialization = useEducationAutoNA(draft, setDraft);
@@ -650,7 +656,7 @@ export function CareerDetailsScreen({
       if (code === 'career_entry_invalid') {
         const refused = tabs.current?.show(String(params?.section), Number(params?.entry));
         if (refused) {
-          setStep(groups.findIndex((group) => group.key === refused.tab));
+          setStep(pages.findIndex((group) => group.key === refused.tab));
           setError([refused.name, (failure as Error).message].filter(Boolean).join(': '));
           return;
         }
@@ -757,7 +763,7 @@ export function CareerDetailsScreen({
         keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
       >
         {listed && editing && (
-          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : step === 4 ? 'languages' : null} at={cameFor} never={never} handle={tabs} bottom={bottom}>
+          <EntryTabs key={career.saved?.revision} career={career} tab={step === 1 ? 'employment' : step === 2 ? 'education' : step === 4 ? 'more' : null} at={cameFor} never={never} handle={tabs} bottom={bottom}>
             {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {saveButton}
           </EntryTabs>
@@ -1084,11 +1090,11 @@ export function CareerDetailsScreen({
               <EntryCards lists={career.saved} jobRows={aboutAll(1)} studyRows={aboutAll(2)} onEdit={(tab) => show(tab === 'employment' ? 1 : 2)} onAdd={openForm} />
               {skills.length > 0 && <DetailSection title="Skills" rows={skills} onEdit={() => openForm('key_skills')} onAdd={openForm} />}
               <DetailSection title={groups[3].title} rows={rowsOf(3).filter((row) => row.key !== 'key_skills')} onEdit={() => show(3)} onAdd={openForm} />
-              {career.saved.languages && <DetailSection title={LANGUAGES.title} rows={languageRows(career.saved.languages)} onEdit={() => show(4)} onAdd={() => show(4)} />}
+              {career.saved.certifications && <DetailSection title={MORE.title} rows={moreRows(career.saved)} onEdit={() => show(4)} onAdd={() => show(4)} />}
             </> : groups.map((group, at) => (
               <DetailSection key={group.key} title={group.title} rows={rowsOf(at)} onEdit={() => show(at)} onAdd={openForm} />
             ))}
-            <ResumeFacts listed={listed} languages={Boolean(career.saved?.languages)} facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
+            <ResumeFacts listed={listed} more={Boolean(career.saved?.certifications)} facts={profile.professional ?? null} onOpen={() => router.push('/resume-details')}
               note={profile.external_resume_unchanged ? 'Your uploaded file stays as it was. You can keep it, replace it or use the builder to generate a new PDF.' : undefined} />
           </>}
       </ScrollView>}

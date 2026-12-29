@@ -4,8 +4,13 @@ import { getCareerLists, saveCareerLists, type CareerLists, type CareerListsBody
 import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import type { SaveAnswers } from '@/screens/onboarding/quick/WorkSections';
 
+const MORE = ['certifications', 'languages', 'achievements', 'interests', 'other_sections'] as const;
 type Edits = CareerListsBody & { noJobYet: boolean };
-const editsOf = ({ experience, projects, education, records, team_size_managed, languages }: CareerLists): Edits => ({ experience, projects, education, records, team_size_managed, ...(languages ? { languages } : {}), noJobYet: false });
+/** Only what this server sent: an older one refuses a list it does not know. */
+const editsOf = (lists: CareerLists): Edits => {
+  const { experience, projects, education, records, team_size_managed } = lists;
+  return { experience, projects, education, records, team_size_managed, ...Object.fromEntries(MORE.filter((key) => lists[key]).map((key) => [key, lists[key]])), noJobYet: false };
+};
 
 export function useCareerLists() {
   const [saved, setSaved] = useState<CareerLists | null>(null);
@@ -17,7 +22,7 @@ export function useCareerLists() {
   const edit = (values: Partial<Edits>) => { if (latest.current) keep({ ...latest.current, ...values }); };
   const patch: SaveAnswers = (values, records) => edit({ ...(values as Partial<Edits>), ...(records ? { records } : {}) });
 
-  const wasSaid = (section: 'experience' | 'projects' | 'education' | 'languages', row: unknown) =>
+  const wasSaid = (section: 'experience' | 'projects' | 'education' | 'certifications' | 'languages' | 'other_sections', row: unknown) =>
     Boolean(saved?.[section]?.some((each) => JSON.stringify(each) === JSON.stringify(row)));
   return {
     saved,

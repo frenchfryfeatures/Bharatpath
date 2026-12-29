@@ -62,7 +62,7 @@ All require a **candidate** token. Others get 403, no token 401.
 | `GET /candidate/resume-builder/draft` | The saved draft, or a first draft from the CV and the onboarding answers (`saved: false`) |
 | `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content`, optional `style` (§3a) and `records` (below); omitted keeps the saved one |
 | `POST /candidate/resume-builder/draft/from-resume` | Send `resume_version_id` to open that specific version. Returns `{readable, draft}`. If unreadable the draft is null and saved work stays intact. On `409 draft_has_answers`, offer Keep (POST draft/keep) or repeat with `replace: true` after consent. A version belonging to someone else returns 404. |
-| `POST /candidate/resume-builder/draft/reset` | Start again from the CV and the onboarding answers, keeping the template |
+| `POST /candidate/resume-builder/draft/reset` | Start again from the CV and the onboarding answers, keeping the template. `?source=PROFILE` never reads the uploaded CV: it takes the published profile, or before that the profile's answers over the lists its own pages show |
 | `POST /candidate/resume-builder/draft/keep` | Keep the draft as it is although a newer CV exists: clears `out_of_date` without changing the content. `404 resume_builder_draft_missing` if nothing is saved |
 | `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `style`. PNG only since 2026-12-03 (`format: "svg"` is 422) |
 | `POST /candidate/resume-builder/download` | The **saved** draft as `application/pdf`. Counted |

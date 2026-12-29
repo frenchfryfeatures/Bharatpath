@@ -28,18 +28,23 @@ from app.modules.candidate.service import _candidate
 from app.modules.education_taxonomy.domain import level_heading
 from app.modules.resume import service as resume_service
 from app.modules.resume.structuring import (
+    Long,
+    ResumeCertification,
     ResumeEducation,
     ResumeExperience,
     ResumeLanguage,
+    ResumeOtherSection,
     ResumeProject,
+    Short,
     structured_view,
 )
 
 Doc = dict[str, Any]
 ResumeKind = Literal["NONE", "BUILT", "FILE", "TEXT"]
-#: Languages have no dates and nothing private beside them, so nothing but the
-#: reading and the saving of them is here.
-SHOWN = (*professional.LISTS, "languages")
+#: What the resume says beside the jobs and studies, with nothing private beside
+#: it: the "More" of the builder, read and saved here as it stands.
+MORE = ("certifications", "languages", "achievements", "interests", "other_sections")
+SHOWN = (*professional.LISTS, *MORE)
 
 
 class CareerLists(ApiSchema):
@@ -53,7 +58,11 @@ class CareerLists(ApiSchema):
 class CareerListsResponse(CareerLists):
     """In the order they are printed. `study_levels` has one for each study."""
 
+    certifications: Annotated[list[ResumeCertification], Field(max_length=40)]
     languages: Annotated[list[ResumeLanguage], Field(max_length=20)]
+    achievements: Annotated[list[Long], Field(max_length=60)]
+    interests: Annotated[list[Short], Field(max_length=40)]
+    other_sections: Annotated[list[ResumeOtherSection], Field(max_length=20)]
     study_levels: list[str]
     revision: str
     #: What a changed list does to the resume: nothing is published yet, ours is
@@ -67,8 +76,12 @@ class CareerListsSaved(CareerListsResponse):
 
 class CareerListsRequest(CareerLists):
     expected_revision: str
-    #: Absent from an app that does not know of them: they stay as they are.
+    #: Each absent from an app that does not know of it: it stays as it is.
+    certifications: Annotated[list[ResumeCertification] | None, Field(max_length=40)] = None
     languages: Annotated[list[ResumeLanguage] | None, Field(max_length=20)] = None
+    achievements: Annotated[list[Long] | None, Field(max_length=60)] = None
+    interests: Annotated[list[Short] | None, Field(max_length=40)] = None
+    other_sections: Annotated[list[ResumeOtherSection] | None, Field(max_length=20)] = None
     no_job_yet: bool = False
     resume_choice: Literal["NEW", "KEEP"] | None = None
 
@@ -159,15 +172,19 @@ async def save(
     sent = payload.model_dump(mode="json")
     new = {
         **base,
-        # Another order alone is no change: it is worked out when it is shown.
+        # Another order of jobs or studies alone is no change: it is worked out
+        # when they are shown. The rest is kept in the order they gave it.
         **{
-            key: base[key] if _counted(sent[key]) == _counted(base[key]) else sent[key]
+            key: base[key]
+            if key in professional.LISTS and _counted(sent[key]) == _counted(base[key])
+            else sent[key]
             for key in SHOWN
             if sent[key] is not None
         },
     }
     levels = await career_service._levels(session, new, payload.records)
     _check(base, new, levels)
+    _check_more(base, new)
     builder.check_size(new)
     old = _answered(profile.details, base, new, payload)
     row = await repository.get_profile(session, user_id=ctx.user_id)
@@ -350,6 +367,33 @@ def _check(base: Doc, new: Doc, levels: list[str]) -> None:
                     title="Check the dates, the link and the grade of this entry.",
                     params={"section": section, "entry": i, "field": field, "reason": reason},
                 )
+
+
+def _check_more(base: Doc, new: Doc) -> None:
+    """The builder's two rules, held only to what they wrote now."""
+    from app.modules.resume_builder.domain import malformed_date_fields, personal_detail_fields
+    from app.modules.resume_builder.service import PersonalDetailError
+
+    written = {
+        key: [each for each in new[key] if each not in base[key]]
+        for key in ("other_sections", "interests")
+    }
+    if personal := personal_detail_fields(written):
+        raise PersonalDetailError(params={"fields": personal})
+    for i, entry in enumerate(new["certifications"]):
+        if entry in base["certifications"]:
+            continue
+        if bad := malformed_date_fields({"certifications": [entry]}):
+            raise ValidationError(
+                code="career_entry_invalid",
+                title="Check the dates of this entry.",
+                params={
+                    "section": "certifications",
+                    "entry": i,
+                    "field": bad[0].split("].")[1],
+                    "reason": "NOT_A_DATE",
+                },
+            )
 
 
 def _unlike(entry: Doc, earlier: list[Doc]) -> Doc:

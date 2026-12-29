@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Resume pages: every detail shown, sync from the profile, and one More for all
+
+The user's second batch on the resume pages, server and app. **Not tested yet, by their choice**: one run at
+the end. Types and lint are clean.
+
+- **Your details shows every part of a resume**, with "Not added yet" where there is nothing (`everySection`, `basicRows`).
+- **The editor looks like that page**: the same header, round buttons and small headings with an icon. Its steps
+  are the app's own sliding tabs, and any of them can be opened: saving at the end still checks them all.
+- **Sync takes the profile, never the uploaded file** (`POST draft/reset?source=PROFILE`). Before anything is
+  published, the profile's own lists are the draft, so those stay and the profile's answers go over the rest. An
+  installed app sends no `source` and gets what it got. The cloud is gone: the sync icon has the tick, and a failed save shows there.
+- **Profile details has a More tab** in place of Languages: certifications, languages, achievements, interests and
+  additional information, saved with the jobs and studies (`career_lists.MORE`).
+- **One set of boxes and one Add button** (`MoreSections.tsx`, `ListTitle`) in onboarding, Check your details, the
+  builder and the profile. A certification needs only its name now, as it already did in Check your details.
+- The words above the templates are behind an info icon, and the header's title is 18 again.
+
+---
+
 ## 2026-12-29 — Resume builder: changes under each box, and one button at the bottom
 
 The user's changes to the app's resume builder. **Not tested yet, by their choice**: they have more to

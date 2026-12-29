@@ -49,6 +49,8 @@ import {
 import { ApiError } from '@/services/api/client';
 import { extractCandidateResumeInfo } from '@/services/profile/extractedResume';
 import {
+  basicRows,
+  everySection,
   readyStructuredResume,
   structuredResumeSections,
 } from '@/services/profile/structuredResume';
@@ -200,7 +202,7 @@ export function ReviewDetailsScreen({
     [details],
   );
   const sections = useMemo(() => {
-    if (structuredResume) return structuredResumeSections(structuredResume, details?.study_levels);
+    if (structuredResume) return everySection(structuredResumeSections(structuredResume, details?.study_levels));
     return details?.sections || null;
   }, [details?.sections, details?.study_levels, structuredResume]);
   const structuredStatus =
@@ -622,6 +624,8 @@ export function ReviewDetailsScreen({
                   const unclearCount =
                     section.items?.filter((item) => item.unclear).length || 0;
                   const hasWarning = unclearCount > 0;
+                  // Every part is shown, so they can see what they have not said yet.
+                  const empty = Boolean(structuredResume) && section.kind !== 'header' && !section.body;
 
                   return (
                     <View key={`section-${idx}`} style={styles.detailCard}>
@@ -635,14 +639,25 @@ export function ReviewDetailsScreen({
                             <WarningCircle size={13} color="#7A5C0E" weight="fill" />
                             <Text style={styles.unclearBadgeText}>{unclearCount} unclear</Text>
                           </View>
-                        ) : (
+                        ) : !empty ? (
                           <CheckCircle size={18} color="#1F6B45" weight="fill" />
-                        )}
+                        ) : null}
 
                       </View>
 
                       {/* Card Body by Kind */}
-                      {section.items ? (
+                      {empty ? (
+                        <Text style={styles.notAdded}>Not added yet</Text>
+                      ) : section.kind === 'header' && structuredResume ? (
+                        <View style={styles.keyValueList}>
+                          {basicRows(structuredResume).map(({ label, value }, at) => (
+                            <View key={`${label}-${at}`} style={styles.keyValueRow}>
+                              <Text style={styles.keyText}>{label}</Text>
+                              <Text style={value ? styles.valueText : styles.notAdded}>{value || 'Not added yet'}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : section.items ? (
                         /* CHIP ITEMS (Skills, Languages, Certifications) */
                         <View style={styles.chipsWrapRow}>
                           {section.items.map((item, itemIdx) =>
@@ -1241,6 +1256,7 @@ const styles = StyleSheet.create({
   keyValueList: {
     gap: 12,
   },
+  notAdded: { flexShrink: 1, fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 20, color: '#788194' },
   keyValueRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

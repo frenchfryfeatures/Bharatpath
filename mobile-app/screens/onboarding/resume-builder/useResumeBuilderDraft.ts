@@ -172,11 +172,11 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       explicitSaves.current--;
     }
   }, []);
-  /** Fill the draft again from the uploaded resume and the profile answers. */
-  const refill = useCallback(async () => {
+  /** Fill the draft again: from their profile, or from the newer resume they uploaded. */
+  const refill = useCallback(async (source: 'PROFILE' | 'RESUME') => {
     // A save still waiting would land on top of the refilled draft.
     await flush().catch(() => { });
-    await api.resetResumeDraft();
+    await api.resetResumeDraft(source);
     // What the builder was opened with is now older than the draft itself.
     initialDocument.current = undefined;
     await backup(null).catch(() => { });

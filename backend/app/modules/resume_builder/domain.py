@@ -496,14 +496,19 @@ def filled(doc: Mapping[str, Any]) -> dict[str, Any]:
 
     The draft keeps them until the student removes them. Whatever is made from
     the draft -- the PDF, the scored text, the profile -- is made from this."""
-    return {
+    result = {
         **doc,
         **{
             key: [row for row in _dicts(doc[key]) if says_something(row)]
-            for key in ENTRIES
+            for key in (*ENTRIES, "other_sections")
             if doc.get(key)
         },
     }
+    contacts = doc.get("contacts")
+    if isinstance(contacts, Mapping) and contacts.get("others"):
+        links = [link for link in _dicts(contacts["others"]) if says_something(link)]
+        result["contacts"] = {**contacts, "others": links}
+    return result
 
 
 def content_hash(doc: Mapping[str, Any]) -> str:
@@ -598,6 +603,22 @@ def prefill(
     if not resume:
         return answers
     return printable(_merged(resume=resume, answers=answers))
+
+
+def from_profile(kept: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, Any]:
+    """A draft that says what the profile says, before anything is published.
+
+    `kept` is the draft: the profile's own pages keep their jobs, studies and
+    the rest of the lists in it until then. `answers` is `prefill` without a
+    resume, and wins wherever it says something."""
+    doc = copy.deepcopy(dict(kept))
+    for key in ("full_name", "headline", "location", "skills"):
+        doc[key] = answers.get(key) or doc.get(key) or ([] if key == "skills" else "")
+    given = {key: value for key, value in (answers.get("contacts") or {}).items() if value}
+    doc["contacts"] = {**(doc.get("contacts") or {}), **given}
+    for key in ("experience", "education"):
+        doc[key] = doc.get(key) or answers.get(key) or []
+    return printable(doc)
 
 
 def with_languages(doc: dict[str, Any], names: Sequence[str]) -> dict[str, Any]:
