@@ -42,7 +42,7 @@ function Bar({ title, onBack, className = "" }: Readonly<{ title: string; onBack
       >
         <ArrowLeft size={18} aria-hidden="true" />
       </button>
-      <p className="m-0 text-[16px] font-semibold text-[#0A1931]">{title}</p>
+      <p className="text-[16px] font-semibold text-[#0A1931]">{title}</p>
     </div>
   );
 }
@@ -167,7 +167,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
           />
         </div>
         {flow.notice && (
-          <p role="status" className="m-0 flex items-center gap-2 rounded-[14px] bg-[#E6F1EA] px-4 py-3 text-[14px] font-medium leading-5 text-[#1F6B45]">
+          <p role="status" className="flex items-center gap-2 rounded-[14px] bg-[#E6F1EA] px-4 py-3 text-[14px] font-medium leading-5 text-[#1F6B45]">
             <Mail size={16} className="shrink-0" aria-hidden="true" />
             New verification code sent to your email!
           </p>
@@ -186,7 +186,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
           Verify &amp; Continue
         </PillButton>
         <div className="flex flex-col items-center gap-2 text-center text-[14px] leading-5 text-[#5F6B80]">
-          <p className="m-0">
+          <p>
             Didn&apos;t receive the email?{" "}
             {wait.left > 0 ? (
               <span className="font-medium">Resend in {wait.left}s</span>
@@ -196,7 +196,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
               </button>
             )}
           </p>
-          <p className="m-0 text-[13px]">The code expires in 15 minutes. Check spam or junk folders if not received.</p>
+          <p className="text-[13px]">The code expires in 15 minutes. Check spam or junk folders if not received.</p>
         </div>
       </form>
     );
@@ -295,7 +295,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
           onChange={typed(setPassword)}
         />
         {password && (
-          <ul id="signup-password-rules" className="m-0 mt-2 grid list-none gap-2 rounded-[14px] border border-[#E7E0D4] bg-[#F7F4EC] p-3.5 sm:grid-cols-2">
+          <ul id="signup-password-rules" className="mt-2 grid list-none gap-2 rounded-[14px] border border-[#E7E0D4] bg-[#F7F4EC] p-3.5 sm:grid-cols-2">
             {PASSWORD_RULES.map(({ label, met }) => (
               <li key={label}>
                 <Rule met={met(password)}>{label}<span className="sr-only">{met(password) ? ": met" : ": not met"}</span></Rule>
@@ -323,7 +323,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
 
       {invite && (
         <div className="flex flex-col items-start gap-1">
-          <p className="m-0 flex w-full items-center gap-2 text-[14px] leading-5 text-[#3A4761]">
+          <p className="flex w-full items-center gap-2 text-[14px] leading-5 text-[#3A4761]">
             <Gift size={18} className="shrink-0 text-[#5F4DB2]" aria-hidden="true" />
             <span className="min-w-0 break-words">Invited with {invite}</span>
             {!flow.busy && (
@@ -346,7 +346,7 @@ export function AccountStep({ onBack, onSignedUp }: Readonly<AccountStepProps>) 
       <PillButton type="submit" size="compact" isLoading={flow.busy} className="mt-2">
         Create Account <ArrowRight size={19} aria-hidden="true" />
       </PillButton>
-      <p className="m-0 text-center text-[14px] leading-5 text-[#5F6B80]">
+      <p className="text-center text-[14px] leading-5 text-[#5F6B80]">
         Already have an account?{" "}
         <Link href="/login?as=student" className={LINK}>Sign In</Link>
       </p>

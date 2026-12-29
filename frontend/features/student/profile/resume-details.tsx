@@ -172,7 +172,7 @@ export function ResumeDetails() {
                 <h1 className="mx-auto mt-4 max-w-md text-xl font-semibold leading-7 text-[#0A1931]">No resume found on your profile yet.</h1>
                 <button
                   type="button"
-                  onClick={() => router.push("/signup/student")}
+                  onClick={() => router.push("/signup/student?step=resume")}
                   className="mt-6 cursor-pointer rounded-full bg-[#5F4DB2] px-6 py-3 text-[14px] font-semibold text-white hover:bg-[#4A3E8F]"
                 >
                   Upload a Resume
@@ -224,27 +224,27 @@ export function ResumeDetails() {
                   )}
                 </section>
                 {needed && !reviewing && (
-                  <p role="status" className="m-0 rounded-[14px] bg-[#F1EAF7] p-3.5 text-[14px] leading-5 text-[#3A4761]">
+                  <p role="status" className="rounded-[14px] bg-[#F1EAF7] p-3.5 text-[14px] leading-5 text-[#3A4761]">
                     Your new resume is saved. A few answers about it are still missing.{" "}
                     <Link href={profileFieldHref(needed.key)} className="inline-block font-semibold text-[#5F4DB2] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[#5F4DB2]">Add them</Link>
                   </p>
                 )}
                 {reviewing && (
                   <section className="space-y-3 rounded-[14px] bg-[#F1EAF7] p-4 text-[14px] leading-[21px] text-[#3A4761]">
-                    <h2 className="m-0 text-[15px] font-semibold text-[#0A1931]">Changes to your profile</h2>
+                    <h2 className="text-[15px] font-semibold text-[#0A1931]">Changes to your profile</h2>
                     {!proposed ? review.isError
                       ? <button type="button" onClick={() => void review.refetch()} className="min-h-11 cursor-pointer font-semibold text-[#5F4DB2] underline underline-offset-2">Couldn’t compare. Try again</button>
-                      : <p role="status" className="m-0">Comparing details…</p>
-                      : !proposed.readable ? <p className="m-0">We couldn’t read this file. Saving will only replace your resume.</p>
-                      : !Object.keys(proposed.changes).length ? <p className="m-0">No profile changes.</p>
+                      : <p role="status">Comparing details…</p>
+                      : !proposed.readable ? <p>We couldn’t read this file. Saving will only replace your resume.</p>
+                      : !Object.keys(proposed.changes).length ? <p>No profile changes.</p>
                       : <>
-                        <p className="m-0">Saving applies these changes. Missing details and account contacts stay as they are.</p>
+                        <p>Saving applies these changes. Missing details and account contacts stay as they are.</p>
                         {Object.entries(proposed.changes).map(([key, value]) => (
                           <div key={key} className="space-y-1.5">
-                            <h3 className="m-0 text-[14px] font-semibold text-[#0A1931]">{inWords(key)}</h3>
+                            <h3 className="text-[14px] font-semibold text-[#0A1931]">{inWords(key)}</h3>
                             <div className="grid gap-2 sm:grid-cols-2">
                               {([["Before", value.before], ["After", value.after]] as const).map(([when, said]) => (
-                                <p key={when} className="m-0 min-w-0 whitespace-pre-line break-words rounded-[10px] bg-white px-3 py-2 text-[13px] leading-5">
+                                <p key={when} className="min-w-0 whitespace-pre-line break-words rounded-[10px] bg-white px-3 py-2 text-[13px] leading-5">
                                   <span className="font-semibold text-[#5F6B80]">{when} · </span>{describeChange(key, said, describeFact)}
                                 </p>
                               ))}

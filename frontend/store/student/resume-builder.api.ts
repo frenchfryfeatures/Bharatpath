@@ -128,7 +128,7 @@ const ONBOARDING = { type: "Student", id: "ONBOARDING" } as const;
 export const studentResumeBuilderApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getBuilderTemplates: builder.query<
-      { templates: BuilderTemplate[]; default: BuilderTemplateKey; fonts: BuilderFont[]; accents: BuilderAccent[] },
+      { version: string; templates: BuilderTemplate[]; default: BuilderTemplateKey; fonts: BuilderFont[]; accents: BuilderAccent[] },
       void
     >({ query: () => `${BASE}/templates` }),
 

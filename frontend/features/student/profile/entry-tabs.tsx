@@ -51,7 +51,7 @@ export function neededOn(career: CareerListsState, never: boolean, left: { emplo
   };
 }
 
-export function EntryTabs({ career, tab, at, never, handleRef }: {
+export function EntryTabs({ career, tab, at, never, handleRef, onUnread }: {
   career: CareerListsState;
   tab: EntryTab | null;
   /** The answer they came to fill, or the part of "More". */
@@ -59,6 +59,8 @@ export function EntryTabs({ career, tab, at, never, handleRef }: {
   /** They were never asked whether they have worked. */
   never: boolean;
   handleRef: RefObject<EntryTabsHandle | null>;
+  /** Whether a salary is typed that cannot be read: it is not in their answers yet. */
+  onUnread: (unread: boolean) => void;
 }) {
   const work = useWork(career);
   const studies = useStudies(career);
@@ -73,6 +75,9 @@ export function EntryTabs({ career, tab, at, never, handleRef }: {
   /** Said on its box until that entry is changed. */
   const [refused, setRefused] = useState<{ row: unknown; field: string; message: string } | null>(null);
   const place = useRef<HTMLDivElement>(null);
+  const unread = jobs.some((_, index) => work.typedPay(index));
+
+  useEffect(() => { onUnread(unread); }, [unread, onUnread]);
 
   useEffect(() => { if (box && place.current) focusField(box.key, place.current); }, [box]);
 

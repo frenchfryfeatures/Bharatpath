@@ -52,7 +52,7 @@ test("the advice is numbered, each page says which it is, and one press opens it
   pages[1].props.onClick();
   assert.equal(page.find((node) => node.type?.name === "FromPage").props.index, 1);
   page.find((node) => node.type?.name === "ResumePreviewDialog").props.onClose();
-  assert.equal(page.find((node) => node.type?.name === "ResumePreviewDialog"), undefined);
+  assert.equal(page.find((node) => node.type?.name === "ResumePreviewDialog").props.open, false);
 });
 
 test("no comments is said plainly, whatever the reason", async () => {

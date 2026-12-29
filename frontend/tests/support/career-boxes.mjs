@@ -19,7 +19,7 @@ export const given = (world = {}) => ({
   },
   "@/features/student/profile/taxonomy-field": { TaxonomyField: box },
   "@/components/ui/city-combobox": { CityCombobox: ({ id, value }) => createElement("input", { id, defaultValue: value }) },
-  "@/store/student": { useGetBuilderSkillsQuery: () => ({ data: world.skills ?? [] }) },
+  "@/store/student": { useGetBuilderSkillsQuery: () => ({ data: world.skills ?? [] }), usePreviewBuilderMutation: () => [() => ({ unwrap: async () => ({ mime: "image/png", pages: [] }) })] },
   "@/lib/hooks/use-debounced-value": { useDebouncedValue: (value) => value },
   "@/assets/bharatpath-icon.png": "",
   "@/lib/resume/editor-contract.json": file("lib/resume/editor-contract.json"),

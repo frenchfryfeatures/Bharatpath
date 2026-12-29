@@ -148,7 +148,7 @@ export function ListSection({ section, items, onChange, openAt, error, renderCha
   );
 }
 
-const Wrong = ({ children }: { children: string }) => <p role="alert" className="m-0 text-[13px] font-medium text-[#993A22]">{children}</p>;
+const Wrong = ({ children }: { children: string }) => <p role="alert" className="text-[13px] font-medium text-[#993A22]">{children}</p>;
 
 function MoreBox({ field: { key, label, kind }, value, onChange, ...box }: {
   field: MoreField; value: unknown; onChange: (value: unknown) => void; optional: boolean; error?: string; change: ReactNode;

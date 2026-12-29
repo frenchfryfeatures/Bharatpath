@@ -203,3 +203,23 @@ test("leaving is asked about only when something was changed", () => {
   assert.deepEqual(typed.calls, ["closed"]);
   assert.equal(typed.entry("WorkSection", { kind: "job" }).props.work.rows("job")[0].company, "Reliance Retail");
 });
+
+test("a salary that cannot be read is never dropped by Save or by Close", async () => {
+  const [now, before] = LISTS.records.jobs; // No salary is kept for the second, so nothing kept has changed.
+  const form = editor({ tab: "employment" }, { lists: { ...LISTS, records: { ...LISTS.records, jobs: [now, { ...before, annual_salary: null }] } } });
+  form.entry("WorkSection", { kind: "job" }).props.work.pay(1, "12.5.3", "INR");
+  form.find("SlidingTabs").props.onChange("basic");
+  await form.send();
+  assert.deepEqual([names(form), form.state.shown, form.calls], [[], [], []]);
+  assert.equal(form.find("SlidingTabs").props.selected, "employment");
+  assert.equal(form.state.guarded, true, "leaving the page asks first");
+});
+
+test("Save leaves the box first, so a badge still being typed is saved with it", async () => {
+  let left = 0;
+  class HTMLInputElement { blur() { left += 1; form.box("current_city").props.onChange("Nagpur"); } }
+  const form = editor({}, {}, { HTMLInputElement, HTMLTextAreaElement: class {}, document: { querySelector: () => null, activeElement: new HTMLInputElement() } });
+  await form.send();
+  assert.equal(left, 1);
+  assert.equal(body(form, "details").details.current_city, "Nagpur");
+});

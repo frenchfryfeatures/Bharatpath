@@ -68,7 +68,7 @@ export function world(given_ = {}) {
   return { state, modules };
 }
 const browser = {
-  document: { querySelector: () => null }, requestAnimationFrame: (run) => run(),
+  document: { querySelector: () => null, activeElement: null }, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, requestAnimationFrame: (run) => run(),
   window: { location: { hash: "" }, matchMedia: () => ({ matches: true }), addEventListener() {}, removeEventListener() {} },
 };
 
@@ -89,12 +89,12 @@ export function run(file, name, props, given_, extra = {}, globals = {}) {
     state, draw,
     find: (type, match = {}) => draw().find((node) => named(node, type) && Object.entries(match).every(([key, value]) => node.props[key] === value)),
     /** Presses Save as the browser does. */
-    send: async () => { draw().find((node) => node.type === "form").props.onSubmit({ preventDefault() {} }); await settled(); },
+    send: async () => { draw().find((node) => node.type === "form").props.onSubmit({ preventDefault() {} }); draw(); await settled(); },
   };
 }
 
 /** The form with the lists it is given on the page, and the boxes of its entries. */
-export function editor(props = {}, given_ = {}) {
+export function editor(props = {}, given_ = {}, globals = {}) {
   const calls = [];
   const told = (name) => () => calls.push(name);
   let entries = [];
@@ -107,7 +107,7 @@ export function editor(props = {}, given_ = {}) {
     return tree;
   }, "", {
     tab: "basic", fields: given_.fields ?? FIELDS, name: "Meena Kulkarni", email: "meena@example.test", onDone: told("done"), onClose: told("closed"), onReload: told("reload"), ...props,
-  }, given_);
+  }, given_, {}, globals);
   return {
     ...page, calls,
     /** One of our own boxes, by its answer. */

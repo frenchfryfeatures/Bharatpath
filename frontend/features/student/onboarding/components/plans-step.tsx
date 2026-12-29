@@ -78,6 +78,8 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
   const [codeError, setCodeError] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
   const lastPreview = useRef(0);
+  /** The code being checked: another plan is priced with it too. */
+  const checking = useRef<string | null>(null);
 
   const plans = [...plansQuery.data ?? []].sort((a, b) => a.months - b.months);
   const plan = plans.find(({ code }) => code === selected) ?? plans[0];
@@ -112,6 +114,7 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
 
   async function priceWith(planCode: string, discountCode: string) {
     const request = ++lastPreview.current;
+    checking.current = discountCode;
     setPricing(true);
     setCodeError(null);
     try {
@@ -126,18 +129,23 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
       setAppliedCode(null);
       setCodeError(getApiErrorMessage(failure, "That code could not be applied."));
     } finally {
-      if (request === lastPreview.current) setPricing(false);
+      if (request === lastPreview.current) {
+        checking.current = null;
+        setPricing(false);
+      }
     }
   }
 
   function choose(planCode: string) {
     setSelected(planCode);
     setPrice(null); // It was the other plan's price.
-    if (appliedCode) void priceWith(planCode, appliedCode);
+    const code = checking.current ?? appliedCode;
+    if (code) void priceWith(planCode, code);
   }
 
   function clearCode() {
     lastPreview.current += 1;
+    checking.current = null;
     setPricing(false);
     setTypedCode("");
     setAppliedCode(null);
@@ -177,8 +185,8 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
         <BackArrow onClick={onBack} />
         <div role="alert" className="flex flex-col items-center gap-2 text-center">
           <CircleAlert size={36} className="text-[#993A22]" aria-hidden="true" />
-          <h1 className="m-0 text-[22px] font-semibold leading-7 text-[#0A1931]">Plans unavailable</h1>
-          <p className="m-0 max-w-[380px] text-[14px] leading-5 text-[#5F6B80]">{getApiErrorMessage(failed.error, "Could not load the membership plans.")}</p>
+          <h1 className="text-[22px] font-semibold leading-7 text-[#0A1931]">Plans unavailable</h1>
+          <p className="max-w-[380px] text-[14px] leading-5 text-[#5F6B80]">{getApiErrorMessage(failed.error, "Could not load the membership plans.")}</p>
         </div>
         <PillButton size="compact" onClick={again} isLoading={plansQuery.isFetching || subscription.isFetching} className="w-full">Try again</PillButton>
         <SignUpLinks />
@@ -199,7 +207,7 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
         </div>
       </div>
 
-      <ul aria-label="Membership includes" className="m-0 grid list-none gap-x-6 gap-y-4 rounded-[20px] border border-[#E7E0D4] bg-white p-4 sm:grid-cols-2 sm:p-5">
+      <ul aria-label="Membership includes" className="grid list-none gap-x-6 gap-y-4 rounded-[20px] border border-[#E7E0D4] bg-white p-4 sm:grid-cols-2 sm:p-5">
         {INCLUDED.map(({ icon: Icon, title, detail }) => (
           <li key={title} className="flex items-center gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#5F4DB2] text-[#FFFCF7]"><Icon size={17} aria-hidden="true" /></span>
@@ -211,11 +219,11 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
         ))}
       </ul>
 
-      <fieldset className="m-0 min-w-0 border-0 p-0">
+      <fieldset className="min-w-0 border-0 p-0">
         <legend className="mb-2.5 p-0 text-[11px] font-semibold uppercase leading-4 tracking-[0.14em] text-[#5F6B80]">Choose your path</legend>
         {plans.length === 0 && (
           <div role="status" className="rounded-[16px] border border-[#E7E0D4] bg-[#F7F4EC] p-4 text-[14px] leading-5 text-[#5F6B80]">
-            <p className="m-0">No membership plans are available right now.</p>
+            <p>No membership plans are available right now.</p>
             <button type="button" onClick={again} className="mt-1 min-h-11 cursor-pointer font-semibold text-[#5F4DB2] underline underline-offset-2">Try again</button>
           </div>
         )}
@@ -224,7 +232,7 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
             <label key={each.code}
               className="flex cursor-pointer items-center gap-3 rounded-[18px] border-2 border-[#E7E0D4] bg-white px-4 py-3 transition hover:border-[#C9C0E4] has-checked:border-[#5F4DB2] has-checked:bg-[#F7F4FC] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[#5F4DB2] motion-reduce:transition-none">
               {/* A real radio button, so the arrow keys move between plans. */}
-              <input type="radio" name="membership-plan" value={each.code} checked={each.code === plan?.code} onChange={() => choose(each.code)}
+              <input type="radio" name="membership-plan" value={each.code} checked={each.code === plan?.code} disabled={checkoutState.isLoading} onChange={() => choose(each.code)}
                 className="size-5 shrink-0 cursor-pointer accent-[#5F4DB2] outline-none" />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold leading-5 text-[#0A1931]">
@@ -265,7 +273,7 @@ export function PlansStep({ onSubscribed, onAccess, onBack }: Readonly<PlansStep
           paymentId={payment.payment_id}
           amountMinor={payment.amount_minor}
           currency={payment.currency}
-          title={MEMBERSHIP}
+          title={plan ? `${planName(plan)} membership` : MEMBERSHIP}
           membership={{ listAmountMinor: payment.list_amount_minor }}
           onComplete={readPlan}
           // The bank may have answered in the seconds before they closed it.

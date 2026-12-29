@@ -102,7 +102,7 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, lastO
                   onChange={(typed, currency) => work.pay(index, typed, currency)} />} />
             )}
             {titled === index && (
-              <p role="alert" className="m-0 rounded-xl border border-[#EBC7BA] bg-[#F8E6E0] px-3 py-2 text-[13px] leading-5 text-[#993A22] [overflow-wrap:anywhere]">
+              <p role="alert" className="rounded-xl border border-[#EBC7BA] bg-[#F8E6E0] px-3 py-2 text-[13px] leading-5 text-[#993A22] [overflow-wrap:anywhere]">
                 <strong className="block font-semibold">Change “Your role” first</strong>
                 {`“${text(row.job_title).trim()}” says it was an internship. Give it the title you had in the job, then press this again.`}
               </p>
@@ -123,7 +123,9 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, lastO
       <ConfirmModal variant="student" open={asking?.about === "remove"} tone="danger" icon={<Trash2 size={19} />} title="Remove your only job?"
         description="Its salary, notice period and total work experience go with it, and your profile will say you are a fresher."
         cancelLabel="Keep it" confirmLabel="Remove it" onClose={() => setAsking(null)}
-        onConfirm={() => { setAsking(null); if (asking) removeNow(asking.index); }} />
+        onConfirm={() => { setAsking(null); if (asking) removeNow(asking.index); }}
+        // Until it has gone the page behind it cannot be reached.
+        onClosed={() => { if (document.activeElement === document.body) place.current?.focus(); }} />
     </section>
   );
 }

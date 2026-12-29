@@ -46,7 +46,7 @@ export function focusField(key: string, within: ParentNode = document): boolean 
   return true;
 }
 
-export const Hint = ({ children, id }: { children: ReactNode; id?: string }) => <p id={id} className="m-0 text-[13px] leading-[19px] text-[#5F6B80]">{children}</p>;
+export const Hint = ({ children, id }: { children: ReactNode; id?: string }) => <p id={id} className="text-[13px] leading-[19px] text-[#5F6B80]">{children}</p>;
 
 interface BoxProps {
   label: string;
@@ -155,7 +155,7 @@ export function PlaceBox({ value, onChange, ...box }: BoxProps & { value: string
 export function ListTitle({ children, label, add }: { children: string; label: string; add?: () => void }) {
   return (
     <div className="flex min-h-11 items-center justify-between gap-3">
-      <h3 className="m-0 min-w-0 text-[17px] font-semibold leading-6 text-[#0A1931]">{children}</h3>
+      <h3 className="min-w-0 text-[17px] font-semibold leading-6 text-[#0A1931]">{children}</h3>
       {add && (
         <button type="button" aria-label={label} onClick={add}
           className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#DDD6C7] bg-white px-4 text-[14px] font-semibold text-[#5F4DB2] transition-colors hover:border-[#5F4DB2] hover:bg-[#F7F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2] motion-reduce:transition-none sm:min-h-9">
@@ -186,7 +186,7 @@ export function EntryHead({ title, detail, problem, changed = 0, open, onToggle,
         {!open && under && <span className={`block text-[13px] leading-[19px] ${problem ? "font-medium text-[#993A22]" : "text-[#5F6B80]"}`}>{under}</span>}
         {!open && changed > 0 && <span className="block text-[13px] font-medium leading-[19px] text-[#1F6B45]">{`${changed} ${changed === 1 ? "change" : "changes"}`}</span>}
       </span>
-      <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[#5F4DB2] transition-transform motion-reduce:transition-none ${open ? "" : "rotate-90"}`} />
+      <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[#5F4DB2] transition-transform motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
     </button>
   );
 }
@@ -217,7 +217,7 @@ export function MoreDetails({ filled, children }: { filled: boolean; children: R
     <div className="space-y-4">
       <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} className={`${LINK} w-full justify-between text-[#5F4DB2]`}>
         More details (optional)
-        <ChevronDown size={16} aria-hidden="true" className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "" : "rotate-90"}`} />
+        <ChevronDown size={16} aria-hidden="true" className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
       </button>
       {open && <div id={id} className="space-y-4">{children}</div>}
     </div>

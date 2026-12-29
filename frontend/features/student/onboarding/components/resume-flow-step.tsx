@@ -37,8 +37,8 @@ function Ask({ title, words, answers, busy = false }: { title: string; words: st
   useEffect(() => { heading.current?.focus(); }, [title]);
   return (
     <section className="mx-auto flex w-full max-w-[560px] flex-col gap-4 py-10 sm:py-16">
-      <h1 ref={heading} tabIndex={-1} className="m-0 text-[26px] font-semibold leading-8 tracking-[-0.02em] text-[#0A1931] outline-none">{title}</h1>
-      <p className="m-0 text-[15px] leading-[22px] text-[#5F6B80]">{words}</p>
+      <h1 ref={heading} tabIndex={-1} className="text-[26px] font-semibold leading-8 tracking-[-0.02em] text-[#0A1931] outline-none">{title}</h1>
+      <p className="text-[15px] leading-[22px] text-[#5F6B80]">{words}</p>
       <div className="mt-2 flex flex-col gap-3">
         {answers.map(({ label, onPress, loading }, index) => (
           <PillButton key={label} size="compact" variant={index ? "outline" : "primary"} onClick={onPress} disabled={busy} isLoading={loading}>{label}</PillButton>
@@ -251,7 +251,7 @@ function DraftFlow({ start, source, notice, state, onBack, onBuilt, onChecked, o
   };
 
   if (builder.changedElsewhere) return (
-    <Ask title="Your answers changed somewhere else" words="Open the newer ones to go on. What you typed here since then is not kept."
+    <Ask title="Your answers changed somewhere else" words={builder.failed ? builder.notLoaded : "Open the newer ones to go on. What you typed here since then is not kept."}
       busy={builder.loading} answers={[{ label: "Open the newer one", loading: builder.loading, onPress: () => void builder.openNewer() }]} />
   );
   if ((!builder.loading && !draft) || lost) return (

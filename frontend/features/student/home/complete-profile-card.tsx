@@ -39,7 +39,7 @@ export function CompleteProfileCard({ state }: Readonly<{
         <MissingChips fields={missing} most={NAMED} hrefFor={profileFieldHref} />
         <Action href={profileFieldHref(missing[0].key)} label="Finish profile" />
       </div>
-      <p className="m-0 text-[12px] leading-4 text-[#5F6B80] max-sm:text-center">Not part of your Bharatpath Score.</p>
+      <p className="text-[12px] leading-4 text-[#5F6B80] max-sm:text-center">Not part of your Bharatpath Score.</p>
     </section>
   );
 }
@@ -49,8 +49,8 @@ function Heading({ icon: Icon, title, detail, percent }: Readonly<{ icon: Lucide
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#F1EAF7] text-[#5F4DB2]"><Icon size={20} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
-        <h2 id="complete-profile" className="m-0 text-[16px] font-semibold leading-[22px] text-[#0A1931]">{title}</h2>
-        <p className="m-0 text-[13px] leading-[18px] text-[#5F6B80]">{detail}</p>
+        <h2 id="complete-profile" className="text-[16px] font-semibold leading-[22px] text-[#0A1931]">{title}</h2>
+        <p className="text-[13px] leading-[18px] text-[#5F6B80]">{detail}</p>
       </div>
       {percent !== undefined && <span className="shrink-0 text-[18px] font-semibold leading-6 text-[#5F4DB2]">{`${percent}%`}</span>}
     </div>

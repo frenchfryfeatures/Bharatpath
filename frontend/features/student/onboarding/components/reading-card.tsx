@@ -61,7 +61,7 @@ export function ReadingCard({ name, detail, state, sections }: {
         )}
       </div>
 
-      <ul className="m-0 flex list-none flex-col p-0" aria-live="polite">
+      <ul className="flex list-none flex-col p-0" aria-live="polite">
         {ROWS.map((row, index) => {
           // The server reads in one go and does not say how far it is, so only
           // the first row spins: a timer that ticked the others would be made up.

@@ -48,3 +48,28 @@ test("job preferences open whether or not the profile is finished", () => {
   assert.doesNotMatch(source, /Finish your profile first/);
   assert.match(source, /href=\{profileFieldHref\("notice_period"\)\}/);
 });
+
+test("a salary typed in one currency is read again in the one chosen, and a wrong one is not saved", () => {
+  const sent = [];
+  const page = component("features/student/profile/job-preferences.tsx", {
+    "@/features/student/onboarding/components/ui": { fieldBorder: String, fieldClass: "", PillButton: "PillButton" }, "@/lib/career/profile-field-href": { profileFieldHref: String }, "@/lib/feedback/success-feedback": { showSuccessFeedback() {}, showErrorFeedback() {} }, "@/lib/career/salaryInput": { formatSalaryInput: String },
+    "../salary": component("features/student/salary.ts", {}).exports,
+    "./career-api": { useSaveJobPreferencesMutation: () => [(body) => { sent.push(body); return { unwrap: async () => ({}) }; }, { isLoading: false }] },
+  });
+  const saved = { preferred_roles: [], preferred_industries: [], preferred_locations: [], preferred_salary: 500000, preferred_salary_currency: "INR", work_modes: [], job_types: [], shifts: [] };
+  const draw = () => nodes(page.render(() => page.inside("PreferencesEditor")({ notice: "", saved, options: { work_modes: [], job_types: [], roles: [], industries: [], salary_currencies: [] } })));
+  const box = (id) => draw().find((node) => node.props?.id === id && node.props.onChange).props;
+  const press = () => draw().find((node) => node.type === "form").props.onSubmit({ preventDefault() {} });
+  box("pref-salary").onChange({ target: { value: "75000" } });
+  box("pref-salary-currency").onChange("USD");
+  press();
+  assert.deepEqual([sent[0].preferred_salary, sent[0].preferred_salary_currency], [75000, "USD"]);
+  box("pref-salary").onChange({ target: { value: "7 LPA" } });
+  press();
+  assert.equal(sent.length, 1, "it is not a dollar amount");
+  assert.equal(box("pref-salary")["aria-invalid"], true);
+  box("pref-salary-currency").onChange("INR");
+  assert.equal(box("pref-salary")["aria-invalid"], false);
+  press();
+  assert.equal(sent[1].preferred_salary, 700000);
+});

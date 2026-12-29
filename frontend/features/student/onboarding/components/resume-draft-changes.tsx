@@ -60,7 +60,7 @@ function drawChanges(changes: ResumeChange[], titled = false): ReactNode {
     <div className="min-w-0 space-y-1.5 text-[13px] leading-[18px]">
       {changes.map(({ label, before, after }, index) => (
         <div key={index} className="space-y-1">
-          {titled && <p className="m-0 font-semibold text-[#0A1931]">{label.split(" · ").pop()}</p>}
+          {titled && <p className="font-semibold text-[#0A1931]">{label.split(" · ").pop()}</p>}
           <div className="grid grid-cols-2 overflow-hidden rounded-[10px] border border-[#E6E3E9] [overflow-wrap:anywhere]">
             <Side title="Saved resume" sign="−" value={before} none="Not listed" tone="bg-[#FFF0EF] text-[#923039]" />
             <Side title="Current draft" sign="+" value={after} none="Removed" tone="bg-[#E8F8F0] text-[#106042]" />

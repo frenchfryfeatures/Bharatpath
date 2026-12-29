@@ -559,10 +559,10 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   still says what is missing. The website's job page drops its side column
   with them, but keeps it while they load, or the page would narrow when they
   arrive.
-- **The app's Home never leaves "Recommended Jobs" empty** (2026-12-29). With nothing
+- **Home never leaves "Recommended Jobs" empty**, app and website (2026-12-29). With nothing
   matched it shows the Jobs tab's own first 10 (`/candidate/job-feed`), company listings
-  included, under "Top jobs to get you started". The app alone does this: the two
-  recommendation routes answer as before, and the website is unchanged.
+  included, under "Top jobs to get you started". The two recommendation routes answer
+  as before.
 - **One rule, two sources of terms.** `jobs.domain.match` ranks; the
   `candidate` module serves the routes because only it reads the career
   profile, and `jobs` may not import `candidate` (`candidate.service ->
@@ -1923,12 +1923,13 @@ for app teams is `docs/signup-and-accounts.md`.
 - **First sign-in adopts a pre-made row by email _and pool_** (`_adopt_unlinked`).
   A contact already held by the other pool is 403 `account_contact_in_use`,
   not a 500.
-- **The app asks for codes on the plans page, not at sign-up** (2026-12-29):
-  discount, friend's and college code behind one "Have a code?"
-  (`screens/subscription/PlanCodes.tsx`). A friend's code is added afterwards by
+- **Codes are asked for on the plans page, not at sign-up** (2026-12-29):
+  discount, friend's and college code behind one "Have a code?" (the app's
+  `PlanCodes.tsx`, the website's `plan-codes.tsx`). **Another plan re-prices a code
+  that is applied or still being checked**, and the newest answer alone counts. A friend's code is added afterwards by
   `POST /candidate/referrals/claim`, once and only before the first payment. One
   from an invite link is still recorded at sign-up. A college code still asks
-  for consent first. The website's sign-up is unchanged.
+  for consent first.
 - **Discount codes live in `billing`.** A code lowers the checkout's
   `amount_minor` and is recorded on the payment (`discount_code_id`,
   `list_amount_minor`, both held by `guard_payment_write`). **A use is a
@@ -1952,8 +1953,8 @@ for app teams is `docs/signup-and-accounts.md`.
 
 `candidate/career_lists.py`, `candidate/records.py`, `GET`/`PUT /candidate/profile/career`,
 `backend-guide/05` and `18`, design
-`docs/superpowers/specs/2026-12-29-career-details-everywhere-design.md`. Server and app
-are built; the portals (P1, P2) and the student website (W1-W3) are not.
+`docs/superpowers/specs/2026-12-29-career-details-everywhere-design.md`. The
+server, app and student website are built; the portals (P1, P2) are on their own branch.
 
 - **What is private is never in the resume document.** `professional` holds the entries
   that employers and the model read; salary, notice period, industry and course are
@@ -1964,7 +1965,8 @@ are built; the portals (P1, P2) and the student website (W1-W3) are not.
 - **Stored in the order typed, read in the order printed** (`professional.in_order`): latest
   job first, highest study first, and the student's own order while one level is unknown.
 - **One list of boxes and one way to show an entry**: `backend/tests/fixtures/entry_fields.json`,
-  `mobile-app/utils/entryFields.ts` and `entryView.ts`. A screen never writes its own words for one.
+  `mobile-app/utils/entryFields.ts` and `entryView.ts`, copied to `frontend/lib/career`
+  (`career-web-copies.cjs` fails if a copy differs). A screen never writes its own words for one.
 - **The profile's single answers follow the latest job and the highest study**, both ways
   (`records.onto`, `records.follow`). `follow` takes only what changed, or an old app would
   undo what the builder holds.
@@ -1972,27 +1974,32 @@ are built; the portals (P1, P2) and the student website (W1-W3) are not.
   then the month, the title, and whether they work there now. More than one left means nothing
   says which. The student's own screens show them beside the latest; **our team's page never
   guesses** (`records.for_staff`, `private_answers`) and no client matches them itself.
-- **Only an entry they changed is checked, and nothing missing refuses a save.**
+- **Only an entry they changed is checked, and nothing missing refuses a save.** A salary
+  that cannot be read is not in their answers yet, so it does not count as a change by
+  itself: every Save and Close asks the entries for it (`unread`), or it is dropped.
 - **The builder's "More" is saved with them** (`career_lists.MORE`), each list optional in
   the request: an app that does not send one must never clear it.
 - **Every app panel that comes from the bottom is `BottomSheet`** (`components/layout`), and every
   filter is drawn with `FilterPanel` (`components/filters`), 2026-12-29. Keep the sheet mounted and
   change `visible`; anything that must wait until it has gone goes in `onClosed`. While a filter
-  or a list asks again, the last answer stays on screen, about what was asked then.
+  or a list asks again, the last answer stays on screen, about what was asked then. The website's
+  are `SlidePanel`, `Modal`, `ConfirmModal` and `ResumePreviewDialog`: **keep them mounted and change
+  `open`**, because one that is taken away has no time to leave.
 - **`MoreSections.tsx` is the only place the app draws those lists**, in the builder, Check
   your details and Profile details alike, and `ListTitle` is the only Add button.
 - **How an app page ends above the phone's own bar is `pageBottom`** in the app's
   `utils/systemNavigation.ts`. A new page that only scrolls is added there; one that pins
   something to the bottom adds `insets.bottom` to it first.
 
-## The app's sign-up order — 2026-12-29
+## The sign-up order, app and website — 2026-12-29
 
 Your resume → Check your details → AI comments → the plans → the score being worked out →
-the score → notifications → Home (`mobile-app/app/index.tsx`). The server still names the
-next step; comments and scoring are the app's own pages between two of its answers. The
-website keeps the older order until the app's screens are finished.
+the score → notifications → Home (`mobile-app/app/index.tsx`, and the website's
+`features/student/onboarding`). The server still names the next step; comments and scoring
+are each client's own pages between two of its answers. **Release the server before the
+website**: it asks for `/candidate/onboarding`, `/profile/career` and `/referrals/claim`.
 
-- **Comments are only to read** (`ResumeCommentsScreen.tsx`): no edit link, no new ones on a
+- **Comments are only to read** (`ResumeCommentsScreen.tsx`, `comments-step.tsx`): no edit link, no new ones on a
   press, no download, and the layout is not named. Nothing on that page may stop anyone.
 - **Never remove the notifications page without asking for the yes somewhere else**: it is
   the only page that asks for it at sign-up.

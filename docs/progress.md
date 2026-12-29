@@ -9,6 +9,25 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — The student website follows the app
+
+The student website now has what the app got between 25 and 29 December: sign-up in the app's order (Your resume, quick
+questions, Check your details, comments, plans with "Have a code?", scoring, score, notifications, Home), several jobs,
+internships, projects and studies, Profile details in tabs, the resume builder, the filters and the sliding popups.
+
+- **Release the server first.** The website asks for `/candidate/onboarding`, its `approve` and `finish`,
+  `/profile/career`, `/referrals/claim`, and the builder's `points`, `draft/from-resume` and `source=PROFILE`.
+- A review found faults, fixed with a test for each: a salary read in the old currency, a salary that cannot be read
+  dropped by Save, a code priced for the plan chosen before, and a badge still being typed left out of Save. The salary
+  and the code faults were in the app too and are fixed there (`EntryTabs`, `CareerDetailsScreen`, `SubscribeScreen`).
+- The builder shows a small picture of each template, as the app does.
+- Looked at in a browser with a practice student, 360 to 1280 wide. Not looked at: a real phone, sending a resume file
+  from the website, and lists with many applications or courses.
+- Website: 1,212 tests pass, types and build clean. App tests that were already out of date, left for its full run:
+  `check-details` (15), `sign-up-reasons` (7), `onboarding-flow`, `sign-up-steps` and `profile-overview` (1 each).
+
+---
+
 ## 2026-12-29 — Matching filters, and popups that slide
 
 The user asked for matching filters, no flicker in them, bottom popups that slide, no icons beside the builder's

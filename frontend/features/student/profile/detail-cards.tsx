@@ -15,7 +15,7 @@ import type { DetailRow } from "./detail-rows";
 
 const CARD = "scroll-mt-24 rounded-[18px] border border-[#E7E0D4] bg-white p-4 sm:p-5";
 const EDIT = "relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[14px] font-semibold text-[#5F4DB2] hover:text-[#4A3E8F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]";
-const MUTED = "m-0 text-[13px] leading-[19px] text-[#5F6B80]";
+const MUTED = "text-[13px] leading-[19px] text-[#5F6B80]";
 const LINK = "font-semibold text-[#5F4DB2] underline underline-offset-2";
 const AMBER = "inline-flex items-center gap-1 rounded-full bg-[#F7EFD6] px-2.5 py-0.5 text-[12px] font-medium leading-4 text-[#7A5C0E]";
 const leftOf = (count: number) => `${count} required ${count === 1 ? "detail" : "details"} left`;
@@ -32,7 +32,7 @@ export function ProfileSummary({ percent, missing, onAdd }: {
   return (
     <section aria-label="Profile completed" className={`${CARD} space-y-3`}>
       <div className="flex items-center gap-2">
-        <h2 className="m-0 min-w-0 flex-1 text-[17px] font-semibold leading-6 text-[#0A1931]">{done ? "Your profile is complete" : `Your profile is ${percent}% complete`}</h2>
+        <h2 className="min-w-0 flex-1 text-[17px] font-semibold leading-6 text-[#0A1931]">{done ? "Your profile is complete" : `Your profile is ${percent}% complete`}</h2>
         {done && <CheckCircle2 size={22} aria-hidden="true" className="shrink-0 text-[#1F6B45]" />}
       </div>
       <div role="progressbar" aria-label="Profile completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1.5 overflow-hidden rounded-full bg-[#F0EBDF]">
@@ -50,8 +50,8 @@ export function SectionCard({ id, title, needed, onEdit, children }: { id?: stri
     <section id={id} aria-label={title} className={`${CARD} space-y-2`}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="m-0 text-[16px] font-semibold leading-[22px] text-[#0A1931]">{title}</h2>
-          {needed ? <p className="m-0 text-[13px] font-medium leading-[18px] text-[#7A5C0E]">{leftOf(needed)}</p> : needed === 0 && <SectionStatus needed={0} />}
+          <h2 className="text-[16px] font-semibold leading-[22px] text-[#0A1931]">{title}</h2>
+          {needed ? <p className="text-[13px] font-medium leading-[18px] text-[#7A5C0E]">{leftOf(needed)}</p> : needed === 0 && <SectionStatus needed={0} />}
         </div>
         <button type="button" aria-label={`Edit ${title}`} onClick={onEdit} className={EDIT}><Pencil size={14} aria-hidden="true" />Edit</button>
       </div>
@@ -69,7 +69,7 @@ export const DetailSection = ({ id, title, rows, onEdit, onAdd }: { id?: string;
 /** An empty answer says whether it is needed, and pressing its line opens the form there. */
 export function DetailRows({ rows, onAdd }: { rows: DetailRow[]; onAdd: (key: string) => void }) {
   return (
-    <dl className="m-0 divide-y divide-[#F0EBDF]">
+    <dl className="divide-y divide-[#F0EBDF]">
       {rows.map((row, index) => (
         <div key={index} id={row.key === "headline" ? "profile-headline" : undefined}
           className={`relative scroll-mt-24 gap-x-6 py-2.5 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:items-center ${row.value ? "" : "flex min-h-11 items-center justify-between rounded-lg hover:bg-[#FBF9FE]"}`}>
@@ -77,7 +77,7 @@ export function DetailRows({ rows, onAdd }: { rows: DetailRow[]; onAdd: (key: st
             {row.label}
             {row.required && <span aria-hidden="true" className="text-[#993A22]"> *</span>}
           </dt>
-          <dd className="m-0 min-w-0 text-[14px] font-medium leading-5 text-[#0A1931] [overflow-wrap:anywhere]">
+          <dd className="min-w-0 text-[14px] font-medium leading-5 text-[#0A1931] [overflow-wrap:anywhere]">
             {row.value ?? (
               <button type="button" aria-label={`Add ${row.label.toLowerCase()}, ${row.required ? "required" : "optional"}`} onClick={() => onAdd(row.key)}
                 className="cursor-pointer rounded-full after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]">
@@ -127,19 +127,19 @@ export function ResumeFacts({ facts, unchanged = false, listed = false, more = f
   return (
     <section id="profile-resume" aria-label="From your resume" className={`${CARD} space-y-3`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="m-0 text-[16px] font-semibold leading-[22px] text-[#0A1931]">From your resume</h2>
+        <h2 className="text-[16px] font-semibold leading-[22px] text-[#0A1931]">From your resume</h2>
         {facts && <Link href="/student/profile/resume" aria-label="Edit your resume" className={EDIT}><Pencil size={14} aria-hidden="true" />Edit</Link>}
       </div>
       {unchanged && (
-        <p className="m-0 rounded-xl bg-[#F7EFD6] px-3.5 py-3 text-[13px] leading-5 text-[#7A5C0E]">
+        <p className="rounded-xl bg-[#F7EFD6] px-3.5 py-3 text-[13px] leading-5 text-[#7A5C0E]">
           Your uploaded file stays as it was. You can keep it, <Link href="/student/profile/resume" className="font-semibold underline underline-offset-2">replace it</Link> or{" "}
           <Link href="/student/profile/resume/edit?from=resume-details" className="font-semibold underline underline-offset-2">use the builder</Link> to generate a new PDF.
         </p>
       )}
       {parts.map(([key, value]) => (
         <div key={key} className="space-y-0.5">
-          <h3 className="m-0 text-[14px] font-normal leading-5 text-[#5F6B80] first-letter:uppercase">{key.replaceAll("_", " ")}</h3>
-          {entriesOf(key, value).map((said, index) => <p key={index} className="m-0 line-clamp-3 text-[14px] font-medium leading-5 text-[#0A1931] [overflow-wrap:anywhere]">{said}</p>)}
+          <h3 className="text-[14px] font-normal leading-5 text-[#5F6B80] first-letter:uppercase">{key.replaceAll("_", " ")}</h3>
+          {entriesOf(key, value).map((said, index) => <p key={index} className="line-clamp-3 text-[14px] font-medium leading-5 text-[#0A1931] [overflow-wrap:anywhere]">{said}</p>)}
         </div>
       ))}
       {languages && (

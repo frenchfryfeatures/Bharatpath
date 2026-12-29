@@ -20,7 +20,7 @@ import { PillButton } from "./ui";
 const LAYOUT = "classic";
 /** A4, so nothing jumps when the page arrives. */
 const PAGE = "aspect-[210/297] w-full border border-[#E7E0D4] bg-white";
-const HINT = "m-0 text-[13px] leading-[19px] text-[#5F6B80]";
+const HINT = "text-[13px] leading-[19px] text-[#5F6B80]";
 
 /** The pages bigger, starting at the one they pressed. */
 function FromPage({ index, children }: { index: number; children: ReactNode }) {
@@ -73,14 +73,14 @@ export function CommentsStep({ onBack, onNothing, onContinue }: Readonly<{
       <div className="grid items-start gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
           <section aria-labelledby="ai-comments" className="flex flex-col gap-3 rounded-[20px] bg-[#F1EAF7] p-4 sm:p-5">
-            <h2 id="ai-comments" className="m-0 text-[18px] font-semibold leading-[25px] text-[#0A1931]">AI comments</h2>
+            <h2 id="ai-comments" className="text-[18px] font-semibold leading-[25px] text-[#0A1931]">AI comments</h2>
             <div aria-live="polite">
               {comments === null ? (
-                <p className="m-0 flex items-center gap-2.5 text-[14px] font-medium leading-[21px] text-[#0A1931]">
+                <p className="flex items-center gap-2.5 text-[14px] font-medium leading-[21px] text-[#0A1931]">
                   <Loader2 size={20} className="shrink-0 animate-spin text-[#5F4DB2]" aria-hidden="true" />Reading your resume.
                 </p>
               ) : comments.length ? (
-                <ol className="m-0 flex list-none flex-col gap-3 p-0">
+                <ol className="flex list-none flex-col gap-3 p-0">
                   {comments.map((comment, index) => (
                     <li key={index} className="flex items-start gap-2.5">
                       <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-[#5F4DB2] text-[13px] font-bold text-white">{index + 1}</span>
@@ -113,11 +113,9 @@ export function CommentsStep({ onBack, onNothing, onContinue }: Readonly<{
       <div ref={pinnedBar} data-pinned-bar className="sticky bottom-0 z-20 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
         <PillButton size="compact" onClick={onContinue} className="w-full">Continue</PillButton>
       </div>
-      {resume && open !== null && (
-        <ResumePreviewDialog onClose={() => setOpen(null)}>
-          <FromPage index={open}><ResumePreviewViewer pages={resume.pages} mime={mime} /></FromPage>
-        </ResumePreviewDialog>
-      )}
+      <ResumePreviewDialog open={Boolean(resume) && open !== null} title="Your resume" onClose={() => setOpen(null)}>
+        {resume && open !== null && <FromPage index={open}><ResumePreviewViewer pages={resume.pages} mime={mime} /></FromPage>}
+      </ResumePreviewDialog>
     </div>
   );
 }

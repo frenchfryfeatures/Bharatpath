@@ -39,7 +39,7 @@ export function NamedBox({ name, label, required = false, needed = false, plain 
       </div>
       {children({ id, invalid: Boolean(error), describedBy, required })}
       {hint && <Hint id={`${id}-help`}>{hint}</Hint>}
-      {error && <p id={`${id}-error`} role="alert" className="m-0 text-[13px] font-medium leading-5 text-[#993A22]">{error}</p>}
+      {error && <p id={`${id}-error`} role="alert" className="text-[13px] font-medium leading-5 text-[#993A22]">{error}</p>}
     </div>
   );
 }
@@ -126,7 +126,7 @@ function Cities({ id, value, invalid, describedBy, onChange }: { id: string; val
   return (
     <div className="space-y-2">
       {value.length > 0 && (
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Preferred work locations">
+        <ul className="flex list-none flex-wrap gap-2 p-0" aria-label="Preferred work locations">
           {value.map((city) => (
             <li key={city} className="flex max-w-full items-center gap-1 rounded-full border border-[#D6C9F0] bg-[#F1EAF7] py-1 pl-3 pr-1 text-[13px] font-medium text-[#4A3E8F]">
               <span className="min-w-0 break-words">{city}</span>

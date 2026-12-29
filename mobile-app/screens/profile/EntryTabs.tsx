@@ -22,6 +22,8 @@ export type EntryTab = 'employment' | 'education' | 'more';
 export interface EntryTabsHandle {
   /** Opens what cannot be true and says which tab it is on. */
   wrong: () => EntryTab | null;
+  /** Whether a salary is typed that cannot be read: it is not in their answers yet. */
+  unread: () => boolean;
   /** Opens the entry the server refused. */
   show: (section: string, entry: number) => { tab: EntryTab; name: string } | null;
 }
@@ -73,6 +75,7 @@ export function EntryTabs({ career, tab, at, never, handle, bottom, children }: 
 
   const rowsOf = (kind: EntryKind) => (kind === 'project' ? 'projects' : 'experience') as 'projects' | 'experience';
   handle.current = {
+    unread: () => jobs.some((_, index) => Boolean(work.typedPay(index))),
     wrong: () => {
       for (const kind of KINDS) {
         const index = work.rows(kind).findIndex((row, i) => Object.keys(work.mistakes(kind, i)).length && (work.typedPay(i) && kind === 'job' || !career.wasSaid(rowsOf(kind), row)));

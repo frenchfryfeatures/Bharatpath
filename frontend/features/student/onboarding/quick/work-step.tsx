@@ -78,7 +78,7 @@ export function WorkStep({ content, records, patch, status, onStatus, onBack, on
       <div ref={page} className="flex flex-col gap-4">
         <SlidingTabs label="What to add" selected={shown} disabled={busy} onChange={(kind) => { setWrong(undefined); setTab(kind); }}
           options={kinds.map((kind) => ({ key: kind, label: WORDS[kind].tab, count: added(kind) }))} />
-        {wrong && <p role="alert" className="m-0 text-[13px] font-medium leading-[19px] text-[#993A22]">{wrong}</p>}
+        {wrong && <p role="alert" className="text-[13px] font-medium leading-[19px] text-[#993A22]">{wrong}</p>}
         <WorkSection key={shown} kind={shown} work={work} errorsOf={tried ? errorsOf : undefined}
           open={typeof at === "number" ? { kind: shown, index: at } : null}
           setOpen={(to) => { setWrong(undefined); show(to?.kind ?? shown, to ? to.index : null); }} />

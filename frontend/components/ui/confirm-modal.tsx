@@ -31,6 +31,8 @@ interface ConfirmModalProps {
   /** Only when the second button is an answer of its own, and not the same as closing. */
   readonly onCancel?: () => void;
   readonly onConfirm: () => void;
+  /** It has gone from the page, and the keyboard is free again. */
+  readonly onClosed?: () => void;
   readonly variant?: "default" | "student";
 }
 
@@ -38,6 +40,12 @@ interface ConfirmModalProps {
 export function ConfirmModal(props: ConfirmModalProps) {
   const { mounted } = usePresence(props.open);
   const shown = useHeld(props, props.open);
+  const { onClosed } = props;
+  const wasMounted = useRef(false);
+  useEffect(() => {
+    if (wasMounted.current && !mounted) onClosed?.();
+    wasMounted.current = mounted;
+  }, [mounted, onClosed]);
   if (!mounted) return null;
   return shown.variant === "student" ? (
     <StudentConfirmation {...shown} open={props.open} />
@@ -209,7 +217,7 @@ function DefaultConfirmation({
       data-state={open ? "open" : "closing"}
       inert={!open}
       open
-      className="fixed inset-0 z-100 m-0 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 px-4"
+      className="fixed inset-0 z-100 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 px-4"
     >
       <div
         ref={panel}

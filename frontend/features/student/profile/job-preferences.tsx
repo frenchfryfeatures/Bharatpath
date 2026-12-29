@@ -250,7 +250,7 @@ function PreferencesEditor({
   const [geoMessage,geo]=useState("");
   const [locationInput, setLocationInput] = useState("");
 
-  const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
+  const dirty = Boolean(salaryError) || JSON.stringify(saved) !== JSON.stringify(draft);
   const labels = useMemo(() => {
     const map = new Map<string, string>();
     for (const option of [...opts.work_modes, ...opts.job_types, ...shifts]) {
@@ -262,6 +262,13 @@ function PreferencesEditor({
     key: K,
     value: JobPreferences[K],
   ) => setDraft((current) => ({ ...current, [key]: value }));
+
+  /** What the box says in this currency. What cannot be read is never kept as another amount. */
+  const readSalary = (typed: string, currency: JobPreferences["preferred_salary_currency"]) => {
+    const { value, error } = typed.trim() ? parseSalaryLpa(typed, currency) : { value: null, error: undefined };
+    setSalaryError(error ?? "");
+    if (!error) update("preferred_salary", value ?? null);
+  };
 
   const addLocation = (picked?: string) => {
     const place = (picked ?? locationInput).trim().replace(/\s+/g, " ");
@@ -512,7 +519,7 @@ function PreferencesEditor({
                 "preferred_salary_currency",
                 value as JobPreferences["preferred_salary_currency"],
               );
-              setSalaryError("");
+              readSalary(salaryText, value as JobPreferences["preferred_salary_currency"]);
             }}
             options={opts.salary_currencies}
             ariaLabel="Salary currency"
@@ -543,22 +550,8 @@ function PreferencesEditor({
             }
             className={`${fieldClass} ${fieldBorder(Boolean(salaryError))}`}
             onChange={(event) => {
-              const raw = event.target.value;
-              setSalaryText(raw);
-              if (!raw.trim()) {
-                setSalaryError("");
-                update("preferred_salary", null);
-                return;
-              }
-              const parsed = parseSalaryLpa(
-                raw,
-                draft.preferred_salary_currency,
-              );
-              if (parsed.error) setSalaryError(parsed.error);
-              else {
-                setSalaryError("");
-                update("preferred_salary", parsed.value ?? null);
-              }
+              setSalaryText(event.target.value);
+              readSalary(event.target.value, draft.preferred_salary_currency);
             }}
           />
         </Field>

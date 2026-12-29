@@ -41,8 +41,8 @@ const PARTS: ReadonlyArray<readonly [Part, string]> = [
   ["certifications", "Certifications"], ["languages", "Languages"], ["more", "Achievements and more"],
 ];
 const idOf = (part: Part) => `check-${part}`;
-const HEADING = "m-0 text-[18px] font-semibold leading-[25px] text-[#0A1931]";
-const HINT = "m-0 text-[13px] leading-[19px] text-[#5F6B80]";
+const HEADING = "text-[18px] font-semibold leading-[25px] text-[#0A1931]";
+const HINT = "text-[13px] leading-[19px] text-[#5F6B80]";
 
 const employersGet = (source: ResumeSource, changed: boolean) =>
   source === "typed" ? "Employers get a resume made from these details, in our layout."
@@ -136,7 +136,7 @@ export function CheckDetails({ builder, state, source, nameNotice, busy, setBusy
   return (
     <div className="mx-auto w-full max-w-[1000px] lg:grid lg:grid-cols-[180px_minmax(0,760px)] lg:gap-10">
       <nav aria-label="On this page" className="sticky top-20 hidden self-start lg:block">
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        <ul className="flex list-none flex-col gap-0.5 p-0">
           {PARTS.map(([part, title]) => (
             <li key={part}>
               <button type="button" onClick={() => document.getElementById(idOf(part))?.scrollIntoView({ block: "start", behavior: smooth() })}
@@ -150,7 +150,7 @@ export function CheckDetails({ builder, state, source, nameNotice, busy, setBusy
       <div className="flex min-w-0 flex-col gap-5">
         <StepTop title="Check your details" onBack={onBack} busy={busy} />
         <div>
-          <p className="m-0 text-[15px] leading-[22px] text-[#3A4761]">This is what your resume says. Change anything that is not right.</p>
+          <p className="text-[15px] leading-[22px] text-[#3A4761]">This is what your resume says. Change anything that is not right.</p>
           <ResumeNameNotice message={nameNotice} />
         </div>
         {/* Nothing can be typed while it is being sent: it would not be in what they approve. */}
@@ -187,7 +187,7 @@ export function CheckDetails({ builder, state, source, nameNotice, busy, setBusy
         </div>
         <div ref={pinnedBar} data-pinned-bar className="sticky bottom-0 z-20 flex flex-col gap-2.5 border-t border-[#E7E0D4] bg-[#FFFCF7]/95 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:gap-5">
           <div role="status" className="min-w-0 flex-1 flex flex-col gap-1">
-            {tried && problem && <p className="m-0 text-[13px] font-medium leading-[19px] text-[#993A22]">{problem}</p>}
+            {tried && problem && <p className="text-[13px] font-medium leading-[19px] text-[#993A22]">{problem}</p>}
             {builder.status === "error" && <p className={HINT}>Not saved yet. Your changes are kept in this browser.</p>}
             <p className={HINT}>{employersGet(source, builder.hasChanges())}</p>
           </div>

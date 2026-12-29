@@ -162,7 +162,7 @@ export function CareerForm({ section, at, onDone }: {
   return (
     <form ref={form} noValidate className="space-y-4 font-sans text-[#0A1931]" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       {error && <ErrorNote>{error}</ErrorNote>}
-      <fieldset disabled={busy} aria-label={PROFILE_TABS.find(({ key }) => key === section)?.title} className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2">
+      <fieldset disabled={busy} aria-label={PROFILE_TABS.find(({ key }) => key === section)?.title} className="grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2">
         {section === "basic" && (
           <NamedBox name="full_name" label="Full name" required needed={!fullName.trim()} error={errors.full_name}>
             {({ id, invalid, describedBy }) => (

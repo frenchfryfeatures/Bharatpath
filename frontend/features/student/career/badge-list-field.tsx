@@ -60,7 +60,7 @@ export function BadgeListField({
   const pick = (name: string) => add([...draft.split(",").slice(0, -1), name].join(","));
 
   const badges = value.length > 0 && (
-    <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={listLabel ?? `Added ${plural}`}>
+    <ul className="flex list-none flex-wrap gap-2 p-0" aria-label={listLabel ?? `Added ${plural}`}>
       {value.map((item, index) => (
         <li key={`${item}-${index}`} className="flex max-w-full items-center gap-1 rounded-full border border-[#D6C9F0] bg-[#F1EAF7] py-1 pl-3 pr-1 text-[13px] font-medium text-[#4A3E8F]">
           <span className="min-w-0 break-words">{item}</span>
@@ -75,7 +75,7 @@ export function BadgeListField({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      {listLabel && badges && <div className="mb-2 space-y-1.5"><p className="m-0 text-[13px] font-semibold text-[#0A1931]">{listLabel}</p>{badges}</div>}
+      {listLabel && badges && <div className="mb-2 space-y-1.5"><p className="text-[13px] font-semibold text-[#0A1931]">{listLabel}</p>{badges}</div>}
       <label htmlFor={id} className="text-[13px] font-semibold text-[#0A1931]">{label}</label>
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
@@ -107,7 +107,7 @@ export function BadgeListField({
             }}
             onBlur={() => { setOpen(false); add(); }} />
           {suggestions.length > 0 && <ul id={`${id}-list`} role="listbox" aria-label={`Suggested ${plural}`}
-            className="absolute left-0 right-0 top-full z-30 m-0 mt-1 max-h-64 list-none overflow-y-auto rounded-xl border border-[#E7E0D4] bg-white p-1 shadow-lg">
+            className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 list-none overflow-y-auto rounded-xl border border-[#E7E0D4] bg-white p-1 shadow-lg">
             {suggestions.map((name, index) => (
               <li key={name} id={`${id}-list-${index}`} role="option" aria-selected={index === active}
                 // Keeps the box focused, so leaving it does not add the half-typed text first.
@@ -125,8 +125,8 @@ export function BadgeListField({
           </button>
         )}
       </div>
-      {hint && <p id={`${id}-hint`} className="m-0 text-[13px] leading-[19px] text-[#5F6B80]">{hint}</p>}
-      {problem && <p id={`${id}-error`} role="alert" className="m-0 text-[12px] font-medium text-[#993A22]">{problem}</p>}
+      {hint && <p id={`${id}-hint`} className="text-[13px] leading-[19px] text-[#5F6B80]">{hint}</p>}
+      {problem && <p id={`${id}-error`} role="alert" className="text-[12px] font-medium text-[#993A22]">{problem}</p>}
       {!listLabel && badges && <div className="mt-1">{badges}</div>}
     </div>
   );

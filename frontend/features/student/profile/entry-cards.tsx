@@ -28,17 +28,17 @@ function Entry({ view, latest }: Shown) {
       <EntryHead title={view.title || "Not filled in yet"} detail={view.detail} open={open} onToggle={() => setOpen(!open)} controls={id} />
       {open && (
         <div id={id} className="space-y-3 px-3.5 pb-4 pt-1">
-          <dl className="m-0 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             {view.facts.map((fact) => (
               <div key={fact.label} className="min-w-0">
                 <dt className="text-[13px] leading-[19px] text-[#5F6B80]">{fact.label}</dt>
-                <dd className="m-0 text-[14px] font-medium leading-5 text-[#0A1931] [overflow-wrap:anywhere]">{fact.value}</dd>
-                {fact.private && <dd className="m-0 flex items-center gap-1 text-[12px] leading-[17px] text-[#5F4DB2]"><Lock size={11} aria-hidden="true" />{latest ? "Only you and our team" : "Only you see this"}</dd>}
+                <dd className="text-[14px] font-medium leading-5 text-[#0A1931] [overflow-wrap:anywhere]">{fact.value}</dd>
+                {fact.private && <dd className="flex items-center gap-1 text-[12px] leading-[17px] text-[#5F4DB2]"><Lock size={11} aria-hidden="true" />{latest ? "Only you and our team" : "Only you see this"}</dd>}
               </div>
             ))}
           </dl>
           {view.lines.length > 0 && (
-            <ul className="m-0 list-disc space-y-1 pl-5 text-[14px] leading-5 text-[#0A1931] [overflow-wrap:anywhere]">
+            <ul className="list-disc space-y-1 pl-5 text-[14px] leading-5 text-[#0A1931] [overflow-wrap:anywhere]">
               {view.lines.map((line, index) => <li key={index}>{line}</li>)}
             </ul>
           )}
@@ -55,8 +55,8 @@ function EntriesCard({ id, title, none, add, entries, rows = [], needed, onEdit,
   return (
     <SectionCard id={id} title={title} needed={needed} onEdit={onEdit}>
       {rows.length > 0 && <DetailRows rows={rows} onAdd={onAdd} />}
-      {entries.length ? <ul className="-mx-3.5 m-0 list-none divide-y divide-[#F0EBDF] p-0">{entries.map((entry, index) => <Entry key={index} {...entry} />)}</ul> : <>
-        <p className="m-0 text-[13px] leading-[19px] text-[#5F6B80]">{none}</p>
+      {entries.length ? <ul className="-mx-3.5 list-none divide-y divide-[#F0EBDF] p-0">{entries.map((entry, index) => <Entry key={index} {...entry} />)}</ul> : <>
+        <p className="text-[13px] leading-[19px] text-[#5F6B80]">{none}</p>
         <button type="button" onClick={onEdit}
           className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg text-[14px] font-semibold text-[#5F4DB2] hover:text-[#4A3E8F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]">
           <Plus size={15} aria-hidden="true" />{add}

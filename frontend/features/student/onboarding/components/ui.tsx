@@ -66,7 +66,7 @@ export function SignupFrame({ children, step, wide = false, aside, onSignOut }: 
 
       <main className={`mx-auto w-full max-w-6xl px-4 sm:px-8 ${panel ? "grid gap-14 lg:grid-cols-[360px_minmax(0,1fr)]" : ""}`}>
         {panel && step && (
-          <aside className="sticky top-16 hidden max-h-[calc(100dvh-4rem)] flex-col gap-4 self-start overflow-y-auto py-8 lg:flex">
+          <aside className="sticky top-16 hidden max-h-[calc(100dvh-4rem)] flex-col gap-4 self-start overflow-y-auto no-scrollbar py-8 lg:flex">
             <JourneyAside step={step} />
             {aside}
           </aside>
@@ -119,8 +119,8 @@ function JourneyAside({ step }: Readonly<{ step: CountedStep }>) {
   const current = COUNTED_STEPS.indexOf(step);
   return (
     <div className="rounded-[24px] bg-[#5E4DB2] p-6 text-white">
-      <p className="m-0 text-[20px] font-bold leading-[26px] tracking-[-0.02em]">Your path</p>
-      <ol className="m-0 mt-4 flex list-none flex-col gap-2 p-0">
+      <p className="text-[20px] font-bold leading-[26px] tracking-[-0.02em]">Your path</p>
+      <ol className="mt-4 flex list-none flex-col gap-2 p-0">
         {COUNTED_STEPS.map((key, index) => {
           const { title, body, icon } = JOURNEY[key];
           const done = index < current;
@@ -158,13 +158,13 @@ const PROMISES = [
 export function TrustAside() {
   return (
     <div className="flex flex-col gap-4 rounded-[24px] border border-[#E7E0D4] bg-white p-6">
-      <p className="m-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#5F6B80]">
+      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5F6B80]">
         Our promise
       </p>
-      <p className="m-0 text-[20px] font-bold leading-[26px] tracking-[-0.02em] text-[#0A1931]">
+      <p className="text-[20px] font-bold leading-[26px] tracking-[-0.02em] text-[#0A1931]">
         Your resume stays yours.
       </p>
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ul className="flex list-none flex-col gap-3 p-0">
         {PROMISES.map((promise) => (
           <li
             key={promise}
@@ -220,13 +220,13 @@ export function StepHeader({
       )}
       <div className={`flex flex-col ${index >= 0 ? "mt-1" : ""}`}>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="m-0 text-[28px] font-semibold leading-8 tracking-[-0.025em] text-[#0A1931] sm:text-[30px] sm:leading-[34px]">
+          <h1 className="text-[28px] font-semibold leading-8 tracking-[-0.025em] text-[#0A1931] sm:text-[30px] sm:leading-[34px]">
             {title}
           </h1>
           {badge}
         </div>
         {subtitle && (
-          <p className="m-0 mt-1 text-[15px] leading-[22px] text-[#3A4761]">
+          <p className="mt-1 text-[15px] leading-[22px] text-[#3A4761]">
             {subtitle}
           </p>
         )}
@@ -353,12 +353,12 @@ export function Field({
       {error ? (
         <p
           id={`${id}-error`}
-          className="m-0 text-[12px] font-medium text-[#993A22]"
+          className="text-[12px] font-medium text-[#993A22]"
         >
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="m-0 text-[12px] text-[#5F6B80]">
+        <p id={`${id}-hint`} className="text-[12px] text-[#5F6B80]">
           {hint}
         </p>
       ) : null}

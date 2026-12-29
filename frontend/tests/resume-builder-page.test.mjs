@@ -382,3 +382,24 @@ test("what changed is said under the entry it is about, an internship after two 
   assert.equal(drawn({ section: "Experience", index: 2, key: "job_title" }), null);
   assert.match(html(SkillsBoxes, { ...plain, content, changes }), /Current draft/);
 });
+
+test("the pictures of the templates are drawn three at a time, the chosen one first, and each only once", async () => {
+  const { pageOf } = real("features/student/onboarding/components/template-preview.tsx");
+  const asked = [];
+  const draw = (key, first = false) => pageOf(key, "7", first, () => new Promise((answer, refuse) => asked.push({ key, answer: () => answer({ mime: "image/png", pages: [key] }), refuse })));
+  const pages = ["a", "b", "c", "d", "e"].map((key) => draw(key));
+  const chosen = draw("chosen", true);
+  assert.equal(draw("a"), pages[0], "it is not asked for again");
+  await settled();
+  assert.deepEqual(asked.map(({ key }) => key), ["a", "b", "c"]);
+  asked[0].answer();
+  assert.equal(await pages[0], "data:image/png;base64,a");
+  await settled();
+  assert.equal(asked[3].key, "chosen");
+  asked[1].refuse(new Error("busy"));
+  await assert.rejects(pages[1]);
+  assert.notEqual(draw("b"), pages[1], "one that failed can be asked for again");
+  for (let i = 2; i < 7; i++) { asked[i].answer(); await settled(); }
+  await Promise.all([chosen, ...pages.slice(2)]);
+  assert.deepEqual(asked.map(({ key }) => key), ["a", "b", "c", "chosen", "d", "e", "b"]);
+});

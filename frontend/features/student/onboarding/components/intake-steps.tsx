@@ -137,7 +137,7 @@ export function PasteStep({
         </div>
         <section className="rounded-[20px] border border-[#E7E0D4] bg-[#F7F4EC] p-4 sm:p-5">
           <h2 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-[#0A1931]"><span aria-hidden="true">💡</span>What to include</h2>
-          <ul className="m-0 list-disc space-y-1 pl-5 text-[13px] leading-5 text-[#5F6B80] sm:text-[14px]">
+          <ul className="list-disc space-y-1 pl-5 text-[13px] leading-5 text-[#5F6B80] sm:text-[14px]">
             <li>Job titles, company names, and dates of work</li>
             <li>Degrees, colleges, and completion years</li>
             <li>Technical and professional skills</li>

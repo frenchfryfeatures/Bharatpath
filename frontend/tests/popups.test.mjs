@@ -163,6 +163,18 @@ for (const variant of ["student", "default"]) {
   });
 }
 
+test("a question says once that it has gone, and not before", () => {
+  const { page, pass } = popup("../components/ui/confirm-modal.tsx");
+  const done = [];
+  const props = { open: true, title: "Remove?", description: "", onConfirm() {}, onClose() {}, onClosed: () => done.push("gone") };
+  page.draw("ConfirmModal", props);
+  page.again({ ...props, open: false });
+  assert.deepEqual(done, []);
+  pass();
+  page.again();
+  assert.deepEqual(done, ["gone"]);
+});
+
 test("closing a question with two answers chooses neither", () => {
   const done = [];
   const choice = popup("../components/ui/choice-dialog.tsx").page.draw("ChoiceDialog", {

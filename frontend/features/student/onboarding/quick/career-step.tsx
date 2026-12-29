@@ -56,7 +56,7 @@ export function CareerStep({ saved, onSave, onBack, onNext, notSaved }: Readonly
   const wrong = tried && !status;
   return (
     <QuickPage step={2} title="Where are you in your career?" subtitle="So we ask only what fits you." onBack={onBack} onContinue={() => void next()} busy={busy} notSaved={notSaved} enterGoesOn>
-      <fieldset disabled={busy} aria-describedby={wrong ? "career-error" : undefined} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+      <fieldset disabled={busy} aria-describedby={wrong ? "career-error" : undefined} className="flex min-w-0 flex-col gap-3 border-0 p-0">
         <legend className="sr-only">Where are you in your career?</legend>
         {CHOICES.map(({ value, title, detail, Picture }, index) => {
           const chosen = status === value;
@@ -73,7 +73,7 @@ export function CareerStep({ saved, onSave, onBack, onNext, notSaved }: Readonly
           );
         })}
       </fieldset>
-      {wrong && <p id="career-error" role="alert" className="m-0 text-[13px] font-medium leading-[19px] text-[#993A22]">Choose one to go on.</p>}
+      {wrong && <p id="career-error" role="alert" className="text-[13px] font-medium leading-[19px] text-[#993A22]">Choose one to go on.</p>}
     </QuickPage>
   );
 }

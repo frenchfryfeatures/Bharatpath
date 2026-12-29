@@ -50,9 +50,9 @@ export function CodeRow({ id, icon: Icon, label, value, onChange, button, onPres
         </button>
       </div>
       {error ? (
-        <p id={note} role="alert" className="m-0 text-[13px] leading-[18px] text-[#993A22]">{error}</p>
+        <p id={note} role="alert" className="text-[13px] leading-[18px] text-[#993A22]">{error}</p>
       ) : ok ? (
-        <p id={note} role="status" className="m-0 text-[13px] leading-[18px] text-[#1F6B45]">{ok}</p>
+        <p id={note} role="status" className="text-[13px] leading-[18px] text-[#1F6B45]">{ok}</p>
       ) : null}
     </div>
   );

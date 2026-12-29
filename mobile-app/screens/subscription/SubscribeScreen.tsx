@@ -92,6 +92,10 @@ export function SubscribeScreen({
   const [discountError, setDiscountError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const codesHeld = useRef(() => false);
+  /** The newest check of a code: an older answer is about another plan. */
+  const lastPreview = useRef(0);
+  /** The code being checked: another plan is priced with it too. */
+  const checking = useRef<string | null>(null);
 
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -158,19 +162,26 @@ export function SubscribeScreen({
 
   const runPreview = useCallback(
     async (planCode: string, code: string) => {
+      const request = ++lastPreview.current;
+      checking.current = code;
       setIsPreviewing(true);
       setDiscountError(null);
       try {
         const result = await previewDiscount(planCode, code);
+        if (request !== lastPreview.current) return;
         setPreview(result);
         setAppliedCode(code);
         setCheckoutError(null); // It was about the price before the code.
       } catch (error) {
+        if (request !== lastPreview.current) return;
         setPreview(null);
         setAppliedCode(null);
         setDiscountError(billingErrorMessage(error, 'That code could not be applied.'));
       } finally {
-        setIsPreviewing(false);
+        if (request === lastPreview.current) {
+          checking.current = null;
+          setIsPreviewing(false);
+        }
       }
     },
     []
@@ -182,9 +193,8 @@ export function SubscribeScreen({
   const handleSelectPlan = (planCode: string) => {
     setSelectedCode(planCode);
     setPreview(null); // It was the other plan's price.
-    if (appliedCode) {
-      runPreview(planCode, appliedCode);
-    }
+    const code = checking.current ?? appliedCode;
+    if (code) runPreview(planCode, code);
   };
 
   const handleApplyCode = () => {
@@ -194,6 +204,9 @@ export function SubscribeScreen({
   };
 
   const handleClearCode = () => {
+    lastPreview.current += 1;
+    checking.current = null;
+    setIsPreviewing(false);
     setDiscountInput('');
     setAppliedCode(null);
     setPreview(null);

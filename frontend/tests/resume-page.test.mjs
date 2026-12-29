@@ -97,7 +97,7 @@ test("someone with no resume is asked for one", async () => {
   const page = await open({ versions: [] });
   assert.match(page.words(), /No resume found on your profile yet\./);
   await page.press("Upload a Resume");
-  assert.deepEqual(page.went, ["/signup/student"]);
+  assert.deepEqual(page.went, ["/signup/student?step=resume"]);
 });
 
 test("an uploaded resume can use a template, and a built one is edited", async () => {

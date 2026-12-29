@@ -29,7 +29,7 @@ function page(file, name, props, modules, globals) {
 const PLAN = (code, months, price_minor) => ({ code, months, price_minor, period: "X" });
 const OPEN = { state: "ACTIVE", has_access: true, through_college: false, plan_code: "M1", current_period_end: "2999-01-01T00:00:00Z" };
 const NONE = { state: "NONE", has_access: false, through_college: false, plan_code: null, current_period_end: null };
-function plans({ owned = NONE, list = [PLAN("M3", 3, 90000), PLAN("M1", 1, 40000)], finish = async () => ({ next_step: "HOME" }), order } = {}) {
+function plans({ owned = NONE, list = [PLAN("M3", 3, 90000), PLAN("M1", 1, 40000)], finish = async () => ({ next_step: "HOME" }), order, preview = () => {}, paying = false } = {}) {
   const log = [];
   const marks = [];
   const query = answered(owned);
@@ -47,7 +47,7 @@ function plans({ owned = NONE, list = [PLAN("M3", 3, 90000), PLAN("M1", 1, 40000
     "@/store/api/payment.api": { isCompleteWithoutPayment: () => false, isStubPaymentUrl: (url) => url === "stub" },
     "@/store/student": {
       useGetStudentProfileQuery: () => answered({ fullName: "Asha Rao" }), useGetCandidatePlansQuery: () => answered(list),
-      usePreviewCandidateDiscountMutation: () => [() => {}], useCheckoutCandidateSubscriptionMutation: () => [() => ({ unwrap: async () => order }), { isLoading: false }],
+      usePreviewCandidateDiscountMutation: () => [(asked) => ({ unwrap: async () => preview(asked) })], useCheckoutCandidateSubscriptionMutation: () => [() => ({ unwrap: async () => order }), { isLoading: paying }],
     },
     "@/store/student/onboarding.api": { useFinishOnboardingMutation: () => [() => { log.push("finish"); return { unwrap: finish }; }] },
   });
@@ -90,6 +90,27 @@ test("a real gateway takes the payment on its own page", async () => {
   find(show(), "PillButton").props.onClick();
   await tick();
   assert.deepEqual(log, ["https://bank.test/p1"]);
+});
+
+test("a code still being checked is checked for the plan chosen meanwhile", async () => {
+  const waiting = [];
+  const { show } = plans({ preview: ({ planCode }) => new Promise((answer) => waiting.push([planCode, answer])) });
+  const discount = () => nodes(show()).find((node) => node.props?.id === "discount-code").props;
+  discount().onChange("half");
+  discount().onPress();
+  nodes(show()).filter((node) => node.type === "input" && node.props.type === "radio")[1].props.onChange();
+  show();
+  assert.deepEqual(waiting.map(([plan]) => plan), ["M1", "M3"]);
+  waiting[1][1]({ amount_minor: 45000, list_amount_minor: 90000, discount_minor: 45000 });
+  await tick();
+  waiting[0][1]({ amount_minor: 20000, list_amount_minor: 40000, discount_minor: 20000 });
+  await tick();
+  assert.match(says(find(show(), "PillButton")), /₹450/);
+});
+
+test("the plan cannot be changed while its payment is being opened", () => {
+  const radios = (paying) => nodes(plans({ paying }).show()).filter((node) => node.type === "input" && node.props.type === "radio").map((node) => node.props.disabled);
+  assert.deepEqual([radios(false), radios(true)], [[false, false], [true, true]]);
 });
 
 // --- the codes ----------------------------------------------------------------

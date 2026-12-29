@@ -33,7 +33,7 @@ import { LookBoxes, TemplatePage, type LookProps } from "./resume-builder-look";
 import { changeRenderer } from "./resume-draft-changes";
 import { issuesInWords, validateReviewedResume, type ReviewIssue } from "./resume-review-validation";
 import { ResumePhotoDialog } from "./resume-style-panel";
-import { PillButton } from "./ui";
+import { ErrorNote, PillButton } from "./ui";
 
 type Step = "basics" | EntryStep | "skills" | "more";
 const TABS: { key: Step; label: string }[] = [
@@ -153,7 +153,7 @@ export function ResumeBuilderStep({ onBack, onSubmitted, focusSection, fromUploa
   if (!draft || !content)
     return (
       <div role="alert" className={CENTRED}>
-        <p className="m-0">{builder.notLoaded}</p>
+        <p>{builder.notLoaded}</p>
         <PillButton size="compact" onClick={() => void builder.load()}>Try again</PillButton>
         <button type="button" className={LINK} onClick={onBack}>Back</button>
       </div>
@@ -161,8 +161,9 @@ export function ResumeBuilderStep({ onBack, onSubmitted, focusSection, fromUploa
   if (changedElsewhere)
     return (
       <div className={CENTRED}>
-        <h1 className="m-0 text-[24px] font-semibold leading-[30px] text-[#0A1931]">Your answers changed on another device</h1>
-        <p className="m-0">Open the newer ones to go on. What you typed here since then is not kept.</p>
+        <h1 className="text-[24px] font-semibold leading-[30px] text-[#0A1931]">Your answers changed on another device</h1>
+        <p>Open the newer ones to go on. What you typed here since then is not kept.</p>
+        {builder.failed && <ErrorNote>{builder.notLoaded}</ErrorNote>}
         <PillButton size="compact" onClick={() => void builder.openNewer()}>Open the newer one</PillButton>
       </div>
     );
@@ -330,7 +331,7 @@ export function ResumeBuilderStep({ onBack, onSubmitted, focusSection, fromUploa
     <div className="flex h-full flex-col bg-[#FFFCF7] text-[#0A1931]">
       <header className="flex shrink-0 items-center gap-2 border-b border-[#E7E0D4] px-3 py-2.5 sm:px-5">
         <button type="button" aria-label="Back" title="Back" disabled={active} onClick={back} className={`${ICON_BUTTON} !text-[#0A1931]`}><ArrowLeft size={18} aria-hidden="true" /></button>
-        <h1 className="m-0 mr-auto min-w-0 truncate pl-1 text-[18px] font-semibold leading-[25px]">Resume Builder</h1>
+        <h1 className="mr-auto min-w-0 truncate pl-1 text-[18px] font-semibold leading-[25px]">Resume Builder</h1>
         <span role="status" className="sr-only">{saving ? "Saving…" : saveFailed ? "Save failed" : status === "saved" ? "Resume saved" : ""}</span>
         <button type="button" aria-label={syncLabel} title={syncLabel} aria-busy={saving} disabled={active || previewing} className={ICON_BUTTON}
           onClick={() => { if (saveFailed) builder.flush().catch((error) => failed(error, NOT_SAVED)); else setDialog("sync"); }}>
@@ -346,7 +347,7 @@ export function ResumeBuilderStep({ onBack, onSubmitted, focusSection, fromUploa
         <button type="button" aria-label="Cancel and leave the resume builder" title="Cancel and leave the resume builder" disabled={active} className={`${ICON_BUTTON} !text-[#0A1931]`}
           onClick={() => { if (builder.hasUnsaved()) askToLeave(); else void saveAndGo(onBack); }}><X size={18} aria-hidden="true" /></button>
       </header>
-      {saveFailed && builder.problem && <p className="m-0 shrink-0 border-b border-[#EBC7BA] bg-[#F8E6E0] px-4 py-2 text-[13px] leading-5 text-[#993A22] sm:px-6">{builder.problem}</p>}
+      {saveFailed && builder.problem && <p className="shrink-0 border-b border-[#EBC7BA] bg-[#F8E6E0] px-4 py-2 text-[13px] leading-5 text-[#993A22] sm:px-6">{builder.problem}</p>}
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-2">
         <div className={`min-h-0 min-w-0 flex-col ${previewing ? "hidden lg:flex" : "flex"}`}>
@@ -354,7 +355,7 @@ export function ResumeBuilderStep({ onBack, onSubmitted, focusSection, fromUploa
             <div className="shrink-0 px-4 pt-3 sm:px-6">
               <div className="mx-auto max-w-xl">
                 <div className="flex flex-wrap items-center justify-between gap-x-3">
-                  <p className="m-0 text-[13px] font-medium text-[#5F6B80]">Step {at + 1} of {TABS.length}</p>
+                  <p className="text-[13px] font-medium text-[#5F6B80]">Step {at + 1} of {TABS.length}</p>
                   <button type="button" disabled={active} onClick={() => setDialog("templates")} className={`${LINK} no-underline hover:underline`}>{templateName} · Change template</button>
                 </div>
                 <SlidingTabs label="Resume sections" selected={step} disabled={active} onChange={setStep} options={TABS} />
@@ -402,11 +403,11 @@ export function ResumeBuilderStep({ onBack, onSubmitted, focusSection, fromUploa
           {/* It stays while it is drawn again, so its zoom and place do too. */}
           {pages && <ResumePreviewViewer pages={pages.pages} mime={pages.mime} />}
           {previewState.isError ? (
-            <p className="m-0 mx-auto max-w-md py-3 text-center text-sm text-[#3A4761]">
+            <p className="mx-auto max-w-md py-3 text-center text-sm text-[#3A4761]">
               {getApiErrorMessage(previewState.error, "Your resume preview could not be opened. Check your details and connection, then try again.")}{" "}
               <button type="button" onClick={() => void draw()} className={LINK}>Retry</button>
             </p>
-          ) : (previewState.isLoading || !pages) && <p role="status" className="m-0 py-2 text-center text-[13px] text-[#5F6B80]">{pages ? "Updating preview…" : wrongPhone || "Drawing your resume…"}</p>}
+          ) : (previewState.isLoading || !pages) && <p role="status" className="py-2 text-center text-[13px] text-[#5F6B80]">{pages ? "Updating preview…" : wrongPhone || "Drawing your resume…"}</p>}
         </div>
       </div>
 
@@ -441,8 +442,8 @@ const Spinner = () => <Loader2 size={18} className="animate-spin motion-reduce:a
 function Notice({ title, actions, children }: { title?: string; actions: [label: string, press: () => void, chosen?: boolean][]; children: ReactNode }) {
   return (
     <div role="status" className="rounded-[14px] border border-[#E9D9A6] bg-[#FFFAE9] px-4 pb-1 pt-3 text-[14px] leading-[21px] text-[#5C430A]">
-      {title && <p className="m-0 font-semibold">{title}</p>}
-      <p className="m-0">{children}</p>
+      {title && <p className="font-semibold">{title}</p>}
+      <p>{children}</p>
       <div className="flex flex-wrap gap-x-5">
         {actions.map(([label, press, chosen]) => (
           <button key={label} type="button" aria-pressed={chosen} onClick={press} className={LINK}>{chosen && <Check size={15} aria-hidden="true" />}{label}</button>

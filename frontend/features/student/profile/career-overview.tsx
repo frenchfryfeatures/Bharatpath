@@ -135,11 +135,11 @@ export function CareerOverview({ fullName, email, summaryStats, children, openAt
           <h1 className="text-[18px] font-semibold leading-7 tracking-[-0.02em] text-[#0A1931] sm:text-[22px]">{fullName || "Your profile"}</h1>
           {(said("job_title") || said("headline")) && <p className="mt-1 text-[14px] font-medium leading-5 text-[#3A4761]">{said("job_title") || said("headline")}</p>}
           {said("company_name") && <p className="text-[13px] leading-5 text-[#5F6B80]">at {said("company_name")}</p>}
-          <dl className="m-0 mt-3 grid gap-2.5 border-t border-[#F0EBDF] pt-3 text-[13px] leading-5 text-[#3A4761] empty:hidden sm:grid-cols-2">
+          <dl className="mt-3 grid gap-2.5 border-t border-[#F0EBDF] pt-3 text-[13px] leading-5 text-[#3A4761] empty:hidden sm:grid-cols-2">
             {facts.filter(([, , value]) => value).map(([Icon, name, value]) => (
               <div key={name} className="flex min-w-0 gap-2">
                 <dt className="shrink-0"><Icon size={17} aria-hidden="true" /><span className="sr-only">{name}</span></dt>
-                <dd className="m-0 min-w-0">{value}</dd>
+                <dd className="min-w-0">{value}</dd>
               </div>
             ))}
           </dl>
@@ -188,11 +188,9 @@ export function CareerOverview({ fullName, email, summaryStats, children, openAt
           {children}
         </div>
       </div>
-      {editing && editing.tab !== "more" && (
-        <Modal open variant="student" onClose={close} title={`Edit ${PROFILE_TABS.find(({ key }) => key === editing.tab)?.title.toLowerCase()}`} panelClassName="max-w-3xl">
-          <div className="max-h-[75vh] overflow-y-auto p-1"><CareerForm section={editing.tab} at={editing.at} onDone={close} /></div>
-        </Modal>
-      )}
+      <Modal open={editing !== null && editing.tab !== "more"} variant="student" onClose={close} title={`Edit ${PROFILE_TABS.find(({ key }) => key === editing?.tab)?.title.toLowerCase()}`} panelClassName="max-w-3xl">
+        {editing && editing.tab !== "more" && <div className="max-h-[75vh] overflow-y-auto p-1"><CareerForm section={editing.tab} at={editing.at} onDone={close} /></div>}
+      </Modal>
     </div>
   );
 }

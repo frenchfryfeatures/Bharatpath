@@ -15,7 +15,7 @@ export function StepTop({ title, onBack, busy }: { title: ReactNode; onBack?: ()
   return (
     <header className="flex items-center gap-3.5 border-b border-[#F0EBDF] pb-3">
       {onBack && <BackArrow onClick={onBack} disabled={busy} />}
-      <h1 className="m-0 min-w-0 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-[#0A1931]">{title}</h1>
+      <h1 className="min-w-0 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-[#0A1931]">{title}</h1>
     </header>
   );
 }

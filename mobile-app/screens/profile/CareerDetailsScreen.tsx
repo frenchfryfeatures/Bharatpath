@@ -233,7 +233,7 @@ export function CareerDetailsScreen({
   };
   const goBack = () => {
     if (!editing) onBack();
-    else if (!changed.current && !career.changed) leaveForm();
+    else if (!changed.current && !career.changed && !tabs.current?.unread()) leaveForm();
     else AppAlert.alert('Leave without saving?', 'The changes you made here are not saved yet.', [
       { text: 'Keep editing', style: 'cancel' },
       { text: 'Discard changes', style: 'destructive', onPress: leaveForm },
@@ -600,7 +600,7 @@ export function CareerDetailsScreen({
   /** Their jobs and studies first, then the boxes they changed. Each part is unsaved until its own save went through. */
   const saveAll = async (details: CareerDetails, phone: string, choice?: ResumeChoice) => {
     if (!profile) return;
-    const wrong = career.changed ? (career.teamSize ?? 0) > MAX_TEAM ? 'employment' : tabs.current?.wrong() : null;
+    const wrong = career.changed || tabs.current?.unread() ? (career.teamSize ?? 0) > MAX_TEAM ? 'employment' : tabs.current?.wrong() : null;
     if (wrong) { setStep(pages.findIndex((group) => group.key === wrong)); return; }
     setBusy(true);
     setError('');

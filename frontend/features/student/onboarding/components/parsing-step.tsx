@@ -123,7 +123,7 @@ export function ParsingStep({
       />
 
       {!readable && !failed && elapsed * 1.4 > LONG_WAIT_SECONDS && (
-        <p className="m-0 rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[13px] leading-5 text-[#3A4761]">
+        <p className="rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[13px] leading-5 text-[#3A4761]">
           This is taking longer than usual. You can keep waiting, or{" "}
           <button
             type="button"

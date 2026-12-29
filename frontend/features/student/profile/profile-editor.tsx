@@ -5,7 +5,7 @@
  * A missing answer stops nothing; only what cannot be right does. Each job and
  * study is in `career`, which is saved first; the other answers follow it.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CircleAlert, Mail, X } from "lucide-react";
 
 import { ChoiceDialog } from "@/components/ui/choice-dialog";
@@ -58,6 +58,8 @@ export function ProfileEditor({ tab: opened, at, fields, profile: latest, career
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [typedName, setTypedName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unread, setUnread] = useState(false);
+  const [asked, setAsked] = useState(0);
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [asking, setAsking] = useState<"resume" | "changed" | null>(null);
@@ -69,7 +71,7 @@ export function ProfileEditor({ tab: opened, at, fields, profile: latest, career
   const entries = useRef<EntryTabsHandle>(null);
 
   const typing = typedName !== null || Object.keys(typed).length > 0;
-  const changed = typing || career.changed;
+  const changed = typing || career.changed || unread;
   // The browser asks again whenever they come back to the tab. A newer answer waits until nothing is being typed.
   if (latest !== held && !typing && !busy) setHeld(latest);
 
@@ -119,7 +121,7 @@ export function ProfileEditor({ tab: opened, at, fields, profile: latest, career
     setErrors(wrong);
     const [first] = Object.keys(wrong);
     if (first) { jump(first); return; }
-    if (career.changed) {
+    if (career.changed || unread) {
       const place = (career.teamSize ?? 0) > MAX_TEAM ? "employment" : entries.current?.wrong();
       if (place) {
         setTab(place);
@@ -171,32 +173,42 @@ export function ProfileEditor({ tab: opened, at, fields, profile: latest, career
     }
   };
 
+  const start = useEffectEvent(() => void save());
+  useEffect(() => { if (asked) void Promise.resolve().then(() => start()); }, [asked]);
+  /** Leaving a box may still add what was typed in it, so the save starts after that. */
+  const submit = () => {
+    const box = document.activeElement;
+    if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.blur();
+    setAsked((times) => times + 1);
+  };
+
   const theirs = THEIRS[career.saved?.resume === "TEXT" ? "TEXT" : "FILE"];
   const here = PROFILE_TABS.find(({ key }) => key === tab);
   const saveButton = (className: string) => (
-    <PillButton type="submit" size="compact" disabled={busy} isLoading={busy} className={className}>{busy ? "Saving…" : "Save"}</PillButton>
+    // The box is left when the click arrives: a badge added under the pointer moves the button away from it.
+    <PillButton type="submit" size="compact" onMouseDown={(event) => event.preventDefault()} disabled={busy} isLoading={busy} className={className}>{busy ? "Saving…" : "Save"}</PillButton>
   );
   return (
     <div ref={page} className="mx-auto w-full max-w-[760px] scroll-mt-4 font-sans text-[#0A1931]">
-      <form noValidate onSubmit={(event) => { event.preventDefault(); void save(); }} aria-busy={busy || undefined}>
+      <form noValidate onSubmit={(event) => { event.preventDefault(); submit(); }} aria-busy={busy || undefined}>
         <div className="sticky top-0 z-20 -mx-1 space-y-3 border-b border-[#E7E0D4] bg-[#FFFCF7] px-1 pb-3 pt-2">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Close" disabled={busy} onClick={close}
               className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] bg-white transition-colors hover:bg-[#F7F4EC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2] disabled:cursor-not-allowed disabled:opacity-50">
               <X size={18} aria-hidden="true" />
             </button>
-            <h1 ref={title} tabIndex={-1} className="m-0 min-w-0 flex-1 text-[18px] font-semibold leading-7 outline-none">Profile details</h1>
+            <h1 ref={title} tabIndex={-1} className="min-w-0 flex-1 text-[18px] font-semibold leading-7 outline-none">Profile details</h1>
             {saveButton("!min-h-10 !py-2 !text-[14px]")}
           </div>
           <SlidingTabs label="Profile sections" selected={tab} disabled={busy} onChange={(key) => { setTab(key); setError(""); }}
             options={pages.map(({ key, tab: label }) => ({ key, label, needed: neededAt(key) }))} />
         </div>
-        <fieldset disabled={busy} role="tabpanel" aria-label={here?.title} className="m-0 min-w-0 space-y-4 border-0 px-0 py-5">
+        <fieldset disabled={busy} role="tabpanel" aria-label={here?.title} className="min-w-0 space-y-4 border-0 px-0 py-5">
           {error && <ErrorNote>{error}</ErrorNote>}
-          <EntryTabs key={career.saved?.revision} career={career} tab={entryTab} at={opened === tab ? at : null} never={never} handleRef={entries} />
+          <EntryTabs key={career.saved?.revision} career={career} tab={entryTab} at={opened === tab ? at : null} never={never} handleRef={entries} onUnread={setUnread} />
           {!entryTab && <>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="m-0 text-[17px] font-semibold leading-6">{here?.title}</h2>
+              <h2 className="text-[17px] font-semibold leading-6">{here?.title}</h2>
               <SectionStatus needed={neededAt(tab)} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">

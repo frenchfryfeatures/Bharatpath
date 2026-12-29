@@ -188,6 +188,8 @@ test("the course banner disappears as soon as any course is purchased", () => {
   let data = [];
   const h = harness("../app/(portal)/student/courses/page.tsx", {
     "@/store/student": { useGetStudentCoursesQuery: () => ({ data }) },
+    "@/lib/api/error-message": { givesWay: () => false },
+    "@/features/student/courses/course-filters": harness("../features/student/courses/course-filters.ts").exports,
   });
   assert.match(words(h.render(() => h.exports.default())), /Learn a new skill/);
   data = [{ id: "owned", title: "Owned", currency: "INR", priceMinor: 0, purchased: true }];

@@ -75,7 +75,7 @@ export function FirstScoreStep({ onContinue, onShare }: Readonly<{ onContinue: (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-7 rounded-[24px] bg-[#5F4DB2] p-6 text-white sm:p-8">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="m-0 text-[26px] font-semibold leading-8 tracking-[-0.03em]">Your Bharatpath Score</h1>
+          <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.03em]">Your Bharatpath Score</h1>
           {value !== null && (
             <button type="button" onClick={onShare} aria-label="Share your Bharatpath Card"
               className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-white/25 bg-white/10 transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none">
@@ -97,17 +97,17 @@ export function FirstScoreStep({ onContinue, onShare }: Readonly<{ onContinue: (
 
         {value !== null && scale && reached >= 0 && (
           <div className="flex flex-col gap-2.5 text-center">
-            <p className="m-0 flex flex-wrap items-center justify-center gap-2.5">
+            <p className="flex flex-wrap items-center justify-center gap-2.5">
               <span className="text-[24px] font-semibold leading-7 tracking-[-0.03em]">{bandLabel(scale.bands[reached].band)}</span>
               <span className="rounded-full bg-[#F4D685]/15 px-2.5 py-1 text-[10px] font-bold leading-3 tracking-[0.1em] text-[#F4D685]">{`BAND ${reached + 1} OF ${scale.bands.length}`}</span>
             </p>
             <ScoreBandBar scale={scale} band={score?.band} value={value} />
-            <p className="m-0 text-[13px] leading-[18px] text-[#DCD6F4]">Employers filter by band</p>
+            <p className="text-[13px] leading-[18px] text-[#DCD6F4]">Employers filter by band</p>
           </div>
         )}
       </section>
 
-      <p className="m-0 rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[14px] leading-5 text-[#3A4761]">
+      <p className="rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[14px] leading-5 text-[#3A4761]">
         {value === null
           ? "Your resume is confirmed, but no Bharatpath Score has been computed yet. Nothing is shown here until there is a real one."
           : "This is the Bharatpath Score employers see, with your band. There is no category breakdown: it is shown as a single value."}

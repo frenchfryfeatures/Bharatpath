@@ -128,9 +128,9 @@ export function WelcomeSlides({ className = "" }: Readonly<{ className?: string 
                 <span aria-hidden="true" className="absolute aspect-square h-full rounded-full bg-white/60" />
                 <div className="relative h-full w-full"><SlidePicture picture={slide.picture} /></div>
               </div>
-              <h2 className="m-0 mt-5 text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-[#0A1931] sm:text-[26px] sm:leading-8">{slide.title}</h2>
-              <p className="m-0 mt-2 max-w-[320px] text-[14px] leading-[22px] text-[#3A4761] sm:max-w-[360px] sm:text-[15px]">{slide.text}</p>
-              <p className="m-0 mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[13px] font-medium leading-[18px] text-[#4A3E8F]">
+              <h2 className="mt-5 text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-[#0A1931] sm:text-[26px] sm:leading-8">{slide.title}</h2>
+              <p className="mt-2 max-w-[320px] text-[14px] leading-[22px] text-[#3A4761] sm:max-w-[360px] sm:text-[15px]">{slide.text}</p>
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[13px] font-medium leading-[18px] text-[#4A3E8F]">
                 <Icon size={16} strokeWidth={1.75} className="shrink-0 text-[#5F4DB2]" aria-hidden="true" />
                 {slide.note}
               </p>

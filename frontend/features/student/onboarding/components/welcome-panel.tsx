@@ -17,7 +17,7 @@ export function WelcomePanel({ onCreate }: Readonly<{ onCreate: () => void }>) {
         <Link href="/login?as=student" className="mt-1 grid min-h-12 place-items-center rounded-full text-[14px] font-medium text-[#3A4761]">
           <span>Have an account? <span className="font-semibold text-[#0A1931] underline underline-offset-2">Sign In</span></span>
         </Link>
-        <p className="m-0 text-center text-[12px] leading-[18px] text-[#5F6B80]">
+        <p className="text-center text-[12px] leading-[18px] text-[#5F6B80]">
           By continuing, you agree to our{" "}
           <Link href="/terms" className={LEGAL_LINK}>Terms</Link> and{" "}
           <Link href="/privacy" className={`${LEGAL_LINK} whitespace-nowrap`}>Privacy Policy</Link>.

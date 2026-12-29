@@ -95,7 +95,7 @@ export function ReadingStep({ source, onBack, onTryAnother, onPaste, onWithoutCv
   return (
     <div className="flex flex-col gap-5">
       <StepTop title={isFile ? "Reading your resume" : "Analyzing pasted text"} onBack={onBack} />
-      <p className="m-0 text-[15px] leading-[22px] text-[#3A4761]">
+      <p className="text-[15px] leading-[22px] text-[#3A4761]">
         {isFile
           ? "This takes about ten seconds, and you check it next. Scoring starts once you have a plan or a college seat."
           : "Extracting your work history, skills, and education from your text."}

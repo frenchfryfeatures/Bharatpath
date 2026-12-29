@@ -75,7 +75,7 @@ function ModalWindow({
           onClose();
         }
       }}
-      className="fixed inset-0 z-100 m-0 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 p-4"
+      className="fixed inset-0 z-100 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 p-4"
     >
       <section
         ref={panel}

@@ -38,8 +38,8 @@ export function YourResumeStep({ appliedYesterday, onBack, onBuild, onUpload, on
     <div className="flex flex-col gap-5">
       <StepTop title="Your resume" onBack={onBack} />
       <div className="flex flex-col gap-2">
-        <h2 className="m-0 text-[26px] font-semibold leading-8 tracking-[-0.02em] text-[#0A1931]">Give us your resume</h2>
-        <p className="m-0 text-[14px] leading-[21px] text-[#5F6B80]">We read it and fill in your details. You check them before anything is used.</p>
+        <h2 className="text-[26px] font-semibold leading-8 tracking-[-0.02em] text-[#0A1931]">Give us your resume</h2>
+        <p className="text-[14px] leading-[21px] text-[#5F6B80]">We read it and fill in your details. You check them before anything is used.</p>
       </div>
 
       {problem && (
@@ -85,7 +85,7 @@ export function YourResumeStep({ appliedYesterday, onBack, onBuild, onUpload, on
       </div>
 
       {appliedYesterday != null && (
-        <p className="m-0 flex items-center gap-2.5 rounded-2xl bg-[#F1EAF7] px-4 py-3 text-[14px] font-medium leading-5 text-[#4A3E8F]">
+        <p className="flex items-center gap-2.5 rounded-2xl bg-[#F1EAF7] px-4 py-3 text-[14px] font-medium leading-5 text-[#4A3E8F]">
           <Send size={18} className="shrink-0" aria-hidden="true" />
           {`${appliedYesterday.toLocaleString("en-IN")} applications sent yesterday`}
         </p>

@@ -98,18 +98,18 @@ export function ScoringStep({ onReady, onContinueWithoutScore }: Readonly<{ onRe
       </div>
 
       {stopped ? (
-        <p role="alert" className="m-0 flex items-start gap-2.5 rounded-[16px] border border-[#EBC7BA] bg-[#F8E6E0] px-4 py-3 text-[14px] leading-5 text-[#993A22]">
+        <p role="alert" className="flex items-start gap-2.5 rounded-[16px] border border-[#EBC7BA] bg-[#F8E6E0] px-4 py-3 text-[14px] leading-5 text-[#993A22]">
           <CircleAlert size={18} className="mt-px shrink-0" aria-hidden="true" /> {stopped.message}
         </p>
       ) : (
-        <p className="m-0 rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[14px] leading-5 text-[#3A4761]">
+        <p className="rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[14px] leading-5 text-[#3A4761]">
           Your resume is confirmed. This only waits for your Bharatpath Score, and nothing you entered is lost if it takes longer.
         </p>
       )}
 
       <div className="flex flex-col gap-2">
         {stopped === null ? (
-          <p className="m-0 flex min-h-14 items-center justify-center gap-2.5 rounded-full bg-[#5F4DB2]/55 px-5 text-[16px] font-semibold text-white">
+          <p className="flex min-h-14 items-center justify-center gap-2.5 rounded-full bg-[#5F4DB2]/55 px-5 text-[16px] font-semibold text-white">
             <Loader2 size={18} className="animate-spin" aria-hidden="true" /> Computing your Bharatpath Score
           </p>
         ) : stopped.kind === "failed" ? (

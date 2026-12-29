@@ -23,7 +23,7 @@ export function SignUpLinks() {
   const logout = useStudentLogout();
   const [leaving, setLeaving] = useState(false);
   return (
-    <ul className="m-0 list-none divide-y divide-[#F0EBDF] overflow-hidden rounded-[20px] border border-[#E7E0D4] bg-white p-0 text-[14px] leading-5 text-[#0A1931]">
+    <ul className="list-none divide-y divide-[#F0EBDF] overflow-hidden rounded-[20px] border border-[#E7E0D4] bg-white p-0 text-[14px] leading-5 text-[#0A1931]">
       {LINKS.map(({ label, detail, href }) => (
         <li key={label}>
           <Link href={href} className={row}>
