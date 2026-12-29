@@ -1958,6 +1958,10 @@ are built; the portals (P1, P2) and the student website (W1-W3) are not.
 - **The profile's single answers follow the latest job and the highest study**, both ways
   (`records.onto`, `records.follow`). `follow` takes only what changed, or an old app would
   undo what the builder holds.
+- **Which job those single answers are about** is `professional.jobs_named`: the company,
+  then the month, the title, and whether they work there now. More than one left means nothing
+  says which. The student's own screens show them beside the latest; **our team's page never
+  guesses** (`records.for_staff`, `private_answers`) and no client matches them itself.
 - **Only an entry they changed is checked, and nothing missing refuses a save.**
 
 ## Portal dashboards — 2026-09-29

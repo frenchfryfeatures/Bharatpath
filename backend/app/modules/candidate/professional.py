@@ -266,12 +266,27 @@ def summary_index(jobs: list[Doc]) -> int:
     return next(iter(work_order(jobs)), 0)
 
 
+def jobs_named(details: CareerDetails, jobs: list[Doc]) -> list[int]:
+    """The jobs the profile's single answers can be about, the latest first. At
+    one company the starting month says which, then the title, then whether
+    they work there now. More than one: nothing says which."""
+    company, title = folded(details.company_name), folded(details.job_title)
+    since = details.employment_start
+    same = [i for i in work_order(jobs) if company and folded(jobs[i]["company"]) == company]
+    says: tuple[Callable[[Doc], bool], ...] = (
+        lambda job: bool(since) and job["start_date"][:7] == since,
+        lambda job: bool(title) and folded(job["job_title"]) == title,
+        lambda job: details.currently_employed == "YES" and job["is_current"],
+    )
+    for said in says:
+        same = [i for i in same if said(jobs[i])] or same
+    return same
+
+
 def job_named(details: CareerDetails, jobs: list[Doc]) -> int | None:
-    """Which of these jobs the profile's single answers are about."""
-    company = folded(details.company_name)
-    same = [i for i, job in enumerate(jobs) if company and folded(job["company"]) == company]
-    exact = (i for i in same if jobs[i]["start_date"][:7] == details.employment_start)
-    return next(exact, same[0] if same else None)
+    """The one the student's own screens show them beside: the latest, when
+    nothing says which. They can see it and put it right."""
+    return next(iter(jobs_named(details, jobs)), None)
 
 
 def study_named(details: CareerDetails, education: list[Doc], levels: Sequence[str]) -> int | None:

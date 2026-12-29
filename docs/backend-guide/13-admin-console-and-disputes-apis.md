@@ -636,7 +636,7 @@ application stands has not thereby read a CV or listened to anyone.
 
 | Endpoint | Capability (roles) | What it returns |
 |---|---|---|
-| `GET /admin/candidates/{user_id}/onboarding` | `candidate_contact` (admin, support) | Everything given at sign-up and on the profile, **phone and email unmasked**, questionnaire answers in words, college links, and `photo_url` (their profile photo, a link that expires; 2026-10-09) |
+| `GET /admin/candidates/{user_id}/onboarding` | `candidate_contact` (admin, support) | Everything given at sign-up and on the profile, **phone and email unmasked**, questionnaire answers in words, college links, and `photo_url` (their profile photo, a link that expires; 2026-10-09) **`private_answers`** (2026-12-29): the salary, notice period, industry and course type of every job and study. `records.jobs` has one for each job of `career.professional.experience` that is not an internship, `records.education` one for each study, in their order. `about_job` and `about_study` say which of them the single answers in `career.details` are about; `null` when nothing says which, and then show those answers on their own and beside none. Null until a resume is approved. |
 | `GET /admin/candidates/{user_id}/resume` | `candidate_resume` (+ integrity reviewer) | The newest CV version and the newest confirmed one (what the score was built from): text or form fields, and the uploaded file by presigned GET. Its jobs and studies come in printed order, with `study_levels` as a heading for each study (2026-12-29) |
 | `GET /admin/candidates/{user_id}/score-timeline` | `candidate_drilldown` | Every score, oldest first |
 | `GET /admin/candidates/{user_id}/interviews` | `candidate_drilldown` | Every mock-interview session |

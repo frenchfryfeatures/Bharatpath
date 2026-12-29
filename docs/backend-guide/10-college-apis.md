@@ -442,6 +442,8 @@ version, and this one stayed as it was.
 - `409 college_student_details_not_shared` — the student lets you see them,
   but under version 1, which did not include this. Only they can agree to
   version 2. `404` without live consent at all.
+- **How soon they could start a new job (`NOTICE_PERIOD`) is not sent** (2026-12-29): it is
+  for the student and our own team, as the notice period beside each job is.
 - The questionnaire never includes the free-text accessibility answer: its
   own help text promises it only to employers the student applies to.
 - Read through consent-joined database functions, like everything a college

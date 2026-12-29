@@ -14,11 +14,13 @@ from app.modules.resume.service import shared_fields
 from app.modules.resume.structuring import STORED_KEY, StructuredResume, structured_view
 
 OTHERS = ("/employer", "/college", "/admin")
+#: What our own team reads of every job and study (the user, 2026-12-29), and
+#: the one page it is on. An employer and a college have no such page.
+FOR_STAFF = {"CareerRecords", "JobRecord", "EducationRecord"}
+STAFF_PAGE = "/api/v1/admin/candidates/{user_id}/onboarding"
 PRIVATE_MODELS = {
     ResumePoint.__name__,
-    "CareerRecords",
-    "JobRecord",
-    "EducationRecord",
+    *FOR_STAFF,
     "CareerLists",
     "CareerListsResponse",
     "CareerListsSaved",
@@ -74,6 +76,7 @@ def test_no_employer_college_or_staff_answer_can_hold_a_point() -> None:
     spec = create_app().openapi()
     schemas = spec["components"]["schemas"]
     checked = 0
+    staff_read: set[str] = set()
     for path, operations in spec["paths"].items():
         if not any(f"{part}/" in f"{path}/" for part in OTHERS):
             continue
@@ -82,12 +85,16 @@ def test_no_employer_college_or_staff_answer_can_hold_a_point() -> None:
             for found, schema in _reachable(responses, schemas, set()):
                 name = found.removesuffix("-Output")
                 checked += 1
+                if path == STAFF_PAGE and name in FOR_STAFF:
+                    staff_read.add(name)
+                    continue
                 fields = set(schema.get("properties", {}))
                 # Nor what they earned at each job, which no resume says.
                 assert name not in PRIVATE_MODELS, path
                 assert name in ALLOWED or not fields & PRIVATE_ANSWERS, (path, name)
                 assert not fields & {"advice", "points_current"}, (path, name)
     assert checked > 100, "the walk found too little to mean anything"
+    assert staff_read == FOR_STAFF, "the page moved: take the exception with it"
 
 
 def test_the_shared_document_leaves_the_points_behind() -> None:

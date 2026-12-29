@@ -9,6 +9,37 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Salaries beside the right job, and all of them for staff
+
+Three of the four things left open after the portals were tried signed in (the
+fourth, the employer's buttons, is website only).
+
+- **A salary is not put beside the wrong job** (`professional.jobs_named`). Two jobs at
+  one company were told apart by the starting month alone, and a job with no month
+  matched a profile with none. Now the month, then the title, then whether they work
+  there now. The student's own screens still show it beside the latest job there,
+  where they can put it right; staff get it beside none.
+- **Staff are sent what every job and study holds** (`private_answers` on the
+  onboarding view, `records.for_staff`), and which of them the single answers are about.
+  It matches here, so the website's own copy of the rule goes.
+- **A college is not sent the old "how soon could you start a new job?" answer**
+  (`college.domain.ANSWERS_NOT_SHOWN`). It sees less, so the consent words stand.
+- A record is also matched by company and title, so correcting a month no longer mixes
+  up two jobs at one company.
+
+An independent review then found these, fixed with a test first:
+
+- An answer about the current job with no starting month went onto an older job at that
+  company (`records.follow` now asks the resume which they hold now). Checked over every
+  pair of such jobs: the resume and the private answers always follow the same one.
+- Approving an older profile saved its one salary beside the first job at that company,
+  whichever it was. A company alone now names a job only when one job and one record
+  there are left (`records._jobs_fitted`).
+- `test_resume_points_reach.py` forbade staff these answers. It now allows them on the
+  one staff page, and still refuses every employer, college and other staff answer.
+
+---
+
 ## 2026-12-29 — A college is given the phone a student typed at sign-up
 
 Found by signing in to the college portal on a practice server: "Phone: Not

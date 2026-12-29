@@ -55,6 +55,7 @@ async def test_a_student_who_agreed_to_the_current_words_is_shown_in_full(
         a=json.dumps(
             {
                 "SHIFT_WILLINGNESS": ["NIGHT"],
+                "NOTICE_PERIOD": "WITHIN_30_DAYS",
                 "HAS_DRIVING_LICENCE": True,
                 "ACCESSIBILITY_ADJUSTMENTS": "A ramp at the entrance.",
             }
@@ -67,6 +68,8 @@ async def test_a_student_who_agreed_to_the_current_words_is_shown_in_full(
     answers = {a["code"]: a["answer"] for a in body["questionnaire"]}
     assert answers == {"SHIFT_WILLINGNESS": "Night shift", "HAS_DRIVING_LICENCE": "Yes"}
     assert "ramp" not in details.text, "promised to employers applied to, and nobody else"
+    # 2026-12-29: how soon they could leave is for them and our own team.
+    assert "NOTICE_PERIOD" not in details.text and "30 days" not in details.text
     assert body["interviews_completed"] == 0 and body["courses"] == []
     assert body["applications"] == [] and body["analytics"]["total"] == 0
 

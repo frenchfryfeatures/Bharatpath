@@ -15,6 +15,7 @@ nothing private, so all of them is in the document: `experience` marked
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
@@ -27,6 +28,7 @@ from app.modules.candidate.professional import (
     folded,
     is_internship,
     job_named,
+    jobs_named,
     paired,
     study_named,
     study_order,
@@ -112,9 +114,12 @@ _SAME: tuple[Callable[[Name, Name], bool], ...] = (
 _SAME_JOB: tuple[Callable[[Name, Name], bool], ...] = (
     lambda a, b: a == b,
     lambda a, b: a[:2] == b[:2],
+    lambda a, b: bool(a[0]) and bool(a[2]) and (a[0], a[2]) == (b[0], b[2]),
     lambda a, b: bool(a[0]) and a[0] == b[0],
     lambda a, b: bool(a[1]) and a[1] == b[1],
 )
+#: Those that say which of two jobs at one company is meant.
+_SURE_JOB = _SAME_JOB[:3]
 
 
 def _job_name(job: Doc) -> Name:
@@ -139,6 +144,9 @@ def as_job(record: JobRecord) -> Doc:
         "company": record.company_name,
         "job_title": record.job_title,
         "start_date": record.employment_start,
+        # A record is never an internship's, and does not say that it ended.
+        "employment_type": "",
+        "is_current": False,
     }
 
 
@@ -150,13 +158,34 @@ def as_study(record: EducationRecord) -> Doc:
     }
 
 
+def _jobs_fitted(names: list[Name], said: list[tuple[Name, JobRecord]]) -> list[JobRecord | None]:
+    """The record of each job. A company alone names a job only when one job
+    and one record there are left: a salary is never put beside a guess."""
+    found = paired(names, said, _SURE_JOB)
+    used = {id(record) for record in found if record}
+    left = [each for each in said if id(each[1]) not in used]
+    open_at = Counter(name[0] for name, record in zip(names, found, strict=True) if not record)
+    waiting = Counter(name[0] for name, _ in left)
+    here = {name[0] for name in names}
+
+    def only_one(a: Name, b: Name) -> bool:
+        return bool(a[0]) and a[0] == b[0] and open_at[a[0]] == waiting[a[0]] == 1
+
+    def renamed(a: Name, b: Name) -> bool:
+        return b[0] not in here and _SAME_JOB[-1](a, b)
+
+    rest = [i for i, record in enumerate(found) if not record]
+    matched = paired([names[i] for i in rest], left, (only_one, renamed))
+    for i, record in zip(rest, matched, strict=True):
+        found[i] = record
+    return found
+
+
 def fitted(records: CareerRecords, doc: Doc) -> CareerRecords:
     """One record for each entry of this document, in its order."""
     jobs, education = _jobs(doc), doc["education"]
-    kept_jobs = paired(
-        [_job_name(job) for job in jobs],
-        [(_job_name(as_job(r)), r) for r in records.jobs],
-        _SAME_JOB,
+    kept_jobs = _jobs_fitted(
+        [_job_name(job) for job in jobs], [(_job_name(as_job(r)), r) for r in records.jobs]
     )
     kept_education = paired(
         [_study_name(entry) for entry in education],
@@ -200,7 +229,7 @@ def kept(said: CareerRecords, stored: CareerRecords, *docs: Doc) -> CareerRecord
     studied = [_study_name(entry) for entry in first["education"]]
     for doc in others:
         beside = fitted(stored, doc)
-        left = _unseen([_job_name(job) for job in _jobs(doc)], seen, _SAME_JOB[:3])
+        left = _unseen([_job_name(job) for job in _jobs(doc)], seen, _SAME_JOB[:-1])
         jobs += [beside.jobs[i] for i in left]
         left = _unseen([_study_name(entry) for entry in doc["education"]], studied, _SAME[:2])
         education += [beside.education[i] for i in left]
@@ -281,15 +310,33 @@ def with_answers(
     """One record for each entry, and in the one the profile's answers are
     about, those answers where it has none: an older profile kept them there
     and nowhere else."""
-    result = fitted(records, doc).model_copy(deep=True)
-    at = job_named(details, _jobs(doc))
-    if at is not None:
+    study = study_named(details, doc["education"], levels)
+    return _filled(fitted(records, doc), details, job_named(details, _jobs(doc)), study)
+
+
+def for_staff(
+    saved: Any, details: CareerDetails, doc: Doc, levels: list[str]
+) -> tuple[CareerRecords, int | None, int | None]:
+    """What each job and study of this resume holds, for our own team, and the
+    job and the study the profile's single answers are about. Staff cannot put
+    a wrong one right, so where nothing says which job, it is none of them."""
+    kept = CareerRecords.model_validate(saved) if saved else CareerRecords()
+    named = jobs_named(details, _jobs(doc))
+    job = named[0] if len(named) == 1 else None
+    study = study_named(details, doc["education"], levels)
+    return _filled(fitted(kept, doc), details, job, study), job, study
+
+
+def _filled(
+    beside: CareerRecords, details: CareerDetails, job: int | None, study: int | None
+) -> CareerRecords:
+    result = beside.model_copy(deep=True)
+    if job is not None:
         for keys in (SALARY, ("notice_period",), TAXONOMY):
-            _fill(result.jobs, at, details, keys)
-    at = study_named(details, doc["education"], levels)
-    if at is not None:
+            _fill(result.jobs, job, details, keys)
+    if study is not None:
         for keys in (COURSE, ("course_type",)):
-            _fill(result.education, at, details, keys)
+            _fill(result.education, study, details, keys)
     return result
 
 
@@ -321,17 +368,36 @@ def with_studies(
     return records.model_copy(update={"education": [*studies, *left][:20]})
 
 
-def follow(records: CareerRecords, before: CareerDetails, details: CareerDetails) -> CareerRecords:
+def _job_followed(before: CareerDetails, jobs: list[JobRecord], doc: Doc | None) -> int | None:
+    """The record of the job `professional.apply_profile` edits. Only the
+    resume says which they hold now; with none yet, no month typed is the
+    record without one."""
+    held = [as_job(job) for job in jobs]
+    if doc:
+        now = [(_job_name(job), (job["is_current"],)) for job in _jobs(doc)]
+        for job, found in zip(
+            held, paired([_job_name(j) for j in held], now, _SURE_JOB), strict=True
+        ):
+            job["is_current"] = found is not None and found[0]
+    named = jobs_named(before, held)
+    if not doc and not before.employment_start:
+        named = [i for i in named if not held[i]["start_date"]] or named
+    return next(iter(named), None)
+
+
+def follow(
+    records: CareerRecords, before: CareerDetails, details: CareerDetails, doc: Doc | None = None
+) -> CareerRecords:
     """A change on the profile is a change to the job or the study it is about,
     so the next resume they approve does not bring the older answer back. An
     answer they did not change leaves the record alone: it may hold a newer one,
     given in the resume builder. A record is renamed with its entry
-    (`professional.apply_profile`)."""
+    (`professional.apply_profile`). `doc`: the resume the profile holds."""
     after = records.model_copy(deep=True)
     if records.experience_years is not None and details.work_status == "EXPERIENCED":
         total = _changed(before, details, ("experience_years", "experience_months"))
         after = after.model_copy(update=total)
-    at = job_named(before, [as_job(job) for job in after.jobs])
+    at = _job_followed(before, after.jobs, doc)
     if at is not None and details.company_name:
         answers = _changed(
             before,

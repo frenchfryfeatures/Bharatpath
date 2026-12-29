@@ -54,6 +54,7 @@ from app.core.deps import (
 from app.modules.applications.domain import stage_summary
 from app.modules.college import service
 from app.modules.college.domain import (
+    ANSWERS_NOT_SHOWN,
     StudentStageFilter,
     format_code,
 )
@@ -806,6 +807,7 @@ async def get_student_details(
         questionnaire=[
             StudentAnswer(code=a.code, question=a.question, answer=a.answer)
             for a in answers_in_words(view.questionnaire, include_free_text=False)
+            if a.code not in ANSWERS_NOT_SHOWN
         ],
         questionnaire_submitted_at=view.questionnaire_submitted_at,
         resume_confirmed_at=view.resume_confirmed_at,

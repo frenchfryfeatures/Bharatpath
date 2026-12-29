@@ -39,6 +39,7 @@ from app.modules.admin.domain import (
     LeadStage,
 )
 from app.modules.candidate.career import CareerResponse, form_fields
+from app.modules.candidate.records import CareerRecords
 from app.modules.courses.assessment_domain import MAX_QUESTIONS, AssessmentDefinition
 from app.modules.courses.domain import MAX_COURSE_PRICE_MINOR, MIN_COURSE_PRICE_MINOR
 from app.modules.kyb.schemas import KybReviewFlag
@@ -917,6 +918,21 @@ class OnboardingAnswer(_Base):
     answer: str
 
 
+class PrivateAnswers(_Base):
+    """What the student and our own team read beside each entry: salary, notice
+    period, industry, course type. Never an employer's or a college's."""
+
+    records: CareerRecords = Field(
+        description="`jobs` has one for each job of `career.professional.experience` that is "
+        "not an internship, and `education` one for each study, both in its order."
+    )
+    about_job: int | None = Field(
+        description="Which of `records.jobs` the single answers in `career.details` are "
+        "about. Null: no job, or nothing says which."
+    )
+    about_study: int | None = Field(description="The same, for `records.education`.")
+
+
 class CandidateOnboarding(_Base):
     """Everything the candidate told us at sign-up and on their profile."""
 
@@ -938,6 +954,9 @@ class CandidateOnboarding(_Base):
         default_factory=list,
         description="One heading for each entry of `career.professional.education`, "
         "in its order. Empty for a level we do not know.",
+    )
+    private_answers: PrivateAnswers | None = Field(
+        default=None, description="Null until a resume is approved."
     )
     career_fields: list[dict[str, Any]] = Field(default_factory=form_fields)
     questionnaire_submitted_at: datetime | None

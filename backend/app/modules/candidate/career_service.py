@@ -164,7 +164,9 @@ def _followed(
     if "records" not in career:
         return career
     kept = records.CareerRecords.model_validate(career["records"])
-    return {**career, "records": records.follow(kept, before, details).model_dump(mode="json")}
+    doc = professional.checked(career["professional"]) if career.get("professional") else None
+    followed = records.follow(kept, before, details, doc)
+    return {**career, "records": followed.model_dump(mode="json")}
 
 
 async def jobs_matching_profile(
@@ -484,6 +486,14 @@ async def _levels(
 
     chosen = [study.highest_qualification for study in records.fitted(beside, doc).education]
     return await study_levels(session, doc["education"], chosen)
+
+
+async def for_staff(
+    session: AsyncSession, saved: Any, details: CareerDetails, doc: dict[str, Any]
+) -> tuple[records.CareerRecords, int | None, int | None]:
+    """See `records.for_staff`. `doc` in the order it is shown."""
+    beside = records.CareerRecords.model_validate(saved) if saved else records.CareerRecords()
+    return records.for_staff(saved, details, doc, await _levels(session, doc, beside))
 
 
 async def settle(

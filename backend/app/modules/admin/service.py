@@ -133,6 +133,7 @@ from app.modules.admin.schemas import (
     OrganisationCounts,
     OrganisationStatusCounts,
     PlatformTotals,
+    PrivateAnswers,
     ProvisionCandidateRequest,
     ProvisionCollegeRequest,
     ProvisionedAccountResponse,
@@ -168,7 +169,7 @@ from app.modules.ai_interviews.domain import state_now as ai_interview_state
 from app.modules.applications.domain import stage_summary
 from app.modules.billing import service as billing_service
 from app.modules.billing.domain import DISCOUNT_POLICY_VERSION, DiscountStatus
-from app.modules.candidate import professional
+from app.modules.candidate import career_service, professional
 from app.modules.candidate import service as candidate_service
 from app.modules.candidate.career import CareerResponse
 from app.modules.candidate.schemas import LocationRequest, NameRequest
@@ -2360,11 +2361,17 @@ async def candidate_onboarding(
         else None
     )
     study_levels: list[str] = []
+    private: PrivateAnswers | None = None
     if career and career.professional:
         shown = await resume_service.printed(session, professional.checked(career.professional))
         study_levels = await resume_service.study_headings(session, shown["education"])
         career = career.model_copy(update={"professional": shown})
+        beside, about_job, about_study = await career_service.for_staff(
+            session, saved_career.get("records"), career.details, shown
+        )
+        private = PrivateAnswers(records=beside, about_job=about_job, about_study=about_study)
     return CandidateOnboarding(
+        private_answers=private,
         study_levels=study_levels,
         id=row["id"],
         status=row["status"],
