@@ -546,6 +546,20 @@ membership row, effective immediately — same as employer's version.
 
 ---
 
+## A friend's code, after sign-up
+
+### `POST /candidate/referrals/claim`
+
+A signed-in candidate types a friend's code on the app's plans page. Body `{"code": "BP-ABCD-EFGH-JKMN"}`, answer 204,
+and the same code can be sent again. 60 an hour for each person.
+
+| Refusal | When |
+|---|---|
+| `422 invalid_personal_referral` | Not a code anybody can use, their own, or a friend who joined after them |
+| `409 referral_closed` | They already have another friend's code, or have paid |
+
+The friend earns points at the first payment, as for a code used at sign-up.
+
 ## Quick reference: which endpoints need what
 
 | Endpoint | Auth dependency | Meaning |

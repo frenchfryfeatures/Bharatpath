@@ -14,7 +14,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
@@ -51,6 +50,7 @@ import {
 import { planStatus } from '@/services/profile/planStatus';
 import { Radii } from '@/theme/tokens';
 import { PaymentSheet } from './PaymentSheet';
+import { CodeRow, PlanCodes } from './PlanCodes';
 import { SignUpLinks } from './SignUpLinks';
 import { APPLY_CODE_FIRST, codeNotApplied } from '@/utils/discountCode';
 import { logger } from '@/utils/logger';
@@ -91,6 +91,7 @@ export function SubscribeScreen({
   const [preview, setPreview] = useState<DiscountPreviewResponse | null>(null);
   const [discountError, setDiscountError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
+  const codesHeld = useRef(() => false);
 
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -129,11 +130,14 @@ export function SubscribeScreen({
 
   // A college may have given them a seat, or they paid on another device, while
   // this page was behind another. The prices are not loaded again for it.
+  const refresh = useCallback(() => {
+    getCandidateSubscription().then(setSubscription, () => undefined);
+  }, []);
   const shown = useRef(false);
   useFocusEffect(useCallback(() => {
     if (!shown.current) { shown.current = true; return; }
-    getCandidateSubscription().then(setSubscription, () => undefined);
-  }, []));
+    refresh();
+  }, [refresh]));
 
   const goOn = useRef(onSubscribed);
   goOn.current = onSubscribed;
@@ -202,6 +206,7 @@ export function SubscribeScreen({
       setDiscountError(APPLY_CODE_FIRST);
       return;
     }
+    if (codesHeld.current()) return;
     setIsCheckingOut(true);
     setCheckoutError(null);
     logger.step('SubscribeScreen', `Starting checkout for plan: ${selectedPlan.code}`, {
@@ -231,7 +236,7 @@ export function SubscribeScreen({
   // The bank may have answered in the seconds before they closed the window.
   const closePayment = () => {
     setCheckout(null);
-    getCandidateSubscription().then(setSubscription, () => undefined);
+    refresh();
   };
 
   if (isLoading || opens) {
@@ -390,41 +395,21 @@ export function SubscribeScreen({
                 })}
               </View>
 
-              <View style={styles.discountSection}>
-                <View style={styles.discountRow}>
-                  <View style={styles.discountInputWrap}>
-                    <Tag size={16} color="#5F6B80" weight="bold" />
-                    <TextInput
-                      style={styles.discountInput}
-                      placeholder="Discount code (optional)"
-                      placeholderTextColor="#8A93A5"
-                      value={discountInput}
-                      onChangeText={setDiscountInput}
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      editable={!appliedCode}
-                    />
-                  </View>
-                  <Pressable
-                    style={({ pressed }) => [styles.applyButton, pressed && styles.buttonPressed]}
-                    onPress={appliedCode ? handleClearCode : handleApplyCode}
-                    disabled={isPreviewing || (!appliedCode && discountInput.trim().length === 0)}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.applyButtonText}>
-                      {isPreviewing ? '…' : appliedCode ? 'Remove' : 'Apply'}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {preview && (
-                  <Text style={styles.discountOk}>
-                    {formatMinor(preview.discount_minor)} off · you pay{' '}
-                    {formatMinor(preview.amount_minor)}. The code is checked again at payment.
-                  </Text>
-                )}
-                {discountError && <Text style={styles.discountError}>{discountError}</Text>}
-              </View>
+              <PlanCodes onCollegeLinked={refresh} held={codesHeld}>
+                <CodeRow
+                  icon={Tag}
+                  label="Discount code"
+                  value={discountInput}
+                  onChange={setDiscountInput}
+                  editable={!appliedCode}
+                  button={appliedCode ? 'Remove' : 'Apply'}
+                  onPress={appliedCode ? handleClearCode : handleApplyCode}
+                  busy={isPreviewing}
+                  disabled={!appliedCode && discountInput.trim().length === 0}
+                  ok={preview ? `${formatMinor(preview.discount_minor)} off · you pay ${formatMinor(preview.amount_minor)}. The code is checked again at payment.` : null}
+                  error={discountError}
+                />
+              </PlanCodes>
               {signUp && <SignUpLinks />}
             </>
           )}
@@ -688,59 +673,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
     color: '#0A1931',
-  },
-  discountSection: {
-    gap: 8,
-  },
-  discountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  discountInputWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E7E0D4',
-    borderRadius: Radii.input,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  discountInput: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 14,
-    color: '#0A1931',
-    padding: 0,
-  },
-  applyButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    borderColor: '#DDD6C7',
-    backgroundColor: '#FFFFFF',
-  },
-  applyButtonText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    lineHeight: 18,
-    color: '#0A1931',
-  },
-  discountOk: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#1F6B45',
-  },
-  discountError: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#993A22',
   },
   activeCard: {
     flexDirection: 'row',

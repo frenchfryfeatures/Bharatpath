@@ -143,22 +143,17 @@ test('the sign-up form asks for a name, an email, a phone and a password, and no
   assert.doesNotMatch(page.text(), /city|fresher|experienced|upload|PDF|step \d of/i);
   // The resume is asked for once there is an account to save it to.
   assert.ok(!page.all().some((node) => node.type === 'IndianCityDropdown'));
-  assert.equal(box('College referral code'), undefined, 'codes are behind their question');
-  await page.press('Have a code?');
-  assert.ok(box('Friend’s referral code'));
-  box('Friend’s referral code').props.onChangeText('BP-1');
-  await page.settle();
-  box('Friend’s referral code').props.onChangeText('');
-  await page.settle();
-  assert.ok(box('Friend’s referral code'), 'clearing a code does not take its box away');
+  // Codes are typed on the plans page (2026-12-29).
+  assert.doesNotMatch(page.text(), /code/i);
+  assert.ok(!page.all().some((node) => /code/i.test(node.props.accessibilityLabel ?? '')));
   for (const [label, value] of [
     ['Full Name', 'Meena Kulkarni'], ['Email Address', ' Meena@Example.test '], ['Password', 'Secret123'],
-    ['Confirm Password', 'Secret123'], ['College referral code', 'pune24'],
+    ['Confirm Password', 'Secret123'],
   ]) { box(label).props.onChangeText(value); await page.settle(); }
   page.all().find((node) => node.type === 'PhoneNumberInput').props.onChange('+919820011223');
   await page.settle();
   await page.press('Create Account');
-  assert.deepEqual(sent, [[{ fullName: 'Meena Kulkarni', email: 'meena@example.test', phone: '+919820011223', password: 'Secret123', referralCode: 'PUNE24' }, true]]);
+  assert.deepEqual(sent, [[{ fullName: 'Meena Kulkarni', email: 'meena@example.test', phone: '+919820011223', password: 'Secret123' }, true]]);
 });
 
 test('under the button come the way to sign in and then the sentence about the terms', async () => {

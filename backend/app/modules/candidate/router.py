@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from app.core import ratelimit
 from app.core.deps import (
     CANDIDATE,
     EMPLOYER_OWNER,
@@ -93,6 +94,13 @@ async def my_referrals(
     user: CurrentUser, session: DbSession, offset: int = Query(0, ge=0, le=10000000)
 ) -> referrals.Summary:
     return await referrals.summary(session, user.user_id, offset)
+
+
+@router.post("/referrals/claim", status_code=204, dependencies=[CandidateOnly])
+async def claim_referral(payload: referrals.Claim, user: CurrentUser, session: DbSession) -> None:
+    """A friend's code, typed on the plans page rather than at sign-up."""
+    await ratelimit.enforce("referrals.claim", subject=str(user.user_id))
+    await referrals.claim(session, user.user_id, payload.code)
 
 
 @router.get("/profile/form", dependencies=[CandidateOnly])

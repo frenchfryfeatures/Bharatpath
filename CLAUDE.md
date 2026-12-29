@@ -1923,6 +1923,12 @@ for app teams is `docs/signup-and-accounts.md`.
 - **First sign-in adopts a pre-made row by email _and pool_** (`_adopt_unlinked`).
   A contact already held by the other pool is 403 `account_contact_in_use`,
   not a 500.
+- **The app asks for codes on the plans page, not at sign-up** (2026-12-29):
+  discount, friend's and college code behind one "Have a code?"
+  (`screens/subscription/PlanCodes.tsx`). A friend's code is added afterwards by
+  `POST /candidate/referrals/claim`, once and only before the first payment. One
+  from an invite link is still recorded at sign-up. A college code still asks
+  for consent first. The website's sign-up is unchanged.
 - **Discount codes live in `billing`.** A code lowers the checkout's
   `amount_minor` and is recorded on the payment (`discount_code_id`,
   `list_amount_minor`, both held by `guard_payment_write`). **A use is a

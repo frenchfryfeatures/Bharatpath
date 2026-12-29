@@ -22,7 +22,6 @@ export interface SignUpTyped {
   email: string;
   fullName: string;
   phone: string;
-  referralCode: string;
 }
 
 export async function keepSignUp(typed: SignUpTyped): Promise<void> {

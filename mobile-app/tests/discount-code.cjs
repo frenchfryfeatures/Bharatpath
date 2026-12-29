@@ -48,7 +48,14 @@ async function openPlans(file, name) {
   const { load, screen, reactNative } = require('./support/screen.cjs');
   const plans = [{ code: 'MONTHLY', months: 1, price_minor: 14900 }];
   const page = screen(() => view[name]({ onSubscribed() {} }));
+  const shared = {
+    react: page.react,
+    'react/jsx-runtime': page.jsx,
+    'react-native': reactNative,
+  };
+  const codes = load('screens/subscription/PlanCodes.tsx', { ...shared, '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }), '@/components/layout/AppModal': { AppModal: 'AppModal' } });
   const view = load(file, {
+    './PlanCodes': codes,
     react: page.react,
     'react/jsx-runtime': page.jsx,
     'react-native': reactNative,
@@ -80,6 +87,7 @@ test('a message about the last attempt goes once a code changes the price', asyn
     await page.press('Continue');
     assert.ok(page.shows('Payments are unavailable right now.'), `${name} says why it stopped`);
 
+    if (page.shows('Have a code?')) await page.press('Have a code?');
     page.all().find((node) => node.type === 'TextInput').props.onChangeText('FREE');
     await page.settle();
     await page.press('Apply');

@@ -8,7 +8,6 @@ import * as DocumentPicker from 'expo-document-picker';
 
 import { SplashScreen } from '@/screens/splash/SplashScreen';
 import { IntroScreen } from '@/screens/onboarding/IntroScreen';
-import { CollegeReferralConsentScreen } from '@/screens/onboarding/CollegeReferralConsentScreen';
 import type { SignUpDraft } from '@/screens/auth/SignUpScreen';
 import {
   SignUpScreen,
@@ -69,7 +68,6 @@ type AppStep =
   | 'login'
   | 'forgot-password'
   | 'verify-email'
-  | 'referral'
   | 'language'
   | 'howItWorks'
   | 'subscribe'
@@ -112,7 +110,6 @@ export default function FoundationPreview() {
   const [userEmail, setUserEmail] = useState<string>('');
   const [userName, setUserName] = useState<string>('');
   const [userPassword, setUserPassword] = useState<string>('');
-  const [collegeReferralCode, setCollegeReferralCode] = useState('');
   // What was typed on Sign Up, so leaving it (Back, Log in) and returning
   // keeps the phone and the rest. Passwords are never kept.
   const [signupDraft, setSignupDraft] = useState<SignUpDraft | null>(null);
@@ -312,12 +309,6 @@ export default function FoundationPreview() {
       const typed = await claimSignUp(email);
       if (typed) {
         await saveTyped(typed);
-        if (typed.referralCode) {
-          // Before the resume and the plans: their college may be paying.
-          setCollegeReferralCode(typed.referralCode);
-          setStep('referral');
-          return;
-        }
         await clearSignUp();
       }
       const [state, pending] = await Promise.all([
@@ -392,12 +383,11 @@ export default function FoundationPreview() {
         initialFullName={userName || signupDraft?.fullName || ''}
         initialEmail={userEmail || signupDraft?.email || ''}
         initialPhone={signupDraft?.phone || ''}
-        initialReferralCode={signupDraft?.referralCode || ''}
         onDraftChange={setSignupDraft}
         onBack={() => setStep(LANGUAGE_CHOICE_ENABLED ? 'language' : 'intro')}
         onNavigateToLogin={() => setStep('login')}
         onSubmit={async (data, isUnconfirmed) => {
-          await keepSignUp({ email: data.email, fullName: data.fullName, phone: data.phone, referralCode: data.referralCode });
+          await keepSignUp({ email: data.email, fullName: data.fullName, phone: data.phone });
           setUserEmail(data.email);
           setUserName(data.fullName);
           setUserPassword(data.password);
@@ -499,18 +489,6 @@ export default function FoundationPreview() {
     );
   }
 
-  // 5. Onboarding: Referral Consent
-  if (step === 'referral') {
-    return (
-      <CollegeReferralConsentScreen
-        code={collegeReferralCode}
-        onDone={() => {
-          setCollegeReferralCode('');
-          void clearSignUp().catch(() => undefined).then(() => openAccount(session?.email));
-        }}
-      />
-    );
-  }
   if (step === 'language') {
     return (
       <LanguageSelectScreen

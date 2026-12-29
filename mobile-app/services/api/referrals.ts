@@ -86,3 +86,8 @@ export async function resolveIdentity<T>(token: string, email: string) {
   await AsyncStorage.removeItem(key).catch(() => undefined);
   return me;
 }
+
+/** A friend's code typed on the plans page, after the account was made. */
+export function claimReferral(code: string) {
+  return apiRequest<void>('/candidate/referrals/claim', { method: 'POST', body: { code } });
+}

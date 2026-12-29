@@ -128,32 +128,18 @@ test('signing up: the name and phone are saved, then "Your resume"', async () =>
   assert.equal(phone.server.saves.length, 1, 'and nothing is saved twice');
 });
 
-test('signing up: a college code is asked about right after the account, before the resume', async () => {
-  const phone = newPhone();
-  const app = await signUpTo(phone, { ...TYPED, referralCode: 'PUNE24' });
-  await app.tells('EmailVerificationScreen', 'onVerify', '123456');
-  assert.equal(app.find('CollegeReferralConsentScreen').props.code, 'PUNE24');
-  // Closed on that page, it is asked again: their college may be paying.
-  const reopened = await openApp(phone);
-  assert.equal(reopened.find('CollegeReferralConsentScreen').props.code, 'PUNE24');
-  await reopened.tells('CollegeReferralConsentScreen', 'onDone');
-  assert.ok(reopened.find('ResumeUploadRequiredScreen'), reopened.page.text());
-  assert.ok((await openApp(phone)).find('ResumeUploadRequiredScreen'), 'agreed or skipped, once');
-});
-
 test('signing up: closing the app before the email code loses nothing', async () => {
   const phone = newPhone();
-  await signUpTo(phone, { ...TYPED, referralCode: 'PUNE24' });
+  await signUpTo(phone);
   const reopened = await openApp(phone);
   assert.equal(reopened.find('LoginScreen').props.initialEmail, EMAIL);
   await reopened.tells('LoginScreen', 'onSubmit', { session: { userId: 'u1', email: EMAIL }, profile: null });
   assert.deepEqual([phone.server.name, phone.server.saves[0].details.phone], ['Meena Kulkarni', '+919820011223']);
-  assert.equal(reopened.find('CollegeReferralConsentScreen').props.code, 'PUNE24');
 });
 
 test('signing up: what one person typed never reaches the next person on that phone', async () => {
   const phone = newPhone();
-  await signUpTo(phone, { ...TYPED, referralCode: 'PUNE24' });
+  await signUpTo(phone);
   const reopened = await openApp(phone);
   await reopened.tells('LoginScreen', 'onSubmit', { session: { userId: 'u2', email: 'ravi@example.test' }, profile: null });
   assert.deepEqual([phone.server.name, phone.server.saves], [null, []]);

@@ -82,11 +82,16 @@ async function open([file, name, props = {}], answers = {}) {
   shared['@/services/api/subscription'] = load('services/api/subscription.ts', shared);
   shared['@/services/api/scoring'] = { ...load('services/api/scoring.ts', shared), getScoreScale: async () => null };
   if (props.signUp) shared['./SignUpLinks'] = load('screens/subscription/SignUpLinks.tsx', shared);
+  shared['@/services/api/referrals'] = load('services/api/referrals.ts', shared);
+  shared['@/screens/onboarding/CollegeReferralConsentScreen'] = load('screens/onboarding/CollegeReferralConsentScreen.tsx', shared);
+  shared['@/components/layout/AppModal'] = { AppModal: 'AppModal' };
+  shared['./PlanCodes'] = load('screens/subscription/PlanCodes.tsx', shared);
   const view = load(file, shared);
   await page.settle();
   return {
     page, server, sent, alerts, opened, went,
     async applyCode() {
+      if (page.shows('Have a code?')) await page.press('Have a code?');
       page.all().find((node) => node.type === 'TextInput').props.onChangeText('FREE100');
       await page.settle();
       await page.press('Apply');
@@ -195,6 +200,77 @@ test('a code that makes one plan free promises nothing about another', async () 
   const planPage = await open(PLAN_PAGE);
   await planPage.applyCode();
   assert.match(card(planPage.page, '3 months'), /Continue · ₹399/);
+});
+
+// The codes Create your account used to ask for (2026-12-29).
+const box = (page, label) => page.all().find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === label);
+async function type(page, label, value) {
+  box(page, label).props.onChangeText(value);
+  await page.settle();
+}
+
+test('signing up: the codes are behind one question, and a friend’s code is added there', async () => {
+  let refused = true;
+  const CLAIM = 'POST /candidate/referrals/claim';
+  const closed = "A friend's code can only be added once, before your first payment.";
+  const { page, sent } = await open(BEFORE_HOME, { [CLAIM]: () => { if (refused) throw new ApiError(409, 'referral_closed', closed); } });
+  assert.equal(box(page, 'Friend’s referral code'), undefined);
+  assert.equal(box(page, 'Discount code'), undefined);
+  await page.press('Have a code?');
+  assert.ok(box(page, 'Discount code') && box(page, 'College code'));
+  await type(page, 'Friend’s referral code', 'bp-abcd');
+  await page.press('Add');
+  assert.ok(page.shows(closed), page.text());
+  refused = false;
+  await page.press('Add');
+  assert.ok(page.shows('Your friend earns points after your first payment.'), page.text());
+  assert.equal(sent.filter((request) => request === CLAIM).length, 2);
+});
+
+test('signing up: a college is linked from the plans once they agree, and its seat opens Home', async () => {
+  const TERMS = 'GET /candidate/colleges/consent-terms?scope=ROSTER';
+  const LINK = 'POST /candidate/colleges/link';
+  const { page, server, sent, opened } = await open(BEFORE_HOME, { [TERMS]: () => ({ consent_version: 'v1', text: 'Your college may count you.' }) });
+  server[LINK] = () => { server.plan = SEAT; };
+  await page.press('Have a code?');
+  await type(page, 'College code', 'pune24');
+  await page.press('Link');
+  assert.ok(page.shows('Your college may count you.'), page.text());
+  await page.press('Back');
+  assert.ok(!page.shows('Your college may count you.'));
+  assert.ok(!sent.includes(LINK), 'nothing is linked without their yes');
+  await page.press('Link');
+  await page.press('I agree to these terms');
+  await page.press('Link college');
+  assert.deepEqual(opened, ['home'], page.text());
+});
+
+test('signing up: a friend’s or college code typed and not added holds the payment back', async () => {
+  // Paying first would lose a friend their points, or pay for what a college covers.
+  const { page, sent, opened } = await open(BEFORE_HOME);
+  await page.press('Have a code?');
+  await type(page, 'Friend’s referral code', 'BP-ABCD');
+  await type(page, 'College code', 'PUNE24');
+  await page.press('Continue');
+  assert.ok(!sent.includes(CHECKOUT), 'nothing was ordered');
+  assert.ok(page.shows('Tap Add, or clear the box, to continue.'), page.text());
+  assert.ok(page.shows('Tap Link, or clear the box, to continue.'), page.text());
+  await type(page, 'Friend’s referral code', '');
+  await type(page, 'College code', '');
+  await page.press('Continue');
+  assert.equal(sent.filter((request) => request === CHECKOUT).length, 1);
+  assert.deepEqual(opened, ['home'], 'the order goes through once the boxes are clear');
+});
+
+test('signing up: a code the server refused holds the payment back until it is cleared', async () => {
+  const closed = "A friend's code can only be added once, before your first payment.";
+  const { page, sent } = await open(BEFORE_HOME, { 'POST /candidate/referrals/claim': () => { throw new ApiError(409, 'referral_closed', closed); } });
+  await page.press('Have a code?');
+  await type(page, 'Friend’s referral code', 'BP-ABCD');
+  await page.press('Add');
+  await page.press('Continue');
+  assert.ok(!sent.includes(CHECKOUT));
+  assert.ok(page.shows(`${closed} Clear the box to continue.`), page.text());
 });
 
 test('an order with something to pay still opens the payment window', async () => {

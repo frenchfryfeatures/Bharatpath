@@ -219,6 +219,7 @@ const STUDENT_MESSAGES: Record<string, string> = {
   draft_conflict: "Your profile and this draft say different things. Choose which one to keep for each section, then try again.",
   // Colleges, and your data.
   invalid_personal_referral: "Check your friend's referral code or remove it to continue.",
+  referral_closed: "A friend's code can only be added once, before your first payment.",
   referral_code_invalid: "This college code did not work. Check it and type it again, or ask your college for a new one.",
   consent_version_outdated: "The college consent terms changed. Review them and try again.",
   college_invitation_not_found: "This invitation is no longer open. Ask your college to send it again.",

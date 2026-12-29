@@ -9,6 +9,22 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Codes moved from Create your account to the plans page
+
+The user asked for "Have a code?" to move from Create your account to the paywall, so sign-up is less crowded.
+
+- Create your account asks for name, email, phone and password. Someone who came by a friend's link sees one line,
+  "Invited with BP-...", which they can remove.
+- The plans page has one "Have a code?" for all three: discount, friend's referral, college. A college code asks for
+  consent first, and a seat opens Home by itself.
+- New server route `POST /candidate/referrals/claim` (once, before the first payment), since a friend's code was only
+  recorded while the account was being made. The server needs restarting or deploying for it.
+- The website is unchanged apart from the words for the new error.
+- Still to update at the full test run, failing from earlier changes: `check-details.cjs`, `sign-up-steps.cjs`, one in
+  `onboarding-flow.cjs`.
+
+---
+
 ## 2026-12-29 — Home: top jobs where nothing is recommended
 
 The user reported that a new student sees nothing under Recommended Jobs. It is matched on skills and roles, with a

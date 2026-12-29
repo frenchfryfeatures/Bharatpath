@@ -21,7 +21,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Gift,
-  GraduationCap,
   User,
   EnvelopeSimple,
   Lock,
@@ -44,8 +43,6 @@ export interface SignUpFormData {
   email: string;
   phone: string;
   password: string;
-  /** A college's code. It needs their agreement, asked for once they have an account. */
-  referralCode: string;
 }
 
 /** Everything typed so far except the password, so leaving and coming back restores it. */
@@ -61,7 +58,6 @@ export interface SignUpScreenProps {
   initialFullName?: string;
   initialEmail?: string;
   initialPhone?: string;
-  initialReferralCode?: string;
   onDraftChange?: (draft: SignUpDraft) => void;
 }
 
@@ -79,20 +75,14 @@ export function SignUpScreen({
   initialFullName,
   initialEmail,
   initialPhone,
-  initialReferralCode,
   onDraftChange,
 }: SignUpScreenProps) {
   const { rememberCandidate } = useAuthContext();
   const [fullName, setFullName] = useState(initialFullName || '');
   const [phone, setPhone] = useState(initialPhone || '');
-  const [referralCode, setReferralCode] = useState(initialReferralCode || '');
   const params = useLocalSearchParams();
   const linkedCode = typeof params.ref === 'string' ? params.ref.trim().toUpperCase().slice(0, 40) : '';
   const [inviteCode, setInviteCode] = useState(linkedCode);
-  const [codesOpen, setCodesOpen] = useState(false);
-  // A code that came with a link is never filled in out of sight, and clearing
-  // it does not take the box away.
-  useEffect(() => { if (inviteCode || referralCode) setCodesOpen(true); }, [inviteCode, referralCode]);
   const captured = useRef('');
   const editedInvite = useRef(false);
   useEffect(() => {
@@ -120,8 +110,8 @@ export function SignUpScreen({
   const draftReporter = useRef(onDraftChange);
   draftReporter.current = onDraftChange;
   useEffect(() => {
-    draftReporter.current?.({ fullName, email, phone, referralCode });
-  }, [fullName, email, phone, referralCode]);
+    draftReporter.current?.({ fullName, email, phone });
+  }, [fullName, email, phone]);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -260,7 +250,6 @@ export function SignUpScreen({
       email: email.trim().toLowerCase(),
       phone,
       password,
-      referralCode: referralCode.trim().toUpperCase(),
     };
 
     setIsLoading(true);
@@ -714,83 +703,19 @@ export function SignUpScreen({
                 ) : null}
               </View>
 
-              {!codesOpen ? (
-                <Pressable onPress={() => setCodesOpen(true)} disabled={isLoading} accessibilityRole="button" hitSlop={8} style={styles.codesLink}>
+              {/* Only for someone who came by a friend's link; codes are typed on the plans page. */}
+              {inviteCode ? (
+                <View style={styles.invited}>
                   <Gift size={18} weight="duotone" color={Colors.purple} />
-                  <Text style={styles.switchLink}>Have a code?</Text>
-                </Pressable>
-              ) : <>
-              <SectionTitle title="Referral codes" />
-              <View style={styles.inputGroup} onLayout={(e) => onFieldLayout('inviteCode', e)}>
-                <Text style={styles.inputLabel}>Friend’s referral code</Text>
-                <View style={[styles.inputWrapper, styles.codeWrapper, focusedField === 'inviteCode' && styles.inputWrapperFocused]}>
-                  <View style={styles.codeIcon}><Gift size={20} weight="duotone" color={Colors.purple} /></View>
-                  <TextInput
-                    style={[styles.textInput, styles.codeInput]}
-                    accessibilityLabel="Friend’s referral code"
-                    value={inviteCode}
-                    onChangeText={(value) => {
-                      editedInvite.current = true;
-                      setInviteCode(value.toUpperCase());
-                    }}
-                    maxLength={40}
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    placeholder="BP-ABCD-EFGH-JKMN"
-                    editable={!isLoading}
-                    placeholderTextColor={Colors.text.muted}
-                    onFocus={() => {
-                      setFocusedField('inviteCode');
-                      scrollToField('inviteCode');
-                    }}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      if (activeFieldKey.current === 'inviteCode') activeFieldKey.current = null;
-                    }}
-                  />
-                  {!!inviteCode && !isLoading && (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Clear friend’s referral code"
+                  <Text style={[styles.inputHint, styles.invitedText]}>Invited with {inviteCode}</Text>
+                  {!isLoading && (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Remove friend’s referral code"
                       hitSlop={10} onPress={() => { editedInvite.current = true; setInviteCode(''); }}>
                       <X size={17} color={Colors.text.muted} />
                     </Pressable>
                   )}
                 </View>
-                <Text style={styles.inputHint}>Your friend can earn points after your first payment.</Text>
-              </View>
-
-              {/* College Referral Code (Optional) */}
-              <View
-                style={styles.inputGroup}
-                onLayout={(e) => onFieldLayout('referralCode', e)}
-              >
-                <Text style={styles.inputLabel}>College referral code</Text>
-                <View style={[styles.inputWrapper, styles.codeWrapper, focusedField === 'referralCode' && styles.inputWrapperFocused]}>
-                  <View style={styles.codeIcon}><GraduationCap size={20} weight="duotone" color={Colors.purple} /></View>
-                  <TextInput
-                    style={[styles.textInput, styles.codeInput]}
-                    accessibilityLabel="College referral code"
-                    value={referralCode}
-                    onChangeText={(value) => setReferralCode(value.toUpperCase())}
-                    maxLength={32}
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    placeholder="ABCD-EFGH-JKMN"
-                    placeholderTextColor={Colors.text.muted}
-                    editable={!isLoading}
-                    onFocus={() => {
-                      setFocusedField('referralCode');
-                      scrollToField('referralCode');
-                    }}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      if (activeFieldKey.current === 'referralCode')
-                        activeFieldKey.current = null;
-                    }}
-                  />
-                </View>
-                <Text style={styles.inputHint}>After email verification, you can choose to link your college.</Text>
-              </View>
-              </>}
+              ) : null}
             </View>
 
             {/* Submit Button */}
@@ -843,24 +768,10 @@ export function SignUpScreen({
   );
 }
 
-function SectionTitle({ title }: { title: string }) {
-  return (
-    <View style={styles.section}>
-      <Text accessibilityRole="header" style={styles.sectionLabel}>{title}</Text>
-      <View style={styles.rule} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   intro: { gap: Spacing.xs },
-  section: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.sm },
-  sectionLabel: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, color: Colors.navy, letterSpacing: -0.3 },
-  rule: { flex: 1, height: 1, backgroundColor: Colors.surface.border },
-  codesLink: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, alignSelf: 'flex-start' },
-  codeWrapper: { paddingLeft: Spacing.sm, gap: Spacing.opt10 },
-  codeIcon: { width: 34, height: 34, borderRadius: Radii.iconWell, backgroundColor: Colors.indigoSemantic.bg, alignItems: 'center', justifyContent: 'center' },
-  codeInput: { fontFamily: 'GeneralSans-Medium', letterSpacing: 0.3, color: Colors.indigoSemantic.fg },
+  invited: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  invitedText: { flex: 1 },
   root: {
     flex: 1,
     backgroundColor: Colors.offWhite,

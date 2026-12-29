@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
-from app.core.errors import ValidationError
+from app.core.errors import ConflictError, ValidationError
 from app.core.schemas import ApiSchema
 from app.core.tenant import TenantContext
 from app.core.versioned_config import append_config, current_config
@@ -40,6 +40,10 @@ class Tracking(ApiSchema):
     utm_campaign: str | None = Field(default=None, max_length=128)
     utm_content: str | None = Field(default=None, max_length=128)
     utm_term: str | None = Field(default=None, max_length=128)
+
+
+class Claim(ApiSchema):
+    code: str = Field(min_length=1, max_length=40)
 
 
 class HistoryItem(ApiSchema):
@@ -89,8 +93,13 @@ async def configure(
     return value
 
 
-async def track(session: AsyncSession, payload: Tracking) -> Ticket:
-    raw = payload.code.strip().upper()
+def _refused() -> ValidationError:
+    return ValidationError(code="invalid_personal_referral", title="Check the referral code")
+
+
+async def _owner(session: AsyncSession, typed: str) -> UUID:
+    """Whose invite code this is. Only an account that can still sign in has one."""
+    raw = typed.strip().upper()
     code = normalise_code(raw[3:]) if raw.startswith("BP-") else None
     owner = (
         await session.scalar(
@@ -104,7 +113,12 @@ async def track(session: AsyncSession, payload: Tracking) -> Ticket:
         else None
     )
     if not owner:
-        raise ValidationError(code="invalid_personal_referral", title="Check the referral code")
+        raise _refused()
+    return UUID(str(owner))
+
+
+async def track(session: AsyncSession, payload: Tracking) -> Ticket:
+    owner = await _owner(session, payload.code)
     now = datetime.now(UTC)
     if payload.event == "start" and payload.journey_id:
         visit = await session.get(ReferralJourney, payload.journey_id, with_for_update=True)
@@ -146,6 +160,46 @@ async def register(session: AsyncSession, user_id: UUID, ticket: Ticket) -> None
     """),
         {"uid": user_id, "ticket": ticket.journey_id},
     )
+
+
+async def claim(session: AsyncSession, user_id: UUID, typed: str) -> None:
+    """A friend's code typed on the plans page, after the account was made.
+
+    One friend for each person, and only before they have paid anything: a code
+    added afterwards would earn its owner points for a payment already made.
+    """
+    owner = await _owner(session, typed)
+    args = {"uid": user_id, "owner": owner}
+    # Only somebody who was here first can have brought them in. That also
+    # refuses their own code, and accounts swapping codes to earn points.
+    came_first = await session.scalar(
+        text("""
+        SELECT 1 FROM users friend, users me
+         WHERE friend.id = :owner AND me.id = :uid AND friend.created_at < me.created_at
+    """),
+        args,
+    )
+    if not came_first:
+        raise _refused()
+    await session.execute(
+        text("""
+        INSERT INTO referral_journeys (id, referrer_id, referred_id, started_at, registered_at)
+        SELECT gen_random_uuid(), :owner, :uid, now(), now()
+         WHERE NOT EXISTS (SELECT 1 FROM payments
+                            WHERE user_id = :uid AND status = 'SUCCEEDED' AND amount_minor > 0
+                              AND subscriber_type IS DISTINCT FROM 'TENANT')
+        ON CONFLICT (referred_id) DO NOTHING
+    """),
+        args,
+    )
+    recorded = await session.scalar(
+        text("SELECT referrer_id FROM referral_journeys WHERE referred_id = :uid"), args
+    )
+    if recorded != owner:
+        raise ConflictError(
+            code="referral_closed",
+            title="A friend's code can only be added once, before your first payment",
+        )
 
 
 async def settle(session: AsyncSession, payment_id: UUID) -> None:
