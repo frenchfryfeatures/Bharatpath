@@ -93,6 +93,7 @@ export default function HomeRoute() {
       onJobPress={(jobId, exposure) =>
         router.push({ pathname: '/job-detail', params: { id: jobId, exposure } } as any)
       }
+      onExternalJobPress={(id, exposure) => router.push({ pathname: '/external-jobs', params: { id, exposure } })}
       onScorePress={() => router.push(scoreRoute(missing) as any)}
       onMockInterviewPress={() => router.push('/mock-interview' as any)}
       onNotificationsPress={() => router.push('/notifications' as any)}

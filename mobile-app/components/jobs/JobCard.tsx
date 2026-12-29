@@ -261,25 +261,36 @@ export function externalSalaryLabel(job: ExternalJobSummary) {
   return period ? salary + ' / ' + period : salary;
 }
 
-export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onPress: () => void }) {
+export function ExternalJobCard({ job, onPress, style, carouselLayout, onContentHeightChange }: { job: ExternalJobSummary; onPress: () => void; style?: StyleProp<ViewStyle>; carouselLayout?: JobCarouselLayout; onContentHeightChange?: (height: number) => void }) {
+  // In a row it is drawn and measured as a BharatPath card is, so they line up.
+  const compact = carouselLayout !== undefined;
+  const contentHeights = useRef({ body: 0, footer: 0 });
+  function measureContent(part: 'body' | 'footer', event: LayoutChangeEvent) {
+    contentHeights.current[part] = event.nativeEvent.layout.height;
+    const { body, footer } = contentHeights.current;
+    if (!body || !footer) return;
+    const padding = compact ? COMPACT_PADDING : CARD_PADDING;
+    const gap = compact ? COMPACT_GAP : CARD_GAP;
+    onContentHeightChange?.(Math.ceil(body + footer + gap + 2 * (padding + CARD_BORDER)));
+  }
   const date = job.posted_at ? formatPostedAgo(job.posted_at) : job.posted_label;
   const closing = formatClosing(job.valid_through);
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <View style={styles.body}>
+      style={({ pressed }) => [styles.card, compact && styles.compactCard, carouselLayout && { width: carouselLayout.width }, style, pressed && styles.pressed]}>
+      <View style={[styles.body, compact && styles.compactBody]} onLayout={onContentHeightChange ? (event) => measureContent('body', event) : undefined}>
         <View style={styles.header}>
-          <View style={[styles.monogram, { backgroundColor: pickFromString(job.company, MONOGRAM_BG) }]}>
+          <View style={[styles.monogram, compact && styles.compactMonogram, { backgroundColor: pickFromString(job.company, MONOGRAM_BG) }]}>
             <Text style={[styles.initials, { color: pickFromString(job.company, MONOGRAM_FG) }]}>
               {getInitials(job.company)}
             </Text>
           </View>
           <View style={styles.heading}>
-            <Text style={styles.title} numberOfLines={2}>{job.title}</Text>
+            <Text style={[styles.title, compact && styles.compactTitle]} numberOfLines={2}>{job.title}</Text>
             <Text style={styles.company} numberOfLines={1}>{job.company}</Text>
           </View>
         </View>
-        {job.match_band && <Text style={[styles.factText,styles.match]}>{[job.match_band+' match',matchReasonText(job.fit_reasons)].filter(Boolean).join(' / ')}</Text>}
+        {job.match_band && <Text style={[styles.factText,styles.match]} numberOfLines={compact ? 1 : undefined}>{[job.match_band+' match',matchReasonText(job.fit_reasons)].filter(Boolean).join(' / ')}</Text>}
         <View style={styles.facts}>
           <View style={styles.fact}>
             <Wallet size={16} color={MUTED} weight="fill" />
@@ -287,11 +298,11 @@ export function ExternalJobCard({ job, onPress }: { job: ExternalJobSummary; onP
           </View>
           {job.locations.length > 0 && <View style={styles.fact}>
             <MapPin size={16} color={MUTED} weight="fill" />
-            <Text style={styles.factText}>{job.locations.join(' · ')}</Text>
+            <Text style={styles.factText} numberOfLines={compact ? 1 : undefined}>{job.locations.join(' · ')}</Text>
           </View>}
         </View>
       </View>
-      <View style={styles.footer}>
+      <View style={styles.footer} onLayout={onContentHeightChange ? (event) => measureContent('footer', event) : undefined}>
         <View style={styles.footerInfo}>
           <View style={styles.fact}><Briefcase size={14} color={MUTED} />
             <Text style={styles.footerText}>Company site</Text>

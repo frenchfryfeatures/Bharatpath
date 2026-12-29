@@ -83,6 +83,7 @@ export interface HomeScreenProps {
   onMockInterviewPress?: () => void;
   onAllJobsPress?: () => void;
   onJobPress?: (jobId: string, exposure?: string) => void;
+  onExternalJobPress?: (jobId: string, exposure?: string) => void;
   onNotificationsPress?: () => void;
   onProfilePress?: () => void;
   onStreakPress?: () => void;
@@ -110,6 +111,7 @@ export function HomeScreen({
   onMockInterviewPress,
   onAllJobsPress,
   onJobPress,
+  onExternalJobPress,
   onNotificationsPress,
   onProfilePress,
   onStreakPress,
@@ -439,6 +441,7 @@ export function HomeScreen({
             cardHeight={cardHeight}
             onCardHeightChange={updateRecommendationHeight}
             onJobPress={onJobPress}
+            onExternalJobPress={onExternalJobPress}
             onBrowseJobs={onAllJobsPress}
             refreshKey={carouselKey}
           />

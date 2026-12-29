@@ -9,6 +9,17 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Home: top jobs where nothing is recommended
+
+The user reported that a new student sees nothing under Recommended Jobs. It is matched on skills and roles, with a
+floor on how good the match must be, so a new account often matches nothing.
+
+- The app's Home now shows the Jobs tab's first 10 jobs in that case, company listings included, headed "Top jobs to
+  get you started". Matched jobs are shown as before. No server change.
+- "Similar Jobs" still only appears when there are some. The website's home is unchanged.
+
+---
+
 ## 2026-12-29 — Sign-up in the app: AI comments after the details, and the score before Home
 
 Asked for by the user with two screenshots. App only; the server is unchanged. **Not tested yet, by their

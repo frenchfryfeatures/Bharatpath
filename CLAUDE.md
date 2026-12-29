@@ -559,6 +559,10 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   still says what is missing. The website's job page drops its side column
   with them, but keeps it while they load, or the page would narrow when they
   arrive.
+- **The app's Home never leaves "Recommended Jobs" empty** (2026-12-29). With nothing
+  matched it shows the Jobs tab's own first 10 (`/candidate/job-feed`), company listings
+  included, under "Top jobs to get you started". The app alone does this: the two
+  recommendation routes answer as before, and the website is unchanged.
 - **One rule, two sources of terms.** `jobs.domain.match` ranks; the
   `candidate` module serves the routes because only it reads the career
   profile, and `jobs` may not import `candidate` (`candidate.service ->
