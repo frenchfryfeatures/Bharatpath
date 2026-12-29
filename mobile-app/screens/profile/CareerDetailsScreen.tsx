@@ -791,7 +791,6 @@ export function CareerDetailsScreen({
                     <Text accessibilityRole="header" style={styles.sectionTitle}>{groups[step].title}</Text>
                     <SectionStatus needed={lacking(step, draft, fullName).length} />
                   </View>
-                  <Text style={styles.help}>Fields marked * are required.</Text>
                 </View>
                 {step === 0 && (
                   <>

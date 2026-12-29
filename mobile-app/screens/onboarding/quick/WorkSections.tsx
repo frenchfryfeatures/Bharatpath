@@ -5,6 +5,7 @@ import { AppAlert } from '@/components/feedback/AppAlert';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
 import { MonthYearPicker } from '@/components/inputs/MonthYearPicker';
 import { TaxonomyField } from '@/components/inputs/TaxonomyField';
+import { EntryDiff, FieldDiff, useChanged } from '@/components/resume-builder/DraftChanges';
 import { BuilderField } from '@/components/resume-builder/BuilderFields';
 import { Segmented } from '@/components/ui/Segmented';
 import { parseSalaryInput } from '@/screens/onboarding/conversationValidation';
@@ -64,6 +65,8 @@ export function useWork({ content, records = NO_RECORDS, patch }: { content: Res
   };
   return {
     records, kinds, rows, jobs,
+    /** Its place in the whole list, as the draft names it. */
+    placeOf: (kind: EntryKind, index: number) => shownAt(kind)[index] ?? -1,
     /** Where the page shows an entry the draft names by its place in the whole list. */
     find: (i: number): { kind: EntryKind; index: number } => ({ kind: kinds[i], index: shownAt(kinds[i]).indexOf(i) }),
     change: (kind: EntryKind, index: number, values: EntryRow, record: Partial<JobRecord> = {}) => {
@@ -128,6 +131,8 @@ export const WORDS: Record<EntryKind, { tab: string; title: string; one: string;
   internship: { tab: 'Internship', title: 'Internships', one: 'internship', none: 'Any internship, apprenticeship or articleship.' },
   project: { tab: 'Project', title: 'Projects', one: 'project', none: 'Something you made, at college, at work or on your own.' },
 };
+/** What the draft's changes call each list. */
+const LISTED: Record<EntryKind, string> = { job: 'Experience', internship: 'Internships', project: 'Projects' };
 const YES_NO = [{ value: 'YES', label: 'Yes' }, { value: 'NO', label: 'No' }] as const;
 const LINES = 'Write one point on each line. Press Enter to start the next one.';
 const text = (value: unknown) => String(value ?? '');
@@ -177,19 +182,24 @@ export function WorkSection({ kind, work, open, setOpen, errorsOf, needed, title
       {needed}
       {kind === 'job' && !addBeside && <TotalWork work={work} />}
       {!shown.length && <Hint>{none}</Hint>}
+      <FieldDiff of={LISTED[kind]} />
+      <FieldDiff titled of={`${LISTED[kind]} · Order`} />
       {shown.map((row, index) => {
         const isOpen = open?.kind === kind && open.index === index;
         const errors = { ...(errorsOf?.(kind, index) ?? {}), ...work.mistakes(kind, index) };
         const form = { row, errors, change: (values: EntryRow, record?: Partial<JobRecord>) => work.change(kind, index, values, record) };
         const view = entryView(kind, row);
         return (
-          <Toggle key={index} title={view.title || `New ${one}`} detail={view.detail} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
+          <EntryDiff.Provider key={index} value={{ section: kind === 'project' ? 'Projects' : 'Experience', index: work.placeOf(kind, index) }}>
+          <Toggle title={view.title || `New ${one}`} detail={view.detail} problem={Object.keys(errors).length ? 'Needs a few answers' : undefined}
             open={isOpen} look={look} onPress={() => { if (isOpen && index >= rows.length) work.add(kind); setOpen(isOpen ? null : { kind, index }); }}>
+            <FieldDiff of="" />
             {kind === 'project' ? <ProjectForm {...form} /> : <PlaceForm {...form} job={kind === 'job' ? work.jobs[index] ?? NEW_JOB : undefined}
               pay={kind === 'job' ? <Salary job={work.jobs[index] ?? NEW_JOB} typed={work.typedPay(index)} tried={Boolean(errorsOf?.(kind, index).annual_salary)} error={errors.annual_salary} onChange={(typed, currency) => work.pay(index, typed, currency)} /> : null} />}
             {kind !== 'project' && index < rows.length && !isBlank(row) && <MoveRow label={kind === 'job' ? 'This was an internship' : 'This was a job'} onPress={() => move(kind, index)} />}
             <RemoveRow label={`Remove this ${one}`} onPress={() => remove(index)} />
           </Toggle>
+          </EntryDiff.Provider>
         );
       })}
       {full && <Hint>{kind === 'project' ? `You can add up to ${LIMITS.projects} projects.` : `You can add up to ${LIMITS.work} jobs and internships together.`}</Hint>}
@@ -242,17 +252,18 @@ function Salary({ job, typed, tried, error, onChange }: { job: JobRecord; typed?
 
 function PlaceForm({ row, job, pay, errors, change }: FormProps & { job?: JobRecord; pay: React.ReactNode }) {
   const now = typeof row.is_current === 'boolean' ? (row.is_current ? 'YES' : 'NO') : '';
+  const moreChanged = useChanged(['location', 'employment_type', 'skills_used']);
   const asked = job ? 'Are you currently employed here?' : 'Are you still interning here?';
   return <>
-    <Labelled label={asked} error={errors.is_current}>
+    <Labelled label={asked} error={errors.is_current} changes={now === 'NO' ? 'is_current' : ['is_current', 'end_date']}>
       <Segmented label={asked} options={YES_NO} value={now as 'YES'} onChange={(value) => (value === 'YES' ? change({ is_current: true, end_date: '' }) : change({ is_current: false }, { notice_period: '' }))} />
     </Labelled>
-    <TextBox label="Company name" value={text(row.company)} onChangeText={(company) => change({ company })} error={errors.company} placeholder="e.g. Reliance Retail" />
-    <TextBox label={job ? 'Job title' : 'Your role'} value={text(row.job_title)} onChangeText={(job_title) => change({ job_title })} error={errors.job_title} placeholder={job ? 'e.g. Sales executive' : 'e.g. Marketing intern'} />
-    <Labelled label={job ? 'Employment starting month' : 'Starting month'} error={errors.start_date} hint={yearOnly(row.start_date)}>
+    <TextBox label="Company name" value={text(row.company)} onChangeText={(company) => change({ company })} error={errors.company} changes="company" placeholder="e.g. Reliance Retail" />
+    <TextBox label={job ? 'Job title' : 'Your role'} value={text(row.job_title)} onChangeText={(job_title) => change({ job_title })} error={errors.job_title} changes="job_title" placeholder={job ? 'e.g. Sales executive' : 'e.g. Marketing intern'} />
+    <Labelled label={job ? 'Employment starting month' : 'Starting month'} changes="start_date" error={errors.start_date} hint={yearOnly(row.start_date)}>
       <MonthYearPicker dateKind="starting" value={text(row.start_date).slice(0, 7)} invalid={Boolean(errors.start_date)} onChange={(start_date) => change({ start_date })} />
     </Labelled>
-    {now === 'NO' && <Labelled label={job ? 'Employment ending month' : 'Ending month'} error={errors.end_date} hint={yearOnly(row.end_date)}>
+    {now === 'NO' && <Labelled label={job ? 'Employment ending month' : 'Ending month'} changes="end_date" error={errors.end_date} hint={yearOnly(row.end_date)}>
       <MonthYearPicker dateKind="ending" after={monthBefore(row.start_date)} value={text(row.end_date).slice(0, 7)} invalid={Boolean(errors.end_date)} onChange={(end_date) => change({ end_date })} />
     </Labelled>}
     {job && <>
@@ -266,11 +277,11 @@ function PlaceForm({ row, job, pay, errors, change }: FormProps & { job?: JobRec
         </Labelled>
       ))}
     </>}
-    <LinesBox label="Description" optional hint={LINES} value={linesOf(row)} onChange={(highlights) => change({ description: '', highlights })} placeholder="e.g. Handled 40 customers a day at the billing counter" />
-    <MoreDetails filled={Boolean(text(row.location) || (job && text(row.employment_type)) || (row.skills_used as unknown[] | null | undefined)?.length)}>
-      {PLACE && <BuilderField field={PLACE} value={row.location} onChange={(location) => change({ location })} />}
-      {job && <Labelled label="Employment type"><DropdownSelect value={text(row.employment_type)} options={oneOf(text(row.employment_type))} placeholder="Choose one" modalTitle="Employment type" onChange={(employment_type) => change({ employment_type })} /></Labelled>}
-      {SKILLS && <BuilderField field={{ ...SKILLS, label: 'Skills used' }} value={row.skills_used} onChange={(skills_used) => change({ skills_used })} />}
+    <LinesBox label="Description" changes={['description', 'highlights']} optional hint={LINES} value={linesOf(row)} onChange={(highlights) => change({ description: '', highlights })} placeholder="e.g. Handled 40 customers a day at the billing counter" />
+    <MoreDetails filled={Boolean(moreChanged || text(row.location) || (job && text(row.employment_type)) || (row.skills_used as unknown[] | null | undefined)?.length)}>
+      {PLACE && <BuilderField changes="location" field={PLACE} value={row.location} onChange={(location) => change({ location })} />}
+      {job && <Labelled label="Employment type" changes="employment_type"><DropdownSelect value={text(row.employment_type)} options={oneOf(text(row.employment_type))} placeholder="Choose one" modalTitle="Employment type" onChange={(employment_type) => change({ employment_type })} /></Labelled>}
+      {SKILLS && <BuilderField changes="skills_used" field={{ ...SKILLS, label: 'Skills used' }} value={row.skills_used} onChange={(skills_used) => change({ skills_used })} />}
     </MoreDetails>
   </>;
 }
@@ -279,16 +290,16 @@ const TAXONOMY = { industry: 'Industry', department: 'Department', role_category
 const TOOLS = sections.projects?.fields.find((field) => field.key === 'technologies');
 function ProjectForm({ row, errors, change }: FormProps) {
   return <>
-    <TextBox label="Project name" value={text(row.name)} onChangeText={(name) => change({ name })} error={errors.name} placeholder="e.g. Shop billing app" />
-    <TextBox label="Your role" optional value={text(row.role)} onChangeText={(role) => change({ role })} placeholder="e.g. Built it alone" />
-    <Labelled label="Starting month (optional)" error={errors.start_date} hint={yearOnly(row.start_date)}>
+    <TextBox label="Project name" changes="name" value={text(row.name)} onChangeText={(name) => change({ name })} error={errors.name} placeholder="e.g. Shop billing app" />
+    <TextBox label="Your role" changes="role" optional value={text(row.role)} onChangeText={(role) => change({ role })} placeholder="e.g. Built it alone" />
+    <Labelled label="Starting month (optional)" changes="start_date" error={errors.start_date} hint={yearOnly(row.start_date)}>
       <MonthYearPicker dateKind="starting" value={text(row.start_date).slice(0, 7)} onChange={(start_date) => change({ start_date })} />
     </Labelled>
-    <Labelled label="Ending month (optional)" error={errors.end_date} hint={yearOnly(row.end_date)}>
+    <Labelled label="Ending month (optional)" changes="end_date" error={errors.end_date} hint={yearOnly(row.end_date)}>
       <MonthYearPicker dateKind="ending" after={monthBefore(row.start_date)} value={text(row.end_date).slice(0, 7)} onChange={(end_date) => change({ end_date })} />
     </Labelled>
-    {TOOLS && <BuilderField field={{ ...TOOLS, label: 'Technologies used (optional)' }} value={row.technologies} onChange={(technologies) => change({ technologies })} />}
-    <TextBox label="Project link" optional value={text(row.url)} onChangeText={(url) => change({ url })} keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={500} placeholder="e.g. github.com/meena/billing" />
-    <TextBox label="Description" multiline value={text(row.description)} onChangeText={(description) => change({ description })} error={errors.description} hint={LINES} placeholder="What it does, and which part you made" />
+    {TOOLS && <BuilderField changes="technologies" field={{ ...TOOLS, label: 'Technologies used (optional)' }} value={row.technologies} onChange={(technologies) => change({ technologies })} />}
+    <TextBox label="Project link" changes="url" optional value={text(row.url)} onChangeText={(url) => change({ url })} keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={500} placeholder="e.g. github.com/meena/billing" />
+    <TextBox label="Description" changes="description" multiline value={text(row.description)} onChangeText={(description) => change({ description })} error={errors.description} hint={LINES} placeholder="What it does, and which part you made" />
   </>;
 }

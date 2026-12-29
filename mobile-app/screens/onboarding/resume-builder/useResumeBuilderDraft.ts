@@ -35,7 +35,6 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   const { session } = useAuthContext();
   const account = session?.userId || session?.subject || session?.email || 'candidate';
   const key = `resume-builder:pending:v1:${api.storageScope || getBaseUrl()}:${account}`;
-  const [previewSnapshot, setPreviewSnapshot] = useState("");
   // A new number each time another draft takes the place of the one on screen.
   const [round, setRound] = useState(0);
   const [draft, setDraft] = useState<BuilderDraft | null>(null);
@@ -85,7 +84,6 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
       const initial: BuilderDraft = { template_key: response.template_key, content, style, ...at };
       latest.current = initial;
       opened.current = { template_key: response.template_key, content: response.content, style, ...at };
-      setPreviewSnapshot(printed(initial));
       setDraft(initial);
       setRound(now => now + 1);
       setTemplates(catalogue.templates);
@@ -219,8 +217,6 @@ export function useResumeBuilderDraft(api: ResumeBuilderApi = service, initialCo
   }, [update, flush, backup]);
   return {
     hasChanges, hasUnsaved, round, discardChanges, refill, reread, openNewer, changedElsewhere, setChangedElsewhere, server,
-    previewChanged: Boolean(draft && printed(draft) !== previewSnapshot),
-    markPreviewed: (value: BuilderDraft) => setPreviewSnapshot(printed(value)),
     conflicts,revision,draft, templates, templateVersion, fonts, accents, styleSupported, photoAvailable, setPhotoAvailable, loading, status, recovery, load, update, flush, outOfDate, setOutOfDate,
     getLatest: () => latest.current,
     restore: () => {

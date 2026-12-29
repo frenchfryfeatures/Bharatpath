@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, StyleSheet } from 'react-native';
 import { Check, ImageSquare } from 'phosphor-react-native';
 import { ProfilePhotoModal } from '@/components/profile/ProfilePhotoModal';
+import { FieldDiff } from '@/components/resume-builder/DraftChanges';
 import type { ResumeAccentInfo, ResumeFontInfo, ResumeStyle, ResumeTemplateInfo } from '@/services/api/resumeBuilder';
 
 /**
@@ -39,6 +40,7 @@ export function ResumeStylePanel({ template, fonts, accents, style, photoAvailab
         {group.fonts.map(font => <Chip key={font.family} label={font.family} selected={style.font === font.family} disabled={disabled} onPress={() => onChange({ ...style, font: font.family })} />)}
       </ScrollView>
     </React.Fragment>)}
+    <FieldDiff of="Font" />
 
     <Text accessibilityRole="header" style={styles.title}>Accent colour</Text>
     <View style={[styles.row, styles.wrapRow]}>
@@ -50,6 +52,7 @@ export function ResumeStylePanel({ template, fonts, accents, style, photoAvailab
         </Pressable>;
       })}
     </View>
+    <FieldDiff of="Colour" />
 
     <View style={styles.photo}>
       <View style={styles.photoRow}>
@@ -66,6 +69,7 @@ export function ResumeStylePanel({ template, fonts, accents, style, photoAvailab
       </View>
       <Text style={styles.muted}>Optional. Your photo is printed only in this resume, and only if you switch it on.{photoAvailable && style.show_photo ? ' Employers see it when they open your resume.' : ''}</Text>
       {!photoAvailable && <Pressable accessibilityRole="button" disabled={disabled} onPress={() => setPhotoModal(true)} style={styles.link}><Text style={styles.linkText}>Add a profile photo</Text></Pressable>}
+      <FieldDiff of="Photo" />
     </View>
     <ProfilePhotoModal visible={photoModal} onClose={() => setPhotoModal(false)} candidateName={candidateName || 'Candidate'} initials={initials} onPhotoUpdated={url => onPhotoChanged(Boolean(url))} />
   </View>;

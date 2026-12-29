@@ -9,6 +9,24 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Resume builder: changes under each box, and one button at the bottom
+
+The user's changes to the app's resume builder. **Not tested yet, by their choice**: they have more to
+change and want one test run at the end. Types and lint are clean. The tests that press the old buttons
+or load these screens must be brought in line in that run.
+
+- **What the draft changes is shown under each box**, saved words in red beside the new ones in green, as on
+  the website (`components/resume-builder/DraftChanges.tsx`). A closed job, project or degree says how many
+  changes it holds. The "Draft changes" box at the top is gone.
+- **Refill and the eye are in the header**, beside the download. The eye had been switched off until
+  something was edited; it now always opens the preview, and closes it. Refill's info icon is gone.
+- **The bottom holds one button.** Save is gone, because a draft saves itself, and so is the second back arrow.
+- **"What appears on your resume" is gone.** A resume that already hides something says so once, with a
+  button that shows it all again: otherwise nobody could bring it back in the app.
+- "Fields marked * are required." is gone from Profile details.
+
+---
+
 ## 2026-12-29 — Languages on the profile, tabs that scroll, and no white strip
 
 From the user's phone, after the first tidy of the edit page.

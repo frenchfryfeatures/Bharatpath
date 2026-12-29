@@ -5,6 +5,7 @@ import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ArrowsLeftRight, CaretDown, CaretLeft, Plus, Trash } from 'phosphor-react-native';
 import { PrimaryButton } from '@/components/buttons/PrimaryButton';
+import { changesWord, FieldDiff, useEntryChanges } from '@/components/resume-builder/DraftChanges';
 import { BuilderScroll, useReveal } from '@/components/resume-builder/BuilderFields';
 import { OnboardingProgress } from '@/screens/onboarding/OnboardingProgress';
 import { Colors, FormBox, FormText, Radii } from '@/theme/tokens';
@@ -63,7 +64,8 @@ export const FieldError = ({ children }: { children?: string }) =>
 /** A label, its control, and what is wrong with it. `hintFirst` is for a tall box, where a keyboard covers what is below. */
 /** The box they came to fill, by its label: it is brought into view. */
 export const WantedBox = createContext('');
-export function Labelled({ label, error, hint, hintFirst = false, children }: { label: string; error?: string; hint?: string; hintFirst?: boolean; children: React.ReactNode }) {
+/** `changes`: which answers of its entry it shows, for what the resume builder's draft changes on them. */
+export function Labelled({ label, error, hint, hintFirst = false, changes, children }: { label: string; error?: string; hint?: string; hintFirst?: boolean; changes?: string | string[]; children: React.ReactNode }) {
   const wanted = useContext(WantedBox) === label;
   const reveal = useRef(useReveal());
   const place = useRef<View>(null);
@@ -75,16 +77,17 @@ export function Labelled({ label, error, hint, hintFirst = false, children }: { 
       {children}
       {!!hint && !hintFirst && <Text style={styles.hint}>{hint}</Text>}
       <FieldError>{error}</FieldError>
+      {changes && <FieldDiff of={changes} />}
     </View>
   );
 }
 
-export function TextBox({ label, error, hint, optional, multiline, onBlur, ...input }: TextInputProps & { label: string; error?: string; hint?: string; optional?: boolean }) {
+export function TextBox({ label, error, hint, optional, multiline, onBlur, changes, ...input }: TextInputProps & { label: string; error?: string; hint?: string; optional?: boolean; changes?: string | string[] }) {
   const reveal = useReveal();
   const box = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
   return (
-    <Labelled label={optional ? `${label} (optional)` : label} error={error} hint={hint} hintFirst={multiline}>
+    <Labelled label={optional ? `${label} (optional)` : label} error={error} hint={hint} hintFirst={multiline} changes={changes}>
       <TextInput ref={box} accessibilityLabel={label} placeholderTextColor={Colors.text.muted} maxLength={multiline ? 5000 : 300} {...input}
         multiline={multiline} onFocus={() => { setFocused(true); reveal?.(box.current); }} onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={[styles.input, multiline && styles.long, focused && styles.focused, !!error && styles.invalid]} />
@@ -93,7 +96,7 @@ export function TextBox({ label, error, hint, optional, multiline, onBlur, ...in
 }
 
 /** One point on each line. What is kept is the lines; the box keeps their spaces and empty lines while they type. */
-export function LinesBox({ value, onChange, ...box }: { label: string; hint?: string; optional?: boolean; placeholder?: string; value: string[]; onChange: (lines: string[]) => void }) {
+export function LinesBox({ value, onChange, ...box }: { label: string; hint?: string; optional?: boolean; placeholder?: string; changes?: string | string[]; value: string[]; onChange: (lines: string[]) => void }) {
   const kept = value.join('\n');
   const [raw, setRaw] = useState(kept);
   const own = useRef(kept);
@@ -113,6 +116,7 @@ export function LinesBox({ value, onChange, ...box }: { label: string; hint?: st
 /** A white card whose one line opens to its boxes and closes again. While open, the page scrolls to it for every new `look`; 0 stays put. */
 export function Toggle({ title, detail, problem, open, look = 1, onPress, children }: { title: string; detail?: string; problem?: string; open: boolean; look?: number; onPress: () => void; children: React.ReactNode }) {
   const Caret = open ? CaretDown : CaretLeft;
+  const changed = useEntryChanges().length;
   const reveal = useRef(useReveal());
   const place = useRef<View>(null);
   // The one closed above it was long, so this one has moved.
@@ -124,6 +128,7 @@ export function Toggle({ title, detail, problem, open, look = 1, onPress, childr
         <View style={styles.fill}>
           <Text style={styles.toggleTitle}>{title}</Text>
           {!open && !!(problem ?? detail) && <Text style={problem ? styles.error : styles.hint}>{problem ?? detail}</Text>}
+          {!open && changed > 0 && <Text style={styles.changed}>{changesWord(changed)}</Text>}
         </View>
         <Caret size={18} color={Colors.brandAccent} weight="bold" />
       </Pressable>
@@ -182,6 +187,7 @@ export const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: Colors.navy },
   hint: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: Colors.text.muted },
+  changed: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 19, color: Colors.green.fg },
   error: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 19, color: Colors.red.fg },
   input: { ...FormBox, borderWidth: 1, borderColor: Colors.surface.borderSecondary, fontFamily: 'GeneralSans-Regular', fontSize: FormText, color: Colors.navy, backgroundColor: Colors.surface.card },
   long: { minHeight: 96, textAlignVertical: 'top' },

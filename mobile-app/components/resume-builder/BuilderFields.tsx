@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { DropdownSelect } from '@/components/inputs/DropdownSelect';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
+import { EntryDiff, FieldDiff } from '@/components/resume-builder/DraftChanges';
 import { SkillSuggestions } from '@/components/resume-builder/SkillSuggestions';
 import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from '@/utils/resumeDate';
 import { AppToast } from '@/components/feedback/AppToast';
@@ -38,7 +39,17 @@ export function BuilderScroll({ children, jump, bottom }: {
   useEffect(() => { const listener = Keyboard.addListener('keyboardDidShow', reveal); return () => listener.remove(); }, []);
   return <FocusContext.Provider value={(place, above = 36) => { active.current = place; room.current = above; if (drawn.current) reveal(); }}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.form, bottom !== undefined && { paddingBottom: bottom }]} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} showsVerticalScrollIndicator={false}>{children}</ScrollView></FocusContext.Provider>;
 }
-export function BuilderField({ field, value, onChange, error }: {
+/** A box, and under it what the draft changes on the saved resume. `changes`: what that is called there. */
+export function BuilderField({ changes, ...box }: BoxProps & { changes?: string | string[] }) {
+  return changes ? <View style={styles.field}><Box {...box} /><FieldDiff of={changes} /></View> : <Box {...box} />;
+}
+interface BoxProps {
+  field: Field;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  error?: string;
+}
+function Box({ field, value, onChange, error }: {
   field: Field;
   value: unknown;
   onChange: (value: unknown) => void;
@@ -129,6 +140,10 @@ function ResumeDateField({ label, required, value, invalid, onChange }: {
   );
 }
 
+/** What the draft's changes call each list. */
+const LISTED: Record<string, string> = {
+  experience: 'Experience', education: 'Education', projects: 'Projects', certifications: 'Certifications', languages: 'Languages', other_sections: 'Other sections', contact_links: 'Other links'
+};
 const limits: Record<string, number> = {
   experience: 40, education: 20, projects: 40, certifications: 40, languages: 20, other_sections: 20, contact_links: 20
 };
@@ -153,13 +168,14 @@ export function BuilderRepeater({ section, items, onChange, primary = false, rel
   const close = () => setEditing(undefined);
   return <View style={styles.repeater}>
     <View style={styles.sectionRow}><Text accessibilityRole="header" style={[styles.subheading, primary && styles.primaryHeading]}>{config.title}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Add ${config.singular}`} disabled={items.length >= limits[section]} onPress={() => open(null)} style={styles.add}><Plus size={16} color="#5F4DB2" /><Text style={styles.addText}>Add {config.singular}</Text></Pressable></View>
+    <FieldDiff of={section === 'experience' ? ['Experience', 'Internships'] : LISTED[section]} /><FieldDiff titled of={section === 'experience' ? ['Experience · Order', 'Internships · Order'] : LISTED[section] + ' · Order'} />
     {!items.length && <View style={styles.empty}><Text style={styles.emptyTitle}>No {config.title.toLowerCase()} added yet</Text><Text style={styles.hint}>Add an entry if it is relevant to your resume. You can leave this section empty.</Text></View>}
     {items.map((item, index) => <View key={index} style={styles.card}><View style={styles.cardTop}><View style={{ flex: 1, gap: 4 }}><Text style={styles.cardTitle}>{String(item.job_title || item.qualification || item.name || item.heading || item.label || `${config.singular} ${index + 1}`)}</Text>
       <Text style={styles.hint}>{[item.company, item.institution, item.issuer, item.proficiency, item.role].filter(Boolean).join(' · ')}</Text>
       {(!!item.start_date || !!item.end_date) && <Text style={styles.hint}>{String(item.start_date || '')} — {item.is_current ? 'Present' : String(item.end_date || '')}</Text>}</View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${config.singular} ${index + 1}`} onPress={() => open(index)} style={styles.icon}><PencilSimple size={19} color="#5F4DB2" /></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${config.singular} ${index + 1}`} onPress={() => onChange(items.filter((_, i) => i !== index))} style={styles.icon}><Trash size={19} color="#993A22" /></Pressable></View>
-      {!!item.description && <Text style={styles.body} numberOfLines={3}>{String(item.description)}</Text>}</View>)}
+      {!!item.description && <Text style={styles.body} numberOfLines={3}>{String(item.description)}</Text>}<EntryDiff.Provider value={{ section: LISTED[section], index }}><FieldDiff /></EntryDiff.Provider></View>)}
     <Modal visible={editing !== undefined} animationType="slide" onRequestClose={close}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.modal}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={styles.modalHeader}><Text style={styles.subheading}>{editing === null ? 'Add' : 'Edit'} {config.singular}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close entry editor" onPress={close} style={styles.icon}><X size={22} color="#0A1931" /></Pressable></View>
