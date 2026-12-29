@@ -20,6 +20,7 @@ import {
   getApiErrorStatus,
 } from "@/lib/api/error-message";
 import type { ApplyFailure } from "@/features/jobs/apply-batch";
+import { fieldBorder, fieldClass } from "@/features/student/onboarding/components/ui";
 
 /** How an apply error reads, for the job page and for Saathi alike. */
 export function classifyApplyError(error: unknown): ApplyFailure {
@@ -47,9 +48,6 @@ export function classifyApplyError(error: unknown): ApplyFailure {
     retryable,
   };
 }
-
-const fieldClass =
-  "w-full rounded-[12px] border border-[#D9D2E6] bg-white px-3 py-2.5 text-[14px] leading-5 text-[#0A1931] outline-none transition focus:border-[#5F4DB2] focus:shadow-[0_0_0_3px_rgba(95,77,178,.15)]";
 
 /** One question's control: radios, checkboxes, a line or a paragraph. */
 export function ScreeningQuestionInput({
@@ -136,7 +134,7 @@ export function ScreeningQuestionInput({
             aria-invalid={!!error}
             aria-describedby={describedBy}
             onChange={(event) => onChange(event.target.value)}
-            className={`${fieldClass} resize-y`}
+            className={`${fieldClass} ${fieldBorder(!!error)} min-h-24 resize-y`}
           />
         ) : (
           <input
@@ -150,7 +148,7 @@ export function ScreeningQuestionInput({
             aria-invalid={!!error}
             aria-describedby={describedBy}
             onChange={(event) => onChange(event.target.value)}
-            className={fieldClass}
+            className={`${fieldClass} ${fieldBorder(!!error)}`}
           />
         )}
         {question.type !== "NUMERIC" ? (

@@ -7,10 +7,9 @@ import fs from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import ts from "typescript";
-import { component, nodes, tick, words } from "./support/component.mjs";
+import { component, nodes, words } from "./support/component.mjs";
 
 const messages = component("lib/api/error-message.ts", { "./errors": { ApiError: class extends Error {} } }).exports;
-const { blocksOnboarding } = component("features/student/onboarding/onboarding-status.ts", {}).exports;
 const LOST = { status: "FETCH_ERROR", error: "TypeError: Failed to fetch" };
 const GONE = { status: 404, data: { code: "not_found" } };
 /** The same lost connection, for an item the page has only just been asked for: `data` is still the last one's. */
@@ -46,10 +45,10 @@ const PAGES = {
   "the whole student portal": {
     file: "features/student/shell/student-onboarding-gate.tsx",
     modules: (error) => ({
-      "@/lib/auth/use-session-identity": { useSessionIdentity: () => ({ user: { role: "STUDENT", backendRole: "CANDIDATE" }, isResolving: false }) },
-      "@/features/student/profile/career-api": store({ useGetCareerProfileQuery: answered({}, error) }),
-      "@/features/student/onboarding/onboarding-status": { isStudentOnboardingComplete: () => true, blocksOnboarding },
-      "@/store/student": store({ useGetStudentProfileQuery: answered({}, error), useGetResumeVersionsQuery: answered([], error) }),
+      "@/lib/auth/use-session-identity": { useSessionIdentity: () => ({ user: { id: "1", role: "STUDENT", backendRole: "CANDIDATE" }, isResolving: false }) },
+      "@/features/student/onboarding/onboarding-step": component("features/student/onboarding/onboarding-step.ts", {}).exports,
+      "@/store/student/onboarding.api": store({ useGetOnboardingStateQuery: answered({ next_step: "HOME" }, error) }),
+      "./use-student-logout": { useStudentLogout: () => () => {} },
     }),
     draw: (page) => page.exports.StudentOnboardingGate({ children: "the page they were on" }),
     kept: (tree) => /the page they were on/.test(words(tree)),
@@ -147,7 +146,7 @@ const PAGES = {
   "job preferences": {
     file: "features/student/profile/job-preferences.tsx",
     modules: (error) => ({
-      "./career-api": store({ useGetJobPreferencesQuery: answered({ profile_completed: true, updated_at: "1" }, error), useGetJobPreferenceOptionsQuery: answered({}, error) }),
+      "./career-api": store({ useGetJobPreferencesQuery: answered({ updated_at: "1" }, error), useGetJobPreferenceOptionsQuery: answered({}, error) }),
     }),
     draw: (page) => page.exports.JobPreferencesForm({}),
     kept: (tree, page) => nodes(tree).some((node) => node.type === page.inside("PreferencesEditor")),
@@ -268,22 +267,21 @@ const PAGES = {
     draw: (page) => page.exports.CollegeOnboarding(),
     kept: (tree) => /About the college/.test(words(tree)),
   },
-  "the long profile form": {
+  "one part of the profile, on an older server": {
     file: "features/student/profile/career-form.tsx",
     modules: (error) => ({
-      "@/store/student": store({ useGetStudentProfileQuery: answered({ fullName: "Kavya Nair" }), useUpdateStudentNameMutation: undefined }),
-      "@/store/hooks": { useAppSelector: () => undefined },
-      "./career-api": store({ useGetCareerFieldsQuery: answered([], error), useGetCareerProfileQuery: answered({ details: {} }, error), useGetCareerIdentityQuery: answered({}) }),
-      "./education-field": { useEducationAutoNA: () => false }, "./education-state": { isEducationKey: () => false }, "./taxonomy-state": { isTaxonomyKey: () => false },
-      "@/features/student/onboarding/components/ui": { fieldBorder: () => "", fieldClass: "" },
+      "@/store/student": store({ useGetStudentProfileQuery: answered({ fullName: "Kavya Nair" }) }),
+      "./career-api": store({ useGetCareerFieldsQuery: answered([], error), useGetCareerProfileQuery: answered({ details: {} }, error) }),
+      "./detail-rows": { fieldsOf: () => [], PROFILE_TABS: [] }, "./education-field": { useEducationAutoNA: () => false },
     }),
-    draw: (page) => page.exports.CareerForm({ onDone() {}, onBack() {} }),
+    draw: (page) => page.exports.CareerForm({ section: "basic", onDone() {} }),
     kept: (tree) => nodes(tree).some((node) => node.type === "form"),
+    gone: "ErrorNote",
   },
   "the page around the resume builder": {
     file: "features/student/profile/resume-builder-editor.tsx",
     modules: (error) => ({
-      "@/store/student": store({ useGetBuilderDraftQuery: answered({ template_key: "classic" }, error), useGetResumeVersionsQuery: answered([]) }),
+      "@/store/student": store({ useGetResumeVersionsQuery: answered([], error) }),
       "@/features/student/onboarding/components/resume-draft-changes": { useComparedResume: () => ({}) },
       "@/lib/feedback/success-feedback": { showErrorFeedback() {} },
     }),
@@ -373,41 +371,36 @@ for (const [what, page] of Object.entries(PAGES).filter(([, { gone }]) => gone))
   });
 }
 
-test("a resume being built stays when a refresh cannot reach the server, and says why when it never came", async () => {
-  let answer;
-  const built = { contacts: { phone: "" }, experience: [], education: [], projects: [], certifications: [], languages: [], skills: [], other_sections: [], achievements: [], interests: [] };
-  const builder = () => {
+test("a resume being built stays when a refresh cannot reach the server, and says why when it never came", () => {
+  const content = { contacts: { phone: "" }, experience: [], education: [], projects: [], certifications: [], languages: [], skills: [], other_sections: [], achievements: [], interests: [] };
+  const draft = { content, template_key: "classic", style: {}, updated_at: "1" };
+  const notLoaded = "Your resume details could not be loaded.";
+  const open = (hook) => {
     const page = component("features/student/onboarding/components/resume-builder-step.tsx", {
       "@/lib/api/error-message": messages,
+      "../use-resume-draft": { useResumeDraft: () => ({ status: "idle", round: 1, hasUnsaved: () => false, notLoaded, ...hook }) },
       "@/store/student": {
-        useGetBuilderDraftQuery: () => answer, useGetBuilderTemplatesQuery: () => answered({ templates: [] }), useGetBuilderSkillsQuery: () => answered([]), DEFAULT_BUILDER_STYLE: {},
-        ...Object.fromEntries(["useDownloadBuilderMutation", "useKeepBuilderDraftMutation", "usePreviewBuilderMutation", "usePushBuilderMutation", "useResetBuilderDraftMutation", "useSaveBuilderDraftMutation"]
-          .map((name) => [name, () => [() => ({ unwrap: async () => ({ pages: [] }) }), { isLoading: false }]])) },
-      "@/lib/hooks/use-debounced-value": { useDebouncedValue: (value) => value },
-      "@/lib/phone/indian-mobile": { hasPhoneMask: () => false, indianMobileError: () => "" },
-      "./resume-review-validation": { validateReviewedResume: () => [] },
-      "@/lib/feedback/success-feedback": { showErrorFeedback() {}, showSuccessFeedback() {} },
-      "@/lib/resume/editor-contract.json": { default: {} },
-    }, { queueMicrotask });
-    return async () => {
-      const draw = () => page.render(() => page.exports.ResumeBuilderStep({ onBack() {}, onSubmitted() {} }));
-      draw(); await tick();
-      return words(draw());
-    };
+        useGetBuilderTemplatesQuery: () => answered({ templates: [] }),
+        ...Object.fromEntries(["useDownloadBuilderMutation", "useKeepBuilderDraftMutation", "usePreviewBuilderMutation", "usePushBuilderMutation", "useResetBuilderDraftMutation"].map((name) => [name, () => [() => {}, { isLoading: false }]])),
+      },
+      "@/hooks/use-leave-guard": { useLeaveGuard: () => ({ asked: false }) },
+      "@/lib/career/quickResume": { withoutEmpty: (value) => value },
+      "@/lib/phone/indian-mobile": { indianMobileError: () => "" },
+    }, { window: { matchMedia: () => ({ matches: false }) } });
+    return nodes(page.render(() => page.exports.ResumeBuilderStep({ onBack() {}, onSubmitted() {} })));
   };
-  const draft = { content: built, template_key: "classic", saved: true, style: {}, updated_at: "1" };
-  answer = answered(draft);
-  const open = builder();
-  assert.match(await open(), /Save draft/);
-  answer = answered(draft, LOST);
-  assert.match(await open(), /Save draft/);
-  answer = answered(undefined, LOST);
-  assert.match(await builder()(), /could not be loaded/i);
+  const boxes = (tree) => tree.some((node) => node.type === "BasicsBoxes");
+  assert.ok(boxes(open({ draft })));
+  assert.ok(boxes(open({ draft, failed: true })), "a failed refresh leaves them to it");
+  const never = open({ draft: null, failed: true });
+  assert.ok(!boxes(never));
+  assert.ok(words(never).includes(notLoaded));
 });
 
 /** Parts that may give way to an error, and why nothing is lost with them. */
 const MAY_GIVE_WAY = {
-  "features/student/jobs/job-filters-drawer.tsx skillOptions.isError": "skills to pick from, which can still be typed",
+  "features/student/jobs/job-filters-drawer.tsx found === undefined": "skills to pick from, which can still be typed",
+  "features/student/jobs/job-filters-drawer.tsx found === \"failed\"": "skills to pick from, which can still be typed",
   "features/student/onboarding/components/resume-builder-step.tsx previewState.isError": "a line under the preview, which stays",
   "features/student/board/application-board.tsx isError": "a line under the list, which stays",
   "features/student/profile/resume-details.tsx review.isError": "only 'Comparing details' is behind it",

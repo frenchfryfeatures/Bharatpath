@@ -13,7 +13,7 @@ export function CourseListSkeleton() {
   );
 }
 
-export function CourseGridSkeleton() {
+function CourseGridSkeleton() {
   return (
     <div role="status" aria-label="Loading courses" className="grid gap-4 lg:grid-cols-2">
       {Array.from({ length: 4 }).map((_, index) => (

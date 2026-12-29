@@ -1,7 +1,7 @@
 "use client";
 import {ProfileInsightsCard} from "@/features/student/insights/page";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordModal } from "@/components/auth/change-password-modal";
 import { CareerOverview } from "./career-overview";
@@ -40,9 +40,18 @@ import { planStatus } from "@/features/student/subscription/plan-status";
 
 const profileReturnScrollKey = "student-profile-return-scroll";
 
-export function StudentProfile() {
+export function StudentProfile({ openAt, onOpened }: {
+  /** An answer to open the profile's form at. */
+  openAt?: string | null;
+  onOpened?: () => void;
+}) {
   const router = useRouter();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  /** The details are drawn, so the reports below them are where they will stay. */
+  const [drawn, setDrawn] = useState(false);
+  /** They came for one answer: the form takes them there, not to where they were. */
+  const [cameForAnswer] = useState(Boolean(openAt));
+  const onReady = useCallback(() => setDrawn(true), []);
   const accountEmail = useAppSelector((state) => state.auth.user?.email ?? "");
   const profile = useGetStudentProfileQuery();
   const scoreQuery = useGetStudentScoreQuery();
@@ -71,9 +80,9 @@ export function StudentProfile() {
   };
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || !drawn) return;
     const sectionId = window.location.hash.slice(1);
-    const savedScrollTop = sessionStorage.getItem(profileReturnScrollKey);
+    const savedScrollTop = cameForAnswer ? null : sessionStorage.getItem(profileReturnScrollKey);
     const frame = requestAnimationFrame(() => {
       if (sectionId.startsWith("profile-")) {
         document.getElementById(sectionId)?.scrollIntoView({ block: "start" });
@@ -83,7 +92,7 @@ export function StudentProfile() {
       sessionStorage.removeItem(profileReturnScrollKey);
     });
     return () => cancelAnimationFrame(frame);
-  }, [isLoading]);
+  }, [isLoading, drawn, cameForAnswer]);
 
   if (isLoading) {
     return <StudentProfileSkeleton />;
@@ -93,8 +102,11 @@ export function StudentProfile() {
     <StudentPage>
       <div className="flex flex-col gap-6">
         <CareerOverview
-          fullName={profile.data?.fullName ?? "Student"}
+          fullName={profile.data?.fullName ?? ""}
           email={accountEmail}
+          openAt={openAt}
+          onOpened={onOpened}
+          onReady={onReady}
           summaryStats={
             <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-[1.5fr_1fr_1fr]">
               <StatTile

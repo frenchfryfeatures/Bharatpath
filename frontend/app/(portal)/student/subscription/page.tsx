@@ -4,11 +4,14 @@ import { useState } from "react";
 import { CancelSubscriptionDialog } from "@/components/billing/cancel-subscription-dialog";
 
 import { CheckoutDialog } from "@/components/billing/checkout-dialog";
+import { leaveToPay } from "@/components/billing/kept-payment";
+import { PaymentWaiting } from "@/components/billing/payment-waiting";
 import { SimulatedPaymentDialog } from "@/components/billing/simulated-payment-dialog";
 import { Skeleton } from "@/components/common/loading";
 import { StudentErrorState } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
 import { formatPlanDate, planStatus, SEAT_NOTE } from "@/features/student/subscription/plan-status";
+import { waitForPlan } from "@/features/student/subscription/wait-for-plan";
 import { givesWay } from "@/lib/api/error-message";
 import { formatMinor } from "@/lib/format/money";
 import { isCompleteWithoutPayment, isStubPaymentUrl } from "@/store/api/payment.api";
@@ -33,6 +36,7 @@ export default function CandidateSubscriptionPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancel, cancelState] = useCancelCandidateSubscriptionMutation();
   const status = planStatus(subscription);
+  const readPlan = () => waitForPlan(() => refetchSubscription().unwrap());
   const [choice, setChoice] = useState<CandidatePlan | null>(null);
   const [simulatedCheckout, setSimulatedCheckout] = useState<CandidateCheckout | null>(null);
 
@@ -42,7 +46,7 @@ export default function CandidateSubscriptionPage() {
       await refetchSubscription();
       showSuccessFeedback("Discount applied. Your subscription is active.");
     } else if (isStubPaymentUrl(result.redirect_url)) setSimulatedCheckout(result);
-    else if (result.redirect_url) window.location.assign(result.redirect_url);
+    else if (result.redirect_url) leaveToPay({ id: result.payment_id, amountMinor: result.amount_minor, listAmountMinor: result.list_amount_minor, currency: result.currency, url: result.redirect_url });
     else throw new Error("Checkout was created, but no payment page was returned.");
     setChoice(null);
   }
@@ -75,6 +79,7 @@ export default function CandidateSubscriptionPage() {
       </section>; })}
     </div>}
     {choice ? <CheckoutDialog tone="student" planCode={choice.code} planName={`BharatPath membership · ${choice.months} month${choice.months === 1 ? "" : "s"}`} priceMinor={choice.price_minor} preview={(args) => preview(args).unwrap()} onCheckout={(code) => createCheckout(choice.code, code)} onClose={() => setChoice(null)} /> : null}
-    {simulatedCheckout ? <SimulatedPaymentDialog paymentId={simulatedCheckout.payment_id} amountMinor={simulatedCheckout.amount_minor} currency={simulatedCheckout.currency} title="BharatPath membership" onComplete={() => refetchSubscription()} onClose={() => setSimulatedCheckout(null)} /> : null}
+    {simulatedCheckout ? <SimulatedPaymentDialog paymentId={simulatedCheckout.payment_id} amountMinor={simulatedCheckout.amount_minor} currency={simulatedCheckout.currency} title="BharatPath membership" membership={{ listAmountMinor: simulatedCheckout.list_amount_minor }} onComplete={readPlan} onClose={() => { setSimulatedCheckout(null); void refetchSubscription(); }} /> : null}
+    <PaymentWaiting title="BharatPath membership" readAccess={readPlan} onClosed={() => void refetchSubscription()} />
   </div></StudentPage>;
 }

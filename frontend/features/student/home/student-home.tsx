@@ -21,6 +21,8 @@ import { StudentStreakCard } from "@/features/student/streak";
 import { countOf } from "@/lib/format/labels";
 import { formatMinor } from "@/lib/format/money";
 import { useAppSelector } from "@/store/hooks";
+import { CompleteProfileCard } from "./complete-profile-card";
+import { useHomeSetup } from "./use-home-setup";
 import { useScoreChange } from "./use-score-change";
 
 export function StudentHome() {
@@ -36,6 +38,12 @@ export function StudentHome() {
     score.data?.status === "READY" && score.data.value != null
       ? null
       : missingScore(score.error ? null : score.data?.status, score.error);
+  const { state, pressScore } = useHomeSetup({
+    userId,
+    noScore: scoreQuery.isLoading ? undefined : noScore,
+    scorePage: noScore?.href ?? "/student/score",
+    refreshScore: () => scoreQuery.refetch(),
+  });
   const interview = useGetInterviewOfferQuery();
   const courses = useGetStudentCoursesQuery();
 
@@ -101,7 +109,7 @@ export function StudentHome() {
           ) : (
             <button
               type="button"
-              onClick={() => router.push(noScore?.href ?? "/student/score")}
+              onClick={pressScore}
               className="relative flex h-full min-h-48 flex-col justify-between gap-4 overflow-hidden rounded-[24px] bg-[#5F4DB2] p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#5646A6] hover:shadow-[0_14px_30px_rgba(95,77,178,0.28)] active:translate-y-0 active:scale-[.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/40 focus-visible:ring-offset-2 sm:p-6"
             >
               <span className="flex items-center justify-between gap-3">
@@ -200,8 +208,9 @@ export function StudentHome() {
           </div>
         </div>
 
-        <SimilarToAppliedJobs />
+        <CompleteProfileCard state={state} />
         <MatchingProfileJobs />
+        <SimilarToAppliedJobs />
       </div>
     </StudentPage>
   );

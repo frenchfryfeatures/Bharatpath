@@ -285,7 +285,7 @@ test('an order with something to pay still opens the payment window', async () =
 const PROMISE = 'Membership opens your Bharatpath Score and the jobs you can apply for.';
 
 test('what a membership opens is said in one sentence, the same as on the website', async () => {
-  const website = fs.readFileSync(path.resolve(__dirname, '../../frontend/features/student/onboarding/components/subscription-step.tsx'), 'utf8');
+  const website = fs.readFileSync(path.resolve(__dirname, '../../frontend/features/student/onboarding/components/plans-step.tsx'), 'utf8');
   assert.ok(website.includes(PROMISE));
   const signUp = await open(SIGN_UP);
   assert.ok(signUp.page.shows(PROMISE), signUp.page.text());

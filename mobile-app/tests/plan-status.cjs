@@ -74,7 +74,7 @@ test('every page about the plan uses these words', () => {
     'the app You tab': read('app/you.tsx'),
     'the app sign-up step': read('screens/subscription/SubscribeScreen.tsx'),
     'the website plan page': read('app/(portal)/student/subscription/page.tsx', web),
-    'the website sign-up step': read('features/student/onboarding/components/subscription-step.tsx', web),
+    'the website sign-up step': read('features/student/onboarding/components/plans-step.tsx', web),
     'the website profile': read('features/student/profile/student-profile.tsx', web),
   };
   for (const [name, source] of Object.entries(pages)) {

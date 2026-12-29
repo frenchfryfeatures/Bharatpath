@@ -51,13 +51,15 @@ export function useSignupFlow(
   const [busy, setBusy] = useState(false);
   const [totpSetup, setTotpSetup] = useState<{ sharedSecret: string; setupUri: string } | null>(null);
 
-  const run = async (action: () => Promise<void>) => {
+  /** True when it went through. */
+  const run = async (action: () => Promise<void>): Promise<boolean> => {
     setError(null);
     setNotice(null);
     setExistingAccount(false);
     setBusy(true);
     try {
       await action();
+      return true;
     } catch (caught) {
       setExistingAccount(caught instanceof ApiError && caught.status === 409);
       setError(
@@ -65,6 +67,7 @@ export function useSignupFlow(
           ? caught.message
           : "Could not create your account. Please try again.",
       );
+      return false;
     } finally {
       setBusy(false);
     }

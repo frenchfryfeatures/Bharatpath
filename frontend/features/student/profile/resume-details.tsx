@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, FilePenLine, FileText, History, Upload } from "lucide-react";
 
 import { FormSkeleton } from "@/components/common/loading";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { StudentErrorState } from "@/features/student/components";
 
 import { PasteStep, resumeFileProblem } from "@/features/student/onboarding/components/intake-steps";
@@ -13,12 +15,16 @@ import { ReviewStep } from "@/features/student/onboarding/components/review-step
 import { OUTLINE_BUTTON } from "@/features/student/onboarding/components/ui";
 import { parseFailureMessage } from "@/features/student/onboarding/constants";
 import { StudentPage } from "@/features/student/shell";
+import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { profileFieldHref } from "@/lib/career/profile-field-href";
+import { lacks } from "@/lib/career/profile-progress";
+import { describeChange } from "@/lib/career/structuredResume";
 import { showErrorFeedback, showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { useComparedResume } from "@/features/student/onboarding/components/resume-draft-changes";
 import { draftChanges } from "@/lib/resume/draft-changes";
 import { useCompleteResumeUploadMutation, useCreateResumeUploadMutation, useGetBuilderDraftQuery, useGetBuilderTemplatesQuery, useGetResumeVersionsQuery, useRenderResumeDocumentMutation, useUploadResumeFileMutation } from "@/store/student";
-import { useGetResumeImportQuery, describeFact, useSavePrimaryResumeMutation, useGetCareerProfileQuery, useLazyGetProfileResumeDocumentQuery } from "./career-api";
+import { useGetResumeImportQuery, describeFact, useSavePrimaryResumeMutation, useGetCareerFieldsQuery, useGetCareerProfileQuery, useLazyGetProfileResumeDocumentQuery, type CareerDetails } from "./career-api";
 import { BackLink } from "@/components/common/back-link";
 
 type View =
@@ -27,7 +33,11 @@ type View =
   | { name: "parsing"; fileName: string; fileSize: number; phase: UploadPhase; resumeFileId?: string; uploadId?: string; error?: string };
 
 /** Upload new, Edit resume and Open resume. */
+const EDIT_HREF = "/student/profile/resume/edit?from=resume-details";
 const ACTION_BUTTON = `inline-flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-semibold disabled:cursor-wait sm:flex-none ${OUTLINE_BUTTON}`;
+
+/** The server's name for a part of the profile, as they would say it. */
+const inWords = (key: string) => (key === "experience" ? "Jobs and internships" : key[0].toUpperCase() + key.slice(1).replaceAll("_", " "));
 
 export function ResumeDetails() {
   const router = useRouter();
@@ -58,10 +68,18 @@ export function ResumeDetails() {
   const reviewing = activeView?.name === "review" && activeView.versionId !== current?.resumeVersionId;
   const review=useGetResumeImportQuery(reviewing ? activeView.versionId : "",{skip:!reviewing});
   const proposed=review.currentData;
+  // A new resume is theirs only once it is saved, so leaving it asks first.
+  const guard = useLeaveGuard(reviewing, { onLeave: () => setView(null) });
+  const goTo = (href: string) => { if (reviewing) guard.ask(href); else router.push(href); };
+  /** What their profile says since the save, to see which answers it still needs. */
+  const [savedDetails, setSavedDetails] = useState<CareerDetails | null>(null);
+  const fields = useGetCareerFieldsQuery(undefined, { skip: !savedDetails });
+  const needed = savedDetails && fields.data?.find((field) => (field.section === "employment" || field.section === "education") && lacks(field, savedDetails));
   const saveReviewed = async (id: string) => {
     try {
       if (!proposed) return;
-      await savePrimary({id,revision:proposed.revision}).unwrap();
+      const { details } = await savePrimary({id,revision:proposed.revision}).unwrap();
+      setSavedDetails(details);
       await versions.refetch();
       setView(null);
       showSuccessFeedback("Primary resume saved.");
@@ -151,16 +169,13 @@ export function ResumeDetails() {
             ) : !current || !activeView ? (
               <div className="rounded-[24px] border border-dashed border-[#CFC6B4] bg-white p-8 text-center sm:p-12">
                 <FileText className="mx-auto h-10 w-10 text-[#5F4DB2]" aria-hidden="true" />
-                <h1 className="mt-4 text-2xl font-semibold text-[#0A1931]">Add your resume</h1>
-                <p className="mx-auto mt-2 max-w-md text-[14px] leading-6 text-[#5F6B80]">
-                  Upload, paste, or enter your details to build your student profile and score.
-                </p>
+                <h1 className="mx-auto mt-4 max-w-md text-xl font-semibold leading-7 text-[#0A1931]">No resume found on your profile yet.</h1>
                 <button
                   type="button"
                   onClick={() => router.push("/signup/student")}
                   className="mt-6 cursor-pointer rounded-full bg-[#5F4DB2] px-6 py-3 text-[14px] font-semibold text-white hover:bg-[#4A3E8F]"
                 >
-                  Add resume
+                  Upload a Resume
                 </button>
               </div>
             ) : activeView.name === "parsing" ? (
@@ -175,10 +190,7 @@ export function ResumeDetails() {
                       beside the title, they go under it. */}
                   <header className="flex-1 whitespace-nowrap border-l-[3px] border-[#7B61C5] pl-3.5">
                     <div className="flex min-w-0 items-center gap-3">
-                                            <div className="min-w-0">
-                        <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.035em] text-[#0A1931]">Your resume</h1>
-
-                      </div>
+                      <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.035em] text-[#0A1931]">Your resume</h1>
                     </div>
                     <p className="text-xs text-[#5F6B80]">{reviewing ? "Review before saving" : "Primary resume"}</p>
                   </header>
@@ -191,8 +203,8 @@ export function ResumeDetails() {
                     </button>
                     {/* Edit resume, after Upload new (2026-11-23): every change goes
                         through the Bharatpath Builder, where the template is chosen too. */}
-                    <button type="button" onClick={() => router.push("/student/profile/resume/edit?from=resume-details")} className={ACTION_BUTTON}>
-                      <FilePenLine className="h-4 w-4" aria-hidden="true" /> {current.source === "UPLOAD" ? "Use a Bharatpath template" : "Edit resume"}
+                    <button type="button" onClick={() => goTo(EDIT_HREF)} className={ACTION_BUTTON}>
+                      <FilePenLine className="h-4 w-4" aria-hidden="true" /> {current.source === "UPLOAD" ? "Use a template" : "Edit resume"}
                     </button>
                     <button type="button" onClick={() => void openResume()} disabled={opening} aria-busy={opening} className={ACTION_BUTTON}>
                       {opening ? "Opening..." : "Open resume"}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -205,43 +217,62 @@ export function ResumeDetails() {
                     <div role="status" className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-[#796A92]">
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#A28ABD]" aria-hidden="true" />
                       <p className="text-[11px] leading-5 text-[#796A92]">Draft changes waiting</p>
-                      <button type="button" onClick={() => router.push("/student/profile/resume/edit?from=resume-details")} className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${OUTLINE_BUTTON}`}>
+                      <button type="button" onClick={() => goTo(EDIT_HREF)} className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${OUTLINE_BUTTON}`}>
                         Review draft <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   )}
                 </section>
-                {reviewing && <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-5 text-sm">
-                  <h2 className="font-semibold">Changes to your profile</h2>
-                  {!proposed ? review.isError ? <button onClick={()=>review.refetch()}>Couldn’t compare. Try again</button> : <p>Comparing details…</p>
-                    : !proposed.readable ? <p>We couldn’t read this file. Saving will only replace your resume.</p>
-                    : !Object.keys(proposed.changes).length ? <p>No changes to your profile.</p> : <>
-                      <p>Saving applies these changes. Details missing from this file and your account contacts stay as they are.</p>
-                      {Object.entries(proposed.changes).map(([key,value])=><details key={key} className="mt-3 break-words">
-                        <summary className="cursor-pointer font-semibold capitalize">{key.replaceAll("_"," ")}</summary>
-                        <p className="text-gray-500">Before · {describeFact(value.before)}</p>
-                        <p>After · {describeFact(value.after)}</p>
-                      </details>)}
-                    </>}
-                </section>}
+                {needed && !reviewing && (
+                  <p role="status" className="m-0 rounded-[14px] bg-[#F1EAF7] p-3.5 text-[14px] leading-5 text-[#3A4761]">
+                    Your new resume is saved. A few answers about it are still missing.{" "}
+                    <Link href={profileFieldHref(needed.key)} className="inline-block font-semibold text-[#5F4DB2] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[#5F4DB2]">Add them</Link>
+                  </p>
+                )}
+                {reviewing && (
+                  <section className="space-y-3 rounded-[14px] bg-[#F1EAF7] p-4 text-[14px] leading-[21px] text-[#3A4761]">
+                    <h2 className="m-0 text-[15px] font-semibold text-[#0A1931]">Changes to your profile</h2>
+                    {!proposed ? review.isError
+                      ? <button type="button" onClick={() => void review.refetch()} className="min-h-11 cursor-pointer font-semibold text-[#5F4DB2] underline underline-offset-2">Couldn’t compare. Try again</button>
+                      : <p role="status" className="m-0">Comparing details…</p>
+                      : !proposed.readable ? <p className="m-0">We couldn’t read this file. Saving will only replace your resume.</p>
+                      : !Object.keys(proposed.changes).length ? <p className="m-0">No profile changes.</p>
+                      : <>
+                        <p className="m-0">Saving applies these changes. Missing details and account contacts stay as they are.</p>
+                        {Object.entries(proposed.changes).map(([key, value]) => (
+                          <div key={key} className="space-y-1.5">
+                            <h3 className="m-0 text-[14px] font-semibold text-[#0A1931]">{inWords(key)}</h3>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              {([["Before", value.before], ["After", value.after]] as const).map(([when, said]) => (
+                                <p key={when} className="m-0 min-w-0 whitespace-pre-line break-words rounded-[10px] bg-white px-3 py-2 text-[13px] leading-5">
+                                  <span className="font-semibold text-[#5F6B80]">{when} · </span>{describeChange(key, said, describeFact)}
+                                </p>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </>}
+                  </section>
+                )}
                 <ReviewStep key={activeView.versionId} resumeVersionId={activeView.versionId}
-                  title="Resume details" subtitle="These are the details in this version of your resume."
-                  allowSectionEdits={false} hideScoreAction={reviewing} confirmLabel="Update Bharatpath Score"
+                  hideScoreAction={reviewing} confirmLabel="Update Bharatpath Score"
                   onReplaced={(versionId) => setView({ name: "review", versionId })}
                   onConfirmed={() => { showSuccessFeedback("Score update started."); void versions.refetch(); }} />
                 {reviewing && current.current && (
                   <p className="text-sm leading-5 text-[#5F6B80]">Your new resume will be used for future applications. Previously submitted applications will remain unchanged.</p>
                 )}
                 {reviewing && <div className="flex flex-wrap items-center justify-end gap-3 pb-5">
-                  <button type="button" disabled={saving.isLoading} onClick={cancelUpdate} className={ACTION_BUTTON}>Cancel</button>
+                  <button type="button" disabled={saving.isLoading} onClick={() => guard.ask()} className={ACTION_BUTTON}>Cancel</button>
                   <button type="button" disabled={saving.isLoading || !proposed || review.isFetching} onClick={() => void saveReviewed(activeView.versionId)}
-                    className="rounded-full bg-[#5F4DB2] px-5 py-3 text-sm font-semibold text-white">{proposed && Object.keys(proposed.changes).length ? "Save resume and update profile" : "Save resume"}</button>
+                    className="min-h-11 flex-1 cursor-pointer rounded-full bg-[#5F4DB2] px-5 text-sm font-semibold text-white hover:bg-[#4A3E8F] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">{saving.isLoading ? "Saving…" : "Save resume"}</button>
                 </div>}
               </div>
             )}
           </main>
         </div>
       </div>
+      <ConfirmModal open={guard.asked} variant="student" title="Not on your profile yet" description={'Your previous resume stays in use until you choose "Save resume".'}
+        cancelLabel="Stay" confirmLabel="Leave" onClose={guard.stay} onConfirm={guard.go} />
     </StudentPage>
   );
 }

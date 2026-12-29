@@ -18,7 +18,8 @@ import {
   useSessionIdentity,
 } from "@/lib/auth/use-session-identity";
 
-import { studentNavItems, isNavItemActive } from "./nav-items";
+import { studentNavItems, unfinishedNavItems, isNavItemActive } from "./nav-items";
+import { useUnfinishedSignUp } from "./unfinished-sign-up";
 
 /*
  * ==========================================================================
@@ -46,9 +47,11 @@ export function StudentSidebarContent({
   onClose?: () => void;
 }) {
   const pathname = usePathname();
-  const { data: profile } = useGetStudentProfileQuery();
+  const unfinished = useUnfinishedSignUp();
+  const home = unfinished ? { href: "/signup/student", label: "BharatPath" } : { href: "/student", label: "Student home" };
+  const { data: profile } = useGetStudentProfileQuery(undefined, { skip: unfinished !== null });
   const { user: identity } = useSessionIdentity();
-  const { data: photo } = useGetProfileImageQuery("photo", { skip: !identity });
+  const { data: photo } = useGetProfileImageQuery("photo", { skip: !identity || unfinished !== null });
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const photoUrl = photo?.url && photo.url !== failedPhoto ? photo.url : null;
   const email = identity?.email || null;
@@ -79,9 +82,9 @@ export function StudentSidebarContent({
         {collapsed ? (
           <span className="group relative grid h-8 w-8 place-items-center">
             <Link
-              href="/student"
+              href={home.href}
               onClick={onNavigate}
-              aria-label="Student home"
+              aria-label={home.label}
               className="absolute inset-0 transition-opacity group-hover:opacity-0"
             >
               <BrandIcon alt="" className="h-full w-full" sizes="32px" />
@@ -101,9 +104,9 @@ export function StudentSidebarContent({
         ) : (
           <>
             <Link
-              href="/student"
+              href={home.href}
               onClick={onNavigate}
-              aria-label="Student home"
+              aria-label={home.label}
               className="flex min-w-0 flex-1 items-center gap-2.5"
             >
               <span className="h-8 w-8 shrink-0">
@@ -147,7 +150,7 @@ export function StudentSidebarContent({
 
       {/* Nav */}
       <nav className="bp-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto px-3">
-        {studentNavItems.map((item) => {
+        {(unfinished ? unfinishedNavItems(unfinished) : studentNavItems).map((item) => {
           const active = isNavItemActive(item.href, pathname);
           const Icon = item.icon;
           return (
@@ -168,7 +171,14 @@ export function StudentSidebarContent({
 
       {/* Footer: profile + logout icon */}
       <div className="mt-auto shrink-0 border-t border-[#E7E0D4]">
-        <div
+        {unfinished ? (
+          <div className="p-3">
+            <button type="button" onClick={onLogout} aria-label="Log out" title={collapsed ? "Log out" : undefined} className={`w-full cursor-pointer ${rowClass(false)}`}>
+              <LogOut size={16} strokeWidth={1.9} className="shrink-0" />
+              {!collapsed ? "Log out" : null}
+            </button>
+          </div>
+        ) : <div
           className={[
             "flex min-h-[76px] items-center gap-2.5",
             collapsed ? "group relative flex-col justify-center px-2 py-3" : "px-4",
@@ -225,7 +235,7 @@ export function StudentSidebarContent({
           >
             <LogOut size={16} strokeWidth={1.9} />
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   );

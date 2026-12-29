@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import type { ReactNode } from "react";
 
+import type { RenderChange } from "@/features/student/career/entry-parts";
 import type { ComparedResume, ResumeChange } from "@/lib/resume/draft-changes";
 import {
   useGetResumeVersionQuery,
@@ -35,64 +36,46 @@ export function useComparedResume(
   };
 }
 
-export const DraftDiff = createContext<ResumeChange[]>([]);
-export const EntryDiff = createContext<{
-  section: string;
-  index: number;
-} | null>(null);
+/** `draftChanges` names a box of an entry this way. */
+const named = (key: string) => (key === "is_current" ? "Current role" : key[0].toUpperCase() + key.slice(1).replace(/_/g, " "));
+/** Jobs and internships are one list in the draft, and two in what changed. */
+const listOf = (label: string) => label.split(" · ")[0].replace(/^Internships$/, "Experience");
 
-/** Jobs and internships are one list in this builder, and two in what changed. */
-const about = (label: string, wanted: string) =>
-  label === wanted || label === wanted.replace(/^Experience/, "Internships");
+/** For the lists of the resume: what the draft changed on one answer, one entry, or the list itself. */
+export function changeRenderer(changes: ResumeChange[]): RenderChange {
+  return ({ section, index, key }) => drawChanges(changes.filter(({ label, entryIndex }) => {
+    if (index === null) return entryIndex === undefined && label === (key ? `${section} · ${named(key)}` : section);
+    return entryIndex === index && listOf(label) === section && (key ? label.endsWith(` · ${named(key)}`) : !label.includes(" · "));
+  }));
+}
 
-export function FieldDiff({ field }: { field: string }) {
-  const entry = useContext(EntryDiff);
-  const changes = useContext(DraftDiff).filter((change) => {
-    if (!entry)
-      return change.entryIndex === undefined && about(change.label, field);
-    return (
-      change.entryIndex === entry.index &&
-      about(change.label, entry.section + (field ? " · " + field : ""))
-    );
-  });
+/** The same for a box outside those lists, by the names `draftChanges` gives them. `titled`: several at once, each under its own name. */
+export const changesTo = (changes: ResumeChange[], labels: string[], titled = false): ReactNode =>
+  drawChanges(changes.filter((change) => change.entryIndex === undefined && labels.includes(change.label)), titled);
+
+/** Null, and not an empty element, where nothing changed: a closed entry counts these. */
+function drawChanges(changes: ResumeChange[], titled = false): ReactNode {
   if (!changes.length) return null;
   return (
-    <div className="min-w-0 space-y-1 text-xs leading-[18px]">
-      {changes.map(({ before, after }, index) => (
-        <div
-          key={index}
-          className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#E6E3E9] [overflow-wrap:anywhere]"
-        >
-          <div
-            className={
-              "px-2.5 py-2 " +
-              (before
-                ? "bg-[#FFF0EF] text-[#923039]"
-                : "bg-slate-50 text-slate-600")
-            }
-          >
-            <span className="block text-[11px] font-semibold">
-              {before ? "− " : ""}Saved resume
-            </span>
-            <span className="whitespace-pre-line">
-              {before || "Not listed"}
-            </span>
-          </div>
-          <div
-            className={
-              "px-2.5 py-2 " +
-              (after
-                ? "bg-[#E8F8F0] text-[#106042]"
-                : "bg-slate-50 text-slate-600")
-            }
-          >
-            <span className="block text-[11px] font-semibold">
-              {after ? "+ " : ""}Current draft
-            </span>
-            <span className="whitespace-pre-line">{after || "Removed"}</span>
+    <div className="min-w-0 space-y-1.5 text-[13px] leading-[18px]">
+      {changes.map(({ label, before, after }, index) => (
+        <div key={index} className="space-y-1">
+          {titled && <p className="m-0 font-semibold text-[#0A1931]">{label.split(" · ").pop()}</p>}
+          <div className="grid grid-cols-2 overflow-hidden rounded-[10px] border border-[#E6E3E9] [overflow-wrap:anywhere]">
+            <Side title="Saved resume" sign="−" value={before} none="Not listed" tone="bg-[#FFF0EF] text-[#923039]" />
+            <Side title="Current draft" sign="+" value={after} none="Removed" tone="bg-[#E8F8F0] text-[#106042]" />
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function Side({ title, sign, value, none, tone }: { title: string; sign: string; value: string; none: string; tone: string }) {
+  return (
+    <div className={`px-2.5 py-2 ${value ? tone : "bg-slate-50 text-slate-600"}`}>
+      <span className="block text-[11px] font-semibold">{value ? `${sign} ${title}` : title}</span>
+      <span className="whitespace-pre-line">{value || none}</span>
     </div>
   );
 }

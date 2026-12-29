@@ -5,7 +5,7 @@ import { useGetCandidateSubscriptionQuery } from "@/store/student/billing.api";
  * The server decides which, and whether the seat still opens anything: a seat
  * is held even after the college's own plan has ended.
  */
-export function useStudentHasAccess(skip = false) {
-  const subscription = useGetCandidateSubscriptionQuery(undefined, { skip });
+export function useStudentHasAccess() {
+  const subscription = useGetCandidateSubscriptionQuery();
   return { subscription, hasAccess: Boolean(subscription.data?.has_access) };
 }

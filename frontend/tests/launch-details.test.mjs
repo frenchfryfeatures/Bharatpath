@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { component, nodes, tick, words } from "./support/component.mjs";
+import { drawn } from "./support/profile.mjs";
 
 test("each heading in the staff menu appears once", () => {
   const { adminNavigation } = component("config/navigation.ts", {}).exports;
@@ -58,13 +59,6 @@ test("a count of students cannot be negative", () => {
   const field = { code: "students_per_year", type: "NUMBER", label: "Students", required: true, max_length: null };
   assert.equal(form.validateField(field, "-5"), "Enter 0 or more.");
   assert.equal(form.validateField(field, "120"), undefined);
-});
-
-test("a question carries no note to ourselves", () => {
-  const { conversationQuestion } = component("features/student/profile/conversation-questions.ts", {}).exports;
-  for (const key of ["starting_year", "employment_start"]) {
-    assert.doesNotMatch(conversationQuestion({ key, label: key }), /till current/, key);
-  }
 });
 
 test("nobody is offered a made-up CV as their own", () => {
@@ -127,7 +121,7 @@ test("the builder's hints use the right article", () => {
   assert.equal(withArticle("achievement"), "an achievement");
   assert.equal(withArticle("interest"), "an interest");
   assert.equal(withArticle("skill"), "a skill");
-  const builder = fs.readFileSync(new URL("../features/student/onboarding/components/resume-builder-step.tsx", import.meta.url), "utf8");
+  const builder = fs.readFileSync(new URL("../features/student/career/badge-list-field.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(builder, /\ba \$\{singular\}/);
 });
 
@@ -182,58 +176,20 @@ test("an employer's review step reads properly", () => {
   assert.doesNotMatch(review(null, null), /null/);
 });
 
-function careerForm(props = {}, saved = {}) {
-  const query = (more) => () => ({ isLoading: false, isError: false, refetch() {}, ...more });
-  const mutation = () => [() => ({ unwrap: async () => ({}) }), { isLoading: false }];
-  const never = () => false;
-  const page = component("features/student/profile/career-form.tsx", {
-    "@/store/student": { useGetStudentProfileQuery: query({ data: { fullName: "" } }), useUpdateStudentNameMutation: mutation },
-    "@/store/hooks": { useAppSelector: () => undefined },
-    "@/lib/api/error-message": component("lib/api/error-message.ts", { "./errors": { ApiError: Error } }).exports,
-    "./career-api": { useGetCareerFieldsQuery: query({ data: [] }), useGetCareerIdentityQuery: query({}), useGetCareerProfileQuery: query({ data: { details: {} }, ...saved }),
-      usePrefillCareerProfileMutation: mutation, useSaveCareerProfileMutation: mutation, usePreviewSignupResumeMutation: mutation, useIntakeCareerResumeMutation: mutation },
-    "./education-field": { useEducationAutoNA: never }, "./education-state": { isEducationKey: never }, "./taxonomy-state": { isTaxonomyKey: never },
-    "@/features/student/onboarding/components/ui": { fieldBorder: () => "", fieldClass: "" },
-  });
-  return JSON.stringify(page.render(() => page.exports.CareerForm({ onDone() {}, onBack() {}, ...props })));
-}
+const profilePage = (given) => drawn("features/student/profile/career-overview.tsx", "CareerOverview", { fullName: "Kavya Nair", email: "" }, given).page;
 
 test("a student with no resume is not told we read one", () => {
-  assert.doesNotMatch(careerForm(), /read from your resume/i);
-  assert.match(careerForm({ resumeVersionId: "version" }), /filled what we could read from your resume/i);
-  assert.match(careerForm({}, { data: { details: {}, resume_version_id: "version" } }), /filled what we could read from your resume/i);
+  const profile = { details: {}, resume_version_id: null, completed: false };
+  assert.doesNotMatch(profilePage({ profile, professional: null }), /from your resume/i);
+  assert.match(profilePage({}), /details extracted from your resume/i);
 });
 
 test("a profile that will not load says so in plain words", () => {
-  const shown = careerForm({}, { data: undefined, isError: true, error: { status: 500 } });
-  assert.match(shown, /could not be loaded/);
-  assert.doesNotMatch(shown, /backend/i);
-});
-
-test("a student who still needs a CV comes back to that step, not to step 1", async () => {
-  const opens = async (completed) => {
-    const query = (value) => () => [() => ({ unwrap: async () => value })];
-    const nothing = () => [() => ({ unwrap: async () => ({}) }), {}];
-    const career = { completed, details: {}, resume_version_id: null };
-    const page = component("features/student/onboarding/components/student-signup.tsx", {
-      "@/lib/auth/referral": { captureInvite() {} },
-      "next/navigation": { useRouter: () => ({ replace() {}, push() {} }) },
-      "@/config/portal": { PORTAL_TYPES: {} },
-      "@/features/auth/services/auth.service": { authService: { me: async () => ({ backendRole: "CANDIDATE", user: {} }) } },
-      "@/store/common/slices/auth.slice": { setUser() {} }, "@/store/common/slices/tenant.slice": { setTenant() {} },
-      "@/store/hooks": { useAppDispatch: () => () => {} },
-      "@/store/student": { studentApi: { endpoints: { getStudentProfile: { useLazyQuery: query({ fullName: "Kavya Nair" }) }, updateStudentName: { useMutation: nothing } } },
-        useLazyGetResumeVersionsQuery: query([]), useCompleteResumeUploadMutation: nothing, useLinkStudentCollegeByReferralMutation: nothing },
-      "./account-draft": { readAccountDraft: () => ({}) }, "../use-student-access": { useStudentHasAccess: () => ({ hasAccess: false }) },
-      "@/features/student/profile/career-api": { useGetCareerProfileQuery: () => ({}), useLazyGetCareerProfileQuery: query(career), useSaveCareerProfileMutation: nothing, useIntakeCareerResumeMutation: nothing },
-      "../onboarding-status": component("features/student/onboarding/onboarding-status.ts", {}).exports,
-    });
-    const draw = () => page.render(() => page.exports.StudentSignup());
-    draw(); await tick();
-    return nodes(draw()).map((node) => node.type);
-  };
-  assert.ok((await opens(true)).includes("ResumeRequiredStep"));
-  assert.ok((await opens(false)).includes("CareerForm"));
+  const broken = { error: { status: 500 }, listsError: { status: 500 }, fields: undefined, lists: undefined, profile: null };
+  for (const shown of [profilePage(broken), drawn("features/student/profile/career-form.tsx", "CareerForm", { section: "basic" }, broken).page]) {
+    assert.match(shown, /could not be loaded/);
+    assert.doesNotMatch(shown, /backend/i);
+  }
 });
 
 test("the staff home says so when nothing is waiting", () => {

@@ -182,7 +182,9 @@ export function CityCombobox({
             event.preventDefault();
             setOpen(false);
             onEnter();
-          } else if (event.key === "Escape") {
+          } else if (event.key === "Escape" && showList) {
+            // Only the list closes, not the panel this box is in.
+            event.stopPropagation();
             setOpen(false);
           }
         }}

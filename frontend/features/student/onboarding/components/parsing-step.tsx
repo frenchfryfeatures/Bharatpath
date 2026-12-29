@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Circle, FileText, Loader2, TriangleAlert } from "lucide-react";
 
 import { givesWay } from "@/lib/api/error-message";
 import {
   useGetResumeFileStatusQuery,
   useGetResumeVersionQuery,
-  type ResumeSection,
 } from "@/store/student";
 
 import { parseFailureMessage } from "../constants";
-import { Card, DoneDot, ErrorNote, PillButton, StepHeader } from "./ui";
+import { ReadingCard, formatSize } from "./reading-card";
+import { ErrorNote, PillButton, StepHeader } from "./ui";
 
 export type UploadPhase = "uploading" | "checking" | "reading";
 
@@ -34,50 +33,6 @@ interface ParsingStepProps {
 }
 
 const LONG_WAIT_SECONDS = 45;
-
-function formatSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-interface ChecklistRow {
-  label: string;
-  result: string | null;
-}
-
-function linesIn(sections: ResumeSection[], kinds: ResumeSection["kind"][]): number {
-  return sections
-    .filter((section) => kinds.includes(section.kind))
-    .flatMap((section) => section.body.split("\n"))
-    .filter((line) => line.trim()).length;
-}
-
-function itemsIn(sections: ResumeSection[], kind: ResumeSection["kind"]): number {
-  return sections
-    .filter((section) => section.kind === kind)
-    .reduce((total, section) => total + (section.items?.length ?? 0), 0);
-}
-
-/** What the finished parse actually found, section by section. */
-function checklist(sections: ResumeSection[] | null | undefined): ChecklistRow[] {
-  const rows: Array<{ label: string; count: (s: ResumeSection[]) => number; unit?: boolean }> = [
-    { label: "Contact details", count: (s) => linesIn(s, ["header"]) },
-    { label: "Education", count: (s) => linesIn(s, ["education"]) },
-    { label: "Experience", count: (s) => linesIn(s, ["experience", "summary"]) },
-    { label: "Skills and projects", count: (s) => itemsIn(s, "skills") + linesIn(s, ["projects"]), unit: true },
-    { label: "Certificates", count: (s) => itemsIn(s, "certifications"), unit: true },
-  ];
-
-  return rows.map((row) => {
-    if (!sections) return { label: row.label, result: null };
-    const found = row.count(sections);
-    return {
-      label: row.label,
-      result: found === 0 ? "not found" : row.unit ? `${found} found` : "found",
-    };
-  });
-}
 
 /* -------------------------------------------------------------------------
  * 05 Parsing - upload, then poll the file until the parse is terminal.
@@ -128,11 +83,6 @@ export function ParsingStep({
     return () => window.clearInterval(timer);
   }, [readable, failed, error]);
 
-  const rows = checklist(finished ? version.data?.sections : undefined);
-  // A structured version never reaches this screen, so no sections means
-  // nothing recognisable was found - still worth showing the candidate.
-  const foundCount = rows.filter((row) => row.result && row.result !== "not found").length;
-
   const phaseLabel =
     phase === "uploading"
       ? "uploading"
@@ -163,81 +113,14 @@ export function ParsingStep({
         <ErrorNote>We lost track of your upload. Try uploading it again.</ErrorNote>
       )}
 
-      <Card className="flex flex-col overflow-hidden">
-        <div className="flex items-center gap-3 px-4 py-3.5">
-          <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-[#E7E3F6]">
-            <FileText className="h-[18px] w-[18px] text-[#5E4DB2]" aria-hidden="true" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-[14px] font-semibold leading-5 text-[#0A1931]">
-              {fileName}
-            </span>
-            <span className="text-[12px] leading-4 text-[#5F6B80]">
-              {formatSize(fileSize)} · {phaseLabel}
-            </span>
-          </span>
-          {finished && (
-            <span className="flex-none text-[12px] font-bold text-[#0A1931]">
-              {foundCount} / {rows.length}
-            </span>
-          )}
-        </div>
-
-        <div className="relative h-[3px] flex-none overflow-hidden bg-[#F0EBDF]" aria-hidden="true">
-          {finished ? (
-            <div className="absolute inset-0 bg-[#5F4DB2]" />
-          ) : failed ? (
-            <div className="absolute inset-0 bg-[#993A22]" />
-          ) : (
-            <div className="absolute inset-y-0 left-0 w-1/3 animate-[bpSweep_1.4s_ease-in-out_infinite] bg-[#5F4DB2]" />
-          )}
-        </div>
-
-        <ul className="m-0 flex list-none flex-col p-0" aria-live="polite">
-          {rows.map((row, index) => {
-            // The API reports parsing as one QUEUED -> terminal operation; it
-            // does not report per-section progress. Keep the loader on the
-            // first pending row until that backend operation is actually done
-            // instead of pretending that sections completed on a timer.
-            const active =
-              phase === "reading" &&
-              !readable &&
-              !failed &&
-              !error &&
-              !givesWay(status) &&
-              index === 0;
-
-            return (
-              <li
-                key={row.label}
-                className={`flex items-center gap-3 px-4 py-3.5 ${
-                  index > 0 ? "border-t border-[#F7EFD6]" : ""
-                } ${active ? "bg-[#F7EFD6]" : ""} ${
-                  !finished && !active ? "opacity-60" : ""
-                }`}
-              >
-                {finished ? (
-                  row.result === "not found" ? (
-                    <TriangleAlert className="h-3.5 w-3.5 flex-none text-[#7A5C0E]" aria-hidden="true" />
-                  ) : (
-                    <DoneDot />
-                  )
-                ) : active ? (
-                  <Loader2 className="h-5 w-5 flex-none animate-spin text-[#0A1931]" aria-hidden="true" />
-                ) : (
-                  <Circle className="h-5 w-5 flex-none text-[#C6BFAF]" aria-hidden="true" />
-                )}
-                <span className="flex-1 text-[15px] font-medium leading-5 text-[#0A1931]">
-                  {row.label}
-                </span>
-                <span className="text-[12px] leading-4 text-[#5F6B80]">
-                  {finished ? row.result : active ? "reading" : ""}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
+      <ReadingCard
+        name={fileName}
+        detail={`${formatSize(fileSize)} · ${phaseLabel}`}
+        // A structured version never reaches this screen, so no sections means
+        // nothing recognisable was found - still worth showing the candidate.
+        state={finished ? "found" : failed ? "failed" : readable ? "read" : phase === "reading" && !error && !givesWay(status) ? "reading" : "waiting"}
+        sections={version.data?.sections}
+      />
 
       {!readable && !failed && elapsed * 1.4 > LONG_WAIT_SECONDS && (
         <p className="m-0 rounded-[16px] bg-[#F7F4EC] px-4 py-3 text-[13px] leading-5 text-[#3A4761]">

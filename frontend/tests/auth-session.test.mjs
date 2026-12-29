@@ -144,7 +144,7 @@ for (const [role, path] of [
 // A refused sign-in used to say "Your account does not have access to this
 // portal. Contact support." whatever the server's reason was (2026-12-24).
 for (const [token, status, code, said] of [
-  [candidateToken, 403, "account_contact_in_use", "This email is already used by an employer or college account. Use a different email."],
+  [candidateToken, 403, "account_contact_in_use", "This email is already used for an employer or college account. Use a different email for your candidate account."],
   [businessToken, 403, "account_contact_in_use", "This email is already used by a candidate account. Use a different email for your business."],
   [candidateToken, 403, "account_email_unverified"],
   [candidateToken, 503, "sign_in_unavailable"],

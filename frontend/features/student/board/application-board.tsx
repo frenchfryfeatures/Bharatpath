@@ -1,12 +1,8 @@
 "use client";
 
-import { SelectDropdown } from "@/components/ui/select-dropdown";
-
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpDown,
-  ChevronDown,
   ChevronRight,
   Inbox,
   Search,
@@ -18,18 +14,15 @@ import { MonogramTile } from "@/features/student/components";
 import { employerMonogram } from "@/features/student/formatters";
 import type { JobApplication } from "@/features/student/types";
 import { useStudentBoardInfiniteQuery } from "./board-api";
+import { BoardFilterForm } from "./board-filter-form";
+import { useKeptBoard } from "./use-kept-board";
 import {
   tabs,
   tabKeys,
-  labels,
-  stages,
-  sorts,
-  ranges,
   defaults,
   changeTab,
   boardDate,
   statusFor,
-  dateIssue,
   chips,
   type Filters,
 } from "./board-filters";
@@ -122,35 +115,6 @@ function Row({
     </Link>
   );
 }
-function Select({
-  name,
-  value,
-  options,
-  onChange,
-}: {
-  name: string;
-  value: string;
-  options: Record<string, string>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-slate-600">
-      {name}
-      <SelectDropdown
-        ariaLabel={name}
-        value={value}
-        onChange={onChange}
-        className="!border-[#E6DECF] !text-sm"
-        containerClassName="min-w-0"
-        options={Object.entries(options).map(([value, label]) => ({
-          value,
-          label,
-        }))}
-      />
-    </label>
-  );
-}
-
 export function ApplicationBoard() {
   const [filters, set] = useState<Filters>(() =>
     typeof window !== "undefined"
@@ -158,11 +122,10 @@ export function ApplicationBoard() {
       : defaults,
   );
   const [search, type] = useState(filters.q);
-  const [draft, edit] = useState<Filters | null>(null);
+  const [filtering, setFiltering] = useState(false);
   const [now, tick] = useState(() => Date.now());
   const panel = useRef<HTMLDivElement>(null);
   const {
-    data,
     currentData,
     isError,
     isFetchingNextPage,
@@ -175,13 +138,19 @@ export function ApplicationBoard() {
     refetchOnFocus: true,
   });
   const page = currentData?.pages[0];
-  const metadata = page ?? data?.pages[0];
+  // The last answer keeps its place, dimmed, until the next one.
+  const kept = useKeptBoard(currentData, filters, isError);
+  const waiting = !currentData && !!kept.asked;
   const items = Array.from(
     new Map(
-      currentData?.pages.flatMap((p) => p.items.map((i) => [i.id, i] as const)),
+      kept.pages.flatMap((p) => p.items.map((i) => [i.id, i] as const)),
     ).values(),
   );
   const applied = chips(filters);
+  // An empty list speaks about what was asked, not about what is being asked now.
+  const told = kept.asked && chips(kept.asked);
+  const loading =
+    !items.length && !isError && (!kept.asked || (waiting && kept.asked.tab !== filters.tab));
   const count = applied.filter(([key]) => key !== "q").length;
   useEffect(() => {
     const id = setInterval(() => tick(Date.now()), 30000);
@@ -218,12 +187,10 @@ export function ApplicationBoard() {
   function apply(f: Filters) {
     set(f);
     type(f.q);
-    edit(null);
     panel.current?.closest("main")?.scrollTo({ top: 0 });
   }
   const reset = () =>
     apply({ ...defaults, tab: filters.tab, sort: filters.sort });
-  const error = draft ? dateIssue(draft) : "";
   return (
     <StudentPage className="!pt-0">
       <div ref={panel} className="mx-auto max-w-[1440px]">
@@ -234,7 +201,7 @@ export function ApplicationBoard() {
           >
             {tabKeys.map((key) => {
               const selected = key === filters.tab;
-              const n = metadata?.counts[key];
+              const n = kept.counts?.[key];
               return (
                 <button
                   key={key}
@@ -276,125 +243,25 @@ export function ApplicationBoard() {
                 value={search}
                 onChange={(e) => type(e.target.value)}
                 placeholder="Search by job title or company"
-                className="h-10 w-full min-w-0 outline-none"
+                className="h-10 w-full min-w-0 text-[16px] outline-none sm:text-sm"
               />
             </label>
             <button
-              aria-expanded={!!draft}
+              type="button"
+              aria-haspopup="dialog"
               className={
                 control +
-                (draft || count
+                (count
                   ? " !border-[#BAADE7] !bg-[#F4F0FF] !text-[#5944AC]"
                   : "")
               }
-              onClick={() => edit(draft ? null : filters)}
+              onClick={() => setFiltering(true)}
             >
               <SlidersHorizontal size={16} />
               Filters{count ? " (" + count + ")" : ""}
-              <ChevronDown size={14} />
             </button>
-            <SelectDropdown
-              ariaLabel="Sort applications"
-              containerClassName="max-w-full sm:ml-auto !w-[198px]"
-              className="!border-[#E6DECF] !text-sm"
-              leading={
-                <ArrowUpDown
-                  size={15}
-                  className="shrink-0"
-                  aria-hidden="true"
-                />
-              }
-              options={Object.entries(sorts).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-              value={filters.sort}
-              onChange={(sort) =>
-                apply({ ...filters, q: search, sort: sort as Filters["sort"] })
-              }
-            />
           </div>
-          {draft && (
-            <form
-              className="mt-3 max-h-[45vh] space-y-4 overflow-y-auto rounded-2xl border border-[#E6DECF] bg-white p-4 shadow-sm"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!error) apply({ ...draft, q: search });
-              }}
-            >
-              <div className="grid gap-3 sm:grid-cols-3">
-                {!!stages(draft.tab).length && (
-                  <Select
-                    name="Status"
-                    options={{
-                      "": "All statuses",
-                      ...Object.fromEntries(
-                        stages(draft.tab).map((s) => [s, labels[s]]),
-                      ),
-                    }}
-                    value={draft.status}
-                    onChange={(status) =>
-                      edit({ ...draft, status: status as Filters["status"] })
-                    }
-                  />
-                )}
-                <Select
-                  name="Company"
-                  options={{
-                    "": "All companies",
-                    ...Object.fromEntries(
-                      (metadata?.companies ?? []).map((c) => [c, c]),
-                    ),
-                  }}
-                  value={draft.company}
-                  onChange={(company) => edit({ ...draft, company })}
-                />
-                <Select
-                  name={draft.tab === "HIRED" ? "Hired date" : "Applied date"}
-                  options={ranges}
-                  value={draft.range}
-                  onChange={(range) =>
-                    edit({ ...draft, range: range as Filters["range"] })
-                  }
-                />
-                {draft.range === "custom" &&
-                  (["start", "end"] as const).map((k) => (
-                    <label
-                      key={k}
-                      className="text-xs font-semibold text-slate-600"
-                    >
-                      {k === "start" ? "From" : "Through"}
-                      <input
-                        className={control + " mt-1.5 w-full"}
-                        type="date"
-                        required
-                        value={draft[k]}
-                        onChange={(e) =>
-                          edit({ ...draft, [k]: e.target.value })
-                        }
-                      />
-                    </label>
-                  ))}
-              </div>
-              {error && (
-                <p role="alert" className="text-sm text-red-800">
-                  {error}
-                </p>
-              )}
-              <div className="flex items-center justify-end gap-5 text-sm font-semibold text-[#5944AC]">
-                <button type="button" onClick={reset}>
-                  Clear all
-                </button>
-                <button type="button" onClick={() => edit(null)}>
-                  Cancel
-                </button>
-                <button className={action} disabled={!!error}>
-                  Apply filters
-                </button>
-              </div>
-            </form>
-          )}
-          {!!applied.length && !draft && (
+          {!!applied.length && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#5944AC]">
               {applied.map(([key, text]) => (
                 <button
@@ -411,30 +278,25 @@ export function ApplicationBoard() {
             </div>
           )}
         </div>
-        <div className="mb-3 mt-2 flex items-center justify-between gap-2">
-          <h2
-            aria-live="polite"
-            className="text-sm font-semibold text-[#263753]"
-          >
-            {page
-              ? page.total + " application" + (page.total === 1 ? "" : "s")
-              : isError
-                ? "Applications"
-                : "Loading applications…"}
-          </h2>
-          {filters.tab === "ACTIVE" && !!metadata?.counts.ACTION && (
+        <h2 className="sr-only">Applications</h2>
+        {filters.tab === "ACTIVE" && !!kept.counts?.ACTION && (
+          <div className="mb-3 mt-1 text-right">
             <button
+              type="button"
               onClick={() => apply({ ...defaults, tab: "ACTION" })}
-              className="text-xs font-semibold text-[#91420A]"
+              className="cursor-pointer text-[13px] font-semibold text-[#91420A] hover:underline"
             >
-              {metadata.counts.ACTION} awaiting your response →
+              {kept.counts.ACTION} awaiting your response →
             </button>
-          )}
-        </div>
+          </div>
+        )}
         <section
           aria-label="Applications"
           aria-busy={isFetching}
-          className="overflow-hidden rounded-2xl border border-[#E6DECF] bg-white"
+          className={
+            "overflow-hidden rounded-2xl border border-[#E6DECF] bg-white transition-opacity " +
+            (waiting && !loading ? "opacity-55" : "")
+          }
         >
           <div className="hidden grid-cols-[minmax(0,1fr)_9rem_minmax(13rem,0.65fr)_1rem] gap-4 border-b border-[#EDE6DA] bg-[#F8F5EF] px-5 py-3 text-xs font-semibold text-slate-600 lg:grid">
             <span>Role and company</span>
@@ -446,14 +308,16 @@ export function ApplicationBoard() {
               <Row app={app} key={app.id} now={now} remember={remember} />
             ))}
           </div>
-          {!page &&
-            !isError &&
-            Array.from({ length: 5 }, (_, i) => (
-              <div
-                key={i}
-                className="m-4 h-14 animate-pulse rounded-xl bg-slate-50"
-              />
-            ))}
+          {loading && (
+            <div role="status" aria-label="Loading applications">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div
+                  key={i}
+                  className="m-4 h-14 animate-pulse rounded-xl bg-slate-50"
+                />
+              ))}
+            </div>
+          )}
           {isError ? (
             <div role="alert" className="p-6 text-center text-sm">
               Couldn’t load applications.{" "}
@@ -464,23 +328,23 @@ export function ApplicationBoard() {
                 Try again
               </button>
             </div>
-          ) : page && !items.length ? (
+          ) : told && !items.length && !loading ? (
             <div className="flex flex-col items-center gap-3 px-4 py-14 text-center">
               <Inbox className="text-[#5944AC]" />
               <h3 className="font-semibold">
-                {applied.length
+                {told.length
                   ? "No matching applications"
-                  : filters.tab === "ACTION"
+                  : kept.asked?.tab === "ACTION"
                     ? "You’re all caught up"
-                    : page.counts.ALL
+                    : kept.counts?.ALL
                       ? "No applications in this tab"
                       : "You haven’t applied yet"}
               </h3>
-              {applied.length ? (
+              {told.length ? (
                 <button className={action} onClick={reset}>
                   Clear filters
                 </button>
-              ) : page.counts.ALL ? (
+              ) : kept.counts?.ALL ? (
                 <button
                   className={action}
                   onClick={() => apply({ ...defaults, tab: "ALL" })}
@@ -507,6 +371,13 @@ export function ApplicationBoard() {
           </div>
         )}
       </div>
+      <BoardFilterForm
+        open={filtering}
+        current={filters}
+        companies={kept.companies}
+        onClose={() => setFiltering(false)}
+        onApply={(next) => apply({ ...next, q: search })}
+      />
     </StudentPage>
   );
 }

@@ -5,6 +5,7 @@ import { ClipboardCheck } from "lucide-react";
 
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { StudentErrorState } from "@/features/student/components";
+import { fieldBorder, fieldClass } from "@/features/student/onboarding/components/ui";
 import type { AssessmentQuestion, AttemptQuestions } from "@/store/student/learning.api";
 
 import { type AnswerValue, type DraftAnswers, toggleChoice, unansweredKeys } from "./assessment-answers";
@@ -16,7 +17,9 @@ export type AnswerProblem = { questionKey: string | null; message: string; error
 const questionId = (attemptId: string, key: string) => `assessment-${attemptId}-${key}`;
 
 /** The questions of one attempt. It never knows which answer is right. */
-export function AssessmentRunner({ title, passPercent, attempt, draft, problem, submitting, onDraft, onSubmit, onClose }: {
+export function AssessmentRunner({ open, instead, title, passPercent, attempt, draft, problem, submitting, onDraft, onSubmit, onClose }: {
+  open: boolean;
+  instead: boolean;
   title: string;
   passPercent: number;
   attempt: AttemptQuestions;
@@ -42,6 +45,8 @@ export function AssessmentRunner({ title, passPercent, attempt, draft, problem, 
 
   return (
     <AssessmentDialog
+      open={open}
+      instead={instead}
       title={title}
       subtitle={`Attempt ${attempt.number} · ${passPercent}% to pass`}
       busy={submitting}
@@ -129,7 +134,7 @@ function QuestionCard({ question, name, number, showMarks, value, disabled, erro
             aria-describedby={described}
             value={typeof value === "string" ? value : ""}
             onChange={(event) => onChange(event.target.value)}
-            className="h-12 w-full max-w-[220px] rounded-[14px] border border-[#DDD6C7] bg-white px-4 text-[16px] text-[#0A1931] outline-none focus:border-[#5F4DB2] focus:ring-2 focus:ring-[#5F4DB2]/20"
+            className={`${fieldClass} ${fieldBorder(!!error)} max-w-[220px]`}
           />
           {question.unit ? <span className="min-w-0 break-words text-[14px] font-medium text-[#3A4761]">{question.unit}</span> : null}
         </div>

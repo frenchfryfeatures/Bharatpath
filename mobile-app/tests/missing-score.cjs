@@ -157,7 +157,7 @@ test('the website says the same words', () => {
 test('the paid step asks for the score people paid for, and says what it costs', () => {
   const day = '2027-01-22T10:09:03Z';
   const free = { interval_days: 0, can_confirm_now: true, next_scoring_at: null, remaining: 10, resets_at: day };
-  const { paidStep, PAID_STEP } = load('services/profile/resumeStatus.ts');
+  const { paidStep } = load('services/profile/resumeStatus.ts');
   const first = paidStep(free);
   assert.equal(first.canScore, true);
   assert.match(first.note, /uses 1 of your 10 score updates/i, 'no update is spent without saying so');
@@ -171,26 +171,14 @@ test('the paid step asks for the score people paid for, and says what it costs',
   assert.equal(paidStep(none).canScore, false);
   assert.match(paidStep(none).note, /22 Jan 2027/);
   assert.doesNotMatch(paidStep({ ...none, next_scoring_at: null }).note, /null|undefined|Invalid/);
-
-  for (const window of [free, null, { ...free, remaining: 3 }, { ...free, remaining: 1 }, none, { ...none, next_scoring_at: null }]) {
-    const sent = window && {
-      remaining: window.remaining, canConfirmNow: window.can_confirm_now, nextScoringAt: window.next_scoring_at,
-    };
-    assert.deepEqual({ ...site.paidStep(sent) }, { ...paidStep(window) }, 'the website says the same');
-  }
-  assert.deepEqual({ ...site.PAID_STEP }, { ...PAID_STEP });
 });
 
-test('asking for the score is the main button on both, and saving alone stays a choice', () => {
+// The website has no such step since 2026-12-29: its plans page sends the approved resume to be scored.
+test('asking for the score is the main button, and saving alone stays a choice', () => {
   const screen = read('screens/onboarding/PaidScoringScreen.tsx');
-  const page = fs.readFileSync(path.join(web, 'features/student/onboarding/components/paid-scoring-step.tsx'), 'utf8');
   assert.match(screen, /styles\.primary\b[\s\S]{0,260}start\(offer\.canScore\)/);
-  assert.match(page.split('<PillButton')[1], /finish\(offer\.canScore\)/, 'the first button');
-  assert.doesNotMatch(page.split('<PillButton')[1], /variant=/, 'and the filled one');
-  for (const source of [screen, page]) {
-    assert.match(source, /PAID_STEP\.skip\b/);
-    assert.doesNotMatch(source, /Save your primary resume/);
-  }
+  assert.match(screen, /PAID_STEP\.skip\b/);
+  assert.doesNotMatch(screen, /Save your primary resume/);
 });
 
 const site_ = (relative) => fs.readFileSync(path.join(web, relative), 'utf8');
@@ -243,7 +231,7 @@ test('every page that shows the score uses the same words when there is none', (
 test('a score that failed for good stops the waiting page and says what happened', () => {
   assert.equal(site.SCORE_FAILED, app.SCORE_FAILED);
   assert.match(app.SCORE_FAILED, /given back/, 'the update was not used up');
-  for (const source of [read('screens/onboarding/ScoringScreen.tsx'), site_('features/student/onboarding/components/computing-step.tsx')]) {
+  for (const source of [read('screens/onboarding/ScoringScreen.tsx'), site_('features/student/onboarding/components/scoring-step.tsx')]) {
     assert.match(source, /=== ['"]NOT_REQUESTED['"]/);
     assert.match(source, /SCORE_FAILED/);
   }

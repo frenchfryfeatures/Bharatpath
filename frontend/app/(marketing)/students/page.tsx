@@ -47,15 +47,16 @@ const READINESS_CRUX = [
 
 const FREE_ITEMS = [
   "Create your candidate account with your email address",
-  "Upload an existing PDF or Word CV (including scanned CVs)",
-  "Build a clean CV from 13 professional templates & download as PDF",
-  "Review and edit every extracted detail before confirmation",
+  "Upload your resume, PDF or Word (scanned ones too), or type your details",
+  "See and correct what we read from it",
+  "Comments on your resume",
   "Link to your college via referral code or invitation",
   "Track or withdraw your existing job applications anytime",
   "Browse government job notices, each linked to its official source",
 ];
 
 const UNLOCKED_ITEMS = [
+  "Choose from 13 professional resume templates and download the PDF",
   "Generate and refresh your Readiness Profile & Band",
   "Apply to roles across India and follow every stage",
   "Use the conversational AI Job-Search Assistant",
@@ -145,8 +146,8 @@ export default function StudentsPage() {
           step="01"
           eyebrow="Resume Builder & Upload"
           title="A professional CV, even without experience"
-          body="Upload the CV you have, or build one from our templates in minutes."
-          points={["PDF & Word", "Phone scans read", "Free PDF download"]}
+          body="Upload the CV you have, or type your details in minutes. Membership adds the thirteen templates and the PDF."
+          points={["PDF & Word", "Phone scans read", "Comments on your CV"]}
           fragment={<ResumeUpload />}
           stage="lavender"
         />
@@ -212,14 +213,14 @@ export default function StudentsPage() {
           <SectionHeading
             id="access-heading"
             title="Start free, *unlock more later*"
-            lead="Building your CV and checking how we read it costs nothing. When you are ready to score and apply, activate a candidate plan - or link a seat sponsored by your college."
+            lead="Adding your CV, checking what we read and reading our comments cost nothing. When you are ready for the templates, your score and applying, activate a candidate plan - or link a seat sponsored by your college."
           />
           <div className="grid gap-6 lg:grid-cols-2">
             <div data-reveal className="rounded-[24px] border border-line bg-paper p-6 shadow-card sm:p-8">
               <span className="inline-flex rounded-full bg-sand px-3 py-1 text-[13px] font-semibold text-body">
                 Always free for everyone
               </span>
-              <h3 className="mt-4 text-[24px] font-semibold tracking-[-0.025em]">Build, review and explore</h3>
+              <h3 className="mt-4 text-[24px] font-semibold tracking-[-0.025em]">Add, check and explore</h3>
               <ul className="mt-6 space-y-3.5">
                 {FREE_ITEMS.map((item) => (
                   <li key={item} className="flex items-start gap-3 text-[15px] text-body">

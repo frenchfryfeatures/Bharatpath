@@ -79,6 +79,7 @@ export function useResumeDraft() {
   const [status, setStatus] = useState<SaveState>("idle");
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState("");
   const [recovery, setRecovery] = useState<BuilderDraft | null>(null);
   const [changedElsewhere, setChangedElsewhere] = useState(false);
 
@@ -134,12 +135,18 @@ export function useResumeDraft() {
       clearTimeout(flash.current);
       setStatus(state);
       if (elsewhere) setChangedElsewhere(true);
-      if (state === "saved") flash.current = setTimeout(() => setStatus("idle"), 1600);
-      if (state !== "error" || elsewhere || awaited.current || told.current) return;
-      told.current = true;
+      if (state === "saved") {
+        setProblem("");
+        flash.current = setTimeout(() => setStatus("idle"), 1600);
+      }
+      if (state !== "error" || elsewhere) return;
       const words = kept.current ? NOT_SAVED_BUT_KEPT : NOT_SAVED;
       // A server that answered says what is wrong.
-      showErrorFeedback(typeof (error as { status?: unknown } | undefined)?.status === "number" ? getApiErrorMessage(error, words) : words);
+      const why = typeof (error as { status?: unknown } | undefined)?.status === "number" ? getApiErrorMessage(error, words) : words;
+      setProblem(why);
+      if (awaited.current || told.current) return;
+      told.current = true;
+      showErrorFeedback(why);
     });
     return own;
   }, [dispatch, person, show]);
@@ -167,6 +174,7 @@ export function useResumeDraft() {
       show(next);
       setRound((now) => now + 1);
       setChangedElsewhere(false);
+      setProblem("");
       setStatus("idle");
       setRecovery(person ? unsavedCopy(person, next) : null);
     } catch {
@@ -258,8 +266,20 @@ export function useResumeDraft() {
   /** Would the printed resume differ from the one this page opened? */
   const hasChanges = useCallback(() => Boolean(latest.current && opened.current && printed(latest.current) !== printed(opened.current)), []);
 
+  /** The same, with what is never printed: a salary is worth asking about before they leave. */
+  const hasUnsaved = useCallback(() => Boolean(latest.current && opened.current && said(latest.current) !== said(opened.current)), []);
+  /** The draft as this page opened it, saved in place of what they typed since. Rejects when it cannot be. */
+  const discardChanges = useCallback(async () => {
+    if (!opened.current) return;
+    update(typedOf(opened.current));
+    setRound((now) => now + 1);
+    await flush();
+  }, [update, flush]);
+
   return {
     draft, status, loading,
+    /** Why the last save failed, until one works. */
+    problem,
     /** It could not be read. What was on the page before stays. */
     failed, notLoaded: NOT_LOADED,
     /** What an earlier visit typed and could not save, to offer them. */
@@ -268,6 +288,6 @@ export function useResumeDraft() {
     revision: draft?.updated_at ?? null,
     /** Moves when another draft takes the place of the one on the page: the `key` of whatever holds its own typing. */
     round,
-    getLatest, update, flush, hasChanges, load, reread, openNewer, markChangedElsewhere, restore, dismissRecovery,
+    getLatest, update, flush, hasChanges, hasUnsaved, discardChanges, load, reread, openNewer, markChangedElsewhere, restore, dismissRecovery,
   };
 }

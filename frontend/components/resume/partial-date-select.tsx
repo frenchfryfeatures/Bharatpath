@@ -27,7 +27,7 @@ export function PartialDateSelect({
     variant,
     menuPlacement: "auto" as const,
     portal: true,
-    className: "min-w-0 [&>button]:h-[42px] [&>button]:min-w-0 [&>button]:px-2 [&>button>span]:text-[13px]",
+    className: "min-w-0 [&>button]:h-11 [&>button]:min-w-0 [&>button]:px-2 [&>button>span]:text-[13px]",
   };
 
   return (

@@ -52,7 +52,7 @@ export function MonthYearSelect({
     .map((name, index) => ({value: String(index + 1).padStart(2, "0"), label: name}))
     .filter((option) => choices.months.includes(option.value));
   const yearOptions = choices.years.map((year) => ({value: year, label: year}));
-  const selectClass = `[&>button]:h-[54px] [&>button]:rounded-[16px] [&>button]:border-[1.5px] [&>button]:px-4 [&>button>span]:font-medium ${compact ? "[&>button]:!h-10 [&>button]:!rounded-lg [&>button]:!border [&>button]:!px-3" : ""} ${invalid ? "[&>button]:!border-[#993A22]" : ""}`;
+  const selectClass = `[&>button]:h-11 [&>button]:rounded-[10px] [&>button]:border-[1.5px] [&>button]:px-3.5 [&>button>span]:text-[16px] sm:[&>button>span]:text-[15px] [&>button>span]:font-medium ${compact ? "[&>button]:!h-10 [&>button]:!rounded-lg [&>button]:!border [&>button]:!px-3" : ""} ${invalid ? "[&>button]:!border-[#993A22]" : ""}`;
 
   return (
     <div className="space-y-1.5">

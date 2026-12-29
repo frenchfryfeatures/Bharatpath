@@ -13,7 +13,6 @@
  */
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 
 import { AppSelect } from "@/components/ui/app-select";
@@ -24,6 +23,7 @@ import {
   fieldBorder,
   fieldClass,
   PillButton,
+  selectFieldClass,
 } from "@/features/student/onboarding/components/ui";
 import {
   showErrorFeedback,
@@ -31,7 +31,8 @@ import {
 } from "@/lib/feedback/success-feedback";
 import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { StudentPage } from "@/features/student/shell";
-import { formatSalaryInput } from "../salary-input";
+import { profileFieldHref } from "@/lib/career/profile-field-href";
+import { formatSalaryInput } from "@/lib/career/salaryInput";
 import { parseSalaryLpa, salaryInputFromRupees } from "../salary";
 import {
   type JobPreferenceOptions,
@@ -70,8 +71,6 @@ const noticeLabels: Record<string, string> = {
 };
 
 const MAX_CHOICES = 5;
-const selectClass =
-  "[&>button]:h-[54px] [&>button]:rounded-[16px] [&>button]:border-[1.5px] [&>button]:px-4 [&>button>span]:font-medium";
 
 function pick(source: JobPreferences): JobPreferences {
   return {
@@ -134,7 +133,7 @@ function MultiSelectField({
         searchable={searchable}
         searchPlaceholder={`Search ${label.toLowerCase()}`}
         variant="student"
-        className={selectClass}
+        className={selectFieldClass}
       />
       {values.length > 0 && (
         <ul
@@ -165,11 +164,7 @@ function MultiSelectField({
   );
 }
 
-export function JobPreferencesForm({
-  onOpenProfile,
-}: {
-  onOpenProfile?: () => void;
-}) {
+export function JobPreferencesForm() {
   const preferences = useGetJobPreferencesQuery();
   const options = useGetJobPreferenceOptionsQuery();
 
@@ -222,24 +217,6 @@ export function JobPreferencesForm({
         >
           Try again
         </PillButton>
-      </section>
-    );
-  }
-  if (!preferences.data.profile_completed) {
-    return (
-      <section className="rounded-[20px] border border-[#E7E0D4] bg-white p-6 text-center">
-        <h2 className="text-[16px] font-semibold text-[#0A1931]">
-          Finish your profile first
-        </h2>
-        <p className="mx-auto mt-2 max-w-md text-[14px] leading-5 text-[#5F6B80]">
-          Job preferences open once your profile is complete. They decide which
-          jobs we recommend to you first.
-        </p>
-        {onOpenProfile && (
-          <PillButton type="button" className="mt-4" onClick={onOpenProfile}>
-            Complete profile
-          </PillButton>
-        )}
       </section>
     );
   }
@@ -463,7 +440,7 @@ function PreferencesEditor({
           menuPlacement="auto"
           portal
           variant="student"
-          className={selectClass}
+          className={selectFieldClass}
         />
       </Field>
 
@@ -489,7 +466,7 @@ function PreferencesEditor({
             variant="student"
             menuPlacement="auto"
             portal
-            className={selectClass}
+            className={selectFieldClass}
           />
         </Field>
       </div>
@@ -518,7 +495,7 @@ function PreferencesEditor({
               : "Not set"}
           </p>
           <Link
-            href="/student/profile#profile-employment"
+            href={profileFieldHref("notice_period")}
             className="font-medium text-[#5944AC] underline"
           >
             Edit employment details
@@ -542,7 +519,7 @@ function PreferencesEditor({
             menuPlacement="auto"
             portal
             variant="student"
-            className={selectClass}
+            className={selectFieldClass}
           />
         </Field>
         <Field
@@ -617,14 +594,11 @@ function PreferencesEditor({
 /** `/student/profile/preferences`: the form on its own page, opened from
  *  the profile's "Job preferences" entry (2026-11-23). */
 export function JobPreferencesPage() {
-  const router = useRouter();
   return (
     <StudentPage>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
         <BackLink href="/student/profile" tone="student">Back to profile</BackLink>
-        <JobPreferencesForm
-          onOpenProfile={() => router.push("/student/profile#profile-basic")}
-        />
+        <JobPreferencesForm />
       </div>
     </StudentPage>
   );

@@ -45,6 +45,17 @@ const planPage = (plan, list = answered([planFor(39900)])) => view("app/(portal)
   "@/features/student/subscription/plan-status": own("features/student/subscription/plan-status.ts"),
   "@/store/student": store(plan, list),
 })();
+/** The plans of sign-up. */
+const plansStep = (list, subscription = answered({ ...MEMBER, state: "NONE", has_access: false })) => view("features/student/onboarding/components/plans-step.tsx", "PlansStep",
+  { onSubscribed() {}, onAccess() {}, onBack() {} }, {
+    "@/features/student/subscription/plan-status": own("features/student/subscription/plan-status.ts"),
+    "@/lib/auth/use-session-identity": { useSessionIdentity: () => ({ user: { id: "asha" }, isResolving: false }) },
+    "next/navigation": { useRouter: () => ({ replace() {} }) },
+    "../use-student-access": { useStudentHasAccess: () => ({ subscription, hasAccess: false }) },
+    "./plan-codes": { CodeRow: "CodeRow", PlanCodes: "PlanCodes", usePlanCodes: () => ({ held: () => false }) },
+    "@/store/student": { ...store(subscription, list), useGetStudentProfileQuery: () => answered({ fullName: "Asha Rao" }) },
+    "@/store/student/onboarding.api": { useFinishOnboardingMutation: mutation },
+  })();
 
 test("a plan that could not be read is not called no plan, and can be tried again", () => {
   let tried = 0;
@@ -70,6 +81,7 @@ const READY = { status: "READY", value: 812, band: "STRONG", computedAt: null };
 const scorePage = (score) => view("features/student/score/score-reveal.tsx", "ScoreReveal", {}, {
   "next/navigation": { useRouter: () => ({ push() {} }) },
   "@/features/student/formatters": { bandLabel: String },
+  "./use-pending-score": { usePendingScore() {} },
   "@/store/student": { useGetStudentScoreQuery: () => score, useGetStudentScoreScaleQuery: () => answered(undefined) },
   "./missing-score": own("features/student/score/missing-score.ts"),
 })();
@@ -89,27 +101,21 @@ test("the score stays on its page when a refresh is lost, and gives way when the
 
 test("signing up: plans that did not load can be tried again", () => {
   let tried = 0;
-  const step = view("features/student/onboarding/components/subscription-step.tsx", "SubscriptionStep", { onContinue() {} }, {
-    "@/features/student/subscription/plan-status": own("features/student/subscription/plan-status.ts"),
-    "../use-student-access": { useStudentHasAccess: () => ({ subscription: answered(undefined), hasAccess: false }) },
-    "@/store/student": store(answered(undefined), { ...answered(undefined, LOST, () => { tried += 1; }), isError: true }),
-  })();
-  assert.match(step.text, /could not be loaded/);
-  step.button("Try again").props.onClick();
-  assert.equal(tried, 1);
+  const again = () => { tried += 1; };
+  for (const step of [plansStep(answered(undefined, LOST, again)), plansStep(answered([planFor(39900)]), answered(undefined, LOST, again))]) {
+    tried = 0;
+    assert.match(step.text, /Plans unavailable/);
+    step.all("PillButton")[0].props.onClick();
+    assert.equal(tried, 1);
+    assert.equal(step.all("SignUpLinks").length, 1, "help and the way out are still there");
+  }
 });
 
-test("scoring that waits for a plan leads to the plans", () => {
-  const step = view("features/student/onboarding/components/computing-step.tsx", "ComputingStep", { onGoHome() {} }, {
-    "@/features/student/score/missing-score": own("features/student/score/missing-score.ts"),
-    "@/store/student": { useGetStudentScoreQuery: () => ({ ...answered(undefined, ENDED), isError: true }) },
-    "../constants": { SCORE_CATEGORIES: ["Skills"], COMPUTE_STATUS: ["Reading"] },
-  }, { window: { setInterval() {}, setTimeout() {}, clearInterval() {}, clearTimeout() {} } });
-  step();
-  assert.ok(step().all("default").some((link) => link.props.href === "/student/subscription"), step().text);
+const payment = (file, name, props) => view(`components/billing/${file}`, name, props, {
+  "@/store/api/payment.api": { useSimulatePaymentMutation: mutation },
+  "@/hooks/use-popup-focus": { usePopupFocus() {} },
+  "@/hooks/use-scroll-lock": { useScrollLock() {} },
 });
-
-const payment = (file, name, props) => view(`components/billing/${file}`, name, props, { "@/store/api/payment.api": { useSimulatePaymentMutation: mutation } });
 const employer = (file, name, price) => {
   const queries = {
     useGetEmployerSubscriptionQuery: () => answered(MEMBER), useGetEmployerPlansQuery: () => answered([planFor(price)]),
@@ -126,11 +132,7 @@ const employer = (file, name, price) => {
 /** Every place a price is written, given that price. */
 const PRICED = {
   "the plan page": (price) => planPage(answered(MEMBER), answered([planFor(price)])),
-  "the sign-up plan step": (price) => view("features/student/onboarding/components/subscription-step.tsx", "SubscriptionStep", { onContinue() {} }, {
-    "../use-student-access": { useStudentHasAccess: () => ({ subscription: { data: null }, hasAccess: false }) },
-    "@/features/student/subscription/plan-status": own("features/student/subscription/plan-status.ts"),
-    "@/store/student": store(null, answered([planFor(price)])),
-  })(),
+  "the plans of sign-up": (price) => plansStep(answered([planFor(price)])),
   "the checkout": (price) => payment("checkout-dialog.tsx", "CheckoutDialog", { planCode: "M1", planName: "Membership", priceMinor: price, onClose() {} })(),
   "the payment box": (price) => payment("simulated-payment-dialog.tsx", "SimulatedPaymentDialog", { paymentId: "p1", amountMinor: price, onComplete() {}, onClose() {} })(),
   "the discount code": async (price) => {

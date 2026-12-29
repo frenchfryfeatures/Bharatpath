@@ -406,40 +406,36 @@ export function InvitesPage() {
             </>
           )
         )}
-        {pendingAction &&
-          selected?.status === "INVITED" &&
-          (!accept || selected.job_title) && (
-            <ConfirmModal
-              open
-              variant="student"
-              title={accept ? "Accept invitation?" : "Decline invitation?"}
-              icon={accept ? <CheckCircle size={20} /> : <CircleX size={20} />}
-              tone={accept ? "default" : "danger"}
-              confirmLabel={accept ? "Accept" : "Decline"}
-              confirmLoading={actionState.isLoading}
-              description={
-                (selected.job_title ?? "Unavailable role") +
-                " · " +
-                (selected.employer_name ?? "Employer") +
-                ". " +
-                (accept
-                  ? "Your application will appear under Shortlisted on your board."
-                  : "This is final. The employer cannot invite you to this job again.")
-              }
-              onClose={close}
-              onConfirm={() =>
-                void respond(pendingAction.id, pendingAction.action)
-              }
-            >
-              {actionState.error && (
-                <StudentErrorState
-                  variant="inline"
-                  error={actionState.error}
-                  fallback="Could not respond. Please try again."
-                />
-              )}
-            </ConfirmModal>
+        <ConfirmModal
+          open={!!pendingAction && selected?.status === "INVITED" && (!accept || !!selected.job_title)}
+          variant="student"
+          title={accept ? "Accept invitation?" : "Decline invitation?"}
+          icon={accept ? <CheckCircle size={20} /> : <CircleX size={20} />}
+          tone={accept ? "default" : "danger"}
+          confirmLabel={accept ? "Accept" : "Decline"}
+          confirmLoading={actionState.isLoading}
+          description={
+            (selected?.job_title ?? "Unavailable role") +
+            " · " +
+            (selected?.employer_name ?? "Employer") +
+            ". " +
+            (accept
+              ? "Your application will appear under Shortlisted on your board."
+              : "This is final. The employer cannot invite you to this job again.")
+          }
+          onClose={close}
+          onConfirm={() => {
+            if (pendingAction) void respond(pendingAction.id, pendingAction.action);
+          }}
+        >
+          {actionState.error && (
+            <StudentErrorState
+              variant="inline"
+              error={actionState.error}
+              fallback="Could not respond. Please try again."
+            />
           )}
+        </ConfirmModal>
       </div>
     </StudentPage>
   );

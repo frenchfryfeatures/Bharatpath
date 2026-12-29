@@ -19,17 +19,15 @@ import { Avatar } from "@/components/ui/avatar";
 import { StudentErrorState } from "@/features/student/components";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
-import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
+import { getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import {
-  useAcceptCollegeInvitationMutation,
   useDeclineCollegeInvitationMutation,
-  useGetCollegeConsentTermsQuery,
   useGetCollegeInvitationsQuery,
   useGetStudentCollegeLinksQuery,
-  useGrantCollegeIndividualVisibilityMutation,
-  useLinkStudentCollegeByReferralMutation,
   useRevokeCollegeConsentMutation,
 } from "@/store/student";
+
+import { CollegeConsentDialog, type CollegeConsentRequest } from "./college-consent-dialog";
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -52,11 +50,6 @@ const secondary =
 const danger =
   "inline-flex items-center justify-center gap-2 rounded-full border border-red-200 bg-white px-4 py-2 text-[13px] font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50";
 
-type Pending =
-  | { kind: "link"; code: string }
-  | { kind: "accept"; invitationId: string; college: string }
-  | { kind: "individual"; collegeId: string; college: string };
-
 interface LinkedCollege {
   collegeId: string;
   name: string;
@@ -66,7 +59,7 @@ interface LinkedCollege {
   since: string;
 }
 
-/** A hand-rolled dialog shell shared by the consent and disconnect prompts. */
+/** The shell of the disconnect prompt. */
 function Dialog({
   labelledBy,
   role = "dialog",
@@ -166,20 +159,14 @@ function VisibilitySteps({ byName }: { byName: boolean }) {
 export function CollegePage() {
   const links = useGetStudentCollegeLinksQuery();
   const invitations = useGetCollegeInvitationsQuery();
-  const [link] = useLinkStudentCollegeByReferralMutation();
-  const [accept] = useAcceptCollegeInvitationMutation();
   const [decline] = useDeclineCollegeInvitationMutation();
-  const [grant] = useGrantCollegeIndividualVisibilityMutation();
   const [revoke] = useRevokeCollegeConsentMutation();
 
   const [code, setCode] = useState("");
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useState<CollegeConsentRequest | null>(null);
   const [disconnecting, setDisconnecting] = useState<LinkedCollege | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const scope = pending?.kind === "individual" ? "INDIVIDUAL" : "ROSTER";
-  const terms = useGetCollegeConsentTermsQuery(scope, { skip: !pending });
 
   /** One entry per college: a college can hold a roster and an individual link at once. */
   const colleges = useMemo<LinkedCollege[]>(() => {
@@ -209,17 +196,15 @@ export function CollegePage() {
     try {
       await action();
       showSuccessFeedback(done);
-      setPending(null);
       setDisconnecting(null);
     } catch (failure) {
       setError(getApiErrorMessage(failure, "That did not go through. Please try again."));
-      if (getApiErrorCode(failure) === "consent_version_outdated") void terms.refetch();
     } finally {
       setBusy(false);
     }
   }
 
-  function start(next: Pending) {
+  function start(next: CollegeConsentRequest) {
     setError(null);
     setPending(next);
   }
@@ -232,33 +217,17 @@ export function CollegePage() {
     if (code.length === 12) start({ kind: "link", code: formatted(code) });
   }
 
-  function confirm() {
-    if (!pending || !terms.data) return;
-    const consentVersion = terms.data.consent_version;
-    if (pending.kind === "link") {
-      const entered = pending.code;
-      void run(async () => {
-        await link({ code: entered, consentVersion }).unwrap();
-        setCode("");
-      }, "College linked.");
-    } else if (pending.kind === "accept") {
-      void run(() => accept({ id: pending.invitationId, consentVersion }).unwrap(), "Invitation accepted.");
-    } else {
-      void run(
-        () => grant({ collegeId: pending.collegeId, consentVersion }).unwrap(),
-        "Your college can now see your profile by name.",
-      );
-    }
+  function agreed(request: CollegeConsentRequest) {
+    setPending(null);
+    if (request.kind === "link") setCode("");
+    showSuccessFeedback(
+      request.kind === "link"
+        ? "College linked."
+        : request.kind === "accept"
+          ? "Invitation accepted."
+          : "Your college can now see your profile by name.",
+    );
   }
-
-  const title =
-    pending?.kind === "link"
-      ? "Link this college?"
-      : pending?.kind === "accept"
-        ? `Accept the invitation from ${pending.college}?`
-        : pending
-          ? `Let ${pending.college} see you by name?`
-          : "";
 
   return (
     <StudentPage>
@@ -307,7 +276,7 @@ export function CollegePage() {
           </div>
         </header>
 
-        {error && !pending && !disconnecting ? (
+        {error && !disconnecting ? (
           <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </p>
@@ -352,33 +321,7 @@ export function CollegePage() {
           </Dialog>
         ) : null}
 
-        {/* Consent prompt */}
-        {pending ? (
-          <Dialog labelledBy="college-consent-title" onClose={() => (busy ? undefined : setPending(null))}>
-            <h2 id="college-consent-title" className="text-[18px] font-semibold tracking-[-0.02em] text-[#0A1931]">
-              {title}
-            </h2>
-            <p className="mt-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-[#8A8472]">
-              Read before you agree
-            </p>
-            <p className="mt-3 rounded-2xl border border-[#E7E0D4] bg-[#FFFCF7] p-4 text-sm leading-6 text-[#3A4761]">
-              {terms.isLoading ? "Loading consent terms…" : (terms.data?.text ?? "The consent terms could not be loaded.")}
-            </p>
-            {error ? (
-              <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                {error}
-              </p>
-            ) : null}
-            <div className="mt-5 flex justify-end gap-3">
-              <button type="button" disabled={busy} onClick={() => setPending(null)} className={secondary}>
-                Cancel
-              </button>
-              <button type="button" autoFocus disabled={busy || !terms.data} onClick={confirm} className={primary}>
-                {busy ? "Working…" : "Agree"}
-              </button>
-            </div>
-          </Dialog>
-        ) : null}
+        <CollegeConsentDialog request={pending} onClose={() => setPending(null)} onDone={agreed} />
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           {/* Linked colleges */}

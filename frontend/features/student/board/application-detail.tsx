@@ -426,29 +426,27 @@ export function ApplicationDetail() {
       </div>
       {/* The job as posted, under the actions (2026-11-23). */}
       <AppliedJobDescription jobId={item.jobId} />
-      {action?.allowed && (
-        <ConfirmModal
-          open
-          variant="student"
-          title={action.title}
-          description={action.description}
-          confirmLabel={action.label}
-          icon={action.icon}
-          tone={pending?.action === "withdraw" ? "danger" : "default"}
-          confirmLoading={busy}
-          onClose={() => setPending(null)}
-          onConfirm={submitAction}
-        >
-          {failure && (
-            <p
-              role="alert"
-              className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
-            >
-              {failure}
-            </p>
-          )}
-        </ConfirmModal>
-      )}
+      <ConfirmModal
+        open={!!action?.allowed}
+        variant="student"
+        title={action?.title ?? ""}
+        description={action?.description ?? ""}
+        confirmLabel={action?.label}
+        icon={action?.icon}
+        tone={pending?.action === "withdraw" ? "danger" : "default"}
+        confirmLoading={busy}
+        onClose={() => setPending(null)}
+        onConfirm={submitAction}
+      >
+        {failure && (
+          <p
+            role="alert"
+            className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
+          >
+            {failure}
+          </p>
+        )}
+      </ConfirmModal>
     </StudentPage>
   );
 }

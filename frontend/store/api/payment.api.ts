@@ -25,13 +25,31 @@ export const paymentApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Billing"],
     }),
+    /** The caller's own payment: how a page learns what the bank said. */
+    getPaymentStatus: builder.query<PaymentStatus, string>({
+      query: (paymentId) => `/billing/payments/${paymentId}`,
+    }),
   }),
   // This shared endpoint can be re-evaluated during Next.js Fast Refresh.
   // Replacing its identical registration avoids a stale development overlay.
   overrideExisting: true,
 });
 
-export const { useSimulatePaymentMutation } = paymentApi;
+export const { useSimulatePaymentMutation, useLazyGetPaymentStatusQuery } = paymentApi;
+
+const FAILURE_MESSAGES: Record<string, string> = {
+  insufficient_funds: "The bank reported insufficient funds. Nothing was charged.",
+  cancelled_by_payer: "The payment was cancelled. Nothing was charged.",
+  timeout: "The payment timed out before the bank confirmed it.",
+};
+
+/** Paid, and the plan has not been read as open yet. */
+export const PLAN_NOT_READ = "Payment was confirmed but membership access could not be refreshed. Please try again.";
+
+/** Why a payment failed, in the app's words. */
+export function paymentFailureMessage(failureCode: string | null): string {
+  return FAILURE_MESSAGES[failureCode ?? ""] ?? "The payment did not go through. Nothing was charged.";
+}
 
 /**
  * A 100% discount code takes a checkout to zero. There is no gateway to send

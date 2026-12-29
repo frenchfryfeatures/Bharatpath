@@ -11,12 +11,17 @@ import { StudentJobGridSkeleton } from "@/features/student/loading";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { getApiErrorStatus } from "@/lib/api/error-message";
 import {
+  studentApi,
   useGetJobsMatchingProfileQuery,
   useGetJobsSimilarToAppliedQuery,
 } from "@/store/student";
+import { ExternalJobCard } from "./external-job-card";
 
 const arrowClass = "grid size-9 cursor-pointer place-items-center rounded-full border border-[#DDD6F1] bg-white text-[#5F4DB2] transition-colors enabled:hover:bg-[#F1EAF7] focus-visible:outline-2 focus-visible:outline-[#5F4DB2] disabled:cursor-default disabled:opacity-40";
 
+const plainBox = "m-0 rounded-[20px] border border-[#E7E0D4] bg-white px-5 py-6 text-center text-[14px] leading-5 text-[#5F6B80]";
+
+type FeedJob = NonNullable<ReturnType<typeof studentApi.useGetStudentJobFeedQuery>["data"]>["items"][number];
 type RecommendationKind = "similar-to-applied" | "matching-profile";
 
 const sections = {
@@ -39,7 +44,7 @@ const sections = {
 } as const;
 
 type RecommendationResult = {
-  data?: RecommendedJobs;
+  data?: Omit<RecommendedJobs, "items"> & { items: (RecommendedJobs["items"][number] | FeedJob)[] };
   isLoading: boolean;
   error?: unknown;
   refetch: () => unknown;
@@ -52,21 +57,49 @@ export function SimilarToAppliedJobs({ fullPage = false }: { fullPage?: boolean 
 
 export function MatchingProfileJobs({ fullPage = false }: { fullPage?: boolean }) {
   const result = useGetJobsMatchingProfileQuery({ limit: fullPage ? 50 : 12 });
-  return <RecommendationSection kind="matching-profile" fullPage={fullPage} result={result} />;
+  // Home always has jobs to open: with nothing matched, it shows the first of the Jobs page.
+  const nothing = !fullPage && result.data?.items.length === 0;
+  const feed = studentApi.useGetStudentJobFeedQuery({ limit: 10 }, { skip: !nothing });
+  if (!nothing || feed.data?.items.length === 0) {
+    return <RecommendationSection kind="matching-profile" fullPage={fullPage} result={result} />;
+  }
+  const hasBasis = result.data?.hasBasis ?? false;
+  return (
+    <RecommendationSection
+      kind="matching-profile"
+      fullPage={false}
+      topJobs
+      result={{
+        data: feed.data && { items: feed.data.items, hasBasis },
+        isLoading: !feed.data && !feed.error,
+        error: feed.error,
+        refetch: feed.refetch,
+      }}
+    />
+  );
 }
 
 function RecommendationSection({
   kind,
   fullPage,
+  topJobs = false,
   result,
 }: {
   kind: RecommendationKind;
   fullPage: boolean;
+  /** The jobs are the first of the Jobs page, and not chosen by the profile. */
+  topJobs?: boolean;
   result: RecommendationResult;
 }) {
   const section = sections[kind];
+  const forProfile = kind === "matching-profile" && !fullPage;
+  const title = forProfile ? "Recommended Jobs" : fullPage ? section.title : "Similar Jobs";
+  const subtitle = !forProfile ? "Based on jobs you’ve applied for"
+    : !topJobs || !result.data ? "Based on your profile"
+    : result.data.hasBasis ? "Top jobs to get you started"
+      : "Top jobs for now. Add skills to your profile for better matches";
   const railRef = useRef<HTMLDivElement>(null);
-  const href = `/student/recommended-jobs/${kind}`;
+  const href = topJobs ? "/student/jobs" : `/student/recommended-jobs/${kind}`;
   const count = result.data?.items.length ?? 0;
   const [edges, setEdges] = useState({ start: true, end: true });
 
@@ -99,7 +132,7 @@ function RecommendationSection({
   if (kind === "similar-to-applied" && !fullPage && !count) return null;
 
   const content = (
-    <section className="flex flex-col gap-3" aria-label={section.title}>
+    <section className="flex flex-col gap-3" aria-label={title}>
       {fullPage ? (
         <div className="flex flex-col gap-2">
           <StudentTopBar title={section.title} backHref="/student" className="mb-1" />
@@ -107,18 +140,21 @@ function RecommendationSection({
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.02em] text-[#0A1931]">{section.title}</h2>
-          {result.data?.hasBasis && count > 0 && (
+          <div className="min-w-0">
+            <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.02em] text-[#0A1931]">{title}</h2>
+            <p className="mt-0.5 text-[13px] leading-[18px] text-[#5F6B80]">{subtitle}</p>
+          </div>
+          {count > 0 && (topJobs || result.data?.hasBasis) && (
             <div className="ml-auto flex items-center gap-2">
-              <Link href={href} className="mr-1 rounded-md text-[13px] font-semibold text-[#5F4DB2] hover:underline">
-                See more jobs
+              <Link href={href} aria-label={`View all: ${title}`} className="mr-1 inline-flex min-h-9 items-center rounded-md text-[13px] font-semibold text-[#5F4DB2] hover:underline focus-visible:outline-2 focus-visible:outline-[#5F4DB2]">
+                View all
               </Link>
               {!(edges.start && edges.end) && (
                 <>
                   <button
                     type="button"
                     className={arrowClass}
-                    aria-label={`Previous job in ${section.title}`}
+                    aria-label={`Previous job in ${title}`}
                     disabled={edges.start}
                     onClick={() => move(-1)}
                   >
@@ -127,7 +163,7 @@ function RecommendationSection({
                   <button
                     type="button"
                     className={arrowClass}
-                    aria-label={`Next job in ${section.title}`}
+                    aria-label={`Next job in ${title}`}
                     disabled={edges.end}
                     onClick={() => move(1)}
                   >
@@ -141,15 +177,19 @@ function RecommendationSection({
       )}
 
       {result.isLoading ? (
-        <StudentJobGridSkeleton count={fullPage ? 6 : 3} label={`Loading ${section.title}`} />
+        <StudentJobGridSkeleton count={fullPage ? 6 : 3} label={`Loading ${title}`} />
       ) : !fullPage && !result.data && getApiErrorStatus(result.error) === 402 ? (
         // On Home the score card above already sells the membership.
-        <p className="rounded-[20px] border border-[#E7E0D4] bg-white px-5 py-6 text-center text-[14px] leading-5 text-[#5F6B80]">
-          You’ll see jobs here when your membership is active.
-        </p>
+        <p className={plainBox}>You’ll see jobs here when your membership is active.</p>
       ) : result.error && !result.data ? (
-        <StudentErrorState error={result.error} title="Jobs unavailable" fallback="Could not load recommended jobs." onRetry={result.refetch} />
-      ) : !result.data?.hasBasis ? (
+        <StudentErrorState error={result.error} title={fullPage ? "Jobs unavailable" : undefined} message={fullPage ? undefined : "We couldn’t load these recommendations."} fallback="Could not load recommended jobs." onRetry={result.refetch} />
+      ) : !fullPage && !count ? (
+        <p className={plainBox}>
+          {result.data?.hasBasis
+            ? "No matching jobs right now. Check back as new roles are posted."
+            : "Add your skills, experience and preferences to your profile to see relevant jobs."}
+        </p>
+      ) : !topJobs && !result.data?.hasBasis ? (
         <EmptyState
           title={section.basisTitle}
           message={section.basisMessage}
@@ -159,11 +199,11 @@ function RecommendationSection({
             </Link>
           }
         />
-      ) : result.data.items.length ? (
+      ) : result.data?.items.length ? (
         <div className="@container min-w-0">
           <div
             ref={railRef}
-            aria-label={section.title}
+            aria-label={title}
             role="group"
             className={fullPage
               ? "grid auto-rows-fr gap-3 @min-[600px]:grid-cols-2 @min-[920px]:grid-cols-3 @min-[1300px]:grid-cols-4"
@@ -172,7 +212,9 @@ function RecommendationSection({
             {result.data.items.map((job) => (
               <div key={job.id} className="min-w-0 snap-start [&>div]:h-full">
                 <RankedCard job={job}>
-                  <JobCard job={job} matchedSkills={job.matchedSkills} matchReasons={job.matchReasons} />
+                  {"provider" in job ? <ExternalJobCard job={job} />
+                    : "matchReasons" in job ? <JobCard job={job} matchedSkills={job.matchedSkills} matchReasons={job.matchReasons} />
+                      : <JobCard job={job} matchReasons={job.fit_reasons} />}
                 </RankedCard>
               </div>
             ))}

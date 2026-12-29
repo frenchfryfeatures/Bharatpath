@@ -124,6 +124,8 @@ function signInPage(address, refusal) {
   const refuse = async () => { throw new ApiError(refusal); };
   const went = [];
   const page = component("components/auth/login-form.tsx", {
+    "@/features/auth/hooks/use-resend-wait": { useResendWait: () => ({ left: 0, start() {} }) },
+    "@/lib/auth/sign-in-email": { takeSignInEmail: () => "" },
     "next/navigation": {
       useRouter: () => ({ replace: (url) => went.push(url) }),
       useSearchParams: () => new URL(address, "https://site.test").searchParams,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, ShieldCheck } from "lucide-react";
+import { ChevronRight, Share2, ShieldCheck } from "lucide-react";
 
 import {
   useGetStudentScoreQuery,
@@ -22,6 +22,7 @@ import { ScoreRing } from "@/features/student/components/score-ring";
 import { bandLabel, UI_SCORE_MAX } from "@/features/student/formatters";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { missingScore } from "./missing-score";
+import { usePendingScore } from "./use-pending-score";
 
 export function ScoreReveal() {
   const router = useRouter();
@@ -29,10 +30,20 @@ export function ScoreReveal() {
   const scale = useGetStudentScoreScaleQuery();
   const gone = givesWay(score);
   const noScore = missingScore(gone ? null : score.data?.status, score.error);
+  const scored = !gone && score.data?.status === "READY" && score.data.value != null;
+  usePendingScore(noScore.kind === "pending", () => score.refetch());
 
   return (
     <StudentPage>
-      <StudentTopBar title="Your Bharatpath Score" />
+      <StudentTopBar
+        title="Your Bharatpath Score"
+        right={scored ? (
+          <Link href="/student/score/share" aria-label="Share your Bharatpath Card" title="Share your Bharatpath Card"
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-[#DDD6C7] bg-white text-[#0A1931] transition hover:bg-[#F7F4EC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]">
+            <Share2 size={18} aria-hidden="true" />
+          </Link>
+        ) : undefined}
+      />
       {score.isLoading ? (
         <div role="status" aria-label="Loading Bharatpath Score" className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col items-center gap-5 rounded-[24px] bg-[#5F4DB2] p-6">

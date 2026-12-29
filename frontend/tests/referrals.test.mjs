@@ -53,7 +53,7 @@ test("Refer & Earn opens from the same profile actions as Builder", () => {
     window: { location: { hash: "" } }, document: { querySelector: () => null },
     sessionStorage: { getItem: () => null }, requestAnimationFrame() {},
   });
-  const tree = nodes(view.render(() => view.exports.StudentProfile()));
+  const tree = nodes(view.render(() => view.exports.StudentProfile({})));
   const actions = tree.filter(n => n.type?.name === "ProfileAction");
   assert.ok(actions.some(n => n.props.title === "Bharatpath Builder"));
   assert.ok(!tree.some(n => n.props.role === "tablist" || n.type === "ReferEarn"));

@@ -1,11 +1,12 @@
 "use client";
 
-import { SelectDropdown } from "@/components/ui/select-dropdown";
-
-import Link from "next/link";
-import { useId } from "react";
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 import { Check, ImageIcon } from "lucide-react";
 
+import { ProfilePhotoCard } from "@/components/profile-image/profile-photo-card";
+import { Modal } from "@/components/ui/modal";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { useGetProfileImageQuery } from "@/store/api/profile-image-api";
 import type { BuilderAccent, BuilderFont, BuilderStyle, BuilderTemplate } from "@/store/student";
 
 /**
@@ -22,7 +23,8 @@ export function ResumeStylePanel({
   photoAvailable,
   disabled = false,
   onChange,
-  photoHref = "/student/profile",
+  onAddPhoto,
+  changed,
 }: {
   template?: BuilderTemplate;
   fonts: BuilderFont[];
@@ -31,7 +33,10 @@ export function ResumeStylePanel({
   photoAvailable: boolean;
   disabled?: boolean;
   onChange: (next: BuilderStyle) => void;
-  photoHref?: string;
+  /** Opens `ResumePhotoDialog`. */
+  onAddPhoto: () => void;
+  /** What the draft changed on the font, the colour or the photo. */
+  changed?: (label: string) => ReactNode;
 }) {
   const fontId = useId();
   const photoId = useId();
@@ -57,6 +62,7 @@ export function ResumeStylePanel({
             ...serif.map(({family})=>({value:family,label:family,group:"Serif",fontFamily:family})),
           ]}
         />
+        {changed?.("Font")}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -92,6 +98,7 @@ export function ResumeStylePanel({
             );
           })}
         </div>
+        {changed?.("Colour")}
       </div>
 
       <div className="flex flex-col gap-2 rounded-xl border border-[#EFE9DC] bg-[#FFFCF7] p-3">
@@ -112,12 +119,39 @@ export function ResumeStylePanel({
         </div>
         <p className="text-[12px] leading-5 text-[#5F6B80]">
           Optional. Your photo is printed only in this resume, and only if you switch it on.
-          {!photoAvailable && (
-            <> You have not added a profile photo yet. <Link href={photoHref} className="font-semibold text-[#5F4DB2] underline">Add one on your profile</Link>.</>
-          )}
           {photoAvailable && style.show_photo && " Employers see it when they open your resume."}
         </p>
+        {!photoAvailable && (
+          <button type="button" disabled={disabled} onClick={onAddPhoto}
+            className="min-h-11 cursor-pointer self-start rounded-lg text-[14px] font-semibold text-[#5F4DB2] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2] disabled:opacity-50">
+            Add a profile photo
+          </button>
+        )}
+        {changed?.("Photo")}
       </div>
     </div>
+  );
+}
+
+/** Their profile photo, added without leaving the resume. It is on the resume only once they switch it on. */
+export function ResumePhotoDialog({ open, name, photoAvailable, onClose, onPhotoChanged }: {
+  open: boolean;
+  /** For the letters shown while there is no photo. */
+  name: string;
+  photoAvailable: boolean;
+  onClose: () => void;
+  /** They added one, or removed the one there was. */
+  onPhotoChanged: (available: boolean) => void;
+}) {
+  const [asked, setAsked] = useState(open);
+  if (open && !asked) setAsked(true);
+  const { data } = useGetProfileImageQuery("photo", { skip: !asked });
+  const available = data && Boolean(data.url);
+  const tell = useEffectEvent((now: boolean) => { if (now !== photoAvailable) onPhotoChanged(now); });
+  useEffect(() => { if (available !== undefined) tell(available); }, [available]);
+  return (
+    <Modal open={open} variant="student" title="Add a profile photo" onClose={onClose}>
+      <ProfilePhotoCard embedded name={name || undefined} />
+    </Modal>
   );
 }

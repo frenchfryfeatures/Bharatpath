@@ -10,6 +10,7 @@ import { useGetProfileImageQuery } from "@/store/api/profile-image-api";
 import { NotificationCenter } from "@/features/notifications";
 
 import { StudentStreak } from "./student-streak";
+import { useUnfinishedSignUp } from "./unfinished-sign-up";
 
 /*
  * ==========================================================================
@@ -78,6 +79,9 @@ function sectionFor(pathname: string): Section {
   if (pathname.startsWith("/student/privacy")) {
     return { title: "Profile visibility", subtitle: "How your profile is shared" };
   }
+  if (pathname.startsWith("/student/college")) {
+    return { title: "My college", subtitle: "Your college link and invitations" };
+  }
   if (pathname.startsWith("/student/courses")) {
     return { title: "Courses", subtitle: "Learn at your own pace" };
   }
@@ -99,8 +103,10 @@ export function StudentHeader({
   onOpenDrawer: () => void;
 }) {
   const pathname = usePathname();
-  const { data: profile } = useGetStudentProfileQuery();
+  const unfinished = useUnfinishedSignUp() !== null;
+  const { data: profile } = useGetStudentProfileQuery(undefined, { skip: unfinished });
   const { data: photo } = useGetProfileImageQuery("photo", {
+    skip: unfinished,
     pollingInterval: 10 * 60 * 1000,
     skipPollingIfUnfocused: true,
     refetchOnFocus: true,
@@ -132,7 +138,8 @@ export function StudentHeader({
         ) : null}
       </div>
 
-      {/* Actions */}
+      {/* Actions: every one of them opens a page that is closed until sign-up is done. */}
+      {!unfinished && <>
       <StudentStreak />
 
       <Link href="/student/rewards" aria-label="Rewards"
@@ -152,6 +159,7 @@ export function StudentHeader({
           className="!rounded-full !bg-[#5F4DB2] !text-white"
         />
       </Link>
+      </>}
     </header>
   );
 }

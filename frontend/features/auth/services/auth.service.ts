@@ -55,7 +55,7 @@ function refusalWords(status: number, problem: ProblemDetail | null, isBusiness:
   if (code === "account_contact_in_use") {
     return isBusiness
       ? "This email is already used by a candidate account. Use a different email for your business."
-      : "This email is already used by an employer or college account. Use a different email.";
+      : "This email is already used for an employer or college account. Use a different email for your candidate account.";
   }
 
   if (status !== 403 || messageForCode(code)) {

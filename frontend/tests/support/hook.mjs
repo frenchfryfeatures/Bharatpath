@@ -28,6 +28,8 @@ export function hook(run, modules = {}, globals = {}) {
     useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useCallback: (fn, deps) => kept(deps, () => fn),
     useMemo: (make, deps) => kept(deps, make),
+    useEffectEvent: (fn) => { const i = cursor++; slots[i] ??= { call: (...args) => slots[i].fn(...args) }; slots[i].fn = fn; return slots[i].call; },
+    useSyncExternalStore: (_subscribe, now) => now(),
     useId() { return `id${cursor++}`; },
     useEffect(fn, deps) {
       const i = cursor++;

@@ -226,3 +226,34 @@ test("a phone number the server hid is never sent back as one", async (t) => {
   const page1 = await page(t, { server: { content: { ...RESUME, contacts: { ...RESUME.contacts, phone: "+91 98XXXXXX10" } } } });
   assert.equal(page1.draw().draft.content.contacts.phone, "");
 });
+
+test("why a save failed stays on the page until one works", async (t) => {
+  const page1 = await page(t);
+  page1.refuse = { status: 422, data: { code: "resume_builder_personal_detail", params: { fields: ["interests[0]"] } } };
+  page1.type("One");
+  await page1.pause();
+  assert.match(page1.draw().problem, /marital status/);
+  await page1.pause(5000);
+  assert.match(page1.draw().problem, /marital status/);
+  page1.refuse = null;
+  page1.type("Two");
+  await page1.pause();
+  assert.equal(page1.draw().problem, "");
+});
+
+test("discarding puts back and saves the draft as it was opened, a salary included", async (t) => {
+  const page1 = await page(t);
+  assert.equal(page1.draw().hasUnsaved(), false);
+  page1.draw().update({ records: { ...RECORDS, experience_years: 9 } });
+  assert.deepEqual([page1.draw().hasUnsaved(), page1.draw().hasChanges()], [true, false], "worth asking about, though the resume is the same");
+  page1.type("One");
+  await page1.pause();
+  const { round } = page1.draw();
+  await page1.draw().discardChanges();
+  const now = page1.draw();
+  assert.deepEqual([page1.saved.content.summary, page1.saved.records, now.hasUnsaved(), now.round], [RESUME.summary, RECORDS, false, round + 1]);
+  page1.type("Two");
+  await page1.pause();
+  page1.refuse = ELSEWHERE;
+  await assert.rejects(page1.draw().discardChanges());
+});

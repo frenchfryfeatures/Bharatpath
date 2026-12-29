@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BriefcaseBusiness, Loader2, Search, SlidersHorizontal } from "lucide-react";
+import { BriefcaseBusiness, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { StudentJobCardSkeleton, StudentJobGridSkeleton } from "@/features/student/loading";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -28,6 +28,7 @@ import { EmptyState, JobCard, StudentErrorState } from "@/features/student/compo
 import { StudentPage } from "@/features/student/shell";
 import type { JobSort } from "@/features/student/types";
 import { ExternalJobCard } from "./external-job-card";
+import { NO_JOB_FILTERS, sameFilters, type JobFilterValues } from "./job-filter-values";
 import { JobFiltersDrawer } from "./job-filters-drawer";
 
 const JOBS_PAGE_SIZE = 10;
@@ -88,6 +89,26 @@ export function JobFeed() {
   const loadMoreFromObserver = useEffectEvent(jobs.loadMore);
   const listed = total.data ?? jobs.items.length;
 
+  const filters: JobFilterValues = { verifiedOnly, qualifiedOnly, workMode, location, skill, minSalaryMinor };
+  const filtered = !sameFilters(filters, NO_JOB_FILTERS);
+  // What is said in place of jobs is about what was last answered, never about what is
+  // being typed or asked: it stays, dimmed like the list, until the next answer.
+  const waiting = jobs.isLoading || jobs.isRefreshing;
+  const now = { items: jobs.items, error: jobs.error, searched: debouncedSearch !== "", filtered };
+  const [before, setBefore] = useState(now);
+  const answered = !waiting && (before.items !== now.items || before.error !== now.error);
+  if (answered) setBefore(now);
+  const told = answered ? now : before;
+
+  function applyFilters(next: JobFilterValues) {
+    if (next.qualifiedOnly !== qualifiedOnly) dispatch(toggleQualifiedOnly());
+    if (next.workMode !== workMode) dispatch(setJobWorkMode(next.workMode));
+    setVerifiedOnly(next.verifiedOnly);
+    setLocation(next.location);
+    setSkill(next.skill);
+    setMinSalaryMinor(next.minSalaryMinor);
+  }
+
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
     if (
@@ -116,28 +137,29 @@ export function JobFeed() {
 
   return (
     <StudentPage
-      className={jobs.isLoading ? "flex min-h-[calc(100dvh-4rem)] flex-col" : ""}
+      className={jobs.isLoading && !told.error ? "flex min-h-[calc(100dvh-4rem)] flex-col" : ""}
     >
       <div className="flex flex-1 flex-col gap-5">
         <div className="flex flex-col gap-3.5">
           <div className="flex gap-2">
             <label className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-[#E7E0D4] bg-white px-4 py-3">
               {jobs.isRefreshing ? <Loader2 size={16} aria-label="Updating jobs" className="animate-spin text-[#5F4DB2]" /> : <Search size={16} className="text-[#5F6B80]" />}
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Role, company or skill" aria-label="Search jobs" className="min-w-0 flex-1 bg-transparent text-[15px] leading-5 text-[#0A1931] outline-none placeholder:text-[#8891a0]" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} placeholder="Role, company or skill" aria-label="Search jobs" className="min-w-0 flex-1 bg-transparent text-[16px] leading-5 text-[#0A1931] outline-none placeholder:text-[#8891a0] sm:text-[15px]" />
+              {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="-my-1.5 -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-[#5F6B80] transition-colors hover:text-[#0A1931] focus-visible:outline-2 focus-visible:outline-[#5F4DB2]"><X size={16} aria-hidden="true" /></button>}
             </label>
-            <button type="button" onClick={() => setFiltersOpen(true)} aria-label="Open job filters" className="relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] bg-white text-[#0A1931] transition hover:border-[#C9BEEB] hover:bg-[#F7F4EC]">
+            <button type="button" onClick={() => setFiltersOpen(true)} aria-label="Open job filters" aria-haspopup="dialog" className="relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] bg-white text-[#0A1931] transition hover:border-[#C9BEEB] hover:bg-[#F7F4EC]">
               <SlidersHorizontal size={19} />
-              {(verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor) && <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#5F4DB2]" />}
+              {filtered && <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#5F4DB2]" />}
             </button>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <span className="text-[11px] font-bold uppercase leading-4 tracking-[0.12em] text-[#5F6B80]">
-            {jobs.isLoading
-              ? "Finding jobs"
-              : jobs.error && !jobs.items.length
-                ? ""
+            {told.error && !jobs.items.length
+              ? ""
+              : jobs.isLoading
+                ? "Finding jobs"
                 : `${number.format(listed)} ${listed === 1 ? "job" : "jobs"}`}
           </span>
           <div role="radiogroup" aria-label="Sort jobs" className="flex items-center gap-1.5">
@@ -165,19 +187,21 @@ export function JobFeed() {
           </div>
         </div>
 
-        {jobs.isLoading ? (
+        {told.error && !jobs.items.length ? (
+          <div aria-busy={waiting} className={`transition-opacity ${waiting ? "opacity-55" : ""}`}>
+            <StudentErrorState
+              icon={<Search size={22} />}
+              title="Jobs unavailable"
+              error={told.error}
+              fallback="Could not load jobs."
+              onRetry={jobs.retry}
+            />
+          </div>
+        ) : jobs.isLoading ? (
           <StudentJobGridSkeleton count={6} label="Finding jobs for you" />
-        ) : jobs.error && !jobs.items.length ? (
-          <StudentErrorState
-            icon={<Search size={22} />}
-            title="Jobs unavailable"
-            error={jobs.error}
-            fallback="Could not load jobs."
-            onRetry={jobs.retry}
-          />
         ) : jobs.items.length ? (
           <>
-            <div aria-busy={jobs.isRefreshing} className={`grid auto-rows-fr gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-60" : ""}`}>
+            <div aria-busy={jobs.isRefreshing} className={`grid auto-rows-fr gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${jobs.isRefreshing ? "opacity-55" : ""}`}>
               {jobs.items.map(job=><RankedCard key={job.id} job={job}>
               {"provider" in job ? <ExternalJobCard job={job}/> : <JobCard job={job} matchReasons={job.fit_reasons}/>}
               </RankedCard>)}
@@ -189,10 +213,10 @@ export function JobFeed() {
               ) : null}
             </div>
 
-            {jobs.error ? (
+            {told.error ? (
               <StudentErrorState
                 variant="inline"
-                error={jobs.error}
+                error={told.error}
                 message="Could not update jobs. Your last results are shown."
                 onRetry={jobs.retry}
               />
@@ -204,35 +228,31 @@ export function JobFeed() {
               className="h-px w-full"
             />
           </>
-        ) : jobs.isRefreshing ? <p role="status">Finding jobs…</p> : (
-          <EmptyState
-            icon={debouncedSearch.trim() || verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? <Search size={22} /> : <BriefcaseBusiness size={22} />}
-            title={debouncedSearch.trim() ? "No results found" : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "No jobs match these filters" : "No jobs match right now"}
-            message={debouncedSearch.trim() ? "Try a different search or clear your search." : verifiedOnly || qualifiedOnly || workMode || location || skill || minSalaryMinor ? "Try clearing a filter." : "Change your filters, or check back soon."}
-            action={!debouncedSearch.trim() ? <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button> : undefined}
-          />
+        ) : (
+          <div aria-busy={waiting} className={`transition-opacity ${waiting ? "opacity-55" : ""}`}>
+            <EmptyState
+              icon={told.searched || told.filtered ? <Search size={22} /> : <BriefcaseBusiness size={22} />}
+              title={told.searched ? "No results found" : told.filtered ? "No jobs match these filters" : "No jobs match right now"}
+              message={told.searched ? "Try a different search or clear your search." : told.filtered ? "Try clearing a filter." : "Change your filters, or check back soon."}
+              action={
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C9BEEB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#5F4DB2] transition hover:bg-[#F1EAF7]"><SlidersHorizontal size={16} />Change filters</button>
+                  {(told.searched || filtered) && (
+                    <button type="button" onClick={() => { setSearch(""); applyFilters(NO_JOB_FILTERS); }} className="cursor-pointer rounded-xl bg-[#5F4DB2] px-4 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#4A3E8F]">Reset filters</button>
+                  )}
+                </div>
+              }
+            />
+          </div>
         )}
       </div>
-      {filtersOpen && (
-        <JobFiltersDrawer
-          search={debouncedSearch}
-          verifiedOnly={verifiedOnly} qualifiedOnly={qualifiedOnly}
-          workMode={workMode}
-          location={location}
-          skill={skill}
-          minSalaryMinor={minSalaryMinor}
-          onClose={() => setFiltersOpen(false)}
-          onApply={(next) => {
-            if (next.qualifiedOnly !== qualifiedOnly) dispatch(toggleQualifiedOnly());
-            if (next.workMode !== workMode) dispatch(setJobWorkMode(next.workMode));
-            setVerifiedOnly(next.verifiedOnly);
-            setLocation(next.location);
-            setSkill(next.skill);
-            setMinSalaryMinor(next.minSalaryMinor);
-            setFiltersOpen(false);
-          }}
-        />
-      )}
+      <JobFiltersDrawer
+        open={filtersOpen}
+        current={filters}
+        search={debouncedSearch}
+        onClose={() => setFiltersOpen(false)}
+        onApply={applyFilters}
+      />
     </StudentPage>
   );
 }

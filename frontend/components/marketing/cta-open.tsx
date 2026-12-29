@@ -7,7 +7,7 @@ import { Swoosh } from "@/components/marketing/accent-title";
 import type { Audience } from "@/lib/site";
 
 const OPTIONS: { value: Audience; label: string; icon: typeof UserRound; next: string }[] = [
-  { value: "student", label: "Candidate", icon: UserRound, next: "Choose a password, confirm your email, then add your CV." },
+  { value: "student", label: "Candidate", icon: UserRound, next: "Create your account, confirm your email, then add or build your CV." },
   { value: "employer", label: "Employer", icon: BriefcaseBusiness, next: "Create your business account, then add your organisation." },
   { value: "college", label: "College", icon: GraduationCap, next: "Create your institution account, then set up your college." },
 ];

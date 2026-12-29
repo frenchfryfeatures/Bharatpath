@@ -48,20 +48,19 @@ function SkillBadges({ skills }: { skills: string[] }) {
 }
 
 /** A language is shown as "English · Fluent": a "Name" label above it reads wrong. */
-function LanguageList({ languages, student = false }: { languages: StructuredResume["languages"]; student?: boolean }) {
+function LanguageList({ languages }: { languages: StructuredResume["languages"] }) {
   const items = languages.filter((item) => isVisible(item?.name) || isVisible(item?.proficiency));
-  return <ul className={`space-y-2 leading-5 ${student ? "text-[14px] font-medium text-[#0A1931]" : "text-[13px] text-[#344054]"}`}>{items.map((item, index) => <li key={`${item.name}-${index}`} className="break-words">{[item.name, item.proficiency].filter(Boolean).join(" · ")}</li>)}</ul>;
+  return <ul className="space-y-2 text-[13px] leading-5 text-[#344054]">{items.map((item, index) => <li key={`${item.name}-${index}`} className="break-words">{[item.name, item.proficiency].filter(Boolean).join(" · ")}</li>)}</ul>;
 }
 
-function Value({ value, student = false }: { value: unknown; student?: boolean }): ReactNode {
+function Value({ value }: { value: unknown }): ReactNode {
   if (!isVisible(value)) return null;
-  if (student && Array.isArray(value) && value.every((item) => item !== null && typeof item === "object")) return <div className="space-y-3">{value.map((item, index) => <div key={index} className="rounded-[16px] border border-[#E7E0D4] bg-[#F7F4EC] p-4"><Value value={item} student /></div>)}</div>;
-  if (Array.isArray(value)) return <ul className={`space-y-2 pl-4 text-[13px] leading-5 ${student ? "text-[#3A4761]" : "text-[#344054]"}`}>{value.map((item, index) => <li key={index} className="list-disc break-words">{typeof item === "string" ? item : <Value value={item} student={student} />}</li>)}</ul>;
-  if (value !== null && typeof value === "object") return <dl className={`grid gap-x-6 gap-y-3 sm:grid-cols-2 ${student ? "lg:grid-cols-1 xl:grid-cols-2" : ""}`}>{Object.entries(value).filter(([, item]) => isVisible(item)).map(([key, item]) => <div key={key} className="min-w-0"><dt className={`text-[11px] font-medium ${student ? "text-[#7B8495]" : "text-[#7b8494]"}`}>{resumeLabel(key)}</dt><dd className="mt-1 break-words">{key === "skills" && Array.isArray(item) && item.every((skill) => typeof skill === "string") ? <SkillBadges skills={item} /> : <Value value={item} student={student} />}</dd></div>)}</dl>;
-  return <span className={`whitespace-pre-wrap break-words leading-5 ${student ? "text-[14px] font-medium text-[#0A1931]" : "text-[13px] text-[#344054]"}`}>{value === true ? "Yes" : String(value)}</span>;
+  if (Array.isArray(value)) return <ul className="space-y-2 pl-4 text-[13px] leading-5 text-[#344054]">{value.map((item, index) => <li key={index} className="list-disc break-words">{typeof item === "string" ? item : <Value value={item} />}</li>)}</ul>;
+  if (value !== null && typeof value === "object") return <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">{Object.entries(value).filter(([, item]) => isVisible(item)).map(([key, item]) => <div key={key} className="min-w-0"><dt className="text-[11px] font-medium text-[#7b8494]">{resumeLabel(key)}</dt><dd className="mt-1 break-words">{key === "skills" && Array.isArray(item) && item.every((skill) => typeof skill === "string") ? <SkillBadges skills={item} /> : <Value value={item} />}</dd></div>)}</dl>;
+  return <span className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#344054]">{value === true ? "Yes" : String(value)}</span>;
 }
 
-function CertificationList({ certifications }: { certifications: StructuredResume["certifications"] }) {
+export function CertificationList({ certifications }: { certifications: StructuredResume["certifications"] }) {
   const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
   return <ul className="space-y-3">{certifications.map((item, index) => {
     const [from, until] = [monthOf(item.issue_date ?? ""), monthOf(item.expiry_date ?? "")];
@@ -116,13 +115,4 @@ export function StructuredResumeUnavailable({ status }: { status?: StructuredSta
         : "This resume version does not have structured details to display."}
     </p>
   </div>;
-}
-
-export function StructuredResumeSectionView({ resume, section }: { resume: StructuredResume; section: keyof StructuredResume | "basics" }) {
-  if (section === "basics") return [resume.full_name, resume.headline, resume.location, resume.summary].some(Boolean) ? <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{(["full_name", "headline", "location", "summary"] as const).filter((key) => isVisible(resume[key])).map((key) => <div key={key} className={key === "summary" ? "sm:col-span-2 lg:col-span-1 xl:col-span-2" : ""}><dt className="text-[11px] font-medium text-[#7B8495]">{resumeLabel(key)}</dt><dd className="mt-1"><Value value={resume[key]} student /></dd></div>)}</dl> : <p className="text-[13px] text-[#5F6B80]">Nothing added yet.</p>;
-  if (section === "contacts" && !Object.values(resume.contacts).some(isVisible)) return <p className="text-[13px] text-[#5F6B80]">Nothing added yet.</p>;
-  if (!isVisible(resume[section])) return <p className="text-[13px] text-[#5F6B80]">Nothing added yet.</p>;
-  if (section === "skills" || section === "interests") return <div className="flex flex-wrap gap-2">{resume[section].map((item, index) => <span key={`${item}-${index}`} className="rounded-full bg-[#F7EFD6] px-3 py-2 text-[13px] font-medium text-[#0A1931]">{item}</span>)}</div>;
-  if (section === "languages") return <LanguageList languages={resume.languages} student />;
-  return <Value value={resume[section]} student />;
 }

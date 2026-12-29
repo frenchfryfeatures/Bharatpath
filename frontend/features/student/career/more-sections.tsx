@@ -82,13 +82,18 @@ export function moreRowErrors(section: MoreListName, row: EntryRow): Record<stri
   return errors;
 }
 
-/** What has to be put right before these can be saved, each as a sentence naming its entry. */
-export function moreErrors(content: MoreContent): string[] {
+/** What has to be put right before these can be saved, each as a sentence naming its entry, with the box it is about. */
+export function moreIssues(content: MoreContent): { path: (string | number)[]; message: string }[] {
   return MORE_PARTS.flatMap((part) => {
-    if (part === "achievements" || part === "interests") return listError(content[part], WRITTEN[part]) ?? [];
-    return ((content[part] ?? []) as EntryRow[]).flatMap((row, index) => Object.values(moreRowErrors(part, row)).map((error) => `${LISTS[part].singular} ${index + 1}: ${error}`));
+    if (part === "achievements" || part === "interests") {
+      const message = listError(content[part], WRITTEN[part]);
+      return message ? [{ path: [part], message }] : [];
+    }
+    return ((content[part] ?? []) as EntryRow[]).flatMap((row, index) => Object.entries(moreRowErrors(part, row))
+      .map(([key, error]) => ({ path: [part, index, key], message: `${LISTS[part].singular} ${index + 1}: ${error}` })));
   });
 }
+export const moreErrors = (content: MoreContent): string[] => moreIssues(content).map(({ message }) => message);
 
 export function ListSection({ section, items, onChange, openAt, error, renderChange }: {
   section: MoreListName;

@@ -91,7 +91,8 @@ function HomeLoading() {
             ))}
           </div>
         </div>
-        <Skeleton className="mb-4 mt-9" width={170} height={12} radius={6} />
+        <Skeleton className="mt-6" width={170} height={22} radius={6} />
+        <Skeleton className="mb-3 mt-1.5" width={140} height={14} radius={6} />
         <StudentJobGridSkeleton count={3} />
       </Region>
     </StudentPage>

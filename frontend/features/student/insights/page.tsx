@@ -15,6 +15,7 @@ import {
 import { BackLink } from "@/components/common/back-link";
 import { StudentPage } from "@/features/student/shell";
 import { getApiErrorMessage } from "@/lib/api/error-message";
+import { profileFieldHref } from "@/lib/career/profile-field-href";
 import { useProfileInsightsQuery, useLazyInsightApplicationsQuery } from "./api";
 import {
   activityMetrics,
@@ -172,17 +173,6 @@ function Activity({ data }: { data: ProfileInsights }) {
   );
 }
 
-const section: Record<string, string> = {
-  key_skills: "employment",
-  company_name: "employment",
-  work_status: "employment",
-  institution: "education",
-  highest_qualification: "education",
-  headline: "headline",
-  current_city: "basic",
-  full_name: "basic",
-};
-
 function Strength({ value }: { value: NonNullable<ProfileInsights["strength"]> }) {
   const [expanded, toggle] = useState(false);
   const steps = [...value.next_steps].sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0));
@@ -207,7 +197,7 @@ function Strength({ value }: { value: NonNullable<ProfileInsights["strength"]> }
           {value.score === 100
             ? "All measured details are complete."
             : "Based on the details in your profile."}{" "}
-          Separate from your Bharatpath Score.
+          Not part of your Bharatpath Score.
         </p>
       </div>
       {steps.length > 0 && (
@@ -219,9 +209,7 @@ function Strength({ value }: { value: NonNullable<ProfileInsights["strength"]> }
         <Link
           key={step.key}
           href={
-            step.key === "resume"
-              ? "/student/profile/resume"
-              : "/student/profile" + (section[step.key] ? "#profile-" + section[step.key] : "")
+            step.key === "resume" ? "/student/profile/resume" : profileFieldHref(step.key)
           }
           className="group mt-3 block border-t border-[#E9E6EF] pt-3"
         >
@@ -234,14 +222,14 @@ function Strength({ value }: { value: NonNullable<ProfileInsights["strength"]> }
             <span className={muted}>Optional</span>
           ) : (
             !!step.gain && (
-              <span className="text-xs font-semibold text-[#147060]">+{step.gain} percentage points</span>
+              <span className="text-xs font-semibold text-[#147060]">+{step.gain}%</span>
             )
           )}
         </Link>
       ))}
       {steps.length > 3 && (
         <button type="button" className={link} aria-expanded={expanded} onClick={() => toggle(!expanded)}>
-          {expanded ? "Show fewer" : "Show all " + steps.length + " updates"}
+          {expanded ? "Show fewer" : "Show all " + steps.length}
         </button>
       )}
     </section>

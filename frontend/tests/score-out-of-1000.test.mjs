@@ -32,6 +32,7 @@ test("the score page has one top score on it, and it is 1000", () => {
       useGetStudentScoreScaleQuery: () => ({ data: SCALE }),
     },
     "./missing-score": { missingScore: () => ({}) },
+    "./use-pending-score": { usePendingScore() {} },
   });
   const tree = page.render(() => drawn(page.exports.ScoreReveal()));
   assert.equal(nodes(tree).find((node) => node.type === "ScoreRing").props.max, 1000);

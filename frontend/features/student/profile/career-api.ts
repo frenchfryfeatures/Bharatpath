@@ -88,11 +88,6 @@ export interface SaveCareerListsRequest extends CareerListsBody {
   /** The answer to 409 `resume_choice_needed`: make our own resume, or keep the one they gave us. */
   resume_choice?: "NEW" | "KEEP";
 }
-export interface ResumeDraft {
-  full_name: string;
-  email: string;
-  details: CareerDetails;
-}
 /** What reads the same answers as the profile, and is out of date once it is saved. */
 const CHANGED_WITH_THE_PROFILE = [
   { type: "Job", id: "STUDENT_LIST" },
@@ -106,13 +101,6 @@ const CHANGED_WITH_THE_PROFILE = [
 
 export const careerApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    previewSignupResume: builder.mutation<ResumeDraft, File>({
-      query: (file) => {
-        const body = new FormData();
-        body.append("file", file);
-        return { url: "/auth/resume-preview", method: "POST", body };
-      },
-    }),
     intakeCareerResume: builder.mutation<{ resume_version_id: string; resume_name_notice?: string | null }, File>({
       query: (file) => {
         const body = new FormData();
@@ -177,13 +165,6 @@ export const careerApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [{type:"Student",id:"CAREER"}, {type:"Student",id:"PROFILE"}, {type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{type:"Student",id:"RESUME_FILES"},{type:"Student",id:"CAREER_LISTS"},{type:"Student",id:"ONBOARDING"}],
     }),
-    prefillCareerProfile: builder.mutation<CareerProfile, string>({
-      query: (id) => ({
-        url: `/candidate/profile/prefill/${id}`,
-        method: "POST",
-      }),
-      invalidatesTags: [{ type: "Student", id: "CAREER" }, { type: "Student", id: "CAREER_LISTS" }, { type: "Student", id: "ONBOARDING" }],
-    }),
     saveCareerProfile: builder.mutation<
       CareerProfile,
       {
@@ -227,7 +208,6 @@ export const careerApi = baseApi.injectEndpoints({
   }),
 });
 export const {
-  usePreviewSignupResumeMutation,
   useIntakeCareerResumeMutation,
   useGetCareerIdentityQuery,
   useGetCareerFieldsQuery,
@@ -237,7 +217,6 @@ export const {
   useSaveCareerListsMutation,
   useGetResumeImportQuery,
   useSavePrimaryResumeMutation,
-  usePrefillCareerProfileMutation,
   useSaveCareerProfileMutation,
   useLazyGetProfileResumeDocumentQuery,
   useGetJobPreferencesQuery,
@@ -267,7 +246,6 @@ export interface JobPreferences {
 
 export interface JobPreferencesResponse extends JobPreferences {
   notice_period: string;
-  profile_completed: boolean;
   updated_at: string | null;
 }
 
