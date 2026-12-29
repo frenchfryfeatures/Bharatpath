@@ -5,7 +5,7 @@
  * never stops them: only a resume with no name does.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'phosphor-react-native';
 import { BuilderField, BuilderScroll } from '@/components/resume-builder/BuilderFields';
@@ -17,13 +17,13 @@ import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
 import { getCareerFields, type CareerDetails, type CareerField } from '@/services/api/career';
 import { approveResume, getOnboardingState, type MissingField, type OnboardingState } from '@/services/api/onboardingState';
-import { requestResumePoints, type ResumeBuilderContent, type ResumePoint } from '@/services/api/resumeBuilder';
+import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
 import { contacts, type Row } from '@/screens/onboarding/resume-builder/model';
 import { builderProblem, type useResumeBuilderDraft } from '@/screens/onboarding/resume-builder/useResumeBuilderDraft';
 import { nameProblem } from '@/utils/fullName';
 import type { CareerRecords } from '@/utils/careerRecords';
 import type { EntryKind } from '@/utils/quickResume';
-import { Colors, Radii } from '@/theme/tokens';
+import { Colors } from '@/theme/tokens';
 import { FieldError, Labelled, TextBox } from './quick/QuickParts';
 import { ListSection, WrittenSection } from './quick/MoreSections';
 import { StudySection, useStudies } from './quick/StudySections';
@@ -50,13 +50,12 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
   onBack: () => void;
   onApproved: (state: OnboardingState) => void;
 }) {
-  const { draft, getLatest, update, flush, reread, server } = builder;
+  const { draft, getLatest, update, flush, server } = builder;
   const content = draft?.content ?? {};
   const [missing, setMissing] = useState<MissingField[]>(state?.missing_fields ?? []);
   const [fields, setFields] = useState<CareerField[]>([]);
   const [details, setDetails] = useState<CareerDetails>({});
   const [allLinks, setAllLinks] = useState(false);
-  const [asking, setAsking] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [jump, setJump] = useState<{ y: number } | null>(null);
@@ -65,7 +64,6 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
   const [study, setStudy] = useState<number | null>(null);
   const openWork = (next: OpenEntry) => { setStudy(null); setEntry(next); };
   const openStudy = (next: number | null) => { setEntry(null); setStudy(next); };
-  const [opened, setOpened] = useState<{ part: Part; index: number } | null>(null);
   const places = useRef<Partial<Record<Part, number>>>({});
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
@@ -84,49 +82,7 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
     void getOnboardingState().then((next) => { if (here.current) setMissing(next.missing_fields); }, () => undefined);
   }, [savedAt]);
 
-  const points = server?.points ?? [];
-  const askPoints = async (byHand: boolean) => {
-    setAsking(true);
-    try {
-      await flush();
-      const { status } = await requestResumePoints();
-      if (status === 'READY') await reread();
-      else if (byHand) AppToast.info('New points are not available right now. Your resume is saved.');
-    } catch (error) {
-      if (byHand) AppToast.error(builderProblem(error, 'New points could not be loaded. Check your connection and try again.'));
-    } finally {
-      if (here.current) setAsking(false);
-    }
-  };
-  // An upload brought its points with it. What was typed gets them here.
-  const askedOnce = useRef(points.length > 0);
-  const askNow = useRef(askPoints);
-  askNow.current = askPoints;
-  useEffect(() => {
-    if (askedOnce.current) return;
-    askedOnce.current = true;
-    void askNow.current(false);
-  }, []);
-
   const show = (part: Part) => setJump({ y: places.current[part] ?? 0 });
-  const openPoint = (point: ResumePoint) => {
-    const { section, entry: at } = point;
-    if (section === 'summary') { show('about'); return; }
-    if (section === 'skills') { show('skills'); return; }
-    if (section === 'achievements') { show('more'); return; }
-    if (section === 'experience') {
-      const known = at !== null && Boolean(work.kinds[at]);
-      show(work.kinds[known ? at : 0] === 'internship' ? 'internships' : 'jobs');
-      if (known) openWork(work.find(at));
-      return;
-    }
-    show(section);
-    if (at === null || !content[section]?.[at]) return;
-    if (section === 'projects') openWork({ kind: 'project', index: at });
-    else if (section === 'education') openStudy([...studies.asked, ...studies.others].findIndex((each) => each.row === (content.education as unknown as Row[])[at]));
-    else setOpened({ part: section, index: at });
-  };
-
   const name = content.full_name ?? '';
   const problem = name.trim() ? nameProblem(name) : 'Enter your full name.';
   const answered = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== '' && value !== null)) as CareerDetails;
@@ -166,8 +122,7 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
   );
   const workPart = (kind: EntryKind, key: Part) => part(key, null, <WorkSection kind={kind} work={work} open={entry} setOpen={openWork} needed={needed(key)} />);
   const list = (key: Part, section: 'certifications' | 'languages') => part(key, null, (
-    <ListSection section={section} items={(content[section] ?? []) as unknown as Row[]} openAt={opened?.part === key ? opened : null}
-      onChange={(next) => patch({ [section]: next } as unknown as Partial<ResumeBuilderContent>)} />
+    <ListSection section={section} items={(content[section] ?? []) as unknown as Row[]}  onChange={(next) => patch({ [section]: next } as unknown as Partial<ResumeBuilderContent>)} />
   ));
 
   return (
@@ -181,31 +136,6 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
       <BuilderScroll jump={jump}>
         <Text style={styles.body}>This is what your resume says. Change anything that is not right.</Text>
         <ResumeNameNotice message={nameNotice} />
-
-        {points.length > 0 ? (
-          <View style={styles.points}>
-            <Text accessibilityRole="header" style={styles.heading}>{points.length} {points.length === 1 ? 'way' : 'ways'} to improve your resume</Text>
-            {points.map((point, index) => (
-              <View key={point.advice} style={styles.point}>
-                <Text style={styles.number}>{index + 1}</Text>
-                <Text style={styles.advice}>{point.advice}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Edit: ${point.advice}`} onPress={() => openPoint(point)} hitSlop={8} style={styles.edit}><Text style={styles.link}>Edit</Text></Pressable>
-              </View>
-            ))}
-            {server?.points_current === false && (
-              <View style={styles.older}>
-                <Text style={styles.hint}>You have edited your resume since these were written.</Text>
-                {asking ? <ActivityIndicator accessibilityLabel="Getting new points" color={Colors.brandAccent} />
-                  : <Pressable accessibilityRole="button" onPress={() => void askPoints(true)} hitSlop={8} style={styles.edit}><Text style={styles.link}>Get new points</Text></Pressable>}
-              </View>
-            )}
-          </View>
-        ) : asking && (
-          <View style={[styles.points, styles.waiting]}>
-            <ActivityIndicator color={Colors.brandAccent} />
-            <Text style={styles.advice}>Looking for ways to make it better. You can go on meanwhile.</Text>
-          </View>
-        )}
 
         {part('about', 'About you', <>
           <TextBox label="Full name" value={name} onChangeText={(full_name) => patch({ full_name })} error={tried && problem ? problem : undefined} autoCapitalize="words" autoCorrect={false} maxLength={200} />
@@ -278,13 +208,7 @@ const styles = StyleSheet.create({
   // A line between sections and no box, so every answer has the page's whole width.
   part: { gap: 14, paddingTop: 20, borderTopWidth: 1, borderTopColor: Colors.surface.border },
   needed: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 19, color: Colors.amber.fg, backgroundColor: Colors.amber.bg, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, overflow: 'hidden' },
-  points: { gap: 12, padding: 16, borderRadius: Radii.card, backgroundColor: Colors.indigoSemantic.bg },
-  waiting: { flexDirection: 'row', alignItems: 'center' },
-  point: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  number: { width: 24, height: 24, borderRadius: 12, overflow: 'hidden', textAlign: 'center', fontFamily: 'GeneralSans-Bold', fontSize: 13, lineHeight: 24, color: '#FFFFFF', backgroundColor: Colors.brandAccent },
-  advice: { flex: 1, minWidth: 0, fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 21, color: Colors.navy },
   edit: { minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' },
-  older: { gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#DCCFF3', alignItems: 'flex-start' },
   link: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent },
   hint: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: Colors.text.muted },
   footer: { gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: 1, borderTopColor: Colors.surface.hairline, backgroundColor: Colors.offWhite },

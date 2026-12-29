@@ -1971,6 +1971,18 @@ are built; the portals (P1, P2) and the student website (W1-W3) are not.
   `utils/systemNavigation.ts`. A new page that only scrolls is added there; one that pins
   something to the bottom adds `insets.bottom` to it first.
 
+## The app's sign-up order — 2026-12-29
+
+Your resume → Check your details → AI comments → the plans → the score being worked out →
+the score → notifications → Home (`mobile-app/app/index.tsx`). The server still names the
+next step; comments and scoring are the app's own pages between two of its answers. The
+website keeps the older order until the app's screens are finished.
+
+- **Comments are only to read** (`ResumeCommentsScreen.tsx`): no edit link, no new ones on a
+  press, no download, and the layout is not named. Nothing on that page may stop anyone.
+- **Never remove the notifications page without asking for the yes somewhere else**: it is
+  the only page that asks for it at sign-up.
+
 ## Portal dashboards — 2026-09-29
 
 Client requests for all four portals (answers-log Round 11); migration

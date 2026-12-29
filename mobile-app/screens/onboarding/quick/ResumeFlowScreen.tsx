@@ -51,6 +51,9 @@ export interface ResumeFlowProps {
   onOpened: () => void;
   /** The five are finished: it takes the place of any file chosen before. */
   onBuilt: () => void;
+  /** They checked their details and said they are right. */
+  onChecked: (state: OnboardingState) => void;
+  /** A file used as it is: there was nothing to check. */
   onApproved: (state: OnboardingState) => void;
 }
 
@@ -129,7 +132,7 @@ export function ResumeFlowScreen(props: ResumeFlowProps) {
 const isEmpty = (content: ResumeBuilderContent) =>
   !content.experience?.length && !content.projects?.length && !content.education?.length && !content.skills?.length;
 
-function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onApproved }: ResumeFlowProps & { source: ResumeSource; notice: string | null }) {
+function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onChecked, onApproved }: ResumeFlowProps & { source: ResumeSource; notice: string | null }) {
   const builder = useResumeBuilderDraft();
   const { draft, getLatest, update, flush, outOfDate } = builder;
   const [status, setStatus] = useState<WorkStatus | null>();
@@ -248,7 +251,7 @@ function ResumeDraftFlow({ start, source, notice, state, onBack, onBuilt, onAppr
     </Ask>
   );
   if (view === 'check') return (
-    <CheckDetailsScreen builder={builder} state={state} source={from} nameNotice={notice} onBack={onBack} onApproved={onApproved} />
+    <CheckDetailsScreen builder={builder} state={state} source={from} nameNotice={notice} onBack={onBack} onApproved={onChecked} />
   );
 
   const shared = { content: draft.content, records: draft.records, patch: save, onBack: back, notSaved: builder.status === 'error' };

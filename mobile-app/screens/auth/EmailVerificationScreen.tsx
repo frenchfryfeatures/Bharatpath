@@ -16,7 +16,6 @@ import {
   ArrowLeft,
   EnvelopeSimple,
   WarningCircle,
-  ShieldCheck,
   CheckCircle,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
@@ -241,7 +240,6 @@ export function EmailVerificationScreen({
 
             {/* Security note */}
             <View style={styles.securityNote}>
-              <ShieldCheck size={16} color={Colors.text.muted} weight="bold" />
               <Text style={styles.securityText}>
                 The code expires in 15 minutes. Check spam or junk folders if not received.
               </Text>

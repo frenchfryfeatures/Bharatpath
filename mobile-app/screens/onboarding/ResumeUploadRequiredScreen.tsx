@@ -33,13 +33,13 @@ export function ResumeUploadRequiredScreen({
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
           <ArrowLeft size={20} color={Colors.navy} />
         </Pressable>}
-        <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header" accessibilityLabel="Your resume">Your resume</Text>
+        <Text style={[styles.headerTitle, !onBack && styles.first]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header" accessibilityLabel="Your resume">Your resume</Text>
         {!member && <Pressable onPress={() => void logout()} accessibilityRole="button" accessibilityLabel="Log out" style={styles.back}><LogOut size={20} color={Colors.navy} /></Pressable>}
       </View>
 
       <View style={[styles.content, compact && styles.contentCompact]}>
         <View style={styles.intro}>
-          <Text accessibilityRole="header" style={styles.title}>Give us your resume. Baaki hum dekh lenge.</Text>
+          <Text accessibilityRole="header" style={styles.title}>Give us your resume</Text>
           <Text style={styles.description}>
             We read it and fill in your details. You check them before anything is used.
           </Text>
@@ -98,6 +98,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.surface.border, alignItems: 'center', justifyContent: 'center',
   },
   headerTitle: { flex: 1, minWidth: 0, marginHorizontal: 12, textAlign: 'left', fontFamily: 'GeneralSans-Semibold', fontSize: 24, lineHeight: 30, letterSpacing: -0.3, color: Colors.navy },
+  // With no arrow before it, it starts where the page's words start.
+  first: { marginLeft: 0 },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, backgroundColor: Colors.indigoSemantic.bg },
   stripText: { flex: 1, fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20, color: Colors.indigoSemantic.fg },
   content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 20, gap: 20 },

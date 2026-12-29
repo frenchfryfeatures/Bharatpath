@@ -33,6 +33,9 @@ import { finishOnboarding, getOnboardingState, type OnboardingState } from '@/se
 import { getCareerProfile, saveCareerProfile } from '@/services/api/career';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { LoadingState } from '@/components/feedback/LoadingState';
+import { ResumeCommentsScreen } from '@/screens/onboarding/ResumeCommentsScreen';
+import { ScoringScreen } from '@/screens/onboarding/ScoringScreen';
+import { saveStoredCandidateScore } from '@/services/storage/authStorage';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
 import { NotificationPermissionScreen } from '@/screens/onboarding/NotificationPermissionScreen';
 import { setRevealMark } from '@/services/storage/scoreReveal';
@@ -74,6 +77,8 @@ type AppStep =
   | 'your-resume'
   | 'quick'
   | 'check-details'
+  | 'comments'
+  | 'scoring'
   | 'score'
   | 'notifications'
   | 'share';
@@ -88,6 +93,7 @@ export default function FoundationPreview() {
     session,
     candidateScore,
     refreshScore,
+    setCandidateScore,
     rememberCandidate,
     signOut,
     isLoading: authLoading,
@@ -169,6 +175,14 @@ export default function FoundationPreview() {
     setSubscriptionGateReady(next === 'subscribe');
     if (next === 'home') router.replace('/home');
     else setStep(next);
+  };
+
+  /** Their resume is settled: the plans, or their first score when they have access already. */
+  const goOn = (state: OnboardingState) => {
+    if (state.next_step !== 'HOME' || !state.has_access || candidateScore?.value != null) { follow(state); return; }
+    // Approving it was also asking for the score.
+    setOnboarding(state);
+    void setRevealMark(session?.userId, 'waiting').then(() => setStep('scoring'));
   };
 
   /** Nothing is known about this person, so nobody is moved. */
@@ -538,11 +552,15 @@ export default function FoundationPreview() {
           // The approved resume goes to be scored. Home asks again if this fails.
           // The next score is their first, so it is revealed.
           await setRevealMark(session?.userId, 'waiting');
-          await finishOnboarding().catch((error) =>
-            logger.warn('OnboardingFlow', 'The score could not be asked for yet', error));
-          router.replace('/home');
+          try {
+            await finishOnboarding();
+            setStep('scoring');
+          } catch (error) {
+            logger.warn('OnboardingFlow', 'The score could not be asked for yet', error);
+            router.replace('/home');
+          }
         }}
-        onBack={() => setStep('check-details')}
+        onBack={() => setStep('comments')}
       />
     );
   }
@@ -608,7 +626,34 @@ export default function FoundationPreview() {
           setResumeVersionId(undefined);
           void clearPendingResume().catch(() => undefined);
         }}
-        onApproved={follow}
+        onChecked={(state) => { setOnboarding(state); setStep('comments'); }}
+        onApproved={goOn}
+      />
+    );
+  }
+
+  // 10c. What our AI says about the resume they checked.
+  if (step === 'comments') {
+    return (
+      <ResumeCommentsScreen
+        onBack={() => setStep('check-details')}
+        onNothing={() => setStep('check-details')}
+        // With no answer kept, the plans ask the server where they are.
+        onContinue={() => { if (onboarding) goOn(onboarding); else setStep('subscribe'); }}
+      />
+    );
+  }
+
+  // 11. Their first score is being worked out. Home reveals it if they do not wait.
+  if (step === 'scoring') {
+    return (
+      <ScoringScreen
+        onReady={(score) => {
+          setCandidateScore(score);
+          saveStoredCandidateScore(score);
+          setStep('score');
+        }}
+        onContinueWithoutScore={() => router.replace('/home')}
       />
     );
   }
@@ -627,10 +672,7 @@ export default function FoundationPreview() {
 
   // 16. Notification Permissions
   if (step === 'notifications') {
-    const afterNotifications = () => {
-      if (candidateScore?.value != null) setStep('share');
-      else router.replace('/home');
-    };
+    const afterNotifications = () => router.replace('/home');
     return (
       <NotificationPermissionScreen
         onAllow={afterNotifications}

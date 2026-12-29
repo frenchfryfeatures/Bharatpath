@@ -9,6 +9,22 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-29 — Sign-up in the app: AI comments after the details, and the score before Home
+
+Asked for by the user with two screenshots. App only; the server is unchanged. **Not tested yet, by their
+choice.** Types and lint are clean.
+
+- **New order**: Check your details, AI comments, Choose a path, the score being worked out, the score, Home.
+- **AI comments** is a page of its own (`ResumeCommentsScreen.tsx`): the comments, and the resume drawn from the
+  details they checked, in the basic layout. Tapping a page makes it bigger. No Edit, no new comments, no download.
+  They are gone from Check your details.
+- **After paying** the app waits for the score (`ScoringScreen`) and shows it, instead of opening Home first. They can
+  go on without it, and Home shows it when it is ready. The same for a college seat, which has no payment.
+- The notifications question stays between the score and Home, and the share page no longer opens by itself.
+- Verify Email lost its shield; "Your resume" lines up with the heading, which is now "Give us your resume".
+
+---
+
 ## 2026-12-29 — Resume pages: every detail shown, sync from the profile, and one More for all
 
 The user's second batch on the resume pages, server and app. **Not tested yet, by their choice**: one run at
