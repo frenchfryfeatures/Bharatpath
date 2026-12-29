@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+import { CareerEntries } from "@/components/resume/career-entries";
+import { monthOf } from "@/lib/career/quickResume";
+
 export type StructuredStatus = "READY" | "FAILED" | "UNAVAILABLE";
 export interface StructuredResume {
   full_name: string;
@@ -58,25 +61,50 @@ function Value({ value, student = false }: { value: unknown; student?: boolean }
   return <span className={`whitespace-pre-wrap break-words leading-5 ${student ? "text-[14px] font-medium text-[#0A1931]" : "text-[13px] text-[#344054]"}`}>{value === true ? "Yes" : String(value)}</span>;
 }
 
+function CertificationList({ certifications }: { certifications: StructuredResume["certifications"] }) {
+  const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+  return <ul className="space-y-3">{certifications.map((item, index) => {
+    const [from, until] = [monthOf(item.issue_date ?? ""), monthOf(item.expiry_date ?? "")];
+    const detail = line(item.issuer, from && until ? `${from} – ${until}` : from || (until && `Expires ${until}`));
+    return <li key={index} className="break-words text-[13px] leading-5 text-[#344054]">
+      <p className="font-semibold text-[#172033]">{item.name || detail}</p>
+      {item.name && detail && <p className="text-[12px] text-[#687182]">{detail}</p>}
+      {(item.credential_id || item.url) && <p className="text-[12px]">{line(item.credential_id, item.url)}</p>}
+    </li>;
+  })}</ul>;
+}
+
+/** What follows the jobs, internships, projects and education. */
 const sections: Array<{ key: keyof StructuredResume; title: string }> = [
-  { key: "contacts", title: "Contact and links" }, { key: "experience", title: "Experience" },
-  { key: "education", title: "Education" }, { key: "skills", title: "Skills" },
-  { key: "projects", title: "Projects" }, { key: "certifications", title: "Certifications" },
+  { key: "skills", title: "Skills" }, { key: "contacts", title: "Contact and links" }, { key: "certifications", title: "Certifications" },
   { key: "languages", title: "Languages" }, { key: "achievements", title: "Achievements" },
   { key: "interests", title: "Interests" }, { key: "other_sections", title: "Other sections" },
 ];
 
-export function StructuredResumeView({ resume }: { resume: StructuredResume }) {
+/** `studyLevels`: the heading of each study. An older server does not send it. */
+export function StructuredResumeView({ resume, studyLevels }: { resume: StructuredResume; studyLevels?: string[] }) {
   return <div className="space-y-4">
     <section className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="text-[17px] font-semibold text-[#172033]">{resume.full_name || "Name not provided"}</h3>
       {[resume.headline, resume.location, resume.summary].filter(Boolean).map((line, index) => <p key={index} className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-[#344054]">{line}</p>)}
     </section>
+    <CareerEntries resume={resume} studyLevels={studyLevels} />
     {sections.filter(({ key }) => isVisible(resume[key]) && (key !== "contacts" || Object.values(resume.contacts).some(isVisible))).map(({ key, title }) => <section key={key} className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="mb-3 text-[13px] font-semibold text-[#172033]">{title}</h3>
-      {key === "skills" ? <SkillBadges skills={resume.skills} /> : key === "languages" ? <LanguageList languages={resume.languages} /> : <Value value={resume[key]} />}
+      {key === "skills" ? <SkillBadges skills={resume.skills} /> : key === "languages" ? <LanguageList languages={resume.languages} /> : key === "certifications" ? <CertificationList certifications={resume.certifications} /> : <Value value={resume[key]} />}
     </section>)}
   </div>;
+}
+
+export interface ResumeTextSection { kind: string; heading: string | null; body: string }
+
+/** The words of a resume we could not organise: under its own headings when the server found them. */
+export function ResumeTextView({ sections: found, text }: { sections?: ResumeTextSection[] | null; text?: string | null }) {
+  const blocks = found?.length ? found : [{ heading: null, body: text ?? "" }];
+  return <div className="space-y-4 rounded-xl border border-[#e7e9ee] bg-white p-4">{blocks.map(({ heading, body }, index) => <section key={index}>
+    {heading && <h3 className="mb-1.5 text-[13px] font-semibold text-[#172033]">{heading}</h3>}
+    <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#344054]">{body}</p>
+  </section>)}</div>;
 }
 
 export function StructuredResumeUnavailable({ status }: { status?: StructuredStatus }) {

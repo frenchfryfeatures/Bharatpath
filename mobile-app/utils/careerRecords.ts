@@ -87,7 +87,7 @@ const LEVELS: { level: Level; rule: RegExp; title: string }[] = [
   { level: 'bachelors', rule: /graduat|bachelor/i, title: 'Bachelor’s degree' },
 ];
 export const levelTitle = (level: Level) => LEVELS.find((each) => each.level === level)?.title ?? '';
-const levelNamed = (name: string) => LEVELS.find(({ rule }) => rule.test(name))?.level ?? null;
+export const levelNamed = (name: string) => LEVELS.find(({ rule }) => rule.test(name))?.level ?? null;
 const OTHERS = '__other__';
 const isOther = (record: EducationRecord) => Object.hasOwn(record.education_others, 'highest_qualification');
 /** Only a choice from the list has a level: typed text would change it half-way through a word. */

@@ -12,7 +12,7 @@ export interface EntryFact { label: string; value: string; private: boolean }
 export interface EntryView { title: string; detail: string; lines: string[]; facts: EntryFact[] }
 
 const said = (value: unknown) => (Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '').trim();
-const yearOf = (date: unknown) => said(date).slice(0, 4);
+const yearOf = (date: unknown) => said(date).match(/(19|20)\d{2}/)?.[0] ?? said(date);
 const nameIn = (options: { value: string; label: string }[], value: unknown) => options.find((each) => each.value === value)?.label ?? '';
 
 function answer(type: EntryType, key: string, row: EntryRow, record: Partial<JobRecord & EducationRecord>): string {
@@ -39,5 +39,12 @@ export function entryView(type: EntryType, row: EntryRow, more: { record?: Parti
   if (type !== 'study') return { title: said(row.job_title) || said(row.company), detail: line(said(row.job_title) ? row.company : '', spanOf(row)), lines: linesOf(row), facts };
   const [name, chosen] = [said(row.qualification), said(more.record && 'highest_qualification' in more.record ? more.record.highest_qualification : '')];
   const years = [yearOf(row.start_date), yearOf(row.end_date)].filter(Boolean).join(' – ');
-  return { title: more.level || name || chosen, detail: line(more.level && name !== chosen ? name : '', row.institution, years, row.grade), lines: linesOf(row), facts };
+  return { title: more.level || name || chosen, detail: line(more.level && name !== chosen && name !== more.level ? name : '', row.institution, years, row.grade), lines: linesOf(row), facts };
+}
+
+/** The answers its first two lines did not give. Under its own heading an internship need not say that it is one. */
+export function moreFacts(type: EntryType, { title, detail, facts }: EntryView): EntryFact[] {
+  const dates = new Set([title, ...detail.split(/ · | – /)]);
+  const told = (value: string) => dates.has(value) || ` · ${detail} · `.includes(` · ${value} · `);
+  return facts.filter(({ value }) => !told(value) && !(type === 'internship' && /^intern(ship)?$/i.test(value)));
 }

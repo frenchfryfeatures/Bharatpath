@@ -7,7 +7,7 @@ import { ArrowLeft, Download, Eye, Info, Loader2, Plus, RotateCcw, Save, Send, T
 import type { StructuredResume } from "@/components/resume/structured-resume";
 import { languageProficiencyOptions } from "@/components/resume/language-proficiency";
 import { PartialDateSelect } from "@/components/resume/partial-date-select";
-import { parseResumeDate, resumeDatesOutOfOrder } from "@/lib/resume/resume-date";
+import { parseResumeDate, resumeDatesOutOfOrder } from "@/lib/career/resumeDate";
 import { AppSelect } from "@/components/ui/app-select";
 import { PhoneNumberInput } from "@/components/ui/phone-number-input";
 import { ConfirmModal } from "@/components/ui/confirm-modal";

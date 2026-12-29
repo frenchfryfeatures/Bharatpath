@@ -7,6 +7,8 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import { usePopupFocus } from "@/hooks/use-popup-focus";
+import { useHeld, usePresence } from "@/hooks/use-presence";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { Loader2, LogOut, X } from "lucide-react";
 
@@ -26,20 +28,26 @@ interface ConfirmModalProps {
   readonly icon?: ReactNode;
   readonly children?: ReactNode;
   readonly onClose: () => void;
+  /** Only when the second button is an answer of its own, and not the same as closing. */
+  readonly onCancel?: () => void;
   readonly onConfirm: () => void;
   readonly variant?: "default" | "student";
 }
 
+/** Keep it mounted and change `open`: one that is taken away has no time to leave. */
 export function ConfirmModal(props: ConfirmModalProps) {
-  if (!props.open) return null;
-  return props.variant === "student" ? (
-    <StudentConfirmation {...props} />
+  const { mounted } = usePresence(props.open);
+  const shown = useHeld(props, props.open);
+  if (!mounted) return null;
+  return shown.variant === "student" ? (
+    <StudentConfirmation {...shown} open={props.open} />
   ) : (
-    <DefaultConfirmation {...props} />
+    <DefaultConfirmation {...shown} open={props.open} />
   );
 }
 
 function StudentConfirmation({
+  open,
   title,
   description,
   confirmLabel = "Confirm",
@@ -49,6 +57,7 @@ function StudentConfirmation({
   icon,
   children,
   onClose,
+  onCancel = onClose,
   onConfirm,
 }: ConfirmModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -65,24 +74,31 @@ function StudentConfirmation({
     return () => dialog.close();
   }, []);
 
+  // Not `inert` while it leaves: the keyboard would fall to the page, and a second
+  // Escape would close what is under this. So a press then does nothing instead.
+  const press = (run: () => void) => () => {
+    if (open && !confirmLoading) run();
+  };
   const button =
     "inline-flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full px-2 py-2 text-center text-[13px] font-semibold leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5944AC] disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-sm";
   return (
     <dialog
       ref={ref}
       data-scroll-lock-root
+      data-popup="dialog"
+      data-state={open ? "open" : "closing"}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       aria-busy={confirmLoading}
       onCancel={(event) => {
         event.preventDefault();
-        if (!confirmLoading) onClose();
+        press(onClose)();
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && !confirmLoading) onClose();
+        if (event.target === event.currentTarget) press(onClose)();
       }}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-y-auto overscroll-contain rounded-[22px] border border-[#E7E0D4] bg-white p-0 font-sans text-[#0A1931] shadow-[0_24px_80px_rgba(10,25,49,0.22)] backdrop:bg-[#0A1931]/45 backdrop:backdrop-blur-[2px]"
     >
@@ -104,7 +120,7 @@ function StudentConfirmation({
             type="button"
             aria-label="Close confirmation dialog"
             disabled={confirmLoading}
-            onClick={onClose}
+            onClick={press(onClose)}
             className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-[#5F6B80] hover:bg-[#F4F1FA] focus-visible:outline-[#5944AC] disabled:opacity-50"
           >
             <X size={18} />
@@ -124,7 +140,7 @@ function StudentConfirmation({
               button +
               " border border-[#DCD5EB] bg-white text-[#413568] hover:bg-[#F7F4FE]"
             }
-            onClick={onClose}
+            onClick={press(onCancel)}
             disabled={confirmLoading}
           >
             {cancelLabel}
@@ -139,7 +155,7 @@ function StudentConfirmation({
                 : "bg-[#5944AC] hover:bg-[#493796]")
             }
             disabled={confirmLoading}
-            onClick={onConfirm}
+            onClick={press(onConfirm)}
           >
             {confirmLoading ? (
               <span role="status" className="flex items-center gap-1.5">
@@ -157,6 +173,7 @@ function StudentConfirmation({
 }
 
 function DefaultConfirmation({
+  open,
   title,
   description,
   confirmLabel = "Confirm",
@@ -166,9 +183,14 @@ function DefaultConfirmation({
   icon,
   children,
   onClose,
+  onCancel = onClose,
   onConfirm,
 }: ConfirmModalProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  usePopupFocus(open, panel);
+
   useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !confirmLoading) {
         onClose();
@@ -179,14 +201,19 @@ function DefaultConfirmation({
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [confirmLoading, onClose]);
+  }, [confirmLoading, onClose, open]);
 
   return (
     <dialog
+      data-popup="window"
+      data-state={open ? "open" : "closing"}
+      inert={!open}
       open
       className="fixed inset-0 z-100 m-0 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 px-4"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         aria-labelledby="confirm-modal-title"
         aria-describedby="confirm-modal-description"
         className={`w-full max-w-105 rounded-[14px] border border-[#e7e9ee] bg-white p-6 shadow-[0_20px_60px_rgba(15,23,42,0.18)]`}
@@ -236,7 +263,7 @@ function DefaultConfirmation({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={onClose}
+            onClick={onCancel}
             disabled={confirmLoading}
           >
             {cancelLabel}

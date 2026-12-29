@@ -6,7 +6,7 @@ import type {
 } from '@/services/api/resume';
 import type { CareerDetails } from '@/services/api/career';
 import type { EntryType } from '@/utils/entryFields';
-import { entryView } from '@/utils/entryView';
+import { entryView, moreFacts } from '@/utils/entryView';
 import { INTERNSHIP, kindOf, workOrder, type EntryRow } from '@/utils/quickResume';
 
 const present = (value: unknown): value is string =>
@@ -73,9 +73,8 @@ export function readyStructuredResume(
 
 /** An entry as every page names it, then what its first two lines did not say. */
 function entryWords(type: EntryType, row: EntryRow, level = ''): string[] {
-  const { title, detail, lines, facts } = entryView(type, row, { level });
-  const more = facts.filter(({ value }) => !title.includes(value) && !detail.includes(value) && !(type === 'internship' && /^intern(ship)?$/i.test(value)));
-  return [title, detail, ...lines.map((line) => `• ${line}`), ...more.map(({ label: name, value }) => `${name}: ${value}`)].filter(Boolean);
+  const view = entryView(type, row, { level });
+  return [view.title, view.detail, ...view.lines.map((line) => `• ${line}`), ...moreFacts(type, view).map(({ label: name, value }) => `${name}: ${value}`)].filter(Boolean);
 }
 /** The server's own order (`professional.study_order`): the highest first, the
  * later of two at one level, and the student's own while one is unknown. */

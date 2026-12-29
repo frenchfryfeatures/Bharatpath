@@ -1,4 +1,4 @@
-import { parseResumeDate, resumeDatesOutOfOrder } from "@/lib/resume/resume-date";
+import { parseResumeDate, resumeDatesOutOfOrder } from "@/lib/career/resumeDate";
 import type { StructuredResume } from "@/components/resume/structured-resume";
 
 export type ReviewPath = Array<string | number>;

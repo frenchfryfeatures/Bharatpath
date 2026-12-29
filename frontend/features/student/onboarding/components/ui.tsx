@@ -320,6 +320,8 @@ type PillVariant = "primary" | "secondary" | "outline" | "ghost";
 
 interface PillButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: PillVariant;
+  /** `compact` is 48px tall: the one under a form. */
+  size?: "regular" | "compact";
   isLoading?: boolean;
 }
 
@@ -340,6 +342,7 @@ export const PillButton = forwardRef<HTMLButtonElement, PillButtonProps>(
   (
     {
       variant = "primary",
+      size = "regular",
       isLoading = false,
       disabled,
       className = "",
@@ -354,7 +357,7 @@ export const PillButton = forwardRef<HTMLButtonElement, PillButtonProps>(
       type={type}
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
-      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-4 text-[16px] font-semibold leading-5 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 ${size === "compact" ? "min-h-12 py-3" : "py-4"} text-[16px] font-semibold leading-5 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
         variant === "ghost" ? "py-2.5 text-[14px] font-medium" : ""
       } ${PILL_VARIANTS[variant]} ${className}`}
       {...props}
@@ -372,8 +375,17 @@ PillButton.displayName = "PillButton";
 /* -------------------------------------------------------------------------
  * Form fields
  * ---------------------------------------------------------------------- */
+/**
+ * The one box every student form is filled in with: 44px tall. Its words stay 16px on
+ * a phone, because an iPhone zooms the page into any box with smaller ones.
+ * A box for a long answer adds `min-h-24`.
+ */
 export const fieldClass =
-  "w-full rounded-[16px] border-[1.5px] bg-white px-4 py-3.5 text-[16px] font-medium leading-6 text-[#0A1931] outline-none transition placeholder:font-normal placeholder:text-[#9AA1AE] focus:border-[#0A1931] disabled:bg-[#F7F4EC]";
+  "w-full min-h-11 rounded-[10px] border-[1.5px] bg-white px-3.5 py-2 text-[16px] sm:text-[15px] font-medium leading-6 text-[#0A1931] outline-none transition placeholder:font-normal placeholder:text-[#9AA1AE] focus:border-[#0A1931] disabled:bg-[#F7F4EC]";
+
+/** The same box for an `AppSelect`, given as its `className`. */
+export const selectFieldClass =
+  "[&>button]:h-11 [&>button]:rounded-[10px] [&>button]:border-[1.5px] [&>button]:px-3.5 [&>button>span]:text-[16px] sm:[&>button>span]:text-[15px] [&>button>span]:font-medium";
 
 export function fieldBorder(invalid: boolean): string {
   return invalid ? "border-[#993A22]" : "border-[#E7E0D4]";
@@ -387,6 +399,8 @@ interface FieldProps {
   optional?: boolean;
   loading?: boolean;
   labelMode?: "visible" | "hidden" | "group";
+  /** The app's own label: 14px. */
+  size?: "regular" | "compact";
   children: ReactNode;
 }
 
@@ -397,20 +411,22 @@ export function Field({
   error,
   loading = false,
   labelMode = "visible",
+  size = "regular",
   children,
 }: Readonly<FieldProps>) {
+  const labelClass = size === "compact" ? "text-[14px] font-medium leading-5 text-[#0A1931]" : "text-[13px] font-semibold text-[#0A1931]";
   return (
     <div className="flex flex-col gap-1.5" data-field-invalid={Boolean(error) || undefined}>
       {labelMode === "group" ? (
-        <span id={`${id}-label`} className="text-[13px] font-semibold text-[#0A1931]">{label}</span>
+        <span id={`${id}-label`} className={labelClass}>{label}</span>
       ) : (
-        <label htmlFor={id} className={labelMode === "hidden" ? "sr-only" : "text-[13px] font-semibold text-[#0A1931]"}>
+        <label htmlFor={id} className={labelMode === "hidden" ? "sr-only" : labelClass}>
           {label}
         </label>
       )}
       <div className="relative" aria-busy={loading || undefined}>
         <div className={loading ? "invisible" : undefined} inert={loading || undefined}>{children}</div>
-        {loading && <div role="status" aria-label={`Reading ${label} from resume`} className="absolute inset-0 min-h-[54px] animate-pulse rounded-[16px] bg-[#EDE8E1]" />}
+        {loading && <div role="status" aria-label={`Reading ${label} from resume`} className="absolute inset-0 min-h-11 animate-pulse rounded-[10px] bg-[#EDE8E1]" />}
       </div>
       {error ? (
         <p

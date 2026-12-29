@@ -55,7 +55,11 @@ export const linesOf = (row: EntryRow): string[] =>
   [...(typeof row.description === 'string' ? row.description.split('\n') : []), ...((row.highlights as string[] | null | undefined) ?? [])].map((line) => line.trim()).filter(Boolean);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const monthOf = (date: string) => [MONTHS[Number(date.slice(5, 7)) - 1], date.slice(0, 4)].filter(Boolean).join(' ');
+/** "Feb 2023", or "2023" when that is all we have. A date the resume wrote its own way stays as it is. */
+export const monthOf = (date: string) => {
+  const [, year, month] = date.match(/^(\d{4})(?:-(\d{2}))?/) ?? [];
+  return year ? [MONTHS[Number(month) - 1], year].filter(Boolean).join(' ') : date;
+};
 /** "Feb 2023 – Present" */
 export const spanOf = (row: EntryRow): string => [monthOf(said(row.start_date)), row.is_current ? 'Present' : monthOf(said(row.end_date))].filter(Boolean).join(' – ');
 

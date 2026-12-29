@@ -1,3 +1,5 @@
+import type { StructuredResume } from "@/components/resume/structured-resume";
+import type { CareerRecords } from "@/lib/career/careerRecords";
 import { baseApi } from "@/store/api/base-api";
 
 export type CareerDetails = Record<string, string | number | string[] | Record<string, string> | null>;
@@ -54,7 +56,7 @@ export interface CareerProfile {
   details_revision?: string;
   resume_name_notice?: string | null;
   external_resume_unchanged?: boolean;
-  professional?: import("@/components/resume/structured-resume").StructuredResume | null;
+  professional?: StructuredResume | null;
   details: CareerDetails;
   resume_version_id: string | null;
   resume_file_id: string | null;
@@ -62,11 +64,46 @@ export interface CareerProfile {
   completed: boolean;
   updated_at: string | null;
 }
+/** Every job, internship, project and study of the student: one read, one save (`docs/backend-guide/05` §10b). */
+export interface CareerListsBody extends Pick<StructuredResume, "experience" | "projects" | "education"> {
+  records: CareerRecords;
+  team_size_managed: number | null;
+  /** Each absent from a server that does not take it here yet. Never send one it did not send: it would be refused. */
+  certifications?: StructuredResume["certifications"];
+  languages?: StructuredResume["languages"];
+  achievements?: string[];
+  interests?: string[];
+  other_sections?: StructuredResume["other_sections"];
+}
+export interface CareerLists extends CareerListsBody {
+  /** The level of each qualification, in words. */
+  study_levels: string[];
+  revision: string;
+  /** What a changed list does: nothing is published yet, ours is made again, or they are asked about their own file or text. */
+  resume: "NONE" | "BUILT" | "FILE" | "TEXT";
+}
+export interface SaveCareerListsRequest extends CareerListsBody {
+  expected_revision: string;
+  no_job_yet?: boolean;
+  /** The answer to 409 `resume_choice_needed`: make our own resume, or keep the one they gave us. */
+  resume_choice?: "NEW" | "KEEP";
+}
 export interface ResumeDraft {
   full_name: string;
   email: string;
   details: CareerDetails;
 }
+/** What reads the same answers as the profile, and is out of date once it is saved. */
+const CHANGED_WITH_THE_PROFILE = [
+  { type: "Job", id: "STUDENT_LIST" },
+  { type: "Student", id: "RESUME_VERSIONS" },
+  { type: "Student", id: "BUILDER_DRAFT" },
+  { type: "Student", id: "RESUME_FILES" },
+  { type: "Student", id: "CAREER" },
+  { type: "Student", id: "PROFILE" },
+  { type: "Student", id: "ONBOARDING" },
+] as const;
+
 export const careerApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     previewSignupResume: builder.mutation<ResumeDraft, File>({
@@ -82,7 +119,7 @@ export const careerApi = baseApi.injectEndpoints({
         body.append("file", file);
         return { url: "/candidate/resume/intake", method: "POST", body };
       },
-      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }],
+      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "ONBOARDING" }],
     }),
     getCareerIdentity: builder.query<
       { email: string | null; full_name: string | null },
@@ -106,6 +143,28 @@ export const careerApi = baseApi.injectEndpoints({
       query: () => "/candidate/profile/details",
       providesTags: [{ type: "Student", id: "CAREER" }],
     }),
+    /** Null on a server from before this route. Asked again on every visit, because the resume builder changes it too. */
+    getCareerLists: builder.query<CareerLists | null, void>({
+      queryFn: async (_nothing, _api, _extra, baseQuery) => {
+        const { data, error } = await baseQuery("/candidate/profile/career");
+        if (error) return error.status === 404 ? { data: null } : { error };
+        const lists = data as CareerLists | null;
+        return { data: Array.isArray(lists?.experience) ? lists : null };
+      },
+      keepUnusedDataFor: 0,
+      providesTags: [{ type: "Student", id: "CAREER_LISTS" }],
+    }),
+    saveCareerLists: builder.mutation<CareerLists & { profile: CareerProfile }, SaveCareerListsRequest>({
+      query: (body) => ({ url: "/candidate/profile/career", method: "PUT", body }),
+      // A refusal ("which resume should change?") leaves them on the form with what they typed.
+      invalidatesTags: (_saved, error) => error ? [] : [{ type: "Student", id: "CAREER_LISTS" }, ...CHANGED_WITH_THE_PROFILE],
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        try {
+          const { profile } = (await queryFulfilled).data;
+          dispatch(careerApi.util.upsertQueryEntries([{ endpointName: "getCareerProfile", arg: undefined, value: profile }]));
+        } catch { /* The form shows why. */ }
+      },
+    }),
     getResumeImport: builder.query<ResumeImport,string>({
       query: id=>`/candidate/profile/resume/${id}/changes`,
       keepUnusedDataFor:0,
@@ -116,14 +175,14 @@ export const careerApi = baseApi.injectEndpoints({
         params:typeof input==="string" || !input.revision ? undefined : {revision:input.revision},
         method:"POST"
       }),
-      invalidatesTags: [{type:"Student",id:"CAREER"}, {type:"Student",id:"PROFILE"}, {type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{type:"Student",id:"RESUME_FILES"}],
+      invalidatesTags: [{type:"Student",id:"CAREER"}, {type:"Student",id:"PROFILE"}, {type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{type:"Student",id:"RESUME_FILES"},{type:"Student",id:"CAREER_LISTS"},{type:"Student",id:"ONBOARDING"}],
     }),
     prefillCareerProfile: builder.mutation<CareerProfile, string>({
       query: (id) => ({
         url: `/candidate/profile/prefill/${id}`,
         method: "POST",
       }),
-      invalidatesTags: [{ type: "Student", id: "CAREER" }],
+      invalidatesTags: [{ type: "Student", id: "CAREER" }, { type: "Student", id: "CAREER_LISTS" }, { type: "Student", id: "ONBOARDING" }],
     }),
     saveCareerProfile: builder.mutation<
       CareerProfile,
@@ -140,12 +199,7 @@ export const careerApi = baseApi.injectEndpoints({
         method: "PUT",
         body,
       }),
-      invalidatesTags: [
-        { type: "Job", id: "STUDENT_LIST" },
-        {type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{type:"Student",id:"RESUME_FILES"},
-        { type: "Student", id: "CAREER" },
-        { type: "Student", id: "PROFILE" },
-      ],
+      invalidatesTags: [{ type: "Student", id: "CAREER_LISTS" }, ...CHANGED_WITH_THE_PROFILE],
     }),
     // The profile's Preferences tab (2026-11-23). Saving also refreshes the
     // profile and the "fits your profile" jobs, which read the same data.
@@ -163,6 +217,7 @@ export const careerApi = baseApi.injectEndpoints({
         { type: "Student", id: "PREFERENCES" },
         { type: "Job", id: "STUDENT_LIST" },
         { type: "Student", id: "CAREER" },
+        { type: "Student", id: "ONBOARDING" },
       ],
     }),
     getProfileResumeDocument: builder.query<{ url: string | null }, string>({
@@ -178,6 +233,8 @@ export const {
   useGetCareerFieldsQuery,
   useGetCareerProfileQuery,
   useLazyGetCareerProfileQuery,
+  useGetCareerListsQuery,
+  useSaveCareerListsMutation,
   useGetResumeImportQuery,
   useSavePrimaryResumeMutation,
   usePrefillCareerProfileMutation,

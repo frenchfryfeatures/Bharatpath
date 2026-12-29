@@ -7,7 +7,7 @@ const path = require('node:path');
 const { load } = require('./support/screen.cjs');
 
 const kept = load('utils/careerRecords.ts');
-const server = (file) => fs.readFileSync(path.join(__dirname, '../../backend/app/modules/candidate', file), 'utf8');
+const server = (file) => fs.readFileSync(path.join(__dirname, '../../backend/app/modules/candidate', file), 'utf8').replace(/\r\n/g, '\n');
 const LISTS = ['Doctorate / PhD', 'Post Graduation (Masters)', 'Graduation (Bachelors)', '12th Pass'].map((name, i) => ({ id: `q${i}`, name }));
 const [PHD, MASTERS, BACHELORS, TWELFTH] = LISTS;
 const picked = (option) => ({ ...kept.NEW_STUDY, highest_qualification: option.name, highest_qualification_id: option.id });

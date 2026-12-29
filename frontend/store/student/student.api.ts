@@ -377,6 +377,7 @@ export const studentApi = baseApi.injectEndpoints({
         { type: "Student", id: "BUILDER_DRAFT" },
         { type: "Student", id: "RESUME_VERSIONS" },
         { type: "Student", id: "RESUME_FILES" },
+        { type: "Student", id: "ONBOARDING" },
       ],
     }),
     updateStudentLocation: builder.mutation<
@@ -395,6 +396,7 @@ export const studentApi = baseApi.injectEndpoints({
         { type: "Student", id: "BUILDER_DRAFT" },
         { type: "Student", id: "RESUME_VERSIONS" },
         { type: "Student", id: "RESUME_FILES" },
+        { type: "Student", id: "ONBOARDING" },
       ],
     }),
     getStudentProfileViews: builder.query<
@@ -884,7 +886,7 @@ export const studentApi = baseApi.injectEndpoints({
         revokedAt: link.revoked_at,
         seatHeld: link.seat_held,
       }),
-      invalidatesTags: [{ type: "Student", id: "COLLEGES" }, { type: "Billing" }],
+      invalidatesTags: [{ type: "Student", id: "COLLEGES" }, { type: "Billing" }, { type: "Student", id: "ONBOARDING" }],
     }),
     getCollegeInvitations: builder.query<CollegeInvitation[], void>({
       query: () => "/candidate/colleges/invitations",
@@ -894,7 +896,7 @@ export const studentApi = baseApi.injectEndpoints({
     }),
     acceptCollegeInvitation: builder.mutation<void, { id: string; consentVersion: string }>({
       query: ({ id, consentVersion }) => ({ url: `/candidate/colleges/invitations/${id}/accept`, method: "POST", body: { consent_version: consentVersion } }),
-      invalidatesTags: [{ type: "Student", id: "COLLEGES" }, { type: "Student", id: "COLLEGE_INVITATIONS" }, { type: "Billing" }],
+      invalidatesTags: [{ type: "Student", id: "COLLEGES" }, { type: "Student", id: "COLLEGE_INVITATIONS" }, { type: "Billing" }, { type: "Student", id: "ONBOARDING" }],
     }),
     declineCollegeInvitation: builder.mutation<void, string>({
       query: (id) => ({ url: `/candidate/colleges/invitations/${id}/decline`, method: "POST" }),
@@ -906,7 +908,7 @@ export const studentApi = baseApi.injectEndpoints({
     }),
     revokeCollegeConsent: builder.mutation<void, { collegeId: string; scope: "ROSTER" | "INDIVIDUAL" }>({
       query: ({ collegeId, scope }) => ({ url: `/candidate/colleges/${collegeId}/revoke`, method: "POST", body: { scope } }),
-      invalidatesTags: [{ type: "Student", id: "COLLEGES" }, { type: "Billing" }],
+      invalidatesTags: [{ type: "Student", id: "COLLEGES" }, { type: "Billing" }, { type: "Student", id: "ONBOARDING" }],
     }),
   }),
   overrideExisting: false,

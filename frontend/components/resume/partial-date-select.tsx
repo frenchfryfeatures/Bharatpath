@@ -1,7 +1,7 @@
 "use client";
 
 import { AppSelect } from "@/components/ui/app-select";
-import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from "@/lib/resume/resume-date";
+import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from "@/lib/career/resumeDate";
 
 const years = [{ value: "", label: "Year" }, ...resumeDateYears.map(year => ({ value: year, label: year }))];
 const months = [{ value: "", label: "Month" }, ...resumeDateMonths.map(month => ({ ...month, label: month.label.slice(0, 3) }))];

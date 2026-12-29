@@ -6,7 +6,7 @@ const { load } = require('./support/screen.cjs');
 const entryFields = load('utils/entryFields.ts');
 const quickResume = load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': entryFields });
 const careerRecords = load('utils/careerRecords.ts');
-const { entryView } = load('utils/entryView.ts', { './entryFields': entryFields, './quickResume': quickResume, './careerRecords': careerRecords, './salaryInput': load('utils/salaryInput.ts') });
+const { entryView, moreFacts } = load('utils/entryView.ts', { './entryFields': entryFields, './quickResume': quickResume, './careerRecords': careerRecords, './salaryInput': load('utils/salaryInput.ts') });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const facts = (view) => view.facts.map((fact) => [fact.label, fact.value, fact.private]);
 
@@ -54,4 +54,29 @@ test('a qualification is headed by its level when there is one, else by its own 
 
 test('an empty entry has no title of its own', () => {
   assert.deepEqual(plain(entryView('job', {})), { title: '', detail: '', lines: [], facts: [] });
+});
+
+test('what the first two lines did not say, and only that', () => {
+  const more = (type, row, extra) => plain(moreFacts(type, entryView(type, row, extra)).map((fact) => [fact.label, fact.value]));
+  assert.deepEqual(more('job', JOB), [['Employment type', 'Full time'], ['Skills used', 'Billing, Hindi']]);
+  assert.deepEqual(more('internship', { job_title: 'Marketing intern', company: 'Zomato', employment_type: 'Internship' }), []);
+  assert.deepEqual(more('project', { name: 'Shop billing app', role: 'Built it alone', url: 'github.com/meena/billing' }), [['Project link', 'github.com/meena/billing']]);
+  // A city inside the college's name is still an answer of its own.
+  assert.deepEqual(more('study', { qualification: 'M.Com', institution: 'Pune University', location: 'Pune' }), [['City', 'Pune']]);
+  assert.deepEqual(more('job', { job_title: 'HR executive', company: 'Titan', skills_used: ['HR'] }), [['Skills used', 'HR']]);
+});
+
+test('a date in the resume’s own words is shown as it stands', () => {
+  assert.equal(entryView('job', { job_title: 'Clerk', company: 'Titan', start_date: 'Feb 2023', end_date: 'Mar 2024' }).detail, 'Titan · Feb 2023 – Mar 2024');
+  assert.equal(entryView('study', { qualification: 'B.Com', start_date: 'June 2018', end_date: '2021-05' }).detail, '2018 – 2021');
+});
+
+test('a level that is also the name of the study is said once', () => {
+  assert.deepEqual(plain(entryView('study', { qualification: '12th Pass', institution: 'Modern School', end_date: '2016' }, { level: '12th Pass' }).detail), 'Modern School · 2016');
+});
+
+test('a name with a dot in the middle is not said twice', () => {
+  const kept = (type, row) => plain(moreFacts(type, entryView(type, row)).map((fact) => fact.label));
+  assert.deepEqual(kept('job', { job_title: 'Clerk', company: 'Titan · Pune', start_date: '2023-02' }), []);
+  assert.deepEqual(kept('study', { qualification: 'B.Com', institution: 'Fergusson College · Pune' }), []);
 });
