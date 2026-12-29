@@ -7,13 +7,14 @@ const { test } = require('node:test');
 const { load, screen, reactNative } = require('./support/screen.cjs');
 
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-async function open() {
+async function open(signUpWithEmail) {
   const page = screen(() => view.SignUpScreen({}));
   const view = load('screens/auth/SignUpScreen.tsx', {
     react: page.react, 'react/jsx-runtime': page.jsx, 'react-native': reactNative,
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
     'expo-router': { useLocalSearchParams: () => ({}) },
-    '@/services/api/referrals': { readInvite: async () => undefined },
+    '@/services/api/referrals': { readInvite: async () => undefined, beginInvite: async () => {} },
+    '@/services/api/auth': { signUpWithEmail },
     '@/context/AuthContext': { useAuthContext: () => ({ rememberCandidate() {} }) },
     '@/services/profile/onboarding': load('services/profile/onboarding.ts'),
     '@/utils/logger': { logger: { step() {}, info() {}, warn() {}, error() {} } },
@@ -47,7 +48,25 @@ test('the page ends just under its last line', async () => {
   const form = page.all().find((node) => node.type === 'ScrollView');
   assert.ok(flat(form.props.contentContainerStyle).paddingBottom <= 16);
   const last = page.all().filter((node) => node.type === 'Text').at(-1);
-  assert.match(JSON.stringify(last.props.children), /Privacy Policy/);
+  assert.match(JSON.stringify(last.props.children), /Sign In/);
+});
+
+test('no account without the box: it starts empty, and says so when pressed past', async () => {
+  const { page, type } = await open();
+  const box = () => page.all().find((node) => node.props.accessibilityRole === 'checkbox');
+  await type('Full Name', 'Meena Kulkarni');
+  await type('Email Address', 'meena@example.test');
+  page.all().find((node) => node.type === 'PhoneNumberInput').props.onChange('+919820011223');
+  await page.settle();
+  await type('Password', 'Secret123');
+  await type('Confirm Password', 'Secret123');
+  assert.equal(box().props.accessibilityState.checked, false);
+  await page.press('Create Account');
+  assert.ok(page.shows('Tick the box to create your account.'), page.text());
+  box().props.onPress();
+  await page.settle();
+  assert.equal(box().props.accessibilityState.checked, true);
+  assert.ok(!page.shows('Tick the box to create your account.'), page.text());
 });
 
 /** The frame around a form, on a phone whose keyboard the test opens and closes. */
@@ -87,4 +106,20 @@ test('every page of a new student’s way in uses that frame', () => {
     assert.match(words, /<KeyboardFrame\b/, file);
     assert.doesNotMatch(words, /KeyboardAvoidingView/, file);
   }
+});
+
+test('the tick goes with the new account, to be recorded once it is signed in', async () => {
+  const made = [];
+  const { page, type } = await open(async (params) => { made.push(params); return { unconfirmed: true, email: params.email }; });
+  await type('Full Name', 'Meena Kulkarni');
+  await type('Email Address', 'meena@example.test');
+  page.all().find((node) => node.type === 'PhoneNumberInput').props.onChange('+919820011223');
+  await page.settle();
+  await type('Password', 'Secret123');
+  await type('Confirm Password', 'Secret123');
+  page.all().find((node) => node.props.accessibilityRole === 'checkbox').props.onPress();
+  await page.settle();
+  await page.press('Create Account');
+  assert.equal(made.length, 1, page.text());
+  assert.equal(made[0].agreed, true);
 });

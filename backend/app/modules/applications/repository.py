@@ -900,6 +900,14 @@ async def shortlists_of_candidate_in_tenant(
     return list(result.scalars().all())
 
 
+async def blocked_tenants(session: AsyncSession, *, candidate_id: uuid.UUID) -> set[uuid.UUID]:
+    rows = await session.scalars(
+        text("SELECT tenant_id FROM candidate_employer_blocks WHERE candidate_id=:uid"),
+        {"uid": candidate_id},
+    )
+    return set(rows)
+
+
 async def invitations_for_candidate(
     session: AsyncSession,
     *,
@@ -910,7 +918,8 @@ async def invitations_for_candidate(
 ) -> list[EmployerShortlist]:
     """Newest first. The candidate policy hides SAVED rows; so does this."""
     stmt = select(EmployerShortlist).where(
-        EmployerShortlist.candidate_id == candidate_id, EmployerShortlist.status != "SAVED"
+        EmployerShortlist.candidate_id == candidate_id, EmployerShortlist.status != "SAVED",
+        ~func.employer_contact_blocked(candidate_id, EmployerShortlist.tenant_id),
     )
     if status is not None:
         stmt = stmt.where(EmployerShortlist.status == status)

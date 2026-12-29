@@ -213,33 +213,22 @@ test('the band strip fills up to the candidate’s band and says nothing about t
   }
 });
 
-test('"last computed" is written in India time and tolerates a missing date', () => {
-  assert.equal(scoreView.formatComputedAt(null), null);
-  assert.equal(scoreView.formatComputedAt('not a date'), null);
-  assert.match(scoreView.formatComputedAt('2026-12-12T10:45:00Z'), /12 Dec 2026/);
-  assert.match(scoreView.formatComputedAt('2026-12-12T10:45:00Z'), /4:15/);
-});
-
 test('the score pages say what the website’s say', () => {
   const read = (file) => fs.readFileSync(path.join(web, 'features/student/score', file), 'utf8').replace(/\s+/g, ' ');
   const breakdown = read('score-breakdown.tsx');
   const suggestions = read('suggestions.tsx');
   // The words for a missing score are shared by every page, in their own file.
   const reveal = read('score-reveal.tsx') + read('missing-score.ts');
-  const { SCORE_DETAILS, SCORE_IMPROVE, SCORE_NOTE, SCORE_PAGE_TITLE, SCORE_PENDING_TITLE, SCORE_PENDING_MESSAGE } = scoreView;
+  const { SCORE_DETAILS, SCORE_IMPROVE, SCORE_PAGE_TITLE, SCORE_PENDING_TITLE, SCORE_PENDING_MESSAGE } = scoreView;
   for (const text of [SCORE_DETAILS.title, SCORE_DETAILS.heading, SCORE_DETAILS.note, SCORE_DETAILS.button]) {
     assert.ok(breakdown.includes(text), `the web breakdown page does not say: ${text}`);
   }
   for (const text of [SCORE_IMPROVE.title, SCORE_IMPROVE.heading, SCORE_IMPROVE.note, SCORE_IMPROVE.button]) {
     assert.ok(suggestions.includes(text), `the web resume-update page does not say: ${text}`);
   }
-  for (const text of [SCORE_PAGE_TITLE, SCORE_NOTE, SCORE_PENDING_TITLE, SCORE_PENDING_MESSAGE]) {
+  for (const text of [SCORE_PAGE_TITLE, SCORE_PENDING_TITLE, SCORE_PENDING_MESSAGE]) {
     assert.ok(reveal.includes(text), `the web score page does not say: ${text}`);
   }
-  // Both pages are reachable from both score screens.
-  assert.ok(reveal.includes('/student/score/breakdown') && reveal.includes('/student/score/improve'));
-  const app = fs.readFileSync(path.join(root, 'screens/score/ScoreScreen.tsx'), 'utf8');
-  assert.ok(app.includes('SCORE_DETAILS.title') && app.includes('SCORE_IMPROVE.title'));
 });
 
 // --- the privacy policy -----------------------------------------------------

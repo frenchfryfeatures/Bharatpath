@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="28 December 2026">
+    <LegalPage title="Privacy" updated="29 December 2026">
       <section>
         <h2>What we collect</h2>
         <ul>
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
           <li>Your profile: education, work history, skills, salary and job preferences, and a photo if you add one.</li>
           <li>Your CV and what we read from it, and anything you add or correct on the review screen.</li>
           <li>Your applications, the messages about them, and anything you write to our support team.</li>
-          <li>Mock interviews: the recording of your voice, the words in it and the feedback you received. Courses: which lessons you watched.</li>
+          <li>Mock interviews: the recording of your voice (and of your camera in a video interview), the words in it and the feedback you received. Courses: which lessons you watched.</li>
           <li>The days you open BharatPath, for your streak, and security records such as sign-ins.</li>
           <li>For employers and colleges, details of the organisation and of the people in its team.</li>
           <li>Payments, through our payment partner. We never see or store your card or UPI PIN.</li>
@@ -45,11 +45,17 @@ export default function PrivacyPage() {
         <p>Each one receives only what its part of the work needs.</p>
         <ul>
           <li>Amazon Web Services, in Mumbai: runs the service, stores files, handles sign-in and email, and reads scanned CVs.</li>
-          <li>OpenAI, outside India: reads the text of your CV, turns what you type about your work into resume lines, suggests ways to write your resume better, writes interview questions and feedback, and answers you in the job-search assistant.</li>
+          <li>OpenAI, outside India: reads the text of your CV, turns what you type about your work into resume lines, suggests ways to write your resume better, matches your profile to the job posts employers publish, turns an employer’s typed search into filters, writes interview questions and feedback, looks at the camera recording of a video mock interview, and answers you in the job-search assistant.</li>
           <li>Sarvam AI: turns your spoken interview answers into text and reads questions aloud.</li>
           <li>Expo, Google and Apple: deliver notifications to your phone.</li>
           <li>YouTube: plays some course videos. OpenStreetMap and Photon: show maps and find places when you choose a location.</li>
         </ul>
+      </section>
+      <section>
+        <h2>AI companies and your permission</h2>
+        <p>When you sign up, you tick a box giving us permission to send what the AI features need to OpenAI, outside India, and Sarvam AI, in India. An account cannot be created without it. We record when you ticked it and which wording you saw, and keep that record after your account is deleted, as proof of your permission.</p>
+        <p>Your CV is sent as you wrote it, contact details included, so it can be sorted into sections. Interview questions are written from a copy with your contact details removed. OpenAI says it does not train its models on this data unless a customer opts in, and we have not. It may keep a copy for up to 30 days to check for misuse.</p>
+        <p>To take your permission back, delete your account or write to us.</p>
       </section>
       <section>
         <h2>Notifications and offers</h2>

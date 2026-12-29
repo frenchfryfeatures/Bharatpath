@@ -62,10 +62,10 @@ export function Modal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-100 m-0 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 p-4"
+      className={`fixed inset-0 z-100 m-0 flex h-screen w-screen max-w-none items-center justify-center bg-[#151b2b]/45 p-4 ${closeDisabled ? "" : "cursor-pointer"}`}
     >
       <section
-        className={`max-h-[90vh] w-full overflow-y-auto overscroll-contain rounded-[14px] border border-[#e7e9ee] bg-white p-5 shadow-[0_20px_60px_rgba(15,23,42,0.18)] ${variant === "student" ? "font-sans text-[13px] leading-5" : ""} ${panelClassName || "max-w-[560px]"}`}
+        className={`max-h-[90vh] w-full cursor-auto overflow-y-auto overscroll-contain rounded-[14px] border border-[#e7e9ee] bg-white p-5 shadow-[0_20px_60px_rgba(15,23,42,0.18)] ${variant === "student" ? "font-sans text-[13px] leading-5" : ""} ${panelClassName || "max-w-[560px]"}`}
       >
         <header className="flex items-start justify-between gap-4">
           <div>

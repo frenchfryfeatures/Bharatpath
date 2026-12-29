@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployerSafety } from "@/features/student/support/employer-safety";
 import { jobDetailHref } from "@/features/student/jobs/job-detail-href";
 import { RankedCard } from "@/features/student/jobs/ranked-card";
 import Link from "next/link";
@@ -367,6 +368,12 @@ export function JobDetail() {
               onViewApplication={() => router.push("/student/board")}
             />
             {listing.aiInterview ? <AiInterviewNotice kind={listing.aiInterview} /> : null}
+            <EmployerSafety
+              jobId={listing.id}
+              name={listing.employerName || "Employer"}
+              content={listing.title + "\n" + (listing.description ?? "")}
+              onChange={(blocked) => { if (blocked) router.push("/student/jobs"); }}
+            />
             <JobFacts listing={listing} details={details} />
           </>
         }

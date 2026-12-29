@@ -82,7 +82,7 @@ export function ApplicationDrawer({
         type="button"
         aria-label="Close application drawer"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-[rgba(19,26,38,0.4)]"
+        className="absolute inset-0 bg-[rgba(19,26,38,0.4)]"
       />
 
       {/* Drawer */}

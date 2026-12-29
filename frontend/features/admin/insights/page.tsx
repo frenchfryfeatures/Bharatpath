@@ -13,11 +13,12 @@
  */
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, Search, FileText, MousePointerClick, Gauge } from "lucide-react";
 
 import { Button, ErrorState } from "@/components/ui";
 import { DataTable } from "@/components/ui/table";
-import { ADMIN_STYLE, formatAdminDateTime } from "@/features/admin/shared/layout";
+import { CARD } from "@/features/admin/analytics/ui";
+import { formatAdminDateTime } from "@/features/admin/shared/layout";
 import { getApiErrorMessage } from "@/lib/api/error-message";
 import {
   useInsightConfigQuery,
@@ -28,19 +29,62 @@ import {
 
 type Rule = InsightsConfig["rules"][number];
 
-const input = ADMIN_STYLE.input;
-const card = `${ADMIN_STYLE.card} space-y-4 p-5`;
+const icons: Record<string, typeof Eye> = {
+  views: Eye,
+  search: Search,
+  applications: FileText,
+  actions: MousePointerClick,
+  strength: Gauge,
+};
+
+function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <span className="relative inline-flex h-8 w-10 shrink-0 items-center">
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+      />
+      <span className="h-6 w-10 rounded-full bg-slate-300 transition-colors peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2" />
+      <span className="absolute left-1 size-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-4" />
+    </span>
+  );
+}
+
+const input =
+  "h-10 min-w-0 w-full rounded-xl border border-[#e7e7ea] bg-white px-3 text-sm font-normal text-[#18181b] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+const card = `${CARD} space-y-4 p-5 sm:p-6`;
 
 /** The five switches in `metrics`, in the order the candidate sees them. */
 const SECTIONS: Record<string, { label: string; detail: string }> = {
   views: { label: "Profile views", detail: "How many times employers opened their profile." },
-  search: { label: "Search appearances", detail: "How often they came up when employers searched." },
-  applications: { label: "Application views", detail: "Whether employers have opened their applications." },
+  search: {
+    label: "Search appearances",
+    detail: "How often they came up when employers searched.",
+  },
+  applications: {
+    label: "Application views",
+    detail: "Whether employers have opened their applications.",
+  },
   actions: {
     label: "Employer actions",
-    detail: "CV downloads, saves, shortlists, invitations, messages, and opened email addresses or phone numbers.",
+    detail: "Downloads, saves, shortlists, invitations, messages and contact views.",
   },
-  strength: { label: "Profile strength", detail: "A percentage, with the next steps to complete their profile." },
+  strength: {
+    label: "Profile strength",
+    detail: "A percentage, with the next steps to complete their profile.",
+  },
 };
 
 /** What each rule checks on the candidate's profile. */
@@ -81,7 +125,9 @@ function sharesOf(rules: readonly Rule[]): Map<string, number> {
   const counted = on.filter((rule) => !SUGGESTION_ONLY.has(rule.key));
   const base = counted.length ? counted : on;
   const total = base.reduce((sum, rule) => sum + rule.weight, 0);
-  return new Map(base.map((rule) => [rule.key, total ? Math.round((100 * rule.weight) / total) : 0]));
+  return new Map(
+    base.map((rule) => [rule.key, total ? Math.round((100 * rule.weight) / total) : 0]),
+  );
 }
 
 function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
@@ -92,9 +138,13 @@ function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
   const [save, saving] = useSaveInsightConfigMutation();
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const shares = sharesOf(draft.rules);
+  const keys = Object.keys(SECTIONS).filter((key) => key in draft.metrics);
 
   const updateRule = (index: number, change: Partial<Rule>) =>
-    setDraft({ ...draft, rules: draft.rules.map((rule, i) => (i === index ? { ...rule, ...change } : rule)) });
+    setDraft({
+      ...draft,
+      rules: draft.rules.map((rule, i) => (i === index ? { ...rule, ...change } : rule)),
+    });
 
   const move = (index: number, by: -1 | 1) => {
     const rules = [...draft.rules];
@@ -111,79 +161,155 @@ function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
         setNotice(null);
         try {
           await save(draft).unwrap();
-          setNotice({ ok: true, text: "Saved. Candidates see the change from their next visit." });
+          setNotice({
+            ok: true,
+            text: "Saved. Changes apply the next time candidates open Insights.",
+          });
         } catch (failure) {
-          setNotice({ ok: false, text: getApiErrorMessage(failure, "The changes could not be saved. Reload the page and try again.") });
+          setNotice({
+            ok: false,
+            text: getApiErrorMessage(
+              failure,
+              "The changes could not be saved. Reload the page and try again.",
+            ),
+          });
         }
       }}
     >
-      <section className={card}>
-        <div>
-          <h2 className="text-[15px] font-semibold text-[#172033]">What candidates see</h2>
-          <p className="mt-1 text-sm text-[#5F6B80]">
-            The Insights screen in the candidate app. Switching a section off hides it; the activity behind it is
-            still counted.
-          </p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {Object.keys(SECTIONS)
-            .filter((key) => key in draft.metrics)
-            .map((key) => (
-              <label key={key} className="flex items-start gap-3 rounded-lg border border-[#e9ebef] p-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={draft.metrics[key]}
-                  onChange={(event) => setDraft({ ...draft, metrics: { ...draft.metrics, [key]: event.target.checked } })}
-                />
-                <span>
-                  <span className="block font-semibold text-[#172033]">{SECTIONS[key].label}</span>
-                  <span className="text-[#5F6B80]">{SECTIONS[key].detail}</span>
-                </span>
-              </label>
-            ))}
-        </div>
-        <label className="block max-w-sm text-sm">
-          <span className="font-semibold text-[#172033]">Share of candidates who see Insights</span>
-          <span className="mt-0.5 block text-[#5F6B80]">100% is everyone. Lower it to try a change on some candidates first.</span>
-          <div className="mt-2 flex items-center gap-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
+        <section className={CARD + " overflow-hidden"}>
+          <div className="flex items-center justify-between gap-3 px-5 py-4">
+            <h2 className="text-base font-medium tracking-tight text-[#18181b]">
+              Visible sections
+            </h2>
+            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+              {keys.filter((key) => draft.metrics[key]).length} of {keys.length} on
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100 border-t border-slate-100">
+            {keys.map((key) => {
+              const Icon = icons[key];
+              return (
+                <label
+                  key={key}
+                  className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 sm:px-5"
+                >
+                  <span
+                    className={
+                      draft.metrics[key]
+                        ? "rounded-xl bg-blue-50 p-2 text-blue-700"
+                        : "rounded-xl bg-slate-100 p-2 text-[#71717a]"
+                    }
+                  >
+                    <Icon size={17} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm">
+                    <span className="block font-semibold text-[#18181b]">
+                      {SECTIONS[key].label}
+                    </span>
+                    <span className="block text-[13px] leading-5 text-[#71717a]">
+                      {SECTIONS[key].detail}
+                    </span>
+                  </span>
+                  <Switch
+                    label={SECTIONS[key].label}
+                    checked={draft.metrics[key]}
+                    onChange={(checked) =>
+                      setDraft({ ...draft, metrics: { ...draft.metrics, [key]: checked } })
+                    }
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </section>
+        <section className={card}>
+          <h2 className="text-base font-medium tracking-tight text-[#18181b]">
+            Who sees Insights?
+          </h2>
+          <div className="rounded-xl border border-[#ededf0] bg-[#fafafa] p-4">
+            <p className="text-[28px] font-medium tracking-tight text-[#18181b]">
+              {draft.rollout_percent}%
+            </p>
+            <p className="mt-1 text-[13px] text-[#71717a]">
+              {!keys.some((key) => draft.metrics[key])
+                ? "All sections are hidden"
+                : draft.rollout_percent === 100
+                  ? "All candidates"
+                  : draft.rollout_percent === 0
+                    ? "Hidden for everyone"
+                    : "of candidates have access"}
+            </p>
+          </div>
+          <div className="flex items-center gap-4">
             <input
-              type="number"
+              aria-label="Candidate access percentage"
+              type="range"
               min={0}
               max={100}
-              required
               value={draft.rollout_percent}
-              onChange={(event) => setDraft({ ...draft, rollout_percent: Number(event.target.value) })}
-              className={`${input} max-w-28`}
+              onChange={(event) =>
+                setDraft({ ...draft, rollout_percent: Number(event.target.value) })
+              }
+              className="h-6 min-w-0 flex-1 accent-blue-600"
             />
-            <span className="text-[#5F6B80]">%</span>
+            <div className="relative w-24">
+              <input
+                aria-label="Percentage of candidates"
+                type="number"
+                min={0}
+                max={100}
+                required
+                value={draft.rollout_percent}
+                onChange={(event) =>
+                  setDraft({ ...draft, rollout_percent: Number(event.target.value) })
+                }
+                className={input + " pr-7"}
+              />
+              <span className="pointer-events-none absolute right-3 top-2.5 text-sm text-[#71717a]">
+                %
+              </span>
+            </div>
           </div>
-        </label>
-      </section>
+          <p className="text-xs leading-5 text-[#52525b]">
+            Choose the percentage of candidates who can open Insights. Hidden sections still collect
+            activity.
+          </p>
+        </section>
+      </div>
 
       <section className={card}>
         <div>
-          <h2 className="text-[15px] font-semibold text-[#172033]">Profile strength</h2>
-          <p className="mt-1 text-sm text-[#5F6B80]">
-            Each step checks one part of the profile. A step&apos;s weight decides how much of the 100% it is worth;
-            missing steps are suggested to the candidate in this order. Employment details are skipped for freshers.
-            Describe the benefit plainly and never promise a result.
+          <h2 className="text-base font-medium text-[#18181b]">Profile strength</h2>
+          <p className="mt-1 text-sm text-[#52525b]">
+            Use the arrows to reorder suggestions. Higher weights give steps a larger share of the
+            score.
           </p>
+          <details className="mt-2 text-xs leading-5 text-[#52525b]">
+            <summary className="font-semibold text-blue-700">How scoring works</summary>
+            <p className="mt-1">
+              Enabled steps share 100% of the score. Suggestions count only when all scored steps
+              are off. Candidates with no work experience skip employment details.
+            </p>
+          </details>
         </div>
-        <ol className="space-y-3">
+        <ol className="grid gap-3 xl:grid-cols-2">
           {draft.rules.map((rule, index) => {
             const share = shares.get(rule.key);
             return (
-              <li key={rule.key} className="rounded-lg border border-[#e9ebef] p-4">
+              <li
+                key={rule.key}
+                className="min-w-0 rounded-xl border border-[#e7e7ea] bg-[#fafafa] p-4"
+              >
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs font-semibold text-[#8a93a3]">{index + 1}</span>
-                  <span className="font-semibold text-[#172033]">{fieldName(rule.key)}</span>
-                  <span className="text-xs text-[#5F6B80]">
+                  <span className="font-semibold text-[#18181b]">{fieldName(rule.key)}</span>
+                  <span className="text-xs text-[#71717a]">
                     {!rule.enabled
                       ? "Off"
                       : share === undefined
-                        ? "Suggestion only, not part of the percentage"
-                        : `Worth ${share}% of profile strength`}
+                        ? "Suggestion only"
+                        : `${share}% of score`}
                   </span>
                   <span className="ml-auto flex items-center gap-1">
                     <button
@@ -204,15 +330,16 @@ function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
                     >
                       <ArrowDown size={15} />
                     </button>
-                    <label className="ml-2 flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={rule.enabled} onChange={(event) => updateRule(index, { enabled: event.target.checked })} />
-                      On
-                    </label>
+                    <Switch
+                      label={fieldName(rule.key)}
+                      checked={rule.enabled}
+                      onChange={(enabled) => updateRule(index, { enabled })}
+                    />
                   </span>
                 </div>
-                <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_8rem]">
+                <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem]">
                   <label className="text-sm">
-                    What the candidate is asked to do
+                    Candidate prompt
                     <input
                       required
                       maxLength={100}
@@ -221,8 +348,8 @@ function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
                       className={`${input} mt-1`}
                     />
                   </label>
-                  <label className="text-sm">
-                    Why it helps them
+                  <label className="text-sm sm:col-span-2 sm:row-start-2">
+                    Why it helps
                     <input
                       required
                       maxLength={300}
@@ -239,7 +366,9 @@ function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
                       min={1}
                       max={100}
                       value={rule.weight}
-                      onChange={(event) => updateRule(index, { weight: Number(event.target.value) })}
+                      onChange={(event) =>
+                        updateRule(index, { weight: Number(event.target.value) })
+                      }
                       className={`${input} mt-1`}
                     />
                   </label>
@@ -250,17 +379,20 @@ function ConfigEditor({ config }: { readonly config: InsightsConfig }) {
         </ol>
       </section>
 
-      <div className="flex items-center gap-3">
+      <div
+        className={CARD + " sticky bottom-2 z-20 flex flex-wrap items-center gap-3 p-3 shadow-sm"}
+      >
         <Button type="submit" disabled={saving.isLoading}>
           {saving.isLoading ? "Saving…" : "Save changes"}
         </Button>
-        {notice && (
-          notice.ok ? (
-            <p role="status" className="text-sm text-[#267044]">{notice.text}</p>
+        {notice &&
+          (notice.ok ? (
+            <p role="status" className="text-sm text-[#267044]">
+              {notice.text}
+            </p>
           ) : (
             <ErrorState message={notice.text} />
-          )
-        )}
+          ))}
       </div>
     </form>
   );
@@ -275,23 +407,32 @@ export function InsightsConfigPanel() {
   );
 
   return (
-    <div className="mt-4 max-w-[960px] space-y-5">
-      {config.isLoading && <p role="status" className="text-sm text-[#5F6B80]">Loading…</p>}
+    <div className="mt-5 min-w-0 space-y-5 pb-4">
+      {config.isLoading && (
+        <p role="status" className="text-sm text-[#71717a]">
+          Loading…
+        </p>
+      )}
       {config.isError && (
-        <ErrorState error={config.error} fallback="The settings could not be loaded." onRetry={() => void config.refetch()} />
+        <ErrorState
+          error={config.error}
+          fallback="The settings could not be loaded."
+          onRetry={() => void config.refetch()}
+        />
       )}
       {config.data && <ConfigEditor key={config.data.version} config={config.data} />}
 
-      <section className={card}>
-        <div>
-          <h2 className="text-[15px] font-semibold text-[#172033]">Activity counted so far</h2>
-          <p className="mt-1 text-sm text-[#5F6B80]">
-            Every employer action that feeds a candidate&apos;s Insights. &ldquo;Waiting&rdquo; is activity not yet
-            added to their totals; it is added every minute. Which employer did it is never shown.
-          </p>
-        </div>
+      <details className={card}>
+        <summary className="font-semibold text-[#18181b]">Activity totals</summary>
+        <p className="text-sm text-[#52525b]">
+          Pending actions are added to the totals every minute.
+        </p>
         {volumes.isError ? (
-          <ErrorState error={volumes.error} fallback="The counts could not be loaded." onRetry={() => void volumes.refetch()} />
+          <ErrorState
+            error={volumes.error}
+            fallback="The counts could not be loaded."
+            onRetry={() => void volumes.refetch()}
+          />
         ) : (
           <DataTable
             hidePagination
@@ -300,18 +441,29 @@ export function InsightsConfigPanel() {
             isLoading={volumes.isLoading}
             emptyTitle="Nothing counted yet"
             columns={[
-              { id: "what", header: "What happened", cell: (event) => EVENTS[event.metric] ?? event.metric },
-              { id: "counted", header: "Counted", cell: (event) => event.retained.toLocaleString("en-IN") },
-              { id: "waiting", header: "Waiting", cell: (event) => event.pending.toLocaleString("en-IN") },
+              {
+                id: "what",
+                header: "What happened",
+                cell: (event) => EVENTS[event.metric] ?? event.metric,
+              },
+              {
+                id: "counted",
+                header: "Counted",
+                cell: (event) => event.retained.toLocaleString("en-IN"),
+              },
+              {
+                id: "waiting",
+                header: "Pending",
+                cell: (event) => event.pending.toLocaleString("en-IN"),
+              },
             ]}
           />
         )}
-        <p className="text-xs text-[#5F6B80]">
-          Last added up:{" "}
-          {volumes.data?.aggregated_at ? formatAdminDateTime(volumes.data.aggregated_at) : "not yet"}. Each
-          event is kept for 365 days; after that only totals with no names remain.
+        <p className="text-xs text-[#71717a]">
+          Last updated{" "}
+          {volumes.data?.aggregated_at ? formatAdminDateTime(volumes.data.aggregated_at) : "—"}
         </p>
-      </section>
+      </details>
     </div>
   );
 }

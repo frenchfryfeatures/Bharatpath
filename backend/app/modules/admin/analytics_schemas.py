@@ -332,6 +332,7 @@ class PulseStrip(_Base):
     hires_7_days: int
     hires_previous_7_days: int
     payments_today: int | None
+    lifetime_revenue_minor: int | None
     revenue_today_minor: int | None
     failed_payments_today: int | None
     outbox_pending: int

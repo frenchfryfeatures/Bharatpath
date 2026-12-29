@@ -41,7 +41,7 @@ export function BuyCreditsModal({
         flex
         items-center
         justify-center
-        bg-black/45
+        bg-black/45 cursor-pointer
         px-4
       "
       onMouseDown={(event) => {
@@ -56,7 +56,7 @@ export function BuyCreditsModal({
         aria-labelledby="buy-credits-title"
         className="
           w-full
-          max-w-[600px]
+          max-w-[600px] cursor-auto
           rounded-[14px]
           bg-white
           p-6

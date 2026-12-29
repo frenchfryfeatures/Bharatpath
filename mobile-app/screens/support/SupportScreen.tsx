@@ -47,6 +47,7 @@ import {
 } from 'phosphor-react-native';
 
 import { Colors, Spacing } from '@/theme/tokens';
+import { BlockedEmployers } from '@/components/support/EmployerSafety';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { ApiError } from '@/services/api/client';
@@ -296,6 +297,7 @@ function TicketList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
         <Text style={styles.primaryBtnText}>New ticket</Text>
       </Pressable>
 
+      <BlockedEmployers />
       {disputes?.length ? <Text style={styles.threadTitle}>Your disputes</Text> : null}
       {!disputes && disputesFailed ? (
         <Pressable onPress={() => void load()} style={styles.errorBox} accessibilityRole="button">
@@ -370,13 +372,16 @@ function TicketList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
 }
 
 function DisputeCard({ dispute }: { dispute: Dispute }) {
+  const report = dispute.kind === 'OTHER'
+    ? dispute.description.match(/^(Employer message|Employer or job|AI reply) report\n/)?.[0]
+    : undefined;
   return (
     <View style={[styles.threadRow, styles.dispute]}>
-      <Text style={styles.label}>{DISPUTE_KIND_LABEL[dispute.kind]}</Text>
+      <Text style={styles.label}>{report?.trim() ?? DISPUTE_KIND_LABEL[dispute.kind]}</Text>
       <Text style={styles.meta}>{day(dispute.created_at)}</Text>
       <Text style={styles.bubbleText}>
         {/* The server's own text for one of these is written for our staff. */}
-        {dispute.source === 'HIRE_DISPUTE' ? 'You told us this hire did not happen.' : dispute.description}
+        {dispute.source === 'HIRE_DISPUTE' ? 'You told us this hire did not happen.' : dispute.description.slice(report?.length)}
       </Text>
       {dispute.resolved_at ? (
         <View style={[styles.bubble, styles.theirs]}>

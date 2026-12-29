@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { FullTerms } from "@/components/marketing/full-terms";
 import { LegalPage } from "@/components/marketing/legal-page";
+import { LEGAL_VISIBLE } from "@/lib/legal/company";
 import { CONTACT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -10,8 +12,10 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
+  // The full Terms replace the summary below once they are published.
+  if (LEGAL_VISIBLE) return <FullTerms />;
   return (
-    <LegalPage title="Terms of use" updated="3 November 2026">
+    <LegalPage title="Terms of use" updated="29 December 2026">
       <section>
         <h2>Using BharatPath</h2>
         <p>BharatPath is a hiring platform for candidates, employers and colleges in India. One person holds one account, and you are responsible for what is done from it.</p>
@@ -36,6 +40,19 @@ export default function TermsPage() {
         <ul>
           <li>Invite only your own students, and respect each student’s choice about sharing.</li>
         </ul>
+      </section>
+      <section>
+        <h2>Safety and reporting</h2>
+        <p>Harassment, threats, hate speech, sexual exploitation, scams, impersonation and requests for passwords or payment codes are prohibited. You can report a job, employer, message or AI reply in the app. Block an employer from a job, invitation or application. Manage blocks in Support. We review reports and may remove content or suspend accounts.</p>
+      </section>
+      <section>
+        <h2>AI features and your permission</h2>
+        <p>BharatPath uses AI companies to run parts of the service: OpenAI, outside India, and Sarvam AI, in India.</p>
+        <p>When you sign up, you tick a box giving your permission for this. You cannot sign up without it.</p>
+        <p>For students, what is sent includes the words of your resume and profile (to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs), what you type to BharatPath Saathi, and your interview answers: Sarvam AI turns the sound into text, and OpenAI uses that text to write questions. For a mock interview OpenAI also writes feedback, and in a video mock interview it receives what the camera recorded. In an employer’s interview, OpenAI also receives your resume without your contact details and the job description; the video picture is not sent.</p>
+        <p>For employers, it includes job posts and what is typed into AI search.</p>
+        <p>AI can get things wrong, so check what it writes before you rely on it.</p>
+        <p>To take your permission back, delete your account or write to us.</p>
       </section>
       <section>
         <h2>Contact</h2>

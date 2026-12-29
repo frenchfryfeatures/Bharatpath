@@ -347,6 +347,12 @@ test('without a plan of their own, nothing is said to extend', async () => {
   }
 });
 
+test('a ready score keeps card sharing without the extra score information and links', async () => {
+  const { page } = await open(SCORE_PAGE);
+  assert.ok(page.shows('812') && page.shows('Share your Bharatpath Card'), page.text());
+  assert.doesNotMatch(page.text(), /point-by-point|Last computed|Continue to home|Bharatpath Score details|Update your resume/i);
+});
+
 test('the score stays when coming back to it cannot reach the server', async () => {
   const { page, server, comeBack } = await open(SCORE_PAGE);
   assert.ok(page.shows('812'), page.text());

@@ -467,8 +467,8 @@ export function StructuredResumeReview({ hideScoreAction = false, version, onCon
         </div>
       </div>
       {editing && drawerDraft && typeof document !== "undefined" && createPortal(
-        <div data-scroll-lock-root className="fixed inset-0 z-[100] flex justify-end bg-[#0A1931]/40" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
-          <aside ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby={drawerTitleId} tabIndex={-1} className="flex h-full w-full flex-col bg-[#FFFCF7] font-sans shadow-[-16px_0_48px_rgba(10,25,49,0.18)] outline-none sm:max-w-[540px] lg:max-w-[480px]">
+        <div data-scroll-lock-root className="fixed inset-0 z-[100] flex justify-end cursor-pointer bg-[#0A1931]/40" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
+          <aside ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby={drawerTitleId} tabIndex={-1} className="flex h-full w-full flex-col bg-[#FFFCF7] cursor-auto font-sans shadow-[-16px_0_48px_rgba(10,25,49,0.18)] outline-none sm:max-w-[540px] lg:max-w-[480px]">
             <form noValidate onSubmit={(event) => { event.preventDefault(); applyDrawer(); }} className="flex min-h-0 flex-1 flex-col">
               <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E7E0D4] bg-white px-5 py-4 sm:px-6 lg:px-5 lg:py-3">
                 <div className="flex min-w-0 items-start gap-3">

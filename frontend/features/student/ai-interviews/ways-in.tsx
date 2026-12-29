@@ -1,7 +1,6 @@
 "use client";
 
-/** Where a student comes across an AI Interview: the application it belongs
- * to, and the page of their invitations. */
+/** Open the latest AI interview for this application. */
 import { ChevronRight, MessageSquareText } from "lucide-react";
 import Link from "next/link";
 
@@ -37,18 +36,4 @@ export function ApplicationInterview({ jobId }: { jobId: string }) {
     : now.next === "continue" ? "Finish your AI Interview"
     : "Your AI Interview";
   return <WayIn href={`${LIST}/${mine.id}`} title={title} body={now.next ? now.body : `${now.title}.`} wanted={now.next !== null} />;
-}
-
-export function InterviewInvitations() {
-  const { data } = useGetMyAiInterviewsQuery();
-  if (!data?.length) return null;
-  const waiting = data.filter((interview) => standing(interview).next).length;
-  return (
-    <WayIn
-      href={LIST}
-      title={waiting ? `${waiting} AI ${waiting === 1 ? "Interview is" : "Interviews are"} waiting for you` : "Your AI Interviews"}
-      body="Interviews that employers you applied to have invited you to."
-      wanted={waiting > 0}
-    />
-  );
 }

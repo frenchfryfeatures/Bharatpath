@@ -97,6 +97,8 @@ export function ResumeShowcase({ resume, currentTime, onRefresh, candidateId, ap
           fileMime={resume.file_mime}
           structured={structured}
           structuredStatus={resume.structured_status}
+          studyLevels={resume.study_levels}
+          text={resume.text}
         />
       </div>
     </section>

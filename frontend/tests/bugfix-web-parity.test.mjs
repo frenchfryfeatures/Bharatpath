@@ -118,6 +118,7 @@ test("signup protects typed identity, locks fields, ignores old files and retrie
     "@/store/student": { useUpdateStudentNameMutation: () => [() => {}, {}] },
     "@/features/auth/hooks/use-signup-flow": { MIN_CANDIDATE_PASSWORD_LENGTH: 8, useSignupFlow: () => ({ phase: "DETAILS" }) },
     "@/lib/api/error-message": { getApiErrorMessage: () => "Read failed" },
+    "@/lib/ui/focus-form-error": { focusFormError() {} },
   };
   const h = harness("../features/student/onboarding/components/account-steps.tsx", modules);
   const props = { onSignedUp() {}, onResumeSelected() {}, onDraftChange(value) { draft = value; } };
@@ -125,6 +126,11 @@ test("signup protects typed identity, locks fields, ignores old files and retrie
   let view = render();
   control(view, "signup-full-name").props.onChange({ target: { value: "Typed Person" } });
   control(view, "signup-password").props.onChange({ target: { value: "NeverPersist123" } });
+  view = render();
+  // A resume goes to an AI company to be read, so nothing is read before the box is ticked.
+  control(view, "signup-resume").props.onChange({ target: { files: [{ name: "early.pdf" }], value: "early.pdf" } }); await tick(); view = render();
+  assert.equal(requests.length, 0);
+  nodes(view).find((n) => typeof n.props.checked === "boolean").props.onChange(true);
   view = render(); control(view, "signup-resume").props.onChange({ target: { files: [{ name: "old.pdf" }] } }); await tick(); view = render();
   assert.equal(control(view, "signup-full-name").props.disabled, true);
   assert.ok(nodes(view).some((n) => n.props.id === "signup-full-name" && n.props.loading));

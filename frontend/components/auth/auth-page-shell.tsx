@@ -1,11 +1,7 @@
 import { BrandWordmark } from "@/components/common/brand-wordmark";
 import Link from "next/link";
 import { BrandIcon } from "@/components/common/brand-icon";
-import {
-  ArrowRight,
-  CheckCircle2,
-  ShieldCheck,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 
 interface AuthPageShellProps {
   eyebrow: string;
@@ -44,7 +40,7 @@ export function AuthPageShell({
           }}
         />
 
-        <div className="relative flex items-center justify-between gap-3">
+        <div className="relative flex items-center gap-3">
           {/* The mark is navy: on this panel it needs a light tile behind it. */}
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white">
             <BrandIcon className="h-8 w-8" />
@@ -60,8 +56,7 @@ export function AuthPageShell({
         </div>
 
         <div className="relative max-w-xl">
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/80">
-            <ShieldCheck className="h-4 w-4" />
+          <div className="mb-7 inline-block rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/80">
             Built for India&apos;s talent ecosystem
           </div>
 

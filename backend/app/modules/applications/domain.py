@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Final, Literal
 
+from app.core.content_safety import unsafe_content
 from app.core.links import is_shareable_link
 
 #: PRD section 9 / SRS 1.20.5. A fixed set, not a configurable pipeline.
@@ -458,6 +459,8 @@ def refuse_message(
     deadline, is optional). A general message needs neither. A link is held
     to what a meeting link is held to (`refuse_meeting`).
     """
+    if unsafe_content(body):
+        return "message_content_refused"
     if kind not in MESSAGE_KINDS:
         return "message_kind_invalid"
     if not body.strip() or len(body) > MAX_MESSAGE_CHARS:

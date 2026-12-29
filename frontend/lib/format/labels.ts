@@ -1,6 +1,7 @@
 /** "CANDIDATE_MONTHLY" -> "Candidate monthly": a backend code made readable. */
 export function humanizeCode(code: string | null | undefined): string {
   if (!code) return "";
+  if (code === "UNEVIDENCED_SKILL_LIST") return "Skills listed without clear examples";
   const text = code.replace(/[_-]+/g, " ").replace(/([a-z])(\d+)/g, "$1 $2").trim().toLowerCase()
     .replace(/\b(it|bpo|kpo|ngo|mnc|pan|gstin|cin|llpin|tan|kyb|upi|pin)\b/g, (word) => word.toUpperCase());
   return text.charAt(0).toUpperCase() + text.slice(1);

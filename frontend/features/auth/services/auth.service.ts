@@ -1,6 +1,7 @@
 import { getApiErrorMessage, messageForCode, type ProblemDetail } from "@/lib/api/error-message";
 import { ApiError } from "@/lib/api/errors";
 import { clearInvite, pendingInvite } from "@/lib/auth/referral";
+import { sendAgreement } from "@/lib/auth/sign-up-agreement";
 import { backendBaseUrl, portalForRole } from "@/lib/auth/backend-auth";
 import { readStaffAccess } from "@/lib/auth/staff-access";
 import { handleSessionExpired } from "@/lib/auth/handle-session-expired";
@@ -107,6 +108,7 @@ async function resolveSession(
     // onboarding. Other permission failures must never become student sessions.
     if (isBusiness && meResponse.status === 403 && code === "no_active_membership") {
       setStoredToken(accessToken);
+      void sendAgreement(accessToken, resolvedEmail);
 
       return {
         user: { id: "", email: resolvedEmail, name: resolvedEmail, role: "EMPLOYER" },
@@ -145,6 +147,8 @@ async function resolveSession(
       : accountEmail;
 
   setStoredToken(accessToken);
+  // Sign-up, sign-in and a reload all come through here.
+  void sendAgreement(accessToken, accountEmail);
 
   return {
     user: {

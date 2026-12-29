@@ -1,11 +1,6 @@
 /**
  * The score pages' words and band-bar rule (2026-12-15).
  *
- * The website has three score pages -- the score, "Bharatpath Score details",
- * "Update your resume" (`frontend/features/student/score/`). The app now has
- * the same three, in the same words, and `tests/score-pages.cjs` holds the
- * wording equal to the website's source so the two cannot drift apart.
- *
  * Nothing here explains the score. The pages say so, in so many words (R11):
  * no category breakdown, no point-level explanation, no point-targeted
  * suggestion, and the band bar shows where the candidate stands and nothing
@@ -14,8 +9,6 @@
 import type { ScoreScaleResponse } from '@/services/api/scoring';
 
 export const SCORE_PAGE_TITLE = 'Your Bharatpath Score';
-export const SCORE_NOTE =
-  'Your Bharatpath Score is computed from your confirmed resume. BharatPath does not expose a point-by-point breakdown.';
 export const SCORE_PENDING_TITLE = 'Your Bharatpath Score is being prepared';
 export const SCORE_PENDING_MESSAGE =
   'Once your confirmed resume has been scored, it will appear here.';
@@ -149,16 +142,4 @@ export function bandSegments(
   const bands = [...scale.bands].sort((a, b) => a.lowest - b.lowest);
   const current = scaleBandIndex(scale, band, value);
   return bands.map((range, index) => ({ band: String(range.band), reached: index <= current }));
-}
-
-/** "Last computed 12 Dec 2026, 4:15 pm", in India time, as the website writes it. */
-export function formatComputedAt(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Kolkata',
-  }).format(date);
 }

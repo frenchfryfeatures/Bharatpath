@@ -24,6 +24,7 @@ import {postingRows} from '@/utils/postingRows';
  *      402 → paywall (subscription required)
  */
 import { JobDescriptionLinks, openJobWebsite } from '@/components/jobs/JobDescriptionLinks';
+import { EmployerSafety } from '@/components/support/EmployerSafety';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { RecommendedJobsSection } from '@/components/jobs/RecommendedJobsSection';
@@ -619,6 +620,12 @@ export function JobDetailLayout({
           </View>
           <Text accessibilityRole="header" style={styles.title}>{job.title}</Text>
           <Text style={styles.company}>{employerName}</Text>
+          <EmployerSafety
+            jobId={job.id}
+            name={employerName}
+            content={job.title + '\n' + (job.description ?? '')}
+            onChange={(blocked) => { if (blocked) onBack?.(); }}
+          />
 
           {jobTypeLabel || employmentTypeLabel || department || urgent ? (
             <View style={styles.chipRow}>

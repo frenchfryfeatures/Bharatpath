@@ -44,6 +44,7 @@ function sessionService(token, responses, renewedToken = token, renewed = { stat
     "@/lib/auth/staff-access": loadSource("../lib/auth/staff-access.ts"),
     "@/lib/auth/backend-auth": backendAuth,
     "@/lib/auth/referral": loadSource("../lib/auth/referral.ts", { "./backend-auth": backendAuth }),
+    "@/lib/auth/sign-up-agreement": { sendAgreement: async () => {} },
     "@/lib/auth/handle-session-expired": {},
     "@/lib/auth/cognito": {},
     "@/lib/auth/refresh-session": {
@@ -170,4 +171,61 @@ test("a sign-in the server is too busy for says how long to wait", async () => {
 test("a sign-in that fails on our side gives the number Support can look up", async () => {
   const broken = { status: 500, body: { code: "internal_error", request_id: "3f9a1c2e77aa" } };
   await assert.rejects(sessionService(candidateToken, [broken]).me(), /tell Support this number: 3f9a1c2e\./);
+});
+
+/** The tick's module in one browser, with a server that can refuse it. */
+function agreementBrowser() {
+  const stored = new Map();
+  const browser = { status: 204, sent: [], stored };
+  Object.assign(browser, loadSource("../lib/auth/sign-up-agreement.ts", { "./backend-auth": backendAuth }, {
+    localStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) },
+    fetch: async (url, options) => {
+      browser.sent.push({ url, ...options });
+      return new Response(null, { status: browser.status });
+    },
+  }));
+  return browser;
+}
+
+test("the tick made at sign-up is sent at the first sign-in, and kept if the server refuses it", async () => {
+  const browser = agreementBrowser();
+  browser.rememberAgreement("Asha@Example.org");
+
+  await browser.sendAgreement("token", "someone@example.org");
+  assert.equal(browser.sent.length, 0);
+
+  browser.status = 404;
+  await browser.sendAgreement("token", "asha@example.org");
+  assert.equal(browser.stored.size, 1);
+
+  browser.status = 204;
+  await browser.sendAgreement("token", "asha@example.org");
+  await browser.sendAgreement("token", "asha@example.org");
+  assert.equal(browser.sent.length, 2);
+  assert.equal(browser.stored.size, 0);
+
+  const sent = browser.sent[1];
+  assert.match(sent.url, /\/auth\/sign-up-agreement$/);
+  assert.equal(sent.headers.Authorization, "Bearer token");
+  const body = JSON.parse(sent.body);
+  assert.equal(body.version, browser.SIGN_UP_AGREEMENT);
+  assert.equal(body.surface, "WEB");
+  assert.ok(!Number.isNaN(Date.parse(body.ticked_at)));
+});
+
+test("both sign-up boxes say the words the server records under that version", () => {
+  const read = (file) => fs.readFileSync(new URL(file, import.meta.url), "utf8");
+  const server = read("../../backend/app/modules/identity/sign_up_agreement.py");
+  const version = agreementBrowser().SIGN_UP_AGREEMENT;
+  const block = server.slice(server.indexOf(`"${version}": {`));
+  const words = (from, to) => [...block.slice(block.indexOf(from) + from.length, block.indexOf(to))
+    .matchAll(/"([^"]*)"/g)].map((found) => found[1]).join("");
+  const candidate = words('"CANDIDATE": (', '"BUSINESS": (');
+  const business = words('"BUSINESS": (', "},");
+  const lead = "I have read and agree to the Terms of use and Privacy Policy";
+  assert.ok(candidate.startsWith(lead) && business.startsWith(lead));
+
+  const box = read("../components/auth/sign-up-terms.tsx");
+  assert.ok(box.includes(`"${candidate.slice(lead.length)}"`), candidate);
+  assert.ok(box.includes(`"${business.slice(lead.length)}"`), business);
 });

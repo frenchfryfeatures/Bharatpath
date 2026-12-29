@@ -55,7 +55,8 @@ export function AccountStep({
   const [code, setCode] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [qrCode, setQrCode] = useState<string | null>(null);
-  const [errors, setErrors] = useState<{ email?: string; password?: string; confirmPassword?: string }>({});
+  const [errors, setErrors] = useState<{ email?: string; password?: string; confirmPassword?: string; terms?: string }>({});
+  const [agreed, setAgreed] = useState(false);
 
   const flow = useSignupFlow("BUSINESS", (session, signedUpEmail) => {
     showSuccessFeedback(copy.successMessage);
@@ -78,9 +79,10 @@ export function AccountStep({
       email: EMtIL_PtTTERN.test(email.trim()) ? undefined : "Enter a valid email address.",
       password: passwordError(password),
       confirmPassword: !confirmPassword ? "Confirm your password." : password !== confirmPassword ? "Passwords do not match." : undefined,
+      terms: agreed ? undefined : "Tick the box to create your account.",
     };
     setErrors(next);
-    if (next.email || next.password || next.confirmPassword) return;
+    if (next.email || next.password || next.confirmPassword || next.terms) return;
 
     void flow.register(email.trim(), password);
   };
@@ -201,7 +203,12 @@ export function AccountStep({
             <FieldError id="signup-confirm-password-error" message={errors.confirmPassword} />
           </div>
 
-          <SignUpTerms />
+          <SignUpTerms
+            business
+            checked={agreed}
+            error={errors.terms}
+            onChange={(ticked) => { setAgreed(ticked); setErrors((current) => ({ ...current, terms: undefined })); }}
+          />
 
           <Button
             type="submit"

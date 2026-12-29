@@ -29,10 +29,10 @@ export interface StructuredResume {
 }
 
 const labels: Record<string, string> = {
-  full_name: "Full name", url: "URL", others: "Other links", x_twitter: "X / Twitter", dev_to: "DEV Community",
+  full_name: "Full name", others: "Other links", x_twitter: "X / Twitter", dev_to: "DEV Community",
   stack_overflow: "Stack Overflow", github: "GitHub", linkedin: "LinkedIn",
   tiktok: "TikTok", skills_used: "Skills used", field_of_study: "Field of study",
-  is_current: "Current role", credential_id: "Credential ID",
+  url: "Link", is_current: "Current role", credential_id: "Credential ID",
 };
 export const resumeLabel = (key: string) => labels[key] ?? key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -59,19 +59,63 @@ function Value({ value, student = false }: { value: unknown; student?: boolean }
 }
 
 const sections: Array<{ key: keyof StructuredResume; title: string }> = [
-  { key: "contacts", title: "Contact and links" }, { key: "experience", title: "Experience" },
-  { key: "education", title: "Education" }, { key: "skills", title: "Skills" },
-  { key: "projects", title: "Projects" }, { key: "certifications", title: "Certifications" },
+  { key: "contacts", title: "Contact and links" }, { key: "skills", title: "Skills" },
+  { key: "certifications", title: "Certifications" },
   { key: "languages", title: "Languages" }, { key: "achievements", title: "Achievements" },
   { key: "interests", title: "Interests" }, { key: "other_sections", title: "Other sections" },
 ];
 
-export function StructuredResumeView({ resume }: { resume: StructuredResume }) {
+type ResumeViewProps = {
+  resume: StructuredResume;
+  studyLevels?: string[];
+  jobDetails?: ReactNode[];
+  studyDetails?: ReactNode[];
+};
+
+function Entries({ title, entries, headings, extra }: {
+  title: string;
+  entries: object[];
+  headings?: string[];
+  extra?: ReactNode[];
+}) {
+  if (!entries.length) return null;
+  return (
+    <section className="rounded-xl border border-[#e7e9ee] bg-white p-4">
+      <h3 className="mb-3 text-[14px] font-semibold text-[#172033]">{title}</h3>
+      <div className="divide-y divide-[#e7e9ee]">
+        {entries.map((entry, index) => (
+          <div key={index} className="space-y-3 py-4 first:pt-0 last:pb-0">
+            {headings?.[index] && <h4 className="text-[13px] font-semibold text-[#315c9f]">{headings[index]}</h4>}
+            <Value value={entry} />
+            {extra?.[index]}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function StructuredResumeView({ resume, studyLevels, jobDetails, studyDetails }: ResumeViewProps) {
+  // Keep the same job order and placement labels as candidate.domain.internship_label.
+  const placement = /\b(interns?|internships?|apprentice(ship)?s?|articleship)\b/i;
+  const jobs: StructuredResume["experience"] = [];
+  const internships: StructuredResume["experience"] = [];
+  for (const item of resume.experience ?? []) {
+    if (placement.test(item.job_title) || placement.test(item.employment_type)) {
+      internships.push(item);
+    } else {
+      jobs.push(item);
+    }
+  }
   return <div className="space-y-4">
     <section className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="text-[17px] font-semibold text-[#172033]">{resume.full_name || "Name not provided"}</h3>
       {[resume.headline, resume.location, resume.summary].filter(Boolean).map((line, index) => <p key={index} className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-[#344054]">{line}</p>)}
     </section>
+    <Entries title="Jobs" entries={jobs} extra={jobDetails} />
+    <Entries title="Internships" entries={internships} />
+    <Entries title="Projects" entries={resume.projects ?? []} />
+    <Entries title="Education" entries={resume.education ?? []} headings={studyLevels} extra={studyDetails} />
     {sections.filter(({ key }) => isVisible(resume[key]) && (key !== "contacts" || Object.values(resume.contacts).some(isVisible))).map(({ key, title }) => <section key={key} className="rounded-xl border border-[#e7e9ee] bg-white p-4">
       <h3 className="mb-3 text-[13px] font-semibold text-[#172033]">{title}</h3>
       {key === "skills" ? <SkillBadges skills={resume.skills} /> : key === "languages" ? <LanguageList languages={resume.languages} /> : <Value value={resume[key]} />}

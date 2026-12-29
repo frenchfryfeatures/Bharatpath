@@ -152,14 +152,16 @@ test('the sign-up form asks for a name, an email, a phone and a password, and no
   ]) { box(label).props.onChangeText(value); await page.settle(); }
   page.all().find((node) => node.type === 'PhoneNumberInput').props.onChange('+919820011223');
   await page.settle();
+  page.all().find((node) => node.props.accessibilityRole === 'checkbox').props.onPress();
+  await page.settle();
   await page.press('Create Account');
   assert.deepEqual(sent, [[{ fullName: 'Meena Kulkarni', email: 'meena@example.test', phone: '+919820011223', password: 'Secret123' }, true]]);
 });
 
-test('under the button come the way to sign in and then the sentence about the terms', async () => {
-  // Above the button until 2026-12-28, when the user moved it.
+test('the box to agree comes before the button, and the way to sign in after it', async () => {
+  // Nothing is sent before the person has had the sentence in front of them.
   const { page } = await signUpForm();
   const words = page.text();
+  assert.ok(words.indexOf('I have read and agree') < words.indexOf('Create Account'));
   assert.ok(words.indexOf('Create Account') < words.indexOf('Already have an account'));
-  assert.ok(words.indexOf('Already have an account') < words.indexOf('By creating an account'));
 });

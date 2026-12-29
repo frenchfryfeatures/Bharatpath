@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
+from app.modules.ai_interviews.domain import OPEN_INVITATION
 from app.modules.ai_interviews.models import (
     AiInterview,
     AiInterviewAnswer,
@@ -240,12 +241,19 @@ async def lock_interview(session: AsyncSession, *, interview_id: uuid.UUID, purp
     )
 
 
+def _visible_to_candidate() -> Any:
+    # Hide pending invitations, but keep interviews already taken or in progress.
+    return (AiInterview.state != OPEN_INVITATION) | ~func.employer_contact_blocked(
+        AiInterview.candidate_id, AiInterview.tenant_id
+    )
+
+
 async def mine(
     session: AsyncSession, *, candidate_id: uuid.UUID, limit: int = 50
 ) -> list[AiInterview]:
     result = await session.execute(
         select(AiInterview)
-        .where(AiInterview.candidate_id == candidate_id)
+        .where(AiInterview.candidate_id == candidate_id, _visible_to_candidate())
         .order_by(AiInterview.invited_at.desc(), AiInterview.id.desc())
         .limit(limit)
     )
@@ -260,7 +268,9 @@ async def get_mine(
     for_update: bool = False,
 ) -> AiInterview | None:
     query = select(AiInterview).where(
-        AiInterview.id == interview_id, AiInterview.candidate_id == candidate_id
+        AiInterview.id == interview_id,
+        AiInterview.candidate_id == candidate_id,
+        _visible_to_candidate(),
     )
     if for_update:
         # NO KEY: an answer's foreign key may still be checked against it.

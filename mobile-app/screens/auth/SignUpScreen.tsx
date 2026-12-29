@@ -66,7 +66,8 @@ type SignUpField =
   | 'email'
   | 'phone'
   | 'password'
-  | 'confirmPassword';
+  | 'confirmPassword'
+  | 'terms';
 
 export function SignUpScreen({
   onBack,
@@ -114,6 +115,7 @@ export function SignUpScreen({
   }, [fullName, email, phone]);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [agreed, setAgreed] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -238,7 +240,18 @@ export function SignUpScreen({
       return fail('confirmPassword', 'Passwords do not match.', confirmPasswordRef);
     }
 
+    if (!agreed) return fail('terms', 'Tick the box to create your account.');
+
     return true;
+  };
+
+  const toggleAgreed = () => {
+    if (isLoading) return;
+    setAgreed((ticked) => !ticked);
+    if (invalidField === 'terms') {
+      setInvalidField(null);
+      setErrorMsg(null);
+    }
   };
 
   const requirements = passwordRequirements(password);
@@ -257,7 +270,7 @@ export function SignUpScreen({
 
     try {
       await beginInvite(inviteCode, email);
-      const result = await signUpWithEmail({ fullName: typed.fullName, email: typed.email, password });
+      const result = await signUpWithEmail({ fullName: typed.fullName, email: typed.email, password, agreed });
 
       if ('unconfirmed' in result && result.unconfirmed) {
         await onSubmit?.(typed, true);
@@ -716,6 +729,35 @@ export function SignUpScreen({
                   )}
                 </View>
               ) : null}
+
+              {/* Nobody makes an account without ticking it, AI companies included. */}
+              <View onLayout={(event) => onFieldLayout('terms', event)}>
+                <View style={styles.agreeRow}>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel="I agree to the Terms of use, the Privacy Policy and the use of AI companies"
+                    accessibilityState={{ checked: agreed, disabled: isLoading }}
+                    disabled={isLoading}
+                    onPress={toggleAgreed}
+                    hitSlop={12}
+                    style={[styles.agreeBox, agreed && styles.agreeBoxTicked, invalidField === 'terms' && styles.agreeBoxMissed]}
+                  >
+                    {agreed ? <Check size={16} color="#FFFFFF" weight="bold" /> : null}
+                  </Pressable>
+                  <Text style={styles.agreeText} onPress={toggleAgreed}>
+                    I have read and agree to the{' '}
+                    <Text accessibilityRole="link" onPress={() => router.push('/terms' as any)} style={styles.legalLink}>Terms of use</Text>
+                    {' '}and{' '}
+                    <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>
+                    , and I allow BharatPath to share my resume, profile, messages and interview recordings with AI companies (OpenAI, outside India, and Sarvam AI) to run its features.
+                  </Text>
+                </View>
+                {invalidField === 'terms' && errorMsg ? (
+                  <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                    {errorMsg}
+                  </Text>
+                ) : null}
+              </View>
             </View>
 
             {/* Submit Button */}
@@ -754,13 +796,6 @@ export function SignUpScreen({
                 <Text style={styles.switchLink}>Sign In</Text>
               </Pressable>
             </View>
-
-            <Text style={styles.legalText}>
-              By creating an account, you agree to BharatPath&apos;s{' '}
-              <Text accessibilityRole="link" onPress={() => router.push('/terms' as any)} style={styles.legalLink}>Terms of use</Text>
-              {' '}and{' '}
-              <Text accessibilityRole="link" onPress={() => router.push('/privacy-policy' as any)} style={styles.legalLink}>Privacy Policy</Text>.
-            </Text>
           </ScrollView>
         </KeyboardFrame>
       </SafeAreaView>
@@ -951,11 +986,24 @@ const styles = StyleSheet.create({
     color: Colors.brandAccent,
     textDecorationLine: 'underline',
   },
-  legalText: {
+  agreeRow: { flexDirection: 'row', gap: 12 },
+  agreeBox: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#5F4DB2',
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+  },
+  agreeBoxTicked: { backgroundColor: '#5F4DB2' },
+  agreeBoxMissed: { borderColor: '#A33A2B' },
+  agreeText: {
+    flex: 1,
     fontFamily: 'GeneralSans-Regular',
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
     color: Colors.text.muted,
-    textAlign: 'center',
   },
 });

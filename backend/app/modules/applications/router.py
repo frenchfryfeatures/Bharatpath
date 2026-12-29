@@ -40,7 +40,7 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.applications import service
+from app.modules.applications import employer_blocks, service
 from app.modules.applications.domain import DEFAULT_TOP_JOBS, MAX_TOP_JOBS
 from app.modules.applications.schemas import (
     ActivityItem,
@@ -148,6 +148,24 @@ async def list_mine(
     """A cursor belongs to the filter it was issued under; keep `status` the
     same while paging."""
     return await service.list_mine(session, ctx=user, cursor=cursor, limit=limit, status=status)
+
+
+@router.get("/employer-blocks", dependencies=[CandidateOnly])
+async def blocked_employers(
+    user: CurrentUser, session: DbSession, job_id: uuid.UUID | None = None
+) -> list[dict[str, str]]:
+    """All blocked companies, or just the one behind a visible job."""
+    return await employer_blocks.list_blocks(session, user, job_id)
+
+
+@router.put("/employer-blocks/{job_id}", dependencies=[CandidateOnly], status_code=204)
+async def block_employer(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> None:
+    await employer_blocks.block(session, user, job_id)
+
+
+@router.delete("/employer-blocks/{job_id}", dependencies=[CandidateOnly], status_code=204)
+async def unblock_employer(job_id: uuid.UUID, user: CurrentUser, session: DbSession) -> None:
+    await employer_blocks.unblock(session, user, job_id)
 
 
 @router.get("/board", dependencies=[CandidateOnly], summary="Student board with exact counts")

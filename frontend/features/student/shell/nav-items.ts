@@ -41,7 +41,6 @@ export function isNavItemActive(href: string, pathname: string): boolean {
   if (href === "/student") {
     return pathname === "/student" || pathname.startsWith("/student/recommended-jobs/");
   }
-  // An employer's AI Interview is an invitation, not practice.
-  if (href === "/student/invites" && pathname.startsWith("/student/ai-interviews")) return true;
+  if (href === "/student/board" && pathname.startsWith("/student/ai-interviews")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

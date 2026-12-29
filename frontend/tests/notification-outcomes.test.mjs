@@ -26,6 +26,13 @@ function component(path, mocks) {
   return exports;
 }
 
+const controls = {
+  "./communication-controls": component("features/admin/communication-controls.tsx", {}),
+  "@/components/ui/select-dropdown": {
+    SelectDropdown: ({ options }) => React.createElement("div", null, options.map((o) => o.label).join(", ")),
+  },
+};
+
 test("admin dashboard separates tap conversion, experimental activity and blocked email", () => {
   const results = {
     routes: [
@@ -53,7 +60,8 @@ test("admin dashboard separates tap conversion, experimental activity and blocke
       return { currentData: results };
     },
   };
-  const { default: Communications } = component("features/admin/communications.tsx", {
+  const { default: Communications, Outcomes } = component("features/admin/communications.tsx", {
+    ...controls,
     "./automation-library": { AutomationLibrary: () => null },
     "next/navigation": { useSearchParams: () => new URLSearchParams() },
     "@/components/layout/header-context": { usePageHeader: () => {} },
@@ -61,7 +69,11 @@ test("admin dashboard separates tap conversion, experimental activity and blocke
     "@/lib/api/error-message": {},
     "@/store/api/base-api": { baseApi: { injectEndpoints: () => api } },
   });
-  const html = renderToStaticMarkup(React.createElement(Communications));
+  const history = renderToStaticMarkup(React.createElement(Communications));
+  assert.match(history, /No notifications yet/);
+  assert.match(history, /Reports/);
+  assert.doesNotMatch(history, /Marketing conversions|Compose notification|Newer|Older/);
+  const html = renderToStaticMarkup(React.createElement(Outcomes));
   for (const label of [
     "Hindi",
     "25.0%",
@@ -105,6 +117,7 @@ function automationUI(permissions, enabled = true) {
     useChangeAutomationMutation: () => [() => {}, {}],
   };
   return component("features/admin/automation-library.tsx", {
+    ...controls,
     "./shared/use-staff": { useMayAct: (key) => permissions.includes(key) },
     "@/store/api/base-api": { baseApi: { injectEndpoints: () => api } },
     "@/lib/api/error-message": component("lib/api/error-message.ts", {

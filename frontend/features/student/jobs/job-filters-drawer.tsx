@@ -188,14 +188,14 @@ export function JobFiltersDrawer({
     : none ? "No jobs match these filters" : `Show ${number.format(count)} ${count === 1 ? "job" : "jobs"}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#0A1931]/40 backdrop-blur-[1px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-50 flex justify-end cursor-pointer bg-[#0A1931]/40 backdrop-blur-[1px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Job filters"
-        className="flex h-full w-full max-w-[460px] flex-col bg-[#FFFCF7] font-sans text-[13px] leading-5 shadow-[-16px_0_48px_rgba(10,25,49,0.18)] outline-none lg:text-[14px]"
+        className="flex h-full w-full max-w-[460px] cursor-auto flex-col bg-[#FFFCF7] font-sans text-[13px] leading-5 shadow-[-16px_0_48px_rgba(10,25,49,0.18)] outline-none lg:text-[14px]"
       >
         <header className="shrink-0 border-b border-[#E7E0D4] px-5 py-4 sm:px-6">
           <div className="flex items-center justify-between gap-3">

@@ -89,7 +89,7 @@ export const collegeStudentsApi = baseApi.injectEndpoints({
       applications: Array<{ job_title: string; employer_name: string; employer_logo_url?: string | null; job_location: string | null; stage: string; applied_at: string; updated_at: string }>;
       analytics: { total: number; open: number; by_stage: Record<string, number>; reached: Record<string, number> };
     }, string>({ query: (id) => `/college/students/${id}/details` }),
-    getCollegeStudentResume: builder.query<{ confirmed_at: string | null; text: string | null; fields: Record<string, unknown>; structured_resume?: StructuredResume | null; structured_status?: StructuredStatus; file_url: string | null; file_mime: string | null; source: string }, string>({ query: (id) => `/college/students/${id}/resume` }),
+    getCollegeStudentResume: builder.query<{ confirmed_at: string | null; text: string | null; fields: Record<string, unknown>; structured_resume?: StructuredResume | null; study_levels?: string[]; structured_status?: StructuredStatus; file_url: string | null; file_mime: string | null; source: string }, string>({ query: (id) => `/college/students/${id}/resume` }),
     getCollegeStudents: builder.query<
       VisibleStudentsPage,
       {

@@ -1,12 +1,12 @@
 "use client";
 
+import { EmployerSafety } from "@/features/student/support/employer-safety";
 import { useRef, useState } from "react";
 import { ArrowUpDown, Search, Mail, CheckCircle, CircleX } from "lucide-react";
 import Link from "next/link";
 import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Skeleton } from "@/components/common/loading";
-import { InterviewInvitations } from "@/features/student/ai-interviews/ways-in";
 import { StudentPage } from "@/features/student/shell";
 import { StudentErrorState } from "@/features/student/components/student-error-state";
 import {
@@ -214,7 +214,6 @@ export function InvitesPage() {
             </div>
           )}
         </div>
-        <InterviewInvitations />
         {result ? (
           <div
             role="status"
@@ -326,6 +325,12 @@ export function InvitesPage() {
                           <p className="mt-1 truncate text-[13px] text-slate-600">
                             {i.employer_name ?? "Employer"}
                           </p>
+                          <EmployerSafety
+                            jobId={i.job_id}
+                            name={i.employer_name ?? "Employer"}
+                            content={"Invitation " + i.id + " · " + (i.job_title ?? "Job invitation")}
+                            onChange={() => void inbox.refetch()}
+                          />
                         </div>
                       </div>
                       <p className="text-[13px] text-slate-600">

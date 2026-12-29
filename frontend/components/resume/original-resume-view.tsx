@@ -8,7 +8,7 @@
  * viewer. A resume built in the Bharatpath Builder is the PDF of the template
  * the candidate chose, so it is shown the same way. What we *read* from the
  * file (the structured details) is a separate thing -- parsing feeds scoring
- * and search -- and appears below, collapsed, never in place of the document.
+ * and search -- and appears alongside the original document.
  *
  * Falls back to the structured view when there is no file (a typed resume),
  * when the file is a Word document (browsers cannot draw one), or when the
@@ -38,6 +38,8 @@ type OriginalResumeProps = {
   fileUrl?: string | null;
   fileMime?: string | null;
   structured?: StructuredResume | null;
+  studyLevels?: string[];
+  text?: string | null;
   structuredStatus?: StructuredStatus | string | null;
   height?: number;
 };
@@ -60,12 +62,14 @@ function ResumeFileView({
   fileUrl,
   fileMime,
   structured,
+  studyLevels,
+  text,
   structuredStatus,
   height = 720,
 }: OriginalResumeProps) {
   const canTryFile = Boolean(fileUrl) && (!fileMime || fileMime === "application/pdf");
   const [file, setFile] = useState<FileState>(canTryFile ? { kind: "loading" } : { kind: "unviewable" });
-  const [showDetails, setShowDetails] = useState(false);
+  const [showDetails, setShowDetails] = useState(Boolean(structured));
 
   useEffect(() => {
     if (!fileUrl || !canTryFile) return;
@@ -98,7 +102,9 @@ function ResumeFileView({
   }, [file]);
 
   const details = structured
-    ? <StructuredResumeView resume={structured} />
+    ? <StructuredResumeView resume={structured} studyLevels={studyLevels} />
+    : text?.trim()
+    ? <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-4 text-sm leading-6 text-[#344054]">{text}</p>
     : <StructuredResumeUnavailable status={(structuredStatus ?? "UNAVAILABLE") as StructuredStatus} />;
 
   if (file.kind === "loading") {
@@ -128,21 +134,23 @@ function ResumeFileView({
 
   return (
     <div className="space-y-3">
+      {(structured || text?.trim()) && (
+        <button
+          type="button"
+          onClick={() => setShowDetails((open) => !open)}
+          aria-expanded={showDetails}
+          className="text-[13px] font-semibold text-[#315c9f] underline underline-offset-2"
+        >
+          {showDetails ? "Hide resume details" : "Show resume details"}
+        </button>
+      )}
+      {showDetails && details}
       <iframe
         title="Resume as provided by the candidate"
         src={file.url}
         className="w-full rounded-lg border border-[#dfe4ec] bg-white"
         style={{ height }}
       />
-      <button
-        type="button"
-        onClick={() => setShowDetails((open) => !open)}
-        aria-expanded={showDetails}
-        className="text-[12px] font-semibold text-[#315c9f] underline underline-offset-2"
-      >
-        {showDetails ? "Hide the details we read from it" : "Show the details we read from it"}
-      </button>
-      {showDetails && details}
     </div>
   );
 }

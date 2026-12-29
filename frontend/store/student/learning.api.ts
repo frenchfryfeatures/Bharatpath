@@ -150,7 +150,7 @@ export const learningApi = baseApi.injectEndpoints({
     getInterviewHistory: builder.query<InterviewHistory[], void>({ query: () => "/candidate/interview/history", providesTags: ["Student"] }),
     getInterviewRecordings: builder.query<Array<{ question_index: number; prompt: string; url: string; transcript: string | null }>, string>({ query: (id) => `/candidate/interview/sessions/${id}/recordings` }),
     getInterviewReport: builder.query<InterviewReport, string>({ query: (id) => `/candidate/interview/sessions/${id}/report` }),
-    getApplicationMessages: builder.query<Array<{ id: string; kind: string; body: string; scheduled_at: string | null; link: string | null; employer_name: string | null; created_at: string }>, string>({ query: (id) => `/candidate/applications/${id}/messages` }),
+    getApplicationMessages: builder.query<Array<{ id: string; kind: string; body: string; scheduled_at: string | null; link: string | null; employer_name: string | null; created_at: string }>, string>({ query: (id) => `/candidate/applications/${id}/messages`, providesTags: ["Application"] }),
     checkoutInterview: builder.mutation<PaymentCheckout, { scope: string; acknowledge_no_score_increase: boolean; mode?: "VIDEO"; consent_version?: string }>({
       query: ({ scope, ...body }) => ({ url: "/candidate/interview/checkout", method: "POST", headers: deviceHeaders(scope), body }),
     }),

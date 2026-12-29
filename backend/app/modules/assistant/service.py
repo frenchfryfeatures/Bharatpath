@@ -30,6 +30,7 @@ from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.content_safety import unsafe_content
 from app.core.db import connection_given_back
 from app.core.errors import AppError, ValidationError
 from app.core.logging import get_logger
@@ -238,6 +239,15 @@ async def respond(
     except StateInvalidError as exc:
         raise AssistantStateInvalidError() from exc
     await enforce("assistant.message", subject=str(user_id))
+    safe_reply = AssistantReply(
+        reply="I can help you find jobs, review applications and prepare for interviews. "
+        "Please ask a different career question.",
+        action="REPLY",
+        suggestions=[],
+        state=encode_state(state),
+    )
+    if unsafe_content(payload.message):
+        return safe_reply
 
     # Jobs no longer on the board drop out of view, so "the second one" is
     # always counted among jobs the candidate can still open.
@@ -253,6 +263,8 @@ async def respond(
     )
     async with connection_given_back(session):
         plan = await _plan(context)
+    if any(unsafe_content(copy) for copy in (plan.reply, plan.reply_if_empty, *plan.suggestions)):
+        return safe_reply
     logger.info("assistant_action", action=plan.action)
 
     reply = AssistantReply(

@@ -127,7 +127,13 @@ export function AccountStep({
   }, [onDraftChange, fullName, email, phone, city, workStatus, referralCode, resumeDetails, selectedResumeFile, resumeName]);
   useEffect(() => () => { previewRequest.current++; }, []);
 
+  const askToAgree = () => {
+    setErrors((current) => ({ ...current, terms: "Tick this box first, so that we can read your resume." }));
+    focusFormError();
+  };
   const readResume = async (file: File | null) => {
+    // Reading it sends it to an AI company: not before the box is ticked.
+    if (file && !existingAccount && !agreed) { askToAgree(); return; }
     const requestId = ++previewRequest.current;
     setResumeError(undefined);
     if (!file) { setReading(false); return; }
@@ -170,7 +176,9 @@ export function AccountStep({
     city?: string;
     phone?: string;
     workStatus?: string;
+    terms?: string;
   }>({});
+  const [agreed, setAgreed] = useState(false);
   const passwordRequirements = [
     {
       label: `At least ${MIN_CANDIDATE_PASSWORD_LENGTH} characters`,
@@ -231,6 +239,7 @@ export function AccountStep({
         ? undefined
         : "Enter a valid email address.",
       password: passwordError(password, "CANDIDATE"),
+      terms: agreed ? undefined : "Tick the box to create your account.",
     };
     setErrors(next);
     setConfirmTouched(true);
@@ -349,6 +358,13 @@ export function AccountStep({
       {errorNote}
 
       {detailsError && <ErrorNote>{detailsError}</ErrorNote>}
+      {!existingAccount && (
+        <SignUpTerms
+          checked={agreed}
+          error={errors.terms}
+          onChange={(ticked) => { setAgreed(ticked); setErrors((current) => ({ ...current, terms: undefined })); }}
+        />
+      )}
       {!existingAccount && onResumeSelected && (
         <Field
           id="signup-resume"
@@ -375,7 +391,12 @@ export function AccountStep({
                 accept=".pdf,.docx"
                 aria-describedby="signup-resume-hint"
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                onClick={(event) => {
+                  if (!agreed) { event.preventDefault(); askToAgree(); }
+                }}
                 onChange={(event) => {
+                  // A file dropped on the box never clicked it.
+                  if (!agreed) { event.target.value = ""; askToAgree(); return; }
                   const file = event.target.files?.[0] ?? null;
                   setSelectedResumeFile(file);
                   onResumeSelected(file);
@@ -788,7 +809,6 @@ export function AccountStep({
       </div>
 
       <div className="flex flex-col gap-3">
-        {!existingAccount && <SignUpTerms className="text-center" />}
         <div className="flex gap-2">
           <PillButton
             type="submit"

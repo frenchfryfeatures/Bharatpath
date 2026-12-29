@@ -17,6 +17,7 @@ from typing import Any, Literal
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import AuditAction, audit_event
 from app.core.auth import membership as membership_lookup
 from app.core.auth.directory import DirectoryError, InviteOutcome, get_account_directory
 from app.core.errors import AppError, ConflictError, NotFoundError
@@ -719,4 +720,39 @@ async def candidates_signed_up_before(
     """Candidate accounts older than `before`, for the incomplete-profile sweep."""
     return await repository.candidates_signed_up_before(
         session, before=before, after_id=after_id, limit=limit
+    )
+
+
+async def record_sign_up_agreement(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    pool: str,
+    version: str,
+    surface: str,
+    ticked_at: datetime | None,
+    request_id: str | None,
+) -> None:
+    """Write down that this account ticked the box at sign-up: who, when, which words.
+
+    An audit row, so it cannot be edited and it outlives the account. The first
+    one for a version is the record; sending it again writes nothing.
+    """
+    action = AuditAction.SIGN_UP_AGREEMENT_ACCEPTED
+    if await repository.has_audit_event(
+        session, actor_id=user_id, action=action.value, version=version
+    ):
+        return
+    metadata = {"version": version, "surface": surface}
+    if ticked_at is not None:
+        metadata["ticked_at_device"] = ticked_at.isoformat()
+    await audit_event(
+        session,
+        action=action,
+        actor_id=user_id,
+        actor_role=pool,
+        target_type="user",
+        target_id=user_id,
+        request_id=request_id,
+        metadata=metadata,
     )

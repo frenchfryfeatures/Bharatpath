@@ -758,6 +758,27 @@ async def test_all_three_groups_raise_disputes_and_staff_close_them(
     assert {d["id"] for d in theirs.json()} == {candidate_dispute.json()["id"]}
 
 
+async def test_candidate_reports_reach_staff_without_exposing_text_in_queue(
+    client: Any, mint_token: Any
+) -> None:
+    agent = await _staff(mint_token, "SUPPORT_AGENT")
+    candidate = (await _applied(client, mint_token))["candidate"]
+    for label in ("Employer message report", "AI reply report"):
+        description = f"{label}\nReason: Spam or scam\nReported text:\nSend me your password."
+        report = await client.post(
+            DISPUTES,
+            json={"kind": "OTHER", "description": description},
+            headers=candidate["headers"],
+        )
+        assert report.status_code == 201, report.text
+        case_id = report.json()["id"]
+        row = await _find(client, f"{ADMIN}/disputes", agent["headers"], case_id)
+        assert row and row["report_label"] == label and "description" not in row
+        detail = await client.get(f"{ADMIN}/disputes/{case_id}", headers=agent["headers"])
+        assert detail.json()["description"] == description
+        assert detail.json()["report_label"] == label
+
+
 async def test_a_dispute_cannot_name_someone_elses_application(
     client: Any, mint_token: Any
 ) -> None:

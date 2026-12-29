@@ -64,7 +64,7 @@ export function StudentSidebarContent({
       collapsed ? "justify-center px-2 py-2.5" : "gap-2.75 px-2.75 py-2.5",
       active
         ? "bg-[#F1EAF7] text-[#0A1931]"
-        : "text-[#5F6B80] hover:bg-[#F7F4EC] hover:text-[#0A1931]",
+        : "group text-[#5F6B80] hover:bg-[#F7F4EC] hover:text-[#0A1931]",
     ].join(" ");
 
   return (
@@ -159,7 +159,11 @@ export function StudentSidebarContent({
               title={collapsed ? item.label : undefined}
               className={rowClass(active)}
             >
-              <Icon size={16} strokeWidth={active ? 2.4 : 1.9} className="shrink-0" />
+              <Icon
+                size={16}
+                strokeWidth={active ? 2.8 : 2.5}
+                className={active ? "shrink-0" : "shrink-0 text-[#324563] group-hover:text-[#0A1931]"}
+              />
               {!collapsed ? item.label : null}
             </Link>
           );
