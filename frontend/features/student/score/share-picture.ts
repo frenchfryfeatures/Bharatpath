@@ -14,9 +14,9 @@ export const CARD = { width: 1080, height: 1350 } as const;
 const EDGE = 81;
 const FONT = '"General Sans", sans-serif';
 
-/** The picture's own purple, from the bottom left to the top right, for when it did not load. */
-const PURPLES = ["#2A1A7E", "#3D2AA4", "#5F48D6"];
-const LILAC = "#C9BCFB";
+/** The card's purple, flat: the picture's own, and what is there when it did not load. */
+const PURPLE = "#5F4DB2";
+const LILAC = "#DDD4FF";
 /** The picture behind the words. The app draws the same one (`components/cards/cardArtXml.ts`). */
 export const CARD_ART = "/images/bharatpath-card.svg";
 
@@ -72,9 +72,7 @@ export function drawCard(context: CanvasRenderingContext2D, words: CardWords, lo
   };
 
   context.clearRect(0, 0, width, height);
-  const purple = context.createLinearGradient(0, height, width, 0);
-  PURPLES.forEach((colour, at) => purple.addColorStop(at / 2, colour));
-  context.fillStyle = purple;
+  context.fillStyle = PURPLE;
   context.fillRect(0, 0, width, height);
   if (art) context.drawImage(art, 0, 0, width, height);
   context.textBaseline = "alphabetic";

@@ -140,7 +140,7 @@ export function ShareCard({ score, backHref }: { readonly score: Score; readonly
       ) : (
         <div className="mx-auto grid w-full max-w-[380px] gap-5 md:max-w-[820px] md:grid-cols-[380px_minmax(0,1fr)] md:items-center md:gap-8">
           <canvas ref={canvas} width={CARD.width} height={CARD.height} role="img" aria-label={cardInWords(words)}
-            className="block h-auto w-full rounded-[26px] bg-[#3D2AA4] shadow-[0_18px_40px_rgba(10,25,49,0.22)]" />
+            className="block h-auto w-full rounded-[26px] bg-[#5F4DB2] shadow-[0_18px_40px_rgba(10,25,49,0.22)]" />
           <div className="flex flex-col gap-4">
             {picture ? (
               <PillButton onClick={() => void share()} disabled={!drawn || busy} className="w-full"><Share2 size={18} aria-hidden="true" /> Share</PillButton>

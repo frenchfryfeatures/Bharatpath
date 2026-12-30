@@ -177,7 +177,7 @@ export function ShareResultScreen({
                   </Text>
                 ) : null}
                 <View style={styles.dateRow}>
-                  <CalendarBlank size={15} color="#C9BCFB" />
+                  <CalendarBlank size={15} color="#DDD4FF" />
                   <Text style={styles.dateMeta} numberOfLines={1}>
                     SCORED FROM MY RESUME · {formattedDate}
                   </Text>
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   },
   shareCard: {
     width: '100%',
-    backgroundColor: '#3D2AA4',
+    backgroundColor: '#5F4DB2',
     borderRadius: 26,
     padding: 24,
     aspectRatio: 4 / 5,
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
     fontFamily: 'SpaceMono-Regular',
     fontSize: 14,
     lineHeight: 20,
-    color: '#C9BCFB',
+    color: '#DDD4FF',
     paddingBottom: 13,
   },
   revealedBandText: {
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.6,
-    color: '#C9BCFB',
+    color: '#DDD4FF',
   },
   actionButtonsRow: {
     flexDirection: 'row',
