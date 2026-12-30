@@ -25,6 +25,7 @@ option is worse than Others because the person may not notice it.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections import Counter
@@ -150,6 +151,7 @@ def canonical(text: str) -> list[str]:
     return [word for word in value.split() if word not in _STOPWORDS]
 
 
+@functools.lru_cache(maxsize=4096)
 def features(text: str) -> Counter[str]:
     """Words (weight 2) and their character trigrams (weight 1)."""
     out: Counter[str] = Counter()

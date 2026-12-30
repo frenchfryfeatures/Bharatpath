@@ -6,6 +6,7 @@
  * Accepting files an application at SHORTLISTED; declining is final for that
  * job. Reading invitations is not paywalled, and neither is answering.
  */
+import { EmployerSafety } from '@/components/support/EmployerSafety';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -33,6 +34,7 @@ import {
   type Invitation,
 } from '@/services/api/invitations';
 import { getInitials } from '@/utils/helpers';
+import { Colors } from '@/theme/tokens';
 import { boardDate } from './board-filters';
 import {
   answeredInviteText,
@@ -93,12 +95,14 @@ function Choice({
 }
 
 function InvitationCard({
+  onBlockChange,
   item,
   busy,
   onAnswer,
   onOpenApplication,
   onOpenJob,
 }: {
+  onBlockChange: () => void;
   item: Invitation;
   busy: boolean;
   onAnswer: (item: Invitation, action: 'accept' | 'decline') => void;
@@ -167,6 +171,12 @@ function InvitationCard({
           <Text style={s.highlight}>View application</Text>
         </Pressable>
       ) : null}
+      <EmployerSafety
+        jobId={item.job_id}
+        name={company}
+        content={'Invitation ' + item.id + ' · ' + (item.job_title ?? 'Job invitation')}
+        onChange={onBlockChange}
+      />
       {item.job_title ? (
         <Pressable accessibilityRole="link" hitSlop={8} onPress={() => onOpenJob?.(item.job_id)}>
           <Text style={s.highlight}>View job details</Text>
@@ -293,9 +303,9 @@ export function InvitesScreen({
           {all.length > 0 && (
             <>
               <View style={[s.row, s.search]}>
-                <MagnifyingGlass size={18} color="#52657B" />
+                <MagnifyingGlass size={16} color="#5F6B80" />
                 <TextInput
-                  style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular' }}
+                  style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular', fontSize: 15 }}
                   maxLength={120}
                   accessibilityLabel="Search invitations"
                   placeholder="Search by role or company"
@@ -387,6 +397,7 @@ export function InvitesScreen({
           onRefresh={refresh}
           renderItem={({ item }) => (
             <InvitationCard
+              onBlockChange={() => void refresh()}
               item={item}
               busy={answering !== null}
               onAnswer={confirm}
@@ -447,10 +458,10 @@ const s = StyleSheet.create({
   search: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#E6DECF',
-    borderRadius: 13,
-    minHeight: 44,
-    paddingHorizontal: 11,
+    borderColor: Colors.surface.border,
+    borderRadius: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
   },
   card: {
     gap: 12,

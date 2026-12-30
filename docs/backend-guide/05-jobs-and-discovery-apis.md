@@ -835,6 +835,73 @@ this section is the contract. All four routes need the `CANDIDATE` role and
 *unconfirmed* resume version; scoring starts only when that version is
 confirmed after payment ([04](04-resume-and-scoring-apis.md) §9).
 
+### `GET /candidate/onboarding` — where to continue
+
+Any signed-in candidate can ask. `next_step` is `HOME` for a current or past
+personal member, someone who confirmed a resume, or a college member who
+completed their details. Otherwise a new upload opens `REVIEW`, followed in
+priority by a paused quick build (`RESUME` with `quick_step` from 1 to 5),
+a draft ready to check (`REVIEW`), or `RESUME` for someone starting out.
+Approval leads to `PAYMENT` or, with access, `HOME`.
+
+`has_access` and `through_college` follow the subscription endpoint. Home
+uses `resume_state` (`NONE`, `WAITING`, `SAVED`) to offer the right action.
+`review_version_id` is the resume to open on "Check your details": a newer
+upload the draft has yet to use, or one saved before approving existed. Open
+it with `POST /candidate/resume-builder/draft/from-resume`. When it is null,
+show the draft.
+`score_due` requires access, approval and no earlier confirmation.
+`profile_percent` and `missing_fields` (key, label and editor `held_by`,
+either `RESUME` or `DETAILS`) include the pending review without saving it.
+For somebody already in, with a saved resume, they count the saved profile, as
+the profile and insights pages do. "Check your details" sends `?check=true` to
+have them count what is on the page instead.
+
+`applications_yesterday` is how many applications everybody sent yesterday, in
+Indian time, for the strip on "Your resume". It is counted once a day and is
+null under 100: draw no strip then, and never a number of your own.
+
+### `POST /candidate/onboarding/approve` — "Continue" on Check your details
+
+Open before payment, and safe to send twice.
+
+```json
+{ "expected_updated_at": "<the draft's updated_at>",
+  "details": { "gender": "FEMALE", "course_type": "FULL_TIME" } }
+```
+
+An upload nobody changed keeps its own file. Anything else, pasted text
+included, becomes a new PDF of the draft. `resume_version_id` is only for
+"Use my file as it is", when we could not read it.
+
+`details` takes `phone`, `gender`, `work_status`, `course`, `course_type`,
+`annual_salary`, `annual_salary_currency` and `notice_period`. Send them here
+and not to `/profile/details`: that would change the open draft. Any other key
+is ignored, and `phone` is used only when the profile has none.
+
+**Answers it cannot use never refuse the student.** A reversed date, a course
+of nine years or a skill of 90 letters is left out of the profile and shown in
+`missing_fields` where it is required. A `FRESHER` answer is believed over
+dated work, and someone in a job is asked for their notice period. The errors
+are:
+
+| Status | `code` | When |
+|---|---|---|
+| 409 | `draft_changed` | The draft was edited elsewhere since |
+| 422 | `resume_details_missing` | No name, or no experience, internship, project, education or skill |
+| 422 | `resume_builder_personal_detail` | The draft states a date of birth, marital status or the like |
+| 503 | `resume_renderer_unavailable` | A new PDF is needed and cannot be drawn. Nothing is saved |
+
+**Response** — the same body as `GET /candidate/onboarding`. With access
+already, the resume also goes for its first score.
+
+### `POST /candidate/onboarding/finish` — after payment
+
+Call it when payment or a college seat opens access. It confirms the approved
+resume if none was ever confirmed (`score_due`), and otherwise does nothing.
+A file read again after it was approved is still the one that is scored.
+402 `subscription_required` without access.
+
 ### `GET /candidate/profile/form` — the field definitions
 
 Both apps draw the form from this rather than keeping their own copies.
@@ -856,6 +923,30 @@ Each field also carries `rules`, and `rules.visible_when` says when to draw it.
 **`PROFILE`** (2026-12-26, `team_size_managed`) means: in the profile, for
 everybody, and never at sign-up. A client that does not know a value leaves the
 field out.
+
+### `GET` and `PUT /candidate/profile/career` — every job, internship, project and study
+
+`GET` gives `experience`, `projects` and `education` in the order they are printed, the builder's
+"More" (`certifications`, `languages`, `achievements`, `interests`, `other_sections`), `records` (what each
+job and study holds beside the resume: salary, notice period, industry, course), `study_levels` (one for
+each study), `team_size_managed`, a `revision`, and `resume`:
+
+| `resume` | What a changed list does |
+|---|---|
+| `NONE` | Nothing is published yet. The lists are saved in the builder draft. |
+| `BUILT` | Our own resume is drawn again, as a new unconfirmed version. |
+| `FILE`, `TEXT` | They gave us a file or a text. `409 resume_choice_needed` (`params.resume`) until the save says `resume_choice`: `NEW` makes a resume of ours, `KEEP` saves the profile and leaves theirs. |
+
+`PUT` takes the lists, `records`, `team_size_managed` and `expected_revision` (`409 profile_changed` when it is
+an older one), and optionally the five lists of "More", `no_job_yet` and `resume_choice`. A list that is not
+sent, as from an older app, stays as it is. A date of birth or another personal detail written in `interests` or
+`other_sections` is `422 resume_builder_personal_detail`. It answers as `GET` does, with `profile` beside it.
+A salary alone, or another order alone, makes no resume. Only an entry that was changed is checked:
+`422 career_entry_invalid` with `params.section`, `entry`, `field` and `reason` (`END_BEFORE_START`,
+`TOO_FAR_AHEAD`, `TOO_LONG`, `TOO_HIGH`, `NOT_A_LINK`, `NOT_A_DATE`). A missing answer never refuses a save.
+Marks and a link the resume was read with are not checked again, and marks without `%` or `CGPA` ("450/500") are
+their own words. Adding a job makes them experienced and removing the last one a fresher; nothing else changes that.
+While `records.experience_years` is null, a total they typed stays until the dates of the jobs change.
 
 ### `GET /candidate/profile/details` — read it back
 
@@ -908,8 +999,9 @@ never scored, never an employer filter, never a matching term).
   the current-job fields.
 - `422 profile_date_in_future` names in `params.fields` a work date after this
   month, or a study year further ahead than a course can run (2026-12-24).
-  `422 education_years_invalid` is a course longer than seven years, and
-  `422 employment_dates_invalid` a job that ends in the month it began.
+  `422 education_years_invalid` is a course longer than seven years (ten for a
+  PhD), and `422 employment_dates_invalid` a job that ends before it began. A date
+  this save does not change is never refused.
   **Filling the profile from a CV never answers these**: a date the CV has
   wrong is left empty and everything else is kept.
 - `resume_version_id` may be **any version of the caller's CV**: the save
@@ -948,8 +1040,10 @@ not paywalled.
   leaves that dimension out. Lists hold up to 5, trimmed and de-duplicated.
   `work_modes`: `ONSITE` `HYBRID` `REMOTE`. `job_types`: `FULL_TIME`
   `PART_TIME` `CONTRACT` `INTERNSHIP` `FREELANCE`.
-- **`PUT` needs a completed profile**: `409 profile_incomplete` before. `GET`
-  always answers, with `profile_completed`, so the tab can say why.
+- **Open to every student, however little of the profile is filled in**
+  (2026-12-29). `409 profile_incomplete` is gone. `profile_completed` is always
+  `true` and says nothing about the profile: older apps keep the form shut
+  while it is `false`.
 - **Stored as its own block** (`career.preferences`), so saving the onboarding
   form never erases it. `preferred_locations` and `preferred_salary*` are the
   profile details' own fields, written in place -- one copy, not two.

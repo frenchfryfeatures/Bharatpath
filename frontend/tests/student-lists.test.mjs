@@ -31,8 +31,9 @@ function leadsToThePlans(tree) {
 
 function jobPage(list) {
   const page = component("features/student/jobs/job-feed.tsx", {
-    "@/store/student": { useGetStudentJobFeedCountQuery: () => ({ data: 1 }), useLazyGetStudentJobFeedQuery: () => [() => {}] },
-    "@/store/hooks": { useAppDispatch: () => () => {}, useAppSelector: () => null },
+    "@/store/student": { selectJobQualifiedOnly: "qualified", useGetStudentJobFeedCountQuery: () => ({ data: 1 }), useLazyGetStudentJobFeedQuery: () => [() => {}] },
+    "./job-filter-values": component("features/student/jobs/job-filter-values.ts", {}).exports,
+    "@/store/hooks": { useAppDispatch: () => () => {}, useAppSelector: (pick) => (pick === "qualified" ? false : null) },
     "@/lib/hooks/use-page-search": { usePageSearch: () => ["", () => {}] },
     "@/lib/hooks/use-debounced-value": { useDebouncedSearch: (value) => value },
     "@/lib/pagination/use-cursor-load-more": { useCursorLoadMore: () => ({ items: [], isLoading: false, retry: again, ...list }) },
@@ -71,12 +72,16 @@ test("an empty job list promises no place, and opens the filters, whether or not
   // The app says the same (mobile-app/tests/job-list-states.cjs).
   assert.equal(said(), "No jobs match right now. Change your filters, or check back soon.");
   nodes(nodes(draw()).find((node) => node.type === "EmptyState").props.action).find((node) => node.type === "button").props.onClick();
-  nodes(draw()).find((node) => node.type === "JobFiltersDrawer").props.onApply({ qualifiedOnly: null, workMode: null, location: "Pune", skill: "", minSalaryMinor: null });
+  const drawer = nodes(draw()).find((node) => node.type === "JobFiltersDrawer").props;
+  assert.equal(drawer.open, true);
+  drawer.onApply({ verifiedOnly: false, qualifiedOnly: false, workMode: null, location: "Pune", skill: "", minSalaryMinor: null });
   assert.equal(said(), "No jobs match these filters. Try clearing a filter.");
 });
 
 function courseList(courses) {
   const page = component("app/(portal)/student/courses/page.tsx", {
+    "@/lib/api/error-message": messages,
+    "@/features/student/courses/course-filters": component("features/student/courses/course-filters.ts", {}).exports,
     "@/lib/format/money": { formatMinor: () => "₹499" },
     "@/store/student": { useGetStudentCoursesQuery: () => courses },
     "@/features/student/components": { StudentErrorState, StatusChip: "StatusChip" },

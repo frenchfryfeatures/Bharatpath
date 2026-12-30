@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ConfigValue
+from app.modules.ai_interviews.copy import FEEDBACK_CONSENTS
+from app.modules.ai_interviews.domain import OPEN_INVITATION
 from app.modules.ai_interviews.models import (
     AiInterview,
     AiInterviewAnswer,
@@ -23,6 +26,7 @@ from app.modules.ai_interviews.models import (
     AiInterviewPackage,
     AiInterviewProduct,
     AiInterviewQuestion,
+    AiInterviewReview,
     AiInterviewSetup,
 )
 
@@ -240,12 +244,19 @@ async def lock_interview(session: AsyncSession, *, interview_id: uuid.UUID, purp
     )
 
 
+def _visible_to_candidate() -> Any:
+    # Hide pending invitations, but keep interviews already taken or in progress.
+    return (AiInterview.state != OPEN_INVITATION) | ~func.employer_contact_blocked(
+        AiInterview.candidate_id, AiInterview.tenant_id
+    )
+
+
 async def mine(
     session: AsyncSession, *, candidate_id: uuid.UUID, limit: int = 50
 ) -> list[AiInterview]:
     result = await session.execute(
         select(AiInterview)
-        .where(AiInterview.candidate_id == candidate_id)
+        .where(AiInterview.candidate_id == candidate_id, _visible_to_candidate())
         .order_by(AiInterview.invited_at.desc(), AiInterview.id.desc())
         .limit(limit)
     )
@@ -260,7 +271,9 @@ async def get_mine(
     for_update: bool = False,
 ) -> AiInterview | None:
     query = select(AiInterview).where(
-        AiInterview.id == interview_id, AiInterview.candidate_id == candidate_id
+        AiInterview.id == interview_id,
+        AiInterview.candidate_id == candidate_id,
+        _visible_to_candidate(),
     )
     if for_update:
         # NO KEY: an answer's foreign key may still be checked against it.
@@ -436,3 +449,105 @@ async def kinds_by_job(session: AsyncSession, *, job_ids: list[uuid.UUID]) -> di
         {"ids": job_ids},
     )
     return {row.job_id: row.kind for row in result}
+
+
+# --- the AI feedback: every query runs with one organisation bound --------------------------
+async def get_for_employer(session: AsyncSession, *, interview_id: uuid.UUID) -> AiInterview | None:
+    result = await session.execute(
+        select(AiInterview)
+        .where(AiInterview.id == interview_id)
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
+
+
+async def review_of(session: AsyncSession, *, interview_id: uuid.UUID) -> AiInterviewReview | None:
+    result = await session.execute(
+        select(AiInterviewReview)
+        .where(AiInterviewReview.interview_id == interview_id)
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
+
+
+async def claim_review(
+    session: AsyncSession, *, interview: AiInterview, now: datetime, hold: timedelta
+) -> AiInterviewReview | None:
+    """The interview's review, for this worker alone until `hold` has passed. None
+    when it is finished or another worker has it."""
+    await session.execute(
+        pg_insert(AiInterviewReview)
+        .values(
+            id=uuid.uuid4(),
+            interview_id=interview.id,
+            tenant_id=interview.tenant_id,
+            candidate_id=interview.candidate_id,
+            status="PENDING",
+        )
+        .on_conflict_do_nothing(index_elements=["interview_id"])
+    )
+    result = await session.execute(
+        update(AiInterviewReview)
+        .where(
+            AiInterviewReview.interview_id == interview.id,
+            AiInterviewReview.status == "PENDING",
+            or_(AiInterviewReview.busy_until.is_(None), AiInterviewReview.busy_until <= now),
+        )
+        .values(
+            busy_until=now + hold, attempts=AiInterviewReview.attempts + 1, updated_at=func.now()
+        )
+        .returning(AiInterviewReview)
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
+
+
+async def save_review(session: AsyncSession, *, interview_id: uuid.UUID, **changes: Any) -> bool:
+    """False when it has been finished or deleted meanwhile."""
+    result = await session.execute(
+        update(AiInterviewReview)
+        .where(
+            AiInterviewReview.interview_id == interview_id, AiInterviewReview.status == "PENDING"
+        )
+        .values(**changes, updated_at=func.now())
+        .returning(AiInterviewReview.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def delete_review(session: AsyncSession, *, interview_id: uuid.UUID) -> None:
+    await session.execute(
+        delete(AiInterviewReview).where(AiInterviewReview.interview_id == interview_id)
+    )
+
+
+async def without_feedback(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    now: datetime,
+    quiet_since: datetime,
+    limit: int,
+) -> list[AiInterview]:
+    """Submitted interviews nobody has written about since `quiet_since`.,
+    whose student was told that somebody would."""
+    result = await session.execute(
+        select(AiInterview)
+        .outerjoin(AiInterviewReview, AiInterviewReview.interview_id == AiInterview.id)
+        .where(
+            AiInterview.tenant_id == tenant_id,
+            AiInterview.state == "SUBMITTED",
+            AiInterview.recordings_deleted_at.is_(None),
+            AiInterview.recordings_delete_after > now,
+            AiInterview.submitted_at <= quiet_since,
+            AiInterview.consent_version.in_(FEEDBACK_CONSENTS),
+            or_(
+                AiInterviewReview.id.is_(None),
+                (AiInterviewReview.status == "PENDING")
+                & (AiInterviewReview.updated_at <= quiet_since),
+            ),
+        )
+        .order_by(AiInterview.submitted_at, AiInterview.id)
+        .limit(limit)
+    )
+    return list(result.scalars())

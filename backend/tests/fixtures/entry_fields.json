@@ -1,0 +1,70 @@
+{
+  "about": "Every box of a job, an internship, a project and a qualification, in the order the forms ask. The server, the app and the website are each tested against this file (docs/superpowers/specs/2026-12-29-career-details-everywhere-design.md, section 3).",
+  "words": {
+    "asked": "the label above the box",
+    "shown": "the label beside the answer; empty when another line says it",
+    "needed": "always; latest: the latest job only; degree: PhD, Master's and Bachelor's; others: only when Others was chosen; never",
+    "private": "the student and our team only",
+    "more": "under More details (optional)"
+  },
+  "fields": {
+    "job": [
+      { "key": "is_current", "asked": "Are you currently employed here?", "shown": "", "needed": "always" },
+      { "key": "company", "asked": "Company name", "shown": "Company name", "needed": "always" },
+      { "key": "job_title", "asked": "Job title", "shown": "Job title", "needed": "always" },
+      { "key": "start_date", "asked": "Employment starting month", "shown": "Starting month", "needed": "always" },
+      { "key": "end_date", "asked": "Employment ending month", "shown": "Ending month", "needed": "always" },
+      { "key": "annual_salary_currency", "asked": "Salary currency", "shown": "", "needed": "latest", "private": true },
+      { "key": "annual_salary", "asked": "Annual salary", "shown": "Annual salary", "needed": "latest", "private": true },
+      { "key": "notice_period", "asked": "Notice period", "shown": "Notice period", "needed": "latest", "private": true },
+      { "key": "industry", "asked": "Industry", "shown": "Industry", "needed": "never", "private": true },
+      { "key": "department", "asked": "Department", "shown": "Department", "needed": "never", "private": true },
+      { "key": "role_category", "asked": "Role category", "shown": "Role category", "needed": "never", "private": true },
+      { "key": "job_role", "asked": "Job role", "shown": "Job role", "needed": "never", "private": true },
+      { "key": "description", "asked": "Description", "shown": "Description", "needed": "never" },
+      { "key": "location", "asked": "Location", "shown": "Location", "needed": "never", "more": true },
+      { "key": "employment_type", "asked": "Employment type", "shown": "Employment type", "needed": "never", "more": true },
+      { "key": "skills_used", "asked": "Skills used", "shown": "Skills used", "needed": "never", "more": true }
+    ],
+    "internship": [
+      { "key": "is_current", "asked": "Are you still interning here?", "shown": "", "needed": "always" },
+      { "key": "company", "asked": "Company name", "shown": "Company name", "needed": "always" },
+      { "key": "job_title", "asked": "Your role", "shown": "Role", "needed": "always" },
+      { "key": "start_date", "asked": "Starting month", "shown": "Starting month", "needed": "always" },
+      { "key": "end_date", "asked": "Ending month", "shown": "Ending month", "needed": "always" },
+      { "key": "description", "asked": "Description", "shown": "Description", "needed": "never" },
+      { "key": "location", "asked": "Location", "shown": "Location", "needed": "never", "more": true },
+      { "key": "skills_used", "asked": "Skills used", "shown": "Skills used", "needed": "never", "more": true }
+    ],
+    "project": [
+      { "key": "name", "asked": "Project name", "shown": "Project name", "needed": "always" },
+      { "key": "role", "asked": "Your role", "shown": "Role", "needed": "never" },
+      { "key": "start_date", "asked": "Starting month", "shown": "Starting month", "needed": "never" },
+      { "key": "end_date", "asked": "Ending month", "shown": "Ending month", "needed": "never" },
+      { "key": "technologies", "asked": "Technologies used", "shown": "Technologies used", "needed": "never" },
+      { "key": "url", "asked": "Project link", "shown": "Project link", "needed": "never" },
+      { "key": "description", "asked": "Description", "shown": "Description", "needed": "always" }
+    ],
+    "study": [
+      { "key": "highest_qualification", "asked": "Qualification", "shown": "Qualification", "needed": "others" },
+      { "key": "course", "asked": "Course", "shown": "Course", "needed": "degree" },
+      { "key": "course_type", "asked": "Course type", "shown": "Course type", "needed": "degree", "private": true },
+      { "key": "specialization", "asked": "Specialization", "shown": "Specialization", "needed": "others" },
+      { "key": "institution", "asked": "University / Institute", "shown": "University / Institute", "needed": "degree" },
+      { "key": "start_date", "asked": "Starting year", "shown": "Starting year", "needed": "degree" },
+      { "key": "end_date", "asked": "Passing / expected passing year", "shown": "Passing year", "needed": "degree" },
+      { "key": "grade", "asked": "How were you marked?", "shown": "Marks", "needed": "never" },
+      { "key": "location", "asked": "City", "shown": "City", "needed": "never", "more": true },
+      { "key": "description", "asked": "Description", "shown": "Description", "needed": "never", "more": true }
+    ]
+  },
+  "limits": { "work": 40, "projects": 40, "studies": 20, "years": 7, "phdYears": 10 },
+  "work_order": [
+    { "why": "jobs before internships, the current one first, then the latest to start",
+      "rows": [["Intern", "2024-06", true], ["Clerk", "2019-01", false], ["Teller", "2023-02", true], ["Cashier", "2021-05", false]], "order": [2, 3, 1, 0] },
+    { "why": "those with no start follow, as they were written",
+      "rows": [["Clerk", "", false], ["Teller", "2020-01", false], ["Guard", "", false], ["Cashier", "2022-01", false]], "order": [3, 1, 0, 2] },
+    { "why": "only a year is a start too", "rows": [["Clerk", "2019", false], ["Teller", "2021", false]], "order": [1, 0] },
+    { "why": "two that started together stay as written", "rows": [["Clerk", "2021-01", false], ["Teller", "2021-01", false]], "order": [0, 1] }
+  ]
+}

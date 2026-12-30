@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text } from 'react-native';
 
-export function OnboardingProgress({ step, bottomSpacing = 8 }: { step: number; bottomSpacing?: number }) {
+export function OnboardingProgress({ step, total = 4, bottomSpacing = 8 }: { step: number; total?: number; bottomSpacing?: number }) {
   return (
     <View style={{ gap: 8, marginBottom: bottomSpacing }}>
       <Text
@@ -12,10 +12,10 @@ export function OnboardingProgress({ step, bottomSpacing = 8 }: { step: number; 
           color: '#5F6B80',
         }}
       >
-        STEP {step + 1} OF 4
+        STEP {step + 1} OF {total}
       </Text>
       <View style={{ flexDirection: 'row', gap: 6 }}>
-        {[0, 1, 2, 3].map((index) => (
+        {Array.from({ length: total }, (_, index) => (
           <View
             key={index}
             style={{

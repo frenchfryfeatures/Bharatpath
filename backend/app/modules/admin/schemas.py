@@ -39,6 +39,7 @@ from app.modules.admin.domain import (
     LeadStage,
 )
 from app.modules.candidate.career import CareerResponse, form_fields
+from app.modules.candidate.records import CareerRecords
 from app.modules.courses.assessment_domain import MAX_QUESTIONS, AssessmentDefinition
 from app.modules.courses.domain import MAX_COURSE_PRICE_MINOR, MIN_COURSE_PRICE_MINOR
 from app.modules.kyb.schemas import KybReviewFlag
@@ -318,6 +319,7 @@ class LeadRow(_Base):
     signed_up_at: datetime
     stage: LeadStage
     profile_completed: bool
+    profile_percent: int
     has_uploaded_resume: bool
     resume_builder: LeadResumeBuilder
     #: Staff stopped contacting them (a bounce, a complaint, a request to
@@ -336,6 +338,7 @@ class LeadsSummary(_Base):
     signed_up: int
     profile_complete: int
     resume_downloaded: int
+    resume_ready: int
     college_seat: int
     paid: int
 
@@ -476,6 +479,9 @@ class CollegeDrilldown(_Base):
 # ---------------------------------------------------------------------------
 class DisputeRow(_Base):
     id: uuid.UUID
+    report_label: (
+        Literal["Employer message report", "AI reply report", "Employer or job report"] | None
+    ) = None
     kind: str
     party: str
     source: str
@@ -915,6 +921,21 @@ class OnboardingAnswer(_Base):
     answer: str
 
 
+class PrivateAnswers(_Base):
+    """What the student and our own team read beside each entry: salary, notice
+    period, industry, course type. Never an employer's or a college's."""
+
+    records: CareerRecords = Field(
+        description="`jobs` has one for each job of `career.professional.experience` that is "
+        "not an internship, and `education` one for each study, both in its order."
+    )
+    about_job: int | None = Field(
+        description="Which of `records.jobs` the single answers in `career.details` are "
+        "about. Null: no job, or nothing says which."
+    )
+    about_study: int | None = Field(description="The same, for `records.education`.")
+
+
 class CandidateOnboarding(_Base):
     """Everything the candidate told us at sign-up and on their profile."""
 
@@ -930,7 +951,16 @@ class CandidateOnboarding(_Base):
     phone: str | None
     city: str | None
     state_code: str | None
+    profile_percent: int
     career: CareerResponse | None = None
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `career.professional.education`, "
+        "in its order. Empty for a level we do not know.",
+    )
+    private_answers: PrivateAnswers | None = Field(
+        default=None, description="Null until a resume is approved."
+    )
     career_fields: list[dict[str, Any]] = Field(default_factory=form_fields)
     questionnaire_submitted_at: datetime | None
     questionnaire: list[OnboardingAnswer]
@@ -955,6 +985,11 @@ class ResumeVersionView(_Base):
         default="UNAVAILABLE",
         description="READY, FAILED, or UNAVAILABLE (not configured, or a CV from "
         "before 2026-10-06).",
+    )
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `structured_resume.education`, "
+        "in its order. Empty for a level we do not know.",
     )
     file_url: str | None = Field(
         default=None, description="Presigned GET of the uploaded file; expires."

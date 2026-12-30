@@ -6,9 +6,10 @@ and plays back six recorded answers.
 No I/O, no database, no clock. The arithmetic of seats, the order of the six
 questions, what an employer may ask, and what counts as a recording.
 
-**Nothing here judges a candidate.** There is no score, no rating and no
-summary: the employer watches and decides. Nothing in this module may reach
-`scoring` or `integrity`, and import-linter holds the first half of that.
+**The employer watches and decides.** Since 2026-12-30 they are also given AI
+feedback in words (`feedback.py`): never a score, a mark or a verdict. Nothing in
+this module may reach `scoring` or `integrity`, and import-linter holds the first
+half of that.
 """
 
 from __future__ import annotations
@@ -90,6 +91,18 @@ END_REASONS: Final = ("EMPLOYER", "JOB_CLOSED", "APPLICATION_CLOSED")
 ANSWER_STATES: Final = ("ASKED", "RECORDED", "STORED")
 SOURCE_EMPLOYER: Final = "EMPLOYER"
 SOURCE_AI: Final = "AI"
+
+#: The AI feedback on a submitted interview (`reviews.py`).
+REVIEW_PENDING: Final = "PENDING"
+REVIEW_READY: Final = "READY"
+REVIEW_FAILED: Final = "FAILED"
+REVIEW_STATUSES: Final = (REVIEW_PENDING, REVIEW_READY, REVIEW_FAILED)
+#: Nothing was said; the model never answered usably; it could not be reached in
+#: a day of trying; the application had already ended.
+NO_SPEECH: Final = "no_speech"
+NOT_USABLE: Final = "not_usable"
+UNAVAILABLE: Final = "unavailable"
+APPLICATION_ENDED: Final = "application_ended"
 
 #: The stages an employer can invite from: they have passed the applicant.
 INVITABLE_STAGES: Final = frozenset({"SHORTLISTED", "INTERVIEW"})
@@ -284,6 +297,7 @@ def sale_from_config(value: object) -> bool:
 __all__ = [
     "ANSWER_SECONDS",
     "ANSWER_STATES",
+    "APPLICATION_ENDED",
     "END_REASONS",
     "FINISH_HOURS",
     "INVITABLE_STAGES",
@@ -298,14 +312,21 @@ __all__ = [
     "MAX_PRIORITY",
     "MAX_SUGGESTED",
     "MAX_VIDEO_BYTES",
+    "NOT_USABLE",
+    "NO_SPEECH",
     "QUESTIONS",
     "READ_SECONDS",
     "REMIND_HOURS_BEFORE",
+    "REVIEW_FAILED",
+    "REVIEW_PENDING",
+    "REVIEW_READY",
+    "REVIEW_STATUSES",
     "SALE_CONFIG_KEY",
     "SOURCE_AI",
     "SOURCE_EMPLOYER",
     "STATES",
     "TRANSITIONS",
+    "UNAVAILABLE",
     "HeldSeat",
     "Kind",
     "Seats",

@@ -26,6 +26,9 @@ def test_otp_and_the_threshold_preview_are_the_tightest_limits() -> None:
         "otp.ip",
         "jobs.threshold_preview",
         "resume.compare_ai",
+        # Model calls again, and a person past either simply carries on
+        # without (2026-12-28).
+        "resume.points",
     }
     loosest_guarded = max(table[name].per_hour for name in guarded)
     tighter = sorted(

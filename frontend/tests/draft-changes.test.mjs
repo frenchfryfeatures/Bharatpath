@@ -89,7 +89,7 @@ for (const [name, path] of [["web", "../lib/resume/draft-changes.ts"], ["mobile"
     draft.languages = [{ name: "English", proficiency: "Native" }];
     assert.deepEqual(changes(built(), draftOf(draft)), [
       { label: "Experience · Highlights", entryIndex: 0, context: "Analyst at Acme", before: "Built dashboards", after: "Built forecasting models" },
-      { label: "Experience", entryIndex: 1, before: "", after: "Intern at Beta" },
+      { label: "Internships", entryIndex: 1, before: "", after: "Intern at Beta" },
       { label: "Education", before: "B.Sc at Fergusson College", after: "" },
       { label: "Languages · Proficiency", entryIndex: 0, context: "English", before: "Fluent", after: "Native" },
     ]);

@@ -509,8 +509,9 @@ _LEADS_CTE = f"""
     WITH facts AS (
         SELECT u.id, u.email, u.locale, u.created_at,
                {_CANDIDATE_PHONE} AS phone,
-               p.full_name, p.city,
+               p.full_name, p.city, COALESCE(p.profile_percent, 0) AS profile_percent,
                COALESCE((p.career->>'completed')::boolean, false) AS profile_completed,
+               p.approved_version_id IS NOT NULL AS approved,
                d.template_key, d.style->>'font' AS builder_font,
                COALESCE((d.style->>'show_photo')::boolean, false) AS builder_show_photo,
                d.first_downloaded_at, d.last_downloaded_at,
@@ -532,6 +533,7 @@ _LEADS_CTE = f"""
                CASE WHEN paid THEN 'PAID'
                     WHEN seated THEN 'COLLEGE_SEAT'
                     WHEN first_downloaded_at IS NOT NULL THEN 'RESUME_DOWNLOADED'
+                    WHEN approved THEN 'RESUME_READY'
                     WHEN profile_completed THEN 'PROFILE_COMPLETE'
                     ELSE 'SIGNED_UP' END AS stage
           FROM facts
@@ -1133,6 +1135,7 @@ async def candidate_onboarding(reader: AsyncSession, *, user_id: uuid.UUID) -> R
         """
         SELECT u.id, u.status, u.locale, u.email, u.phone, u.created_at,
                p.full_name, p.city, p.state_code, p.career, p.updated_at AS profile_updated_at,
+               COALESCE(p.profile_percent, 0) AS profile_percent,
                q.answers AS questionnaire_answers, q.submitted_at AS questionnaire_submitted_at
           FROM users u
           LEFT JOIN candidate_profiles p ON p.user_id = u.id

@@ -1,6 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  Bell,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  X,
+  Check,
+  Copy,
+  History,
+  MessageSquareText,
+  RefreshCw,
+  Send,
+} from "lucide-react";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { Help, btn, primary, field, panel as card } from "./communication-controls";
 import { getApiErrorCode, getApiErrorMessage, givesWay } from "@/lib/api/error-message";
 import { baseApi } from "@/store/api/base-api";
 import { useMayAct } from "./shared/use-staff";
@@ -86,36 +103,87 @@ const api = baseApi.injectEndpoints({
     }),
   }),
 });
-const btn =
-  "rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium hover:bg-slate-50 disabled:opacity-40";
-const primary = "rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-40";
-const input =
-  "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 disabled:bg-slate-50";
-const panel = "rounded-2xl border border-slate-200 bg-white p-5 space-y-4";
-function status(row: Summary) {
-  return [
-    row.revision ? (row.paused ? "Paused" : "Live") : "",
-    row.approved ? "Approved" : row.editing ? "Draft" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
+const input = field + " mt-1.5";
+const limits = [
+  {
+    key: "priority",
+    label: "Priority",
+    min: 1,
+    max: 100,
+    unit: "rank",
+    hint: "Higher numbers give this message more weight when several messages qualify for the same trigger.",
+  },
+  {
+    key: "cooldown",
+    label: "Wait before repeating",
+    min: 1,
+    max: 30,
+    unit: "days",
+    hint: "Minimum time before the same student can receive this template again.",
+  },
+  {
+    key: "ttl",
+    label: "Delivery deadline",
+    min: 5,
+    max: 55,
+    unit: "min",
+    hint: "How long the system can try to deliver this notification after the sending window starts.",
+  },
+] as const;
+const panel = card + " space-y-4";
+const states = [
+  {
+    label: "All templates",
+    color: "text-blue-700 bg-blue-50",
+    matches: () => true,
+  },
+  {
+    label: "Live",
+    color: "text-emerald-800 bg-emerald-50",
+    matches: (r: Summary) => !!r.revision && !r.paused,
+  },
+  {
+    label: "Awaiting review",
+    color: "text-amber-800 bg-amber-50",
+    matches: (r: Summary) => r.editing && !r.approved,
+  },
+  {
+    label: "Approved",
+    color: "text-sky-800 bg-sky-50",
+    matches: (r: Summary) => r.approved,
+  },
+  {
+    label: "Paused",
+    color: "text-zinc-700 bg-zinc-100",
+    matches: (r: Summary) => r.paused,
+  },
+];
+const activity = ["Accepted", "Taps", "Converted"];
+const columns =
+  "lg:grid lg:grid-cols-[minmax(0,1fr)_9rem_repeat(3,6rem)_1.25rem] lg:items-center lg:gap-3";
 
-export function AutomationLibrary({ close }: { close: () => void }) {
+export function AutomationLibrary({ navigation }: { navigation: ReactNode }) {
   const list = api.useAutomationListQuery();
   const [selected, select] = useState("");
   const detail = api.useAutomationDetailQuery(selected, { skip: !selected });
   const [q, search] = useState("");
-  const [state, filter] = useState("");
+  const [state, filter] = useState(states[0]);
   const [trigger, choose] = useState("");
   const [page, turn] = useState(0);
   const [notice, notify] = useState("");
   const [reloading, reload] = useState(false);
   const data = list.currentData;
   const items = data?.items ?? [];
+  const hasFilters = Boolean(q || trigger || state !== states[0]);
+  function resetFilters() {
+    search("");
+    choose("");
+    filter(states[0]);
+    turn(0);
+  }
   const rows = items.filter(
     (r) =>
-      (!state || status(r).includes(state)) &&
+      state.matches(r) &&
       (!trigger || r.trigger === trigger) &&
       [r.code, r.title, r.body, triggers[r.trigger]]
         .join(" ")
@@ -128,17 +196,8 @@ export function AutomationLibrary({ close }: { close: () => void }) {
     notify("");
   }
   return (
-    <main className="mx-auto max-w-6xl space-y-4 pb-16 text-sm text-slate-800">
-      {!selected && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button className={btn} onClick={close}>
-            ← Communications
-          </button>
-          <button className={btn} onClick={() => void list.refetch()}>
-            Refresh
-          </button>
-        </div>
-      )}
+    <main className="w-full min-w-0 space-y-5 pb-16 text-sm text-[#18181b]">
+      {!selected && navigation}
       {notice && (
         <p role="status" className="rounded-lg bg-emerald-50 p-3">
           {notice}
@@ -181,14 +240,28 @@ export function AutomationLibrary({ close }: { close: () => void }) {
         )
       ) : (
         <>
-          <section className={panel}>
-            <div>
-              <h1 className="text-xl font-semibold">Automated notifications</h1>
-              <p className="mt-1 text-slate-600">
-                {items.length} templates · {items.filter((r) => r.revision && !r.paused).length}{" "}
-                live · {items.filter((r) => r.editing && !r.approved).length} awaiting review ·{" "}
-                {items.filter((r) => r.paused).length} paused
-              </p>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h1 className="flex items-center gap-1 text-base font-medium tracking-tight">
+                Automation templates
+                <Help label="automated notifications">
+                  Open a template to edit the message or change when it runs. A live template can
+                  also have a draft under review. Marketing targets two pushes per eligible day.
+                  Extra windows depend on consent, activity and available content.
+                </Help>
+              </h1>
+              <button
+                className={btn + " max-sm:px-3"}
+                disabled={list.isFetching}
+                onClick={() => void list.refetch()}
+              >
+                <RefreshCw
+                  size={15}
+                  className={list.isFetching ? "motion-safe:animate-spin" : ""}
+                  aria-hidden
+                />{" "}
+                <span className="max-sm:sr-only">Refresh</span>
+              </button>
             </div>
             {!data.enabled && (
               <p className="rounded-lg bg-amber-50 p-3">
@@ -196,118 +269,219 @@ export function AutomationLibrary({ close }: { close: () => void }) {
                 agreed to job suggestions, reminders and offers.
               </p>
             )}
-            <p>
-              Open a template to edit or duplicate it. Marketing targets two pushes per eligible
-              day. Extra windows depend on consent, activity and available content.
-            </p>
-            <div className="grid gap-3 md:grid-cols-3">
-              <label>
-                Search templates
+            <div
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5"
+              role="group"
+              aria-label="Filter by status"
+            >
+              {states.map((option, i) => {
+                const active = state === option;
+                return (
+                  <button
+                    key={option.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      filter(option);
+                      turn(0);
+                    }}
+                    className={
+                      "flex min-w-0 flex-col items-start justify-between gap-2 rounded-2xl border bg-white p-4 text-left transition-colors sm:p-5 " +
+                      (i === 0 ? "col-span-2 sm:col-span-1 " : "") +
+                      (active
+                        ? "border-blue-600 ring-1 ring-blue-600"
+                        : "border-[#e7e7ea] hover:border-blue-300")
+                    }
+                  >
+                    <span className={active ? "text-[13px] font-semibold text-blue-700" : "text-[13px] text-[#52525b]"}>{option.label}</span>
+                    <span className="text-[28px] font-medium leading-9 tracking-tight text-[#18181b] tabular-nums">
+                      {(i ? items.filter(option.matches).length : items.length).toLocaleString("en-IN")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className={card + " grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,32%)]"}>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  size={17}
+                  aria-hidden
+                />
                 <input
-                  className={input}
+                  aria-label="Search templates"
+                  className={field + " pl-10 pr-10"}
                   value={q}
-                  placeholder="Code or English copy"
+                  placeholder="Search templates or triggers"
                   onChange={(e) => {
                     search(e.target.value);
                     turn(0);
                   }}
                 />
-              </label>
-              <label>
-                Trigger
-                <select
-                  className={input}
-                  value={trigger}
-                  onChange={(e) => {
-                    choose(e.target.value);
-                    turn(0);
-                  }}
-                >
-                  <option value="">All triggers</option>
-                  {Object.entries(triggers).map(([k, v]) => (
-                    <option value={k} key={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Status
-                <select
-                  className={input}
-                  value={state}
-                  onChange={(e) => {
-                    filter(e.target.value);
-                    turn(0);
-                  }}
-                >
-                  <option value="">All statuses</option>
-                  {["Live", "Draft", "Approved", "Paused"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
+                {q && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      search("");
+                      turn(0);
+                    }}
+                    className="absolute inset-y-0 right-0 grid w-10 place-items-center text-[#71717a] hover:text-blue-700"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+              <SelectDropdown
+                ariaLabel="Trigger"
+                value={trigger}
+                onChange={(value) => {
+                  choose(value);
+                  turn(0);
+                }}
+                options={[
+                  { value: "", label: "All triggers" },
+                  ...Object.entries(triggers).map(([value, label]) => ({ value, label })),
+                ]}
+              />
             </div>
           </section>
-          <section className={panel}>
-            <p>
-              Last 28 days across revisions · Accepted by the provider, recorded push taps and
-              attributed conversions. A missing tap does not establish whether someone saw the
-              message.
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[690px] text-left">
-                <thead>
-                  <tr>
-                    {["Template", "Status", "Accepted", "Taps", "Converted"].map((label) => (
-                      <th key={label} className="p-2">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(index * 12, index * 12 + 12).map((r) => (
-                    <tr key={r.code} className="border-t border-slate-200">
-                      <td className="max-w-sm p-2">
-                        <button
-                          className="font-semibold text-indigo-700 hover:underline"
-                          onClick={() => open(r.code)}
+          <section className={card + " !p-0"}>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="font-semibold" aria-live="polite">
+                  {rows.length + (rows.length === 1 ? " template" : " templates")}
+                </h2>
+                {hasFilters && (
+                  <button
+                    className="text-[13px] font-medium text-blue-700 hover:underline"
+                    onClick={resetFilters}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1 text-xs font-medium text-[#52525b]">
+                Activity · Last 28 days
+                <Help label="template activity">
+                  Select a row to open the template. Counts cover every revision. Accepted means the
+                  push provider accepted the notification. Taps count interactions. Converted counts
+                  notifications that led to a qualifying action. A missing tap does not tell you
+                  whether someone saw the notification.
+                </Help>
+              </div>
+            </div>
+            <div
+              className={
+                columns +
+                " hidden border-y border-[#e7e7ea] bg-zinc-50 px-5 py-3 text-xs font-semibold text-[#52525b]"
+              }
+              aria-hidden
+            >
+              <span>Notification</span>
+              <span>Status</span>
+              {activity.map((label) => (
+                <span key={label} className="text-right">
+                  {label}
+                </span>
+              ))}
+            </div>
+            {!rows.length && (
+              <div className="space-y-3 px-4 py-12 text-center">
+                <Search className="mx-auto text-slate-400" size={24} aria-hidden />
+                <p className="font-medium">
+                  {hasFilters ? "No matching templates" : "No templates yet"}
+                </p>
+                {hasFilters && (
+                  <button className={btn} onClick={resetFilters}>
+                    Show all templates
+                  </button>
+                )}
+              </div>
+            )}
+            <ul className="divide-y divide-slate-200">
+              {rows.slice(index * 12, index * 12 + 12).map((r) => (
+                <li
+                  key={r.code}
+                  className={
+                    columns +
+                    " group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 py-4 transition-colors hover:bg-blue-50/50 focus-within:bg-blue-50 sm:px-5"
+                  }
+                >
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h3 className="font-semibold text-slate-900 group-hover:text-blue-700">
+                        {r.title}
+                      </h3>
+                      <button
+                        type="button"
+                        aria-label={r.code}
+                        aria-describedby={"copy-" + r.code}
+                        onClick={() => open(r.code)}
+                        className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-medium text-[#52525b] after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-blue-600"
+                      >
+                        {r.code}
+                      </button>
+                    </div>
+                    <p id={"copy-" + r.code} className="mt-1 text-[13px] leading-5 text-[#52525b]">
+                      {r.body}
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5 lg:items-start">
+                    {states
+                      .slice(1)
+                      .filter((option) => option.matches(r))
+                      .map(({ label, color }) => (
+                        <span
+                          key={label}
+                          className={
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold " +
+                            color
+                          }
                         >
-                          {r.code}
-                        </button>{" "}
-                        · {triggers[r.trigger]}
-                        <p className="mt-1 text-slate-600">
-                          {r.title} — {r.body}
-                        </p>
-                      </td>
-                      <td className="p-2">{status(r)}</td>
-                      {[r.accepted, r.taps, r.converted].map((v, i) => (
-                        <td key={i} className="p-2 tabular-nums">
-                          {v}
-                        </td>
+                          <span className="size-1.5 rounded-full bg-current" />
+                          {label}
+                        </span>
                       ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex items-center justify-between">
-              <button className={btn} disabled={!index} onClick={() => turn(index - 1)}>
-                Previous
-              </button>
-              <span>
-                {rows.length ? index * 12 + 1 : 0}–{Math.min(index * 12 + 12, rows.length)} of{" "}
-                {rows.length}
-              </span>
-              <button
-                className={btn}
-                disabled={(index + 1) * 12 >= rows.length}
-                onClick={() => turn(index + 1)}
-              >
-                Next
-              </button>
-            </div>
+                  </div>
+                  <dl className="col-span-2 grid grid-cols-3 rounded-lg bg-zinc-50 py-2 text-center lg:contents">
+                    {[r.accepted, r.taps, r.converted].map((value, i) => (
+                      <div key={activity[i]} className="lg:text-right">
+                        <dt className="text-xs text-[#71717a] lg:sr-only">{activity[i]}</dt>
+                        <dd className="font-medium tabular-nums text-[#52525b]">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <ChevronRight
+                    className="hidden text-slate-400 group-hover:text-blue-700 lg:block"
+                    size={17}
+                    aria-hidden
+                  />
+                </li>
+              ))}
+            </ul>
+            {rows.length > 12 && (
+              <div className="flex items-center justify-between gap-1 border-t border-[#e7e7ea] p-3 text-xs tabular-nums sm:p-4">
+                <button
+                  className={btn + " max-sm:px-2"}
+                  disabled={!index}
+                  onClick={() => turn(index - 1)}
+                >
+                  <ChevronLeft size={15} aria-hidden /> Previous
+                </button>
+                <span>
+                  {rows.length ? index * 12 + 1 : 0}–{Math.min(index * 12 + 12, rows.length)} of{" "}
+                  {rows.length}
+                </span>
+                <button
+                  className={btn}
+                  disabled={(index + 1) * 12 >= rows.length}
+                  onClick={() => turn(index + 1)}
+                >
+                  Next <ChevronRight size={15} aria-hidden />
+                </button>
+              </div>
+            )}
           </section>
         </>
       )}
@@ -320,7 +494,7 @@ function RuleSummary({ rule, lang }: { rule: Rule; lang: string }) {
     <div className="space-y-1">
       <p className="font-semibold">{rule.copies[lang].title}</p>
       <p>{rule.copies[lang].body}</p>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-[#52525b]">
         {triggers[rule.trigger]} · {rule.days.map((i) => week[i]).join(", ")} ·{" "}
         {rule.windows.map((i) => slots[i]).join(", ")} · priority {rule.priority} · {rule.cooldown}d
         cooldown · {rule.ttl}m lifetime
@@ -390,15 +564,30 @@ export function AutomationEditor({
         ? "Check " + languages[invalid[0]] + " for length, placeholders and links."
         : !rule.days.length || !rule.windows.length
           ? "Choose at least one day and one window."
-          : rule.priority < 1 ||
-              rule.priority > 100 ||
-              rule.ttl < 5 ||
-              rule.ttl > 55 ||
-              rule.cooldown < 1 ||
-              rule.cooldown > 30 ||
-              ![rule.priority, rule.ttl, rule.cooldown].every(Number.isInteger)
-            ? "Check the number ranges."
+          : limits.some(
+                ({ key, min, max }) =>
+                  !Number.isInteger(rule[key]) || rule[key] < min || rule[key] > max,
+              )
+            ? "Enter a whole number within each highlighted range."
             : "";
+  const nextStep = dirty
+    ? clone
+      ? "Save a new draft to request approval."
+      : "Save your changes for a separate review."
+    : item.draft
+      ? item.reviewer
+        ? send
+          ? "Publish the approved draft."
+          : "Waiting for a publisher."
+        : item.mine
+          ? "Waiting for another reviewer."
+          : review
+            ? "Check the message and schedule, then approve or reject the draft."
+            : "Waiting for review."
+      : canEdit
+        ? "Edit the message or schedule to create a draft."
+        : "You have view access to this template.";
+  const destination = destinations[rule.trigger];
   async function run(action: string) {
     const route = ["approve", "reject"].includes(action)
       ? "review"
@@ -466,186 +655,274 @@ export function AutomationEditor({
   }
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          className={btn}
-          disabled={busy}
-          onClick={() => {
-            if (!dirty || window.confirm("Discard unsaved edits?")) back();
-          }}
-        >
-          ← All templates
-        </button>
-        <h1 className="text-xl font-semibold">{item.code}</h1>
-        <span>
-          {item.live
-            ? (item.paused ? "Paused" : "Live") + " · revision " + item.revision
-            : "Unpublished"}
-          {item.draft ? (item.reviewer ? " · Approved" : " · Draft") : ""}
-        </span>
-      </div>
-      <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">
-            {clone ? "Duplicate template" : item.draft ? "Review draft" : "Template settings"}
-          </h2>
-          {compose && (
-            <button
-              className={btn}
-              disabled={busy}
-              onClick={() => {
-                if (clone) set(original);
-                duplicate(!clone);
-                notify("");
-              }}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <button
+            className={btn}
+            disabled={busy}
+            onClick={() => {
+              if (!dirty || window.confirm("Discard unsaved edits?")) back();
+            }}
+          >
+            <ArrowLeft size={16} aria-hidden /> All templates
+          </button>
+          <h1 className="break-all text-xl font-semibold">{item.code}</h1>
+          {item.live && (
+            <span
+              className={
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold " +
+                (item.paused ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-800")
+              }
             >
-              {clone ? "Cancel duplicate" : "Duplicate template"}
-            </button>
+              <span className="size-1.5 rounded-full bg-current" />
+              {item.paused ? "Paused" : "Live"} · revision {item.revision}
+            </span>
+          )}
+          {(clone || item.draft || !item.live) && (
+            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">
+              {clone
+                ? "New copy"
+                : item.reviewer
+                  ? "Approved draft"
+                  : item.draft
+                    ? "Draft"
+                    : "Unpublished"}
+            </span>
           )}
         </div>
-        {clone && (
-          <label className="block">
-            New template code
-            <input
-              className={input}
-              value={newCode}
-              onChange={(e) => name(e.target.value)}
-              placeholder="student-tips-01"
-            />
-          </label>
+        {compose && (
+          <button
+            className={btn}
+            disabled={busy}
+            onClick={() => {
+              if (clone) set(original);
+              duplicate(!clone);
+              notify("");
+            }}
+          >
+            <Copy size={15} aria-hidden /> {clone ? "Cancel duplicate" : "Duplicate template"}
+          </button>
         )}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-3">
-            <label className="block">
-              Language
-              <select className={input} value={lang} onChange={(e) => language(e.target.value)}>
-                {Object.entries(languages).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                    {item.live &&
-                    JSON.stringify(item.live.copies[k]) !== JSON.stringify(rule.copies[k])
-                      ? " · changed"
-                      : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <fieldset disabled={!canEdit || busy} className="space-y-3">
-              <label className="block">
-                Title · {current.title.length}/60
-                <input
-                  className={input}
-                  maxLength={60}
-                  value={current.title}
-                  onChange={(e) => edit("title", e.target.value)}
-                />
-              </label>
-              <label className="block">
-                Body · {current.body.length}/160
-                <textarea
-                  className={input}
-                  rows={3}
-                  maxLength={160}
-                  value={current.body}
-                  onChange={(e) => edit("body", e.target.value)}
-                />
-              </label>
-            </fieldset>
-            <p className="text-xs text-slate-600">
-              All nine translations are required. Avoid links and private information.{" "}
+      </header>
+      {clone && (
+        <label className={card + " block font-medium"}>
+          New template code
+          <input
+            className={input}
+            value={newCode}
+            onChange={(e) => name(e.target.value)}
+            placeholder="student-tips-01"
+          />
+        </label>
+      )}
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <section className={panel}>
+          <h2 className="flex items-center gap-1 text-base font-medium tracking-tight">
+            <MessageSquareText className="mr-1.5 text-blue-700" size={18} aria-hidden />
+            Notification content
+            <Help label="template copy">
+              Avoid links and private information.{" "}
               {destinations[rule.trigger] === "JOB" &&
                 "Use {role} and {company} only for job copy. Allow 36 characters per value."}
-            </p>
-            <div className="rounded-xl bg-indigo-50 p-4">
-              <p className="mb-2 text-xs font-semibold uppercase text-indigo-700">
-                Push preview · {languages[lang]}
-              </p>
-              <strong>{preview(current.title)}</strong>
-              <p>{preview(current.body)}</p>
-              <p className="mt-2 text-xs">Opens {destinations[rule.trigger]}</p>
+              All nine languages are required.
+            </Help>
+          </h2>
+          <div className="rounded-xl bg-blue-50 p-4">
+            <div className="mb-3 flex items-center justify-between text-xs font-medium text-blue-800">
+              <span>Notification preview</span>
+              <span>{languages[lang]}</span>
             </div>
-            {item.live && (item.draft || dirty) && (
-              <div className="rounded-lg bg-slate-50 p-3">
-                <p className="mb-2 text-xs uppercase">Published revision {item.revision}</p>
-                <RuleSummary rule={item.live} lang={lang} />
+            <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-white p-3.5 shadow-sm">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white">
+                <Bell size={18} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <div className="mb-1 flex justify-between gap-2 text-xs text-[#71717a]">
+                  <span>BharatPath</span>
+                  <span>Now</span>
+                </div>
+                <strong>{preview(current.title) || "Notification title"}</strong>
+                <p className="whitespace-pre-wrap leading-5 text-[#52525b]">
+                  {preview(current.body) || "Your message"}
+                </p>
               </div>
+            </div>
+            {destination && (
+              <p className="mt-3 text-xs text-[#52525b]">
+                Opens{" "}
+                {destination === "JOB"
+                  ? "job details"
+                  : destination.toLowerCase().replaceAll("_", " ")}
+              </p>
             )}
           </div>
-          <fieldset disabled={!canEdit || busy} className="space-y-4">
+          <label className="block font-medium">
+            Language
+            <SelectDropdown
+              ariaLabel="Language"
+              value={lang}
+              onChange={language}
+              containerClassName="mt-1.5"
+              options={Object.entries(languages).map(([value, name]) => ({
+                value,
+                label:
+                  name +
+                  (item.live &&
+                  JSON.stringify(item.live.copies[value]) !== JSON.stringify(rule.copies[value])
+                    ? " · changed"
+                    : ""),
+              }))}
+            />
+          </label>
+          <fieldset disabled={!canEdit || busy} className="space-y-3">
             <label className="block">
-              Trigger
-              <select
+              <span className="flex justify-between font-medium">
+                Title{" "}
+                <span className="text-xs font-normal tabular-nums text-[#71717a]">
+                  {current.title.length}/60
+                </span>
+              </span>
+              <input
                 className={input}
-                value={rule.trigger}
-                onChange={(e) =>
-                  set({
-                    ...rule,
-                    trigger: e.target.value,
-                    windows: e.target.value === "streak" ? [3] : rule.windows,
-                  })
-                }
-              >
-                {Object.entries(triggers)
-                  .filter(
-                    ([k]) =>
-                      clone || !item.live || (k === "streak") === (item.live.trigger === "streak"),
-                  )
-                  .map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-              </select>
+                maxLength={60}
+                value={current.title}
+                onChange={(e) => edit("title", e.target.value)}
+              />
             </label>
-            {(["days", "windows"] as const).map((key) => (
-              <fieldset key={key} className="flex flex-wrap gap-2">
-                <legend className="mb-2">
-                  {key === "days"
-                    ? "Days"
-                    : "Window starts · " + (streak ? "IST" : "student local time")}
-                </legend>
-                {(key === "days" ? week : slots)
-                  .map((label, i) => ({ label, i }))
-                  .sort((a, b) => (key === "days" ? a.i - b.i : a.label.localeCompare(b.label)))
-                  .map(({ label, i }) => (
-                    <label key={label} className="rounded-md bg-slate-50 p-2">
-                      <input
-                        type="checkbox"
-                        checked={rule[key].includes(i)}
-                        disabled={streak && key === "windows"}
-                        onChange={() => toggle(key, i)}
-                      />{" "}
-                      {label}
-                    </label>
-                  ))}
-              </fieldset>
-            ))}
-            <p className="text-xs text-slate-600">
+            <label className="block">
+              <span className="flex justify-between font-medium">
+                Message{" "}
+                <span className="text-xs font-normal tabular-nums text-[#71717a]">
+                  {current.body.length}/160
+                </span>
+              </span>
+              <textarea
+                className={input}
+                rows={3}
+                maxLength={160}
+                value={current.body}
+                onChange={(e) => edit("body", e.target.value)}
+              />
+            </label>
+          </fieldset>
+          {item.live && (item.draft || dirty) && (
+            <details className="rounded-lg bg-zinc-50 p-3">
+              <summary className="mb-2 font-medium">Compare with revision {item.revision}</summary>
+              <RuleSummary rule={item.live} lang={lang} />
+            </details>
+          )}
+        </section>
+        <section className={panel}>
+          <h2 className="flex items-center gap-1 text-base font-medium tracking-tight">
+            <CalendarClock className="mr-1.5 text-blue-700" size={18} aria-hidden />
+            Delivery schedule
+            <Help label="delivery rules">
               {streak
                 ? "Evening only for opted-in students with an active streak at risk."
                 : "Quiet hours and spacing apply. From 21:00 the phone must have reported recent app activity."}
-            </p>
-            {(["priority", "cooldown", "ttl"] as const).map((k, i) => (
-              <label key={k} className="block">
-                {
-                  [
-                    "Priority within the trigger group (1–100)",
-                    "Repeat cooldown in days (1–30)",
-                    "Expires after minutes (5–55)",
-                  ][i]
-                }
-                <input
-                  className={input}
-                  type="number"
-                  min={i === 2 ? 5 : 1}
-                  max={[100, 30, 55][i]}
-                  value={rule[k] || ""}
-                  onChange={(e) => set({ ...rule, [k]: Number(e.target.value) })}
-                />
-              </label>
+            </Help>
+          </h2>
+          <label className="block font-medium">
+            Notification trigger
+            <SelectDropdown
+              ariaLabel="Trigger"
+              containerClassName="mt-1.5"
+              value={rule.trigger}
+              disabled={!canEdit || busy}
+              onChange={(trigger) =>
+                set({ ...rule, trigger, windows: trigger === "streak" ? [3] : rule.windows })
+              }
+              options={Object.entries(triggers)
+                .filter(
+                  ([key]) =>
+                    clone || !item.live || (key === "streak") === (item.live.trigger === "streak"),
+                )
+                .map(([value, label]) => ({ value, label }))}
+            />
+          </label>
+          <fieldset className="min-w-0 space-y-5" disabled={!canEdit || busy}>
+            {(["days", "windows"] as const).map((key) => (
+              <fieldset key={key} className="min-w-0">
+                <legend className="mb-2 font-medium">
+                  {key === "days" ? "Delivery days" : "Send windows"}
+                  {key === "windows" && (
+                    <span className="ml-2 text-xs font-normal text-[#71717a]">
+                      {streak ? "IST · fixed" : "Student’s local time"}
+                    </span>
+                  )}
+                </legend>
+                <div
+                  className={
+                    "grid gap-1.5 " +
+                    (key === "days" ? "grid-cols-4 sm:grid-cols-7" : "grid-cols-3 sm:grid-cols-6")
+                  }
+                >
+                  {(key === "days" ? week : slots)
+                    .map((label, i) => ({ label, i }))
+                    .sort((a, b) => (key === "days" ? a.i - b.i : a.label.localeCompare(b.label)))
+                    .map(({ label, i }) => (
+                      <label
+                        key={label}
+                        className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-[#e7e7ea] bg-white px-1 text-[13px] font-medium text-[#52525b] has-checked:border-blue-200 has-checked:bg-blue-50 has-checked:text-blue-800 has-focus-visible:ring-2 has-focus-visible:ring-blue-500 has-enabled:cursor-pointer"
+                      >
+                        <input
+                          className="sr-only peer"
+                          type="checkbox"
+                          checked={rule[key].includes(i)}
+                          disabled={streak && key === "windows"}
+                          onChange={() => toggle(key, i)}
+                        />
+                        <Check
+                          size={13}
+                          strokeWidth={3}
+                          className="hidden peer-checked:block"
+                          aria-hidden
+                        />
+                        {label}
+                      </label>
+                    ))}
+                </div>
+              </fieldset>
             ))}
+            <div className="space-y-3 border-t border-[#e7e7ea] pt-4">
+              {limits.map(({ key, label, min, max, unit, hint }) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <div>
+                    <label htmlFor={"rule-" + key} className="font-medium">
+                      {label}
+                    </label>
+                    <Help label={label}>{hint}</Help>
+                    <p className="text-xs text-[#71717a]">
+                      {min}–{max}
+                      {key === "priority" ? " · Higher goes first" : ""}
+                    </p>
+                  </div>
+                  <div className="relative w-32 shrink-0">
+                    <input
+                      id={"rule-" + key}
+                      className={field + " pr-12 tabular-nums"}
+                      type="number"
+                      min={min}
+                      max={max}
+                      value={rule[key] || ""}
+                      aria-invalid={
+                        !Number.isInteger(rule[key]) || rule[key] < min || rule[key] > max
+                      }
+                      onChange={(e) => set({ ...rule, [key]: Number(e.target.value) })}
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#71717a]">
+                      {unit}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </fieldset>
-        </div>
+        </section>
+      </div>
+      <section
+        className={panel + " sm:sticky sm:bottom-0 z-10 shadow-[0_-4px_16px_rgba(15,23,42,0.04)]"}
+      >
         {problem && (
           <p role="alert" className="text-rose-700">
             {problem}
@@ -662,10 +939,17 @@ export function AutomationEditor({
             {item.reviewer && " · Reviewed by " + item.reviewer}
           </p>
         )}
-        <fieldset
-          disabled={busy}
-          className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4"
-        >
+        <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="mr-auto">
+            <strong>
+              {dirty ? "Unsaved changes" : item.draft ? "Draft review" : "Publishing"}
+            </strong>
+            <Help label="template approval">
+              Saving clears approval. A different reviewer must approve before publishing.
+              Publishing keeps paused templates paused.
+            </Help>
+            <p className="text-[13px] text-[#52525b]">{nextStep}</p>
+          </div>
           {canEdit && (
             <button
               className={primary}
@@ -719,11 +1003,12 @@ export function AutomationEditor({
             </>
           )}
         </fieldset>
-        <p className="text-xs text-slate-600">
-          Saving clears approval. A different reviewer must approve before publishing. Publishing
-          keeps paused templates paused.
-        </p>
-        {compose && !dirty && (
+      </section>
+      {compose && !dirty && (
+        <details className={panel}>
+          <summary className="font-semibold">
+            <Send size={16} className="mx-1 inline text-blue-700" /> Send a test notification
+          </summary>
           <div className="flex flex-wrap items-end gap-2">
             <label className="grow">
               Allowlisted internal test account
@@ -742,13 +1027,16 @@ export function AutomationEditor({
               Test {item.draft ? "draft" : "live copy"} in {languages[lang]}
             </button>
           </div>
-        )}
-      </section>
-      <section className={panel}>
-        <h2 className="font-semibold">Published versions · {languages[lang]}</h2>
+        </details>
+      )}
+      <details className={panel}>
+        <summary className="font-semibold">
+          <History size={16} className="mx-1 inline text-blue-700" /> Published versions ·{" "}
+          {languages[lang]} ({item.versions.length})
+        </summary>
         {!item.versions.length && <p>No published revisions yet.</p>}
         {item.versions.map((v) => (
-          <details key={v.revision} className="space-y-3 border-t border-slate-200 pt-3">
+          <details key={v.revision} className="space-y-3 border-t border-[#e7e7ea] pt-3">
             <summary className="cursor-pointer">
               Revision {v.revision} · {new Date(v.published_at).toLocaleString("en-IN")} ·{" "}
               {v.publisher ?? "Initial catalog"}
@@ -768,7 +1056,7 @@ export function AutomationEditor({
             )}
           </details>
         ))}
-      </section>
+      </details>
     </>
   );
 }

@@ -25,8 +25,8 @@ assert.equal(geometry.systemNavigationLayout(844, NaN).bottom, 0);
 assert.equal(geometry.systemNavigationLayout(20, 48).contentHeight, 0);
 
 const metrics={insets:{top:47,bottom:34,left:0,right:0},frame:{x:0,y:0,width:390,height:844}};
-let effects=[],appState,visibility;const calls=[];
-const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),createContext:()=>({Provider:'WindowMetrics'}),useContext:()=>metrics,useMemo:fn=>fn(),useEffect:fn=>effects.push(fn),useRef:current=>({current})};
+let under=false,effects=[],appState,visibility;const calls=[];
+const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),createContext:()=>({Provider:'WindowMetrics'}),useContext:()=>metrics,useMemo:fn=>fn(),useState:()=>[under,value=>{under=value}],useEffect:fn=>effects.push(fn),useRef:current=>({current})};
 const safe={useSafeAreaInsets:()=>metrics.insets,useSafeAreaFrame:()=>metrics.frame,SafeAreaFrameContext:{Provider:'Frame'},SafeAreaInsetsContext:{Provider:'Insets'},SafeAreaProvider:'SafeAreaProvider'};
 const native={Platform:{OS:'android'},View:'View',Modal:'Modal',StyleSheet:{create:styles=>styles},AppState:{addEventListener:(_,fn)=>{appState=fn;return {remove:()=>calls.push('remove-app-state')}}}};
 const nav={setButtonStyleAsync:async style=>calls.push(['buttons',style]),setVisibilityAsync:async state=>calls.push(['visibility',state]),addVisibilityListener:fn=>{visibility=fn;return {remove:()=>calls.push('remove-visibility')}}};
@@ -49,6 +49,29 @@ assert.ok(calls.some(([kind,value])=>kind==='buttons'&&value==='dark'));
 assert.ok(calls.some(([kind,value])=>kind==='visibility'&&value==='visible'));
 const before=calls.length;appState('active');visibility({visibility:'hidden'});assert.ok(calls.length>before);
 cleanup();assert.ok(calls.includes('remove-app-state')&&calls.includes('remove-visibility'));
+
+// A page that scrolls to the bottom goes behind the bar; no other page does (2026-12-29).
+under=true;
+const behind=SystemNavigationFrame({children:'content'});
+assert.equal(Object.assign({},...find(behind,node=>node.props?.collapsable===false).props.style).marginBottom,-34);
+assert.equal(find(behind,node=>node.props?.testID==='system-navigation-area').props.style.backgroundColor,'transparent');
+assert.equal(find(behind,node=>node.type==='Frame').props.value.height,844);
+assert.equal(find(behind,node=>node.type==='Insets').props.value.bottom,34,'A message on that page still clears the bar');
+under=false;
+// The app's own window: each page says how it ends (2026-12-29).
+const area=tree=>find(tree,node=>node.props?.testID==='system-navigation-area').props.style;
+const ends=(path,bottom=24)=>{metrics.insets={...metrics.insets,bottom};return SystemNavigationFrame({children:'content',path})};
+const layoutSource=fs.readFileSync(path.join(root,'app/_layout.tsx'),'utf8');
+assert.match(layoutSource,/<SystemNavigationFrame manageNativeBar path=\{pathname\}>/);
+for(const page of ['/home','/you','/profile-details','/score','/terms']){
+  assert.equal(area(ends(page)).backgroundColor,'transparent',`${page} goes on behind the bar`);
+  assert.equal(area(ends(page,48)).backgroundColor,'#FFFCF7',`${page}: nothing is read behind three buttons, and the strip is not white`);
+}
+assert.equal(area(ends('/support')).backgroundColor,'#FFFCF7','a pinned box keeps its place, on the colour of the page');
+assert.equal(area(ends('/job-detail')).backgroundColor,'#F1EDFB','and on its own colour where it has one');
+for(const page of fs.readFileSync(path.join(root,'utils/systemNavigation.ts'),'utf8').match(/'\/[a-z-]+'/g)) assert.ok(fs.existsSync(path.join(root,'app',`${page.slice(2,-1)}.tsx`)),`${page} is a page`);
+metrics.insets={...metrics.insets,bottom:34};
+effects=[];
 
 const dialogBarCalls = [];
 const modalImports = {

@@ -1,0 +1,1131 @@
+{
+ "fields": [
+  {
+   "key": "phone",
+   "label": "Mobile number",
+   "type": "tel",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "basic",
+   "options": []
+  },
+  {
+   "key": "current_city",
+   "label": "Current city",
+   "type": "text",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "basic",
+   "options": []
+  },
+  {
+   "key": "work_status",
+   "label": "Work status",
+   "type": "select",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": [
+    {
+     "value": "EXPERIENCED",
+     "label": "I'm experienced"
+    },
+    {
+     "value": "FRESHER",
+     "label": "I'm a fresher"
+    }
+   ]
+  },
+  {
+   "key": "currently_employed",
+   "label": "Are you currently employed?",
+   "type": "select",
+   "required": false,
+   "rules": {
+    "required_when": "EXPERIENCED",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": [
+    {
+     "value": "YES",
+     "label": "Yes"
+    },
+    {
+     "value": "NO",
+     "label": "No"
+    }
+   ]
+  },
+  {
+   "key": "experience_years",
+   "label": "Total work experience - years",
+   "type": "number",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "experience_months",
+   "label": "Total work experience - months",
+   "type": "number",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "company_name",
+   "label": "Current Company",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "EXPERIENCED",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "job_title",
+   "label": "Current Job Title",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "EXPERIENCED",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "employment_start",
+   "label": "Employment starting month",
+   "type": "month",
+   "required": false,
+   "rules": {
+    "required_when": "EXPERIENCED",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "employment_end",
+   "label": "Employment ending month",
+   "type": "month",
+   "required": false,
+   "rules": {
+    "required_when": "PREVIOUS",
+    "visible_when": "PREVIOUS",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "annual_salary_currency",
+   "label": "Salary currency",
+   "type": "select",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": [
+    {
+     "value": "INR",
+     "label": "₹ INR"
+    },
+    {
+     "value": "USD",
+     "label": "$ USD"
+    }
+   ]
+  },
+  {
+   "key": "annual_salary",
+   "label": "Annual Salary",
+   "type": "number",
+   "required": false,
+   "rules": {
+    "required_when": "EXPERIENCED",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "notice_period",
+   "label": "Notice Period",
+   "type": "select",
+   "required": true,
+   "rules": {
+    "required_when": "EMPLOYED",
+    "visible_when": "EMPLOYMENT_CHOSEN",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": [
+    {
+     "value": "IMMEDIATE",
+     "label": "Immediately"
+    },
+    {
+     "value": "15_DAYS",
+     "label": "15 days"
+    },
+    {
+     "value": "30_DAYS",
+     "label": "30 days"
+    },
+    {
+     "value": "60_DAYS",
+     "label": "60 days"
+    },
+    {
+     "value": "90_DAYS",
+     "label": "90 days"
+    },
+    {
+     "value": "MORE_THAN_90_DAYS",
+     "label": "More than 90 days"
+    },
+    {
+     "value": "NOT_WORKING",
+     "label": "Not working"
+    }
+   ]
+  },
+  {
+   "key": "key_skills",
+   "label": "Key skills",
+   "type": "list",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "NEVER",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "industry",
+   "label": "Industry",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "department",
+   "label": "Department",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "role_category",
+   "label": "Role category",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "job_role",
+   "label": "Job role",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "EXPERIENCED",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "team_size_managed",
+   "label": "Largest team managed",
+   "type": "number",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "PROFILE",
+    "education_max_years": 7
+   },
+   "section": "employment",
+   "options": []
+  },
+  {
+   "key": "highest_qualification",
+   "label": "Highest qualification",
+   "type": "text",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": []
+  },
+  {
+   "key": "course",
+   "label": "Course",
+   "type": "text",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": []
+  },
+  {
+   "key": "course_type",
+   "label": "Course type",
+   "type": "select",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": [
+    {
+     "value": "FULL_TIME",
+     "label": "Full time"
+    },
+    {
+     "value": "PART_TIME",
+     "label": "Part time"
+    },
+    {
+     "value": "DISTANCE",
+     "label": "Distance learning"
+    },
+    {
+     "value": "ONLINE",
+     "label": "Online"
+    }
+   ]
+  },
+  {
+   "key": "specialization",
+   "label": "Specialization",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": []
+  },
+  {
+   "key": "institution",
+   "label": "University / Institute",
+   "type": "text",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": []
+  },
+  {
+   "key": "starting_year",
+   "label": "Starting year",
+   "type": "number",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": []
+  },
+  {
+   "key": "passing_year",
+   "label": "Passing / expected passing year",
+   "type": "number",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "education",
+   "options": []
+  },
+  {
+   "key": "headline",
+   "label": "Profile headline",
+   "type": "text",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "preferences",
+   "options": []
+  },
+  {
+   "key": "preferred_locations",
+   "label": "Preferred work locations",
+   "type": "list",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "preferences",
+   "options": []
+  },
+  {
+   "key": "preferred_salary_currency",
+   "label": "Preferred salary currency",
+   "type": "select",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "preferences",
+   "options": [
+    {
+     "value": "INR",
+     "label": "₹ INR"
+    },
+    {
+     "value": "USD",
+     "label": "$ USD"
+    }
+   ]
+  },
+  {
+   "key": "preferred_salary",
+   "label": "Preferred Annual Salary",
+   "type": "number",
+   "required": false,
+   "rules": {
+    "required_when": "NEVER",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "preferences",
+   "options": []
+  },
+  {
+   "key": "gender",
+   "label": "Gender",
+   "type": "select",
+   "required": true,
+   "rules": {
+    "required_when": "ALWAYS",
+    "visible_when": "ALWAYS",
+    "education_max_years": 7
+   },
+   "section": "preferences",
+   "options": [
+    {
+     "value": "FEMALE",
+     "label": "Female"
+    },
+    {
+     "value": "MALE",
+     "label": "Male"
+    },
+    {
+     "value": "NON_BINARY",
+     "label": "Non-binary"
+    },
+    {
+     "value": "SELF_DESCRIBE",
+     "label": "Self describe"
+    },
+    {
+     "value": "PREFER_NOT_TO_SAY",
+     "label": "Prefer not to say"
+    }
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "why": "nothing filled in",
+   "details": {
+    "phone": "",
+    "work_status": "",
+    "currently_employed": "",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "",
+    "job_title": "",
+    "current_city": "",
+    "employment_start": "",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "",
+    "course": "",
+    "course_type": "",
+    "specialization": "",
+    "institution": "",
+    "starting_year": null,
+    "passing_year": null,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": ""
+   },
+   "name": "",
+   "percent": 0,
+   "missing": [
+    "course",
+    "course_type",
+    "current_city",
+    "full_name",
+    "gender",
+    "highest_qualification",
+    "institution",
+    "passing_year",
+    "phone",
+    "starting_year",
+    "work_status"
+   ]
+  },
+  {
+   "why": "a finished fresher",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "FRESHER",
+    "currently_employed": "NO",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "",
+    "job_title": "",
+    "current_city": "Pune",
+    "employment_start": "",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "IMMEDIATE",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 100,
+   "missing": []
+  },
+  {
+   "why": "a finished working professional",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "YES",
+    "experience_years": 2,
+    "experience_months": 0,
+    "company_name": "Reliance Retail",
+    "job_title": "Sales Executive",
+    "current_city": "Pune",
+    "employment_start": "2024-06",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": 300000,
+    "notice_period": "30_DAYS",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 100,
+   "missing": []
+  },
+  {
+   "why": "no name",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "YES",
+    "experience_years": 2,
+    "experience_months": 0,
+    "company_name": "Reliance Retail",
+    "job_title": "Sales Executive",
+    "current_city": "Pune",
+    "employment_start": "2024-06",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": 300000,
+    "notice_period": "30_DAYS",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "  ",
+   "percent": 94,
+   "missing": [
+    "full_name"
+   ]
+  },
+  {
+   "why": "no salary or notice",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "YES",
+    "experience_years": 2,
+    "experience_months": 0,
+    "company_name": "Reliance Retail",
+    "job_title": "Sales Executive",
+    "current_city": "Pune",
+    "employment_start": "2024-06",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 88,
+   "missing": [
+    "annual_salary",
+    "notice_period"
+   ]
+  },
+  {
+   "why": "a salary of nothing is an answer",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "YES",
+    "experience_years": 2,
+    "experience_months": 0,
+    "company_name": "Reliance Retail",
+    "job_title": "Sales Executive",
+    "current_city": "Pune",
+    "employment_start": "2024-06",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": 0,
+    "notice_period": "30_DAYS",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 100,
+   "missing": []
+  },
+  {
+   "why": "experienced with no months",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "YES",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "Reliance Retail",
+    "job_title": "Sales Executive",
+    "current_city": "Pune",
+    "employment_start": "2024-06",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": 300000,
+    "notice_period": "30_DAYS",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 94,
+   "missing": [
+    "experience_years"
+   ]
+  },
+  {
+   "why": "left the job, no ending month",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "NO",
+    "experience_years": 2,
+    "experience_months": 0,
+    "company_name": "Reliance Retail",
+    "job_title": "Sales Executive",
+    "current_city": "Pune",
+    "employment_start": "2024-06",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": 300000,
+    "notice_period": "IMMEDIATE",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 94,
+   "missing": [
+    "employment_end"
+   ]
+  },
+  {
+   "why": "experienced, and has not said whether they work now",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "EXPERIENCED",
+    "currently_employed": "",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "",
+    "job_title": "",
+    "current_city": "Pune",
+    "employment_start": "",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {},
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 64,
+   "missing": [
+    "annual_salary",
+    "company_name",
+    "currently_employed",
+    "employment_start",
+    "experience_years",
+    "job_title"
+   ]
+  },
+  {
+   "why": "a course of their own, no specialization",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "FRESHER",
+    "currently_employed": "NO",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "",
+    "job_title": "",
+    "current_city": "Pune",
+    "employment_start": "",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "IMMEDIATE",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {
+     "course": "B.Voc Retail"
+    },
+    "highest_qualification": "Graduation",
+    "course": "B.Voc Retail",
+    "course_type": "FULL_TIME",
+    "specialization": "",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 91,
+   "missing": [
+    "specialization"
+   ]
+  },
+  {
+   "why": "a specialization of their own",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "FRESHER",
+    "currently_employed": "NO",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "",
+    "job_title": "",
+    "current_city": "Pune",
+    "employment_start": "",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "IMMEDIATE",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {
+     "specialization": "Accounting"
+    },
+    "highest_qualification": "Graduation",
+    "course": "B.Com",
+    "course_type": "FULL_TIME",
+    "specialization": "Accounting",
+    "institution": "Fergusson College",
+    "starting_year": 2021,
+    "passing_year": 2024,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 100,
+   "missing": []
+  },
+  {
+   "why": "a qualification of their own and nothing under it",
+   "details": {
+    "phone": "+919820011223",
+    "work_status": "FRESHER",
+    "currently_employed": "NO",
+    "experience_years": 0,
+    "experience_months": 0,
+    "company_name": "",
+    "job_title": "",
+    "current_city": "Pune",
+    "employment_start": "",
+    "employment_end": "",
+    "annual_salary_currency": "INR",
+    "preferred_salary_currency": "INR",
+    "annual_salary": null,
+    "notice_period": "IMMEDIATE",
+    "key_skills": [],
+    "team_size_managed": null,
+    "industry": "",
+    "department": "",
+    "role_category": "",
+    "job_role": "",
+    "industry_id": null,
+    "department_id": null,
+    "role_category_id": null,
+    "job_role_id": null,
+    "taxonomy_others": {},
+    "highest_qualification_id": null,
+    "course_id": null,
+    "specialization_id": null,
+    "education_others": {
+     "highest_qualification": "Sangeet Visharad"
+    },
+    "highest_qualification": "Sangeet Visharad",
+    "course": "",
+    "course_type": "",
+    "specialization": "",
+    "institution": "",
+    "starting_year": null,
+    "passing_year": null,
+    "headline": "",
+    "preferred_locations": [],
+    "preferred_salary": null,
+    "gender": "FEMALE"
+   },
+   "name": "Meena Kulkarni",
+   "percent": 50,
+   "missing": [
+    "course",
+    "course_type",
+    "institution",
+    "passing_year",
+    "specialization",
+    "starting_year"
+   ]
+  }
+ ]
+}

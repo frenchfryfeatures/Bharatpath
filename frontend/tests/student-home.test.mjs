@@ -22,15 +22,20 @@ const shared = {
   "@/features/student/score/missing-score": component("features/student/score/missing-score.ts", {}).exports,
   "@/features/student/formatters": { bandLabel: () => "Solid", firstName: () => "Asha" },
   "@/store/hooks": { useAppSelector: () => "asha" },
+  "@/features/student/onboarding/reveal-mark": { getRevealMark: () => "seen", setRevealMark() {} },
+  "@/features/student/score/use-pending-score": { usePendingScore() {} },
+  "@/store/student/onboarding.api": { useGetOnboardingStateQuery: () => answered(undefined), useFinishOnboardingMutation: () => [() => {}] },
   "./use-score-change": { useScoreChange: (_user, score) => (score ? 12 : null) },
 };
 
 /** The page as a student reads it, and where pressing its score card goes. */
 function open(file, name, part, { score = answered(SCORE), offer = answered(OFFER), courses = answered([COURSE]) } = {}) {
   const went = [];
+  const navigation = { useRouter: () => ({ push: (to) => went.push(to) }) };
   const page = component(file, {
     ...shared,
-    "next/navigation": { useRouter: () => ({ push: (to) => went.push(to) }) },
+    "next/navigation": navigation,
+    "./use-home-setup": component("features/student/home/use-home-setup.ts", { ...shared, "next/navigation": navigation }).exports,
     "@/store/student": {
       useGetStudentScoreQuery: () => score,
       useGetInterviewOfferQuery: () => offer,
@@ -41,7 +46,7 @@ function open(file, name, part, { score = answered(SCORE), offer = answered(OFFE
       useGetCandidateSubscriptionQuery: () => answered(undefined),
     },
   }, { window: { location: { hash: "" } }, sessionStorage: { getItem: () => null }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
-  const tree = page.render(() => drawn(part(page.exports[name]())));
+  const tree = page.render(() => drawn(part(page.exports[name]({}))));
   return {
     tree,
     prices: nodes(tree).filter((node) => node.type === "CommerceBadge").map((node) => words(node)),

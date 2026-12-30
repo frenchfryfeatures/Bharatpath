@@ -12,9 +12,8 @@ export interface SignupLocale {
 }
 
 /**
- * The nine locales `notifications.LocaleCode` accepts. The first three are
- * shown up front as in the design; the rest sit behind "more languages".
- * The client's six priority locales (en, hi, bn, kn, mr, pa) come first.
+ * The nine locales `notifications.LocaleCode` accepts. The client's six
+ * priority locales (en, hi, bn, kn, mr, pa) come first.
  */
 export const SIGNUP_LOCALES: readonly SignupLocale[] = [
   { code: "en", native: "English", english: "English" },
@@ -27,8 +26,6 @@ export const SIGNUP_LOCALES: readonly SignupLocale[] = [
   { code: "ta", native: "தமிழ்", english: "Tamil" },
   { code: "te", native: "తెలుగు", english: "Telugu" },
 ];
-
-export const FEATURED_LOCALE_COUNT = 3;
 
 /** `app/core/reference.py` INDIAN_STATES, the codes location accepts. */
 export const INDIAN_STATES: ReadonlyArray<{ code: string; name: string }> = [
@@ -70,30 +67,12 @@ export const INDIAN_STATES: ReadonlyArray<{ code: string; name: string }> = [
   { code: "WB", name: "West Bengal" },
 ];
 
-/** The rotating lines on the scoring screen, from the design. */
-export const COMPUTE_STATUS = [
-  "Reading your projects",
-  "Measuring real impact",
-  "Matching skills to roles",
-  "Checking how it reads",
-  "Comparing with peers",
-] as const;
-
-/** The five categories every resume is scored on. */
-export const SCORE_CATEGORIES = [
-  "Education",
-  "Skills",
-  "Experience",
-  "Projects",
-  "Presentation",
-] as const;
-
-/** Steps that carry the "STEP n OF N" header, in order. */
+/** The four steps of sign-up, in order. */
 export const COUNTED_STEPS = [
   "account",
-  "employment",
-  "education",
-  "preferences",
+  "resume",
+  "check",
+  "payment",
 ] as const;
 
 export type CountedStep = (typeof COUNTED_STEPS)[number];

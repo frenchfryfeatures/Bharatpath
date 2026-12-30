@@ -1,6 +1,8 @@
 import json
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
+from itertools import zip_longest
 from typing import Any
 from uuid import UUID
 
@@ -16,7 +18,7 @@ from app.core.tenant import TenantContext
 
 from . import matching
 from . import repository as repo
-from .domain import LEVELS, PARENTS, PROFILE_KEYS, clean_name, normalize, slug_for
+from .domain import LEVELS, PARENTS, PROFILE_KEYS, clean_name, level_rank, normalize, slug_for
 from .models import Course, CourseSpecialization, OtherSubmission, Specialization
 
 logger = get_logger(__name__)
@@ -520,8 +522,45 @@ async def match_education(session: AsyncSession, details: Any) -> Any:
     return details.model_copy(update=update)
 
 
-async def validate_profile(session: AsyncSession, details: Any, previous: Any, user_id: Any) -> Any:
-    """Labels are snapshots. Existing hidden IDs remain valid; new IDs must be visible."""
+async def study_levels(
+    session: AsyncSession, education: Sequence[Mapping[str, Any]], chosen: Sequence[str] = ()
+) -> list[str]:
+    """Our list's name for each study's qualification, "" when it is unknown.
+
+    `chosen` is what the student picked for each of them, where they did. The
+    rest is read from the resume's own words, as `match_education` reads them:
+    the qualification, else the course ("M.Com") and the level it is under.
+    """
+    levels = [
+        name if level_rank(name) else ""
+        for name, _ in zip_longest(chosen[: len(education)], education, fillvalue="")
+    ]
+    written = [str(entry.get("qualification") or "").strip() for entry in education]
+    if not any(text and not level for text, level in zip(written, levels, strict=True)):
+        return levels
+    qualifications = (await session.scalars(repo.option_query("qualification"))).all()
+    courses = (await session.scalars(repo.option_query("course"))).all()
+    names = {row.id: row.name for row in qualifications}
+    by_name = [(row.name, row.name) for row in qualifications]
+    by_course = [(row.name, row) for row in courses]
+    for i, text_ in enumerate(written):
+        if text_ and not levels[i]:
+            course = None
+            level = matching.best_match(text_, by_name)
+            if level is None:
+                course, _ = matching.match_course(text_, by_course)
+            levels[i] = level or (names.get(course.qualification_id, "") if course else "")
+    return levels
+
+
+async def validate_profile(
+    session: AsyncSession, details: Any, previous: Any, user_id: Any, *, forgiving: bool = False
+) -> Any:
+    """Labels are snapshots. Existing hidden IDs remain valid; new IDs must be visible.
+
+    `forgiving`: on the way to a resume, where nothing may refuse. Typed text
+    that is on the list becomes that option, and past the day's limit it stays
+    as text without being suggested."""
     chain: dict[str, str] = {}
     custom_parent = False
     for level in LEVELS:
@@ -643,6 +682,8 @@ async def validate_profile(session: AsyncSession, details: Any, previous: Any, u
                     CourseSpecialization.is_visible,
                 )
             match = await session.scalar(query) if not custom_parent else None
+            if match and match.is_visible and forgiving:
+                details.education_others.pop(key, None)
             explicitly_other = key in details.education_others
             if match and explicitly_other and match.is_visible:
                 raise ConflictError(
@@ -657,9 +698,18 @@ async def validate_profile(session: AsyncSession, details: Any, previous: Any, u
             else:
                 setattr(details, key, clean_name(value))
                 details.education_others[key] = clean_name(value)
-                await submit_other(
-                    session, level, value, UUID(parent) if parent else None, dict(chain), user_id
-                )
+                try:
+                    await submit_other(
+                        session,
+                        level,
+                        value,
+                        UUID(parent) if parent else None,
+                        dict(chain),
+                        user_id,
+                    )
+                except RateLimitedError:
+                    if not forgiving:
+                        raise
                 chain[level + "_text"] = normalize(value)
                 custom_parent = True
         else:

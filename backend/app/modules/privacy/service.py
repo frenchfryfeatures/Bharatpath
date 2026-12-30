@@ -18,6 +18,11 @@ upload-side delete after a committed cascade leaves a CV in a bucket with
 nothing anywhere saying it exists. Objects first means a failure leaves the
 rows -- and therefore the keys -- in place for the retry, and deleting an
 object that is already gone is not an error in S3.
+
+**Both bind the person first** (`set_transaction_user`, 2026-12-30). They run in
+a task, as the app's own role, and with nobody bound every table under row
+security reads empty without an error: an export left out the applications, and
+an erasure left an employer's interview recordings in the bucket for months.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
 from app.core.audit import AuditAction, audit_event
+from app.core.db import set_transaction_user
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.logging import get_logger
 from app.core.outbox import emit
@@ -307,6 +313,7 @@ async def collect_export(
         return None
     if row.state == "RECEIVED":
         await repository.set_state(session, request_id=row.id, state="PROCESSING")
+    await set_transaction_user(session, user_id)
     return {
         section: await repository.export_section(session, section=section, user_id=user_id)
         for section in EXPORT_SECTIONS
@@ -377,7 +384,7 @@ async def due_deletions(
 class ErasureTargets:
     """Everything the cascade will make unreachable, read while it still can be.
 
-    Both fields exist for the same reason: they are pointers living on rows
+    The first two exist for the same reason: they are pointers living on rows
     the erasure destroys. Collect them afterwards and you collect nothing --
     the objects stay in S3 and the Cognito user stays in the pool, with
     nothing left to name either.
@@ -386,6 +393,8 @@ class ErasureTargets:
     object_keys: tuple[tuple[str, str], ...]
     #: `(pool, cognito_sub)`, or None for an account nobody ever signed in to.
     sign_in: tuple[str, str] | None
+    #: Which claim this is, for `release_erasure`.
+    claimed_at: datetime
 
 
 async def begin_erasure(
@@ -405,11 +414,18 @@ async def begin_erasure(
         from_state="RECEIVED",
         to_state="PROCESSING",
     )
-    if not claimed:
+    if not claimed and not await repository.reclaim_deletion(
+        session, request_id=dsr_id, user_id=user_id
+    ):
         return None
+    await set_transaction_user(session, user_id)
     keys = await repository.erasable_object_keys(session, user_id=user_id)
     sign_in = await repository.sign_in_to_destroy(session, user_id=user_id)
-    return ErasureTargets(object_keys=tuple(keys), sign_in=sign_in)
+    return ErasureTargets(
+        object_keys=tuple(keys),
+        sign_in=sign_in,
+        claimed_at=await repository.claimed_at(session, request_id=dsr_id),
+    )
 
 
 async def complete_erasure(
@@ -452,7 +468,12 @@ async def complete_erasure(
     return manifest
 
 
-async def release_erasure(session: AsyncSession, *, dsr_id: uuid.UUID, reason: str) -> None:
+async def release_erasure(
+    session: AsyncSession, *, dsr_id: uuid.UUID, claimed_at: datetime, reason: str
+) -> None:
     """Put a claimed deletion back after the object step failed, so the next
-    sweep retries it rather than finding it stuck in PROCESSING forever."""
-    await repository.set_state(session, request_id=dsr_id, state="RECEIVED", note=reason[:500])
+    sweep retries it at once. A claim another sweep has taken over since is
+    left alone: that one may be halfway, or done."""
+    await repository.release_claim(
+        session, request_id=dsr_id, claimed_at=claimed_at, note=reason[:500]
+    )

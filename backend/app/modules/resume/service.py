@@ -54,7 +54,12 @@ from app.modules.resume.schemas import (
 from app.modules.resume.sections import split_sections
 from app.modules.resume.structuring import SCHEMA_VERSION as STRUCTURED_SCHEMA_VERSION
 from app.modules.resume.structuring import STORED_KEY as STRUCTURED_KEY
-from app.modules.resume.structuring import StructuredResume, structure_resume, structured_view
+from app.modules.resume.structuring import (
+    StructuredResume,
+    StructuredStatus,
+    structure_resume,
+    structured_view,
+)
 from app.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -665,6 +670,15 @@ async def saved_primary(session: AsyncSession, *, user_id: uuid.UUID) -> Any:
     return await repository.get_version(session, user_id=user_id, resume_version_id=primary_id)
 
 
+async def onboarding_versions(
+    session: AsyncSession, *, user_id: uuid.UUID
+) -> tuple[tuple[uuid.UUID, datetime] | None, bool]:
+    """Include a newer upload even when history has a saved primary."""
+    newest = await repository.newest_text_version(session, user_id=user_id)
+    confirmed = await repository.last_confirmed_at(session, user_id=user_id)
+    return newest, confirmed is not None
+
+
 async def newest_text_version(
     session: AsyncSession, *, user_id: uuid.UUID
 ) -> tuple[uuid.UUID, datetime] | None:
@@ -997,7 +1011,7 @@ async def _shared_view(
         if file is not None
         else None
     )
-    structured, structured_status = structured_view(parsed)
+    structured, structured_status, study_levels = await read_in_order(session, parsed)
     return SharedResumeView(
         version_id=row.id,
         source=row.source,
@@ -1010,6 +1024,7 @@ async def _shared_view(
         fields=shared_fields(parsed),
         structured_resume=structured,
         structured_status=structured_status,
+        study_levels=study_levels,
         file_url=url,
         file_mime=file.mime if file is not None else None,
         file_url_expires_at=datetime.now(UTC) + timedelta(seconds=ttl) if url else None,
@@ -1202,6 +1217,37 @@ async def users_with_any_resume(
     return await repository.users_with_any_resume(session, user_ids=user_ids)
 
 
+async def printed(session: AsyncSession, doc: dict[str, Any]) -> dict[str, Any]:
+    """The document in the one order every reader sees. Only its own words
+    decide it, so a PDF and every portal agree."""
+    from app.modules.candidate import professional
+    from app.modules.education_taxonomy.service import study_levels
+
+    return professional.in_order(doc, await study_levels(session, doc["education"]))
+
+
+async def study_headings(session: AsyncSession, education: list[dict[str, Any]]) -> list[str]:
+    """What is written above each study, from the resume's own words only: a
+    level the student chose privately is not said to anybody else."""
+    from app.modules.education_taxonomy.domain import level_heading
+    from app.modules.education_taxonomy.service import study_levels
+
+    return [level_heading(level) for level in await study_levels(session, education)]
+
+
+async def read_in_order(
+    session: AsyncSession, parsed: object
+) -> tuple[StructuredResume | None, StructuredStatus, list[str]]:
+    """`structured_view` as anybody but its owner reads it: in the printed
+    order, with a heading for each study."""
+    document, status = structured_view(parsed)
+    if document is None:
+        return None, status, []
+    shown = await printed(session, document.model_dump(mode="json"))
+    headings = await study_headings(session, shown["education"])
+    return StructuredResume.model_validate(shown), status, headings
+
+
 async def render_review_document(
     session: AsyncSession, *, user_id: uuid.UUID, resume_version_id: uuid.UUID, preview: bool
 ) -> bytes | dict[str, Any]:
@@ -1232,7 +1278,7 @@ async def render_review_document(
     # The look the version was built with, when it was built; never the photo:
     # this re-draws the reviewed text, and the built PDF is the version's file.
     style = {"font": extractor.get("font"), "accent": extractor.get("accent")}
-    view = builder_domain.template_view(document.model_dump(mode="json"))
+    view = builder_domain.template_view(await printed(session, document.model_dump(mode="json")))
     async with connection_given_back(session):
         if preview:
             pages, total = await rendering.preview(template, view, style=style)

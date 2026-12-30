@@ -1,5 +1,4 @@
 import type { CareerDetails, CareerField } from "./career-api";
-import type { ConversationAnswer } from "./conversation-questions";
 import { isProfileSalary, parseSalaryLpa } from "../salary";
 
 export type ParsedAnswer = { value: CareerDetails[string]; error?: never } | { error: string; value?: never };
@@ -11,7 +10,7 @@ const normalise = (text: string) => text.toLowerCase().replace(/[’']/g, "").re
 
 export function applyCareerAnswer(details: CareerDetails, key: string, value: CareerDetails[string]): CareerDetails {
   const next = { ...details, [key]: value };
-  if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) <= String(value)))) next.employment_end = "";
+  if (key === "employment_start" && (!value || (next.employment_end && String(next.employment_end) < String(value)))) next.employment_end = "";
   if (key === "work_status" && value === "FRESHER") Object.assign(next, {
     experience_years: 0, experience_months: 0, currently_employed: "NO",
     company_name: "", job_title: "", employment_start: "", employment_end: "",
@@ -23,21 +22,6 @@ export function applyCareerAnswer(details: CareerDetails, key: string, value: Ca
   }
   if (key === 'currently_employed' && value === 'NO') next.notice_period = 'IMMEDIATE';
   return next;
-}
-
-/**
- * The server starts every profile at 0 years and 0 months. From someone experienced that pair is a question not asked
- * yet, not an answer; and once they have typed the years, the months are still to be asked.
- */
-export function experienceNotAsked(
-  key: string,
-  details: CareerDetails,
-  history: Pick<ConversationAnswer, "key">[],
-): boolean {
-  const answered = (field: string) => history.some((item) => item.key === field);
-  if (details.work_status !== "EXPERIENCED" || Number(details[key]) || answered(key)) return false;
-  if (key === "experience_years") return !Number(details.experience_months);
-  return key === "experience_months" && (answered("experience_years") || !Number(details.experience_years));
 }
 
 export function parseMonthInput(raw: string): string | null {
@@ -136,8 +120,8 @@ export function parseConversationAnswer(field: CareerField, raw: string, require
       if (field.key === "employment_end") return { error: "The ending month cannot be in the future. Till current month allowed only." };
       return { error: "The month cannot be in the future. Till current month allowed only." };
     }
-    if (field.key === "employment_end" && details.employment_start && parsedMonth <= String(details.employment_start)) return { error: "The ending month must be after the starting month." };
-    if (field.key === "employment_start" && details.employment_end && parsedMonth >= String(details.employment_end)) return {error: "The starting month must be before the ending month."};
+    if (field.key === "employment_end" && details.employment_start && parsedMonth < String(details.employment_start)) return { error: "The ending month cannot be before the starting month." };
+    if (field.key === "employment_start" && details.employment_end && parsedMonth > String(details.employment_end)) return { error: "The starting month cannot be after the ending month." };
     return { value: parsedMonth };
   }
   if (field.type === "tel") return /^\+[1-9]\d{7,14}$/.test(text) ? { value: text } : { error: "Enter a valid mobile number for the selected country." };

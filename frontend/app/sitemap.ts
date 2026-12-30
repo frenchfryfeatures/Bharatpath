@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 
+import { LEGAL_PUBLISHED } from "@/lib/legal/company";
 import { AUDIENCES, SITE_URL } from "@/lib/site";
 
 const PAGES = [
@@ -14,6 +15,7 @@ const PAGES = [
   "contact",
   "privacy",
   "terms",
+  ...(LEGAL_PUBLISHED ? ["pricing", "refunds", "delete-account"] : []),
   "login",
   "signup",
 ];

@@ -194,3 +194,13 @@ Fields, as the client's note listed them:
 - **SES production access:** a support request in the AWS console, usually answered within a day. Until then SES only delivers to verified addresses.
 
 Until the domain exists, Cognito uses its own sender (about 50 emails a day, development only) and notification emails are recorded as not sent (`PROVIDER_UNCONFIGURED`).
+
+## A friend's code, after sign-up — 2026-12-29
+
+`POST /candidate/referrals/claim` `{"code": "BP-ABCD-EFGH-JKMN"}` answers 204. The app's plans page uses it, so
+Create your account no longer asks. A code that came with an invite link is still recorded at sign-up
+(`POST /auth/referrals`, then `/auth/referrals/complete`).
+
+- `422 invalid_personal_referral`: not a code anybody can use: their own, or one belonging to somebody who joined
+  after them (so accounts cannot swap codes for points).
+- `409 referral_closed`: they already have another friend's code, or have paid. Sending the same code again is 204.

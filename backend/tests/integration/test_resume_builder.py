@@ -240,6 +240,19 @@ async def test_languages_typed_in_the_old_section_start_the_first_draft(
     assert saved.status_code == 200, saved.text
     named = saved.json()["professional"]["languages"]
     assert [language["name"] for language in named] == ["Hindi", "English", "Marathi"]
+    # So does the draft of a resume that names none; one that does is left alone.
+    for document, expected in (
+        ({"skills": ["Python"]}, ["Hindi", "English", "Marathi"]),
+        ({"languages": [{"name": "Tamil", "proficiency": ""}]}, ["Tamil"]),
+    ):
+        version = await _read_version(me["id"], document=document)
+        opened = await client.post(
+            f"{DRAFT}/from-resume",
+            headers=me["headers"],
+            json={"resume_version_id": str(version), "replace": True},
+        )
+        assert opened.status_code == 200, opened.text
+        assert await languages() == expected
 
     other = await _onboarded(client, mint_token)
     await _read_version(other["id"], document={"languages": [{"name": "Tamil"}]})
@@ -844,7 +857,11 @@ async def test_the_sql_stage_is_the_domain_rule(
         (complete, {"paid": False, "seated": False, "downloaded": False, "completed": True})
     )
 
-    took = await _onboarded(client, mint_token)
+    took = await _onboarded(client, mint_token, answers=False)
+    partial = await client.put(
+        DETAILS, json={"details": {**ANSWERS, "course_type": ""}}, headers=took["headers"]
+    )
+    assert partial.status_code == 200, partial.text
     await _fill(client, took)
     await client.post(f"{BUILDER}/download", headers=took["headers"])
     cases.append((took, {"paid": False, "seated": False, "downloaded": True, "completed": False}))

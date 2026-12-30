@@ -6,7 +6,11 @@ import { X } from "lucide-react";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 
 /** The sheet an assessment is taken in: the whole screen on a phone, a dialog on a computer. */
-export function AssessmentDialog({ title, subtitle, busy = false, footer, children, onClose }: {
+export function AssessmentDialog({ open, instead = false, title, subtitle, busy = false, footer, children, onClose }: {
+  /** False while it leaves: whoever draws it keeps it for `usePresence`'s time. */
+  open: boolean;
+  /** It takes the place of another one, so it is simply there. */
+  instead?: boolean;
   title: string;
   subtitle: string;
   /** Nothing closes it while answers are on their way. */
@@ -30,6 +34,8 @@ export function AssessmentDialog({ title, subtitle, busy = false, footer, childr
     <dialog
       ref={ref}
       data-scroll-lock-root
+      data-popup={instead && open ? undefined : "dialog"}
+      data-state={open ? "open" : "closing"}
       aria-labelledby={titleId}
       aria-busy={busy}
       onCancel={(event) => {

@@ -29,6 +29,7 @@ fi
 "$PYTHON_BIN" -m celery -A app.worker.celery_app worker \
   --loglevel=info \
   --pool=solo \
+  -Q celery,ingest \
   "$@" &
 WORKER_PID=$!
 

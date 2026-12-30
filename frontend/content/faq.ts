@@ -6,8 +6,8 @@ export interface Faq {
 /** Every answer describes what the product does today; nothing here is a promise. */
 export const STUDENT_FAQ: Faq[] = [
   {
-    q: "Does it cost anything to sign up or build a CV?",
-    a: "No. Creating an account, uploading a CV, building one with our thirteen professional templates and downloading it as a PDF are completely free. Scoring, applying to roles and using the job-search assistant are covered by a candidate plan - or by a college seat if your institution has linked you.",
+    q: "Does it cost anything to sign up or add a CV?",
+    a: "No. Uploading your resume or typing your details, checking what we read and reading our comments are free. The thirteen templates, the PDF, your Bharatpath Score, applying and the job-search assistant need a membership - or a college seat if your institution has linked you.",
   },
   {
     q: "What is the Readiness Profile and Band?",

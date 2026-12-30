@@ -21,10 +21,12 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from pydantic import BaseModel
+
 from app.core import openai_responses as oa
 from app.core.logging import get_logger
 from app.modules.interview.bank import DIMENSIONS, RATING_MAX, RATING_MIN
-from app.modules.interview.coaching import Coaching
+from app.modules.interview.coaching import AnswerCoach, Coaching
 from app.modules.interview.evaluation import AnswerForEvaluation, EvaluationUnavailableError
 
 logger = get_logger(__name__)
@@ -35,7 +37,7 @@ MAX_OUTPUT_TOKENS: Final = 24_000
 SCHEMA_NAME: Final = "interview_feedback"
 
 
-def _rubric() -> str:
+def rubric() -> str:
     return "\n".join(
         f"{d.code} ({d.label})\n  {RATING_MIN}: {d.anchor_low}\n  {RATING_MAX}: {d.anchor_high}"
         for d in DIMENSIONS
@@ -50,7 +52,7 @@ as Hinglish. Judge every answer in the language it was given.
 Rate each answer on every dimension below from {RATING_MIN} to {RATING_MAX}, \
 using the anchors. 1 to 3 lie between them.
 
-{_rubric()}
+{rubric()}
 
 Judge only what was said, never how it sounded. Do not assess or mention \
 accent, pronunciation, fluency, grammar, vocabulary, pace, pitch, hesitation \
@@ -98,12 +100,20 @@ def user_text(answers: list[AnswerForEvaluation]) -> str:
     return "Rate every answer below, one entry per question_code.\n\n" + "\n\n".join(blocks)
 
 
-def response_schema(question_codes: list[str]) -> dict[str, Any]:
+def response_schema(
+    question_codes: list[str],
+    *,
+    written: type[BaseModel] = Coaching,
+    name: str = "coaching",
+    answer: type[BaseModel] = AnswerCoach,
+) -> dict[str, Any]:
+    """The ratings, and beside them what is written: a student's coaching, or the
+    feedback an employer reads (`ai_interviews.reviewer`)."""
     rating = {"type": "integer", "minimum": RATING_MIN, "maximum": RATING_MAX}
-    coaching = Coaching.model_json_schema()
+    coaching = written.model_json_schema()
     definitions = coaching.pop("$defs")
     code = {"type": "string", "enum": question_codes}
-    definitions["AnswerCoach"]["properties"]["question_code"] = code
+    definitions[answer.__name__]["properties"]["question_code"] = code
     definitions["Insight"]["properties"]["question_codes"]["items"] = code
     coaching["properties"]["answers"].update(
         minItems=len(question_codes), maxItems=len(question_codes)
@@ -113,7 +123,7 @@ def response_schema(question_codes: list[str]) -> dict[str, Any]:
             "type": "object",
             "$defs": definitions,
             "properties": {
-                "coaching": coaching,
+                name: coaching,
                 "questions": {
                     "type": "array",
                     "minItems": len(question_codes),

@@ -144,3 +144,45 @@ async def test_free_plan_then_paid_course(client, mint_token, rate):
     assert after["paid"] == 1
     assert after["eligible"] == int(rate > 0)
     assert after["points"] == rate
+
+
+async def test_a_friends_code_typed_after_sign_up(client, mint_token):
+    """The box moved from Create your account to the plans page (2026-12-29)."""
+    async with sessions(_seed_url())() as session, session.begin():
+        await subscriptions.sync_plans(session)
+    owner = (await _candidate(mint_token))["headers"]
+    other = (await _candidate(mint_token))["headers"]
+    code = (await client.get(ME, headers=owner)).json()["code"]
+    theirs = (await client.get(ME, headers=other)).json()["code"]
+    friend = (await _candidate(mint_token))["headers"]
+
+    async def claim(headers, value):
+        return await client.post(ME + "/claim", headers=headers, json={"code": value})
+
+    async def registrations():
+        return (await client.get(ME, headers=owner)).json()["registrations"]
+
+    assert (await claim(friend, "BP-NOPE")).json()["code"] == "invalid_personal_referral"
+    assert (await claim(owner, code)).json()["code"] == "invalid_personal_referral"
+    assert await registrations() == 0
+    for _ in range(2):  # a lost answer can be asked again
+        assert (await claim(friend, f" {code.lower()} ")).status_code == 204
+    assert await registrations() == 1
+    # Somebody who joined later did not bring them in, so two cannot swap codes.
+    friends = (await client.get(ME, headers=friend)).json()["code"]
+    swapped = await claim(owner, friends)
+    assert (swapped.status_code, swapped.json()["code"]) == (422, "invalid_personal_referral")
+    assert (await client.get(ME, headers=friend)).json()["registrations"] == 0
+    second = await claim(friend, theirs)
+    assert (second.status_code, second.json()["code"]) == (409, "referral_closed")
+
+    paid = (await _candidate(mint_token))["headers"]
+    checkout = await _checkout(client, {"headers": paid}, "CANDIDATE_MONTHLY")
+    assert await _settle(client, checkout.json()["payment_id"]) == "APPLIED"
+    late = await claim(paid, code)
+    assert (late.status_code, late.json()["code"]) == (409, "referral_closed")
+    assert await registrations() == 1
+
+    checkout = await _checkout(client, {"headers": friend}, "CANDIDATE_MONTHLY")
+    assert await _settle(client, checkout.json()["payment_id"]) == "APPLIED"
+    assert (await client.get(ME, headers=owner)).json()["paid"] == 1

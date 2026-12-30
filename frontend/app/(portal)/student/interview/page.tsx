@@ -12,7 +12,6 @@ import {
   Mic2,
   Play,
   ShieldCheck,
-  Sparkles,
   Video,
   Wifi,
 } from "lucide-react";
@@ -332,11 +331,7 @@ export default function StudentInterviewPage() {
         <section className="overflow-hidden rounded-2xl border border-[#E7E0D4] bg-white shadow-[0_8px_30px_rgba(10,25,49,0.06)]">
           <div className="bg-[linear-gradient(115deg,#F7F4EC_0%,#FFFCF7_62%,#F1EAF7_100%)] px-5 py-6 sm:px-7 sm:py-7">
             <div className="max-w-3xl">
-              <span className="hidden items-center gap-1.5 rounded-full border border-[#C9BEEB] bg-white/80 px-3 py-1 text-[11px] font-bold text-[#4A3E8F] sm:inline-flex">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                PRACTICE AT YOUR PACE
-              </span>
-              <h2 className="text-xl font-semibold tracking-tight text-[#0A1931] sm:mt-3 sm:text-2xl">
+              <h2 className="text-xl font-semibold tracking-tight text-[#0A1931] sm:text-2xl">
                 Get ready for your next interview
               </h2>
               <p className="mt-2 text-[13px] leading-6 text-[#5F6B80]">

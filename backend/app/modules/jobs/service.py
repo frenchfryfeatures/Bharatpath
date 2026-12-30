@@ -32,6 +32,7 @@ from typing import Any, Final, NamedTuple
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.content_safety import unsafe_content
 from app.core.db import set_transaction_tenant, set_transaction_user
 from app.core.errors import (
     AppError,
@@ -152,6 +153,16 @@ class JobNotEditableError(ConflictError):
 class SalaryRangeError(ValidationError):
     code = "job_salary_range_invalid"
     title = "Salary maximum is below the minimum"
+
+
+class JobContentError(ValidationError):
+    code = "job_content_refused"
+    title = "Remove abusive, unsafe or deceptive content before publishing"
+
+
+def _check_content(title: str, description: str | None, details: Any) -> None:
+    if unsafe_content(title) or unsafe_content(description or "") or unsafe_content(str(details)):
+        raise JobContentError()
 
 
 class JobDetailsError(ValidationError):
@@ -430,6 +441,12 @@ async def update_job(
     if problem:
         raise JobDetailsError(params={"reason": problem})
 
+    if job.published_at:
+        _check_content(
+            changes.get("title", job.title),
+            changes.get("description", job.description),
+            changes.get("details", job.details),
+        )
     before = parse_stored(job.details)
     after = parse_stored(changes.get("details", job.details))
     if before.posting and not after.posting:
@@ -474,6 +491,7 @@ async def publish_job(session: AsyncSession, *, ctx: TenantContext, job_id: uuid
     was revoked while the job was paused must not be able to bring it back.
     """
     job = await _move(session, ctx, job_id, "PUBLISHED")
+    _check_content(job.title, job.description, job.details)
 
     stored = parse_stored(job.details)
     if job.incomplete:
@@ -1225,6 +1243,16 @@ async def job_to_interview_for(
     """What the interviewer of an AI Interview is told about the job: what the
     candidate can read on its page, and nothing an employer keeps to itself."""
     await bind_candidate(session, ctx)
+    return await _to_interview_for(session, job_id=job_id)
+
+
+async def job_for_review(session: AsyncSession, *, job_id: uuid.UUID) -> JobToInterviewFor:
+    """The same, for the AI feedback on an interview. The task has bound the
+    organisation whose job it is."""
+    return await _to_interview_for(session, job_id=job_id)
+
+
+async def _to_interview_for(session: AsyncSession, *, job_id: uuid.UUID) -> JobToInterviewFor:
     job = next(iter(await repository.jobs_by_id(session, job_ids=[job_id])), None)
     if job is None:
         raise JobNotFoundError()
@@ -1544,7 +1572,7 @@ async def board_jobs(
     user_id = await bind_candidate(session, ctx)
     found = {
         job.id: job
-        for job in await repository.jobs_by_id(session, job_ids=job_ids)
+        for job in await repository.jobs_by_id(session, job_ids=job_ids, visible_only=True)
         if job.status == "PUBLISHED"
     }
     jobs = [found[job_id] for job_id in dict.fromkeys(job_ids) if job_id in found]

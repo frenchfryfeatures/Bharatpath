@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployerSafety } from "@/features/student/support/employer-safety";
 import { jobDetailHref } from "@/features/student/jobs/job-detail-href";
 import { RankedCard } from "@/features/student/jobs/ranked-card";
 import Link from "next/link";
@@ -35,6 +36,7 @@ import {
   StudentErrorState,
 } from "@/features/student/components";
 import { StudentJobDetailSkeleton } from "@/features/student/loading";
+import { fieldClass } from "@/features/student/onboarding/components/ui";
 import { scoreForJob } from "@/features/student/score/missing-score";
 import { StudentPage } from "@/features/student/shell";
 import type { JobListing, RecommendedJobs } from "@/features/student/types";
@@ -52,7 +54,6 @@ import {
 } from "@/features/student/support/links";
 import { classifyApplyError, ScreeningForm } from "./screening-controls";
 import { JobFooter, ctaClass, primaryCta } from "./job-footer";
-import { JobFeedback } from "./job-feedback";
 import { JobFacts, JobHero } from "./job-hero";
 
 export function JobDetail() {
@@ -308,7 +309,7 @@ export function JobDetail() {
         <Link className="mb-4 block text-sm underline" href="/student/profile/resume">Review resume details</Link>
         {primary && !external && <label className="mb-4 grid gap-1 text-sm font-medium">Interview adjustments (optional)
           <span className="text-xs font-normal text-slate-600">Shared with this employer for this application only. Describe what would help, without medical details.</span>
-          <textarea className="rounded-xl border border-[#E7E0D4] p-3" rows={2} maxLength={500} placeholder="For example, live captions" value={adjustments} onChange={e=>setAdjustments(e.target.value)} disabled={applyState.isLoading}/>
+          <textarea className={`${fieldClass} min-h-24 resize-y border-[#E7E0D4]`} rows={2} maxLength={500} placeholder="For example, live captions" value={adjustments} onChange={e=>setAdjustments(e.target.value)} disabled={applyState.isLoading}/>
         </label>}
         {primary && asked ? (
           <ScreeningForm
@@ -363,7 +364,15 @@ export function JobDetail() {
               savePending={saveState.isLoading}
               onBack={() => router.push("/student/jobs")}
               onToggleSaved={() => void toggleSaved()}
-              onApply={canSubmitApplication && !external ? () => void submitApplication() : undefined}
+              safetyAction={
+                <EmployerSafety
+                  flagOnly
+                  jobId={listing.id}
+                  name={listing.employerName || "Employer"}
+                  content={listing.title + "\n" + (listing.description ?? "")}
+                  onChange={(blocked) => { if (blocked) router.push("/student/jobs"); }}
+                />
+              }
               onViewApplication={() => router.push("/student/board")}
             />
             {listing.aiInterview ? <AiInterviewNotice kind={listing.aiInterview} /> : null}
@@ -394,7 +403,6 @@ export function JobDetail() {
         ) : undefined}
       />
 
-      <JobFeedback />
       <JobFooter>
         {applyButton}
         {applied || listing.eligibility !== "ELIGIBLE" || external ? (

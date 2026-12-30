@@ -13,17 +13,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import { CaretDown, Check, MagnifyingGlass, MapPin, X } from 'phosphor-react-native';
-import { AppModal as Modal } from '@/components/layout/AppModal';
-import { Colors, Radii } from '@/theme/tokens';
+import { BottomSheet } from '@/components/layout/BottomSheet';
+import { Colors, FormBox, Radii } from '@/theme/tokens';
 
 export interface IndianCityOption {
   name: string;
@@ -167,6 +165,8 @@ export function IndianCityDropdown({
   allowCustom = false,
 }: IndianCityDropdownProps) {
   const [open, setOpen] = useState(false);
+  // The list stays in the sheet until it has slid away.
+  const [listed, setListed] = useState(false);
   const [query, setQuery] = useState('');
   const [allCities, setAllCities] = useState(cachedIndianCities);
   const [browseMore, setBrowseMore] = useState(false);
@@ -196,7 +196,7 @@ export function IndianCityDropdown({
   }, [allCities, loadFailed, needsCatalogue]);
 
   const filtered = useMemo(() => {
-    if (!open) return [];
+    if (!listed) return [];
     const cities = allCities ?? POPULAR_CITIES;
     if (!normalizedQuery) return allCities ? allCities.slice(0, BROWSE_LIMIT) : POPULAR_CITIES;
     const startsWith: IndianCityOption[] = [];
@@ -210,7 +210,7 @@ export function IndianCityDropdown({
       if (startsWith.length + contains.length >= 120) break;
     }
     return [...startsWith, ...contains].slice(0, BROWSE_LIMIT);
-  }, [allCities, normalizedQuery, open]);
+  }, [allCities, normalizedQuery, listed]);
 
   const normalizedSelected = useMemo(
     () => new Set(values.map((v) => v.trim().toLowerCase())),
@@ -230,6 +230,7 @@ export function IndianCityDropdown({
     setBrowseMore(false);
     setLoadFailed(false);
     setAllCities(cachedIndianCities);
+    setListed(true);
     setOpen(true);
   };
 
@@ -319,169 +320,152 @@ export function IndianCityDropdown({
         </View>
       )}
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior="padding"
-          style={styles.overlay}
-        >
-          <TouchableWithoutFeedback onPress={() => setOpen(false)}>
-            <View style={styles.backdrop} />
-          </TouchableWithoutFeedback>
+      <BottomSheet visible={open} typing maxHeight="78%" onClose={() => setOpen(false)} onClosed={() => setListed(false)}>
+        <View style={styles.sheetHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sheetTitle}>
+              {modalTitle || (multiple ? 'Select Indian cities' : 'Select Indian city')}
+            </Text>
+            {multiple && maxSelections ? (
+              <Text style={styles.sheetSubtitle}>
+                {values.length} of {maxSelections} selected
+              </Text>
+            ) : multiple && values.length > 0 ? (
+              <Text style={styles.sheetSubtitle}>
+                {values.length} {values.length === 1 ? 'city' : 'cities'} selected
+              </Text>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setOpen(false)}
+            hitSlop={12}
+            style={styles.closeBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Close city selector"
+          >
+            <X size={18} color={Colors.navy} weight="bold" />
+          </Pressable>
+        </View>
 
-          <View style={styles.sheet}>
-            <View style={styles.dragHandle} />
-            <View style={styles.sheetHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetTitle}>
-                  {modalTitle || (multiple ? 'Select Indian cities' : 'Select Indian city')}
-                </Text>
-                {multiple && maxSelections ? (
-                  <Text style={styles.sheetSubtitle}>
-                    {values.length} of {maxSelections} selected
-                  </Text>
-                ) : multiple && values.length > 0 ? (
-                  <Text style={styles.sheetSubtitle}>
-                    {values.length} {values.length === 1 ? 'city' : 'cities'} selected
-                  </Text>
-                ) : null}
-              </View>
-              <Pressable
-                onPress={() => setOpen(false)}
-                hitSlop={12}
-                style={styles.closeBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Close city selector"
-              >
-                <X size={18} color={Colors.navy} weight="bold" />
-              </Pressable>
+        <View style={styles.searchWrap}>
+          <MagnifyingGlass size={16} color="#5F6B80" weight="bold" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search any Indian city or state..."
+            placeholderTextColor="#8A93A5"
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+            autoCapitalize="words"
+            accessibilityLabel="Search Indian cities"
+          />
+          {query.length > 0 && (
+            <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search">
+              <X size={15} color="#5F6B80" weight="bold" />
+            </Pressable>
+          )}
+        </View>
+
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.key}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          initialNumToRender={12}
+          maxToRenderPerBatch={20}
+          windowSize={5}
+          onEndReached={!normalizedQuery && !allCities ? () => setBrowseMore(true) : undefined}
+          onEndReachedThreshold={0.5}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={offerTyped ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => selectSingle(typed)}
+              style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
+            >
+              <Text style={styles.optionLabel}>Use “{typed}”</Text>
+            </Pressable>
+          ) : null}
+          ListEmptyComponent={allCities ? (
+            <View style={styles.emptyWrap}>
+              <Text style={styles.emptyText}>No matching Indian city found.</Text>
             </View>
-
-            <View style={styles.searchWrap}>
-              <MagnifyingGlass size={16} color="#5F6B80" weight="bold" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search any Indian city or state..."
-                placeholderTextColor="#8A93A5"
-                value={query}
-                onChangeText={setQuery}
-                autoCorrect={false}
-                autoCapitalize="words"
-                accessibilityLabel="Search Indian cities"
-              />
-              {query.length > 0 && (
-                <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search">
-                  <X size={15} color="#5F6B80" weight="bold" />
+          ) : null}
+          ListFooterComponent={needsCatalogue && !allCities ? (
+            <View style={styles.emptyWrap}>
+              {loadFailed ? (
+                <Pressable accessibilityRole="button" onPress={() => setLoadFailed(false)}>
+                  <Text style={styles.emptyText}>Couldn’t load more cities. Tap to retry.</Text>
                 </Pressable>
+              ) : (
+                <Text style={styles.emptyText} accessibilityLiveRegion="polite">
+                  Loading more cities…
+                </Text>
               )}
             </View>
-
-            <FlatList
-              data={filtered}
-              keyExtractor={(item) => item.key}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator
-              initialNumToRender={12}
-              maxToRenderPerBatch={20}
-              windowSize={5}
-              onEndReached={!normalizedQuery && !allCities ? () => setBrowseMore(true) : undefined}
-              onEndReachedThreshold={0.5}
-              contentContainerStyle={styles.listContent}
-              ListHeaderComponent={offerTyped ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => selectSingle(typed)}
-                  style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
-                >
-                  <Text style={styles.optionLabel}>Use “{typed}”</Text>
-                </Pressable>
-              ) : null}
-              ListEmptyComponent={allCities ? (
-                <View style={styles.emptyWrap}>
-                  <Text style={styles.emptyText}>No matching Indian city found.</Text>
-                </View>
-              ) : null}
-              ListFooterComponent={needsCatalogue && !allCities ? (
-                <View style={styles.emptyWrap}>
-                  {loadFailed ? (
-                    <Pressable accessibilityRole="button" onPress={() => setLoadFailed(false)}>
-                      <Text style={styles.emptyText}>Couldn’t load more cities. Tap to retry.</Text>
-                    </Pressable>
-                  ) : (
-                    <Text style={styles.emptyText} accessibilityLiveRegion="polite">
-                      Loading more cities…
-                    </Text>
-                  )}
-                </View>
-              ) : null}
-              renderItem={({ item }) => {
-                const isSelected = multiple
-                  ? normalizedSelected.has(item.name.toLowerCase())
-                  : value.trim().toLowerCase() === item.name.toLowerCase();
-                const rowDisabled = multiple && !isSelected && atLimit;
-                return (
-                  <Pressable
-                    disabled={rowDisabled}
-                    onPress={() => (multiple ? toggleMulti(item.name) : selectSingle(item.name))}
-                    style={({ pressed }) => [
-                      styles.optionRow,
-                      isSelected && styles.optionRowSelected,
-                      rowDisabled && { opacity: 0.45 },
-                      pressed && !rowDisabled && styles.optionRowPressed,
+          ) : null}
+          renderItem={({ item }) => {
+            const isSelected = multiple
+              ? normalizedSelected.has(item.name.toLowerCase())
+              : value.trim().toLowerCase() === item.name.toLowerCase();
+            const rowDisabled = multiple && !isSelected && atLimit;
+            return (
+              <Pressable
+                disabled={rowDisabled}
+                onPress={() => (multiple ? toggleMulti(item.name) : selectSingle(item.name))}
+                style={({ pressed }) => [
+                  styles.optionRow,
+                  isSelected && styles.optionRowSelected,
+                  rowDisabled && { opacity: 0.45 },
+                  pressed && !rowDisabled && styles.optionRowPressed,
+                ]}
+              >
+                <View style={styles.optionCopy}>
+                  <Text
+                    style={[
+                      styles.optionLabel,
+                      isSelected && styles.optionLabelSelected,
                     ]}
                   >
-                    <View style={styles.optionCopy}>
-                      <Text
-                        style={[
-                          styles.optionLabel,
-                          isSelected && styles.optionLabelSelected,
-                        ]}
-                      >
-                        {item.name}
-                      </Text>
-                      <Text style={styles.optionState}>{item.stateName}</Text>
-                    </View>
-                    {multiple ? (
-                      <View
-                        style={[styles.checkbox, isSelected && styles.checkboxChecked]}
-                      >
-                        {isSelected && <Check size={13} color="#FFFFFF" weight="bold" />}
-                      </View>
-                    ) : (
-                      isSelected && <Check size={18} color="#5F4DB2" weight="bold" />
-                    )}
-                  </Pressable>
-                );
-              }}
-            />
-
-            {multiple && (
-              <View style={styles.sheetFooter}>
-                {values.length > 0 && (
-                  <Pressable
-                    style={styles.clearAllBtn}
-                    onPress={() => onChangeValues?.([])}
-                    accessibilityRole="button"
+                    {item.name}
+                  </Text>
+                  <Text style={styles.optionState}>{item.stateName}</Text>
+                </View>
+                {multiple ? (
+                  <View
+                    style={[styles.checkbox, isSelected && styles.checkboxChecked]}
                   >
-                    <Text style={styles.clearAllText}>Clear all</Text>
-                  </Pressable>
+                    {isSelected && <Check size={13} color="#FFFFFF" weight="bold" />}
+                  </View>
+                ) : (
+                  isSelected && <Check size={18} color="#5F4DB2" weight="bold" />
                 )}
-                <Pressable
-                  style={styles.doneBtn}
-                  onPress={() => setOpen(false)}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.doneBtnText}>Done</Text>
-                </Pressable>
-              </View>
+              </Pressable>
+            );
+          }}
+        />
+
+        {multiple && (
+          <View style={styles.sheetFooter}>
+            {values.length > 0 && (
+              <Pressable
+                style={styles.clearAllBtn}
+                onPress={() => onChangeValues?.([])}
+                accessibilityRole="button"
+              >
+                <Text style={styles.clearAllText}>Clear all</Text>
+              </Pressable>
             )}
+            <Pressable
+              style={styles.doneBtn}
+              onPress={() => setOpen(false)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.doneBtnText}>Done</Text>
+            </Pressable>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        )}
+      </BottomSheet>
     </View>
   );
 }
@@ -491,19 +475,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   trigger: {
-    minHeight: 52,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   triggerCompact: {
-    minHeight: 46,
-    borderRadius: 12,
+    minHeight: 40,
   },
   triggerInvalid: {
     borderColor: '#D9383A',
@@ -547,30 +528,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#4A3E8F',
     maxWidth: 180,
-  },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(10, 25, 49, 0.45)',
-  },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '78%',
-    paddingBottom: 12,
-  },
-  dragHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#DDD6C7',
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 4,
   },
   sheetHeader: {
     flexDirection: 'row',

@@ -109,10 +109,11 @@ from app.modules.identity import service as identity_service
 # Which roster columns an invitation can actually be delivered to (E35).
 # A service reading another module's pure domain, the same shape as
 # `admin.router` reading `notifications.service`.
+from app.modules.integrity import service as integrity_service
 from app.modules.notifications.domain import roster_invitation_contact_fields
 from app.modules.profile_images import service as profile_images_service
 from app.modules.resume import service as resume_service
-from app.modules.resume.structuring import StructuredResume, StructuredStatus, structured_view
+from app.modules.resume.structuring import StructuredResume, StructuredStatus
 from app.modules.scoring.domain import band_for, display_value
 from app.modules.subscriptions import service as subscriptions_service
 from app.settings import Settings, get_settings
@@ -1809,11 +1810,25 @@ class StudentDetails:
     questionnaire: dict[str, Any]
     questionnaire_submitted_at: datetime | None
     resume_confirmed_at: datetime | None
+    has_resume: bool
     has_resume_file: bool
     interviews_completed: int
     courses: list[StudentCourse]
     applications: list[StudentApplication]
     reached: dict[str, int]
+
+
+async def _resume_shown(
+    session: AsyncSession, row: repository.StudentDetailsRow
+) -> repository.StudentResumeRow | None:
+    """The resume in use, as employers read it. One that would be held back
+    from them is held back here, and the confirmed one is shown instead."""
+    current = row.in_use
+    if current is None or (row.confirmed and row.confirmed.id == current.id):
+        return row.confirmed
+    if await integrity_service.blocks_submission(session, parsed=current.parsed):
+        return row.confirmed
+    return current
 
 
 async def open_student_details(
@@ -1826,6 +1841,7 @@ async def open_student_details(
     """Everything the current consent words name beyond the core view.
     Audited like every open, in the transaction, before anything is returned."""
     tenant_id, row = await _details_gate(session, ctx, candidate_id)
+    resume = await _resume_shown(session, row)
     courses = await repository.student_courses(session, candidate_id=candidate_id)
     applications, reached = await repository.student_applications(
         session, candidate_id=candidate_id
@@ -1854,8 +1870,9 @@ async def open_student_details(
         locale=row.locale,
         questionnaire=row.questionnaire,
         questionnaire_submitted_at=row.questionnaire_submitted_at,
-        resume_confirmed_at=row.resume_confirmed_at,
-        has_resume_file=row.resume_s3_key is not None,
+        resume_confirmed_at=row.confirmed.confirmed_at if row.confirmed else None,
+        has_resume=resume is not None,
+        has_resume_file=resume is not None and resume.s3_key is not None,
         interviews_completed=row.interviews_completed,
         courses=[
             StudentCourse(
@@ -1893,6 +1910,7 @@ class StudentResume:
     fields: dict[str, Any]
     structured_resume: StructuredResume | None
     structured_status: StructuredStatus
+    study_levels: list[str]
     file_url: str | None
     file_mime: str | None
 
@@ -1905,12 +1923,13 @@ async def open_student_resume(
     request_id: str | None = None,
     settings: Settings | None = None,
 ) -> StudentResume:
-    """The CV the student's score was built from: the newest confirmed
-    version, as text, and the uploaded file by a presigned GET that expires.
+    """The CV in use (`_resume_shown`), as text, and the file by a presigned
+    GET that expires.
     Its own audit row: a CV is a larger reveal than the profile."""
     settings = settings or get_settings()
     tenant_id, row = await _details_gate(session, ctx, candidate_id)
-    if row.resume_source is None:
+    resume = await _resume_shown(session, row)
+    if resume is None:
         raise CollegeStudentResumeNotFoundError()
     await audit_event(
         session,
@@ -1923,31 +1942,34 @@ async def open_student_resume(
         request_id=request_id,
         metadata={"consent_id": str(row.consent_id)},
     )
-    parsed = row.resume_parsed or {}
+    parsed = resume.parsed
     body = parsed.get("raw_text")
-    structured, structured_status = structured_view(parsed)
+    structured, structured_status, study_levels = await resume_service.read_in_order(
+        session, parsed
+    )
     return StudentResume(
-        confirmed_at=row.resume_confirmed_at,
-        source=row.resume_source,
+        confirmed_at=resume.confirmed_at,
+        source=resume.source,
         text=body if isinstance(body, str) else None,
         fields=resume_service.shared_fields(parsed),
         structured_resume=structured,
         structured_status=structured_status,
+        study_levels=study_levels,
         file_url=(
             await storage.presign_get(
                 bucket=settings.s3_bucket_resumes,
-                key=row.resume_s3_key,
+                key=resume.s3_key,
                 expires_in=settings.presigned_url_ttl_seconds,
-                content_type=row.resume_mime,
+                content_type=resume.mime,
                 filename="resume",
             )
-            if row.resume_s3_key
+            if resume.s3_key
             else None
         ),
-        file_mime=row.resume_mime,
+        file_mime=resume.mime,
     )
 
 
 class CollegeStudentResumeNotFoundError(NotFoundError):
     code = "college_student_resume_not_found"
-    title = "This student has no confirmed CV yet"
+    title = "This student has no CV to show yet"

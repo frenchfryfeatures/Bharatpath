@@ -10,7 +10,9 @@ import { AssessmentDialog, dialogPrimary, dialogSecondary } from "./assessment-d
 import { AssessmentWait } from "./assessment-wait";
 
 /** How an attempt went. The right answers are shown only when the server sends them. */
-export function AssessmentResult({ title, passPercent, attempt, draft, result, retrying, onRetry, onClose }: {
+export function AssessmentResult({ open, instead, title, passPercent, attempt, draft, result, retrying, onRetry, onClose }: {
+  open: boolean;
+  instead: boolean;
   title: string;
   passPercent: number;
   attempt: AttemptQuestions;
@@ -28,6 +30,8 @@ export function AssessmentResult({ title, passPercent, attempt, draft, result, r
 
   return (
     <AssessmentDialog
+      open={open}
+      instead={instead}
       title={title}
       subtitle={`Attempt ${attempt.number} · ${passPercent}% to pass`}
       busy={retrying}

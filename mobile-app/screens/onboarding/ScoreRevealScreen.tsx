@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ShareNetwork } from 'phosphor-react-native';
+import { useAuthContext } from '@/context/AuthContext';
+import { setRevealMark } from '@/services/storage/scoreReveal';
 import { Radii } from '@/theme/tokens';
 import { bandIndex, bandLabel, SCORE_BANDS, UI_SCORE_MAX } from '@/services/api/scoring';
 
@@ -29,6 +31,9 @@ interface ScoreRevealScreenProps {
 const COUNT_UP_SPAN = 40;
 
 export function ScoreRevealScreen({ score, band, onContinue, onShare }: ScoreRevealScreenProps) {
+  // Shown once from Home, wherever they saw it first.
+  const { session } = useAuthContext();
+  useEffect(() => { if (score != null) void setRevealMark(session?.userId, 'seen'); }, [score, session?.userId]);
   const lowest = SCORE_BANDS[0].low;
   const from = score == null ? 0 : Math.max(lowest, score - COUNT_UP_SPAN);
   const [shown, setShown] = useState(from);

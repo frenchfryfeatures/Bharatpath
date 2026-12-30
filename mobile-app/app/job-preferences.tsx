@@ -13,7 +13,6 @@ export default function JobPreferencesRoute() {
         if (router.canGoBack()) router.back();
         else router.replace('/you' as any);
       }}
-      onOpenProfile={() => router.replace('/profile-details' as any)}
     />
   );
 }

@@ -919,6 +919,16 @@ async def sent_invitation(
 
 # --- a student's details (2026-09-29), through the consent-joined reads ----------
 @dataclass(frozen=True, slots=True)
+class StudentResumeRow:
+    id: uuid.UUID
+    source: str
+    parsed: dict[str, Any]
+    confirmed_at: datetime | None
+    s3_key: str | None
+    mime: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class StudentDetailsRow:
     consent_id: uuid.UUID
     consent_version: str
@@ -929,12 +939,24 @@ class StudentDetailsRow:
     locale: str
     questionnaire: dict[str, Any]
     questionnaire_submitted_at: datetime | None
-    resume_source: str | None
-    resume_parsed: dict[str, Any] | None
-    resume_confirmed_at: datetime | None
-    resume_s3_key: str | None
-    resume_mime: str | None
     interviews_completed: int
+    #: The newest confirmed one, which the score was built from.
+    confirmed: StudentResumeRow | None
+    #: The one their profile shows now, confirmed or not.
+    in_use: StudentResumeRow | None
+
+
+def _resume_row(row: Any, which: str) -> StudentResumeRow | None:
+    if getattr(row, f"{which}_id") is None:
+        return None
+    return StudentResumeRow(
+        getattr(row, f"{which}_id"),
+        getattr(row, f"{which}_source"),
+        dict(getattr(row, f"{which}_parsed") or {}),
+        getattr(row, f"{which}_confirmed_at"),
+        getattr(row, f"{which}_s3_key"),
+        getattr(row, f"{which}_mime"),
+    )
 
 
 async def student_details(
@@ -947,7 +969,9 @@ async def student_details(
             text(
                 "SELECT consent_id, consent_version, email, phone, city, state_code, locale, "
                 "questionnaire, questionnaire_submitted_at, resume_source, resume_parsed, "
-                "resume_confirmed_at, resume_s3_key, resume_mime, interviews_completed "
+                "resume_confirmed_at, resume_s3_key, resume_mime, interviews_completed, "
+                "resume_id, in_use_id, in_use_source, in_use_parsed, in_use_confirmed_at, "
+                "in_use_s3_key, in_use_mime "
                 "FROM college_student_details(:c)"
             ),
             {"c": str(candidate_id)},
@@ -965,12 +989,9 @@ async def student_details(
         row.locale,
         dict(row.questionnaire or {}),
         row.questionnaire_submitted_at,
-        row.resume_source,
-        dict(row.resume_parsed) if row.resume_parsed is not None else None,
-        row.resume_confirmed_at,
-        row.resume_s3_key,
-        row.resume_mime,
         int(row.interviews_completed),
+        _resume_row(row, "resume"),
+        _resume_row(row, "in_use"),
     )
 
 

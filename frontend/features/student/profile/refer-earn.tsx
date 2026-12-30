@@ -168,14 +168,12 @@ export function ReferEarn({ rewards = false }: { rewards?: boolean }) {
               <Share2 size={17} aria-hidden="true" /> Share Link
             </button>
           </div>
-          {showQR && (
-            <Modal open title="Scan to join BharatPath" description={data.code} variant="student"
-              panelClassName="max-w-[380px] !rounded-3xl"
-              onClose={() => { setShowQR(false); setMessage(""); }}>
-              {message && <p role="status" className="text-sm text-[#5F6B80]">{message}</p>}
-              <InviteQR link={data.link} />
-            </Modal>
-          )}
+          <Modal open={showQR} title="Scan to join BharatPath" description={data.code} variant="student"
+            panelClassName="max-w-[380px] !rounded-3xl"
+            onClose={() => { setShowQR(false); setMessage(""); }}>
+            {message && <p role="status" className="text-sm text-[#5F6B80]">{message}</p>}
+            <InviteQR link={data.link} />
+          </Modal>
           <p role="status" className="mt-2 text-center text-sm font-medium text-[#5F4DB2] empty:hidden">{!showQR && message}</p>
         </section>
       </div>

@@ -18,6 +18,8 @@ from typing import Literal, get_args
 from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
+from app.modules.candidate.records import CareerRecords
+from app.modules.resume.points import ResumePoint
 from app.modules.resume.structuring import StructuredResume
 
 #: Held equal to `domain.TEMPLATE_KEYS`, `domain.FONT_FAMILIES` and
@@ -154,15 +156,26 @@ class DraftStyle(ApiSchema):
 
 
 class DraftRequest(ApiSchema):
+    quick_step: int | None = Field(default=None, ge=1, le=5)
     expected_updated_at: datetime | None = None
     expected_profile_revision: str | None = None
     template_key: TemplateKey
     content: StructuredResume
     #: Omitted by an app from before 2026-12-03: the stored style is kept.
     style: DraftStyle | None = None
+    #: What each job and course holds that no resume does: salary, industry,
+    #: course type (2026-12-28). Kept on their profile. Omitted: unchanged.
+    records: CareerRecords | None = None
 
 
 class DraftResponse(ApiSchema):
+    #: Three ways to improve how it is written. Theirs only (2026-12-28).
+    points: list[ResumePoint] = Field(default_factory=list)
+    #: False once they edited what the points are about.
+    points_current: bool = False
+    #: In the order of the jobs and courses in `content`. Theirs only.
+    records: CareerRecords = Field(default_factory=CareerRecords)
+    quick_step: int | None = None
     profile_revision: str | None = None
     draft_conflicts: list[str] = Field(default_factory=list)
     template_key: TemplateKey
@@ -195,6 +208,16 @@ class DraftResponse(ApiSchema):
     newer_resume_at: datetime | None = None
 
 
+class FromResumeRequest(ApiSchema):
+    resume_version_id: uuid.UUID
+    replace: bool = False
+
+
+class FromResumeResponse(ApiSchema):
+    readable: bool
+    draft: DraftResponse | None = None
+
+
 class PreviewRequest(DraftRequest):
     """Unsaved content is fine: this is the editor's right-hand pane. A
     missing `style` draws the template's own look (no photo)."""
@@ -209,6 +232,13 @@ class PreviewResponse(ApiSchema):
     pages: list[str]
     mime: Literal["image/png"]
     page_count: int = Field(ge=1)
+
+
+class PointsResponse(ApiSchema):
+    """`UNAVAILABLE` is an answer, not an error: say so and let them carry on."""
+
+    status: Literal["READY", "UNAVAILABLE"]
+    points: list[ResumePoint] = Field(default_factory=list)
 
 
 class PushResponse(ApiSchema):

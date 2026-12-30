@@ -33,11 +33,11 @@ function shared(page, went) {
   /** The list as a person sees it: what heads it is out of sight once they have read to the end. */
   function FlatList({ data, renderItem, onEndReached, onScrollBeginDrag, ListHeaderComponent, ListEmptyComponent, ListFooterComponent }) {
     const [atTheEnd, setAtTheEnd] = page.react.useState(false);
-    const rows = data.length ? data.map((item) => renderItem({ item })) : ListEmptyComponent();
+    const rows = data.length ? data.map((item) => renderItem({ item })) : ListEmptyComponent;
     return page.jsx.jsx('List', {
       onEndReached() { setAtTheEnd(true); onEndReached(); },
       onScrollBeginDrag,
-      children: [atTheEnd ? null : ListHeaderComponent, rows, ListFooterComponent()],
+      children: [atTheEnd ? null : ListHeaderComponent, rows, ListFooterComponent],
     });
   }
   return names;
@@ -53,7 +53,7 @@ async function jobList(answer) {
   names['@/hooks/useJobApplications'] = { useJobApplications: () => ({ byJob: {}, loading: false, error: null, reload: async () => {} }) };
   const view = load('screens/jobs/JobsFeedScreen.tsx', names);
   // The list asks a moment after it opens, or after a filter changes.
-  const wait = async () => { await page.settle(); await new Promise((resolve) => setTimeout(resolve, 5)); await page.settle(); };
+  const wait = async (ms = 5) => { await page.settle(); await new Promise((resolve) => setTimeout(resolve, ms)); await page.settle(); };
   await wait();
   const drawn = (type) => page.all().find((node) => node.type === type);
   return {
@@ -62,7 +62,8 @@ async function jobList(answer) {
     async scrollToTheEnd() { drawn('List').props.onScrollBeginDrag?.(); drawn('List').props.onEndReached(); await wait(); },
     /** The phone says it again whenever what is under the list changes height, with nobody touching it. */
     async endReachedAgain() { drawn('List').props.onEndReached(); await wait(); },
-    async search(words) { drawn('TextInput').props.onChangeText(words); await wait(); },
+    /** Asked once they stop typing, so it is waited for. */
+    async search(words) { drawn('TextInput').props.onChangeText(words); await wait(330); },
     filters: () => drawn('JobFiltersSheet').props,
     async apply(filters) { drawn('JobFiltersSheet').props.onApply(filters); drawn('JobFiltersSheet').props.onClose(); await wait(); },
   };
@@ -212,4 +213,20 @@ test('the job description goes when the job has closed or the plan has ended', a
   assert.ok(!ended.page.shows('Prepare GST returns'));
   await ended.page.press('See membership plans');
   assert.deepEqual(ended.went, ['/subscription']);
+});
+
+test('while a search runs, an empty list says only what was already answered', async () => {
+  let answer = async () => ({ items: [], next_cursor: null });
+  const { page, filters, apply, search } = await jobList((query) => answer(query));
+  assert.match(page.text(), /check back soon/i);
+  answer = () => new Promise(() => {});
+  await search('welder');
+  assert.ok(!page.shows('No results found'), 'nobody has looked yet');
+  answer = async () => { throw LOST; };
+  await search('');
+  await apply({ ...filters().currentFilters, location: 'Pune' });
+  assert.ok(page.shows('Try again'), page.text());
+  answer = () => new Promise(() => {});
+  await page.press('Try again');
+  assert.doesNotMatch(page.text(), /No jobs match|No results found/);
 });

@@ -16,8 +16,9 @@ export function Suggestions() {
           Keep your resume accurate
         </h1>
         <NoteStrip icon={<FileText size={16} />}>
-          BharatPath does not generate point-targeted suggestions. Update your
-          resume only when your real education, skills or experience changes.
+          BharatPath does not explain your score or suggest how to raise it.
+          Update your resume only when your real education, skills or experience
+          changes.
         </NoteStrip>
         <PillButton onClick={() => router.push("/student/profile")}>
           Go to profile

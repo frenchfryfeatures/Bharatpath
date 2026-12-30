@@ -7,6 +7,9 @@ import {
   BookOpen,
   User,
   CreditCard,
+  FileText,
+  GraduationCap,
+  ClipboardCheck,
   LifeBuoy,
   type LucideIcon,
 } from "lucide-react";
@@ -36,12 +39,23 @@ export const studentNavItems: StudentNavItem[] = [
   { key: "profile", label: "Profile", href: "/student/profile", icon: User },
 ];
 
+/** The whole menu of somebody who has not reached Home yet: every other page is closed to them. */
+export function unfinishedNavItems(step: "RESUME" | "REVIEW" | "PAYMENT"): StudentNavItem[] {
+  return [
+    step === "PAYMENT"
+      ? { key: "sign-up", label: "Choose a plan", href: "/signup/student", icon: CreditCard }
+      : { key: "sign-up", label: "Continue sign-up", href: "/signup/student", icon: ClipboardCheck },
+    { key: "college", label: "My college", href: "/student/college", icon: GraduationCap },
+    { key: "support", label: "Help and support", href: "/student/support", icon: LifeBuoy },
+    { key: "policy", label: "Privacy policy", href: "/student/profile/privacy-policy", icon: FileText },
+  ];
+}
+
 /** Whether a nav item is active for the current pathname. */
 export function isNavItemActive(href: string, pathname: string): boolean {
   if (href === "/student") {
     return pathname === "/student" || pathname.startsWith("/student/recommended-jobs/");
   }
-  // An employer's AI Interview is an invitation, not practice.
-  if (href === "/student/invites" && pathname.startsWith("/student/ai-interviews")) return true;
+  if (href === "/student/board" && pathname.startsWith("/student/ai-interviews")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

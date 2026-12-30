@@ -9,6 +9,1296 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-30 — AI feedback on an employer's interview, for that employer
+
+The user asked for employers to get the detailed feedback students get on a practice interview, and to be sent it.
+
+- After an applicant finishes, a task turns the six answers into text and the model writes notes for the hiring team
+  (`ai_interviews/reviews.py`, `reviewer.py`; table `ai_interview_reviews`, migration `0067`). The host gets an email and
+  a notification, neither with any of it inside. The applicant's page has **Read AI feedback** beside the recordings.
+- **Words only**: no score, no verdict, nothing about accent or private life. The model is told so and `feedback.objection`
+  checks every sentence. A refused answer is written again; the third time only the refused sentences are left out. The
+  rules name the applicant, because "grammar", "pregnant" and "score" are the work itself for a teacher, a nurse and a
+  salesperson.
+- **One answer nobody can turn into text no longer costs the other five**, and nothing more is sent to Sarvam or OpenAI
+  once the student has withdrawn, even in the middle of a run.
+- The task runs on the `ingest` worker, not beside payments and messages. `dev_workers.sh` reads both queues now.
+- **The students' agreement changed first** (`placeholder-2-2026-12-30`). It used to say no computer scores the interview.
+  Interviews started under the old words never get feedback, and the database refuses it. The Terms and both privacy pages
+  say so too, dated 30 December.
+- It is deleted with the recordings, on withdrawal and with the account. Practice feedback stays the student's own.
+- Tried on the real model with two made-up interviews: accepted first time, in under half a minute, and an "ignore your
+  instructions" inside an answer changed nothing.
+- **Not done.** It needs `INTERVIEW_TRANSCRIPTION_PROVIDER=sarvam` and `INTERVIEW_EVALUATION_PROVIDER=openai` on each
+  server; without them employers see no mention of it. Counsel has not read the new words (E47).
+
+## 2026-12-30 — The Bharatpath Card in one flat purple
+
+The card is `#5F4DB2`, the app's own purple, with no gradient and nothing darker behind it (the user). The cap, the book
+and the words stay. Both copies of the picture and the website's drawing changed together; the small lilac words are a
+little lighter, to stay readable on it. The installed app shows it after its next build.
+
+## 2026-12-30 — Deleting an account, and the download of one's data, now reach everything
+
+- **A student any employer had ever invited could not be deleted at all.** `erase_candidate` has deleted
+  `employer_shortlists` since October, and that table's own guard refused every row that was not SAVED. The files and the
+  sign-in went first, then the rows were refused, again every hour. `0066` gives deletes a guard of their own that lets the
+  erasure through and nobody else, the app included.
+- **A deletion cut off halfway is taken up again.** If the server stopped between claiming a request and finishing it, the
+  request stood in PROCESSING for good. The sweep now takes one over after an hour (`ERASURE_CUT_OFF_AFTER`).
+- Deleting an account left the student's blocked employers behind. `0066_erase_employer_blocks` replaces `erase_candidate`
+  (0056's plus the blocks) and removes any already left. The next table that holds a person's data builds on
+  `erase_with_employer_blocks()`.
+- **Deleting an account also left the recordings of an employer's interview in the bucket**, until the bucket's own
+  185-day rule. The list of files is read in a task as the app's own role, with
+  nobody bound, so row security hid those rows without an error. The tests read the list as the migrator, which sees all.
+- **The data download had the same fault, since it was built on 18 September**: applications, employers' messages,
+  invitations, saved jobs, colleges, employers' interviews and typed-in "Other" answers came out empty. Both now bind the
+  student first, and a test holds the whole archive equal to what the tables hold.
+- The download gained the blocked employers and the photo's details (listed in October, never put in the file). It leaves
+  out `meets_knockout`: whether an answer passed is the employer's to know.
+- **Not done.** Nobody has looked at a live server: deletions that failed or stood still there finish by themselves once this
+  is deployed, and recordings left behind go by the 185-day rule, if Terraform has applied it. Earlier downloads are not made
+  again. An invitation to a job that has since closed is in the download without the job's title, as on the student's own
+  Invites page.
+
+## 2026-12-30 — Home's profile card, the courses page and the share card
+
+- Home said a profile was 94% while the profile page said it was complete. For a student already in, with a sign-up draft
+  never approved, Home counted what approving that draft would keep. It now counts the saved profile, as the profile and
+  insights pages do. It reaches the live app and website only when the server is deployed.
+- Website courses page: no "Skill Courses" or "Your progress" titles, and three tiles with icons. Refresh is on the empty
+  list only.
+- One search box on Jobs, Courses, Board and Invites, website and app: the Jobs one.
+- Share card, app and website: one plain picture behind it, after the reference the user sent (a cap on an open book, four
+  sparkles, a faint college), with the number and band at the foot. `frontend/public/images/bharatpath-card.svg` and the app's
+  `components/cards/cardArtXml.ts` are the same drawing, and a test holds them equal. Drawn here, without a designer.
+  It always says the exact score; the switch that hid the number is gone. The score page opens the card at once.
+- Blocking an employer now hides its jobs, its invitations and the student's applications to it, by list and by link, until
+  it is unblocked in Support. An employer still sees the application. The question says so, and the application page is left
+  afterwards. On an iPhone the question could not open over the job page's new report sheet, and no later popup could
+  either: it now waits for the sheet to close.
+- Job pages, website and app: reporting and blocking are behind a flag beside the bookmark. "You can apply to this job",
+  "Not interested" and "Hide employer" are gone. `JobFeedback` is left in both clients with nothing using it.
+- Insights: the rollout percentage no longer does anything. Every student has the sections staff leave on, so a live
+  percentage under 100 stops holding anybody back at the next deploy. Staff switch sections only; stored rules are kept.
+- Types and lint are clean. The app's full run waits for the last change; its new screens were not tried on a phone.
+
+## 2026-12-29 — The website branch and the rest put together, and "Your path" on the left of sign-up
+
+- `Rishabh/onboardingflow-website` and `Rishabh/onboardingflow` are one now, locally. A review found nothing lost from either.
+- On a wide screen every page of sign-up has the purple "Your path" card on the left (Account, Resume, Check, Payment) and
+  the page on the right, with "Step n of 4" over it. It replaces the slides there; a phone still has the slides first and no
+  card. The five quick questions keep their own count.
+- The box "I have read and agree" is just above **Create Account**. Nobody makes an account without ticking it.
+- Fixed: Back from the AI comments said "Your answers could not be loaded" every time. The comments page let go of the draft
+  as it closed, which cancelled the next page's request for it (`readBuilderDraft`).
+- Website: 1,229 tests pass, types, lint and build clean. Looked at with a practice student, 360 to 1366 wide. Server: the
+  new blocking and agreement tests pass; its full suite was not run. App tests known to be out of date still wait for the
+  full app run, `entry-cards`, `entry-fields`, `resume-screen-parity` and `missing-score` among them.
+
+---
+
+## 2026-12-29 — The student website follows the app
+
+The student website now has what the app got between 25 and 29 December: sign-up in the app's order (Your resume, quick
+questions, Check your details, comments, plans with "Have a code?", scoring, score, notifications, Home), several jobs,
+internships, projects and studies, Profile details in tabs, the resume builder, the filters and the sliding popups.
+
+- **Release the server first.** The website asks for `/candidate/onboarding`, its `approve` and `finish`,
+  `/profile/career`, `/referrals/claim`, and the builder's `points`, `draft/from-resume` and `source=PROFILE`.
+- A review found faults, fixed with a test for each: a salary read in the old currency, a salary that cannot be read
+  dropped by Save, a code priced for the plan chosen before, and a badge still being typed left out of Save. The salary
+  and the code faults were in the app too and are fixed there (`EntryTabs`, `CareerDetailsScreen`, `SubscribeScreen`).
+- The builder shows a small picture of each template, as the app does.
+- Looked at in a browser with a practice student, 360 to 1280 wide. Not looked at: a real phone, sending a resume file
+  from the website, and lists with many applications or courses.
+- Website: 1,212 tests pass, types and build clean. App tests that were already out of date, left for its full run:
+  `check-details` (15), `sign-up-reasons` (7), `onboarding-flow`, `sign-up-steps` and `profile-overview` (1 each).
+
+---
+
+## 2026-12-29 — Sign-up asks permission for AI, with a required box
+
+The user's request. Nobody can create an account without ticking "I have read and agree to the Terms of use and
+Privacy Policy…", which names OpenAI and Sarvam AI: the app's Create your account, and the website's student,
+employer and college forms. On the website student form the box sits **above** the resume upload, and the upload
+is blocked until it is ticked, because that upload is read by OpenAI before any account exists. The privacy
+policy (app screen, portals, `/privacy`, `docs/Privacy Policy - BharatPath.docx`) has the matching section.
+Uncommitted.
+
+- **Each tick is recorded** (added the same day): a `signup_agreement_accepted` row in the audit log, sent at the
+  account's first sign-in (`POST /auth/sign-up-agreement`). No database change. The words for each version are in
+  `backend/app/modules/identity/sign_up_agreement.py`; a test on each client holds its screen to them. **New words
+  need a new version** there and in both clients.
+- **Deploy the API before the app and website**, or ticks wait on the device until the next sign-in.
+- **Not recorded**: a visitor who ticks, has a resume read on the website and never makes an account.
+- **Existing and staff-created accounts are never asked.**
+- The Terms (Word draft, app, website) carry the matching section, "AI features and your permission", added by
+  the Terms session.
+- Tests: the 84 app tests in files that load what changed pass. On the website 914 of 915 pass; the one that
+  fails could not load a module in admin pages another session was editing. The whole app
+  suite fails in other files (career lists, resume builder lists, quick resume and more): many open
+  `LanguageSection.tsx`, which commit 4c76f9a1 deleted. `test_cors` fails on this machine because its `.env`
+  leaves `localhost:5173` out.
+
+## 2026-12-29 — Website pages for Razorpay and Google Play, not published
+
+Built in `frontend/`, uncommitted and not deployed: the full Terms at `/terms`, and new `/pricing`, `/refunds` and
+`/delete-account`; the Contact page gains the office and Grievance Officer.
+
+- **One switch** (`lib/legal/company.ts`, `PUBLISH_LEGAL_PAGES`, off) plus every company detail filled. Until then
+  a built site shows the old short terms, the three new pages are 404 and nothing links to them; checked on a
+  production build. `npm run dev` shows them, blanks highlighted.
+- `lib/legal/terms.ts` holds the words of the Word draft: change both. `/refunds` reuses its sections.
+- `lib/legal/prices.ts` copies the server's placeholder prices; a test holds them equal. Video practice and AI
+  Interviews are left off while they are not on sale.
+- **Before switching on:** fill the details, confirm prices and the refund, delivery and complaint times, and give
+  the app the same full Terms (it still has the short ones, and `legal-links.cjs` compares only the short ones).
+- Website tests: one fails, `typing-survives.test.mjs`, on `employer-safety.tsx:114` from the uncommitted report
+  and block work. Not fixed here.
+
+---
+
+## 2026-12-29 — Terms checked against Razorpay, D-U-N-S, the App Store and Google Play
+
+The Terms draft had not been checked against these four. Official pages were read and
+`docs/Terms and Conditions - BharatPath.docx` updated (35 sections, 14 pages): reporting, blocking and
+moderation; what is not allowed; third-party AI named; delivery, refund times and Razorpay; account deletion
+steps; Apple's ten minimum licence terms. **Still a draft, not published anywhere**, and the website and app
+still show the short terms.
+
+**Words alone do not fix these. Before a store or Razorpay review:**
+
+- **In-app payments.** The app has no Apple or Google billing. Apple requires in-app purchase for plans, courses
+  and interview practice; Google requires Play Billing, with Razorpay in India only as a second choice beside it.
+- **AI permission.** Apple (5.1.2(i)) wants the app to say what goes to an AI company and ask first. Resume
+  upload and Saathi do not.
+- **Razorpay's pages.** The website has no Pricing page and no Refunds page, and Contact has no phone or
+  address. Razorpay is not connected in code.
+- **Google** wants a public web page about deleting an account.
+- **D-U-N-S** does not read the Terms. The legal name and address must match the records, and Apple and Google
+  want an email on the company's own domain, not Gmail.
+- Report, block and the abuse filter that the Terms now describe are on disk, uncommitted and not tested in this
+  check.
+- The review time of 24 hours, the refund times and the delivery time are proposals.
+
+---
+
+## 2026-12-29 — Matching filters, and popups that slide
+
+The user asked for matching filters, no flicker in them, bottom popups that slide, no icons beside the builder's
+headings, and no "Recently updated" or "[n] applications" on Your applications.
+
+- `BottomSheet` is every panel that comes from the bottom (eight files): it slides up as the page dims and slides down
+  before it goes. `FilterPanel` is the one design of the Jobs, Applications and Courses filters.
+- Flicker, found by reading the code and **never reproduced on a phone** (none was connected): the skills row turned
+  into a spinner and back at every letter; the "no jobs" words and button blinked at every press; the button's spinner
+  pushed its words; the applications list emptied at each search or tab. What was last answered now stays until the next answer.
+- An empty job list says only what was answered, so trying again after a failure no longer says "No jobs match".
+- Payment window: its words scroll when they are taller than the phone.
+- Looked at in a browser with made-up data (both filters, city list, password). A real phone with its keyboard is not checked.
+- Still to update at the full test run, from earlier changes: `check-details.cjs`, `sign-up-steps.cjs`, one in `onboarding-flow.cjs`.
+
+---
+
+## 2026-12-29 — Codes moved from Create your account to the plans page
+
+The user asked for "Have a code?" to move from Create your account to the paywall, so sign-up is less crowded.
+
+- Create your account asks for name, email, phone and password. Someone who came by a friend's link sees one line,
+  "Invited with BP-...", which they can remove.
+- The plans page has one "Have a code?" for all three: discount, friend's referral, college. A college code asks for
+  consent first, and a seat opens Home by itself.
+- New server route `POST /candidate/referrals/claim` (once, before the first payment), since a friend's code was only
+  recorded while the account was being made. The server needs restarting or deploying for it.
+- The website is unchanged apart from the words for the new error.
+- Still to update at the full test run, failing from earlier changes: `check-details.cjs`, `sign-up-steps.cjs`, one in
+  `onboarding-flow.cjs`.
+
+---
+
+## 2026-12-29 — Home: top jobs where nothing is recommended
+
+The user reported that a new student sees nothing under Recommended Jobs. It is matched on skills and roles, with a
+floor on how good the match must be, so a new account often matches nothing.
+
+- The app's Home now shows the Jobs tab's first 10 jobs in that case, company listings included, headed "Top jobs to
+  get you started". Matched jobs are shown as before. No server change.
+- "Similar Jobs" still only appears when there are some. The website's home is unchanged.
+
+---
+
+## 2026-12-29 — Sign-up in the app: AI comments after the details, and the score before Home
+
+Asked for by the user with two screenshots. App only; the server is unchanged. **Not tested yet, by their
+choice.** Types and lint are clean.
+
+- **New order**: Check your details, AI comments, Choose a path, the score being worked out, the score, Home.
+- **AI comments** is a page of its own (`ResumeCommentsScreen.tsx`): the comments, and the resume drawn from the
+  details they checked, in the basic layout. Tapping a page makes it bigger. No Edit, no new comments, no download.
+  They are gone from Check your details.
+- **After paying** the app waits for the score (`ScoringScreen`) and shows it, instead of opening Home first. They can
+  go on without it, and Home shows it when it is ready. The same for a college seat, which has no payment.
+- The notifications question stays between the score and Home, and the share page no longer opens by itself.
+- Verify Email lost its shield; "Your resume" lines up with the heading, which is now "Give us your resume".
+
+---
+
+## 2026-12-29 — Resume pages: every detail shown, sync from the profile, and one More for all
+
+The user's second batch on the resume pages, server and app. **Not tested yet, by their choice**: one run at
+the end. Types and lint are clean.
+
+- **Your details shows every part of a resume**, with "Not added yet" where there is nothing (`everySection`, `basicRows`).
+- **The editor looks like that page**: the same header, round buttons and small headings with an icon. Its steps
+  are the app's own sliding tabs, and any of them can be opened: saving at the end still checks them all.
+- **Sync takes the profile, never the uploaded file** (`POST draft/reset?source=PROFILE`). Before anything is
+  published, the profile's own lists are the draft, so those stay and the profile's answers go over the rest. An
+  installed app sends no `source` and gets what it got. The cloud is gone: the sync icon has the tick, and a failed save shows there.
+- **Profile details has a More tab** in place of Languages: certifications, languages, achievements, interests and
+  additional information, saved with the jobs and studies (`career_lists.MORE`).
+- **One set of boxes and one Add button** (`MoreSections.tsx`, `ListTitle`) in onboarding, Check your details, the
+  builder and the profile. A certification needs only its name now, as it already did in Check your details.
+- The words above the templates are behind an info icon, and the header's title is 18 again.
+
+---
+
+## 2026-12-29 — Resume builder: changes under each box, and one button at the bottom
+
+The user's changes to the app's resume builder. **Not tested yet, by their choice**: they have more to
+change and want one test run at the end. Types and lint are clean. The tests that press the old buttons
+or load these screens must be brought in line in that run.
+
+- **What the draft changes is shown under each box**, saved words in red beside the new ones in green, as on
+  the website (`components/resume-builder/DraftChanges.tsx`). A closed job, project or degree says how many
+  changes it holds. The "Draft changes" box at the top is gone.
+- **Refill and the eye are in the header**, beside the download. The eye had been switched off until
+  something was edited; it now always opens the preview, and closes it. Refill's info icon is gone.
+- **The bottom holds one button.** Save is gone, because a draft saves itself, and so is the second back arrow.
+- **"What appears on your resume" is gone.** A resume that already hides something says so once, with a
+  button that shows it all again: otherwise nobody could bring it back in the app.
+- "Fields marked * are required." is gone from Profile details.
+
+---
+
+## 2026-12-29 — Languages on the profile, tabs that scroll, and no white strip
+
+From the user's phone, after the first tidy of the edit page.
+
+- **The tabs scroll sideways.** Each keeps the room its word needs, and the one chosen comes to the middle
+  (`SlidingTabs`, `scrolls`). On a phone `flex: 1` had still made all four equally wide; a browser did not show it.
+- **Languages is a tab after About you**, with its own card on Profile details. `GET`/`PUT /candidate/profile/career`
+  carries `languages`. An app that does not send them leaves them as they are, and an app that is not given them
+  shows the old way to the resume. A changed language redraws our resume and asks about their own file, as a job does.
+- **No white strip above the phone's own bar.** `utils/systemNavigation.ts` lists the pages that scroll on behind it.
+  Every other page, and every phone with three buttons, keeps the strip, in the colour of the page.
+
+Not seen on a real phone yet: a browser has no such bar.
+
+---
+
+## 2026-12-29 — The Profile details edit page, tidied
+
+From the user's phone: the four tabs ran into each other, and a white strip cut the page off at the bottom.
+
+- **Four tabs are each as wide as their word** (`SlidingTabs fit`), and the highlight takes the size of the one it is on. Pages with two or three tabs keep equal ones.
+- **On the Work tab "Add" is beside each list's name**, with a line between Jobs, Internships and Projects. A screen reader still hears "Add another job". Onboarding and the resume builder are as they were.
+- **The page scrolls behind the phone's own bar** (`useUnderSystemNavigation`): only while Profile details is the page shown. Its last line and the "saved" message still clear the bar. Every other page keeps the white strip.
+- Looked at in a browser at 360 and 320 wide. A browser has no such bar, so the bottom was checked by tests only, **not on a phone**.
+
+---
+
+## 2026-12-29 — Salaries beside the right job, and all of them for staff
+
+Three of the four things left open after the portals were tried signed in (the
+fourth, the employer's buttons, is website only).
+
+- **A salary is not put beside the wrong job** (`professional.jobs_named`). Two jobs at
+  one company were told apart by the starting month alone, and a job with no month
+  matched a profile with none. Now the month, then the title, then whether they work
+  there now. The student's own screens still show it beside the latest job there,
+  where they can put it right; staff get it beside none.
+- **Staff are sent what every job and study holds** (`private_answers` on the
+  onboarding view, `records.for_staff`), and which of them the single answers are about.
+  It matches here, so the website's own copy of the rule goes.
+- **A college is not sent the old "how soon could you start a new job?" answer**
+  (`college.domain.ANSWERS_NOT_SHOWN`). It sees less, so the consent words stand.
+- A record is also matched by company and title, so correcting a month no longer mixes
+  up two jobs at one company.
+
+An independent review then found these, fixed with a test first:
+
+- An answer about the current job with no starting month went onto an older job at that
+  company (`records.follow` now asks the resume which they hold now). Checked over every
+  pair of such jobs: the resume and the private answers always follow the same one.
+- Approving an older profile saved its one salary beside the first job at that company,
+  whichever it was. A company alone now names a job only when one job and one record
+  there are left (`records._jobs_fitted`).
+- `test_resume_points_reach.py` forbade staff these answers. It now allows them on the
+  one staff page, and still refuses every employer, college and other staff answer.
+
+---
+
+## 2026-12-29 — A college is given the phone a student typed at sign-up
+
+Found by signing in to the college portal on a practice server: "Phone: Not
+provided" beside a resume that carried the number. Most students sign in by email,
+so their account has no phone; the one they typed is on the profile.
+
+- **A college is given the profile's phone first**, then the account's, as the
+  reveal and our staff already were. Migration `0064_college_profile_phone`
+  patches `college_student_details` where it stands. The consent words already name
+  it, so no version changes.
+- **An application keeps the same number** (`submission_for`), and one from before
+  applications were kept reads it live. What an application already keeps never
+  changes, so older ones stay without it. No page shows this one yet.
+
+---
+
+## 2026-12-29 — The career entries reviewed, and tried from profile to PDF
+
+An independent reviewer read the whole change. Nothing critical; five important
+findings, each with a test that failed first:
+
+- **An unchanged answer no longer overwrites a newer one** (`records.follow`):
+  a salary raised in the resume builder and not saved yet went back to the old
+  one when only a phone number was saved on the profile.
+- **A new job makes a "fresher" experienced** though a job was on the resume
+  already (`records.job_added`).
+- **Marks in their own words** ("450/500") are taken, and marks or a link the
+  resume was read with never stop another change to that entry.
+- **Two jobs that began together at one company** keep their own salaries: a
+  job record now carries `job_title`.
+- **A total experience they typed** is counted again only when the dates change.
+
+Seen on the practice server at 320 and 360 wide, with two jobs, an internship,
+two projects and three degrees, from Profile details to the PDF: "Your resume"
+listed the degrees oldest first. It now uses the `study_levels` the server
+sends, so the order and the headings are those of every other page.
+
+`tests/unit/test_career_records.py`: one call of `follow` passed the new
+answers as the old ones too, which now means "nothing changed"; it passes the
+earlier salary.
+
+Left as they are (minor): a salary emptied in the builder is filled again from
+the profile until the resume is saved; the total experience box shows the
+counted number where the card shows the typed one; "Nothing was saved" is said
+when the lists were saved and the details beside them were changed on another
+device in between.
+
+---
+
+## 2026-12-29 — One way to show a job, everywhere in the app
+
+Task A4, the last one of the app's half.
+
+- **"Your resume" and "Changes to your profile" name an entry as every other
+  page does** (`utils/entryView.ts`): jobs, then internships under their own
+  heading, projects, education; dates as "Feb 2023 – Present".
+- **After a new resume is saved**, one line leads to Profile details when an
+  employment or education answer is missing (`lacks`, the same rule as the
+  percentage). A missing phone or city does not bring it up.
+- **A refused entry is opened and named**: "Job 2, Big Bazaar: …".
+- **An insight's step opens the field it is about** (`/profile-details?field=`).
+- **Seven forms nobody could reach are gone**: `ResumeDocumentEditor`,
+  `ManualResumeModal`, `ResumeIntakeScreen`, `SectionEditModal`,
+  `AddSectionModal`, `FixSkillModal`, `FixSuggestionModal`. Their three types
+  moved to `services/profile/resumeIntake.ts`. Two tests read the old upload
+  page; they read `ResumeUploadRequiredScreen`, which replaced it, for the same
+  promises.
+
+---
+
+## 2026-12-29 — The resume builder asks for work and studies like onboarding (app)
+
+- Steps are now Personal, Work, Education, Skills and More. Work holds Jobs, Internships
+  and Projects under the sliding tabs; Education shows each level apart. They are the
+  boxes onboarding and Profile details use.
+- Only something that cannot be true stops Next and Save. A missing answer does not, an
+  empty entry is left off, and a project on its own is enough (`missing_for_push` too).
+- A salary draws no new resume, and is asked about before they leave. A half-typed one
+  is still there after another step. A project renamed while hidden stays hidden.
+- What a draft changes says "Internships" apart from "Experience", on both clients.
+- A draft from a server without `records` keeps the six steps it had.
+- Two website tests that read the app's files were red since the shared entry boxes
+  (a job may end in the month it began; the salary words moved to `utils/salaryInput.ts`).
+
+---
+
+## 2026-12-29 — Profile details holds every job, internship, project and degree (app)
+
+- Reading: a card each for Jobs, Internships, Projects and Education. An entry opens
+  to every answer, and what only the student (or they and our team) read is marked.
+  "From your resume" no longer says any of it again.
+- Editing: the Work and Education tabs are onboarding's own boxes. One Save keeps
+  what was changed on any tab, their lists first. A missing answer stops nothing;
+  a date, a grade or a salary that cannot be right does, unless it was so already.
+- Someone whose resume is a file or a text of theirs is asked once whether to make
+  a new one. The server says when (`resume_choice_needed`), before it saves anything.
+- Work status is no longer a question. Key skills moved to About you.
+- On a server without `/candidate/profile/career` the page is the one it was.
+
+---
+
+## 2026-12-29 — One list of boxes for every job, internship, project and qualification (app)
+
+- One list of boxes for a job, an internship, a project and a qualification:
+  `backend/tests/fixtures/entry_fields.json`. The server's schemas, the app's
+  `utils/entryFields.ts` and every form's labels and order are tested against it.
+- `utils/entryView.ts` is the one way to show an entry: title, one line, a bullet
+  for each line, and every answer with a mark on the private ones.
+- In the forms: "More details (optional)", marks as a CGPA, a percentage or their
+  own words, a salary typed as "7.5 LPA" with its yearly amount below, a PhD of
+  ten years, "This was an internship" / "This was a job", and forty jobs and
+  internships together. Jobs are shown the latest first; what is kept stays put.
+- A 12th or a diploma as the highest qualification now needs nothing more.
+
+---
+
+## 2026-12-29 - Internships have a heading of their own on the resume
+
+**Career details everywhere, server task S6.** `resume_builder.domain.template_view`, `resume-renderer/src/adapter.ts`.
+
+- Internships are drawn under "Internships", always right after "Experience". Hiding or moving Experience does both,
+  so saved section orders stay valid. The plain word "Internship" is not repeated beside the title.
+- A project described in several lines is printed as bullets. One line stays a sentence.
+- The scored text and the draft's fingerprint did not move (a test holds both). `TEMPLATES_VERSION` moved.
+- All thirteen designs were drawn with the real renderer and looked at. Deploy the renderer with the API: an old
+  renderer would leave internships off the page.
+
+---
+
+## 2026-12-29 - One order and one heading for every study, and a college reads the current resume
+
+**Career details everywhere, server tasks S5 and S7.** Migration `0063_college_current_resume`.
+
+- `study_levels` sits beside every resume that employers, colleges, staff and the student read: "PhD",
+  "Master’s degree", "Bachelor’s degree", else the list's own name. It is worked out from the
+  resume's own words when it is read, never from the student's private answers, so older resumes have it too.
+- Employers, colleges and staff get jobs and studies in the printed order. The student's own answer keeps the stored
+  order, because a point names an entry by its place.
+- `test_resume_points_reach` now refuses salary, notice period, industry and the like in any other answer an
+  employer, a college or staff can get.
+- A college reads the resume in use, not only the last one scored. One held back from employers is held back
+  from the college too, which then reads the confirmed one. `has_resume` says whether there is one to open.
+  The consent words did not change.
+
+---
+
+## 2026-12-29 - An answer under Others is reviewed for every job and study
+
+**Career details everywhere, server task S4.** Migration `0062_others_in_every_entry`.
+
+- What a student types under "Others" on any job or study is now checked and sent for staff review, not only
+  the latest job's. When staff approve or merge it, that entry is corrected too, and an option used only by
+  an earlier job counts as used. Who may resolve a suggestion did not change.
+- On the way to a resume nothing refuses: typed text that is on the list becomes that option, a choice
+  that is gone is emptied, and past 40 suggestions a day the text is kept and not sent.
+  `PUT /candidate/profile/details` still refuses, as installed apps expect.
+- In a list, an entry is corrected only under the parent the text was typed below.
+
+---
+
+## 2026-12-29 - Read and save every job, project and study on the profile
+
+**Career details everywhere, server task S3.** `GET` and `PUT /candidate/profile/career` (`candidate/career_lists.py`,
+`backend-guide/05` §10b): every job, internship, project and study in one read and one save.
+
+- Before anything is published, the lists are the builder draft's. Afterwards, a changed list draws our own
+  resume again as a new, unconfirmed version; with an uploaded file the student is asked first
+  (`409 resume_choice_needed`), and nothing is saved until they answer.
+- A salary alone, or another order alone, makes no resume. Only a changed entry is checked, and
+  `422 career_entry_invalid` names it.
+- An upload is now added to what they typed in the draft, not only to the first job on the profile.
+- A PhD may take ten years, and a job may end in the month it began. The older details form checks only the
+  dates it changes.
+
+Decided while building: one new error code covers dates, links and grades, with the reason in `params`.
+Two tests changed their promise for the one-month job. Checked: 23 new tests and 343 related ones, lint, types.
+
+---
+
+## 2026-12-29 - The profile's answers follow the lists on every save
+
+**Career details everywhere, server task S2.**
+
+- `career_service.settle` works out the profile's single answers for a push, an upload save, a restore and
+  an approval alike. A new latest job brings its own salary, notice period and industry, and leaves none
+  of the last one's. "Check your details" uses the same function, so it asks for what approving empties.
+- A job taken out of a draft keeps its salary until the resume is published without it (`records.kept`).
+- A profile change and a private draft are merged entry by entry, by who the entry is and not by where
+  it stands. Reordering or adding an entry is no conflict. Changing one that the other side removed is.
+- The old profile form edits the job and the study it was showing. A first job typed beside internships is
+  added, and the internship stays. Records are renamed with their entries.
+
+Decided while building: records are now always stored on publishing, so that an older profile keeps the
+salary of a job that stops being the latest. Checked: 312 related tests, lint, types and imports.
+
+---
+
+## 2026-12-29 - One order for jobs and studies, on every page and on the PDF
+
+**Career details everywhere, server task S1** (plan:
+`docs/superpowers/plans/2026-12-29-career-details-everywhere.md`).
+
+- Jobs come before internships, the current one first, then the latest to start. Studies come highest
+  first, by level: a PhD still running stands above a Master's that ended. If one level is unknown, the
+  student's own order stays.
+- The PDF, its previews and the re-drawn review document are printed in that order
+  (`resume.service.printed`). **The stored document keeps the order it was typed in**, so no content hash
+  and no scored text moved.
+- The profile's single answers read the latest job and the highest study by the same rule, so a B.Com
+  typed above an M.Com is no longer taken as the highest.
+- The resume reader is told to mark entries under an internship heading (`PROMPT_VERSION` v4). Resumes
+  already read are not read again.
+
+Decided while building: a start given as a year only still counts as a start; `study_levels` takes the
+levels the student chose, not their records, so that the education module does not depend on the
+candidate one; `printed` lives in the resume module, because an add-on module would otherwise reach
+scoring through it.
+
+Checked: 11 new tests. Full server suite passed, apart from `test_cors`, which fails here only because of
+the local `.env`. Twelve tests first failed for want of database connections and passed when run again.
+
+---
+
+## 2026-12-29 — Profile details: what an independent review found
+
+An independent review of the three changes above found seven separate faults, each shown to be
+real before it was touched. All are fixed, each with a test that failed first.
+
+- **A change somebody backed out of was still saved**, by the next save in any other section. A
+  working professional who pressed "I'm a fresher", thought better of it and left the form lost
+  their job details when they added their gender. The arrow now asks "Leave without saving?", and
+  what is discarded is gone.
+- **Save did nothing, and said nothing**, for somebody whose course is not in our list and whose
+  specialization is empty. Only what is on the screen can stop a section now, and the page shows
+  specialization as required for them, as the server always counted it.
+- **The page counts from the answers it shows** (`services/profile/profileProgress.ts`). It read
+  the count from `GET /candidate/onboarding`, which answers for a resume still waiting to be
+  approved, so it could say "complete" over an empty row. `backend/tests/fixtures/
+  profile_progress.json` holds the app's count equal to `career.progress`: change one, change both.
+- Somebody who left their job is asked for their "Previous Company", on Home too (the server's
+  `checklist`). Years of experience are marked "Required" like the rest. The section tabs hold
+  still during a save. An ordinary email fits on one line at 360 wide.
+
+Tests: 107 app test files pass, types clean, lint 0 errors. Server: 2 new; the 64 tests in the
+files that read the checklist pass; ruff, mypy and both rule checks clean. Before this entry's one
+server change (the labels), the 25 onboarding and preferences files (291), and all unit and rule
+tests, passed except `test_cors[5173]`, which always fails here because of the local `.env`.
+Seen in a browser at 320 and 360 wide. **Not seen on a real phone.**
+
+**Next:** whatever the user says about these screens. The website waits for them.
+
+---
+
+## 2026-12-29 — Profile details and the Home card say what must be filled
+
+Asked for by the user: the two were hard to read, and nothing said which details must be filled.
+
+- **The Complete your profile card on Home** now has the streak card's own measures (it sits right
+  under it): one line with the percentage, a slim bar, each missing detail as a chip that opens
+  the form there, and a full-width button.
+- **Profile details, as it is read** (`ProfileOverview.tsx`): the top says how much is done and
+  names what is still required. Each section says "Complete" or "2 required details left". Each
+  line is filled, "+ Add" (required, with a red star) or "Optional". It used to say "N/A" for
+  both. A fresher is no longer shown lines about a job. The percentage is the server's own.
+- **The form**: the four sections are a sliding bar that stays on the screen, with a dot where
+  something is still needed. Required boxes have a red star and say "Required" until filled; the
+  rest say "(optional)". Gender comes first in its section, now called "About you".
+- **A section is saved even while another still needs something.** The last one used to be refused
+  until every section was filled, so somebody who only had their gender to add could not.
+- The arrow at the top leaves the form at once, and what was typed and not saved is no longer
+  shown on the page as if it were. "Profile saved." is a short message, not a pop-up to close.
+
+Tests: 12 new in `profile-overview.cjs`, 1 new and 2 rewritten for the card. All 107 app test files
+pass, types clean, lint 0 errors. Looked at in a browser at 320 and 360 wide, filling a profile in
+from 77%. **Not seen on a real phone.**
+
+**Next:** whatever the user says about these screens. The website waits for them.
+
+---
+
+## 2026-12-29 — Job preferences open before the profile is finished
+
+Asked for by the user.
+
+- **Job preferences open to every student**, however little of the profile is filled in, and even
+  before there is a profile. `409 profile_incomplete` is gone, and so is "Finish your profile
+  first" in the app. What is saved early survives filling in the profile and approving a resume.
+- `GET /candidate/profile/preferences` now always says `profile_completed: true`. That field did
+  one thing: the website and the apps already installed keep the form shut while it is false. So
+  they open too, as soon as the server is deployed, with no update.
+- **"Your data is protected in accordance with the ... DPDP Act" is gone** from the app's Create
+  your account. The line now ends after the two links.
+
+Tests: 4 new on the server (the one that expected the refusal is rewritten), 2 in the app. All
+pass, types clean.
+
+**Next:** the Complete your profile card on Home, then the profile page.
+
+---
+
+## 2026-12-28 — An empty entry stays, and its card lines up
+
+Asked for by the user: closing an empty entry deleted it, and the card stuck out past the tabs
+and heading, with uneven room inside.
+
+- **An empty job, internship, project or degree stays until the student removes it.** It is saved
+  in the draft when it is added, or when the first one on a tab is closed, so it is still there
+  after changing tab, step or closing the app.
+- **It is on nothing made from the draft.** `filled` in `resume_builder/domain.py` leaves out rows
+  with nothing typed in them (`employment_type` and `is_current` alone say nothing). The preview,
+  PDF, scored text, profile, AI points and the check for "enough to make a resume" all use it.
+- Three things it would have broken, each with a test: a student with one empty job was asked the
+  questions for people with experience; an uploaded file beside an empty entry stopped being their
+  own; and an AI point was put on the wrong entry, since the AI is not shown the empty ones.
+- **The card is now as wide as the tabs, heading and button**, with 12 inside on every side and a
+  thin line under its title. This replaces the "10 out and 10 in" rule in the entry below.
+
+Tests: 3 new on the server and 4 in the app, `entry-cards.cjs` rewritten for the new width. All
+106 app test files pass, types clean, lint 0 errors. Whole server suite in five parts at once:
+6,869 passed and 11 failed. One is `test_cors.py[...5173]`, which fails on this computer because of
+`backend/.env`. The other ten came when the test database ran out of connections; their six files
+pass when run again two at a time (185 passed). Looked at in a browser at 320, 360 and 390 wide:
+work, education and Check your details. Not seen on a real phone.
+
+**Next:** the user's next onboarding screen. The website waits until they say the app is done.
+
+---
+
+## 2026-12-28 — Each entry is a white card with its arrow at the end
+
+Asked for by the user: the arrow before the words pushed them out of line with the labels, and
+each toggle should be white with very little margin around its boxes.
+
+- **A job, internship, project or degree is a white card** (`Toggle` in `QuickParts.tsx`). Its
+  words are on the left and its arrow ends the row: towards the words while closed, down while
+  open.
+- **The card reaches 10 out into the page's margins and its own come 10 in**, so its words,
+  labels and boxes start on the same line as everything else on the page and no box lost any
+  width. Change one of the two numbers and the other must follow; `entry-cards.cjs` holds them.
+- An opened card stops 8 below the top of the page, so its upper edge shows.
+- The same card is on "Your work so far", "Where did you study?" and Check your details.
+
+Tests: new `entry-cards.cjs` (2). All 106 app test files pass, types clean, lint 0 errors.
+Looked at in a browser: work, education and Check your details at 390 wide, education at 320
+too, with entries open, closed and with answers missing. Not seen on a real phone. No server
+change.
+
+**Next:** the user's next onboarding screen. The website waits until they say the app is done.
+
+---
+
+## 2026-12-28 — Slimmer boxes, switches and tabs on the forms
+
+Asked for by the user: the boxes and the Yes/No switch looked too tall.
+
+- **Every box a form is filled in with is one slim shape**: 44 tall (it was 52), corners of 10
+  (14 or 16), words of 15. Text, dropdowns, dates, the city and the phone number read it from
+  `FormBox` and `FormText` in `theme/tokens.ts`, so change it there and nowhere else. A long
+  description starts at 96 (it was 120).
+- **The Yes/No switch and the Job / Internship / Project tabs are 42 tall** (they were 54).
+  Each still answers to a press 5 above and below itself, so it is no harder to hit.
+- **The button under these forms is 48 tall** (it was 56): `slim` on `PrimaryButton`, which
+  other pages do not set.
+- The same boxes are on Sign up, Sign in, Forgot password, Career details, Job preferences and
+  the job filters, so those changed with them, or a dropdown would sit beside a taller box.
+
+Tests: new `form-box-size.cjs` holds every box to the one shape and the switch below it. All
+105 app test files pass, types clean, lint 0 errors. Looked at in a browser at 390 and 320
+wide: sign up, sign in, about you, work, education, skills and Check your details. Career
+details, Job preferences, the job filters and Forgot password were not opened, and nothing was
+seen on a real phone. No server change.
+
+**Next:** the user's next onboarding screen. The website waits until they say the app is done.
+
+---
+
+## 2026-12-28 — Job, Internship and Project are tabs with a sliding highlight
+
+Asked for by the user, with a picture of the tabs they wanted.
+
+- **"Your work so far" has one tab bar** in place of three sections down the page. The white
+  highlight slides to the tab pressed (`components/ui/SlidingTabs.tsx`, 260 ms, on the phone's
+  own animation thread; no slide for somebody who asked their phone for less motion). A
+  number on a tab says how many they have added there.
+- **A tab with nothing in it shows its boxes at once**, and going away and back leaves an entry
+  as it was. A fresher has two tabs, Internship and Project, as before.
+- **Continue goes to the tab that still needs something** and scrolls to the entry's first box,
+  also when that entry was already open. "Add at least one job" is now said under the tabs.
+- **Check your details keeps its list**, so that everything on the resume is in view there.
+
+Tests: new `sliding-tabs.cjs`, three new and two rewritten tests in `quick-resume.cjs` (the
+sections moved under tabs). All 104 app test files pass, types clean, lint 0 errors. Watched
+in a browser at 390 and 320 wide: the highlight passes through 26 to 28 places on its way.
+Not seen on a real phone. No server change.
+
+**Next:** more app onboarding screens as the user sends them. The website waits until the user
+says the app's screens are finished.
+
+---
+
+## 2026-12-28 — A full draft of the Terms and Conditions
+
+Asked for by the user, with the Naukri and Kaabil terms as references. The draft is
+`docs/Terms and Conditions - BharatPath.docx`: 32 sections in seven parts (everyone, students,
+employers, colleges, payments, content and privacy, legal). The wording is ours and follows
+what the product does today. **It is a draft, not live**: the website and the app still show
+the short terms of 3 November 2026 (`tests/legal-links.cjs` holds those two equal).
+
+- **Blanks for the client:** registered company name, CIN, office address, Grievance Officer,
+  city for the courts, publishing date. They are highlighted.
+- **Decisions marked as Word comments:** refunds (E18, our proposal), under 18s, the limit on
+  what we pay, complaint times, video practice (E46), AI Interviews (E47), and the reminder of
+  the terms that the IT Rules now ask for every three months, which nothing sends yet.
+- **Found while checking:** deleting an account does not stop its UPI AutoPay renewal. The
+  mandate and the plan are kept, and the renewal sweep does not look at the account. No real
+  payment provider is connected yet, so nobody has been charged. Section 22.3 asks the student
+  to turn renewal off first.
+
+**Next:** the client fills the blanks, a lawyer reads it, then both screens take the new words.
+
+---
+
+## 2026-12-28 — Every old job and course answer is back, with room to breathe
+
+Asked for by the user on the app's five quick pages and on Check your details. Changing the
+flow had dropped answers the old form took; they are all back. Commits `7edbe3c1` (server),
+`b52a27fd` (app) and the one with this entry.
+
+- **Work:** Jobs, Internships and Projects are three sections, each with as many entries as the
+  student adds. A job asks if they still work there, company, job title, starting and ending
+  month, salary currency, annual salary, notice period (current job), industry, department,
+  role category, job role and a description. Total experience is counted from the dates and
+  can be changed.
+- **Education:** highest qualification first, then one line to open for each degree: a
+  Bachelor's asks for one, a Master's for two, a PhD for three. Each has course, course type,
+  specialization, university, starting and passing year, and CGPA.
+- **No AI writes a student's lines.** The rewriting route, its prompt and its limit are gone,
+  and so are the buttons under the description. Each line they type is one point.
+- **No white boxes.** An entry is a line that opens and closes, so inputs use the page's width.
+- **Storage:** internships are entries in `content.experience` marked `Internship`, projects are
+  `content.projects`. What each job and course holds beside the resume (salary, notice period,
+  the list choices, course type) is `records` on the student's own profile, and never reaches
+  the resume employers read. Guide 18 has the shape. No migration.
+
+Found while testing: choosing a level for an uploaded degree would have replaced the
+student's own file with ours, and a resume that lists school first gave school as the highest
+study. Both are fixed and tested.
+
+Tests: all 103 app test files pass, types clean, lint 0 errors. Server: unit and invariant
+tests pass except `test_cors.py[…5173]`, which fails only because of this machine's own
+`backend/.env`; records and resume-builder tests pass; ruff, mypy, import rules and the two
+wording checks are clean. The whole server suite was not run. Looked at in a browser at 320,
+360 and 390 wide against a real server on a practice database, from sign-up to the payment
+page: the student's lines were in the stored resume and the salary was not. Not seen on a
+real phone.
+
+**Next:** more app onboarding screens as the user sends them. The website waits until the user
+says the app's screens are finished.
+
+---
+
+## 2026-12-28 — Quieter slide icons, and a shorter sign-up page
+
+Asked for by the user on the app's first pages.
+
+- **Slides:** the five good words have thin outline icons from Lucide (sprout, check badge,
+  smile, footprints, megaphone) in place of the filled ones.
+- **Create your account:** the first line is now "Take your first step towards the career you
+  want."; the "Account security" heading and the "Use 8+ characters..." line are gone (the
+  four rules still open while a password is typed, and the button still says what is
+  missing); the sentence about the terms is the last thing on the page, under "Already have
+  an account? Sign In".
+- **The space at the bottom:** it had two parts. The page asked for 40 points and now asks for
+  16. The rest, as tall as the status bar, was left by React Native's `KeyboardAvoidingView`
+  on Android after the keyboard closed. `components/layout/KeyboardFrame.tsx` makes room only
+  while the keyboard is open, and the six screens of a new student's way in use it. Other
+  screens still use React Native's own view.
+
+New `sign-up-screen.cjs`; one test in `unreadable-cv.cjs` was rewritten because the user moved
+the sentence it was about. All 102 app test files pass; types clean, lint 0 errors. Looked at
+in a browser at 320 and 360 wide. **Not on a phone**: a browser has no phone keyboard, so the
+second part of the space is proved only by reading React Native's code and by a test with a
+pretend keyboard.
+
+Next: the next onboarding screen the user sends. The website waits until the app's screens
+are finished.
+
+---
+
+## 2026-12-28 — Two lines on every slide, the second shorter
+
+The user found three lines too much text. Every paragraph on the app's first page is now two
+lines, the second shorter than the first, on all five slides. Titles stay one line, and the
+pictures, titles and good words are unchanged. The first slide keeps the sentence about when
+scoring starts.
+
+`welcome-slides.cjs` measures it with the app's own font at nine phone sizes, and again with
+letters 1.5% and 3.5% wider: two lines, the second at most 85% of the first. Counted in a
+browser at 320, 346, 360, 390 and 430 wide: nothing moves between slides and nothing scrolls.
+Not on a phone. All 101 app test files pass; types clean, lint 0 errors.
+
+Next: the next onboarding screen the user sends. The website waits until the app's screens
+are finished.
+
+---
+
+## 2026-12-28 — `uat` merged into the onboarding branch
+
+`uat` (`581f8828`, pull request 125) is merged into this branch: both kinds of AI interview
+seats on one job, one place for career details, and app fixes.
+
+- Clashes in `CareerDetailsScreen.tsx`, `form-limits.cjs` and this file: both sides kept.
+  The profile form still opens at one answer, and has uat's "Largest team managed" and its
+  way to the languages on the resume.
+- Both sides had added database revisions after `0056`. `0061_merge_onboarding_interviews`
+  joins them, as `0056` did before. Ours are not renumbered: a local database that has run
+  them would no longer upgrade. Tried from both sides, on a database that had ours and on a
+  new one stopped at uat's `0060`. A deploy of this branch now runs `0057`, `0058`,
+  `0059_applications_yesterday` and `0061`, after uat's own two.
+- uat lets languages typed in the old section start a resume that names none. Opening a
+  resume in the onboarding did not, so it does now (`resume_builder.service.opening`).
+- `02-api-checklist.md` regenerated: uat had left the removed `/work-details` in it.
+
+Tests on the merged code: 101 app test files, 908 website tests, types and lint clean on
+both. Server unit and invariant: 5,031 passed, 8 skipped, and `test_cors.py[5173]` fails on
+this computer only, because of its `.env`. Integration: 1,842 passed and 15 failed with four
+parts running at once: ten had run out of database connections and five KYB ones followed
+from that. All 15 passed when run again with little else running.
+
+---
+
+## 2026-12-28 — Every slide has the same number of lines
+
+The user asked for the latest uat, and for the same number of lines on every slide.
+
+- uat: nothing to merge. The server's `uat` is still `eec243ff` (26 December), which this
+  branch began from.
+- Every title is one line and every paragraph three, on phones from 320 to 480 wide. The
+  first slide keeps its words; the other four paragraphs are longer to match it, and
+  "Practise before the big day" is now "Practise for the big day". The title is 26, not 28.
+- Pictures, titles, paragraphs and good words are each a row across all the slides, as tall
+  as the tallest, so nothing starts higher on one slide than on another. With text 1.3
+  times the size one title stays on one line while the others take two, and still nothing jumps.
+- `tests/support/text-lines.cjs` works out line breaks from the app's own font files, so
+  new words that break the rule fail `welcome-slides.cjs` (13 tests).
+
+Counted in a browser at 320, 346, 360, 390 and 430 wide. Not on a phone. All 100 app test
+files pass; types clean, lint 0 errors.
+
+---
+
+## 2026-12-28 — The app's first page has five moving slides
+
+The user asked for four or five positive slides that keep moving, in our purple.
+
+- `WelcomeSlides.tsx`: career profile (the same picture and words), jobs, mock interview,
+  courses and streak, good news. Each has a picture, a title, a sentence and a good word.
+- Six seconds each, round and round, with five bars on top. A finger holds the timer, a
+  swipe goes either way, and it stops while another page is on top. Nobody is moved along
+  who asked for less motion or uses a screen reader.
+- The top of the page goes from lavender to our cream. `FeatureArt` has a jobs drawing and
+  a purple version of the interview one; Home's cards are unchanged.
+- Found by watching it, not by the first tests: the timer was drawn inside its own slide's
+  bar, and React Native stops an animation when what shows it leaves the page, so the
+  slides moved once and stopped. One bar now goes from slide to slide. Both this and a
+  circle painted over the drawings have a test.
+- `welcome-slides.cjs` is new (11 tests). `first-screen` and `sign-up-reasons` look for the
+  picture and the scoring sentence where they are now.
+
+Looked at in a browser at 320, 360 and 430 wide, a full round, a swipe, and away to the
+Terms and back. Not on a phone. All 100 app test files pass; types clean, lint 0 errors.
+
+---
+
+## 2026-12-28 — The app's first page has a white panel with the ways in
+
+From the user's own reference. The picture, the title and the words are the same.
+
+- Below them is a white panel: "Create Account", "Have an account? Sign In", and
+  "By continuing, you agree to our Terms and Privacy Policy." Both names open their page.
+- The page is a little warmer (`surface.tint`) so the panel stands out from it.
+- The picture is never taller than its own shape, and gives way on a small phone.
+- No Apple or Google button: neither sign-in exists.
+- `tests/first-screen.cjs` (7 tests). Looked at in a browser at 320, 360 and 430 wide.
+
+All 99 app test files pass; types clean, lint 0 errors. The website keeps its own first
+page for now: the user wants the app's screens finished before the website starts.
+
+---
+
+## 2026-12-28 — The student onboarding, walked through in the app
+
+The app was built for the browser and driven at phone size against its own server, a new
+database (every migration from empty, `0059` included, then the seeders), a real worker,
+the real resume renderer and a local file store. **No AI key was set**, so this was also
+the "AI is down" run. All of it is taken down again.
+
+- *Build one:* sign up, five screens, check, approve, test payment. Home opened by itself,
+  the version was confirmed and its PDF was filed. The card under the streak read 63%.
+- *Finish profile* opened the education section, where the first missing answer is.
+- *Upload a DOCX:* read in seconds. With no AI it said the file is saved, and "Use my
+  file as it is" went to payment with the original file kept.
+- Reopening the app on the payment page came back to the payment page.
+- No error from the server and none in the browser's log.
+
+*Seen, not changed:* after reopening, the payment page says "Choose a path" and not
+"Almost there, Meena", because the name is not read again there.
+
+*Not tried:* the AI's resume lines and its three suggestions, a score, a real phone, a
+real payment.
+
+---
+
+## 2026-12-28 — Student onboarding B5: the old sign-up form and chat are gone from the app
+
+B5 is finished, and with it Part B, the app.
+
+- `CareerDetailsScreen` lost the sign-up form and the chat, which only sign-up opened:
+  2,340 lines became 1,192. A member's profile form works as before.
+- Tests that read the old form now hold the same promises on the screens that replaced
+  it: `sign-up-steps`, `profile-not-loaded`, `validation-navigation`, `legal-links` and
+  `sign-up-reasons`.
+- *Left on purpose:* `ConversationPrompt`, the chat's questions and storage, and
+  `PaidScoringScreen` are no longer opened, but tests outside the plan's list still read
+  them. Removing them with those tests is a separate decision.
+
+All 98 app test files pass; types and lint are clean. The app needs a new store build,
+after the server is deployed. Not tried with a real AI or a real phone.
+Next: Part C, the website, on its own branch.
+
+---
+
+## 2026-12-28 — Student onboarding B5, step 3: finishing the profile, and the words about AI
+
+- "Finish profile" opens the profile form in editing, at the first missing answer.
+  Any section can finish the profile: the server completes it when nothing is missing.
+- The score page no longer says that nothing is suggested. It says that the score is not
+  explained and that we do not suggest how to raise it, in the app and on the website.
+- The privacy policy (app, website and the public page) says that AI turns what they
+  typed into resume lines and suggests ways to write it better. Dated 28 December 2026.
+
+The three website files here are words only. They are safe to publish before the rest.
+
+---
+
+## 2026-12-28 — Student onboarding B5, step 2: the Home card and the first score in the app
+
+The second of B5's three steps.
+
+- `CompleteProfileCard` sits under the streak: the percentage as a bar, the first three
+  missing answers by name, and "Not part of your Bharatpath Score." It is gone at 100%.
+  Somebody with no saved resume is asked to add or check it first.
+- `useHomeSetup` asks the server each time Home is opened. A paid student whose score was
+  never asked for has it asked for once, and Home looks again every ten seconds, for ten
+  minutes, until it is ready.
+- Pressing the first score opens the reveal, then the notification question. Each account
+  carries a mark on the phone; one that already had a score is marked as seen.
+- The share step of sign-up now opens `/share-result`, which was already there.
+
+Tests: `home-setup.cjs` is new (7) and failed first. All 98 app test files pass; types
+and lint are clean. Next: "Finish profile" opens the exact answer, and the old chat goes.
+
+---
+
+## 2026-12-28 — Student onboarding B5, step 1: the payment page in the app
+
+The first of B5's three steps. Inside sign-up the plans page now:
+
+- opens Home by itself once access is open: paid, a free code or a college seat;
+- asks again whether access is open each time it is shown, without reloading prices;
+- has "My college is paying", support, the privacy policy, delete account and log out,
+  because somebody who has not paid cannot reach Home.
+
+The same page inside a member's resume screen is unchanged.
+Tests: `plan-page.cjs` has three more, which failed first. All 97 app test files pass.
+Next: the Home card and starting the score, then the reveal.
+
+---
+
+## 2026-12-28 — Student onboarding B4: Check your details
+
+One screen for an upload and a quick build alike
+(`screens/onboarding/CheckDetailsScreen.tsx`). It shows every section, open to edit,
+with no preview and no download. "This is right, continue" is the approval, and it
+sends the few extra details (gender, course type, salary, notice period) with it.
+
+- `ResumeFlowScreen` is the one page for the five screens and this one, because one
+  draft is open for both. Opening an upload fills the draft from it once.
+- Three points sit on top, each with Edit. They are marked older after an edit, with
+  "Get new points". A quick build asks for its points by itself. No AI, no card.
+- "Use my own words" puts back what they typed, until they edit the lines.
+- Jobs and internships are sorted once, on opening; the file's own order is kept.
+- The line above the button says what employers get: their own file, or a new resume
+  in our layout. Pasted text is always the second.
+- A file we cannot sort into sections offers "Use my file as it is" or "Build one
+  instead". Typed answers and a file: they are asked which one to use.
+- `ParsingScreen` no longer writes to the profile. What they approve is what is saved.
+- *Found while testing:* a student with a saved draft who built one instead of using an
+  unreadable file was sent back to that file each time. The draft is now marked as kept.
+- *Ruling:* on this screen an entry only has to say what it is; the rest is marked as
+  still needed. Only a missing name stops them.
+
+Tests: `check-details.cjs` is new (15) and failed first. All 97 app test files pass;
+types and lint are clean. Not tried with a real AI or a real phone.
+Next: B5, payment and Home.
+
+---
+
+## 2026-12-28 — Student onboarding B3: Your resume and the five quick screens
+
+"Your resume" offers two ways: upload one, or answer five quick screens (name and
+city, fresher or working, work, study, skills). `screens/onboarding/quick/`.
+
+- One draft is open for all five, saved as they type together with the screen they
+  are on. Closing the app or changing phone opens where they stopped. It says when
+  the draft could not be loaded, when answers stayed on the phone, and when another
+  device changed them. Nothing is saved over a newer draft.
+- Work: a fresher may skip it and a working professional adds at least one job. A
+  fresher who adds a job is asked whether it was an internship. The internship rule
+  is the server's, and a test holds the two equal.
+- After the work screen the AI turns their words into lines while they go on. Lines
+  go in only where the words are still the ones it was given.
+- The count of applications sent yesterday shows only when the server gives one.
+- *Ruling:* a job may start and end in the same month here; the long form refuses it.
+- *Ruling:* city, graduation year and marks are optional, as in the screenshots.
+- `OnboardingProgress` takes a total. The old builder left sign-up; it stays on the
+  resume page.
+
+Tests: `quick-resume.cjs` is new (14) and failed first. All app test files pass;
+types and lint are clean. Next: B4, "Check your details".
+
+---
+
+## 2026-12-28 — Student onboarding B2: Sign Up in the app
+
+Sign Up asks for a name, an email, a phone, a password and, behind "Have a code?",
+a friend's code and a college code. City, work status and the resume left it. The
+sentence agreeing to the terms sits right above the button.
+
+- What was typed is kept on the phone under the account's email until the account
+  has it, also with no file chosen (`keepSignUp`). Closing the app before the email
+  code used to lose the phone and the college code. Never the password; anybody
+  else signing in on that phone deletes it, and so does logging out.
+- Then: the name, the phone (never over one the account has), the college
+  agreement, and "Your resume". The agreement comes back if the app was closed on it.
+- *Ruling:* "Confirm password" stays, because the design does not list it as leaving.
+
+Tests: seven new ones in `onboarding-flow.cjs` and two on the real form failed
+first. All app test files pass; types and lint are clean. Next: B3.
+
+---
+
+## 2026-12-28 — Student onboarding B1: the app follows the server
+
+The app follows the server. `GET /candidate/onboarding` decides every step:
+opening the app, after sign-up, after logging in, the email code, the paywall.
+The six places in `app/index.tsx` that worked it out from "is the profile
+complete" are gone, with `nextAfterProfile`, `opensHome` and `onboardingDestination`.
+
+- One check stands in front of every page (`components/OnboardingGate.tsx`), so a
+  notification or link opens nothing to somebody who has not paid. Open before
+  that: sign-up, `/college`, support, the two policies, the plans.
+- A failed check moves nobody. A member is asked about once per run.
+- After paying, the app calls `finish` and opens Home by itself.
+- `/?step=resume` lets a member with no saved resume add one from Home.
+- *Ruling:* until B4 replaces it, "Check your details" is still the old form, and
+  finishing it approves the resume it was opened with.
+
+Tests: `onboarding-flow.cjs` is new (12) and failed first; `unreadable-cv` now runs
+the new route. All 95 app test files pass; types and lint are clean.
+Next: B2, the sign-up screen.
+
+---
+
+## 2026-12-28 — Student onboarding A10. Part A is complete
+
+`GET /candidate/onboarding` has `applications_yesterday`: how many applications
+everybody sent yesterday, Indian time. `applications_sent_on(day)` (migration
+0059) returns one number and nothing else, because a student's own session sees
+only their own applications. Counted once a day; null under 100 or without Redis.
+
+Tests: `test_applications_yesterday.py` (6), which failed first; the wider run is
+under A8. **Before deploying Part A: migrations 0057, 0058 and 0059.**
+
+Next: the app (Part B), after the go-ahead. The website (Part C) then goes on its
+own branch, and Part D checks the whole flow.
+
+---
+
+## 2026-12-28 — Student onboarding A9
+
+Staff can see who approved a resume and has not paid. New follow-up stage
+`RESUME_READY`, in the Unpaid list, its counts and the weekly table. Without it
+the sales list would have stopped filling, because sign-up no longer offers a
+download. A download still wins when both are true.
+
+- The sign-up funnel follows the new order: signed up, resume in, approved, paid,
+  details complete, then scored, applied and hired. "Resume in" is a file, a saved
+  version or a builder draft. A confirmed resume from before today is "approved".
+- **A bug on the live staff page, fixed:** a student's onboarding page was a 500
+  as soon as they had saved job preferences, a work profile or had a name check.
+  It read those as answers.
+- The website half is on `Rishabh/onboardingflow-staff` (6f023d65): types and lint
+  clean, 901 website tests pass. **Publish the server first**: an older server
+  refuses the new stage.
+
+Tests: `test_onboarding_staff.py` (5), which failed first; the wider run is under
+A8. Next: A10.
+
+---
+
+## 2026-12-28 — Student onboarding A8
+
+A typed resume gets its three points (`POST …/resume-builder/points`) and better
+lines for what they typed about their work (`…/polish`, `resume/polish.py`).
+
+- Neither can stop anybody. No AI, a bad answer, Redis away or the hourly limit
+  is `UNAVAILABLE`, and their own words stay.
+- Points are asked for once, and again only after an edit. An edit made while the
+  AI was answering means they are not kept.
+- A line with a number, amount or private detail they never wrote is dropped. An
+  entry whose lines lost one of their numbers keeps their own words.
+- `polish` answers with the lines and leaves the draft alone: by then the student
+  is typing on the next screen, and its next save would undo a change made here.
+- The name and contacts are not sent.
+
+Tests, for A8 to A10 together: 923 related integration tests and 5,028 unit and
+invariant tests passed, 8 skipped. One unit test failed (`test_cors.py`): this
+computer's own `.env` no longer lists `localhost:5173`, and it passes without that
+file. Ruff, format, mypy, import contracts, age, vocabulary and module checks
+pass. No real AI was asked, so how good the lines and points read is not known yet.
+Next: A9 (staff).
+
+---
+
+## 2026-12-28 — What two reviews found in A6 and A7, fixed
+
+Two independent reviews ran their own tests against A6 and A7 and reported
+twenty problems. Nineteen are fixed, each with a test that failed first
+(`test_onboarding_approval_cases.py`, `test_resume_points.py`). The worst:
+somebody who read their file again after approving it paid and was never scored;
+a resume built before 16 December never reached Payment; an upload saved before
+this release could not be approved, or lost its file; "Fresher" over dated work
+was a 500; sections hidden in the builder were missing from the approved resume;
+a second unread file wiped typed answers; a notice period of "Immediately" was
+made up for people in a job.
+
+Decided here:
+- A resume of ours that they typed or corrected leaves its answers on the
+  profile when they then use a file we cannot read. Only answers we read from an
+  upload go.
+- A save changes only the answers that changed in the resume. It used to read the
+  whole job or college again and empty what they had typed beside it. This
+  reaches the builder and history that installed apps use.
+- **Kept as the plan says, the twentieth:** a one-month job or a nine-year course
+  leaves the later date empty, in the builder too. The form refuses such dates,
+  so its next save was a 422 before.
+
+Tests: every backend test ran. Unit and invariant: 5,008 passed, 8 skipped.
+Integration: 1,822 passed; two of those first failed on the test database's
+connection limit and passed alone. Ruff, format, mypy, import contracts, age,
+vocabulary and module checks pass. No real AI, AWS or running app was used.
+Next: A8 (points and better lines for a typed resume).
+
+---
+
+## 2026-12-28 — Student onboarding A6 and A7
+
+**A6.** `POST /candidate/onboarding/approve` and `/finish`. An untouched upload
+keeps its own file. Anything else becomes a new PDF, which needs a name and one
+of experience, internship, project, education or skills (the user, today; a
+project counts on its own here and still not on the builder's own button).
+Dates, skills and names the profile cannot hold are left empty, never refused.
+A later save of their own moves the approval with it. New error
+`resume_details_missing`, with words on the website and the app.
+**A7.** The three points come in the same AI request as the fields and are kept
+beside them. A bad point is dropped and never costs the fields. No employer,
+college or staff answer can hold one (`test_resume_points_reach.py`). The AI was
+not called: the tests use a stand-in answer, so the real wording is unseen.
+
+The whole backend suite ran in four parts at once, each on its own database:
+6,732 passed and 11 failed. Seven of those were the test database running out of
+its 100 connections and an eighth failed beside them. All eight passed when run
+alone. Two were A7's own (the
+no-age checker and the rule index) and are fixed. One came from A2: a full
+profile now counts as finished, so the unfinished case in
+`test_admin_candidate_page.py` leaves one answer out. The user approved that.
+Run at most two parts at once on that database. Next is A8.
+
+---
+
+## 2026-12-28 — Student onboarding A5
+
+Added owner-scoped import of a named version, private edit protection and
+source tracking. Unreadable files leave the draft untouched. Brought the A8
+contact-free hash forward. The existing prefill already removes invalid dates.
+347 related tests plus one date regression passed. Seven static checks passed.
+API guide regenerated with 76 pre-existing gaps. Website passed 900 tests,
+lint (11 warnings) and build. App typecheck, lint (40 warnings) and 94/94 files
+passed, including the 94/94 rerun after build. Full backend coverage continues.
+Next is A6. The user clarified that a new PDF needs experience, an internship,
+a project, education or skills. An unchanged upload keeps its original file.
+Signup uses name, phone, email and password with email verification.
+
+---
+
+## 2026-12-28 — Student onboarding A4
+
+Mixed histories now use jobs for duration, title, employer and edits. The
+builder shares the existing placement detector and labels placements in new
+version fields (parser 2). Stored versions are untouched. All 372 related
+tests passed, including replay, as did all seven static checks. Next is A5
+draft source tracking. A6's name-only approval question is pending.
+
+---
+
+## 2026-12-28 — Student onboarding A3
+
+Insights uses the saved profile checklist. Required fields come first and
+optional suggestions follow by weight then order. Every gain is zero.
+Staff page only on Rishabh/onboardingflow-staff at 363d8ff8. Release after server.
+26 backend tests and all seven static checks passed. App typecheck passed,
+lint had 40 warnings, 94/94 test files passed. Staff site passed 901 tests,
+lint (11 warnings) and build. App reruns passed 94/94 in both worktrees.
+The full backend coverage run continues. Next is A4 internships.
+
+---
+
+## 2026-12-28 — Student onboarding A2
+
+Name, location and career saves now update the shared percentage. Student saves
+complete a full profile automatically. Staff prefills leave completion alone.
+Added the staff read and a null-only backfill at the end of migration.
+The approved downloaded-student fixture change preserves its assertions.
+92 related tests passed. Backfill filled 3 rows then 0 on repeat. Ruff, format,
+mypy, import boundaries, module, vocabulary and age checks passed.
+The A1 full coverage run is still running. Next is A3 profile insights.
+
+---
+
+## 2026-12-28 — Student onboarding A1
+
+Added the candidate-only next-step read, quick-build position, preview checklist
+and owner-scoped upload lookup. Brought forward the shared calculation and
+migrations 0057–0058 for A2/A5/A6. The user confirmed that a paid member with
+no resume activity gets HOME/NONE and an upload awaiting review gets HOME/WAITING.
+Approval opens payment even with details left. For B/C use the seven supplied
+screenshots for structure and keep BharatPath styling.
+
+The new endpoint first returned 404. Then 66 related tests passed, including
+eight onboarding cases. Both invariant scripts, Ruff, formatting, mypy,
+15 import contracts and module registration passed. The guide regenerated
+481 operations and reported 76 existing missing descriptions. Full coverage
+run started. Local Compose project bp-onboardingflow uses ports 55478 and
+56478. From backend in Git Bash activate the venv, source .test-env.sh,
+then export the ignored .env overrides before bare pytest. Next is A2.
+The user authorised changing only the downloaded student's setup in the
+existing SQL-stage test to give it one missing answer.
+
 ## 2026-12-26 — Phone app: Refer & Earn, interview reports, You
 
 From the user's screenshots. App only.

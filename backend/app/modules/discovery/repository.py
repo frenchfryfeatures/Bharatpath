@@ -66,7 +66,10 @@ visible_candidates AS (
         ON u.id = latest.user_id
        AND u.status = 'ACTIVE'
        AND u.pool = 'CANDIDATE'
-     WHERE EXISTS (
+     WHERE NOT employer_contact_blocked(
+               latest.user_id, NULLIF(current_setting('app.tenant_id', true), '')::uuid
+           )
+       AND EXISTS (
              SELECT 1
                FROM integrity_checks c
               WHERE c.resume_version_id = latest.resume_version_id
@@ -556,7 +559,9 @@ async def applicant_profile(
         + _APPLICANT_VISIBILITY
         + " SELECT "
         + _APPLICANT_COLUMNS
-        + """, CASE WHEN a.submission IS NULL THEN u.phone ELSE frozen.phone END AS phone,
+        + """, CASE WHEN a.submission IS NULL
+                   THEN COALESCE(NULLIF(p.career->'details'->>'phone', ''), u.phone)
+                   ELSE frozen.phone END AS phone,
               CASE WHEN a.submission IS NULL THEN u.email ELSE frozen.email END AS email,
               CASE WHEN a.submission IS NULL THEN d.score_id ELSE frozen.score_id END AS score_id"""
         + _APPLICANT_JOINS

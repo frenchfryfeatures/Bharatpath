@@ -79,6 +79,7 @@ export function formatDay(iso: string): string {
 
 /** Words for the backend's codes. Unknown codes are shown tidied. */
 const LABELS: Record<string, string> = {
+  UNEVIDENCED_SKILL_LIST: "Skills listed without clear examples",
   CANDIDATE: "Candidates",
   EMPLOYER: "Employers",
   COLLEGE: "Colleges",
@@ -206,6 +207,7 @@ const LABELS: Record<string, string> = {
 };
 
 export function labelFor(key: string): string {
+  if (LABELS[key.toUpperCase()]) return LABELS[key.toUpperCase()];
   if (LABELS[key]) return LABELS[key];
   const words = key.replace(/[_-]+/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);

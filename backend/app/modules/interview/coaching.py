@@ -1,6 +1,7 @@
 """Candidate-facing coaching contract shared by structured output and the report API."""
 
-from typing import Annotated, Literal
+from collections.abc import Sequence
+from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -57,6 +58,32 @@ class DimensionInsights(CoachingModel):
     RELEVANCE: Insight
     CLARITY: Insight
 
+    def each(self) -> list[Insight]:
+        return [getattr(self, name) for name in type(self).model_fields]
+
+
+class Quoted(Protocol):
+    question_code: str
+    evidence: str | None
+
+
+def check_evidence(
+    *, answers: Sequence[Quoted], insights: Sequence[Insight], transcripts: dict[str, str]
+) -> None:
+    """Each spoken answer covered once, and nothing said about any other. A quote
+    that is not in the transcript, a translation included, is dropped without
+    losing valid feedback. Shared with the feedback an employer reads."""
+    codes = {a.question_code for a in answers}
+    if codes != transcripts.keys() or len(codes) != len(answers):
+        raise ValueError("Coaching must cover each spoken answer exactly once")
+    for insight in insights:
+        if not set(insight.question_codes) <= codes:
+            raise ValueError("Unknown evidence reference")
+    for answer in answers:
+        quote = (answer.evidence or "").strip(_AROUND_A_QUOTE)
+        said = quote and quote in transcripts[answer.question_code]
+        answer.evidence = quote if said else None
+
 
 class Coaching(CoachingModel):
     dimensions: DimensionInsights
@@ -67,15 +94,8 @@ class Coaching(CoachingModel):
     answers: list[AnswerCoach] = Field(min_length=1, max_length=6)
 
     def verify(self, transcripts: dict[str, str]) -> None:
-        codes = {a.question_code for a in self.answers}
-        if codes != transcripts.keys() or len(codes) != len(self.answers):
-            raise ValueError("Coaching must cover each spoken answer exactly once")
-        observations = [getattr(self.dimensions, k) for k in DimensionInsights.model_fields]
-        for insight in self.strengths + self.priorities + observations:
-            if not set(insight.question_codes) <= codes:
-                raise ValueError("Unknown evidence reference")
-        for answer in self.answers:
-            # Drop inexact extracts (including translations) without losing valid feedback.
-            quote = (answer.evidence or "").strip(_AROUND_A_QUOTE)
-            said = quote and quote in transcripts[answer.question_code]
-            answer.evidence = quote if said else None
+        check_evidence(
+            answers=self.answers,
+            insights=[*self.strengths, *self.priorities, *self.dimensions.each()],
+            transcripts=transcripts,
+        )

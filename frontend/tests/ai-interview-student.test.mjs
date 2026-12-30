@@ -343,10 +343,20 @@ test("an application without an interview says nothing about one", () => {
   assert.equal(wayIn("ApplicationInterview", undefined, { jobId: "j1" }).tree, null);
 });
 
-test("the invites page points at interviews that need an answer", () => {
-  const waiting = wayIn("InterviewInvitations", [interview(), interview({ id: "old", state: "SUBMITTED", submitted_at: "2026-12-20T10:00:00Z" })]);
-  assert.deepEqual(links(waiting.tree), ["/student/ai-interviews"]);
-  assert.match(textOf(waiting.tree), /1 AI Interview is waiting/);
-  assert.match(textOf(wayIn("InterviewInvitations", [interview({ state: "DECLINED" })]).tree), /Your AI Interviews/);
-  assert.equal(wayIn("InterviewInvitations", []).tree, null);
+test("Board links to AI Interviews and counts only interviews awaiting a response", () => {
+  const page = drawer("../features/student/board/board-tabs.tsx", {
+    real: ["@/features/student/ai-interviews/interview-words"],
+    modules: {
+      "./board-api": {},
+      "@/store/student/ai-interviews.api": {
+        useGetMyAiInterviewsQuery: () => ({ data: [interview(), interview({ state: "DECLINED" })] }),
+      },
+    },
+  });
+  const tree = page.draw("BoardTabs", { selected: "ACTIVE", onChange() {} });
+  assert.deepEqual(links(tree), ["/student/ai-interviews"]);
+  assert.match(textOf(tree), /AI Interviews1 awaiting response/);
+  const list = page.draw("BoardTabs", { selected: "AI_INTERVIEWS" });
+  assert.equal(all(list, (n) => n.props?.["aria-current"] === "page")[0].props.href, "/student/ai-interviews");
+  assert.ok(links(list).includes("/student/board?tab=CLOSED"));
 });

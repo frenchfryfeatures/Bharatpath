@@ -80,6 +80,14 @@ class ResumeBuilderDraft(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
+    source_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("resume_versions.id", ondelete="SET NULL"), index=True
+    )
+    source_hash: Mapped[str | None] = mapped_column(String(64))
+    quick_step: Mapped[int | None]
+    points: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    points_for: Mapped[str | None] = mapped_column(String(64))
+
     __table_args__ = (
         CheckConstraint(_TEMPLATES, name="ck_resume_builder_drafts_template"),
         CheckConstraint("download_count >= 0", name="ck_resume_builder_drafts_downloads"),

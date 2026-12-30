@@ -39,7 +39,7 @@ function status(value: DisputeRow["state"]): DisputeStatus {
 function disputeView(item: DisputeRow): Dispute {
   return {
     id: item.id,
-    title: `${item.kind[0]}${item.kind.slice(1).toLowerCase()} dispute`,
+    title: item.report_label ?? `${item.kind[0]}${item.kind.slice(1).toLowerCase()} dispute`,
     parties: `${item.party} · ${item.tenant_id ?? item.raised_by}`,
     status: status(item.state),
     raised: new Date(item.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),

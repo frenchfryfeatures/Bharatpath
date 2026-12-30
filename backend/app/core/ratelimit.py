@@ -81,6 +81,8 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # control: each is a model call of about 0.2 rupees.
     "resume.preview": Policy("resume:preview", Scope.IP, 300, 3600),
     "referrals.track": Policy("referrals:track", Scope.IP, 1000, 3600),
+    # A signed-in person typing a friend's code, so nobody can go through codes.
+    "referrals.claim": Policy("referrals:claim", Scope.USER, 60, 3600),
     # The same reading once there is an account: a paste, an upload or an edit
     # (2026-12-22). They stay unlimited for a person, who needs a handful; this
     # stops a script from running up the bill with one free account.
@@ -146,6 +148,10 @@ STATIC_POLICIES: Final[Mapping[str, Policy]] = {
     # needs more than a handful an hour. Looser than OTP and the threshold
     # preview, which must stay the tightest.
     "resume_builder.export": Policy("resume_builder:export", Scope.USER, 60, 3600),
+    # Three points on a typed resume (2026-12-28). Per person, a cost control:
+    # each is one model call. Past it the answer is "not available right now",
+    # never an error.
+    "resume.points": Policy("resume:points", Scope.USER, 10, 3600),
     # A candidate writing to support (2026-11-26). Per person, a spam
     # control: every message lands in a person's queue. A real conversation
     # is a handful of messages an hour. Looser than OTP and the threshold

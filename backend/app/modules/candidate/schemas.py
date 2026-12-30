@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.applications.schemas import CandidateShortlistState
+from app.modules.candidate.career import CareerDetails
 from app.modules.candidate.domain import (
     MAX_CITY_LENGTH,
     MAX_NAME_LENGTH,
@@ -32,6 +33,69 @@ from app.modules.resume.schemas import SharedResumeView
 class _Base(ApiSchema):
     """Every schema in this module. `ApiSchema` strips the control
     characters Postgres cannot store -- see `app/core/schemas.py`."""
+
+
+class MissingField(_Base):
+    key: str
+    label: str
+    held_by: Literal["RESUME", "DETAILS"]
+
+
+class OnboardingState(_Base):
+    next_step: Literal["RESUME", "REVIEW", "PAYMENT", "HOME"]
+    resume_state: Literal["NONE", "WAITING", "SAVED"]
+    review_version_id: uuid.UUID | None
+    quick_step: int | None
+    has_access: bool
+    through_college: bool
+    profile_percent: int
+    missing_fields: list[MissingField]
+    score_due: bool
+    #: Real, for the strip on "Your resume". Null is "do not draw it".
+    applications_yesterday: int | None = None
+
+
+#: The answers a resume does not hold. Sent with the approval, because saving
+#: them to the profile while the draft is open would change the draft.
+APPROVAL_ANSWERS = frozenset(
+    {
+        "phone",
+        "gender",
+        "work_status",
+        "course",
+        "course_type",
+        "annual_salary",
+        "annual_salary_currency",
+        "notice_period",
+    }
+)
+
+
+class ApproveRequest(_Base):
+    """What the student saw when they pressed Continue on "Check your details"."""
+
+    #: The draft's `updated_at`. A draft changed since on another device is 409.
+    expected_updated_at: datetime | None = None
+    #: Only for "Use my file as it is", when its details could not be read.
+    resume_version_id: uuid.UUID | None = None
+    #: Only `APPROVAL_ANSWERS` are used. Anything else belongs to the resume.
+    details: CareerDetails = Field(default_factory=CareerDetails)
+    #: The keys of `details` they really sent. `CareerDetails` fills in others
+    #: (a fresher "can join immediately"), and those are not their answers.
+    _sent: frozenset[str] = PrivateAttr(default=frozenset())
+
+    @property
+    def sent(self) -> frozenset[str]:
+        return self._sent
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _remember_what_was_sent(cls, data: Any, handler: Any) -> Any:
+        made = handler(data)
+        details = data.get("details") if isinstance(data, dict) else None
+        if isinstance(details, dict):
+            made._sent = frozenset(details)
+        return made
 
 
 class LocationRequest(_Base):

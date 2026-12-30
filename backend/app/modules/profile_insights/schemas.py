@@ -25,13 +25,16 @@ class StrengthRule(ApiSchema):
 class ConfigRequest(ApiSchema):
     version: int = Field(ge=0)
     metrics: dict[str, bool]
-    rollout_percent: int = Field(ge=0, le=100)
-    rules: list[StrengthRule] = Field(max_length=30)
+    # Older consoles may still send a percentage. Access now depends only on the sections.
+    rollout_percent: int = Field(default=100, ge=0, le=100)
+    rules: list[StrengthRule] | None = Field(default=None, max_length=30)
 
     @model_validator(mode="after")
     def valid_rules(self) -> Self:
         if set(self.metrics) != {"views", "search", "actions", "applications", "strength"}:
             raise ValueError("Unknown metric switches")
+        if self.rules is None:
+            return self
         keys = [rule.key for rule in self.rules]
         if len(keys) != len(set(keys)) or set(keys) - set(RULE_KEYS):
             raise ValueError("Use unique supported profile fields")

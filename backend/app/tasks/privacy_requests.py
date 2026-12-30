@@ -148,7 +148,10 @@ async def erase_one(*, dsr_id: uuid.UUID, user_id: uuid.UUID, now: datetime) -> 
         logger.error("dsr_erasure_failed", request_id=str(dsr_id), error=type(exc).__name__)
         async with factory() as session, session.begin():
             await service.release_erasure(
-                session, dsr_id=dsr_id, reason=f"retrying after {type(exc).__name__}"
+                session,
+                dsr_id=dsr_id,
+                claimed_at=targets.claimed_at,
+                reason=f"retrying after {type(exc).__name__}",
             )
         return "failed"
     return "erased"

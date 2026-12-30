@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Held, usePresence } from "@/hooks/use-presence";
 
 import { optionPanel, optionRow } from "./option-styles";
 import { Check, ChevronDown, Loader2, Search } from "lucide-react";
@@ -97,6 +98,7 @@ export function AppSelect({
   const menuId = useId();
   const studentTextSize = variant === "student-compact" ? "text-[13px]" : "text-[16px]";
   const [open, setOpen] = useState(false);
+  const menu = usePresence(open && !disabled, 100);
   const [query, setQuery] = useState("");
 
   const containerRef =
@@ -400,6 +402,8 @@ export function AppSelect({
       </div>
     </>
   );
+  // Closing clears the search, which would fill the list again as it goes.
+  const shownContents = <Held live={open}>{menuContents}</Held>;
   const inlinePlacement = menuPlacement === "auto" ? resolvedPlacement : menuPlacement;
 
   return (
@@ -454,7 +458,7 @@ export function AppSelect({
           DROPDOWN
           ================================================= */}
 
-      {open && !disabled && (
+      {menu.mounted && (
         portal
           ? menuPosition
             ? createPortal(
@@ -462,10 +466,14 @@ export function AppSelect({
                   ref={menuRef}
                   id={menuId}
                   role="listbox"
+                  data-popup="menu"
+                  data-side={inlinePlacement}
+                  data-state={menu.state}
+                  inert={menu.state === "closing"}
                   style={{ ...menuPosition, position: "fixed" }}
                   className={employer ? `z-[1100] flex flex-col min-w-0 overflow-hidden ${optionPanel} ${menuClassName}` : `z-[1100] flex flex-col min-w-0 overflow-hidden rounded-[14px] border bg-white p-1 ${isStudent ? "border-[#C9BEEB] shadow-[0_8px_24px_rgba(95,77,178,0.12)]" : "border-[#e1e5ea] shadow-[0_8px_24px_rgba(19,26,38,0.10)]"} ${menuClassName}`}
                 >
-                  {menuContents}
+                  {shownContents}
                 </div>,
                 document.body,
               )
@@ -475,9 +483,13 @@ export function AppSelect({
                 ref={menuRef}
                 id={menuId}
                 role="listbox"
+                data-popup="menu"
+                data-side={inlinePlacement}
+                data-state={menu.state}
+                inert={menu.state === "closing"}
                 className={`absolute right-0 ${inlinePlacement === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"} z-[120] w-full min-w-[140px] overflow-hidden rounded-[14px] border bg-white p-1 ${isStudent ? "border-[#C9BEEB] shadow-[0_8px_24px_rgba(95,77,178,0.12)]" : "border-[#e1e5ea] shadow-[0_8px_24px_rgba(19,26,38,0.10)]"} ${menuClassName}`}
               >
-                {menuContents}
+                {shownContents}
               </div>
             )
       )}

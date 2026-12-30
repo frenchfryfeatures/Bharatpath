@@ -14,12 +14,14 @@ import {
   useInviteToInterviewMutation,
 } from "@/store/employer/ai-interviews";
 
+import { FeedbackDialog } from "./feedback-dialog";
 import { HIRING_ROLES } from "./roles";
 import { RecordingsDialog } from "./recordings-dialog";
-import { interviewStatus, inviteRefusal, kindWord, packageName, seatLine } from "./rules";
+import { feedbackNote, interviewStatus, inviteRefusal, kindWord, packageName, seatLine } from "./rules";
 import type { KindSeats } from "./types";
 
-/** One applicant's AI Interview: invite them, wait, then play the answers. */
+/** One applicant's AI Interview: invite them, wait, then play the answers and
+ * read the AI feedback on them. */
 export function ApplicantInterview({
   applicationId,
   jobId,
@@ -32,13 +34,23 @@ export function ApplicantInterview({
   /** Inviting moves the application to Interview, so the page reads it again. */
   onChanged: () => void;
 }>) {
-  const { data } = useGetApplicantInterviewQuery(applicationId, { refetchOnMountOrArgChange: true });
+  const [awaited, setAwaited] = useState(false);
+  // Asked again while the feedback is being written, which is often while they
+  // sit here playing the answers.
+  const { data } = useGetApplicantInterviewQuery(applicationId, {
+    refetchOnMountOrArgChange: true,
+    pollingInterval: awaited ? 30_000 : 0,
+    skipPollingIfUnfocused: true,
+  });
+  const writing = data?.feedback_status === "PENDING";
+  if (awaited !== writing) setAwaited(writing);
   const canManage = HIRING_ROLES.includes(useSessionIdentity().user?.backendRole ?? "");
   const [invite, { isLoading: inviting }] = useInviteToInterviewMutation();
   const [cancel, { isLoading: cancelling }] = useCancelInterviewInvitationMutation();
   const { confirm, dialog } = useConfirmDialog();
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [reading, setReading] = useState(false);
 
   // No package on this job: nothing here is about this applicant.
   if (!data || (!data.interview && !data.seats)) return null;
@@ -46,6 +58,7 @@ export function ApplicantInterview({
   const { interview } = data;
   const status = interview ? interviewStatus(interview) : null;
   const waiting = interview?.state === "INVITED";
+  const note = canManage ? feedbackNote(data.feedback_status) : null;
   const over = interview !== null && ["DECLINED", "CANCELLED", "EXPIRED"].includes(interview.state);
   const askable = !interview || over;
   const refusal = askable && !data.can_invite ? inviteRefusal(data.cannot_invite_reason) : null;
@@ -135,8 +148,14 @@ export function ApplicantInterview({
               {interview.kind === "AUDIO" ? "Listen to the answers" : "Watch the answers"}
             </Button>
           ) : null}
+          {data.feedback_status === "READY" ? (
+            <Button variant="secondary" onClick={() => setReading(true)}>
+              Read AI feedback
+            </Button>
+          ) : null}
         </div>
       ) : null}
+      {note ? <p className="mt-2 text-[12px] leading-[18px] text-[#4f5969]">{note}</p> : null}
 
       {error ? (
         <p role="alert" className="mt-3 rounded-[10px] bg-[#fff0f0] px-3 py-2.5 text-[12px] text-[#9f2f36]">
@@ -147,6 +166,7 @@ export function ApplicantInterview({
       {playing ? (
         <RecordingsDialog applicationId={applicationId} name={name} onClose={() => setPlaying(false)} />
       ) : null}
+      <FeedbackDialog open={reading} applicationId={applicationId} name={name} onClose={() => setReading(false)} />
     </section>
   );
 }

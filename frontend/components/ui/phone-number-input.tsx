@@ -106,7 +106,7 @@ export function PhoneNumberInput({
           : isStudent
             ? "border-[#E7E0D4] focus-within:border-[#5F4DB2] focus-within:ring-[#5F4DB2]/10"
             : "border-[#dfe2e8] focus-within:border-[#3566b8] focus-within:ring-[#3566b8]/10"
-      } ${variant === "student" ? "rounded-[16px] border-[1.5px]" : variant === "student-compact" ? "rounded-lg border-[1.5px]" : "rounded-[10px]"}`}>
+      } ${variant === "student" ? "rounded-[10px] border-[1.5px]" : variant === "student-compact" ? "rounded-lg border-[1.5px]" : "rounded-[10px]"}`}>
         {indianMobile ? (
           <span className="flex shrink-0 items-center border-r border-[#E7E0D4] px-3 text-sm">+91</span>
         ) : <AppSelect

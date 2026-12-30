@@ -693,7 +693,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.xxl,
     gap: 12,
     flexGrow: 1,
   },

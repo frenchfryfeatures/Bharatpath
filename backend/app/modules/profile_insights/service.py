@@ -12,6 +12,8 @@ from app.core.audit import AuditAction, audit_event
 from app.core.db import get_admin_session_factory, set_transaction_tenant, set_transaction_user
 from app.core.errors import ConflictError, PermissionDeniedError
 from app.core.tenant import TenantContext
+from app.modules.candidate.career import stored_details
+from app.modules.candidate.onboarding import checklist
 
 from . import repository as repo
 from .domain import ACTIONS, IST, METRIC_FLAGS, METRICS, comparison, default_config, strength
@@ -21,7 +23,7 @@ from .schemas import ConfigRequest, RecruiterAction
 
 async def configuration(session: AsyncSession) -> dict[str, Any]:
     value, version = await repo.config(session)
-    return {**(value or default_config()), "version": version}
+    return {**(value or default_config()), "rollout_percent": 100, "version": version}
 
 
 async def configure(
@@ -29,7 +31,14 @@ async def configure(
 ) -> dict[str, Any]:
     if not ctx.can("insights.configure"):
         raise PermissionDeniedError()
-    value = payload.model_dump(exclude={"version"})
+    value = payload.model_dump(exclude={"version"}, exclude_none=True)
+    value["rollout_percent"] = 100
+    if payload.rules is None:
+        # Section-only edits keep the existing wording and order.
+        rules = (await configuration(session))["rules"]
+        if payload.metrics["strength"] and not any(rule["enabled"] for rule in rules):
+            rules = default_config()["rules"]
+        value["rules"] = rules
     version = await repo.append_config(session, value, payload.version)
     if version is None:
         raise ConflictError(
@@ -167,7 +176,7 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         raise PermissionDeniedError()
     await set_transaction_user(session, ctx.user_id)
     config = await configuration(session)
-    enabled = ctx.user_id.int % 100 < config["rollout_percent"] and any(config["metrics"].values())
+    enabled = any(config["metrics"].values())
     if not enabled:
         return {"enabled": False, "metrics": config["metrics"], "days": days}
     # The admin connection joins only the requesting candidate's aggregates to
@@ -258,7 +267,14 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         ]
         result["companies_truncated"] = len(companies) > 20
     if config["metrics"]["strength"]:
-        result["strength"] = strength(facts, config["rules"])
+        details = stored_details(facts.get("career", {}), facts.get("city"))
+        percent, missing = checklist(details, facts.get("full_name"))
+        result["strength"] = strength(
+            {**facts, "headline": details.headline, "key_skills": details.key_skills},
+            config["rules"],
+            percent,
+            [(field.key, field.label) for field in missing],
+        )
     if config["metrics"]["applications"]:
         result["applications"] = applications
     return result
@@ -270,7 +286,7 @@ async def application_page(
     if ctx.role != "CANDIDATE":
         raise PermissionDeniedError()
     config = await configuration(session)
-    if not config["metrics"]["applications"] or ctx.user_id.int % 100 >= config["rollout_percent"]:
+    if not config["metrics"]["applications"]:
         return {"items": [], "next_offset": None}
     await audit_event(
         session,

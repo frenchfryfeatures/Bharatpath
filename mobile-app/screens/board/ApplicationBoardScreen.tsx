@@ -8,8 +8,6 @@ import {
   StyleSheet,
   Image,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { Text } from '@/components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
@@ -26,9 +24,11 @@ import {
   type TabName,
 } from '@/components/navigation/BottomTabBar';
 import { NotificationButton } from '@/components/navigation/NotificationButton';
-import { AppModal } from '@/components/layout/AppModal';
+import { BottomSheet } from '@/components/layout/BottomSheet';
+import { FilterChips, FilterPanel, FilterSection, FilterBox } from '@/components/filters/FilterPanel';
 import { apiRequest } from '@/services/api/client';
 import { getInitials } from '@/utils/helpers';
+import { Colors } from '@/theme/tokens';
 import type { ApplicationResponse } from '@/types/application';
 import {
   tabs,
@@ -77,168 +77,57 @@ function Choice({
     </Pressable>
   );
 }
-function Choices({
-  title,
-  options,
-  value,
-  select,
-}: {
-  title: string;
-  options: Record<string, string>;
-  value: string;
-  select: (v: string) => void;
-}) {
+/** One group of the filter. Written as a list: an object puts '7' and '30' before 'Any date'. */
+function Choices<T extends string>({ title, options, value, select }: { title: string; options: [T, string][]; value: T; select: (v: T) => void }) {
   return (
-    <View style={{ gap: 9 }}>
-      <Text style={s.title}>{title}</Text>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        {Object.entries(options).map(([key, label]) => (
-          <Choice
-            key={key}
-            selected={key === value}
-            label={label}
-            onPress={() => select(key)}
-          />
-        ))}
-      </View>
-    </View>
+    <FilterSection title={title}>
+      <FilterChips options={options.map(([key, label]) => ({ value: key, label }))} value={value} onSelect={select} />
+    </FilterSection>
   );
 }
-function FilterSheet({
-  initial,
-  companies,
-  close,
-  apply,
-}: {
-  initial: Filters;
-  companies: string[];
-  close: () => void;
-  apply: (f: Filters) => void;
-}) {
+const inOrder = <T extends string>(words: Record<T, string>) =>
+  (Object.entries(words) as [T, string][]).sort(([a], [b]) => Number(b === '') - Number(a === ''));
+
+function FilterForm({ initial, companies, close, apply }: { initial: Filters; companies: string[]; close: () => void; apply: (f: Filters) => void }) {
   const [f, set] = useState(initial);
   const error = dateIssue(f);
-  const reset = () => set({ ...defaults, tab: f.tab, q: f.q });
   return (
-    <AppModal visible transparent animationType="slide" onRequestClose={close}>
-      <KeyboardAvoidingView
-        style={s.scrim}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <Pressable
-          style={{ flex: 1 }}
-          onPress={close}
-          accessibilityRole="button" accessibilityLabel="Dismiss filters"
+    <FilterPanel onClose={close} onReset={() => set({ ...defaults, tab: f.tab, q: f.q })} onApply={() => apply(f)} disabled={!!error}>
+      <Choices title="Sort by" options={inOrder(sorts)} value={f.sort} select={(sort) => set({ ...f, sort })} />
+      {!!stages(f.tab).length && (
+        <Choices<Filters['status']>
+          title="Status"
+          options={[['', 'All statuses'], ...stages(f.tab).map((key): [Filters['status'], string] => [key, labels[key]])]}
+          value={f.status}
+          select={(status) => set({ ...f, status })}
         />
-        <SafeAreaView edges={['bottom']} style={s.sheet}>
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <Text style={s.heading}>Filter and sort</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              hitSlop={10}
-              onPress={close}
-            >
-              <X size={22} />
-            </Pressable>
-          </View>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: 20, paddingVertical: 20 }}
-          >
-            <Choices
-              title="Sort by"
-              options={sorts}
-              value={f.sort}
-              select={(sort) => set({ ...f, sort: sort as Filters['sort'] })}
-            />
-            {!!stages(f.tab).length && (
-              <Choices
-                title="Status"
-                options={{
-                  '': 'All statuses',
-                  ...Object.fromEntries(
-                    stages(f.tab).map((key) => [key, labels[key]]),
-                  ),
-                }}
-                value={f.status}
-                select={(status) =>
-                  set({ ...f, status: status as Filters['status'] })
-                }
-              />
-            )}
-            <Choices
-              title={f.tab === 'HIRED' ? 'Hired date' : 'Applied date'}
-              options={ranges}
-              value={f.range}
-              select={(range) =>
-                set({ ...f, range: range as Filters['range'] })
-              }
-            />
-            {f.range === 'custom' && (
-              <View style={{ gap: 10 }}>
-                {(['start', 'end'] as const).map((key) => (
-                  <View key={key} style={s.row}>
-                    <Text style={[s.small, { width: 66 }]}>
-                      {key === 'start' ? 'From' : 'Through'}
-                    </Text>
-                    <TextInput
-                      style={[s.search, { flex: 1, fontFamily: 'GeneralSans-Regular' }]}
-                      accessibilityLabel={key + ' date'}
-                      value={f[key]}
-                      placeholder="YYYY-MM-DD"
-                      keyboardType="number-pad"
-                      maxLength={10}
-                      onChangeText={(text) => {
-                        const digits = text.replace(/\D/g, '').slice(0, 8);
-                        set({
-                          ...f,
-                          [key]: [
-                            digits.slice(0, 4),
-                            digits.slice(4, 6),
-                            digits.slice(6),
-                          ]
-                            .filter(Boolean)
-                            .join('-'),
-                        });
-                      }}
-                    />
-                  </View>
-                ))}
-                {!!error && <Text style={{ color: '#973825' }}>{error}</Text>}
+      )}
+      <Choices title={f.tab === 'HIRED' ? 'Hired date' : 'Applied date'} options={inOrder(ranges)} value={f.range} select={(range) => set({ ...f, range })} />
+      {f.range === 'custom' && (
+        <View style={{ gap: 10 }}>
+          <View style={[s.row, { gap: 12 }]}>
+            {(['start', 'end'] as const).map((key) => (
+              <View key={key} style={{ flex: 1, gap: 5 }}>
+                <Text style={s.small}>{key === 'start' ? 'From' : 'Through'}</Text>
+                <FilterBox
+                  accessibilityLabel={key + ' date'}
+                  value={f[key]}
+                  placeholder="YYYY-MM-DD"
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  onChangeText={(text) => {
+                    const digits = text.replace(/\D/g, '').slice(0, 8);
+                    set({ ...f, [key]: [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)].filter(Boolean).join('-') });
+                  }}
+                />
               </View>
-            )}
-            <Choices
-              title="Company"
-              options={{
-                '': 'All companies',
-                ...Object.fromEntries(companies.map((c) => [c, c])),
-              }}
-              value={f.company}
-              select={(company) => set({ ...f, company })}
-            />
-          </ScrollView>
-          <View
-            style={[
-              s.row,
-              { justifyContent: 'space-between', paddingVertical: 12 },
-            ]}
-          >
-            <Pressable onPress={reset} hitSlop={10}>
-              <Text style={s.highlight}>Reset</Text>
-            </Pressable>
-            <Pressable
-              style={[s.apply, !!error && { opacity: 0.5 }]}
-              disabled={!!error}
-              onPress={() => apply(f)}
-            >
-              <Text style={{ color: 'white', fontWeight: '600' }}>
-                Apply filters
-              </Text>
-            </Pressable>
+            ))}
           </View>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
-    </AppModal>
+          {!!error && <Text style={[s.small, { color: '#973825' }]}>{error}</Text>}
+        </View>
+      )}
+      <Choices title="Company" options={[['', 'All companies'], ...companies.map((c): [string, string] => [c, c])]} value={f.company} select={(company) => set({ ...f, company })} />
+    </FilterPanel>
   );
 }
 function ApplicationRow({
@@ -324,7 +213,9 @@ export function ApplicationBoardScreen({
   const [filters, set] = useState(defaults);
   const [search, type] = useState('');
   const [sheet, show] = useState(false);
-  const [page, update] = useState<Page>();
+  /** What was last loaded, and what it was asked with. It stays on screen, dimmed, while the next loads. */
+  const [page, update] = useState<Page & { asked: Filters }>();
+  const [pulled, pull] = useState(false);
   const [loading, load] = useState(true);
   const [error, fail] = useState(false);
   const [more, extend] = useState(false);
@@ -344,7 +235,6 @@ export function ApplicationBoardScreen({
     generation.current++;
     pages.current = 1;
     list.current?.scrollToOffset({ offset: 0, animated: false });
-    update(undefined);
     load(true);
     fail(false);
     type(next.q);
@@ -381,15 +271,21 @@ export function ApplicationBoardScreen({
         metadata({ counts: result.counts, companies: result.companies });
         update({
           ...result,
+          asked: filters,
           items: Array.from(
             new Map(result.items.map((i) => [i.id, i])).values(),
           ),
         });
       }
     } catch {
-      if (generation.current === request) fail(true);
+      if (generation.current === request) {
+        fail(true);
+        // Another tab's applications are not passed off as this one's.
+        update((last) => (last?.asked === filters ? last : undefined));
+      }
     } finally {
       if (generation.current === request) load(false);
+      pull(false);
     }
   }, [filters]);
   useFocusEffect(
@@ -413,6 +309,7 @@ export function ApplicationBoardScreen({
         pages.current++;
         update({
           ...next,
+          asked: filters,
           items: Array.from(
             new Map(
               [...page.items, ...next.items].map((i) => [i.id, i]),
@@ -430,6 +327,10 @@ export function ApplicationBoardScreen({
     }
   }
   const active = chips(filters);
+  const stale = !!page && page.asked !== filters;
+  /** What an empty list says is about what was asked, not what is being asked. */
+  const told = page?.asked ?? filters;
+  const narrowed = chips(told).length;
   const reset = () =>
     apply({ ...defaults, tab: filters.tab, sort: filters.sort });
   return (
@@ -459,9 +360,9 @@ export function ApplicationBoardScreen({
           </ScrollView>
           <View style={s.row}>
             <View style={[s.row, s.search, { flex: 1 }]}>
-              <MagnifyingGlass size={18} color="#52657B" />
+              <MagnifyingGlass size={16} color="#5F6B80" />
               <TextInput
-                style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular' }}
+                style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular', fontSize: 15 }}
                 maxLength={120}
                 accessibilityLabel="Search jobs or companies"
                 placeholder="Search jobs or companies"
@@ -509,19 +410,10 @@ export function ApplicationBoardScreen({
               ))}
             </ScrollView>
           )}
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <Text style={s.small}>
-              {page
-                ? page.total + ' application' + (page.total === 1 ? '' : 's')
-                : ''}
-            </Text>
-            <Pressable hitSlop={8} onPress={() => show(true)}>
-              <Text style={s.highlight}>{sorts[filters.sort]} ▾</Text>
-            </Pressable>
-          </View>
         </View>
         <FlatList
           ref={list}
+          style={{ opacity: stale && loading ? 0.55 : 1 }}
           data={page?.items ?? []}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
@@ -530,8 +422,11 @@ export function ApplicationBoardScreen({
             paddingTop: 6,
             paddingBottom: 145,
           }}
-          refreshing={loading && !!page}
-          onRefresh={refresh}
+          refreshing={pulled}
+          onRefresh={() => {
+            pull(true);
+            void refresh();
+          }}
           onEndReachedThreshold={0.4}
           onEndReached={loadMore}
           renderItem={({ item }) => (
@@ -542,14 +437,14 @@ export function ApplicationBoardScreen({
             />
           )}
           ListEmptyComponent={
-            loading ? (
+            loading && (!page || page.asked.tab !== filters.tab) ? (
               <ActivityIndicator color={purple} />
             ) : error ? null : (
               <View style={[s.card, { alignItems: 'center' }]}>
                 <Text style={s.title}>
-                  {active.length
+                  {narrowed
                     ? 'No matching applications'
-                    : filters.tab === 'ACTION'
+                    : told.tab === 'ACTION'
                       ? 'You’re all caught up'
                       : meta?.counts.ALL
                         ? 'No applications in this tab'
@@ -558,14 +453,14 @@ export function ApplicationBoardScreen({
                 <Choice
                   selected
                   label={
-                    active.length
+                    narrowed
                       ? 'Clear filters'
                       : meta?.counts.ALL
                         ? 'View all applications'
                         : 'Browse jobs'
                   }
                   onPress={() =>
-                    active.length
+                    narrowed
                       ? reset()
                       : meta?.counts.ALL
                         ? apply({ ...defaults, tab: 'ALL' })
@@ -593,14 +488,14 @@ export function ApplicationBoardScreen({
       {onTabPress && (
         <BottomTabBar activeTab={activeTab} onTabPress={onTabPress} />
       )}
-      {sheet && (
-        <FilterSheet
+      <BottomSheet visible={sheet} typing onClose={() => show(false)}>
+        <FilterForm
           initial={{ ...filters, q: search }}
           companies={meta?.companies ?? []}
           close={() => show(false)}
           apply={apply}
         />
-      )}
+      </BottomSheet>
     </View>
   );
 }
@@ -623,10 +518,10 @@ const s = StyleSheet.create({
   search: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#E6DECF',
-    borderRadius: 13,
-    minHeight: 44,
-    paddingHorizontal: 11,
+    borderColor: Colors.surface.border,
+    borderRadius: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
   },
   card: {
     gap: 12,
@@ -652,19 +547,5 @@ const s = StyleSheet.create({
     backgroundColor: '#EEEAF9',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0A193155' },
-  sheet: {
-    maxHeight: '85%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    backgroundColor: 'white',
-  },
-  apply: {
-    backgroundColor: purple,
-    borderRadius: 24,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
   },
 });

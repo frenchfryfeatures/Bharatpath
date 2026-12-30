@@ -33,10 +33,11 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import Interval, bindparam, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage
+from app.modules.privacy.domain import ERASURE_CUT_OFF_AFTER
 from app.modules.privacy.models import DsrRequest
 
 
@@ -191,10 +192,60 @@ async def clear_export_keys_for_user(session: AsyncSession, *, user_id: uuid.UUI
     )
 
 
+async def reclaim_deletion(
+    session: AsyncSession, *, request_id: uuid.UUID, user_id: uuid.UUID
+) -> bool:
+    """Take over a deletion that was claimed and then cut off.
+
+    Conditional like `claim`: taking it moves `updated_at`, so of two sweeps
+    only one matches. The database's clock on both sides, because it is the
+    one that wrote the claim.
+    """
+    result = await session.execute(
+        update(DsrRequest)
+        .where(
+            DsrRequest.id == request_id,
+            DsrRequest.user_id == user_id,
+            DsrRequest.type == "DELETE",
+            DsrRequest.state == "PROCESSING",
+            DsrRequest.updated_at <= func.now() - ERASURE_CUT_OFF_AFTER,
+        )
+        .values(updated_at=func.now())
+        .returning(DsrRequest.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def claimed_at(session: AsyncSession, *, request_id: uuid.UUID) -> datetime:
+    """When the claim just made was made. It names the claim: only its holder
+    may give it up."""
+    return (
+        await session.execute(select(DsrRequest.updated_at).where(DsrRequest.id == request_id))
+    ).scalar_one()
+
+
+async def release_claim(
+    session: AsyncSession, *, request_id: uuid.UUID, claimed_at: datetime, note: str
+) -> bool:
+    """Put a claimed request back, unless somebody else has it by now."""
+    result = await session.execute(
+        update(DsrRequest)
+        .where(
+            DsrRequest.id == request_id,
+            DsrRequest.state == "PROCESSING",
+            DsrRequest.updated_at == claimed_at,
+        )
+        .values(state="RECEIVED", note=note)
+        .returning(DsrRequest.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
 async def due_deletions(
     session: AsyncSession, *, now: datetime, limit: int
 ) -> list[tuple[uuid.UUID, uuid.UUID]]:
-    """`(request_id, user_id)` for deletions past their grace period.
+    """`(request_id, user_id)` for deletions past their grace period, and those
+    an earlier sweep claimed and never finished.
 
     Ordered oldest first so a backlog drains in the order people asked, and
     limited so one sweep cannot hold a transaction open across every request
@@ -206,13 +257,14 @@ async def due_deletions(
             SELECT id, user_id
               FROM dsr_requests
              WHERE type = 'DELETE'
-               AND state = 'RECEIVED'
+               AND (state = 'RECEIVED'
+                    OR (state = 'PROCESSING' AND updated_at <= now() - :cut_off_after))
                AND created_at <= :cutoff
              ORDER BY created_at
              LIMIT :limit
             """
-        ),
-        {"cutoff": now, "limit": limit},
+        ).bindparams(bindparam("cut_off_after", type_=Interval)),
+        {"cutoff": now, "limit": limit, "cut_off_after": ERASURE_CUT_OFF_AFTER},
     )
     return [(r[0], r[1]) for r in rows.all()]
 
@@ -410,7 +462,8 @@ _EXPORT_QUERIES: dict[str, str] = {
           FROM users WHERE id = :user_id
     """,
     "profile": """
-        SELECT full_name, city, state_code, career, updated_at
+        SELECT full_name, city, state_code, career, approved_version_id,
+               profile_percent, updated_at
           FROM candidate_profiles WHERE user_id = :user_id
     """,
     "resume_checkpoints": """
@@ -438,7 +491,8 @@ _EXPORT_QUERIES: dict[str, str] = {
     "resume_builder": """
         SELECT template_key, content, created_at, updated_at, first_downloaded_at,
                last_downloaded_at, download_count, pushed_version_id, pushed_at,
-               synced_at
+               synced_at, source_version_id, source_hash, quick_step,
+               points, points_for
           FROM resume_builder_drafts WHERE user_id = :user_id
     """,
     # Their conversations with support (2026-11-26), every message in order.
@@ -566,9 +620,9 @@ _EXPORT_QUERIES: dict[str, str] = {
          WHERE a.candidate_id = :user_id
          ORDER BY m.created_at
     """,
-    # Organisations that kept them or invited them to a job, and their answer
-    # (2026-10-05). A private SAVED row is theirs to know about too. Never
-    # which recruiter: that is the employer's.
+    # Organisations that invited them to a job, and their answer (2026-10-05).
+    # Not a private SAVED row: `employer_shortlists_candidate_read` keeps those
+    # from the candidate everywhere. Never which recruiter.
     "shortlists": """
         SELECT coalesce(e.legal_name, t.name) AS employer, j.title AS job, s.status,
                s.created_at, s.answered_at
@@ -590,6 +644,15 @@ _EXPORT_QUERIES: dict[str, str] = {
           LEFT JOIN employers e ON e.tenant_id = j.tenant_id
          WHERE s.candidate_id = :user_id
          ORDER BY s.created_at
+    """,
+    # The companies they blocked (2026-12-29), as Support lists them.
+    "blocked_employers": """
+        SELECT coalesce(e.legal_name, t.name) AS employer, b.created_at AS blocked_at
+          FROM candidate_employer_blocks b
+          JOIN tenants t ON t.id = b.tenant_id
+          LEFT JOIN employers e ON e.tenant_id = b.tenant_id
+         WHERE b.candidate_id = :user_id
+         ORDER BY b.created_at
     """,
     # What they typed as "Other" in the job and education pickers, and what
     # staff did with it (BP-38).

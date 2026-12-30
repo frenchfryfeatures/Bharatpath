@@ -5,7 +5,7 @@ export function ResumeUpload() {
   return (
     <div data-ui className="w-full max-w-[440px] rounded-[20px] border border-line bg-paper shadow-card p-5 text-ink">
       <p className="text-[15px] font-semibold">Add your resume</p>
-      <p className="text-[13px] text-muted">PDF or Word, up to 10 pages. Or build one with our templates.</p>
+      <p className="text-[13px] text-muted">PDF or Word, up to 10 pages. Or type your details.</p>
       <div className="mt-4 flex items-center gap-3 rounded-2xl bg-sand p-3">
         <FileText className="h-8 w-8 shrink-0 text-purple" aria-hidden="true" />
         <div className="min-w-0 flex-1">
@@ -15,13 +15,6 @@ export function ResumeUpload() {
             <div className="h-1.5 w-2/3 rounded-full bg-purple" />
           </div>
         </div>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4" aria-hidden="true">
-        {["Classic", "Modern", "Compact", "Two-column"].map((t, i) => (
-          <span key={t} className={`rounded-xl px-1 py-2 text-center text-[13px] leading-tight ${i === 1 ? "bg-purple text-white" : "bg-sand"}`}>
-            {t}
-          </span>
-        ))}
       </div>
     </div>
   );

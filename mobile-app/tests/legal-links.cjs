@@ -41,12 +41,20 @@ test("the app's terms are the website's, word for word", () => {
 
 test('the sign-up notice opens both pages', () => {
   const screen = read('screens/auth/SignUpScreen.tsx');
-  const notice = screen.slice(screen.indexOf('By creating an account'), screen.indexOf('By creating an account') + 900);
+  const notice = screen.slice(screen.indexOf('I have read and agree'), screen.indexOf('I have read and agree') + 900);
   for (const [route, words] of [['/terms', 'Terms of use'], ['/privacy-policy', 'Privacy Policy']]) {
     assert.match(notice, new RegExp(`accessibilityRole="link" onPress=\\{\\(\\) => router\\.push\\('${route}'[^<]{0,60}>${words}<`), route);
     assert.ok(fs.existsSync(path.join(root, `app${route}.tsx`)), `${route} is a page`);
     assert.ok(read('app/_layout.tsx').includes(`name="${route.slice(1)}"`), `${route} is registered`);
   }
+});
+
+test('the box names the AI companies, in the same words on the website', () => {
+  // The user, 2026-12-29: permission for AI is asked on the sign-up screen itself.
+  const words = ', and I allow BharatPath to share my resume, profile, messages and interview recordings with AI companies (OpenAI, outside India, and Sarvam AI) to run its features.';
+  assert.ok(read('screens/auth/SignUpScreen.tsx').includes(words));
+  assert.ok(read('../frontend/components/auth/sign-up-terms.tsx').includes(words));
+  assert.doesNotMatch(read('screens/auth/SignUpScreen.tsx'), /data is protected|DPDP/i);
 });
 
 test('someone signed in can still find the terms', () => {
@@ -56,7 +64,7 @@ test('someone signed in can still find the terms', () => {
 test('a title shrinks on a narrow phone instead of being cut short', () => {
   // "Complete your pro..." at 375 points wide.
   for (const file of ['screens/profile/CareerDetailsScreen.tsx', 'screens/onboarding/ResumeUploadRequiredScreen.tsx']) {
-    const title = read(file).match(/<Text\b[^>]*accessibilityRole="header"[^>]*Complete your profile/)[0];
+    const title = read(file).match(/<Text\b[^>]*accessibilityRole="header"[^>]*(?:Profile details|Your resume)/)[0];
     assert.match(title, /adjustsFontSizeToFit/, file);
   }
 });

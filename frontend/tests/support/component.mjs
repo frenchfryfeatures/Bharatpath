@@ -27,6 +27,7 @@ export function component(path, modules, globals = {}) {
         effects.push(fn);
       }
     },
+    useLayoutEffect(fn, deps) { react.useEffect(fn, deps); },
     useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useCallback(fn) { cursor++; return fn; },
     useEffectEvent(fn) { cursor++; return fn; },

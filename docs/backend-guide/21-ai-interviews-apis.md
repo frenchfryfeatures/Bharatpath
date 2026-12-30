@@ -7,8 +7,9 @@
 An employer pays for a package of interview seats on one job, invites the
 applicants they have passed, and watches or listens to six recorded answers.
 It is not the student's own mock interview ([09](09-questionnaire-and-interview-apis.md)):
-**nothing here is rated, transcribed, summarised or scored.** The employer
-watches and decides.
+**nothing here is a score, and nothing says whom to hire.** The employer watches
+and decides. Since 2026-12-30 they can also read AI feedback on the answers, in
+words (§2b).
 
 **Off until switched on.** Config row `ai_interviews.sale`, `{"enabled": true}`.
 Off means nothing can be bought or added to. Packages already bought carry on.
@@ -25,7 +26,7 @@ Off means nothing can be bought or added to. Packages already bought carry on.
 | Kind | Audio or video, for each package. **A job can hold both** (since 2026-12-26), counted apart: an audio seat never pays for a video interview, nor the other way. A student may always answer a video one in audio, and it stays a video seat |
 | Invitation | Open for 7 days. It reserves a seat; unopened, declined or cancelled, it gives the seat back |
 | Once started | 24 hours to finish. The seat is used, and so it stays |
-| Recordings | Deleted 30 days after the decision or the job closing, and never later than 180 days |
+| Recordings and feedback | Deleted together, 30 days after the decision or the job closing, and never later than 180 days |
 
 **States:** `INVITED → STARTED → SUBMITTED`, or from `INVITED` to `DECLINED`,
 `CANCELLED` or `EXPIRED`. The database holds the same machine
@@ -36,7 +37,7 @@ Off means nothing can be bought or added to. Packages already bought carry on.
 ## 2. The employer
 
 Owner or recruiter with an active subscription. A viewer can read everything
-except recordings.
+except recordings and feedback.
 
 | Call | What it does |
 |---|---|
@@ -48,6 +49,7 @@ except recordings.
 | `POST /employer/ai-interviews/applications/{application_id}/invitation` | Body `{"kind": "AUDIO"}`, **required**: whose seat it uses. Reserves it and moves the application to INTERVIEW |
 | `DELETE /employer/ai-interviews/applications/{application_id}/invitation` | Takes back an invitation that has not been opened |
 | `GET /employer/ai-interviews/applications/{application_id}/recordings` | Links that play for ten minutes. **Every call is an audit row**, so call it on a press and never on a page load |
+| `GET /employer/ai-interviews/applications/{application_id}/feedback` | The AI feedback. **An audit row each time it is `READY`**, so again on a press only |
 
 Show `offers[].terms` before payment: they are what the employer agreed to and
 are kept with the purchase.
@@ -61,6 +63,40 @@ The questions and the language are the job's, shared by both kinds.
 
 A question about age, gender, marriage, pregnancy or family is refused by its words
 (`422 ai_interview_questions_invalid`, `params.problems`).
+
+### 2b. AI feedback on the answers
+
+Written by a task after the interview is submitted, usually within a few
+minutes, by the same model and rubric as a student's practice feedback, for a
+hiring team. An interview whose 24 hours ran out is submitted too, so it is
+written for the answers that were given. The employer hears once it is ready
+(`IN_APP_AI_INTERVIEW_FEEDBACK`, and an email that carries none of it).
+
+`feedback_status` on the applicant's interview says where it is without opening
+anything. Null until the interview is finished, and once it is deleted.
+
+| Status | Say |
+|---|---|
+| `READY` | Offer to read it |
+| `PENDING` | It is being written: ask for this route again every half minute, never the feedback itself. A model that is away is tried again for most of a day |
+| `FAILED` | It could not be. `failure_reason` on the feedback itself: `no_speech`, `not_usable`, `unavailable`, `application_ended` |
+| `NOT_AGREED` | The applicant started under words that did not mention it, so there never will be any |
+| `OFF` | Nothing: no speech model or no writer is configured (`INTERVIEW_TRANSCRIPTION_PROVIDER`, `INTERVIEW_EVALUATION_PROVIDER`) |
+
+When `READY`: `summary`, `areas` (five, each with a `level`), `strengths`,
+`to_explore`, and `answers` with a comment, what was strong, what was missing,
+what it shows for this job, a question to ask next, the story's parts where they
+told one, and what was heard. `questions` are by `index`. An answer nobody could
+hear has a null `comment`.
+
+- **Say beside it that AI can be wrong and the answers should be played first.**
+- **`level` is how much the answers showed, never a mark.** Do not turn it into a
+  number, a percentage, a ranking or a filter, and do not list applicants by it.
+- It never mentions how somebody spoke, or their private life, and never says
+  whom to hire. The server refuses such notes, asks for others, and the third
+  time leaves the refused sentences out (`ai_interviews/feedback.py`).
+- The student is told it is written and that it goes to the employer. They are
+  not shown it, and nor are colleges or our staff.
 
 ---
 
@@ -105,6 +141,7 @@ student agrees to different words from the mock interview's (`consents`).
 | `409 ai_interview_not_open` | Declined, cancelled, run out or finished (`params.state`) |
 | `409 ai_interview_consent_changed` | Show the new words and ask again |
 | `409 ai_interview_recordings_unavailable` | `params.reason`: `NOT_SUBMITTED`, `DELETED`, `APPLICANT_UNAVAILABLE` |
+| `409 ai_interview_feedback_unavailable` | `params.reason`, as for the recordings |
 | `422 ai_interview_too_many_priority` | More than six |
 | `422` with `answer_too_large`, `answer_too_small`, `answer_not_video`, `answer_not_audio`, `answer_duration_out_of_range` | Record the answer again |
 
@@ -122,10 +159,11 @@ student agrees to different words from the mock interview's (`consents`).
   row. Counts and money are in `GET /admin/analytics/addons`
   (`employer_interviews`, [13](13-admin-console-and-disputes-apis.md)).
 - **Messages** go out for an invitation, a reminder a day before it runs out, a
-  cancellation, an expiry, a decline and a submission.
+  cancellation, an expiry, a decline, a submission and feedback that is ready.
 - **`ai_interviews.sweep`** runs hourly whatever the sale switch says. It ends
   what ran out and **deletes recordings on their day**, which students were
-  promised. It needs the worker and beat.
+  promised. It also asks again for feedback that never came. It needs the worker
+  and beat.
 - **Sound only:** a video answer also keeps an audio copy, made by `ffmpeg` on
   the server (in the Docker image; on a development computer without it those
   tests are skipped).

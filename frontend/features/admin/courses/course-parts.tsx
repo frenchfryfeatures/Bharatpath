@@ -72,7 +72,7 @@ export function CourseDrawer({ title, description, onClose, closeDisabled = fals
         aria-label="Close drawer"
         disabled={closeDisabled}
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-[#172033]/30 disabled:cursor-wait"
+        className="absolute inset-0 bg-[#172033]/30 disabled:cursor-wait"
       />
       <aside
         role="dialog"

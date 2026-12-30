@@ -18,7 +18,7 @@ import { PasteTextModal } from '@/screens/onboarding/PasteTextModal';
 import { ScoringScreen } from '@/screens/onboarding/ScoringScreen';
 import { ScoreRevealScreen } from '@/screens/onboarding/ScoreRevealScreen';
 import { SubscribeScreen } from '@/screens/subscription/SubscribeScreen';
-import { UploadedFileMeta, ResumeIntakePayload } from '@/screens/onboarding/ResumeIntakeScreen';
+import { UploadedFileMeta, ResumeIntakePayload } from '@/services/profile/resumeIntake';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { AppToast } from '@/components/feedback/AppToast';
 import { AppModal as Modal } from '@/components/layout/AppModal';
@@ -36,10 +36,11 @@ import {
   ResumeVersionSummary,
   ResumeScoringWindow,
 } from '@/services/api/resume';
-import { getResumeImport,describeFact,type ResumeImport,savePrimaryResume } from '@/services/api/career';
+import { lacks } from '@/services/profile/profileProgress';
+import { getCareerFields,getResumeImport,describeFact,type ResumeImport,savePrimaryResume } from '@/services/api/career';
 import { getResumeDraft, getResumeTemplates, type ResumeDraftResponse, type ResumeTemplateInfo } from '@/services/api/resumeBuilder';
 import { draftChanges, type ComparedResume } from '@/services/profile/draftChanges';
-import { readyStructuredResume } from '@/services/profile/structuredResume';
+import { describeChange, readyStructuredResume } from '@/services/profile/structuredResume';
 import { ApiError } from '@/services/api/client';
 import {
   hasDraftWaiting,
@@ -147,6 +148,8 @@ export default function ResumeDetailsRoute() {
   const isReconfirmRef = React.useRef(false);
   const [hasEdited, setHasEdited] = useState(false);
 
+  /** The resume just saved holds a job or a course our questions about are not answered for. */
+  const [needsAnswers,setNeedsAnswers]=useState(false);
   const [review,setReview]=useState<(ResumeImport & {id:string}) | null>(null);
   const [reviewAttempt,retryReview]=useState(0);
   const [reviewFailed,setReviewFailed]=useState(false);
@@ -580,7 +583,10 @@ export default function ResumeDetailsRoute() {
         onScoringChanged={() => void refreshScoringWindow().catch(() => setScoringFailed(true))}
         onSavePrimary={hasEdited ? async () => {
           if (!review || review.id!==versionId) throw new Error('Review the profile changes before saving.');
-          try {await savePrimaryResume(versionId,review.revision);}
+          try {
+            const { details } = await savePrimaryResume(versionId,review.revision);
+            void getCareerFields().then(fields => setNeedsAnswers(fields.some(field => ['employment','education'].includes(field.section) && lacks(field, details)))).catch(() => {});
+          }
           catch(error){retryReview(i=>i+1);throw error;}
           AppToast.success('Primary resume saved.');
           showCurrent();
@@ -593,17 +599,20 @@ export default function ResumeDetailsRoute() {
             : !Object.keys(review.changes).length ? <Text>No profile changes.</Text> : <>
               <Text>Saving applies these changes. Missing details and account contacts stay as they are.</Text>
               {Object.entries(review.changes).map(([key,v])=><View key={key}>
-                <Text style={{fontWeight:'600',textTransform:'capitalize'}}>{key.replace('_',' ')}</Text>
-                <Text>Before · {describeFact(v.before)}</Text><Text>After · {describeFact(v.after)}</Text>
+                <Text style={{fontWeight:'600',textTransform:'capitalize'}}>{key==='experience'?'Jobs and internships':key.replace('_',' ')}</Text>
+                <Text>Before · {describeChange(key,v.before,describeFact)}</Text><Text>After · {describeChange(key,v.after,describeFact)}</Text>
               </View>)}
             </>}
-        </View> : (
+        </View> : <>
+          {needsAnswers && <Pressable accessibilityRole="button" onPress={()=>router.push('/profile-details')} style={{padding:14,backgroundColor:'#F1EAF7',borderRadius:14}}>
+            <Text style={{color:'#3A4761',fontSize:14,lineHeight:20}}>Your new resume is saved. A few answers about it are still missing. <Text style={{fontWeight:'700',color:'#5F4DB2'}}>Add them</Text></Text>
+          </Pressable>}
           <ResumeShortcuts
             scoreUpdates={scoreUpdatesLine(scoringWindow)}
             onReviewDraft={draftWaiting ? openBuilder : undefined}
             onHistory={() => router.push('/resume-history')}
           />
-        )}
+        </>}
         footer={hasEdited && versions.some(version => version.current && version.resume_version_id !== versionId) ? (
           <Text style={{ fontSize: 13, lineHeight: 19, color: '#5F6B80' }}>Your new resume will be used for future applications. Previously submitted applications will remain unchanged.</Text>
         ) : undefined}

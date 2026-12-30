@@ -79,7 +79,15 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Candidate — resume (`resume`)", ("/candidate/resume",)),
     ("Candidate — resume builder (`resume_builder`)", ("/candidate/resume-builder",)),
     ("Candidate — score (`scoring`)", ("/candidate/score",)),
-    ("Candidate — profile and career details (`candidate`)", ("/candidate/profile",)),
+    (
+        "Candidate — profile and career details (`candidate`)",
+        ("/candidate/profile", "/candidate/onboarding", "/candidate/referrals"),
+    ),
+    ("Profile insights", ("/candidate/insights", "/employer/insights")),
+    (
+        "Job and education catalogues",
+        ("/taxonomy", "/education-taxonomy"),
+    ),
     (
         "Candidate — job board and recommendations (`jobs`, `candidate`)",
         (

@@ -66,6 +66,8 @@ TENANT_SCOPED_TABLES = (
     "ai_interview_questions",
     "ai_interviews",
     "ai_interview_answers",
+    # 2026-12-30, also created by 0067, which adds its guard either way.
+    "ai_interview_reviews",
 )
 
 # Tables that carry a tenant_id but must NOT get the policy. Each exemption is
@@ -415,6 +417,7 @@ def _create_billing_tables() -> None:
         "ai_interview_questions",
         "ai_interviews",
         "ai_interview_answers",
+        "ai_interview_reviews",
         "discount_redemptions",
         "referral_rewards",
     )

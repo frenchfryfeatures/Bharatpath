@@ -7,19 +7,19 @@
  * made here, after the profile is saved, and `has_access` is the only thing this
  * screen trusts - plans, prices and periods all come from the API.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from 'expo-router';
 import {
   ArrowRight,
   Briefcase,
@@ -50,6 +50,8 @@ import {
 import { planStatus } from '@/services/profile/planStatus';
 import { Radii } from '@/theme/tokens';
 import { PaymentSheet } from './PaymentSheet';
+import { CodeRow, PlanCodes } from './PlanCodes';
+import { SignUpLinks } from './SignUpLinks';
 import { APPLY_CODE_FIRST, codeNotApplied } from '@/utils/discountCode';
 import { logger } from '@/utils/logger';
 
@@ -64,6 +66,8 @@ export interface SubscribeScreenProps {
   candidateName?: string;
   onSubscribed: () => void;
   onBack?: () => void;
+  /** Inside sign-up: access opens Home by itself, and the page has the links Home would. */
+  signUp?: boolean;
   /** A developer's way past payment. Never shown in a build people install. */
   onSkip?: () => void;
 }
@@ -72,6 +76,7 @@ export function SubscribeScreen({
   candidateName,
   onSubscribed,
   onBack,
+  signUp = false,
   onSkip,
 }: SubscribeScreenProps) {
   const skipPayment = __DEV__ ? onSkip : undefined;
@@ -86,6 +91,11 @@ export function SubscribeScreen({
   const [preview, setPreview] = useState<DiscountPreviewResponse | null>(null);
   const [discountError, setDiscountError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
+  const codesHeld = useRef(() => false);
+  /** The newest check of a code: an older answer is about another plan. */
+  const lastPreview = useRef(0);
+  /** The code being checked: another plan is priced with it too. */
+  const checking = useRef<string | null>(null);
 
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -122,6 +132,22 @@ export function SubscribeScreen({
     load();
   }, [load]);
 
+  // A college may have given them a seat, or they paid on another device, while
+  // this page was behind another. The prices are not loaded again for it.
+  const refresh = useCallback(() => {
+    getCandidateSubscription().then(setSubscription, () => undefined);
+  }, []);
+  const shown = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!shown.current) { shown.current = true; return; }
+    refresh();
+  }, [refresh]));
+
+  const goOn = useRef(onSubscribed);
+  goOn.current = onSubscribed;
+  const opens = signUp && Boolean(subscription?.has_access);
+  useEffect(() => { if (opens) goOn.current(); }, [opens]);
+
   const selectedPlan = useMemo(
     () => plans.find((plan) => plan.code === selectedCode) || null,
     [plans, selectedCode]
@@ -136,19 +162,26 @@ export function SubscribeScreen({
 
   const runPreview = useCallback(
     async (planCode: string, code: string) => {
+      const request = ++lastPreview.current;
+      checking.current = code;
       setIsPreviewing(true);
       setDiscountError(null);
       try {
         const result = await previewDiscount(planCode, code);
+        if (request !== lastPreview.current) return;
         setPreview(result);
         setAppliedCode(code);
         setCheckoutError(null); // It was about the price before the code.
       } catch (error) {
+        if (request !== lastPreview.current) return;
         setPreview(null);
         setAppliedCode(null);
         setDiscountError(billingErrorMessage(error, 'That code could not be applied.'));
       } finally {
-        setIsPreviewing(false);
+        if (request === lastPreview.current) {
+          checking.current = null;
+          setIsPreviewing(false);
+        }
       }
     },
     []
@@ -160,9 +193,8 @@ export function SubscribeScreen({
   const handleSelectPlan = (planCode: string) => {
     setSelectedCode(planCode);
     setPreview(null); // It was the other plan's price.
-    if (appliedCode) {
-      runPreview(planCode, appliedCode);
-    }
+    const code = checking.current ?? appliedCode;
+    if (code) runPreview(planCode, code);
   };
 
   const handleApplyCode = () => {
@@ -172,6 +204,9 @@ export function SubscribeScreen({
   };
 
   const handleClearCode = () => {
+    lastPreview.current += 1;
+    checking.current = null;
+    setIsPreviewing(false);
     setDiscountInput('');
     setAppliedCode(null);
     setPreview(null);
@@ -184,6 +219,7 @@ export function SubscribeScreen({
       setDiscountError(APPLY_CODE_FIRST);
       return;
     }
+    if (codesHeld.current()) return;
     setIsCheckingOut(true);
     setCheckoutError(null);
     logger.step('SubscribeScreen', `Starting checkout for plan: ${selectedPlan.code}`, {
@@ -213,16 +249,16 @@ export function SubscribeScreen({
   // The bank may have answered in the seconds before they closed the window.
   const closePayment = () => {
     setCheckout(null);
-    getCandidateSubscription().then(setSubscription, () => undefined);
+    refresh();
   };
 
-  if (isLoading) {
+  if (isLoading || opens) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="dark" animated />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#5F4DB2" />
-          <Text style={styles.centeredText}>Loading membership plans…</Text>
+          <Text style={styles.centeredText}>{opens ? 'You\u2019re in. Opening Home…' : 'Loading membership plans…'}</Text>
         </View>
       </SafeAreaView>
     );
@@ -243,6 +279,7 @@ export function SubscribeScreen({
           >
             <Text style={styles.ctaButtonText}>Try again</Text>
           </Pressable>
+          {signUp && <SignUpLinks />}
           {onBack && (
             <Pressable onPress={onBack} accessibilityRole="button">
               <Text style={styles.linkText}>Go back</Text>
@@ -275,7 +312,7 @@ export function SubscribeScreen({
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style="dark" animated />
-      <KeyboardAvoidingView style={styles.container} behavior="padding">
+      <KeyboardFrame style={styles.container}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -371,41 +408,22 @@ export function SubscribeScreen({
                 })}
               </View>
 
-              <View style={styles.discountSection}>
-                <View style={styles.discountRow}>
-                  <View style={styles.discountInputWrap}>
-                    <Tag size={16} color="#5F6B80" weight="bold" />
-                    <TextInput
-                      style={styles.discountInput}
-                      placeholder="Discount code (optional)"
-                      placeholderTextColor="#8A93A5"
-                      value={discountInput}
-                      onChangeText={setDiscountInput}
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      editable={!appliedCode}
-                    />
-                  </View>
-                  <Pressable
-                    style={({ pressed }) => [styles.applyButton, pressed && styles.buttonPressed]}
-                    onPress={appliedCode ? handleClearCode : handleApplyCode}
-                    disabled={isPreviewing || (!appliedCode && discountInput.trim().length === 0)}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.applyButtonText}>
-                      {isPreviewing ? '…' : appliedCode ? 'Remove' : 'Apply'}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {preview && (
-                  <Text style={styles.discountOk}>
-                    {formatMinor(preview.discount_minor)} off · you pay{' '}
-                    {formatMinor(preview.amount_minor)}. The code is checked again at payment.
-                  </Text>
-                )}
-                {discountError && <Text style={styles.discountError}>{discountError}</Text>}
-              </View>
+              <PlanCodes onCollegeLinked={refresh} held={codesHeld}>
+                <CodeRow
+                  icon={Tag}
+                  label="Discount code"
+                  value={discountInput}
+                  onChange={setDiscountInput}
+                  editable={!appliedCode}
+                  button={appliedCode ? 'Remove' : 'Apply'}
+                  onPress={appliedCode ? handleClearCode : handleApplyCode}
+                  busy={isPreviewing}
+                  disabled={!appliedCode && discountInput.trim().length === 0}
+                  ok={preview ? `${formatMinor(preview.discount_minor)} off · you pay ${formatMinor(preview.amount_minor)}. The code is checked again at payment.` : null}
+                  error={discountError}
+                />
+              </PlanCodes>
+              {signUp && <SignUpLinks />}
             </>
           )}
         </ScrollView>
@@ -473,7 +491,7 @@ export function SubscribeScreen({
             onClose={closePayment}
           />
         )}
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
     </SafeAreaView>
   );
 }
@@ -668,59 +686,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
     color: '#0A1931',
-  },
-  discountSection: {
-    gap: 8,
-  },
-  discountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  discountInputWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E7E0D4',
-    borderRadius: Radii.input,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  discountInput: {
-    flex: 1,
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 14,
-    color: '#0A1931',
-    padding: 0,
-  },
-  applyButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    borderColor: '#DDD6C7',
-    backgroundColor: '#FFFFFF',
-  },
-  applyButtonText: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 14,
-    lineHeight: 18,
-    color: '#0A1931',
-  },
-  discountOk: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#1F6B45',
-  },
-  discountError: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#993A22',
   },
   activeCard: {
     flexDirection: 'row',

@@ -1,35 +1,37 @@
-import type { AccountDraft } from "./account-steps";
+/**
+ * What is typed on Create your account before it is sent, so that a reload or
+ * a look at another page does not empty the form. This tab only, and never the
+ * password. Once the account is made, `lib/auth/kept-sign-up` holds them.
+ */
+export interface AccountDraft {
+  fullName: string;
+  email: string;
+  phone: string;
+}
 
-const key = "bharatpath:signup:account-draft:v1";
+const KEY = "bharatpath:signup:account-draft:v2";
+const EMPTY: AccountDraft = { fullName: "", email: "", phone: "" };
 let memory: AccountDraft | undefined;
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export function readAccountDraft(): AccountDraft {
   if (memory) return memory;
-  if (typeof window === "undefined") return {};
+  if (typeof window === "undefined") return EMPTY;
   try {
-    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as AccountDraft | null;
-    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-    for (const field of ["fullName", "email", "phone", "city", "workStatus", "referralCode", "resumeName"] as const) {
-      if (value[field] !== undefined && typeof value[field] !== "string") return {};
-    }
-    if (value.touched !== undefined && (!Array.isArray(value.touched) || value.touched.some((field) => typeof field !== "string"))) return {};
-    if (value.resumeDetails !== undefined && (!value.resumeDetails || typeof value.resumeDetails !== "object" || Array.isArray(value.resumeDetails))) return {};
-    const { fullName, email, phone, city, workStatus, referralCode, resumeDetails, touched, resumeName } = value;
-    return { fullName, email, phone, city, workStatus, referralCode, resumeDetails, touched, resumeName };
-  } catch { return {}; }
+    const value = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Partial<AccountDraft> | null;
+    return { fullName: text(value?.fullName), email: text(value?.email), phone: text(value?.phone) };
+  } catch { return EMPTY; }
 }
 
-export function writeAccountDraft(draft: AccountDraft) {
-  // File objects survive route remounts in memory, never in browser storage.
-  const { fullName, email, phone, city, workStatus, referralCode, resumeDetails, touched, resumeName } = draft;
-  const safe = { fullName, email, phone, city, workStatus, referralCode, resumeDetails, touched, resumeName };
-  memory = { ...safe, file: draft.file };
+export function writeAccountDraft({ fullName, email, phone }: AccountDraft) {
+  memory = { fullName, email, phone };
   try {
-    sessionStorage.setItem(key, JSON.stringify(safe));
-  } catch { /* The in-memory draft still works if storage is disabled. */ }
+    sessionStorage.setItem(KEY, JSON.stringify(memory));
+  } catch { /* The copy in memory still works if storage is disabled. */ }
 }
 
 export function clearAccountDraft() {
   memory = undefined;
-  try { sessionStorage.removeItem(key); } catch { /* Storage can be disabled. */ }
+  try { sessionStorage.removeItem(KEY); } catch { /* Storage can be disabled. */ }
 }

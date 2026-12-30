@@ -415,7 +415,7 @@ version, and this one stayed as it was.
     { "code": "SHIFT_WILLINGNESS", "question": "Which shifts could you work?", "answer": "Night shift" }
   ],
   "questionnaire_submitted_at": "...",
-  "resume_confirmed_at": "...", "has_resume_file": true,
+  "resume_confirmed_at": "...", "has_resume": true, "has_resume_file": true,
   "interviews_completed": 2,
   "courses": [
     { "code": "COURSE_RESUME_FOUNDATION", "title": "Presenting Your Work", "purchased_at": "...",
@@ -430,6 +430,8 @@ version, and this one stayed as it was.
     "reached": { "SHORTLISTED": 1, "INTERVIEW": 1, "DECISION": 0, "HIRED": 0 } }
 }
 ```
+- **`phone` is the one on the student's profile, else the account's** (2026-12-29):
+  most students sign in by email and have none on the account. `null` when neither.
 - **`courses[].percent_complete` follows the course's own rule** (2026-12-21): the
   videos watched **and the required assessments passed**, so `lessons_completed ==
   lessons_total` can still read below 100 while an assessment is to pass, and
@@ -440,6 +442,8 @@ version, and this one stayed as it was.
 - `409 college_student_details_not_shared` — the student lets you see them,
   but under version 1, which did not include this. Only they can agree to
   version 2. `404` without live consent at all.
+- **How soon they could start a new job (`NOTICE_PERIOD`) is not sent** (2026-12-29): it is
+  for the student and our own team, as the notice period beside each job is.
 - The questionnaire never includes the free-text accessibility answer: its
   own help text promises it only to employers the student applies to.
 - Read through consent-joined database functions, like everything a college
@@ -448,7 +452,9 @@ version, and this one stayed as it was.
 ### `GET /college/students/{candidate_id}/resume` — the CV
 
 **Response** — `200 OK`: `{ "confirmed_at", "source", "text", "fields",
-"file_url", "file_mime" }` — the confirmed CV the score was built from, as
+"file_url", "file_mime" }` — the CV in use (2026-12-29; it was the one last
+scored, and `confirmed_at` still speaks of that one). A CV that would be held
+back from employers is held back here too, and the confirmed one shown. As
 text (or a form-built CV's fields), and the uploaded file by a presigned GET
 that expires. Same consent rule and `409` as `/details`;
 `404 college_student_resume_not_found` before there is one. Its own audit row

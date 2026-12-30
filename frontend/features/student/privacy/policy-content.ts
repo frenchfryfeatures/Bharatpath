@@ -9,7 +9,7 @@ import { CONTACT_EMAIL } from "@/lib/site";
  * of itself ("being finalised with legal counsel"); when counsel's policy
  * replaces either, replace both, and change this date with it.
  */
-export const PRIVACY_POLICY_UPDATED = "23 December 2026";
+export const PRIVACY_POLICY_UPDATED = "30 December 2026";
 
 export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
   {
@@ -30,7 +30,11 @@ export const PRIVACY_POLICY_SECTIONS: { title: string; text: string }[] = [
   },
   {
     title: "Service providers and automated tools",
-    text: "We use providers for hosting, authentication, document processing, payments, notifications and AI-assisted features. Information needed to perform a feature may be processed by those providers, including resume content, interview responses or assistant messages. Review automated suggestions before using them, and avoid entering sensitive information that the feature does not need.",
+    text: "We use providers for hosting, authentication, document processing, payments, notifications and AI-assisted features. Information needed to perform a feature may be processed by those providers, including resume content, interview responses or assistant messages. When you build or check your resume, its words go to an AI provider, which can turn what you typed into resume lines and suggest ways to write it better. Review automated suggestions before using them, and avoid entering sensitive information that the feature does not need.",
+  },
+  {
+    title: "AI companies and your permission",
+    text: "BharatPath uses AI companies to run parts of the service: OpenAI, outside India, and Sarvam AI, in India. When you sign up, you tick a box giving your permission for this, and an account cannot be created without it. We record when you ticked it and which wording you saw, and keep that record after your account is deleted, as proof of your permission. OpenAI receives the words of your resume and profile, to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs. It also receives what you type to BharatPath Saathi, an employer’s job posts and what an employer types into AI search, and the words of interview answers, to write questions and feedback. In a video mock interview it receives what the camera recorded, and in an employer’s interview it receives the job description too and writes feedback on the answers for that employer, which is deleted with the recording. Sarvam AI turns the sound of interview answers into text and reads questions aloud. Your resume is sent as you wrote it, contact details included, so it can be sorted into sections; interview questions are written from a copy with your contact details removed. OpenAI says it does not train its models on this data unless a customer opts in, and we have not; it may keep a copy for up to 30 days to check for misuse. AI can get things wrong, so check what it writes. To take your permission back, delete your account or write to us.",
   },
   {
     title: "App permissions and device information",

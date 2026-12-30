@@ -25,6 +25,8 @@ Nothing here is paywalled: it happens before payment, by design.
 from __future__ import annotations
 
 import json
+import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Final, Literal
 
@@ -37,18 +39,22 @@ from app.core.errors import (
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
+    RateLimitedError,
     ValidationError,
 )
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
-from app.modules.candidate import career_service, professional
+from app.modules.candidate import career_service, professional, records
 from app.modules.candidate import service as candidate_service
+from app.modules.candidate.records import CareerRecords
 from app.modules.discovery import service as discovery_service
 from app.modules.discovery.domain import option_key
 from app.modules.identity import service as identity_service
 from app.modules.profile_images import service as photo_service
 from app.modules.resume import domain as resume_domain
+from app.modules.resume import points as resume_points
 from app.modules.resume import service as resume_service
+from app.modules.resume.points import ResumePoint
 from app.modules.resume.structuring import StructuredResume, structured_view
 from app.modules.resume.vocabulary import SKILLS as KNOWN_SKILLS
 from app.modules.resume_builder import domain, rendering, repository
@@ -59,6 +65,9 @@ from app.modules.resume_builder.schemas import (
     DraftResponse,
     DraftStyle,
     FontInfo,
+    FromResumeRequest,
+    FromResumeResponse,
+    PointsResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -97,6 +106,13 @@ class DraftIncompleteError(AppError):
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     code = "resume_builder_incomplete"
     title = "Add your name and at least one job, qualification or skill"
+
+
+class ApprovalIncompleteError(DraftIncompleteError):
+    """Onboarding also counts an internship and a project (the client, 2026-12-28)."""
+
+    code = "resume_details_missing"
+    title = "Add your name and at least one job, internship, project, qualification or skill"
 
 
 def _candidate(ctx: TenantContext) -> None:
@@ -162,6 +178,12 @@ def templates() -> TemplatesResponse:
 # ---------------------------------------------------------------------------
 # The draft
 # ---------------------------------------------------------------------------
+async def onboarding_draft(session: AsyncSession, ctx: TenantContext) -> ResumeBuilderDraft | None:
+    """Only the stored draft. A prefilled first screen is not a saved answer."""
+    _candidate(ctx)
+    return await repository.get_draft(session, user_id=ctx.user_id)
+
+
 async def get_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
     """The stored draft, or a first one filled in from the onboarding answers
     and not yet stored. Reading never writes."""
@@ -169,10 +191,12 @@ async def get_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespon
     row = await repository.get_draft(session, user_id=ctx.user_id)
     if row is None:
         career = await career_service.get_details(session, ctx=ctx)
+        first = await _prefilled(session, ctx)
         return DraftResponse(
             profile_revision=career.updated_at or "empty",
             template_key=domain.DEFAULT_TEMPLATE,
-            content=await _prefilled(session, ctx),
+            content=first,
+            records=await _records(session, ctx, first),
             saved=False,
             photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         )
@@ -209,8 +233,17 @@ async def save_draft(
             )
         check_revision(current, payload.expected_updated_at)
     content = await _replace_masked_phone(session, ctx, _checked(payload.content))
+    # Installed clients and profile rebases have no screen number to send.
+    step = payload.quick_step
+    if current and "quick_step" not in payload.model_fields_set:
+        step = current.quick_step
+    beside = payload.records is not None and await career_service.save_records(
+        session, ctx, payload.records, content
+    )
     if (
         current
+        and not beside
+        and current.quick_step == step
         and current.template_key == payload.template_key
         and current.content == content
         and (
@@ -224,22 +257,109 @@ async def save_draft(
         template_key=payload.template_key,
         content=content,
         style=_style(payload.style),
+        quick_step=step,
     )
     return await _synced_response(session, ctx, row)
 
 
-async def reset_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftResponse:
-    """Replace private edits with the published profile."""
+async def from_resume(
+    session: AsyncSession, *, ctx: TenantContext, payload: FromResumeRequest
+) -> FromResumeResponse:
+    """Import only the selected version, regardless of the published resume."""
+    _candidate(ctx)
+    await career_service.lock_profile(session, ctx)
+    version = await resume_service.get_version_for_profile(
+        session, user_id=ctx.user_id, resume_version_id=payload.resume_version_id
+    )
+    view, status = structured_view(version.parsed)
+    if not view or status != "READY":
+        return FromResumeResponse(readable=False)
+    current = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if current and not payload.replace:
+        if current.quick_step or current.source_hash != domain.content_hash(current.content):
+            raise ConflictError(
+                code="draft_has_answers",
+                title="Choose whether to keep your draft or use this resume.",
+            )
+        if current.source_version_id == version.id:
+            return FromResumeResponse(readable=True, draft=await _response(session, ctx, current))
+
+    record = version.parsed.get("structured_resume") or {}
+    points = record.get("points")
+    content, points = domain.latest_study_first(_checked(await opening(session, ctx, view)), points)
+    await career_service.clear_draft_conflicts(session, ctx)
+    await repository.save_draft(
+        session,
+        user_id=ctx.user_id,
+        template_key=current.template_key if current else domain.DEFAULT_TEMPLATE,
+        content=content,
+        style=_nothing_hidden(current.style if current else None),
+    )
+    await repository.set_source(
+        session,
+        user_id=ctx.user_id,
+        version_id=version.id,
+        source_hash=domain.content_hash(content),
+        replace=True,
+        points=points,
+        points_for=domain.points_hash(content) if points else None,
+    )
+    await career_service.open_studies(session, ctx, content)
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    assert row is not None
+    return FromResumeResponse(readable=True, draft=await _response(session, ctx, row))
+
+
+async def opening(session: AsyncSession, ctx: TenantContext, view: Any) -> dict[str, Any]:
+    """What the draft holds when this resume is opened: everything it says,
+    and in its gaps what they typed. An earlier resume's facts fill no gap."""
+    profile = await candidate_service.get_profile(session, ctx=ctx)
+    career = await career_service.get_details(session, ctx=ctx)
+    answers = career.details.model_dump(mode="json")
+    if await career_service.resume_gave_facts(
+        session, ctx, await candidate_service.approved_resume(session, ctx=ctx)
+    ):
+        answers = {"phone": career.details.phone}
+    doc = domain.prefill(
+        full_name=profile.full_name or "",
+        email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
+        details=answers,
+        resume=view.model_dump(mode="json"),
+    )
+    return domain.with_languages(doc, await career_service.own_typed_languages(session, ctx=ctx))
+
+
+def _nothing_hidden(style: dict[str, Any] | None) -> dict[str, Any] | None:
+    """ "Check your details" shows every section, so none is left out of what
+    they approve there. The font, the colour and the order stay."""
+    if not style or not (style.get("hidden_sections") or style.get("hidden_projects")):
+        return None
+    return {**style, "hidden_sections": [], "hidden_projects": []}
+
+
+async def reset_draft(
+    session: AsyncSession, *, ctx: TenantContext, source: Literal["RESUME", "PROFILE"] = "RESUME"
+) -> DraftResponse:
+    """Replace private edits with the published profile.
+
+    Before anything is published, `RESUME` reads their uploaded CV again and
+    `PROFILE` takes what the profile's own pages show."""
     _candidate(ctx)
     await career_service.lock_profile(session, ctx)
     current = await repository.get_draft(session, user_id=ctx.user_id)
     template_key = current.template_key if current is not None else domain.DEFAULT_TEMPLATE
-    content = _checked(await _prefilled(session, ctx))
+    content = _checked(
+        await _of_the_profile(session, ctx, current)
+        if source == "PROFILE"
+        else await _prefilled(session, ctx)
+    )
     await career_service.clear_draft_conflicts(session, ctx)
     await repository.save_draft(
         session, user_id=ctx.user_id, template_key=template_key, content=content
     )
-    await repository.mark_synced(session, user_id=ctx.user_id)
+    await repository.set_source(
+        session, user_id=ctx.user_id, version_id=None, source_hash=None, replace=True
+    )
     row = await repository.get_draft(session, user_id=ctx.user_id)
     assert row is not None  # just written in this transaction
     return await _response(session, ctx, row)
@@ -250,6 +370,7 @@ async def keep_draft(session: AsyncSession, *, ctx: TenantContext) -> DraftRespo
     `out_of_date` that is not a refill. The content does not change; the
     draft stops reporting that CV, and reports the next one."""
     _candidate(ctx)
+    await career_service.lock_profile(session, ctx)
     if await repository.get_draft(session, user_id=ctx.user_id) is None:
         raise DraftMissingError()
     await repository.mark_synced(session, user_id=ctx.user_id)
@@ -272,11 +393,55 @@ async def preview(
     style = _style(payload.style) or {}
     content = visible(content, style)
     picture = await _picture(session, ctx, payload.template_key, style)
+    view = await _view(session, content)
     async with connection_given_back(session):
         pages, count = await rendering.preview(
-            payload.template_key, domain.template_view(content), style=style, picture=picture
+            payload.template_key, view, style=style, picture=picture
         )
     return PreviewResponse(pages=pages, mime="image/png", page_count=count)
+
+
+async def points(session: AsyncSession, *, ctx: TenantContext) -> PointsResponse:
+    """Three points on the saved draft. The AI is asked only when it changed
+    since, and nothing that goes wrong here may stop somebody finishing."""
+    _candidate(ctx)
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    if row is None or "experience" in domain.missing_for_approval(row.content):
+        return PointsResponse(status="UNAVAILABLE")
+    content, asked = dict(row.content), row.updated_at
+    said = domain.points_hash(content)
+    if row.points and row.points_for == said:
+        return PointsResponse(status="READY", points=_points(row))
+    try:
+        await enforce("resume.points", subject=str(ctx.user_id))
+        async with connection_given_back(session):
+            found = await resume_points.suggest(domain.filled(content))
+    except (RateLimitedError, resume_points.SuggestionsUnavailable):
+        return PointsResponse(status="UNAVAILABLE")
+    if not found:
+        return PointsResponse(status="UNAVAILABLE")
+    found = [{**point, "entry": _place(content, point)} for point in found]
+    # An edit made meanwhile leaves them unsaved: they are about the old words.
+    await repository.keep_beside(
+        session, user_id=ctx.user_id, asked=asked, points=found, points_for=said
+    )
+    return PointsResponse(
+        status="READY", points=[ResumePoint.model_validate(point) for point in found]
+    )
+
+
+def _place(content: dict[str, Any], point: dict[str, Any]) -> int | None:
+    """Where the draft holds the entry a point is about: the AI was not shown
+    the empty ones."""
+    shown: int | None = point["entry"]
+    if shown is None or point["section"] not in domain.ENTRIES:
+        return shown
+    rows: list[dict[str, Any]] = content[point["section"]]
+    return [i for i, row in enumerate(rows) if domain.says_something(row)][shown]
+
+
+def _points(row: ResumeBuilderDraft) -> list[ResumePoint]:
+    return [ResumePoint.model_validate(point) for point in row.points or []]
 
 
 async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes, str]:
@@ -293,10 +458,9 @@ async def download(session: AsyncSession, *, ctx: TenantContext) -> tuple[bytes,
     _check_export_phone(content)
     content = visible(content, row.style)
     picture = await _picture(session, ctx, row.template_key, row.style)
+    view = await _view(session, content)
     async with connection_given_back(session):
-        document = await rendering.pdf(
-            row.template_key, domain.template_view(content), style=row.style, picture=picture
-        )
+        document = await rendering.pdf(row.template_key, view, style=row.style, picture=picture)
     await repository.record_download(session, user_id=ctx.user_id)
     return document, _filename(content)
 
@@ -307,6 +471,7 @@ async def push(
     ctx: TenantContext,
     resolution: Literal["draft", "profile"] | None = None,
     expected_updated_at: datetime | None = None,
+    approving: bool = False,
 ) -> PushResponse:
     """Make the saved draft the candidate's resume.
 
@@ -314,12 +479,15 @@ async def push(
     profile. Unconfirmed: no score until the candidate confirms it, which
     needs a subscription. An unchanged draft returns the version it already
     became rather than writing an identical one.
+
+    `approving` is the end of onboarding: its own minimum, and its own rule
+    for what reaches the profile (`career_service.publish_facts`).
     """
     _candidate(ctx)
     await enforce("resume_builder.export", subject=str(ctx.user_id))
     await career_service.lock_profile(session, ctx)
     career = await career_service.get_details(session, ctx=ctx)
-    base = await career_service.master(session, ctx, career)
+    base = await career_service.master(session, ctx, career, answers_only=approving)
     # Locked: two taps on "use this resume" must not write two versions.
     row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
     if row is None:
@@ -336,12 +504,15 @@ async def push(
             row = await repository.save_draft(
                 session, user_id=ctx.user_id, template_key=row.template_key, content=merged
             )
+    look = {"template_key": row.template_key, "style": row.style}
     original = _checked(row.content)
     content = await _replace_masked_phone(session, ctx, original)
     _check_export_phone(content)
-    missing = domain.missing_for_push(content)
+    enough = domain.missing_for_approval if approving else domain.missing_for_push
+    missing = enough(content)
     if missing:
-        raise DraftIncompleteError(params={"fields": missing})
+        refused = ApprovalIncompleteError if approving else DraftIncompleteError
+        raise refused(params={"fields": missing})
 
     if content is not original:
         row = await repository.save_draft(
@@ -356,6 +527,9 @@ async def push(
         existing = await resume_service.get_version_for_profile(
             session, user_id=ctx.user_id, resume_version_id=row.pushed_version_id
         )
+        if approving:
+            # Built before a profile kept what its resume says.
+            await career_service.publish_facts(session, ctx, base, content, look, approving=True)
         await career_service.attach_resume(
             session,
             ctx=ctx,
@@ -370,9 +544,16 @@ async def push(
             confirmed=existing.confirmed_at is not None,
         )
 
-    version = await render_version(session, ctx, content, row.template_key, row.style)
+    version = await render_version(
+        session, ctx, content, row.template_key, row.style, enough=enough
+    )
     await career_service.publish_facts(
-        session, ctx, base, content, {"template_key": row.template_key, "style": row.style}
+        session,
+        ctx,
+        base,
+        content,
+        look,
+        approving=approving,
     )
     await career_service.attach_resume(
         session,
@@ -397,7 +578,7 @@ def check_revision(row: ResumeBuilderDraft | None, expected: datetime | None) ->
 
 def visible(doc: dict[str, Any], style: dict[str, Any] | None) -> dict[str, Any]:
     look = DraftStyle.model_validate(style or {})
-    result = dict(doc)
+    result = domain.filled(doc)
     for key in look.hidden_sections:
         result[key] = "" if key == "summary" else []
     if look.hidden_projects:
@@ -405,6 +586,106 @@ def visible(doc: dict[str, Any], style: dict[str, Any] | None) -> dict[str, Any]
             p for p in result["projects"] if p["name"] not in look.hidden_projects
         ]
     return result
+
+
+async def _view(session: AsyncSession, content: dict[str, Any]) -> dict[str, Any]:
+    """What is drawn. The order is for the page: the draft keeps its own."""
+    return domain.template_view(await resume_service.printed(session, content))
+
+
+async def follow_published(
+    session: AsyncSession, ctx: TenantContext, doc: dict[str, Any], version_id: uuid.UUID
+) -> None:
+    """A draft that says exactly what was just saved starts from that version,
+    so onboarding has nothing more to ask about it."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row is None:
+        return
+    said = domain.content_hash(row.content)
+    if said == domain.content_hash(doc):
+        await repository.set_source(
+            session, user_id=ctx.user_id, version_id=version_id, source_hash=said
+        )
+
+
+async def settled_on(
+    session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID | None
+) -> bool:
+    """Whether the draft holds nothing to check beyond this approved version."""
+    row = await repository.get_draft(session, user_id=ctx.user_id) if version_id else None
+    return (
+        row is not None
+        and row.source_version_id == version_id
+        and row.source_hash == domain.content_hash(row.content)
+    )
+
+
+async def start_from(session: AsyncSession, ctx: TenantContext, version_id: uuid.UUID) -> None:
+    """The draft as it stands now belongs to this version."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    if row:
+        await repository.set_source(
+            session,
+            user_id=ctx.user_id,
+            version_id=version_id,
+            source_hash=domain.content_hash(row.content),
+        )
+
+
+async def replace_content(session: AsyncSession, ctx: TenantContext, doc: dict[str, Any]) -> None:
+    """The document as approved, all of it, in the template already chosen."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    style = _nothing_hidden(row.style if row else None)
+    if row is None or row.content != doc or style:
+        await repository.save_draft(
+            session,
+            user_id=ctx.user_id,
+            template_key=row.template_key if row else domain.DEFAULT_TEMPLATE,
+            content=doc,
+            style=style,
+        )
+
+
+async def working_copy(
+    session: AsyncSession, ctx: TenantContext
+) -> tuple[dict[str, Any], ResumeBuilderDraft | None]:
+    """The draft, or what a first one would hold."""
+    row = await repository.get_draft(session, user_id=ctx.user_id, lock=True)
+    content = row.content if row else await _prefilled(session, ctx)
+    return professional.checked(content), row
+
+
+async def save_working_copy(
+    session: AsyncSession,
+    ctx: TenantContext,
+    doc: dict[str, Any],
+    row: ResumeBuilderDraft | None,
+    unread: datetime | None,
+) -> None:
+    """The profile's lists saved where they are kept until something is
+    published. `unread`: just before an upload that must stay on offer."""
+    await repository.save_draft(
+        session,
+        user_id=ctx.user_id,
+        template_key=row.template_key if row else domain.DEFAULT_TEMPLATE,
+        content=doc,
+        quick_step=row.quick_step if row else None,
+    )
+    if unread:
+        await repository.mark_synced(session, user_id=ctx.user_id, at=unread)
+
+
+async def draft_look(session: AsyncSession, ctx: TenantContext) -> dict[str, Any]:
+    row = await repository.get_draft(session, user_id=ctx.user_id)
+    return {
+        "template_key": row.template_key if row else domain.DEFAULT_TEMPLATE,
+        "style": row.style if row else None,
+    }
+
+
+def check_size(doc: dict[str, Any]) -> None:
+    if len(json.dumps(doc, ensure_ascii=False)) > domain.MAX_CONTENT_CHARS:
+        raise DraftTooLongError(params={"max_chars": domain.MAX_CONTENT_CHARS})
 
 
 async def has_draft(session: AsyncSession, ctx: TenantContext) -> bool:
@@ -449,12 +730,20 @@ async def rebase_draft(
     if row is None:
         return []
     clean = _pushed_is_current(row)
-    merged, conflicts = professional.rebase(base, doc, professional.checked(row.content))
+    draft = professional.checked(row.content)
+    merged, conflicts = professional.rebase(base, doc, draft)
+    if conflicts:
+        # An entry left empty is nothing to choose between.
+        merged, conflicts = professional.rebase(base, doc, domain.filled(draft))
     await repository.save_draft(
-        session, user_id=ctx.user_id, template_key=row.template_key, content=merged
+        session,
+        user_id=ctx.user_id,
+        template_key=row.template_key,
+        content=merged,
+        quick_step=row.quick_step,
     )
     await repository.mark_synced(session, user_id=ctx.user_id)
-    if clean and version_id and merged == doc:
+    if clean and version_id and domain.filled(merged) == domain.filled(doc):
         await repository.record_push(session, user_id=ctx.user_id, resume_version_id=version_id)
     return conflicts
 
@@ -465,17 +754,18 @@ async def render_version(
     doc: dict[str, Any],
     template_key: str,
     style: dict[str, Any] | None,
+    *,
+    enough: Callable[[dict[str, Any]], list[str]] = domain.missing_for_approval,
 ) -> Any:
     content = visible(_checked(doc), style)
     _check_export_phone(content)
-    missing = domain.missing_for_push(content)
+    missing = enough(content)
     if missing:
         raise DraftIncompleteError(params={"fields": missing})
     picture = await _picture(session, ctx, template_key, style)
     look = domain.resolved_style(template_key, style)
-    document = await rendering.pdf(
-        template_key, domain.template_view(content), style=style, picture=picture
-    )
+    view = await _view(session, content)
+    document = await rendering.pdf(template_key, view, style=style, picture=picture)
     version = await resume_service.create_builder_version(
         session,
         user_id=ctx.user_id,
@@ -522,6 +812,22 @@ async def _prefilled(session: AsyncSession, ctx: TenantContext) -> dict[str, Any
     return domain.with_languages(first, await career_service.own_typed_languages(session, ctx=ctx))
 
 
+async def _of_the_profile(
+    session: AsyncSession, ctx: TenantContext, draft: ResumeBuilderDraft | None
+) -> dict[str, Any]:
+    career = await career_service.get_details(session, ctx=ctx)
+    if career.professional is not None:
+        return domain.printable(career.professional)
+    profile = await candidate_service.get_profile(session, ctx=ctx)
+    answers = domain.prefill(
+        full_name=profile.full_name or "",
+        email=await identity_service.email_of(session, user_id=ctx.user_id) or "",
+        details=career.details.model_dump(mode="json"),
+    )
+    kept = draft.content if draft is not None else await _prefilled(session, ctx)
+    return domain.from_profile(kept, answers)
+
+
 async def _read_cv(session: AsyncSession, ctx: TenantContext) -> dict[str, Any] | None:
     """Their newest CV as the review screen shows it, or None.
 
@@ -566,8 +872,7 @@ def _checked(content: StructuredResume | dict[str, Any]) -> dict[str, Any]:
         if isinstance(content, StructuredResume)
         else StructuredResume.model_validate(content)
     ).model_dump(mode="json")
-    if len(json.dumps(doc, ensure_ascii=False)) > domain.MAX_CONTENT_CHARS:
-        raise DraftTooLongError(params={"max_chars": domain.MAX_CONTENT_CHARS})
+    check_size(doc)
     personal = domain.personal_detail_fields(doc, stored=isinstance(content, dict))
     if personal:
         raise PersonalDetailError(params={"fields": personal})
@@ -625,14 +930,23 @@ async def _synced_response(
     )
 
 
+async def _records(session: AsyncSession, ctx: TenantContext, doc: dict[str, Any]) -> CareerRecords:
+    return records.fitted(await career_service.get_records(session, ctx), professional.checked(doc))
+
+
 async def _response(
     session: AsyncSession, ctx: TenantContext, row: ResumeBuilderDraft
 ) -> DraftResponse:
     """The stored draft. `out_of_date` is left False: a response from an
     action that just caught the draft up (refill, keep) has nothing newer."""
+    content = StructuredResume.model_validate(row.content)
     return DraftResponse(
+        records=await _records(session, ctx, content.model_dump(mode="json")),
+        points=_points(row),
+        points_current=bool(row.points) and row.points_for == domain.points_hash(row.content),
+        quick_step=row.quick_step,
         template_key=row.template_key,
-        content=StructuredResume.model_validate(row.content),
+        content=content,
         style=DraftStyle.model_validate(row.style or {}),
         photo_available=await photo_service.has_own_photo(session, ctx=ctx),
         saved=True,

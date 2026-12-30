@@ -23,8 +23,8 @@ const {
   parseConversationAnswer,
   parseSalaryInput,
   parseMonthInput,
-  formatSalaryDisplay,
 } = loaded.exports;
+const { formatSalaryDisplay } = require('./support/screen.cjs').load('utils/salaryInput.ts');
 
 const cityField = { key: 'current_city', type: 'text', label: 'Current city' };
 assert.equal(parseConversationAnswer(cityField, 'New Delhi', true, {}).value, 'New Delhi');

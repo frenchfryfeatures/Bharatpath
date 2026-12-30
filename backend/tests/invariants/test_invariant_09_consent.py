@@ -90,8 +90,9 @@ def test_the_details_reads_serve_exactly_the_words_that_name_them() -> None:
     that name it. The SQL's list of versions and the domain's are one list."""
     from app.modules.college.domain import INDIVIDUAL_DETAILS_VERSIONS
 
-    migration = _migration(ROOT / "alembic" / "versions" / "0005_portal_dashboards.py")
-    assert set(migration.DETAILS_CONSENT_VERSIONS) == set(INDIVIDUAL_DETAILS_VERSIONS)
+    for name in ("0005_portal_dashboards.py", "0063_college_current_resume.py"):
+        migration = _migration(ROOT / "alembic" / "versions" / name)
+        assert set(migration.DETAILS_CONSENT_VERSIONS) == set(INDIVIDUAL_DETAILS_VERSIONS), name
 
 
 # ---------------------------------------------------------------------------

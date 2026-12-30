@@ -15,8 +15,9 @@ import {
   clearAllAuthData,
 } from '@/services/storage/authStorage';
 import { clearChatProgress } from '@/services/storage/chatProgress';
-import { clearPendingResume } from '@/services/storage/pendingResume';
+import { clearPendingResume, clearSignUp } from '@/services/storage/pendingResume';
 import { resolveIdentity } from './referrals';
+import { rememberAgreement, sendAgreement } from './signUpAgreement';
 
 export interface AuthSession {
   accessToken: string;
@@ -59,6 +60,8 @@ export interface SignUpParams {
   fullName: string;
   email: string;
   password: string;
+  /** The box on the sign-up screen was ticked; recorded once signed in. */
+  agreed?: boolean;
 }
 
 export interface SignInParams {
@@ -536,6 +539,10 @@ export async function signUpWithEmail(params: SignUpParams): Promise<SignUpResul
     setAccessToken(accessToken);
 
     const me = await resolveIdentity<MeResponse>(accessToken, normalizedEmail);
+    if (params.agreed) {
+      await rememberAgreement(normalizedEmail);
+      void sendAgreement(accessToken, normalizedEmail);
+    }
 
     const fullName = params.fullName.trim();
     if (fullName) {
@@ -588,6 +595,7 @@ export async function signUpWithEmail(params: SignUpParams): Promise<SignUpResul
       { Name: 'name', Value: params.fullName.trim() },
     ],
   });
+  if (params.agreed) await rememberAgreement(normalizedEmail);
 
   if (!signUpRes?.UserConfirmed) {
     return { unconfirmed: true, email: normalizedEmail };
@@ -679,6 +687,7 @@ export async function signInWithEmail(params: SignInParams): Promise<{
 
   // Verify identity on backend
   const me = await resolveIdentity<MeResponse>(accessToken, normalizedEmail);
+  void sendAgreement(accessToken, normalizedEmail);
 
   // Fetch candidate profile from backend
   let profile: CandidateProfileResponse | null = null;
@@ -959,6 +968,7 @@ export async function signOut(): Promise<void> {
   await Promise.all([
     clearAllAuthData(),
     clearPendingResume().catch(() => undefined),
+    clearSignUp().catch(() => undefined),
     clearChatProgress(),
   ]);
   notifySessionListeners(null);
@@ -978,6 +988,7 @@ export async function getCurrentSession(): Promise<AuthSession | null> {
     if (!isSessionTokenFresh(stored) && stored.refreshToken) {
       await refreshAccessToken(true).catch(() => null);
     }
+    if (currentSession) void sendAgreement(currentSession.accessToken, currentSession.email);
     return currentSession;
   }
   return null;

@@ -37,7 +37,12 @@ def create_celery() -> Celery:
         include=list(TASK_MODULES),
     )
     celery.conf.update(
-        task_routes={"external_jobs.*": {"queue": "ingest"}},
+        # Slow work, on a worker of its own: it must not hold up the two that
+        # settle payments and send messages.
+        task_routes={
+            "external_jobs.*": {"queue": "ingest"},
+            "ai_interviews.write_feedback": {"queue": "ingest"},
+        },
         task_serializer="json",
         accept_content=["json"],
         result_serializer="json",

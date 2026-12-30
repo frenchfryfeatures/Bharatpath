@@ -2,7 +2,8 @@
 
 Two readers, kept apart. **The student's schemas never carry who else was
 invited, how many seats there are, or that a question is the employer's own.**
-**The employer's never carry a transcript, a score or a rating**: they watch.
+**The employer's never carry a score, a mark or a verdict**: they watch, and read
+feedback in words.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from app.modules.interview.domain import MAX_PROMPT_CHARS
 
 InterviewState = Literal["INVITED", "STARTED", "SUBMITTED", "DECLINED", "CANCELLED", "EXPIRED"]
 CannotBuyReason = Literal["NOT_OFFERED", "NOT_VERIFIED", "APPLIES_ELSEWHERE", "JOB_CLOSED"]
+FeedbackStatus = Literal["READY", "PENDING", "FAILED", "NOT_AGREED", "OFF"]
+EvidenceLevel = Literal["STRONG", "DEVELOPING", "FOCUS_AREA"]
 CannotInviteReason = Literal[
     "NOT_BOUGHT", "NOT_PASSED", "ALREADY_INVITED", "NO_SEATS", "JOB_CLOSED"
 ]
@@ -139,6 +142,9 @@ class ApplicantInterviewResponse(ApiSchema):
     cannot_invite_reason: CannotInviteReason | None = Field(
         default=None, description="`NO_SEATS` only when neither kind has one left."
     )
+    feedback_status: FeedbackStatus | None = Field(
+        default=None, description="Null until the interview is finished, and once it is deleted."
+    )
     seats: SeatsSchema | None = Field(description="Both kinds together.")
     seats_by_kind: list[KindSeats]
 
@@ -158,7 +164,8 @@ class RecordedQuestion(ApiSchema):
 
 
 class RecordingsResponse(ApiSchema):
-    """What the employer watches. **No transcript, no rating, no summary.**"""
+    """What the employer watches. The AI feedback is its own request, because each
+    is written down as an opening."""
 
     interview: InterviewSummary
     questions_total: int
@@ -191,6 +198,129 @@ class RecordingsResponse(ApiSchema):
             ],
             expires_in_seconds=playback.expires_in_seconds,
             kept_until=row.recordings_delete_after,
+        )
+
+
+class FeedbackLevel(ApiSchema):
+    code: str
+    label: str
+    level: EvidenceLevel = Field(description="How much of it the answers showed. Never a mark.")
+
+
+class FeedbackArea(FeedbackLevel):
+    observation: str
+    questions: list[int] = Field(description="By `index`.")
+
+
+class FeedbackPoint(ApiSchema):
+    observation: str
+    questions: list[int] = Field(description="By `index`.")
+
+
+class FeedbackSkill(ApiSchema):
+    name: str
+    level: EvidenceLevel
+    reasoning: str
+
+
+class FeedbackStarPart(ApiSchema):
+    name: Literal["Situation", "Task", "Action", "Result"]
+    status: Literal["Present", "Partial", "Missing"]
+    observation: str
+
+
+class FeedbackAnswer(ApiSchema):
+    index: int
+    prompt: str
+    priority: bool
+    answered: bool
+    transcript: str | None = Field(description="What we heard. Null when nothing could be heard.")
+    comment: str | None = Field(description="Null, with all below it, for an answer not assessed.")
+    levels: list[FeedbackLevel]
+    evidence: str | None = Field(description="Their own words, exactly.")
+    strength: str | None
+    gap: str | None
+    what_it_shows: str | None
+    follow_up: str | None = Field(description="A question to ask them next.")
+    star: list[FeedbackStarPart] = Field(description="Empty unless they told a story.")
+    role_skills: list[FeedbackSkill]
+
+
+class InterviewFeedbackResponse(ApiSchema):
+    """AI feedback for the hiring team, in words. **No score, no verdict**, and
+    nothing about how somebody spoke. It can be wrong: say so beside it."""
+
+    status: FeedbackStatus
+    failure_reason: (
+        Literal["no_speech", "not_usable", "unavailable", "application_ended"] | None
+    ) = None
+    interview: InterviewSummary
+    summary: str | None = None
+    areas: list[FeedbackArea] = Field(default_factory=list)
+    strengths: list[FeedbackPoint] = Field(default_factory=list)
+    to_explore: list[FeedbackPoint] = Field(default_factory=list)
+    answers: list[FeedbackAnswer] = Field(default_factory=list)
+    kept_until: datetime | None
+
+    @classmethod
+    def of(cls, view: Any) -> InterviewFeedbackResponse:
+        """From `reviews.Feedback`."""
+        row = view.interview
+        base: dict[str, Any] = {
+            "status": view.status,
+            "failure_reason": view.failure_reason,
+            "interview": InterviewSummary.of(row, row.state),
+            "kept_until": row.recordings_delete_after,
+        }
+        if view.review is None:
+            return cls(**base)
+        written, heard = view.review.feedback, view.review.heard
+        numbers = {f"Q{a.question_index + 1}": a.question_index for a in view.answers}
+
+        def point(item: dict[str, Any]) -> dict[str, Any]:
+            questions = sorted(numbers[code] for code in set(item["question_codes"]))
+            return {"observation": item["observation"], "questions": questions}
+
+        notes = {item["question_code"]: item for item in written["answers"]}
+        answers = []
+        for a in view.answers:
+            code = f"Q{a.question_index + 1}"
+            note = notes.get(code, {})
+            star = note.get("star") or {}
+            answers.append(
+                FeedbackAnswer(
+                    index=a.question_index,
+                    prompt=a.prompt,
+                    priority=a.priority,
+                    answered=a.state == "STORED",
+                    transcript=heard.get(str(a.question_index)) or None,
+                    comment=view.comment(code),
+                    levels=[
+                        FeedbackLevel(code=c, label=label, level=level)
+                        for c, label, level in view.answer_levels(code)
+                    ],
+                    star=[
+                        FeedbackStarPart(name=name.capitalize(), **star[name])
+                        for name in ("situation", "task", "action", "result")
+                        if name in star
+                    ],
+                    role_skills=note.get("role_skills", []),
+                    **{
+                        name: note.get(name)
+                        for name in ("evidence", "strength", "gap", "what_it_shows", "follow_up")
+                    },
+                )
+            )
+        return cls(
+            **base,
+            summary=written["summary"],
+            areas=[
+                FeedbackArea(code=c, label=label, level=level, **point(written["dimensions"][c]))
+                for c, label, level in view.levels
+            ],
+            strengths=[point(item) for item in written["strengths"]],
+            to_explore=[point(item) for item in written["to_explore"]],
+            answers=answers,
         )
 
 

@@ -36,7 +36,7 @@ function recommended(name, props, error) {
   const result = () => ({ data: undefined, isLoading: false, error, refetch() {} });
   const view = component("features/student/jobs/recommended-jobs.tsx", {
     "@/lib/api/error-message": messages,
-    "@/store/student": { useGetJobsMatchingProfileQuery: result, useGetJobsSimilarToAppliedQuery: result },
+    "@/store/student": { useGetJobsMatchingProfileQuery: result, useGetJobsSimilarToAppliedQuery: result, studentApi: { useGetStudentJobFeedQuery: () => ({ refetch() {} }) } },
   });
   return view.render(() => drawn(view.exports[name](props)));
 }
@@ -63,6 +63,7 @@ test("the jobs page does not say \"0 jobs\" above the offer to renew", () => {
   const heading = (list, total) => {
     const view = component("features/student/jobs/job-feed.tsx", {
       "@/store/student": { useGetStudentJobFeedCountQuery: () => ({ data: total }), useLazyGetStudentJobFeedQuery: () => [() => {}] },
+      "./job-filter-values": component("features/student/jobs/job-filter-values.ts", {}).exports,
       "@/store/hooks": { useAppDispatch: () => () => {}, useAppSelector: () => null },
       "@/lib/hooks/use-page-search": { usePageSearch: () => ["", () => {}] },
       "@/lib/hooks/use-debounced-value": { useDebouncedSearch: (value) => value },

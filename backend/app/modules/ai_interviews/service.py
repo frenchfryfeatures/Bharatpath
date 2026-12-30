@@ -22,6 +22,7 @@ from app.modules.ai_interviews.domain import (
     INVITATION_DAYS,
     LIVE_STATES,
     OPEN_INVITATION,
+    SUBMITTED,
     Seats,
     state_now,
 )
@@ -61,6 +62,16 @@ def event_payload(row: Any, **extra: str) -> dict[str, Any]:
         "invited_by": str(row.invited_by),
         **extra,
     }
+
+
+def why_not_playable(row: Any, *, now: datetime) -> str | None:
+    """Why neither the recordings nor the feedback on them is shown. Past their
+    day they are gone, whether or not the clean-up task has reached them."""
+    if row.recordings_deleted_at is not None or (
+        row.recordings_delete_after is not None and row.recordings_delete_after <= now
+    ):
+        return "DELETED"
+    return None if row.state == SUBMITTED else "NOT_SUBMITTED"
 
 
 @dataclass(frozen=True, slots=True)

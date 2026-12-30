@@ -559,6 +559,10 @@ similar-to-applied` and `/matching-profile` (`backend-guide/05` §7).
   still says what is missing. The website's job page drops its side column
   with them, but keeps it while they load, or the page would narrow when they
   arrive.
+- **Home never leaves "Recommended Jobs" empty**, app and website (2026-12-29). With nothing
+  matched it shows the Jobs tab's own first 10 (`/candidate/job-feed`), company listings
+  included, under "Top jobs to get you started". The two recommendation routes answer
+  as before.
 - **One rule, two sources of terms.** `jobs.domain.match` ranks; the
   `candidate` module serves the routes because only it reads the career
   profile, and `jobs` may not import `candidate` (`candidate.service ->
@@ -1287,6 +1291,8 @@ reminders_) and `13` (_Who looked and who bought_), plan
   **A new code fails `frontend/tests/error-words.test.mjs` until it has words**, or a reason there
   for having none. Say what happened and what to do next. App screens show `problem.title`, which
   is already that sentence, and keep no list of codes of their own.
+- **One search box on the student lists** (2026-12-30), Jobs, Courses, Board, Invites: `searchBoxClass`
+  and `searchInputClass` on the website, the same numbers in the app. `search-boxes` tests hold both.
 - **The number a failure asks people to tell Support** is the first 8 characters of the request
   number in our logs (for the app's, the 8 after `req_`).
 - **A website page gives way to an error only through `givesWay(query)`**: nothing to
@@ -1443,7 +1449,7 @@ website, which reads the same routes.
 
 ## AI Interviews for employers — 2026-12-24
 
-`app/modules/ai_interviews`, migration `0054`, `app/tasks/ai_interviews.py`,
+`app/modules/ai_interviews`, migrations `0054`, `0067`, `app/tasks/ai_interviews.py`,
 `docs/backend-guide/21`, design
 `docs/superpowers/specs/2026-12-24-employer-ai-interview-design.md`. An employer pays
 for seats on one job, invites applicants they passed, and watches six answers.
@@ -1455,8 +1461,17 @@ for seats on one job, invites applicants they passed, and watches six answers.
 - **A job can hold audio and video seats** (the user, 2026-12-26; `0059`), counted
   apart by `offered_kind`: a video seat answered in audio is still a video seat. An
   invitation names its kind, never guessed. `ai_interview_setups.kind` decides nothing.
-- **Nothing is judged.** No transcript, rating, summary or score, and nothing reaches
-  `scoring` or `integrity`. The employer watches and decides.
+- **The employer watches and decides, and reads AI feedback in words** (the user,
+  2026-12-30, reversing "nothing is judged"; `reviews.py`, `feedback.py`, `0067`): what was
+  said, strong and missing, and what to ask next. **Never a score, a mark, a ranking or a
+  verdict**, nothing about how somebody spoke or their private life (`feedback.objection`
+  refuses it), and nothing reaches `scoring` or `integrity`. `ratings` never leave the service.
+- **Only a student who was told gets it written** (`copy.FEEDBACK_CONSENTS`; the guard in 0067
+  refuses the first wording). New consent words that still say so go in that list.
+- **Feedback and what was heard live and die with the recordings**, and each reading is an
+  audit row. The student is told and not shown it; staff and colleges have no way to it.
+- **`ai_interviews.write_feedback` runs on the `ingest` queue**: it takes minutes and must not sit
+  beside payments. Check `still_wanted` before anything of the student's is sent anywhere.
 - **It is not the mock interview**, though it asks the same questioner and speaks with
   the same voice: a separate consent (this one *is* a video recording), its own bucket
   (`S3_BUCKET_EMPLOYER_INTERVIEWS`), one recording per question, no retakes.
@@ -1867,6 +1882,14 @@ bouncing off `current_user`.
   leaving it to the expiry sweep leaves a complete copy of somebody just
   erased. The pointers on the retained request rows are cleared afterwards, in
   Python, because the cascade may not touch a retained table.
+- **The task binds the person before it reads** (`set_transaction_user`, 2026-12-30), for the export and
+  for the list of files an erasure deletes. Unbound, row security empties both without an error: recordings
+  stayed behind and downloads left out applications. **A test of either goes through `run_export` or
+  `erase_one`**; one that reads as the migrator proves nothing.
+- **A guard on a table can refuse the cascade.** `employer_shortlists` did until `0066`, so nobody ever invited
+  could be erased. `app.erasing` is what lets the erasure through, and only inside a function the app role
+  does not own. A new guard on DELETE needs the same, and a test through `erase_one` with rows in every state.
+  The next erasure migration builds on 0067's `erase_with_interview_feedback`.
 - **The export carries the score and not the breakdown.** R11/Q12 — the score
   is never explained, and an export is another door to the same room.
   `EXPORT_FORBIDDEN_FIELDS` is stripped at any depth as a second lock.
@@ -1919,6 +1942,13 @@ for app teams is `docs/signup-and-accounts.md`.
 - **First sign-in adopts a pre-made row by email _and pool_** (`_adopt_unlinked`).
   A contact already held by the other pool is 403 `account_contact_in_use`,
   not a 500.
+- **Codes are asked for on the plans page, not at sign-up** (2026-12-29):
+  discount, friend's and college code behind one "Have a code?" (the app's
+  `PlanCodes.tsx`, the website's `plan-codes.tsx`). **Another plan re-prices a code
+  that is applied or still being checked**, and the newest answer alone counts. A friend's code is added afterwards by
+  `POST /candidate/referrals/claim`, once and only before the first payment. One
+  from an invite link is still recorded at sign-up. A college code still asks
+  for consent first.
 - **Discount codes live in `billing`.** A code lowers the checkout's
   `amount_minor` and is recorded on the payment (`discount_code_id`,
   `list_amount_minor`, both held by `guard_payment_write`). **A use is a
@@ -1937,6 +1967,74 @@ for app teams is `docs/signup-and-accounts.md`.
   under that lock. `ck_payments_complimentary` holds that a zero payment is
   always `complimentary` with a code, and `complimentary` is always zero.
   Never add another way to reach `_settle`.
+
+## Several jobs, internships, projects and degrees — 2026-12-29
+
+`candidate/career_lists.py`, `candidate/records.py`, `GET`/`PUT /candidate/profile/career`,
+`backend-guide/05` and `18`, design
+`docs/superpowers/specs/2026-12-29-career-details-everywhere-design.md`. The
+server, app and student website are built; the portals (P1, P2) are on their own branch.
+
+- **What is private is never in the resume document.** `professional` holds the entries
+  that employers and the model read; salary, notice period, industry and course are
+  `career.records`, one for each job (internships left out) and each study, named by the
+  entry. Never add one of them to `StructuredResume`.
+- **An internship is an `experience` entry whose `employment_type` says so**, printed under
+  its own heading by the renderer. There is no fourth list.
+- **Stored in the order typed, read in the order printed** (`professional.in_order`): latest
+  job first, highest study first, and the student's own order while one level is unknown.
+- **One list of boxes and one way to show an entry**: `backend/tests/fixtures/entry_fields.json`,
+  `mobile-app/utils/entryFields.ts` and `entryView.ts`, copied to `frontend/lib/career`
+  (`career-web-copies.cjs` fails if a copy differs). A screen never writes its own words for one.
+- **The profile's single answers follow the latest job and the highest study**, both ways
+  (`records.onto`, `records.follow`). `follow` takes only what changed, or an old app would
+  undo what the builder holds.
+- **Which job those single answers are about** is `professional.jobs_named`: the company,
+  then the month, the title, and whether they work there now. More than one left means nothing
+  says which. The student's own screens show them beside the latest; **our team's page never
+  guesses** (`records.for_staff`, `private_answers`) and no client matches them itself.
+- **Only an entry they changed is checked, and nothing missing refuses a save.** A salary
+  that cannot be read is not in their answers yet, so it does not count as a change by
+  itself: every Save and Close asks the entries for it (`unread`), or it is dropped.
+- **The builder's "More" is saved with them** (`career_lists.MORE`), each list optional in
+  the request: an app that does not send one must never clear it.
+- **Every app panel that comes from the bottom is `BottomSheet`** (`components/layout`), and every
+  filter is drawn with `FilterPanel` (`components/filters`), 2026-12-29. Keep the sheet mounted and
+  change `visible`; anything that must wait until it has gone goes in `onClosed`. While a filter
+  or a list asks again, the last answer stays on screen, about what was asked then. The website's
+  are `SlidePanel`, `Modal`, `ConfirmModal` and `ResumePreviewDialog`: **keep them mounted and change
+  `open`**, because one that is taken away has no time to leave.
+- **`MoreSections.tsx` is the only place the app draws those lists**, in the builder, Check
+  your details and Profile details alike, and `ListTitle` is the only Add button.
+- **How an app page ends above the phone's own bar is `pageBottom`** in the app's
+  `utils/systemNavigation.ts`. A new page that only scrolls is added there; one that pins
+  something to the bottom adds `insets.bottom` to it first.
+
+## The sign-up order, app and website — 2026-12-29
+
+Your resume → Check your details → AI comments → the plans → the score being worked out →
+the score → notifications → Home (`mobile-app/app/index.tsx`, and the website's
+`features/student/onboarding`). The server still names the next step; comments and scoring
+are each client's own pages between two of its answers. **Release the server before the
+website**: it asks for `/candidate/onboarding`, `/profile/career` and `/referrals/claim`.
+
+- **A blocked employer is hidden from the student** (2026-12-30): its jobs, invitations, messages and their own
+  applications to it, by list and by id (404). A new student route that names an employer needs
+  `employer_contact_blocked`. Support is where a block is undone.
+- **The share card has one picture, kept twice** (2026-12-30): `frontend/public/images/bharatpath-card.svg` and the app's
+  `components/cards/cardArtXml.ts`. Change both; a test holds them equal.
+- **Insights has no rollout percentage** (2026-12-30). An old console may send one; it is stored as 100.
+- **Home and the profile page count the same thing** (2026-12-30). `GET /candidate/onboarding`
+  previews what approving the sign-up draft would keep only for a check page ahead; somebody
+  who has joined and has a saved resume is counted on what their profile holds. The check
+  screens send `?check=true` to be answered about the page instead.
+- **Comments are only to read** (`ResumeCommentsScreen.tsx`, `comments-step.tsx`): no edit link, no new ones on a
+  press, no download, and the layout is not named. Nothing on that page may stop anyone.
+- **Never remove the notifications page without asking for the yes somewhere else**: it is
+  the only page that asks for it at sign-up.
+- **On a wide screen the website has "Your path" on the left of every counted page**
+  (`SignupFrame` in `components/ui.tsx`; the user, 2026-12-29), so a page there has about 650px: lay it out by
+  its container (`@container`), not by the screen. A phone has the slides first and no card.
 
 ## Portal dashboards — 2026-09-29
 

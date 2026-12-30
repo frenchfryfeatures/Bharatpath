@@ -131,7 +131,7 @@ HOT_PATHS: tuple[tuple[str, str], ...] = (
     ("college referral codes", "SELECT * FROM referral_codes WHERE tenant_id = :u AND (created_at, id) < (now(), :u) ORDER BY created_at DESC, id DESC LIMIT 31"),
     ("college roster imports", "SELECT * FROM roster_imports WHERE tenant_id = :u AND (created_at, id) < (now(), :u) ORDER BY created_at DESC, id DESC LIMIT 31"),
     ("my requests", "SELECT * FROM dsr_requests WHERE user_id = :u ORDER BY created_at DESC"),
-    ("due erasures", "SELECT id FROM dsr_requests WHERE type = 'DELETE' AND state = 'RECEIVED' AND created_at <= now() ORDER BY created_at LIMIT 50"),
+    ("due erasures", "SELECT id FROM dsr_requests WHERE type = 'DELETE' AND (state = 'RECEIVED' OR (state = 'PROCESSING' AND updated_at <= now() - interval '1 hour')) AND created_at <= now() ORDER BY created_at LIMIT 50"),
     ("expired exports", "SELECT id FROM dsr_requests WHERE type = 'EXPORT' AND export_s3_key IS NOT NULL AND completed_at IS NOT NULL AND completed_at <= now() ORDER BY completed_at LIMIT 50"),
     ("membership", "SELECT * FROM memberships WHERE user_id = :u"),
     ("streak calendar", "SELECT activity_on FROM streak_activity_days WHERE user_id = :u AND activity_on BETWEEN '2026-01-01' AND '2026-12-31'"),

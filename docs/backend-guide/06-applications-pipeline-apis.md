@@ -185,6 +185,12 @@ Reading your own applications is never paywalled; a lapsed subscriber loses
 candidate's history never names an individual employer staff member. `404`
 for another candidate's application, never `403`.
 
+**A blocked employer's applications are hidden** (2026-12-30): left out of the
+board, its totals and its companies, and `404` here, until the student unblocks
+the employer (`DELETE /candidate/applications/employer-blocks/{job_id}`, in
+Support). The employer still has the application. Its jobs and invitations are
+hidden the same way.
+
 ## 4. `POST /candidate/applications/{application_id}/withdraw`
 
 **Auth required:** `CANDIDATE`, not paywalled.

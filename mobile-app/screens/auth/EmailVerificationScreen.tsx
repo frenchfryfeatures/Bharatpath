@@ -5,18 +5,17 @@ import {
   StyleSheet,
   Pressable,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
   EnvelopeSimple,
   WarningCircle,
-  ShieldCheck,
   CheckCircle,
 } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
@@ -103,9 +102,8 @@ export function EmailVerificationScreen({
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        <KeyboardAvoidingView
+        <KeyboardFrame
           style={styles.keyboardAvoid}
-          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -242,13 +240,12 @@ export function EmailVerificationScreen({
 
             {/* Security note */}
             <View style={styles.securityNote}>
-              <ShieldCheck size={16} color={Colors.text.muted} weight="bold" />
               <Text style={styles.securityText}>
                 The code expires in 15 minutes. Check spam or junk folders if not received.
               </Text>
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </View>
   );
@@ -426,7 +423,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: Colors.brandAccent,
-    height: 54,
+    height: 48,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

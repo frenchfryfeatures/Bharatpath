@@ -1,19 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { AppModal as Modal } from '@/components/layout/AppModal';
+import { BottomSheet } from '@/components/layout/BottomSheet';
 import {
   View,
   Pressable,
   FlatList,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableWithoutFeedback,
   Keyboard,
   TextInput,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { Text } from '@/components/AppText';
+import { FormBox, FormText } from '@/theme/tokens';
 import { CaretDown, Check, X } from 'phosphor-react-native';
 
 export interface SelectOption {
@@ -101,84 +99,64 @@ export function DropdownSelect({
         )}
       </Pressable>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior="padding"
-          style={styles.overlay}
-        >
-          <TouchableWithoutFeedback onPress={() => setOpen(false)}>
-            <View style={styles.backdrop} />
-          </TouchableWithoutFeedback>
+      <BottomSheet visible={open} typing={searchable} maxHeight="72%" onClose={() => setOpen(false)}>
+        <View style={styles.sheetHeader}>
+          <Text style={styles.sheetTitle}>{modalTitle}</Text>
+          <Pressable
+            accessibilityRole="button" accessibilityLabel="Close"
+            onPress={() => setOpen(false)}
+            hitSlop={12}
+            style={styles.closeBtn}
+          >
+            <X size={20} color="#0A1931" weight="bold" />
+          </Pressable>
+        </View>
 
-          <View style={styles.sheet}>
-            <View style={styles.dragHandle} />
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{modalTitle}</Text>
+        {searchable && <TextInput accessibilityLabel={`Search ${modalTitle}`} placeholder="Type to search" value={query} onChangeText={setQuery}
+          autoCorrect={false} style={[styles.trigger, { margin: 14, fontFamily: 'GeneralSans-Regular' }]} />}
+        <FlatList
+          data={searchable ? options.filter((o) => o.value === '__other__' || o.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : options}
+          keyExtractor={(item) => item.value}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => {
+            const isSelected = String(item.value) === String(value);
+            return (
               <Pressable
-                accessibilityRole="button" accessibilityLabel="Close"
-                onPress={() => setOpen(false)}
-                hitSlop={12}
-                style={styles.closeBtn}
+                onPress={() => {
+                  onChange(item.value);
+                  setOpen(false);
+                }}
+                style={({ pressed }) => [
+                  styles.optionRow,
+                  isSelected && styles.optionRowSelected,
+                  pressed && styles.optionRowPressed,
+                ]}
               >
-                <X size={20} color="#0A1931" weight="bold" />
+                <Text
+                  style={[
+                    styles.optionLabel,
+                    isSelected && styles.optionLabelSelected,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+                {isSelected && (
+                  <Check size={18} color="#5F4DB2" weight="bold" />
+                )}
               </Pressable>
-            </View>
-
-            {searchable && <TextInput accessibilityLabel={`Search ${modalTitle}`} placeholder="Type to search" value={query} onChangeText={setQuery}
-              autoCorrect={false} style={[styles.trigger, { margin: 14, fontFamily: 'GeneralSans-Regular' }]} />}
-            <FlatList
-              data={searchable ? options.filter((o) => o.value === '__other__' || o.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : options}
-              keyExtractor={(item) => item.value}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator
-              contentContainerStyle={styles.listContent}
-              renderItem={({ item }) => {
-                const isSelected = String(item.value) === String(value);
-                return (
-                  <Pressable
-                    onPress={() => {
-                      onChange(item.value);
-                      setOpen(false);
-                    }}
-                    style={({ pressed }) => [
-                      styles.optionRow,
-                      isSelected && styles.optionRowSelected,
-                      pressed && styles.optionRowPressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.optionLabel,
-                        isSelected && styles.optionLabelSelected,
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                    {isSelected && (
-                      <Check size={18} color="#5F4DB2" weight="bold" />
-                    )}
-                  </Pressable>
-                );
-              }}
-            />
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+            );
+          }}
+        />
+      </BottomSheet>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   trigger: {
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#FFFFFF',
@@ -201,41 +179,12 @@ const styles = StyleSheet.create({
   triggerText: {
     flex: 1,
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#0A1931',
   },
   triggerPlaceholder: {
     color: '#9AA1AE',
     fontFamily: 'GeneralSans-Regular',
-  },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(10, 25, 49, 0.45)',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '72%',
-    paddingBottom: Platform.OS === 'ios' ? 28 : 18,
-    shadowColor: '#0A1931',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  dragHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#DDD6C7',
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 4,
   },
   sheetHeader: {
     flexDirection: 'row',

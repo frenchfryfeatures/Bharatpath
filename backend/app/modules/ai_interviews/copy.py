@@ -20,27 +20,39 @@ from app.modules.ai_interviews.domain import (
     KEEP_AT_MOST_DAYS,
     KIND_AUDIO,
     KIND_VIDEO,
+    KINDS,
     QUESTIONS,
 )
 
 _MINUTES: Final = ANSWER_SECONDS // 60
 
 
-def package_terms(*, kind: str, seats: int) -> tuple[str, ...]:
-    """Shown before payment, and kept word for word with the checkout."""
+def package_terms(*, kind: str, seats: int, feedback: bool) -> tuple[str, ...]:
+    """Shown before payment, and kept word for word with the checkout. `feedback`
+    is whether it is being written now: nobody is sold what is switched off."""
     recorded = "video" if kind == KIND_VIDEO else "audio"
     return (
         f"{QUESTIONS} questions in each interview, answered on {recorded}, "
         f"up to {_MINUTES} minutes each.",
         f"{seats} interview seats for this job. An invitation holds a seat for "
         f"{INVITATION_DAYS} days and gives it back if the applicant never starts.",
+        *(
+            (
+                "When an applicant finishes or their time runs out, AI writes feedback on the "
+                "answers for you, in words and with no score. It can be wrong, so watch the "
+                "answers before you decide.",
+            )
+            if feedback
+            else ()
+        ),
         "You can add Priority questions after payment. They are always asked and count "
         f"towards the {QUESTIONS}.",
         "The package belongs to this job and cannot be moved. You can buy more seats later, "
         "audio or video.",
         "Unused seats are not refunded.",
-        f"Recordings are deleted {KEEP_AFTER_DECISION_DAYS} days after you decide or close the "
-        f"job, and never kept longer than {KEEP_AT_MOST_DAYS} days.",
+        f"Recordings{' and feedback' if feedback else ''} are deleted "
+        f"{KEEP_AFTER_DECISION_DAYS} days after you decide or close the job, and never kept "
+        f"longer than {KEEP_AT_MOST_DAYS} days.",
         "GST is added to the price.",
     )
 
@@ -50,7 +62,7 @@ def package_terms(*, kind: str, seats: int) -> tuple[str, ...]:
 # ---------------------------------------------------------------------------
 #: Bump with any change to the words below. An interview keeps the version it
 #: was started under.
-CONSENT_VERSION: Final = "placeholder-1-2026-12-24"
+CONSENT_VERSION: Final = "placeholder-2-2026-12-30"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +75,18 @@ class Consent:
 
 def consent_version(kind: str) -> str:
     return f"{kind.lower()}-{CONSENT_VERSION}"
+
+
+#: The wordings that tell the student an AI writes feedback for the employer. **An
+#: interview started under any other never gets it**, and the database refuses the
+#: first wording too (0067). A new wording that still says so is added here.
+FEEDBACK_CONSENTS: Final = frozenset(
+    f"{kind.lower()}-{version}" for kind in KINDS for version in ("placeholder-2-2026-12-30",)
+)
+
+
+def covers_feedback(version: str | None) -> bool:
+    return version in FEEDBACK_CONSENTS
 
 
 def consent(*, kind: str, company: str) -> Consent:
@@ -81,10 +105,17 @@ def consent(*, kind: str, company: str) -> Consent:
         "text. That text, your resume without your contact details, and the job description go "
         "to OpenAI, which writes your next question. OpenAI may keep a copy for up to 30 days "
         "to check for misuse.",
-        f"We delete the recording {KEEP_AFTER_DECISION_DAYS} days after {company} decides on your "
-        f"application or closes the job, and never keep it longer than {KEEP_AT_MOST_DAYS} days. "
-        "If you withdraw your application or delete your account, it is deleted then.",
-        "No computer scores this interview. It does not change your Bharatpath Score.",
+        f"When you finish, or your 24 hours run out, OpenAI also writes feedback on your answers "
+        f"for {company}: what you said, what was strong, what was missing and what they could "
+        "ask you next. It gives no score. "
+        f" It goes to {company} with your answers in text, and not to you.",
+        f"AI can make mistakes. People at {company} decide about your application, and they are "
+        "told to watch your answers first.",
+        f"We delete the recording, the text and the feedback {KEEP_AFTER_DECISION_DAYS} days after "
+        f"{company} decides on your application or closes the job, and never keep them longer than "
+        f"{KEEP_AT_MOST_DAYS} days. If you withdraw your application or delete your account, they "
+        "are deleted then.",
+        "This interview does not change your Bharatpath Score.",
     ]
     if video:
         statements.insert(
@@ -98,7 +129,8 @@ def consent(*, kind: str, company: str) -> Consent:
         statements=tuple(statements),
         confirmations=(
             *(("I am 18 or older.",) if video else ()),
-            f"I agree to being recorded, and to {company} playing the recording.",
+            f"I agree to being recorded, to {company} playing the recording, and to AI writing "
+            f"feedback on my answers for {company}.",
         ),
     )
 

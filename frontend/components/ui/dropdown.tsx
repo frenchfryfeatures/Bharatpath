@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { createPortal } from "react-dom";
+import { usePresence } from "@/hooks/use-presence";
 import { useFloatingPanel } from "@/lib/hooks/use-floating-panel";
 
 export interface DropdownOption<T extends string = string> {
@@ -65,6 +66,8 @@ export function Dropdown<T extends string = string>({
   overlayParent,
 }: DropdownProps<T>) {
   const [open, setOpen] = useState(false);
+  const menu = usePresence(open && !disabled, 100);
+  const [triggerTop, setTriggerTop] = useState(0);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -108,6 +111,15 @@ export function Dropdown<T extends string = string>({
     };
   }, [open, menuStyle.visibility]);
 
+  function prepareMenu(trigger: HTMLElement) {
+    setOwner(
+      overlayOwner ??
+        trigger.closest<HTMLElement>("[data-overlay-owner]")?.dataset
+          .overlayOwner,
+    );
+    setTriggerTop(trigger.getBoundingClientRect().top);
+  }
+
   function closeMenu() {
     typeahead.current.text = "";
     setOpen(false);
@@ -143,21 +155,13 @@ export function Dropdown<T extends string = string>({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={(event) => {
-          setOwner(
-            overlayOwner ??
-              event.currentTarget.closest<HTMLElement>("[data-overlay-owner]")
-                ?.dataset.overlayOwner,
-          );
+          prepareMenu(event.currentTarget);
           setOpen((current) => !current);
         }}
         onKeyDown={(event) => {
           if (["ArrowDown", "ArrowUp"].includes(event.key)) {
             event.preventDefault();
-            setOwner(
-              overlayOwner ??
-                event.currentTarget.closest<HTMLElement>("[data-overlay-owner]")
-                  ?.dataset.overlayOwner,
-            );
+            prepareMenu(event.currentTarget);
             setOpen(true);
           }
           if (event.key === "Escape" && open) {
@@ -214,14 +218,17 @@ export function Dropdown<T extends string = string>({
       </button>
 
       {/* Menu */}
-      {open &&
-        !disabled &&
+      {menu.mounted &&
         createPortal(
           <div
             ref={menuRef}
             id={menuId}
             data-overlay-owner={owner}
             data-overlay-parent={overlayParent}
+            data-popup="menu"
+            data-side={Number(menuStyle.top) < triggerTop ? "top" : "bottom"}
+            data-state={menuStyle.visibility === "visible" ? menu.state : "closing"}
+            inert={menu.state === "closing"}
             style={menuStyle}
             aria-label={ariaLabel || placeholder}
             tabIndex={-1}

@@ -1,74 +1,74 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 
 import { AccountDestinationLoading } from "@/components/common/account-destination-loading";
+import { CouldNotLoad } from "@/features/student/onboarding/components/could-not-load";
+import { OPEN_BEFORE_HOME } from "@/features/student/onboarding/onboarding-step";
 import { useSessionIdentity } from "@/lib/auth/use-session-identity";
-import { useGetCareerProfileQuery } from "@/features/student/profile/career-api";
-import { blocksOnboarding, isStudentOnboardingComplete } from "@/features/student/onboarding/onboarding-status";
-import { useGetResumeVersionsQuery, useGetStudentProfileQuery } from "@/store/student";
+import { useGetOnboardingStateQuery } from "@/store/student/onboarding.api";
 
+import { UnfinishedSignUp } from "./unfinished-sign-up";
+import { useStudentLogout } from "./use-student-logout";
+
+const SIGN_UP = "/signup/student";
+/** Before Home the plans are a page of sign-up, so that nobody meets two of them. */
+const MEMBERS_PLANS = "/student/subscription";
+/** An older answer is asked for again before anybody is moved by it: they may have paid in another tab. */
+const FRESH_MS = 3_000;
+
+const isOpen = (pathname: string) =>
+  pathname !== MEMBERS_PLANS && OPEN_BEFORE_HOME.some((page) => pathname === page || pathname.startsWith(`${page}/`));
+
+/**
+ * Around every page of the portal. The server says who may open Home. The first
+ * time it does is enough: after that nothing here takes away a page, or what is
+ * being typed on it.
+ */
 export function StudentOnboardingGate({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const logOut = useStudentLogout();
   const { user, isResolving, isUnreachable, retry } = useSessionIdentity();
-  const role = user?.role;
-  const skip = role !== "STUDENT" || user?.backendRole === "NO_ACTIVE_MEMBERSHIP";
-  const profile = useGetStudentProfileQuery(undefined, { skip });
-  const career = useGetCareerProfileQuery(undefined, { skip });
-  const versions = useGetResumeVersionsQuery(undefined, { skip });
-  const checking = profile.isLoading || career.isLoading || versions.isLoading;
-  const complete = Boolean(
-    profile.data && career.data && versions.data &&
-    isStudentOnboardingComplete(profile.data, career.data, versions.data),
-  );
+  const student = user?.role === "STUDENT" && user.backendRole !== "NO_ACTIVE_MEMBERSHIP";
+  const person = student ? user.id || user.email : null;
+  const [member, setMember] = useState<string | null>(null);
+  const [answered, setAnswered] = useState(false);
+
+  const home = person !== null && member === person;
+  const { data, isError, isFetching, fulfilledTimeStamp, refetch } = useGetOnboardingStateQuery(undefined, {
+    skip: !person || home,
+    refetchOnFocus: false,
+    refetchOnReconnect: false,
+  });
+  const step = person && !home ? data?.next_step : undefined;
+  if (step === "HOME") setMember(person);
+  if (person && !answered && (data || isError)) setAnswered(true);
+
+  const open = isOpen(pathname);
+  const waiting = Boolean(step) && step !== "HOME" && !open && !isFetching && !isError;
 
   useEffect(() => {
-    if (isUnreachable) return;
-    if (!user && !isResolving) {
-      router.replace("/login");
-      return;
-    }
-    if (role && role !== "STUDENT") {
-      router.replace("/login");
-      return;
-    }
-    if (isResolving) return;
-    if (user?.backendRole === "NO_ACTIVE_MEMBERSHIP") {
-      router.replace("/signup/student");
-      return;
-    }
-    if (role === "STUDENT" && !checking && profile.data && career.data && versions.data && !complete) {
-      router.replace("/signup/student");
-    }
-  }, [user, isResolving, isUnreachable, role, profile.data, career.data, versions.data, complete, checking, router]);
+    if (isUnreachable || isResolving) return;
+    if (!user || user.role !== "STUDENT") router.replace("/login");
+    else if (user.backendRole === "NO_ACTIVE_MEMBERSHIP") router.replace(SIGN_UP);
+  }, [user, isResolving, isUnreachable, router]);
 
-  // This is around every page of the portal: once it has opened, a refresh
-  // that fails must not take away the page and what is being typed on it.
-  if (isUnreachable || blocksOnboarding(complete, [profile, career, versions])) {
-    return (
-      <div className="mx-auto max-w-md p-8 text-center text-sm text-[#3A4761]">
-        <p>Could not check your onboarding progress.</p>
-        <button
-          type="button"
-          className="mt-4 rounded-full bg-[#5F4DB2] px-5 py-2 font-semibold text-white"
-          onClick={() => {
-            // The checks below have not started until we know who this is.
-            if (isUnreachable) return retry();
-            void profile.refetch();
-            void career.refetch();
-            void versions.refetch();
-          }}
-        >
-          Try again
-        </button>
-      </div>
-    );
+  useEffect(() => {
+    if (!waiting) return;
+    if (Date.now() - (fulfilledTimeStamp ?? 0) < FRESH_MS) router.replace(SIGN_UP);
+    else void refetch();
+  }, [waiting, fulfilledTimeStamp, refetch, router]);
+
+  // Help and the other open pages do not need an answer, only one try at the right menu.
+  if (home || step === "HOME" || (person && open && answered)) {
+    return <UnfinishedSignUp value={step && step !== "HOME" ? step : null}>{children}</UnfinishedSignUp>;
   }
-
-  if (!complete || checking) {
-    return <AccountDestinationLoading />;
+  // Nothing has been drawn here yet, so there is nothing to lose.
+  const unanswered = isUnreachable || (person !== null && isError && !open);
+  if (unanswered) {
+    return <CouldNotLoad onRetry={() => (isUnreachable ? retry() : void refetch())} onLogOut={() => void logOut()} />;
   }
-
-  return <>{children}</>;
+  return <AccountDestinationLoading />;
 }

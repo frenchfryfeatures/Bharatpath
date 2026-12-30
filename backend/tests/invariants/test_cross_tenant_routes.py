@@ -514,6 +514,10 @@ CROSS_TENANT_CASES: dict[tuple[str, str], Case] = {
         "GET",
         f"{API}/employer/ai-interviews/applications/{{application_id}}/recordings",
     ): _ai_interview_applicant_case("GET", "/recordings"),
+    (
+        "GET",
+        f"{API}/employer/ai-interviews/applications/{{application_id}}/feedback",
+    ): _ai_interview_applicant_case("GET", "/feedback"),
 }
 
 

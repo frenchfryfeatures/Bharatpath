@@ -15,6 +15,7 @@ import {
   type ChipTone,
 } from "@/features/student/components";
 import { formatDateTime } from "@/features/student/formatters";
+import { fieldClass, selectFieldClass } from "@/features/student/onboarding/components/ui";
 import { StudentPage, StudentTopBar } from "@/features/student/shell";
 import { Skeleton } from "@/components/common/loading";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
@@ -34,6 +35,7 @@ import {
 } from "@/store/student/support.api";
 import { BackLink } from "@/components/common/back-link";
 
+import { BlockedEmployers } from "./employer-safety";
 import { YourDisputes } from "./your-disputes";
 
 export const TOPIC_LABEL: Record<SupportTopic, string> = {
@@ -68,8 +70,7 @@ const STATE_TONE: Record<SupportThreadState, ChipTone> = {
 const MAX_SUBJECT = 120;
 const MAX_BODY = 4000;
 
-const fieldClass =
-  "w-full rounded-[12px] border border-[#D9D2E6] bg-white px-3 py-2.5 text-[14px] leading-5 text-[#0A1931] outline-none transition focus:border-[#5F4DB2] focus:shadow-[0_0_0_3px_rgba(95,77,178,.15)]";
+const boxClass = `${fieldClass} border-[#E7E0D4]`;
 
 function isTopic(value: string | null): value is SupportTopic {
   return value !== null && value in TOPIC_LABEL;
@@ -112,6 +113,7 @@ export function StudentSupportPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
         <div className={`${showingDetail ? "hidden lg:flex" : "flex"} min-w-0 flex-col gap-4`}>
+          <BlockedEmployers />
           <YourDisputes />
           <section aria-label="Your tickets">
             <StudentCard padded={false} className="overflow-hidden">
@@ -257,6 +259,8 @@ function NewConversation({
           <span className="text-[13px] font-semibold text-[#0A1931]">What is it about?</span>
           <SelectDropdown
             ariaLabel="What is it about?"
+            containerClassName={selectFieldClass}
+            className="!border-[#E7E0D4]"
             value={topic}
             onChange={(next) => changeTopic(next as SupportTopic)}
             options={Object.entries(TOPIC_LABEL).map(([value,label])=>({value,label}))}
@@ -265,7 +269,7 @@ function NewConversation({
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-[#0A1931]">Subject</span>
           <input
-            className={fieldClass}
+            className={boxClass}
             value={subject}
             maxLength={MAX_SUBJECT}
             onChange={(event) => setSubject(event.target.value)}
@@ -274,7 +278,7 @@ function NewConversation({
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-[#0A1931]">Message</span>
           <textarea
-            className={`${fieldClass} min-h-[140px] resize-y`}
+            className={`${boxClass} min-h-[140px] resize-y`}
             value={body}
             maxLength={MAX_BODY}
             autoFocus
@@ -415,26 +419,24 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
           </PillButton>
         ) : null}
       </header>
-      {asking && data.state !== "CLOSED" ? (
-        <ConfirmModal
-          open
-          variant="student"
-          title="Mark this ticket solved?"
-          description="It will move to Closed. If you write again, it reopens."
-          confirmLabel="Mark solved"
-          cancelLabel="Not yet"
-          icon={<CheckCircle2 size={20} />}
-          confirmLoading={closing.isLoading}
-          onClose={() => setAsking(false)}
-          onConfirm={() => void markSolved()}
-        >
-          {closeError ? (
-            <p role="alert" className="text-[13px] font-semibold text-[#B42318]">
-              {closeError}
-            </p>
-          ) : null}
-        </ConfirmModal>
-      ) : null}
+      <ConfirmModal
+        open={asking && data.state !== "CLOSED"}
+        variant="student"
+        title="Mark this ticket solved?"
+        description="It will move to Closed. If you write again, it reopens."
+        confirmLabel="Mark solved"
+        cancelLabel="Not yet"
+        icon={<CheckCircle2 size={20} />}
+        confirmLoading={closing.isLoading}
+        onClose={() => setAsking(false)}
+        onConfirm={() => void markSolved()}
+      >
+        {closeError ? (
+          <p role="alert" className="text-[13px] font-semibold text-[#B42318]">
+            {closeError}
+          </p>
+        ) : null}
+      </ConfirmModal>
 
       <ol className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-5 py-4" aria-live="polite">
         {entries.map(({ at, event, message }) => {
@@ -486,7 +488,7 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
         </label>
         <textarea
           id={`reply-${id}`}
-          className={`${fieldClass} min-h-[80px] resize-y`}
+          className={`${boxClass} min-h-24 resize-y`}
           value={reply}
           maxLength={MAX_BODY}
           placeholder="Write a reply…"

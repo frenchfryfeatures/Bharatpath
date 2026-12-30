@@ -12,6 +12,7 @@ import { configureNotificationPresentation } from '@/services/notifications/devi
 import { AppAlertRoot } from '@/components/feedback/AppAlert';
 import { AppToastRoot } from '@/components/feedback/AppToast';
 import { PushNotificationBridge } from '@/components/PushNotificationBridge';
+import { OnboardingGate } from '@/components/OnboardingGate';
 import { installGlobalErrorLogger, logger } from '@/utils/logger';
 import { getBaseUrl } from '@/services/api/client';
 import { SystemNavigationFrame } from '@/components/layout/SystemNavigationFrame';
@@ -68,8 +69,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <PushNotificationBridge />
+      <OnboardingGate />
       <AppProvider>
-        <SystemNavigationFrame manageNativeBar>
+        <SystemNavigationFrame manageNativeBar path={pathname}>
           <ThemeProvider value={APP_THEME}>
           <Stack screenOptions={{ headerShown: false, navigationBarHidden: false, autoHideHomeIndicator: false, contentStyle: SCREEN_BACKGROUND }}>
             <Stack.Screen name="index" />

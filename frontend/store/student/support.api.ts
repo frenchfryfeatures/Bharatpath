@@ -53,6 +53,8 @@ export type MyDispute = {
   resolved_at: string | null;
 };
 
+export type EmployerBlock = { job_id: string; name: string };
+
 export const supportApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getSupportThreads: builder.query<{ items: SupportThreadSummary[]; unread_count: number }, void>({
@@ -83,7 +85,32 @@ export const supportApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `/candidate/support/threads/${id}/close`, method: "POST" }),
       invalidatesTags: ["Support"],
     }),
-    getMyDisputes: builder.query<MyDispute[], void>({ query: () => "/disputes" }),
+    employerBlocks: builder.query<EmployerBlock[], string | void>({
+      query: (job) => ({
+        url: "/candidate/applications/employer-blocks",
+        params: job ? { job_id: job } : undefined,
+      }),
+      providesTags: [{ type: "Student", id: "EMPLOYER_BLOCKS" }],
+    }),
+    changeEmployerBlock: builder.mutation<void, { job: string; block: boolean }>({
+      query: ({ job, block }) => ({
+        url: "/candidate/applications/employer-blocks/" + encodeURIComponent(job),
+        method: block ? "PUT" : "DELETE",
+      }),
+      invalidatesTags: (_data, error) => error ? [] : ["Application", "Job", "Student"],
+    }),
+    reportMessage: builder.mutation<MyDispute, string>({
+      query: (description) => ({
+        url: "/disputes",
+        method: "POST",
+        body: { kind: "OTHER", description },
+      }),
+      invalidatesTags: ["Support"],
+    }),
+    getMyDisputes: builder.query<MyDispute[], void>({
+      query: () => "/disputes",
+      providesTags: ["Support"],
+    }),
   }),
 });
 
@@ -94,4 +121,7 @@ export const {
   usePostSupportMessageMutation,
   useCloseSupportThreadMutation,
   useGetMyDisputesQuery,
+  useReportMessageMutation,
+  useLazyEmployerBlocksQuery,
+  useChangeEmployerBlockMutation,
 } = supportApi;

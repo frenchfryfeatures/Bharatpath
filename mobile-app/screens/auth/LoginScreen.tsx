@@ -6,10 +6,10 @@ import {
   Pressable,
   ScrollView,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -20,7 +20,7 @@ import {
   EyeSlash,
   WarningCircle,
 } from 'phosphor-react-native';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Colors, FormBox, FormText, Radii, Spacing } from '@/theme/tokens';
 import { signInWithEmail, AuthSession, CandidateProfileResponse } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
 import { useAuthContext } from '@/context/AuthContext';
@@ -147,9 +147,8 @@ export function LoginScreen({
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        <KeyboardAvoidingView
+        <KeyboardFrame
           style={styles.keyboardAvoid}
-          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -326,7 +325,7 @@ export function LoginScreen({
             </View>
 
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </View>
   );
@@ -444,9 +443,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface.card,
     borderWidth: 1.5,
     borderColor: Colors.surface.border,
-    borderRadius: Radii.input,
+    borderRadius: FormBox.borderRadius,
     paddingHorizontal: Spacing.base,
-    minHeight: 52,
+    minHeight: FormBox.minHeight,
   },
   inputWrapperFocused: {
     borderColor: Colors.brandAccent,
@@ -454,7 +453,7 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     fontFamily: 'GeneralSans-Regular',
-    fontSize: 15,
+    fontSize: FormText,
     color: Colors.navy,
     paddingVertical: Platform.OS === 'ios' ? 0 : 8,
   },
@@ -463,7 +462,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: Colors.brandAccent,
-    height: 54,
+    height: 48,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

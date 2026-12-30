@@ -1,5 +1,9 @@
 # Resume-first candidate onboarding
 
+> The app's flow is newer than the steps below (2026-12-28). A student can also hold several
+> jobs, internships, projects and degrees (2026-12-29): `backend-guide/05`,
+> `/candidate/profile/career`. The website still has the steps below.
+
 Web and mobile now use the same backend-owned career field definitions and
 validation rules. Career data belongs to the authenticated candidate ID. Passwords
 and confirmation passwords remain in Cognito/client memory and are never saved in

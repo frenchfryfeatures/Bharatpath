@@ -232,7 +232,7 @@ function Strength({ value }: { value: NonNullable<ProfileInsights['strength']> }
           accessibilityHint={step.benefit}
           onPress={() =>
             router.push(
-              step.key === 'resume' ? '/resume-details' : step.key === 'photo' ? '/you' : '/profile-details',
+              step.key === 'resume' ? '/resume-details' : step.key === 'photo' ? '/you' : { pathname: '/profile-details', params: { field: step.key } },
             )
           }
         >

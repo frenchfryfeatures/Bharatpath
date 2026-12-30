@@ -36,36 +36,44 @@ export function YourDisputes() {
     <StudentCard>
       <h2 className="text-[16px] font-bold text-[#0A1931]">Your disputes</h2>
       <ul className="divide-y divide-[#EEE9F5]">
-        {disputes.data.map((dispute) => (
-          <li key={dispute.id} className="flex flex-col gap-2 py-3 last:pb-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <h3 className="text-[14px] font-semibold text-[#0A1931]">{TITLE[dispute.kind]}</h3>
-              <span className="text-[11px] text-[#5F6B80]">{formatDate(dispute.created_at)}</span>
-            </div>
-            <p className="whitespace-pre-wrap text-[13px] leading-5 text-[#3A4761]">
-              {dispute.source === "HIRE_DISPUTE"
-                ? "You told us this hire did not happen."
-                : dispute.description}
-            </p>
-            {dispute.resolved_at ? (
-              <div className="rounded-[12px] bg-[#F3F0FA] px-3 py-2.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="text-[11px] font-bold text-[#5F4DB2]">Our reply</span>
-                  <span className="text-[11px] text-[#5F6B80]">
-                    {formatDate(dispute.resolved_at)}
-                  </span>
-                </div>
-                <p className="mt-1 whitespace-pre-wrap text-[14px] leading-5 text-[#0A1931]">
-                  {dispute.resolution}
-                </p>
+        {disputes.data.map((dispute) => {
+          const report =
+            dispute.kind === "OTHER"
+              ? dispute.description.match(/^(Employer message|Employer or job|AI reply) report\n/)?.[0]
+              : undefined;
+          return (
+            <li key={dispute.id} className="flex flex-col gap-2 py-3 last:pb-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <h3 className="text-[14px] font-semibold text-[#0A1931]">
+                  {report?.trim() ?? TITLE[dispute.kind]}
+                </h3>
+                <span className="text-[11px] text-[#5F6B80]">{formatDate(dispute.created_at)}</span>
               </div>
-            ) : (
-              <p className="text-[13px] leading-5 text-[#5F6B80]">
-                We are looking into it. We will tell you when we have an answer.
+              <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#3A4761]">
+                {dispute.source === "HIRE_DISPUTE"
+                  ? "You told us this hire did not happen."
+                  : dispute.description.slice(report?.length)}
               </p>
-            )}
-          </li>
-        ))}
+              {dispute.resolved_at ? (
+                <div className="rounded-[12px] bg-[#F3F0FA] px-3 py-2.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="text-[11px] font-bold text-[#5F4DB2]">Our reply</span>
+                    <span className="text-[11px] text-[#5F6B80]">
+                      {formatDate(dispute.resolved_at)}
+                    </span>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap text-[14px] leading-5 text-[#0A1931]">
+                    {dispute.resolution}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[13px] leading-5 text-[#5F6B80]">
+                  We are looking into it. We will tell you when we have an answer.
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </StudentCard>
   );

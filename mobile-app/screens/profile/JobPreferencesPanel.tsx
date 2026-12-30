@@ -7,8 +7,8 @@
  * suggestions and salary formatting -- so it looks like onboarding.
  *
  * Every choice with a known list is a dropdown showing all its options;
- * fields that take several answers add each pick as a removable chip. Open
- * only once the profile is complete (the server answers 409 before that).
+ * fields that take several answers add each pick as a removable chip. Open to
+ * everyone, however little of the profile is filled in (2026-12-29).
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -28,9 +28,10 @@ import {
 } from '@/components/inputs/DropdownSelect';
 import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
 import { AppAlert } from '@/components/feedback/AppAlert';
-import { formatSalaryInput } from '@/utils/salaryInput';
-import { formatSalaryDisplay, parseSalaryInput } from '@/screens/onboarding/conversationValidation';
+import { formatSalaryDisplay, formatSalaryInput } from '@/utils/salaryInput';
+import { parseSalaryInput } from '@/screens/onboarding/conversationValidation';
 import { ApiError } from '@/services/api/client';
+import { FormBox, FormText } from '@/theme/tokens';
 import {
   getJobPreferenceOptions,
   getJobPreferences,
@@ -157,11 +158,7 @@ function MultiSelectField({
   );
 }
 
-export function JobPreferencesPanel({
-  onOpenProfile,
-}: {
-  onOpenProfile?: () => void;
-}) {
+export function JobPreferencesPanel() {
   const [loaded, setLoaded] = useState<JobPreferencesResponse | null>(null);
   const [options, setOptions] = useState<JobPreferenceOptions | null>(null);
   // Keep a missing backend route retryable after the server is updated.
@@ -187,7 +184,7 @@ export function JobPreferencesPanel({
     }
   }, []);
 
-  // Every visit: the profile may have been completed in the meantime.
+  // Every visit: the profile may have changed in the meantime.
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -233,26 +230,6 @@ export function JobPreferencesPanel({
         >
           <Text style={styles.secondaryButtonText}>Try again</Text>
         </Pressable>
-      </View>
-    );
-  }
-  if (!loaded.profile_completed) {
-    return (
-      <View style={[styles.card, styles.center]}>
-        <Text style={styles.title}>Finish your profile first</Text>
-        <Text style={[styles.help, { textAlign: 'center' }]}>
-          Job preferences open once your profile is complete. They decide which
-          jobs we recommend to you first.
-        </Text>
-        {onOpenProfile && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onOpenProfile}
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryButtonText}>Complete profile</Text>
-          </Pressable>
-        )}
       </View>
     );
   }
@@ -575,22 +552,20 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   input: {
-    minHeight: 52,
-    padding: 14,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#fff',
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#0A1931',
   },
   invalid: { borderColor: '#A33A2B' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   addButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
+    width: FormBox.minHeight,
+    height: FormBox.minHeight,
+    borderRadius: FormBox.borderRadius,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     alignItems: 'center',
@@ -624,7 +599,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryButton: {
-    minHeight: 52,
+    minHeight: 48,
     paddingHorizontal: 22,
     borderRadius: 999,
     backgroundColor: '#5F4DB2',
@@ -637,7 +612,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   secondaryButton: {
-    minHeight: 52,
+    minHeight: 48,
     paddingHorizontal: 18,
     borderRadius: 999,
     borderWidth: 1,
@@ -650,5 +625,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0A1931',
   },
-  skeleton: { height: 52, borderRadius: 14, backgroundColor: '#EDE8E1' },
+  skeleton: { height: FormBox.minHeight, borderRadius: FormBox.borderRadius, backgroundColor: '#EDE8E1' },
 });

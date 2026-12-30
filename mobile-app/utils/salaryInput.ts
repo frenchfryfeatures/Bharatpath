@@ -23,3 +23,9 @@ export function salaryCaretPosition(raw: string, formatted: string, caret: numbe
   }
   return formatted.length;
 }
+
+/** "₹7,50,000 / year" */
+export function formatSalaryDisplay(amount: number | null | undefined, currency: unknown = 'INR'): string {
+  if (amount == null || !Number.isFinite(amount)) return 'Not specified';
+  return `${currency === 'USD' ? '$' : '₹'}${new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-IN').format(amount)} / year`;
+}

@@ -504,6 +504,8 @@ async def _write(
     code = template.code.removeprefix("EMAIL_").removeprefix("IN_APP_")
     opts = addressee.options or {}
     uid = addressee.user_id
+    if await repository.contact_blocked(session, uid, code, data):
+        return None
     subject = template.subject
     if channel == "EMAIL":
         if code in copy.SAFE_KEYS:

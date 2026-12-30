@@ -11,10 +11,11 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.candidate.career import progress, stored_details
 from app.modules.candidate.models import CandidateProfile
 
 
@@ -27,8 +28,28 @@ async def get_profile(session: AsyncSession, *, user_id: uuid.UUID) -> Candidate
     return result.scalar_one_or_none()
 
 
+async def _record_progress(
+    session: AsyncSession, user_id: uuid.UUID, *, student: bool
+) -> CandidateProfile:
+    """The upsert holds this row until commit. Use its actual post-write values."""
+    profile = await get_profile(session, user_id=user_id)
+    assert profile is not None
+    details = stored_details(profile.career, profile.city)
+    percent, missing = progress(details, profile.full_name)
+    profile.profile_percent = percent
+    if student and not missing:
+        profile.career = {**profile.career, "completed": True}
+    await session.flush()
+    return profile
+
+
 async def set_location(
-    session: AsyncSession, *, user_id: uuid.UUID, city: str | None, state_code: str | None
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    city: str | None,
+    state_code: str | None,
+    student: bool = True,
 ) -> CandidateProfile:
     """Upsert, so the first save and every later one are the same statement and
     two concurrent saves cannot both try to insert."""
@@ -40,13 +61,15 @@ async def set_location(
             set_={"city": city, "state_code": state_code, "updated_at": func.now()},
         )
     )
-    profile = await get_profile(session, user_id=user_id)
-    assert profile is not None  # just written in this transaction
-    return profile
+    return await _record_progress(session, user_id, student=student)
 
 
 async def set_full_name(
-    session: AsyncSession, *, user_id: uuid.UUID, full_name: str
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    full_name: str,
+    student: bool = True,
 ) -> CandidateProfile:
     """Upsert the name alone, leaving the location as it was."""
     await session.execute(
@@ -57,9 +80,7 @@ async def set_full_name(
             set_={"full_name": full_name, "updated_at": func.now()},
         )
     )
-    profile = await get_profile(session, user_id=user_id)
-    assert profile is not None  # just written in this transaction
-    return profile
+    return await _record_progress(session, user_id, student=student)
 
 
 async def set_career(
@@ -78,9 +99,7 @@ async def set_career(
             set_={"career": career, "city": city, "updated_at": func.now()},
         )
     )
-    profile = await get_profile(session, user_id=user_id)
-    assert profile is not None
-    return profile
+    return await _record_progress(session, user_id, student=True)
 
 
 async def link_primary(
@@ -113,6 +132,14 @@ async def link_primary(
     profile = await get_profile(session, user_id=user_id)
     assert profile is not None
     return profile
+
+
+async def set_approved(session: AsyncSession, *, user_id: uuid.UUID, version_id: uuid.UUID) -> None:
+    await session.execute(
+        update(CandidateProfile)
+        .where(CandidateProfile.user_id == user_id)
+        .values(approved_version_id=version_id)
+    )
 
 
 async def lock_profile(session: AsyncSession, user_id: uuid.UUID) -> None:

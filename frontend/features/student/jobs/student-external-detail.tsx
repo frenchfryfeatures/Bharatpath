@@ -7,7 +7,6 @@ import type { ExternalListing } from "@/features/jobs/external-jobs";
 import { externalSalaryLabel } from "@/features/jobs/external-job-summary";
 import { JobDescriptionView, type JobDescriptionData } from "@/features/jobs/job-description-view";
 import { candidateDetailsWithDefaults, WORK_MODE_LABELS } from "@/features/jobs/job-details";
-import { JobFeedback } from "./job-feedback";
 import { JobFooter, primaryCta } from "./job-footer";
 import { DetailRow, HeroChip, JobFactsFrame, JobHeroFrame } from "./job-hero";
 
@@ -94,7 +93,6 @@ export function StudentExternalDetail({
           </section>
         }
       />
-      <JobFeedback />
       <JobFooter>
         <a href={job.apply_url} target="_blank" rel="noopener noreferrer nofollow" onClick={onApply} className={primaryCta}>
           Apply on company site <ArrowUpRight size={18} aria-hidden="true" />

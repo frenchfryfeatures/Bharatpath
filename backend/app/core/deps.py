@@ -231,6 +231,32 @@ def rate_limit(name: str) -> Callable[[TenantContext], Awaitable[None]]:
 
 
 @dataclass(frozen=True, slots=True)
+class SignedInAccount:
+    """A verified account of either pool. No role and no tenant, on purpose."""
+
+    user_id: UUID
+    pool: str
+
+
+async def signed_in_account(
+    session: DbSession,
+    authorization: Annotated[str | None, Header()] = None,
+) -> SignedInAccount:
+    """Who holds this token, with no membership looked up at all.
+
+    For the one route where an account records its own sign-up agreement, which
+    an employer or college does before it has an organisation. Like
+    `current_business_identity`, a route taking this skips the membership
+    check, so it may write about the caller and nothing else.
+    """
+    user, token = await _authenticate(session, authorization)
+    return SignedInAccount(user_id=user.id, pool=token.pool)
+
+
+CurrentSignedInAccount = Annotated[SignedInAccount, Depends(signed_in_account)]
+
+
+@dataclass(frozen=True, slots=True)
 class BusinessIdentity:
     """A verified business-pool account, **with or without a membership**.
 
@@ -327,8 +353,8 @@ def require_permission(
        was told to ask);
     2. CRITICAL only: a sign-in within `staff_recent_auth_seconds`, or 401
        `reauthentication_required` -- the client signs in again;
-    3. an authenticator app enrolled on the Cognito user, or 403
-       `mfa_required` (`staff_mfa_required`, off only on a laptop);
+    3. for non-SUPER_ADMIN staff, an authenticator app enrolled on the Cognito
+       user, or 403 `mfa_required` (`staff_mfa_required`, off only on a laptop);
 
     and then writes a `staff_sensitive_access` audit row -- the permissions,
     the reason if there is one, the route, the caller's IP address and user agent -- in the
@@ -430,7 +456,12 @@ async def _step_up(
         signed_in = user.auth_time
         if signed_in is None or time.time() - signed_in > settings.staff_recent_auth_seconds:
             raise UnauthenticatedError(code="reauthentication_required")
-    if settings.staff_mfa_required and not await _mfa_enrolled(session, user.user_id):
+    is_super_admin = user.staff is not None and user.staff.is_super_admin
+    if (
+        settings.staff_mfa_required
+        and not is_super_admin
+        and not await _mfa_enrolled(session, user.user_id)
+    ):
         raise PermissionDeniedError(code="mfa_required")
     return reason
 

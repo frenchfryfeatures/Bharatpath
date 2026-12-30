@@ -34,7 +34,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   UserCircle,
@@ -146,6 +146,8 @@ export function ProfileScreen({
   refreshing = false,
   onRefresh,
 }: ProfileScreenProps) {
+  // The floating tab bar is 66 tall and stands this high; Logout ends just above it.
+  const insets = useSafeAreaInsets();
   const handleLogout = onLogoutPress || onDeleteAccountPress;
   const displayName = name?.trim() || 'Candidate';
   const displayInitials = initials?.trim() || '?';
@@ -158,7 +160,7 @@ export function ProfileScreen({
       <StatusBar style="dark" animated />
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 84 + Math.max(insets.bottom + 8, 12) }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={
@@ -521,7 +523,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: Spacing.xl,
-    paddingBottom: 96, // The floating tab bar takes 78; Logout ends just above it.
     gap: 20,
   },
   header: {

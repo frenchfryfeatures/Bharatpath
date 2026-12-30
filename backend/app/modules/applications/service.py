@@ -42,10 +42,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
 
 from fastapi import status
+from redis.exceptions import RedisError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditAction, audit_event
+from app.core.cache import get_redis
 from app.core.db import get_session_factory, set_transaction_tenant
 from app.core.deps import EMPLOYER_OWNER, EMPLOYER_RECRUITER
 from app.core.errors import (
@@ -67,7 +69,7 @@ from app.core.pagination import (
 )
 from app.core.ratelimit import enforce
 from app.core.tenant import TenantContext
-from app.modules.applications import repository
+from app.modules.applications import employer_blocks, repository
 from app.modules.applications.domain import (
     DASHBOARD_WINDOW,
     DEFAULT_EXPIRY_RULES,
@@ -162,6 +164,31 @@ from app.modules.scoring import service as scoring_service
 from app.modules.scoring.domain import display_value
 
 logger = get_logger(__name__)
+
+#: Fewer than this looks like nobody is here, so nothing is shown.
+MIN_APPLICATIONS_SHOWN: Final = 100
+
+
+def yesterday_key(day: date) -> str:
+    return f"applications:sent-on:{day.isoformat()}"
+
+
+async def applications_yesterday(session: AsyncSession) -> int | None:
+    """How many applications everybody sent yesterday, counted once a day.
+    A decoration: without the cache there is no number, not a slow page."""
+    day = datetime.now(IST).date() - timedelta(days=1)
+    try:
+        redis = get_redis()
+        kept = await redis.get(yesterday_key(day))
+        if kept is not None:
+            count = int(kept)
+        else:
+            count = await repository.applications_sent_on(session, day=day)
+            await redis.set(yesterday_key(day), count, ex=86_400)
+    except (RedisError, OSError):
+        return None
+    return count if count >= MIN_APPLICATIONS_SHOWN else None
+
 
 #: The `config_values` key replacing `DEFAULT_EXPIRY_RULES`:
 #: `{"inactive_days": n}`, 7 to 365.
@@ -433,6 +460,11 @@ async def _respond(
     jobs = await jobs_service.jobs_for_candidate(
         session, ctx=ctx, job_ids=list({a.job_id for a in applications})
     )
+    blocked = (
+        await repository.blocked_tenants(session, candidate_id=ctx.user_id)
+        if applications
+        else set()
+    )
     out = []
     for application in applications:
         job = jobs.get(application.job_id) or jobs_service.CandidateJobRef()
@@ -445,7 +477,7 @@ async def _respond(
                 employer_logo_url=job.employer_logo_url,
                 stage=application.stage,
                 hire_confirmation=_hire(application),
-                interview=_interview(application),
+                interview=None if application.tenant_id in blocked else _interview(application),
                 created_at=application.created_at,
                 updated_at=application.updated_at,
             )
@@ -507,6 +539,7 @@ async def apply(
         return (await _respond(session, ctx, [existing]))[0], False
 
     job = await jobs_service.open_job_for_application(session, ctx=ctx, job_id=job_id)
+    await employer_blocks.require_contact(session, candidate_id, job.tenant_id)
 
     score = await jobs_service.current_score(session, user_id=candidate_id)
     if score is None:
@@ -688,6 +721,8 @@ async def get_mine(
     party. The employer's notes and which recruiter acted stay with the
     employer."""
     row = await _mine(session, ctx, application_id, for_update=False)
+    if await employer_blocks.blocked(session, row.candidate_id, row.tenant_id):
+        raise ApplicationNotFoundError()
     summary = (await _respond(session, ctx, [row]))[0]
     events = await repository.events_for(session, application_id=row.id)
     return ApplicationDetailResponse(
@@ -1131,6 +1166,8 @@ async def for_ai_interview(
     """The organisation's own application, or a 404. Locked when it is about
     to be moved, so an invitation cannot pass a rejection on the way."""
     row = await _theirs(session, ctx, application_id, for_update=for_update)
+    if for_update:
+        await employer_blocks.require_contact(session, row.candidate_id, row.tenant_id)
     job = await jobs_service.get_job(session, ctx=ctx, job_id=row.job_id)
     return AiInterviewApplication(
         id=row.id,
@@ -1207,6 +1244,7 @@ async def schedule_interview(
         raise InterviewInvalidError(code=refused)
 
     row = await _theirs(session, ctx, application_id, for_update=True)
+    await employer_blocks.require_contact(session, row.candidate_id, row.tenant_id)
     if row.stage != INTERVIEW_STAGE:
         raise InterviewNotAtStageError(params={"stage": row.stage})
     if row.meeting_url == meeting_url and row.interview_at == interview_at:
@@ -1607,6 +1645,7 @@ async def send_message(
     await enforce("applications.message", subject=str(ctx.tenant_id))
 
     row = await _theirs(session, ctx, application_id, for_update=True)
+    await employer_blocks.require_contact(session, row.candidate_id, row.tenant_id)
     if row.stage not in MESSAGEABLE_STAGES:
         raise MessageNotAllowedError(params={"stage": row.stage})
     sent_today = await repository.count_messages_since(
@@ -1675,6 +1714,8 @@ async def messages_for_candidate(
     applications: a lapsed subscriber keeps what was sent to them."""
     row = await _mine(session, ctx, application_id, for_update=False)
     summary = (await _respond(session, ctx, [row]))[0]
+    if await employer_blocks.blocked(session, row.candidate_id, row.tenant_id):
+        return summary, []
     return summary, await repository.messages_for(session, application_id=row.id)
 
 
@@ -1778,6 +1819,7 @@ async def shortlist_candidate(
     tenant_id = await discovery_service.require_shortlistable(
         session, ctx=ctx, candidate_id=candidate_id
     )
+    await employer_blocks.require_contact(session, candidate_id, tenant_id)
     title: str | None = None
     if job_id is not None:
         job = await jobs_service.get_job(session, ctx=ctx, job_id=job_id)
@@ -2060,6 +2102,7 @@ async def accept_invitation(
     candidate already had for the job is used and moved up to SHORTLISTED.
     """
     candidate_id, row = await _my_invitation(session, ctx, shortlist_id, for_update=False)
+    await employer_blocks.require_contact(session, candidate_id, row.tenant_id)
     if row.status == "ACCEPTED":
         return (await _invitations(session, ctx, [row]))[0]
     if row.status != "INVITED":

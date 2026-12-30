@@ -294,7 +294,8 @@ async def test_dates_a_save_would_refuse_do_not_stop_a_cv_filling_the_profile(
     details = drafted.json()["details"]
     assert (details["company_name"], details["employment_start"]) == ("Reliance Retail", "2024-06")
     assert details["starting_year"] == 2012
-    assert (details["employment_end"], details["passing_year"]) == ("", None)
+    # Allowed since 2026-12-29: a job may end in the month it began.
+    assert (details["employment_end"], details["passing_year"]) == ("2024-06", None)
 
 
 async def test_a_typed_start_is_never_paired_with_the_end_an_older_cv_gives(

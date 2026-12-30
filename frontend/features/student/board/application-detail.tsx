@@ -15,7 +15,9 @@ import {
   JobDescriptionView,
 } from "@/features/jobs";
 import { useGetStudentJobQuery } from "@/store/student";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { EmployerSafety } from "@/features/student/support/employer-safety";
+import { ReportMessage } from "@/features/student/support/report-message";
 import { useGetApplicationMessagesQuery } from "@/store/student/learning.api";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import {
@@ -66,6 +68,7 @@ export function ApplicationDetail() {
   const params = useParams<{ id: string }>();
   const application = useGetStudentApplicationQuery(params.id);
   const messages = useGetApplicationMessagesQuery(params.id);
+  const router = useRouter();
   const [withdraw, withdrawState] = useWithdrawStudentApplicationMutation();
   const [confirmHire, confirmState] = useConfirmStudentHireMutation();
   const [disputeHire, disputeState] = useDisputeStudentHireMutation();
@@ -205,6 +208,13 @@ export function ApplicationDetail() {
                 {status.label}
               </span>
             </div>
+            <EmployerSafety
+              jobId={item.jobId}
+              name={employer}
+              content={item.jobTitle ?? employer}
+              // Blocking hides this application too, so there is nothing to stay for.
+              onChange={(blocked) => { if (blocked) router.replace("/student/board"); }}
+            />
           </section>
 
           <div className="flex flex-col gap-3">
@@ -382,6 +392,13 @@ export function ApplicationDetail() {
                           <span className="sr-only"> (opens in a new tab)</span>
                         </a>
                       ) : null}
+                      <ReportMessage source={{
+                        type: "employer",
+                        applicationId: item.id,
+                        messageId: message.id,
+                        employer: message.employer_name || item.employerName || "Employer",
+                        body: message.body,
+                      }} />
                     </li>
                   );
                 })}
@@ -426,29 +443,27 @@ export function ApplicationDetail() {
       </div>
       {/* The job as posted, under the actions (2026-11-23). */}
       <AppliedJobDescription jobId={item.jobId} />
-      {action?.allowed && (
-        <ConfirmModal
-          open
-          variant="student"
-          title={action.title}
-          description={action.description}
-          confirmLabel={action.label}
-          icon={action.icon}
-          tone={pending?.action === "withdraw" ? "danger" : "default"}
-          confirmLoading={busy}
-          onClose={() => setPending(null)}
-          onConfirm={submitAction}
-        >
-          {failure && (
-            <p
-              role="alert"
-              className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
-            >
-              {failure}
-            </p>
-          )}
-        </ConfirmModal>
-      )}
+      <ConfirmModal
+        open={!!action?.allowed}
+        variant="student"
+        title={action?.title ?? ""}
+        description={action?.description ?? ""}
+        confirmLabel={action?.label}
+        icon={action?.icon}
+        tone={pending?.action === "withdraw" ? "danger" : "default"}
+        confirmLoading={busy}
+        onClose={() => setPending(null)}
+        onConfirm={submitAction}
+      >
+        {failure && (
+          <p
+            role="alert"
+            className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
+          >
+            {failure}
+          </p>
+        )}
+      </ConfirmModal>
     </StudentPage>
   );
 }

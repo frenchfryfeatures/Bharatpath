@@ -83,7 +83,12 @@ def model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         output = [
             {
                 "type": "message",
-                "content": [{"type": "output_text", "text": json.dumps(_document(title))}],
+                "content": [
+                    {
+                        "type": "output_text",
+                        "text": json.dumps({"resume": _document(title), "points": []}),
+                    }
+                ],
             }
         ]
         return httpx.Response(200, json={"status": "completed", "output": output})
@@ -261,21 +266,26 @@ async def test_the_admin_resume_view_carries_the_structured_cv(
         "s3_key": None,
         "mime": None,
     }
-    view = await resume_version_view(row, bucket="unused", ttl=60)
-    assert view.file_url is None
-    word = await resume_version_view(
-        {**row, "s3_key": "resumes/u/1", "mime": DOCX}, bucket="b", ttl=60
-    )
-    assert opens_as(word.file_url or "") == DOCX, "staff are told the type we found"
+    async with sessions(_seed_url())() as session:
+        view = await resume_version_view(session, row, bucket="unused", ttl=60)
+        assert view.file_url is None
+        word = await resume_version_view(
+            session,
+            {**row, "s3_key": "resumes/u/1", "mime": DOCX},
+            bucket="b",
+            ttl=60,
+        )
+        assert opens_as(word.file_url or "") == DOCX, "staff are told the type we found"
 
-    assert view.structured_status == "READY"
-    assert view.structured_resume.full_name == "Priya Sharma"
-    assert view.text == PASTED and view.fields == {}
+        assert view.structured_status == "READY"
+        assert view.structured_resume.full_name == "Priya Sharma"
+        assert view.text == PASTED and view.fields == {}
 
-    form = await resume_version_view(
-        {**row, "parsed": {"full_name": "Priya Sharma", "extractor": {"name": "manual"}}},
-        bucket="unused",
-        ttl=60,
-    )
-    assert form.structured_status == "READY", "a form-built CV is mapped, not read"
-    assert form.fields == {"full_name": "Priya Sharma"}
+        form = await resume_version_view(
+            session,
+            {**row, "parsed": {"full_name": "Priya Sharma", "extractor": {"name": "manual"}}},
+            bucket="unused",
+            ttl=60,
+        )
+        assert form.structured_status == "READY", "a form-built CV is mapped, not read"
+        assert form.fields == {"full_name": "Priya Sharma"}

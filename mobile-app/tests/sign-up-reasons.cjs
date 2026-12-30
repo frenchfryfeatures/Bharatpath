@@ -69,7 +69,7 @@ async function openBuilder(props, failure = null) {
     './resume-builder/useResumeBuilderDraft': load('screens/onboarding/resume-builder/useResumeBuilderDraft.ts', {
       ...shared(page),
       '@/components/feedback/AppToast': toast,
-      '@/utils/indianMobile': indianMobile,
+      '@/utils/indianMobile': indianMobile, '@/utils/quickResume': load('utils/quickResume.ts', { './resumeDate': load('utils/resumeDate.ts'), './entryFields': load('utils/entryFields.ts') }),
       '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
       '@/context/AuthContext': { useAuthContext: () => ({ session: { userId: 'u1' } }) },
       '@/services/api/client': { getBaseUrl: () => 'test' },
@@ -207,7 +207,7 @@ test('the guided questions: an answer needs a letter or a digit, as on the websi
 // ---- When scoring starts -----------------------------------------------------
 
 test('every page says that a plan or a college seat starts the scoring', () => {
-  for (const file of ['screens/onboarding/IntroScreen.tsx', 'screens/auth/SignUpScreen.tsx', 'screens/onboarding/ParsingScreen.tsx', 'screens/profile/CareerDetailsScreen.tsx']) {
+  for (const file of ['screens/onboarding/WelcomeSlides.tsx', 'screens/onboarding/ParsingScreen.tsx']) {
     const words = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\s+/g, ' ');
     assert.ok(words.includes('Scoring starts once you have a plan or a college seat.'), file);
     assert.doesNotMatch(words, /scoring starts after/i, file);

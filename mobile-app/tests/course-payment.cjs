@@ -7,6 +7,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const sheetNow = require('./support/sheet.cjs');
 
 // The payment window asks again on a clock. Here the test is the clock.
 const waiting = new Set();
@@ -62,6 +63,7 @@ async function open(file, name, props, answers = {}) {
     '@/utils/assessmentAnswers': load('utils/assessmentAnswers.ts'),
     '@/components/feedback/AppAlert': { AppAlert: { alert: (title, message, buttons = []) => alerts.push({ title, message, buttons }) } },
   };
+  shared['@/components/layout/BottomSheet'] = sheetNow(page);
   shared['@/services/api/courses'] = load('services/api/courses.ts', shared);
   shared['@/services/api/subscription'] = load('services/api/subscription.ts', shared);
   shared['@/screens/subscription/PaymentSheet'] = load('screens/subscription/PaymentSheet.tsx', shared);

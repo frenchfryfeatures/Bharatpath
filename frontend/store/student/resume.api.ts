@@ -126,6 +126,8 @@ export interface ResumeVersionDetail {
   /** Null for a structured (form) version, whose `parsed` holds the fields. */
   sections: ResumeSection[] | null;
   structuredResume: StructuredResume | null;
+  /** A heading for each study of `structuredResume`. An older server sends none. */
+  studyLevels?: string[];
   structuredStatus: StructuredStatus;
   confirmed: boolean;
   confirmedAt: string | null;
@@ -179,6 +181,7 @@ interface VersionDetailResponse extends VersionSummaryResponse {
   parsed: Record<string, unknown>;
   sections: ResumeSection[] | null;
   structured_resume: StructuredResume | null;
+  study_levels?: string[];
   structured_status: StructuredStatus;
 }
 
@@ -270,6 +273,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
       invalidatesTags: [
         { type: "Student", id: "RESUME_FILES" },
         { type: "Student", id: "BUILDER_DRAFT" },
+        { type: "Student", id: "ONBOARDING" },
       ],
       transformResponse: (response: {
         resume_file_id: string;
@@ -311,7 +315,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
         body: { text },
       }),
       transformResponse: mapCreated,
-      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "RESUME_FILES" }, { type: "Student", id: "BUILDER_DRAFT" }],
+      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "RESUME_FILES" }, { type: "Student", id: "BUILDER_DRAFT" }, { type: "Student", id: "ONBOARDING" }],
     }),
 
     submitManualResume: builder.mutation<ResumeVersionCreated, ManualResume>({
@@ -321,7 +325,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
         body: resume,
       }),
       transformResponse: mapCreated,
-      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }],
+      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "ONBOARDING" }],
     }),
 
     // The candidate's own uploaded PDF first (2026-11-23); `/render`
@@ -372,7 +376,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
     submitResumeDocument: builder.mutation<ResumeVersionCreated, StructuredResume>({
       query: document=>({url:"/candidate/resume/document",method:"POST",body:document}),
       transformResponse:mapCreated,
-      invalidatesTags:[{type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"}],
+      invalidatesTags:[{type:"Student",id:"RESUME_VERSIONS"},{type:"Student",id:"BUILDER_DRAFT"},{ type: "Student", id: "ONBOARDING" }],
     }),
 
     getResumeVersions: builder.query<ResumeVersionSummary[], void>({
@@ -406,6 +410,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
         parsed: response.parsed ?? {},
         sections: response.sections,
         structuredResume: response.structured_resume,
+        studyLevels: response.study_levels,
         structuredStatus: response.structured_status,
       }),
       providesTags: (_result, _error, id) => [
@@ -447,7 +452,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
         body: edit,
       }),
       transformResponse: mapCreated,
-      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "RESUME_FILES" }, { type: "Student", id: "BUILDER_DRAFT" }],
+      invalidatesTags: [{ type: "Student", id: "RESUME_VERSIONS" }, { type: "Student", id: "RESUME_FILES" }, { type: "Student", id: "BUILDER_DRAFT" }, { type: "Student", id: "ONBOARDING" }],
     }),
 
     confirmResumeVersion: builder.mutation<ResumeConfirmed, string>({
@@ -471,6 +476,7 @@ export const studentResumeApi = baseApi.injectEndpoints({
         { type: "Student", id: `RESUME_VERSION_${id}` },
         { type: "Student", id: "SCORE" },
         { type: "Student", id: "RESUME_SCORING_WINDOW" },
+        { type: "Student", id: "ONBOARDING" },
       ],
     }),
   }),

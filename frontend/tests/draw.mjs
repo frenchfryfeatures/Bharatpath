@@ -25,6 +25,7 @@ export function drawer(file, { modules = {}, globals = {}, real = [] } = {}) {
       }
       slots[i] = { ...before, deps };
     },
+    useLayoutEffect(run, deps) { react.useEffect(run, deps); },
     useMemo(make, deps) {
       const i = cursor++;
       const before = slots[i];

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CircleCheck, ClipboardCheck, Clock3, LockKeyhole } from "lucide-react";
 
 import { StatusChip, StudentErrorState, type ChipTone } from "@/features/student/components";
+import { useHeld, usePresence } from "@/hooks/use-presence";
 import { getApiErrorCode, getApiErrorMessage, getApiErrorParams } from "@/lib/api/error-message";
 import {
   type AssessmentSummary,
@@ -51,6 +52,8 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
   const [submit, submitting] = useSubmitAssessmentAttemptMutation();
   const [guard] = useState(createSubmitGuard);
   const [open, setOpen] = useState(false);
+  /** The sheet on screen gives its place to the next one, and has not just opened. */
+  const [instead, setInstead] = useState(false);
   const [attempt, setAttempt] = useState<AttemptQuestions | null>(null);
   const [draft, setDraft] = useState<DraftAnswers>({});
   const [result, setResult] = useState<AttemptResult | null>(null);
@@ -68,6 +71,7 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
       setAttempt(opened);
       setResult(null);
       setProblem(null);
+      setInstead(open);
       setOpen(true);
       onOpen();
     } catch (error) {
@@ -86,7 +90,10 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
         attemptId: attempt.attempt_id,
         answers: buildSubmission(attempt.questions, draft),
       }).unwrap());
-      if (marked) setResult(marked);
+      if (marked) {
+        setInstead(true);
+        setResult(marked);
+      }
     } catch (error) {
       const code = getApiErrorCode(error);
       if (code && ATTEMPT_OVER.has(code)) {
@@ -144,31 +151,52 @@ export function AssessmentPanel({ courseId, assessment, onChanged, onOpen }: {
         ) : null}
       </div>
 
-      {open && attempt && !result ? (
-        <AssessmentRunner
-          title={assessment.title}
-          passPercent={assessment.pass_percent}
-          attempt={attempt}
-          draft={draft}
-          problem={problem}
-          submitting={submitting.isLoading}
-          onDraft={setDraft}
-          onSubmit={() => void send()}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
-      {open && attempt && result ? (
-        <AssessmentResult
-          title={assessment.title}
-          passPercent={assessment.pass_percent}
-          attempt={attempt}
-          draft={draft}
-          result={result}
-          retrying={starting.isLoading}
-          onRetry={() => void begin()}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
+      <AssessmentSheet
+        open={open}
+        instead={instead}
+        title={assessment.title}
+        passPercent={assessment.pass_percent}
+        attempt={attempt}
+        draft={draft}
+        result={result}
+        problem={problem}
+        submitting={submitting.isLoading}
+        retrying={starting.isLoading}
+        onDraft={setDraft}
+        onSubmit={() => void send()}
+        onRetry={() => void begin()}
+        onClose={() => setOpen(false)}
+      />
     </div>
   );
+}
+
+interface AssessmentSheetProps {
+  open: boolean;
+  instead: boolean;
+  title: string;
+  passPercent: number;
+  attempt: AttemptQuestions | null;
+  draft: DraftAnswers;
+  result: AttemptResult | null;
+  problem: AnswerProblem | null;
+  submitting: boolean;
+  retrying: boolean;
+  onDraft: (draft: DraftAnswers) => void;
+  onSubmit: () => void;
+  onRetry: () => void;
+  onClose: () => void;
+}
+
+/** The questions, then how they went. It stays as it was, and does nothing, while it leaves. */
+function AssessmentSheet(props: Readonly<AssessmentSheetProps>) {
+  const { open } = props;
+  const { mounted } = usePresence(open);
+  const { attempt, result, title, passPercent, draft, problem, submitting, retrying, instead, ...run } = useHeld(props, open);
+  if (!mounted || !attempt) return null;
+  const only = (act: () => void) => () => { if (open) act(); };
+  const shared = { open, instead, title, passPercent, attempt, draft, onClose: run.onClose };
+  return result
+    ? <AssessmentResult {...shared} result={result} retrying={retrying} onRetry={only(run.onRetry)} />
+    : <AssessmentRunner {...shared} problem={problem} submitting={submitting} onDraft={run.onDraft} onSubmit={only(run.onSubmit)} />;
 }

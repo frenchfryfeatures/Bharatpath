@@ -29,11 +29,13 @@ const PLAN = 'GET /candidate/subscription';
 const CHECKOUT = 'POST /candidate/subscription/checkout';
 
 const SIGN_UP = ['screens/subscription/SubscribeScreen.tsx', 'SubscribeScreen'];
+// The same page inside sign-up, where nobody has a Home to go back to (2026-12-28).
+const BEFORE_HOME = [...SIGN_UP, { signUp: true }];
 const PLAN_PAGE = ['screens/subscription/SubscriptionManagementScreen.tsx', 'SubscriptionManagementScreen'];
 const SCORE_PAGE = ['screens/score/ScoreScreen.tsx', 'ScoreScreen'];
 
 /** One page, on a server where the only code takes off the whole price. */
-async function open([file, name], answers = {}) {
+async function open([file, name, props = {}], answers = {}) {
   const server = {
     plan: NONE,
     [PLAN]: () => server.plan,
@@ -46,8 +48,10 @@ async function open([file, name], answers = {}) {
   };
   const sent = [];
   const alerts = [];
+  const opened = [];
+  const went = [];
   const focused = new Set();
-  const page = screen(() => view[name]({ onSubscribed() {} }));
+  const page = screen(() => view[name]({ onSubscribed() { opened.push('home'); }, ...props }));
   const client = {
     ApiError,
     apiRequest: async (where, { method = 'GET' } = {}) => {
@@ -60,9 +64,11 @@ async function open([file, name], answers = {}) {
   const shared = {
     react: page.react,
     'react/jsx-runtime': page.jsx,
+    './CandidateCard': { CandidateCard: 'CandidateCard' },
     'react-native': reactNative,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    'expo-router': { useFocusEffect: (run) => page.react.useEffect(() => { focused.add(run); run(); }, [run]) },
+    '@/hooks/useLogout': { useLogout: () => async () => { went.push('log out'); } },
+    'expo-router': { useRouter: () => ({ push: (to) => went.push(typeof to === 'string' ? to : `${to.pathname}?${new URLSearchParams(to.params)}`) }), useFocusEffect: (run) => page.react.useEffect(() => { focused.add(run); run(); }, [run]) },
     '@/hooks/useScreenRefresh': { useScreenRefresh: () => ({ refreshing: false, onRefresh() {} }) },
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
     '@/utils/discountCode': load('utils/discountCode.ts'),
@@ -75,12 +81,18 @@ async function open([file, name], answers = {}) {
     '@/services/api/client': client,
   };
   shared['@/services/api/subscription'] = load('services/api/subscription.ts', shared);
-  shared['@/services/api/scoring'] = { ...load('services/api/scoring.ts', shared), getScoreScale: async () => null };
+  shared['@/services/api/scoring'] = { ...load('services/api/scoring.ts', shared) };
+  if (props.signUp) shared['./SignUpLinks'] = load('screens/subscription/SignUpLinks.tsx', shared);
+  shared['@/services/api/referrals'] = load('services/api/referrals.ts', shared);
+  shared['@/screens/onboarding/CollegeReferralConsentScreen'] = load('screens/onboarding/CollegeReferralConsentScreen.tsx', shared);
+  shared['@/components/layout/AppModal'] = { AppModal: 'AppModal' };
+  shared['./PlanCodes'] = load('screens/subscription/PlanCodes.tsx', shared);
   const view = load(file, shared);
   await page.settle();
   return {
-    page, server, sent, alerts,
+    page, server, sent, alerts, opened, went,
     async applyCode() {
+      if (page.shows('Have a code?')) await page.press('Have a code?');
       page.all().find((node) => node.type === 'TextInput').props.onChangeText('FREE100');
       await page.settle();
       await page.press('Apply');
@@ -97,6 +109,38 @@ const paymentWindow = (page) => page.all().find((node) => node.type === 'Payment
 const words = (node) => (Array.isArray(node) ? node.map(words).join('') : node?.props ? words(node.props.children) : ['string', 'number'].includes(typeof node) ? String(node) : '');
 /** What is on the card that sells one plan, its button included. */
 const card = (page, length) => page.all().filter((node) => node.type === 'View').map(words).filter((said) => said.includes(length) && said.includes(' · ₹')).at(-1);
+
+test('signing up: a payment opens Home by itself, once', async () => {
+  const { page, opened, applyCode, comeBack } = await open(BEFORE_HOME);
+  assert.deepEqual(opened, []);
+  await applyCode();
+  await page.press('Start now');
+  assert.deepEqual(opened, ['home']);
+  assert.doesNotMatch(page.text(), /Start resume scoring|Choose your path/i);
+  await comeBack();
+  assert.deepEqual(opened, ['home']);
+});
+
+test('signing up: a seat their college gave them meanwhile opens Home when they come back', async () => {
+  const { page, server, opened, sent, comeBack } = await open(BEFORE_HOME);
+  const plans = () => sent.filter((request) => request.endsWith('/plans')).length;
+  server.plan = SEAT;
+  await comeBack();
+  assert.deepEqual(opened, ['home'], page.text());
+  assert.equal(plans(), 1, 'the prices were not loaded again');
+  const lost = await open(BEFORE_HOME);
+  lost.server[PLAN] = refuses(LOST);
+  await lost.comeBack();
+  assert.ok(lost.page.shows('CHOOSE YOUR PATH'), 'a check that failed changes nothing');
+});
+
+test('signing up: everything somebody who cannot reach Home may need is one press away', async () => {
+  const { page, went } = await open(BEFORE_HOME);
+  for (const label of ['My college is paying', 'Help and support', 'Privacy policy', 'Delete my account', 'Log out']) await page.press(label);
+  assert.deepEqual(went, ['/college', '/support', '/privacy-policy', '/privacy-policy?section=your-data', 'log out']);
+  const member = await open(SIGN_UP);
+  assert.doesNotMatch(member.page.text(), /Log out|My college is paying/);
+});
 
 for (const [what, where, opened] of [['Signing up', SIGN_UP, 'You\'re a member'], ['The plan page', PLAN_PAGE, 'Access active']]) {
   test(`${what}: a code worth the whole price leaves nothing to pay, and the button says so`, async () => {
@@ -159,6 +203,77 @@ test('a code that makes one plan free promises nothing about another', async () 
   assert.match(card(planPage.page, '3 months'), /Continue · ₹399/);
 });
 
+// The codes Create your account used to ask for (2026-12-29).
+const box = (page, label) => page.all().find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === label);
+async function type(page, label, value) {
+  box(page, label).props.onChangeText(value);
+  await page.settle();
+}
+
+test('signing up: the codes are behind one question, and a friend’s code is added there', async () => {
+  let refused = true;
+  const CLAIM = 'POST /candidate/referrals/claim';
+  const closed = "A friend's code can only be added once, before your first payment.";
+  const { page, sent } = await open(BEFORE_HOME, { [CLAIM]: () => { if (refused) throw new ApiError(409, 'referral_closed', closed); } });
+  assert.equal(box(page, 'Friend’s referral code'), undefined);
+  assert.equal(box(page, 'Discount code'), undefined);
+  await page.press('Have a code?');
+  assert.ok(box(page, 'Discount code') && box(page, 'College code'));
+  await type(page, 'Friend’s referral code', 'bp-abcd');
+  await page.press('Add');
+  assert.ok(page.shows(closed), page.text());
+  refused = false;
+  await page.press('Add');
+  assert.ok(page.shows('Your friend earns points after your first payment.'), page.text());
+  assert.equal(sent.filter((request) => request === CLAIM).length, 2);
+});
+
+test('signing up: a college is linked from the plans once they agree, and its seat opens Home', async () => {
+  const TERMS = 'GET /candidate/colleges/consent-terms?scope=ROSTER';
+  const LINK = 'POST /candidate/colleges/link';
+  const { page, server, sent, opened } = await open(BEFORE_HOME, { [TERMS]: () => ({ consent_version: 'v1', text: 'Your college may count you.' }) });
+  server[LINK] = () => { server.plan = SEAT; };
+  await page.press('Have a code?');
+  await type(page, 'College code', 'pune24');
+  await page.press('Link');
+  assert.ok(page.shows('Your college may count you.'), page.text());
+  await page.press('Back');
+  assert.ok(!page.shows('Your college may count you.'));
+  assert.ok(!sent.includes(LINK), 'nothing is linked without their yes');
+  await page.press('Link');
+  await page.press('I agree to these terms');
+  await page.press('Link college');
+  assert.deepEqual(opened, ['home'], page.text());
+});
+
+test('signing up: a friend’s or college code typed and not added holds the payment back', async () => {
+  // Paying first would lose a friend their points, or pay for what a college covers.
+  const { page, sent, opened } = await open(BEFORE_HOME);
+  await page.press('Have a code?');
+  await type(page, 'Friend’s referral code', 'BP-ABCD');
+  await type(page, 'College code', 'PUNE24');
+  await page.press('Continue');
+  assert.ok(!sent.includes(CHECKOUT), 'nothing was ordered');
+  assert.ok(page.shows('Tap Add, or clear the box, to continue.'), page.text());
+  assert.ok(page.shows('Tap Link, or clear the box, to continue.'), page.text());
+  await type(page, 'Friend’s referral code', '');
+  await type(page, 'College code', '');
+  await page.press('Continue');
+  assert.equal(sent.filter((request) => request === CHECKOUT).length, 1);
+  assert.deepEqual(opened, ['home'], 'the order goes through once the boxes are clear');
+});
+
+test('signing up: a code the server refused holds the payment back until it is cleared', async () => {
+  const closed = "A friend's code can only be added once, before your first payment.";
+  const { page, sent } = await open(BEFORE_HOME, { 'POST /candidate/referrals/claim': () => { throw new ApiError(409, 'referral_closed', closed); } });
+  await page.press('Have a code?');
+  await type(page, 'Friend’s referral code', 'BP-ABCD');
+  await page.press('Add');
+  await page.press('Continue');
+  assert.ok(!sent.includes(CHECKOUT));
+  assert.ok(page.shows(`${closed} Clear the box to continue.`), page.text());
+});
+
 test('an order with something to pay still opens the payment window', async () => {
   const pending = () => ({ payment_id: 'p1', status: 'PENDING', amount_minor: 14900, list_amount_minor: null, currency: 'INR', redirect_url: 'https://bank.example/p1' });
   for (const where of [SIGN_UP, PLAN_PAGE]) {
@@ -171,7 +286,7 @@ test('an order with something to pay still opens the payment window', async () =
 const PROMISE = 'Membership opens your Bharatpath Score and the jobs you can apply for.';
 
 test('what a membership opens is said in one sentence, the same as on the website', async () => {
-  const website = fs.readFileSync(path.resolve(__dirname, '../../frontend/features/student/onboarding/components/subscription-step.tsx'), 'utf8');
+  const website = fs.readFileSync(path.resolve(__dirname, '../../frontend/features/student/onboarding/components/plans-step.tsx'), 'utf8');
   assert.ok(website.includes(PROMISE));
   const signUp = await open(SIGN_UP);
   assert.ok(signUp.page.shows(PROMISE), signUp.page.text());
@@ -233,13 +348,23 @@ test('without a plan of their own, nothing is said to extend', async () => {
   }
 });
 
+const preview = (page) => page.all().find((node) => node.type === 'CandidateCard')?.props;
+
+test('a ready score opens the card without an extra sharing step', async () => {
+  const { page } = await open(SCORE_PAGE);
+  assert.equal(preview(page)?.scoreNum, 812);
+  assert.ok(preview(page)?.band);
+  assert.equal(page.all().filter((node) => node.type === 'Pressable').length, 0);
+  assert.doesNotMatch(page.text(), /point-by-point|Last computed|Continue to home|Bharatpath Score details|Update your resume/i);
+});
+
 test('the score stays when coming back to it cannot reach the server', async () => {
   const { page, server, comeBack } = await open(SCORE_PAGE);
-  assert.ok(page.shows('812'), page.text());
+  assert.ok((preview(page)?.scoreNum === 812), page.text());
   for (const failure of [LOST, new ApiError(503, 'unavailable', 'The server is busy')]) {
     server['GET /candidate/score/me'] = refuses(failure);
     await comeBack();
-    assert.ok(page.shows('812'), page.text());
+    assert.ok((preview(page)?.scoreNum === 812), page.text());
   }
 });
 
@@ -247,12 +372,12 @@ test('the score gives way when the plan has ended', async () => {
   const { page, server, comeBack } = await open(SCORE_PAGE);
   server['GET /candidate/score/me'] = refuses(PLAN_ENDED);
   await comeBack();
-  assert.ok(page.shows('See membership plans') && !page.shows('812'), page.text());
+  assert.ok(page.shows('See membership plans') && !(preview(page)?.scoreNum === 812), page.text());
 });
 
 test('a first visit to the score that cannot reach the server can be tried again', async () => {
   const { page, server } = await open(SCORE_PAGE, { 'GET /candidate/score/me': refuses(LOST) });
   server['GET /candidate/score/me'] = () => ({ status: 'READY', value: 812, band: 'STRONG', computed_at: null });
   await page.press('Try again');
-  assert.ok(page.shows('812'), page.text());
+  assert.ok((preview(page)?.scoreNum === 812), page.text());
 });

@@ -5,6 +5,9 @@ import type {
   StructuredResumeListItem,
 } from '@/services/api/resume';
 import type { CareerDetails } from '@/services/api/career';
+import type { EntryType } from '@/utils/entryFields';
+import { entryView, moreFacts } from '@/utils/entryView';
+import { INTERNSHIP, kindOf, workOrder, type EntryRow } from '@/utils/quickResume';
 
 const present = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
@@ -68,9 +71,39 @@ export function readyStructuredResume(
   return structured;
 }
 
+/** An entry as every page names it, then what its first two lines did not say. */
+function entryWords(type: EntryType, row: EntryRow, level = ''): string[] {
+  const view = entryView(type, row, { level });
+  return [view.title, view.detail, ...view.lines.map((line) => `• ${line}`), ...moreFacts(type, view).map(({ label: name, value }) => `${name}: ${value}`)].filter(Boolean);
+}
+/** The server's own order (`professional.study_order`): the highest first, the
+ * later of two at one level, and the student's own while one is unknown. */
+const RANKS: Record<string, number> = { PhD: 8, 'Master’s degree': 7, 'Bachelor’s degree': 6, 'Professional Qualification': 5, 'Diploma / Polytechnic': 4, 'ITI / Vocational': 4, '12th Pass': 3, '10th Pass': 2, 'Below 10th': 1 };
+function studyOrder(rows: EntryRow[], levels: string[]): number[] {
+  const own = rows.map((_, i) => i);
+  const rank = own.map((i) => RANKS[levels[i]] ?? 0);
+  if (rank.includes(0)) return own;
+  const ended = (i: number) => Number(String(rows[i].end_date ?? '').slice(0, 4)) || 0;
+  return own.sort((a, b) => rank[b] - rank[a] || ended(b) - ended(a));
+}
+/** An older resume may hold a project as plain words. */
+const asRows = (items: StructuredResumeListItem[] | null | undefined): EntryRow[] =>
+  (items ?? []).map((item) => (typeof item === 'string' ? { name: item } : item) as EntryRow);
+
+const ENTRY_LISTS: Record<string, EntryType> = { experience: 'job', projects: 'project', education: 'study' };
+/** What a new resume changes on the profile. `otherwise` says anything that is not an entry. */
+export function describeChange(key: string, value: unknown, otherwise: (value: unknown) => string): string {
+  if (!(key in ENTRY_LISTS) || !Array.isArray(value)) return otherwise(value);
+  return (value as EntryRow[]).map((row) => {
+    const [title, detail = '', ...rest] = entryWords(key === 'experience' ? kindOf(row) : ENTRY_LISTS[key], row);
+    return [[title, detail].filter(Boolean).join(' · '), ...rest].join('\n');
+  }).filter(Boolean).join('\n') || 'None';
+}
+
 /** Turn the rich API payload into the review cards already used by mobile. */
 export function structuredResumeSections(
   resume: ParsedStructuredResume,
+  levels: string[] = [],
 ): ResumeSection[] {
   const sections: ResumeSection[] = [];
   const contacts = resume.contacts;
@@ -106,57 +139,18 @@ export function structuredResumeSections(
   if (present(resume.summary))
     sections.push({ kind: 'summary', heading: 'Summary', body: resume.summary });
 
-  if (resume.experience?.length) {
-    const body = resume.experience
-      .map((experience) => {
-        const companyLine = [
-          experience.company,
-          experience.location,
-          experience.employment_type,
-        ].filter(present).join(' · ');
-        const dates = [
-          experience.start_date,
-          experience.is_current ? 'Present' : experience.end_date,
-        ].filter(present).join(' – ');
-        return [
-          experience.job_title,
-          companyLine,
-          dates,
-          experience.description,
-          ...(experience.highlights ?? []).map((value) => `• ${value}`),
-          experience.skills_used?.length
-            ? `Skills: ${experience.skills_used.join(', ')}`
-            : '',
-        ].filter(present).join('\n');
-      })
-      .filter(Boolean)
-      .join('\n\n');
-    if (body) sections.push({ kind: 'experience', heading: 'Experience', body });
-  }
-
-  if (resume.education?.length) {
-    const body = resume.education
-      .map((education) => {
-        const qualification = [education.qualification, education.field_of_study]
-          .filter(present)
-          .join(' — ');
-        const institution = [education.institution, education.location]
-          .filter(present)
-          .join(' · ');
-        const dates = [education.start_date, education.end_date]
-          .filter(present)
-          .join(' – ');
-        return [
-          qualification,
-          institution,
-          dates,
-          present(education.grade) ? `Grade: ${education.grade}` : '',
-          education.description,
-        ].filter(present).join('\n');
-      })
-      .filter(Boolean)
-      .join('\n\n');
-    if (body) sections.push({ kind: 'education', heading: 'Education', body });
+  const work = (resume.experience ?? []) as EntryRow[];
+  const ordered = workOrder(work).map((index) => work[index]);
+  const studies = (resume.education ?? []) as EntryRow[];
+  const entries: [ResumeSection['kind'], string, EntryType, EntryRow[], string[]?][] = [
+    ['experience', 'Experience', 'job', ordered.filter((row) => kindOf(row) === 'job')],
+    ['experience', 'Internships', 'internship', ordered.filter((row) => kindOf(row) === 'internship')],
+    ['projects', 'Projects', 'project', asRows(resume.projects)],
+    ['education', 'Education', 'study', studyOrder(studies, levels).map((i) => studies[i]), studyOrder(studies, levels).map((i) => levels[i])],
+  ];
+  for (const [kind, heading, type, rows, above] of entries) {
+    const body = rows.map((row, i) => entryWords(type, row, above?.[i]).join('\n')).filter(Boolean).join('\n\n');
+    if (body) sections.push({ kind, heading, body });
   }
 
   if (resume.skills?.length)
@@ -172,7 +166,6 @@ export function structuredResumeSections(
     heading: string;
     items: StructuredResumeListItem[] | null | undefined;
   }> = [
-    { kind: 'projects', heading: 'Projects', items: resume.projects },
     { kind: 'certifications', heading: 'Certifications', items: resume.certifications },
     { kind: 'languages', heading: 'Languages', items: resume.languages },
     { kind: 'achievements', heading: 'Achievements', items: resume.achievements },
@@ -213,6 +206,36 @@ export function structuredResumeSections(
     }
   }
   return sections;
+}
+
+/** Every part a resume can have, in the order of the page. One with nothing in it has no `body`. */
+export function everySection(found: ResumeSection[]): ResumeSection[] {
+  const left = [...found];
+  const parts: [ResumeSection['kind'], string | null][] = [
+    ['header', null], ['summary', 'Summary'], ['experience', 'Experience'], ['experience', 'Internships'], ['projects', 'Projects'], ['education', 'Education'],
+    ['skills', 'Skills'], ['certifications', 'Certifications'], ['languages', 'Languages'], ['achievements', 'Achievements'], ['activities', 'Interests'],
+  ];
+  const all = parts.map(([kind, heading]) => {
+    const at = left.findIndex((section) => section.kind === kind && (section.heading ?? null) === heading);
+    return at < 0 ? { kind, heading, body: '' } : left.splice(at, 1)[0];
+  });
+  return [...all, ...left];
+}
+
+/** Who they are and how to reach them, the usual ones said even when they are missing. */
+export function basicRows(resume: ParsedStructuredResume): { label: string; value: string }[] {
+  const contacts = resume.contacts;
+  const text = (value: string | null | undefined) => (present(value) ? value.trim() : '');
+  const usual = [
+    ['Name', resume.full_name], ['Headline', resume.headline], ['Email', contacts?.email], ['Phone', contacts?.phone], ['City', resume.location],
+    ['LinkedIn', contacts?.linkedin], ['GitHub', contacts?.github], ['Website', contacts?.website],
+  ] as const;
+  const rest = [
+    ['Behance', contacts?.behance], ['Instagram', contacts?.instagram], ['TikTok', contacts?.tiktok], ['Pinterest', contacts?.pinterest],
+    ['X / Twitter', contacts?.x_twitter], ['Medium', contacts?.medium], ['DEV Community', contacts?.dev_to], ['Stack Overflow', contacts?.stack_overflow],
+    ...(contacts?.others ?? []).map(({ label, url }) => [text(label) || 'Link', url] as const),
+  ] as const;
+  return [...usual.map(([label, value]) => ({ label, value: text(value) })), ...rest.map(([label, value]) => ({ label, value: text(value) })).filter(({ value }) => value)];
 }
 
 const monthValue = (value: string | null | undefined): string => {
@@ -261,12 +284,6 @@ export function sanitizeCity(raw: unknown): string {
   if (!/^[\p{L}\p{M}\s.'-]+$/u.test(trimmed)) return '';
   return trimmed;
 }
-
-/**
- * A study-time placement, by the server's rule (`professional.is_internship`).
- * "Trainee" is left out on purpose: a Management Trainee holds a full-time job.
- */
-const INTERNSHIP = /\b(interns?|internships?|apprentice(ship)?s?|articleship)\b/i;
 
 /** Map a READY structured resume directly into the server-driven career form. */
 export function structuredResumeCareerDetails(

@@ -11,6 +11,7 @@ from the verified token, never from a request.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -40,6 +41,7 @@ async def save_draft(
     template_key: str,
     content: dict[str, Any],
     style: dict[str, Any] | None = None,
+    quick_step: int | None = None,
 ) -> ResumeBuilderDraft:
     """Upsert, so the first save and every autosave after it are one
     statement, and two concurrent saves cannot both try to insert.
@@ -48,6 +50,7 @@ async def save_draft(
     typing never hides that a newer CV arrived. `style=None` keeps the stored
     style (an app from before styles existed sends none)."""
     values: dict[str, Any] = {"template_key": template_key, "content": content}
+    values["quick_step"] = quick_step
     if style is not None:
         values["style"] = style
     await session.execute(
@@ -61,6 +64,42 @@ async def save_draft(
     row = await get_draft(session, user_id=user_id)
     assert row is not None  # just written in this transaction
     return row
+
+
+async def set_source(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    version_id: uuid.UUID | None,
+    source_hash: str | None,
+    points: list[dict[str, Any]] | None = None,
+    points_for: str | None = None,
+    replace: bool = False,
+) -> None:
+    values: dict[str, Any] = {
+        "source_version_id": version_id,
+        "source_hash": source_hash,
+        "quick_step": None,
+        "synced_at": func.clock_timestamp(),
+    }
+    if replace:
+        values.update(points=points, points_for=points_for)
+    await session.execute(
+        update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id).values(**values)
+    )
+
+
+async def keep_beside(
+    session: AsyncSession, *, user_id: uuid.UUID, asked: datetime | None = None, **values: Any
+) -> bool:
+    """Points, kept beside the draft. It is not an edit, so
+    `updated_at` stays and an open editor saves as before. With `asked`, only
+    if the draft is still the one they were made for."""
+    query = update(ResumeBuilderDraft).where(ResumeBuilderDraft.user_id == user_id)
+    if asked is not None:
+        query = query.where(ResumeBuilderDraft.updated_at == asked)
+    result = await session.execute(query.values(**values).returning(ResumeBuilderDraft.user_id))
+    return result.scalar_one_or_none() is not None
 
 
 async def record_download(session: AsyncSession, *, user_id: uuid.UUID) -> None:
@@ -91,11 +130,13 @@ async def record_push(
     )
 
 
-async def mark_synced(session: AsyncSession, *, user_id: uuid.UUID) -> None:
+async def mark_synced(
+    session: AsyncSession, *, user_id: uuid.UUID, at: datetime | None = None
+) -> None:
     """The draft has caught up with the candidate's resume: refilled from it,
     or kept as it is on purpose. `clock_timestamp()` for the reason above."""
     await session.execute(
         update(ResumeBuilderDraft)
         .where(ResumeBuilderDraft.user_id == user_id)
-        .values(synced_at=func.clock_timestamp())
+        .values(synced_at=at or func.clock_timestamp())
     )

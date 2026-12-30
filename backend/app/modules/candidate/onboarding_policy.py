@@ -1,8 +1,16 @@
 """Rules published with form metadata; enforced again when saving."""
 
+import re
 from typing import Any
 
 EDUCATION_MAX_YEARS = 7
+PHD_MAX_YEARS = 10
+_PHD = re.compile(r"\bph\.?\s*d\b|\bdoctora", re.IGNORECASE)
+
+
+def longest_study(level: str) -> int:
+    """In years, from the first to the last."""
+    return PHD_MAX_YEARS if _PHD.search(level) else EDUCATION_MAX_YEARS
 
 
 def field_rules(key: str, required: bool) -> dict[str, Any]:

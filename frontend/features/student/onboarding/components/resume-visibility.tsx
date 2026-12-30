@@ -25,18 +25,17 @@ const labels: Record<string, string> = {
 const defaults = Object.keys(labels);
 const action =
   "grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-[#F1ECFC] hover:text-[#5944AC] disabled:opacity-30";
+/** The order of the sections on the page, and whether there is a second column. */
 export function ResumeVisibility({
   style,
   columns,
   sidebarLeft,
-  projects,
   disabled,
   onChange,
 }: {
   columns: number;
   sidebarLeft: boolean;
   style: BuilderStyle;
-  projects: { name: string }[];
   disabled: boolean;
   onChange: (style: BuilderStyle) => void;
 }) {
@@ -56,10 +55,6 @@ export function ResumeVisibility({
       two_columns: two,
     });
   };
-  const names = Array.from(
-    new Set(projects.map((p) => p.name).filter(Boolean)),
-  );
-  const hidden = style.hidden_sections ?? [];
   const lists = useRef<(HTMLOListElement | null)[]>([]);
   type Position = { column: number; index: number };
   const [drag, setDrag] = useState<{ key: string; to: Position | null } | null>(
@@ -80,15 +75,6 @@ export function ResumeVisibility({
         ", position " +
         (index + 1),
     );
-  }
-  function toggle(field: "hidden_sections" | "hidden_projects", key: string) {
-    const previous = style[field] ?? [];
-    onChange({
-      ...style,
-      [field]: previous.includes(key)
-        ? previous.filter((item) => item !== key)
-        : [...previous, key],
-    });
   }
   function target(x: number, y: number): Position | null {
     for (const [column, list] of lists.current.entries()) {
@@ -162,8 +148,7 @@ export function ResumeVisibility({
         </button>
       </div>
       <p className="text-xs leading-5 text-slate-600">
-        {split ? "Drag to reorder or move between columns." : "Drag to reorder sections."} Hidden
-        sections stay on your profile and are excluded from the PDF and scoring.
+        {split ? "Drag to reorder or move between columns." : "Drag to reorder sections."}
       </p>
       <span role="status" className="sr-only">
         {notice}
@@ -198,7 +183,6 @@ export function ResumeVisibility({
                   </li>
                 )}
                 {items.map((key, index) => {
-                  const enabled = !hidden.includes(key);
                   const title = labels[key];
                   const marker =
                     position === index && from !== index
@@ -295,10 +279,7 @@ export function ResumeVisibility({
                             <GripVertical size={16} />
                           </button>
                           <span
-                            className={
-                              "min-w-0 flex-1 text-xs font-semibold [overflow-wrap:anywhere] " +
-                              (enabled ? "text-[#15243B]" : "text-slate-500")
-                            }
+                            className="min-w-0 flex-1 text-xs font-semibold text-[#15243B] [overflow-wrap:anywhere]"
                           >
                             {title}
                           </span>
@@ -352,59 +333,8 @@ export function ResumeVisibility({
                               <ArrowLeftRight size={14} />
                             </button>
                           )}
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-label={"Include " + title}
-                            aria-checked={enabled}
-                            disabled={disabled}
-                            onClick={() => toggle("hidden_sections", key)}
-                            className="flex h-8 w-8 items-center"
-                          >
-                            <span
-                              className={
-                                "flex h-[18px] w-8 rounded-full p-[3px] " +
-                                (enabled
-                                  ? "justify-end bg-[#604AB7]"
-                                  : "bg-slate-300")
-                              }
-                            >
-                              <span className="size-3 rounded-full bg-white shadow-sm" />
-                            </span>
-                          </button>
                         </div>
                       </div>
-                      {key === "projects" && enabled && names.length > 0 && (
-                        <details className="px-1 pb-2 text-xs">
-                          <summary className="cursor-pointer font-medium text-[#5944AC]">
-                            Choose projects (
-                            {
-                              names.filter(
-                                (name) =>
-                                  !style.hidden_projects?.includes(name),
-                              ).length
-                            }
-                            /{names.length})
-                          </summary>
-                          {names.map((name) => (
-                            <label
-                              key={name}
-                              className="mt-2 flex items-center gap-2 break-words text-slate-700"
-                            >
-                              <input
-                                type="checkbox"
-                                className="size-4 shrink-0 accent-[#604AB7]"
-                                checked={!style.hidden_projects?.includes(name)}
-                                disabled={disabled}
-                                onChange={() => toggle("hidden_projects", name)}
-                              />
-                              <span className="min-w-0 [overflow-wrap:anywhere]">
-                                {name}
-                              </span>
-                            </label>
-                          ))}
-                        </details>
-                      )}
                     </li>
                   );
                 })}

@@ -24,11 +24,11 @@ function validate(overrides = {}) {
   const calls = [];
   const ref = (key) => ({ current: { focus: () => calls.push(`focus:${key}`) } });
   const context = {
-    exports: {}, readingResume: false, nameProblem,
+    exports: {}, nameProblem,
     fullName: 'Test Candidate', email: 'test@example.com', phone: '+919876543210',
-    currentCity: 'Pune', workStatus: 'FRESHER', password: 'Testing123', confirmPassword: 'Testing123',
+    password: 'Testing123', confirmPassword: 'Testing123', agreed: true,
     fullNameRef: ref('fullName'), emailRef: ref('email'), phoneRef: ref('phone'),
-    currentCityRef: ref('currentCity'), passwordRef: ref('password'), confirmPasswordRef: ref('confirmPassword'),
+    passwordRef: ref('password'), confirmPasswordRef: ref('confirmPassword'),
     setErrorMsg: (message) => { if (message) calls.push(`error:${message}`); },
     setInvalidField: (key) => { if (key) calls.push(`invalid:${key}`); },
     requestAnimationFrame: (callback) => callback(),
@@ -40,11 +40,9 @@ function validate(overrides = {}) {
 }
 
 for (const [values, target] of [
-  [{ fullName: '', currentCity: '' }, 'fullName'],
+  [{ fullName: '', phone: '' }, 'fullName'],
   [{ email: 'invalid' }, 'email'],
   [{ phone: '' }, 'phone'],
-  [{ currentCity: '' }, 'currentCity'],
-  [{ workStatus: '' }, 'workStatus'],
   [{ password: 'weak' }, 'password'],
   [{ confirmPassword: 'Different123' }, 'confirmPassword'],
 ]) {
@@ -52,8 +50,12 @@ for (const [values, target] of [
   assert.equal(result.valid, false);
   assert.ok(result.calls.includes(`invalid:${target}`));
   assert.ok(result.calls.includes(`scroll:${target}`));
-  if (target !== 'workStatus') assert.ok(result.calls.includes(`focus:${target}`));
+  assert.ok(result.calls.includes(`focus:${target}`));
 }
+// The box has nothing to type into, so it is scrolled to and not focused.
+const unticked = validate({ agreed: false });
+assert.equal(unticked.valid, false);
+assert.deepEqual(unticked.calls, ['error:Tick the box to create your account.', 'invalid:terms', 'scroll:terms']);
 assert.equal(validate().valid, true);
 assert.deepEqual(validate().calls, []);
 assert.ok(!source.includes('CANDIDATE SIGNUP'));
@@ -63,19 +65,22 @@ console.log('Signup errors navigate to the first invalid field; capsule removed.
 const careerSource = fs.readFileSync(path.join(__dirname, '../screens/profile/CareerDetailsScreen.tsx'), 'utf8');
 const careerAst = ts.createSourceFile('CareerDetailsScreen.tsx', careerSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let missingHandler;
+let tabOf;
 function findMissing(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(careerAst) === 'focusMissingFields')
     missingHandler = node.initializer.getText(careerAst);
+  if (ts.isVariableDeclaration(node) && node.name.getText(careerAst) === 'tabOf')
+    tabOf = node.initializer.getText(careerAst);
   ts.forEachChild(node, findMissing);
 }
 findMissing(careerAst);
-const missingCompiled = ts.transpileModule(`exports.reveal = ${missingHandler}`, {
+const missingCompiled = ts.transpileModule(`const tabOf = ${tabOf}; exports.reveal = ${missingHandler}`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
-for (const [missing, mode, expectedStep, expectedTarget] of [
-  [['full_name'], 'manual', 0, 'fullName'],
-  [['phone'], 'manual', 1, 'phone'],
-  [['qualification'], 'conversation', 2, 'conversation-answer'],
+for (const [missing, expectedStep, expectedTarget] of [
+  [['full_name'], 0, 'fullName'],
+  [['phone'], 0, 'phone'],
+  [['qualification'], 2, 'qualification'],
 ]) {
   let step, target;
   const fields = [
@@ -83,11 +88,10 @@ for (const [missing, mode, expectedStep, expectedTarget] of [
     { key: 'qualification', section: 'education', label: 'Qualification' },
   ];
   const context = {
-    exports: {}, fields, draft: {}, onboarding: true, step: 3, onboardingMode: mode,
+    exports: {}, fields, draft: {}, step: 3, listed: false,
     groups: [{ key: 'basic' }, { key: 'employment' }, { key: 'education' }, { key: 'preferences' }],
-    fieldVisible: () => true, conversationFieldsForStep: () => fields,
-    setErrors() {}, setError() {}, setServerRequiresSkills() {}, setStepDone() {},
-    setQuestionIndex() {}, setConversationHistory() {}, setConversationInput() {}, setAttempts() {}, setConversationError() {},
+    fieldVisible: () => true,
+    setErrors() {}, setError() {}, setServerRequiresSkills() {},
     setStep: (value) => { step = value; }, setInvalidTarget: (value) => { target = value.key; },
   };
   vm.runInNewContext(missingCompiled, context);

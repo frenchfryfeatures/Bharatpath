@@ -4,6 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const { NO_LISTS } = require('./support/profile-page.cjs');
 
 class ApiError extends Error {
   constructor(status, code, title) { super(title); Object.assign(this, { status, code, problem: { title } }); }
@@ -35,7 +36,7 @@ async function openProfile(props, profile = {}) {
   const career = load('services/api/career.ts', { './client': { apiRequest: answer } });
   const questions = load('screens/onboarding/conversationQuestions.ts');
   const stored = new Map();
-  const shown = { initialSection: 0, onboarding: props.onboarding, onBack() { server.left += 1; }, onDone() {} };
+  const shown = { field: props.field, onBack() { server.left += 1; }, onDone() {} };
   const page = screen(() => view.CareerDetailsScreen({ ...shown }));
   const shared = {
     react: page.react,
@@ -43,12 +44,13 @@ async function openProfile(props, profile = {}) {
     'react-native': reactNative,
     '@/theme/tokens': load('theme/tokens.ts', { 'react-native': reactNative }),
   };
+  shared['@/services/api/career'] = career;
+  shared['@/services/profile/profileProgress'] = load('services/profile/profileProgress.ts', { '@/services/api/career': career, '@/services/api/educationState': load('services/api/educationState.ts') });
+  for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) shared[`@/${part}`] = load(`${part}.tsx`, shared);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
-  const view = load('screens/profile/CareerDetailsScreen.tsx', {
+  const view = load('screens/profile/CareerDetailsScreen.tsx', { '@/screens/profile/useCareerLists': NO_LISTS,
     ...shared,
     '@/context/AuthContext': { useAuthContext: () => signedIn },
-    '@/hooks/useLogout': { useLogout: () => async () => { server.left += 1; } },
-    '@/components/inputs/ResumePickerLabel': load('components/inputs/ResumePickerLabel.tsx', shared),
     '@/services/api/client': { ApiError },
     '@/services/api/auth': { updateCandidateName: async (name) => answer('/name', { method: 'PUT', body: { details: server.profile.details, name } }) },
     '@/services/api/career': career,
@@ -72,11 +74,12 @@ async function openProfile(props, profile = {}) {
 
 const labelled = (page, label) => page.all().find((node) => node.props.accessibilityLabel === label);
 
-for (const onboarding of [true, false]) {
-  const where = onboarding ? 'signing up' : 'the profile page';
+// From "Finish profile" on Home it opens at one answer (2026-12-28).
+for (const field of ['headline', undefined]) {
+  const where = field ? 'finishing the profile' : 'the profile page';
 
   test(`${where}: nothing can be saved over a profile that did not load`, async () => {
-    const { page, server } = await openProfile({ onboarding, failure: LOST });
+    const { page, server } = await openProfile({ field, failure: LOST });
     assert.ok(page.shows(NOT_LOADED));
     // The connection is back, and the student edits and saves what they see.
     server.failure = null;
@@ -90,25 +93,25 @@ for (const onboarding of [true, false]) {
   });
 
   test(`${where}: Try again brings the saved details`, async () => {
-    const { page, server } = await openProfile({ onboarding, failure: LOST });
+    const { page, server } = await openProfile({ field, failure: LOST });
     await page.press('Try again');
     assert.ok(page.shows(NOT_LOADED), 'and says so when it fails again');
     server.failure = null;
     await page.press('Try again');
     assert.ok(!page.shows(NOT_LOADED));
-    if (onboarding) assert.equal(page.all().find((node) => node.type === 'IndianCityDropdown').props.value, 'Pune');
+    if (field) assert.equal(labelled(page, 'Headline').props.value, 'Commerce graduate');
     else assert.ok(page.shows('Commerce graduate'), page.text());
   });
 
   test(`${where}: there is a way out when it did not load`, async () => {
-    const { page, server } = await openProfile({ onboarding, failure: LOST });
-    labelled(page, onboarding ? 'Sign out' : 'Back').props.onPress();
+    const { page, server } = await openProfile({ field, failure: LOST });
+    labelled(page, 'Back').props.onPress();
     assert.equal(server.left, 1);
   });
 }
 
 test('what was typed stays when a later load fails', async () => {
-  const { page, server, shown } = await openProfile({ onboarding: false });
+  const { page, server, shown } = await openProfile({});
   labelled(page, 'Edit Employment details').props.onPress();
   await page.settle();
   const headline = () => labelled(page, 'Headline');
@@ -127,11 +130,10 @@ test('what was typed stays when a later load fails', async () => {
 });
 
 test('a file that was never read is not shown as their resume', async () => {
-  // Its name was saved with the sign-up form, before anybody tried to open it.
-  const { page } = await openProfile({ onboarding: true }, { completed: false, resume_version_id: null, resume_file_id: null, resume_filename: 'locked.pdf' });
-  assert.ok(page.shows('Start with your resume/CV'), page.text());
+  // An older app saved its name before anybody tried to open it.
+  const { page } = await openProfile({}, { completed: false, resume_version_id: null, resume_file_id: null, resume_filename: 'locked.pdf' });
+  assert.ok(page.shows('Meena Kulkarni'), page.text());
   assert.ok(!page.shows('locked.pdf'));
-  assert.ok(page.shows('Choose PDF or DOCX'));
 });
 
 test('Home greets nobody by a name that is not theirs', async () => {
@@ -147,6 +149,7 @@ test('Home greets nobody by a name that is not theirs', async () => {
     '@/services/api/interview': { getInterviewOffer: async () => { throw LOST; } },
     '@/services/api/notifications': { cachedUnreadCount: () => 0, getUnreadCount: async () => 0 },
     '@/hooks/useStreak': { useStreak: () => ({ streak: null, loading: false, refresh() {} }) },
+    '@/hooks/useHomeSetup': { useHomeSetup: () => ({ state: null, reload: async () => {}, pressScore() {} }) },
   });
   await page.settle();
   assert.ok(page.shows('Hi, there'), page.text()); // As on the website.

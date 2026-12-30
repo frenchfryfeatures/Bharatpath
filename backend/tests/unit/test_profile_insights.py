@@ -1,4 +1,4 @@
-"""No estimated activity: comparisons, supported fields and exact completeness weights."""
+"""No estimated activity: comparisons, supported fields and shared profile completion."""
 
 import pytest
 from pydantic import ValidationError
@@ -14,22 +14,6 @@ def test_comparison_never_invents_a_percentage_from_zero():
     assert comparison(0, 10)["percent_change"] == -100
 
 
-def test_strength_uses_only_real_applicable_profile_fields_and_admin_rules():
-    rules = default_config()["rules"]
-    assert strength({}, rules)["score"] == 0
-    full = {rule["key"]: True for rule in rules}
-    full["work_status"] = "EXPERIENCED"
-    assert strength(full, rules)["score"] == 100
-    fresher = {**full, "work_status": "FRESHER", "company_name": ""}
-    assert strength(fresher, rules)["score"] == 100
-    modified = [
-        {**rule, "enabled": rule["key"] == "headline", "weight": 20, "benefit": "Custom benefit"}
-        for rule in rules
-    ]
-    assert strength({}, modified)["next_steps"][0]["benefit"] == "Custom benefit"
-    assert strength({"headline": "Engineer"}, modified)["score"] == 100
-
-
 def test_config_rejects_unknown_or_duplicate_fields_and_empty_strength():
     config = {**default_config(), "version": 0}
     ConfigRequest(**config)
@@ -38,36 +22,37 @@ def test_config_rejects_unknown_or_duplicate_fields_and_empty_strength():
             ConfigRequest(**{**config, "rules": rules})
 
 
-def test_legacy_placeholder_skills_do_not_inflate_strength():
+def test_staff_rules_never_change_completion_or_hide_required_answers():
+    rules = [
+        {**rule, "enabled": rule["key"] == "headline", "weight": 20, "benefit": "Custom benefit"}
+        for rule in default_config()["rules"]
+    ]
+    missing = [("current_city", "Current city"), ("phone", "Mobile number")]
+    for percent in (0, 81):
+        report = strength({}, rules, percent, missing)
+        assert report["score"] == percent
+        steps = report["next_steps"]
+        assert [s["key"] for s in steps] == ["current_city", "phone", "headline"]
+        assert [s["optional"] for s in steps] == [False, False, True]
+        assert steps[1]["label"] == "Mobile number"
+        assert steps[2]["benefit"] == "Custom benefit"
+        assert all(s["gain"] == 0 for s in steps)
+        assert strength({"headline": "Engineer"}, rules, percent, missing)["score"] == percent
+
+
+def test_legacy_placeholder_skills_still_suggest_adding_a_real_skill():
     rules = [rule for rule in default_config()["rules"] if rule["key"] == "key_skills"]
-    assert strength({"key_skills": ["General"]}, rules)["score"] == 0
-    assert strength({"key_skills": ["SAP"]}, rules)["score"] == 100
+    assert strength({"key_skills": ["General"]}, rules, 0, [])["next_steps"]
+    assert not strength({"key_skills": ["SAP"]}, rules, 0, [])["next_steps"]
 
 
-def test_a_profile_with_every_required_item_reaches_100_without_optional_ones():
-    """2026-11-23: an unwritten headline or a missing photo held a complete
-    profile at 85% with no way forward. They are suggestions now."""
+@pytest.mark.parametrize("status", ["FRESHER", "EXPERIENCED"])
+def test_complete_profile_only_has_optional_suggestions_in_priority_order(status):
     rules = default_config()["rules"]
-    required = {rule["key"]: True for rule in rules if rule["key"] not in {"headline", "photo"}}
-    required["work_status"] = "EXPERIENCED"
-    result = strength(required, rules)
+    result = strength({"work_status": status}, rules, 100, [])
     assert result["score"] == 100
-    assert [step["key"] for step in result["next_steps"]] == ["headline", "photo"]
-    assert all(step["optional"] for step in result["next_steps"])
-
-
-def test_required_steps_come_before_optional_suggestions():
-    steps = strength({}, default_config()["rules"])["next_steps"]
-    optional = [step["optional"] for step in steps]
-    assert optional == sorted(optional)
-
-
-def test_optional_items_do_not_promise_progress_and_gains_use_applicable_weights():
-    rules = default_config()["rules"]
-    facts = {"work_status": "FRESHER", "full_name": "Student"}
-    report = strength(facts, rules)
-    for step in report["next_steps"]:
-        updated = strength({**facts, step["key"]: True}, rules)
-        assert step["gain"] == updated["score"] - report["score"]
-        if step["optional"]:
-            assert step["gain"] == 0
+    assert [s["key"] for s in result["next_steps"]] == ["key_skills", "resume", "headline", "photo"]
+    assert all(s["optional"] and s["gain"] == 0 for s in result["next_steps"])
+    rules[-1]["weight"] = 100
+    assert strength({}, rules, 100, [])["next_steps"][0]["key"] == "photo"
+    assert strength({"key_skills": ["SAP"], "resume": True}, rules, 100, [])["score"] == 100

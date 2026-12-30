@@ -158,6 +158,9 @@ ROUTES: dict[str, list[tuple[str, str, Any]]] = {
 #: payment provider. What these routes read or write is the caller's own.
 NOBODYS = (
     "/candidate/jobs/{job_id}",
+    # A job, and the block kept or removed is the caller's own. A stranger's
+    # unblock is a 204 that removes nothing: `test_employer_blocks.py`.
+    "/candidate/applications/employer-blocks/{job_id}",
     "/candidate/courses/{course_id}",
     "/candidate/colleges/{college_id}/",
     "/billing/callbacks/{provider}",

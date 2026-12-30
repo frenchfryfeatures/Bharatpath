@@ -5,6 +5,7 @@ import { DropdownSelect } from './DropdownSelect';
 import { apiRequest, getBaseUrl } from '@/services/api/client';
 import type { CareerDetails } from '@/services/api/career';
 import { chooseEducation, educationPath, educationState, writeEducationText, type EducationKey, type EducationOption, autoNAOption } from '@/services/api/educationState';
+import { FormBox, FormText } from '@/theme/tokens';
 
 const pending = new Map<string, Promise<{items: EducationOption[]; has_more: boolean}>>();
 function pageRequest(path: string) {
@@ -84,9 +85,12 @@ export function EducationField({ fieldKey, details, onChange, label, invalid = f
   </View>;
 }
 const styles = StyleSheet.create({
-  wrap: {gap: 8}, input: {minHeight: 52, borderWidth: 1, borderColor: '#DDD6C7', borderRadius: 14, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 13, color: '#0A1931', fontFamily: 'GeneralSans-Regular', fontSize: 16},
+  wrap: {gap: 8}, input: {...FormBox, borderWidth: 1, borderColor: '#DDD6C7', backgroundColor: '#FFFFFF', color: '#0A1931', fontFamily: 'GeneralSans-Regular', fontSize: FormText},
   invalid: {borderColor: '#A33A2B'}, help: {fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#5F4DB2'}, error: {fontFamily: 'GeneralSans-Regular', fontSize: 13, color: '#A33A2B'},
 });
+
+/** Every highest qualification there is, to find the ones below a Master's or a PhD. */
+export const useQualifications = () => useOptions(educationPath('highest_qualification', ''), false, false).items;
 
 export function useEducationAutoNA(details: CareerDetails, onChange: (details: CareerDetails) => void): boolean {
   const state = educationState(details, "specialization");

@@ -2,18 +2,16 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const Module = require('node:module');
-const ts = require('typescript');
+const { load } = require('./support/screen.cjs');
 
-const filename = path.resolve(
-  __dirname,
-  '../services/profile/structuredResume.ts',
-);
-const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
-}).outputText;
-const loaded = new Module(filename, module);
-loaded._compile(compiled, filename);
+const near = (names, given = {}) => Object.fromEntries(names.map((name) => [`./${name}`, given[name]]));
+const resumeDate = load('utils/resumeDate.ts');
+const entryFields = load('utils/entryFields.ts');
+const salaryInput = load('utils/salaryInput.ts');
+const quickResume = load('utils/quickResume.ts', { './resumeDate': resumeDate, './entryFields': entryFields, '@/utils/resumeDate': resumeDate, '@/utils/entryFields': entryFields });
+const careerRecords = load('utils/careerRecords.ts', { './quickResume': quickResume, '@/utils/quickResume': quickResume });
+const entryView = load('utils/entryView.ts', near(['entryFields', 'quickResume', 'careerRecords', 'salaryInput'], { entryFields, quickResume, careerRecords, salaryInput }));
+const loaded = { exports: load('services/profile/structuredResume.ts', { '@/utils/entryView': entryView, '@/utils/quickResume': quickResume }) };
 const {
   readyStructuredResume,
   structuredResumeSections,
@@ -162,3 +160,32 @@ assert.equal(sanitizeCity('12345'), '');
 assert.equal(sanitizeCity('---'), '');
 
 console.log('Structured resume response mapping and city sanitization checks passed.');
+
+// Every page names an entry the same way (2026-12-29).
+const work = [
+  { job_title: 'Sales intern', company: 'Titan', start_date: '2021-01', end_date: '2021-05', employment_type: 'Internship' },
+  { job_title: 'Store assistant', company: 'Big Bazaar', start_date: '2021-06', end_date: '2023-01', location: 'Pune', highlights: ['Ran the till'] },
+  { job_title: 'Sales executive', company: 'Reliance Retail', start_date: '2023-02', is_current: true },
+];
+const studies = [{ qualification: 'M.Com', institution: 'Pune University', start_date: '2021', end_date: '2023' }];
+const shown = structuredResumeSections({ experience: work, projects: [{ name: 'Shop billing app', description: 'Bills a small shop' }], education: studies });
+assert.deepEqual(shown.map((section) => section.heading), ['Experience', 'Internships', 'Projects', 'Education']);
+assert.equal(shown[0].body, 'Sales executive\nReliance Retail · Feb 2023 – Present\n\nStore assistant\nBig Bazaar · Jun 2021 – Jan 2023\n• Ran the till\nLocation: Pune');
+assert.equal(shown[1].body, 'Sales intern\nTitan · Jan 2021 – May 2021', 'it is under its own heading, so nothing says "Internship" again');
+assert.equal(shown[3].body, 'M.Com\nPune University · 2021 – 2023');
+
+const { describeChange } = loaded.exports;
+assert.equal(describeChange('education', studies, () => 'the old words'), 'M.Com · Pune University · 2021 – 2023');
+assert.equal(describeChange('experience', [], () => 'the old words'), 'None');
+assert.equal(describeChange('skills', ['SQL'], (value) => value.join()), 'SQL');
+
+// The highest study is read first and under its level, as on Profile details and
+// in the PDF. While one level is unknown the student's own order stays.
+const three = [{ qualification: 'Class 12', institution: 'Modern School' }, { qualification: 'M.Com', institution: 'Pune University', end_date: '2023' }, { qualification: 'PhD in Commerce', institution: 'Gokhale Institute' }];
+const studiesIn = (levels) => structuredResumeSections({ education: three }, levels)[0].body.split('\n\n');
+assert.deepEqual(studiesIn(['12th Pass', 'Master’s degree', 'PhD']), ['PhD\nPhD in Commerce · Gokhale Institute', 'Master’s degree\nM.Com · Pune University · 2023', '12th Pass\nClass 12 · Modern School']);
+assert.equal(studiesIn(['', 'Master’s degree', 'PhD'])[0], 'Class 12\nModern School');
+assert.equal(studiesIn(undefined)[0], 'Class 12\nModern School', 'an older server says no levels');
+const names = [...fs.readFileSync(path.join(__dirname, '../../backend/app/modules/education_taxonomy/domain.py'), 'utf8').split('QUALIFICATION_ORDER = (')[1].split('\n)')[0].matchAll(/"(.+)"/g)].map((found) => found[1]);
+assert.equal(names.length, 9);
+for (const name of names.slice(3)) assert.equal(studiesIn([name, 'Master’s degree', 'PhD'])[2], `${name}\nClass 12 · Modern School`, `${name} is a level the app knows`);

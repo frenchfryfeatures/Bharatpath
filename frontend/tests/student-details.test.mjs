@@ -1,9 +1,10 @@
 // What a student is asked, told and allowed to keep while filling in their
-// details: the guided chat, the photo window, the sign-up form, the resume
+// details: the profile, the photo window, the sign-up form, the resume
 // builder and the resume pages.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { component, nodes, tick, words } from "./support/component.mjs";
+import { component, nodes, words } from "./support/component.mjs";
+import { run } from "./support/profile.mjs";
 
 const messages = component("lib/api/error-message.ts", { "./errors": { ApiError: class extends Error {} } }).exports;
 const LOST = { status: "FETCH_ERROR", error: "TypeError: Failed to fetch" };
@@ -12,24 +13,8 @@ const answered = (data, error) => ({ data, currentData: data, error, isError: Bo
 const nothing = () => [() => ({ unwrap: async () => ({}) }), { isLoading: false }];
 
 test("a student who is not working is asked about their previous company", () => {
-  const form = component("features/student/profile/career-form.tsx", {
-    "@/lib/api/error-message": messages,
-    "@/store/student": { useGetStudentProfileQuery: () => answered({ fullName: "Kavya Nair" }), useUpdateStudentNameMutation: nothing },
-    "@/store/hooks": { useAppSelector: () => undefined },
-    "@/features/student/onboarding/components/ui": { fieldBorder: () => "", fieldClass: "" },
-    "./career-api": {
-      useGetCareerFieldsQuery: () => answered([{ key: "company_name", label: "Company", section: "employment", type: "text", options: [] }]),
-      useGetCareerProfileQuery: () => answered({ details: { work_status: "EXPERIENCED", currently_employed: "NO", company_name: "" } }),
-      useGetCareerIdentityQuery: () => answered({}), visibleCareerField: () => true, careerFieldRequired: () => true,
-      usePrefillCareerProfileMutation: nothing, useSaveCareerProfileMutation: nothing, usePreviewSignupResumeMutation: nothing, useIntakeCareerResumeMutation: nothing,
-    },
-    "./conversation-questions": component("features/student/profile/conversation-questions.ts", {}).exports,
-    "./education-field": { useEducationAutoNA: () => false }, "./education-state": { isEducationKey: () => false }, "./taxonomy-state": { isTaxonomyKey: () => false },
-    "../salary": { isProfileSalary: () => false, profileFieldLabel: (_, label) => label },
-  });
-  const draw = () => nodes(form.render(() => form.exports.CareerForm({ initialSection: 1, onDone() {}, onBack() {} })));
-  draw().find((node) => node.type === "button" && /Conversational Mode/.test(words(node))).props.onClick();
-  assert.equal(draw().find((node) => node.type === "ConversationPrompt").props.question, "What was your previous company?");
+  const form = run("features/student/profile/career-form.tsx", "CareerForm", { section: "employment", onDone() {} }, { details: { work_status: "EXPERIENCED", currently_employed: "NO" } });
+  assert.equal(form.draw().find((node) => node.type?.name === "DetailBox" && node.props.field.key === "company_name").props.label, "Previous Company");
 });
 
 test("the photo window tells a student who can see their photo", () => {
@@ -45,78 +30,9 @@ test("the photo window tells a student who can see their photo", () => {
   assert.equal(photoWindow("EMPLOYER").trim(), "", "not true of other accounts");
 });
 
-test("the sign-up form does not tell a student with a college seat to pay", () => {
-  const form = component("features/student/onboarding/components/account-steps.tsx", {
-    "./ui": { Field: "Field", ErrorNote: "ErrorNote", PillButton: "PillButton", StepHeader: "StepHeader", fieldBorder: () => "", fieldClass: "" },
-    "@/features/student/profile/career-api": { usePreviewSignupResumeMutation: nothing },
-    "@/store/student": { useUpdateStudentNameMutation: nothing },
-    "@/features/auth/hooks/use-signup-flow": { MIN_CANDIDATE_PASSWORD_LENGTH: 8, useSignupFlow: () => ({ phase: "DETAILS" }) },
-  });
-  const upload = nodes(form.render(() => form.exports.AccountStep({ onSignedUp() {}, onResumeSelected() {} }))).find((node) => node.type === "Field" && node.props.id === "signup-resume");
-  assert.equal(upload.props.hint, "PDF or DOCX. Your resume is read now. Scoring starts once you have a plan or a college seat.");
-});
-
-/** A server call that answers or refuses, and how it stands afterwards. */
-function call(answer) {
-  let state = { isLoading: false, isError: false };
-  return () => [() => ({ unwrap: async () => {
-    const said = answer();
-    state = { isLoading: false, isError: Boolean(said.status), error: said.status ? said : undefined };
-    if (said.status) throw said;
-    return said;
-  } }), state];
-}
-
-const draft = {
-  template_key: "classic", saved: true, style: {}, updated_at: "1",
-  content: { contacts: { phone: "" }, experience: [], education: [], projects: [], certifications: [], languages: [], skills: [], other_sections: [], achievements: [], interests: [] },
-};
-/** The builder, opened from the profile. `type` changes the resume and lets the page save it by itself. */
-async function builder({ save = () => draft, preview = () => ({ mime: "image/png", pages: [] }) }) {
-  const waiting = [];
-  const page = component("features/student/onboarding/components/resume-builder-step.tsx", {
-    "@/lib/api/error-message": messages,
-    "@/store/student": {
-      DEFAULT_BUILDER_STYLE: {}, useGetBuilderDraftQuery: () => answered(draft), useGetBuilderTemplatesQuery: () => answered({ templates: [] }), useGetBuilderSkillsQuery: () => answered([]),
-      useSaveBuilderDraftMutation: call(save), usePreviewBuilderMutation: call(preview),
-      useDownloadBuilderMutation: nothing, useKeepBuilderDraftMutation: nothing, usePushBuilderMutation: nothing, useResetBuilderDraftMutation: nothing,
-    },
-    "@/lib/hooks/use-debounced-value": { useDebouncedValue: (value) => value },
-    "@/lib/phone/indian-mobile": { hasPhoneMask: () => false, indianMobileError: () => "" },
-    "./resume-review-validation": { validateReviewedResume: () => [] },
-    "@/lib/feedback/success-feedback": { showErrorFeedback() {}, showSuccessFeedback() {} },
-    "@/lib/resume/editor-contract.json": { default: {} },
-  }, { queueMicrotask, window: { setTimeout: (run) => waiting.push(run), clearTimeout() {} } });
-  const draw = () => page.render(() => page.exports.ResumeBuilderStep({ profileMode: true, onBack() {}, onSubmitted() {} }));
-  draw(); await tick(); draw();
-  return {
-    draw,
-    async type(change) {
-      nodes(draw()).find((node) => node.type === page.exports.ResumeContentFields).props.onChange({ ...draft.content, ...change });
-      draw();
-      await waiting.pop()();
-    },
-  };
-}
-const REFUSED = { status: 422, data: { code: "resume_builder_personal_detail", params: { fields: ["interests[0]"] } } };
-const WHY = messages.getApiErrorMessage(REFUSED);
-
-test("the builder says what to correct when a detail cannot be saved", async () => {
-  assert.match(WHY, /marital status/);
-  let answer = REFUSED;
-  const { draw, type } = await builder({ save: () => answer });
-  await type({ interests: ["Married"] });
-  assert.ok(words(draw()).includes(`Draft not saved. ${WHY}`), "says which detail");
-  assert.doesNotMatch(words(draw()), /connection/, "and does not blame the connection");
-  answer = LOST;
-  await type({ interests: ["Chess"] });
-  assert.match(words(draw()), /Draft not saved\. Could not reach the server/);
-});
-
-test("the builder says what to correct when a detail cannot be drawn", async () => {
-  const { draw } = await builder({ preview: () => REFUSED });
-  assert.ok(words(draw()).includes(WHY));
-  assert.ok(nodes(draw()).some((node) => node.type === "button" && /Retry/.test(words(node))));
+test("the first page does not tell a student with a college seat to pay", () => {
+  const { WELCOME_SLIDES } = component("features/student/onboarding/components/welcome-words.ts", {}).exports;
+  assert.equal(WELCOME_SLIDES[0].text, "Add your resume/CV. Scoring starts once you have a plan or a college seat.");
 });
 
 test("a resume being pasted stays when a refresh cannot reach the server", () => {
@@ -126,11 +42,12 @@ test("a resume being pasted stays when a refresh cannot reach the server", () =>
     "@/lib/api/error-message": messages,
     "@/features/student/onboarding/components/intake-steps": { PasteStep: "PasteStep", resumeFileProblem: () => "That file cannot be read." },
     "@/features/student/onboarding/components/resume-draft-changes": { useComparedResume: () => ({}) },
+    "@/hooks/use-leave-guard": { useLeaveGuard: () => ({ asked: false }) },
     "@/store/student": {
       useGetResumeVersionsQuery: () => versions, useGetBuilderDraftQuery: () => answered(), useGetBuilderTemplatesQuery: () => answered(),
       useCompleteResumeUploadMutation: nothing, useCreateResumeUploadMutation: nothing, useRenderResumeDocumentMutation: nothing, useUploadResumeFileMutation: nothing,
     },
-    "./career-api": { useGetResumeImportQuery: () => answered(), useGetCareerProfileQuery: () => answered(), useLazyGetProfileResumeDocumentQuery: () => [() => {}, {}], useSavePrimaryResumeMutation: nothing },
+    "./career-api": { useGetResumeImportQuery: () => answered(), useGetCareerProfileQuery: () => answered(), useGetCareerFieldsQuery: () => answered(), useLazyGetProfileResumeDocumentQuery: () => [() => {}, {}], useSavePrimaryResumeMutation: nothing },
   });
   const shown = (type) => nodes(page.render(() => page.exports.ResumeDetails())).find((node) => node.type === type);
   shown("input").props.onChange({ target: { files: [{ name: "photo.png", size: 1 }] } });

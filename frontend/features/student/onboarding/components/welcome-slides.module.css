@@ -1,0 +1,24 @@
+/* The bar of the slide on show. When it is full the next one comes, so holding the bar holds the slides. */
+.timer {
+  animation: fill linear forwards;
+}
+
+@keyframes fill {
+  from { transform: translateX(-100%); }
+}
+
+.slides:has(:focus-visible) .timer {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .slides:hover .timer {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer {
+    animation: none;
+  }
+}

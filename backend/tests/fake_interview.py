@@ -180,3 +180,58 @@ class FakeLooker:
                 ]
             }
         )
+
+
+class FakeReviewer:
+    """The hiring team's feedback, from what it was given. `replies` are used
+    first, so a test can have it answer badly; `asked` keeps every call."""
+
+    name = "test"
+    model_id = "test-reviewer"
+    prompt_version = "test-1"
+
+    def __init__(self, *replies: Any) -> None:
+        self.replies = list(replies)
+        self.asked: list[dict[str, Any]] = []
+
+    async def review(self, *, job: Any, answers: list[Any], correction: str | None) -> Any:
+        self.asked.append({"job": job, "answers": answers, "correction": correction})
+        reply = self.replies.pop(0) if self.replies else self.good(answers)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    @staticmethod
+    def good(answers: list[Any], note: str = "Test feedback.") -> dict[str, Any]:
+        first = answers[0].question_code
+        return {
+            "questions": [
+                {
+                    "question_code": a.question_code,
+                    "ratings": {d.code: 3 for d in DIMENSIONS},
+                    "comment": note,
+                }
+                for a in answers
+            ],
+            "feedback": {
+                "summary": note,
+                "dimensions": {
+                    d.code: {"question_codes": [first], "observation": note} for d in DIMENSIONS
+                },
+                "strengths": [{"question_codes": [first], "observation": note}],
+                "to_explore": [],
+                "answers": [
+                    {
+                        "question_code": a.question_code,
+                        "evidence": a.transcript[:40],
+                        "strength": note,
+                        "gap": None,
+                        "what_it_shows": note,
+                        "follow_up": note,
+                        "star": None,
+                        "role_skills": [],
+                    }
+                    for a in answers
+                ],
+            },
+        }

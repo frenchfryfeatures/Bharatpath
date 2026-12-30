@@ -90,25 +90,24 @@ test("someone who is signed out, or turned away, still goes to the login page", 
 });
 
 /** The page around the student portal. Like the real ones, a check that was never started cannot be asked again. */
-const gate = (answers, user) => {
-  const check = (data) => (_, { skip }) => skip
-    ? { isLoading: false, isError: false, refetch() { throw new Error("Cannot refetch a query that has not been started yet."); } }
-    : { data, isLoading: false, isError: false, refetch() {} };
-  return behindSignIn("features/student/shell/student-onboarding-gate.tsx", {
-    "@/features/student/onboarding/onboarding-status": component("features/student/onboarding/onboarding-status.ts", {}).exports,
-    "@/features/student/profile/career-api": { useGetCareerProfileQuery: check({ completed: true }) },
-    "@/store/student": { useGetStudentProfileQuery: check({ fullName: "Kavya Nair" }), useGetResumeVersionsQuery: check([{ current: true }]) },
-  }, (page) => page.exports.StudentOnboardingGate({ children: "the page they asked for" }), answers, user);
-};
-const tryAgain = (tree) => nodes(tree).find((node) => node.type === "button" && /Try again/.test(words(node)))?.props.onClick();
+const gate = (answers, user) => behindSignIn("features/student/shell/student-onboarding-gate.tsx", {
+  pathname: "/student",
+  "@/features/student/onboarding/onboarding-step": component("features/student/onboarding/onboarding-step.ts", {}).exports,
+  "@/store/student/onboarding.api": { useGetOnboardingStateQuery: (_, { skip }) => skip
+    ? { isError: false, refetch() { throw new Error("Cannot refetch a query that has not been started yet."); } }
+    : { data: { next_step: "HOME" }, isError: false, isFetching: false, refetch() {} } },
+  "./use-student-logout": { useStudentLogout: () => () => {} },
+}, (page) => page.exports.StudentOnboardingGate({ children: "the page they asked for" }), answers, user);
+/** The page a student sees when the server did not answer: "Could not load your account". */
+const problem = (tree) => nodes(tree).find((node) => node.type === "CouldNotLoad");
 
 test("the student portal says it could not check, and checks again when asked", async () => {
   for (const user of [null, justSignedUp("STUDENT")]) {
     const { show, went } = gate([LOST, STUDENT], user);
     const tree = await show();
     assert.deepEqual(went, []);
-    assert.match(words(tree), /Could not check your onboarding progress\./);
-    tryAgain(tree);
+    assert.ok(problem(tree));
+    problem(tree).props.onRetry();
     assert.match(words(await show()), /the page they asked for/);
     assert.deepEqual(went, []);
   }
@@ -117,36 +116,33 @@ test("the student portal says it could not check, and checks again when asked", 
 test("the student portal still turns away someone signed out, or with another kind of account", async () => {
   for (const answer of [SIGNED_OUT, PEOPLE.employer]) {
     const { show, went } = gate([answer]);
-    assert.doesNotMatch(words(await show()), /the page they asked for|Could not check/);
+    const tree = await show();
+    assert.doesNotMatch(words(tree), /the page they asked for/);
+    assert.equal(problem(tree), undefined);
     assert.deepEqual([...new Set(went)], ["/login"]);
   }
 });
 
-/** `saved` is what the server holds: the details, and the resumes. */
-function signUp(answers, saved = { career: { completed: true, details: {}, resume_version_id: null }, versions: [] }) {
-  const went = [];
-  const router = { replace: (to) => went.push(to) };
+/** Sign-up, for somebody the server has at `state` (`GET /candidate/onboarding`). */
+function signUp(answers, state = { next_step: "RESUME", resume_state: "NONE", quick_step: null, review_version_id: null }) {
   const query = (value) => () => [() => ({ unwrap: async () => value })];
-  const nothing = () => [() => ({ unwrap: async () => ({}) }), {}];
   const page = component("features/student/onboarding/components/student-signup.tsx", {
-    "@/lib/auth/referral": { captureInvite() {} },
-    "next/navigation": { useRouter: () => router },
+    "next/navigation": { useRouter: () => ({ replace() {} }), useSearchParams: () => new URLSearchParams() },
     "@/config/portal": { PORTAL_TYPES: {} },
     "@/features/auth/services/auth.service": { authService: { me: server(answers) } },
+    "@/features/student/profile/career-api": { useLazyGetCareerProfileQuery: query({ details: {} }), useSaveCareerProfileMutation: query({}) },
+    "@/features/student/shell/use-student-logout": { useStudentLogout: () => () => {} },
     "@/lib/api/error-message": messages,
+    "@/lib/auth/kept-sign-up": { claimSignUp: () => null },
+    "@/lib/auth/referral": { captureInvite() {}, initialInvite: () => "" },
     "@/store/common/slices/auth.slice": { setUser() {} }, "@/store/common/slices/tenant.slice": { setTenant() {} },
     "@/store/hooks": { useAppDispatch: () => () => {} },
-    "@/store/student": {
-      studentApi: { endpoints: { getStudentProfile: { useLazyQuery: query({ fullName: "Kavya Nair" }) }, updateStudentName: { useMutation: nothing } } },
-      useLazyGetResumeVersionsQuery: query(saved.versions), useCompleteResumeUploadMutation: nothing, useLinkStudentCollegeByReferralMutation: nothing,
-    },
-    "./account-draft": { readAccountDraft: () => ({}) }, "../use-student-access": { useStudentHasAccess: () => ({ hasAccess: false }) },
-    "@/features/student/profile/career-api": {
-      useGetCareerProfileQuery: () => ({}), useLazyGetCareerProfileQuery: query(saved.career),
-      useSaveCareerProfileMutation: nothing, useIntakeCareerResumeMutation: nothing,
-    },
-    "../onboarding-status": component("features/student/onboarding/onboarding-status.ts", {}).exports,
-  }, { window: { location: { search: "" }, scrollTo() {} } });
+    "@/store/student": { useUpdateStudentNameMutation: query({}) },
+    "@/store/student/onboarding.api": { useLazyGetOnboardingStateQuery: query(state) },
+    "@/store/student/student.api": { studentApi: { endpoints: { getStudentScore: { useLazyQuery: query({ value: null }) } } } },
+    "../onboarding-step": component("features/student/onboarding/onboarding-step.ts", {}).exports,
+    "./account-draft": { readAccountDraft: () => ({}) },
+  }, { window: { scrollTo() {} } });
   return async () => {
     const draw = () => page.render(() => page.exports.StudentSignup());
     draw(); await tick();
@@ -160,18 +156,18 @@ test("a student in the middle of signing up is not asked for a new account when 
   for (let tries = 0; tries < 2; tries++) {
     const tree = await show();
     assert.ok(!drawsStep(tree, "AccountStep"));
-    assert.match(words(tree), /Could not load your onboarding progress\./);
-    tryAgain(tree);
+    assert.ok(problem(tree));
+    problem(tree).props.onRetry();
   }
-  assert.ok(drawsStep(await show(), "ResumeRequiredStep"), "carries on where they were");
+  assert.ok(drawsStep(await show(), "YourResumeStep"), "carries on where they were");
 });
 
-test("nobody is asked to pay before their resume has a file", async () => {
-  // The name is kept from the moment a file is chosen, even when the upload then failed.
-  const versions = [{ resumeVersionId: "v1", superseded: false }];
-  const career = { completed: true, details: {}, resume_version_id: "v1", resume_file_id: null, resume_filename: "kavya.pdf" };
-  assert.ok(drawsStep(await signUp([STUDENT], { career, versions })(), "ResumeRequiredStep"));
-  assert.ok(drawsStep(await signUp([STUDENT], { career: { ...career, resume_file_id: "f1" }, versions })(), "SubscriptionStep"));
+test("nobody is asked to pay before they have checked a resume", async () => {
+  // The server says which: what a browser remembers of a file proves nothing.
+  const at = (next_step, resume_state) => signUp([STUDENT], { next_step, resume_state, quick_step: null, review_version_id: null })();
+  assert.ok(drawsStep(await at("RESUME", "NONE"), "YourResumeStep"));
+  assert.ok(drawsStep(await at("REVIEW", "WAITING"), "ResumeFlowStep"));
+  assert.ok(drawsStep(await at("PAYMENT", "SAVED"), "PlansStep"));
 });
 
 for (const [kind, step] of [["employer", "OrganisationStep"], ["college", "InstitutionStep"]]) {

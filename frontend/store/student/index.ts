@@ -9,6 +9,7 @@ export * from "./resume.api";
 export * from "./resume-builder.api";
 export * from "./learning.api";
 export * from "./billing.api";
+export * from "./onboarding.api";
 
 export const selectSavedJobIds = (state: RootState) =>
   state.student.savedJobIds;

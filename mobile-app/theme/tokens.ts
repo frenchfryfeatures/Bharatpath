@@ -199,6 +199,11 @@ export const Spacing = {
 } as const;
 
 // ─── RADII ─────────────────────────────────────────────────────
+/** A box a form is filled in with: text, a dropdown, a date. One slim shape, so that none stands taller than its neighbour. */
+export const FormBox = { minHeight: 44, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 } as const;
+/** The size of the words in it. */
+export const FormText = 15;
+
 export const Radii = {
   pill: 999,
   card: 22,

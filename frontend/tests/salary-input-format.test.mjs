@@ -10,7 +10,7 @@ function load(path) {
  return context.exports;
 }
 for(const [platform,path,parserPath,parserName] of [
- ['web','../features/student/salary-input.ts','../features/student/salary.ts','parseSalaryLpa'],
+ ['web','../lib/career/salaryInput.ts','../features/student/salary.ts','parseSalaryLpa'],
  ['mobile','../../mobile-app/utils/salaryInput.ts','../../mobile-app/screens/onboarding/conversationValidation.ts','parseSalaryInput']
 ]) {
  const {formatSalaryInput:format,salaryCaretPosition:caret}=load(path);

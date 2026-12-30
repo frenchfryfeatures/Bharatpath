@@ -157,7 +157,7 @@ export function CandidateDetailsDialog({
         type="button"
         aria-label="Close candidate profile"
         onClick={onClose}
-        className="bp-drawer-backdrop absolute inset-0 cursor-default bg-[#172033]/30"
+        className="bp-drawer-backdrop absolute inset-0 bg-[#172033]/30"
       />
 
       <aside

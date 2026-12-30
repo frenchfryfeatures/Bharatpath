@@ -53,6 +53,8 @@ function screen(draw) {
       };
       return [held.value, held.set];
     },
+    createContext: (value) => ({ value, Provider: 'Provider' }),
+    useContext: (context) => context.value,
     useRef: (initial) => cell(() => ({ current: initial })),
     useMemo: remember,
     useCallback: (fn, inputs) => remember(() => fn, inputs),
@@ -110,7 +112,7 @@ function screen(draw) {
   };
   const shows = (text) => under(tree).some((node) => node.type === 'Text' && words(node).includes(text));
   const text = () => under(tree).filter((node) => node.type === 'Text').map(words).join(' ');
-  return { react, jsx, settle, press, shows, text, all: () => under(tree) };
+  return { react, jsx, settle, press, shows, text, textOf: words, all: () => under(tree) };
 }
 
 /** React Native's own names, with the few a screen calls at once. */

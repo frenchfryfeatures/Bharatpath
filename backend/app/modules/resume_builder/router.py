@@ -21,6 +21,9 @@ from app.modules.resume_builder import service
 from app.modules.resume_builder.schemas import (
     DraftRequest,
     DraftResponse,
+    FromResumeRequest,
+    FromResumeResponse,
+    PointsResponse,
     PreviewRequest,
     PreviewResponse,
     PushResponse,
@@ -78,15 +81,32 @@ async def save_draft(user: CurrentUser, session: DbSession, payload: DraftReques
 
 
 @router.post(
+    "/draft/from-resume",
+    response_model=FromResumeResponse,
+    dependencies=[CandidateOnly],
+    summary="Start a draft from the chosen resume version",
+)
+async def from_resume(
+    user: CurrentUser, session: DbSession, payload: FromResumeRequest
+) -> FromResumeResponse:
+    return await service.from_resume(session, ctx=user, payload=payload)
+
+
+@router.post(
     "/draft/reset",
     response_model=DraftResponse,
     dependencies=[CandidateOnly],
     summary="Start the draft again from the onboarding answers",
 )
-async def reset_draft(user: CurrentUser, session: DbSession) -> DraftResponse:
+async def reset_draft(
+    user: CurrentUser,
+    session: DbSession,
+    source: Annotated[Literal["RESUME", "PROFILE"], Query()] = "RESUME",
+) -> DraftResponse:
     """Keeps the template. Edits never write back to the profile, so this is
-    how a changed profile reaches the draft."""
-    return await service.reset_draft(session, ctx=user)
+    how a changed profile reaches the draft. `source=PROFILE` never reads the
+    uploaded CV: it takes only what the profile says."""
+    return await service.reset_draft(session, ctx=user, source=source)
 
 
 @router.post(
@@ -99,6 +119,18 @@ async def keep_draft(user: CurrentUser, session: DbSession) -> DraftResponse:
     """The other answer to `out_of_date` (the first is `/draft/reset`). The
     content is unchanged; the editor stops offering that CV."""
     return await service.keep_draft(session, ctx=user)
+
+
+@router.post(
+    "/points",
+    response_model=PointsResponse,
+    dependencies=[CandidateOnly],
+    summary="Three ways to improve the resume being built",
+)
+async def points(user: CurrentUser, session: DbSession) -> PointsResponse:
+    """For a typed or edited resume; an upload has its points already. Save
+    first. `UNAVAILABLE` never stops anything: say so and carry on."""
+    return await service.points(session, ctx=user)
 
 
 @router.post(

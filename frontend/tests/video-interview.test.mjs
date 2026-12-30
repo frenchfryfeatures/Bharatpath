@@ -25,7 +25,9 @@ function load(path, modules = {}, globals = {}) {
   });
   const exports = {};
   vm.runInNewContext(outputText, {
-    exports, Intl, URL, require: (name) => modules[name] ?? standIn(), ...globals,
+    exports, Intl, URL, ...globals,
+    // The shared hook under the interview's own guard is the thing tested, so it is the real one.
+    require: (name) => modules[name] ?? (name === "@/hooks/use-leave-guard" ? load("hooks/use-leave-guard.ts", modules, globals) : standIn()),
   });
   return exports;
 }
@@ -1198,7 +1200,7 @@ test("leaving full screen is warned about, and costs no answer", async () => {
 // ---- leaving (2026-12-25) ------------------------------------------------------
 
 /** The guard on a page with a link, a Back button and a browser that must not ask. */
-function guarding(active = true) {
+function guarding(active = true, options = undefined, folder = FEATURE) {
   const heard = { document: {}, window: {}, navigation: {} };
   const log = [];
   const listens = (name) => ({
@@ -1217,9 +1219,9 @@ function guarding(active = true) {
   };
   const event = (more) => ({ held: false, preventDefault() { this.held = true; }, stopPropagation() {}, ...more });
   const travel = (key) => (log.last = event({ navigationType: "traverse", cancelable: true, destination: { key } }));
-  const hook = stage(`${FEATURE}use-leave-guard.ts`, "useLeaveGuard", null,
+  const hook = stage(`${folder}use-leave-guard.ts`, "useLeaveGuard", null,
     { "next/navigation": { useRouter: () => ({ push: (path) => log.push(`opened ${path}`) }) } },
-    { window, document: listens("document"), Element }, (use) => () => use(active));
+    { window, document: listens("document"), Element }, (use) => () => use(active, options));
   return {
     heard, log, hook,
     async click(href, more = {}) {
@@ -1293,6 +1295,32 @@ test("a link that leaves this page open, and a finished interview, are not asked
   assert.equal(await click("https://site.test/student/interview/s1"), false);
   assert.equal(hook.tree.asked, false);
   assert.deepEqual(plain(guarding(false).heard), { document: {}, window: {}, navigation: {} });
+});
+
+test("a form that only closes is told when they choose to leave, and goes nowhere", async () => {
+  const { click, hook, log } = guarding(true, { onLeave: () => log.push("let go of what was typed") }, "hooks/");
+  hook.tree.ask();
+  await hook.settle();
+  assert.equal(hook.tree.asked, true);
+  hook.tree.stay();
+  await hook.settle();
+  assert.deepEqual([...log], [], "staying keeps it");
+  hook.tree.ask();
+  await hook.settle();
+  hook.tree.go();
+  await hook.settle();
+  assert.deepEqual([...log], ["let go of what was typed"]);
+  assert.equal(hook.tree.asked, false);
+
+  await click("https://site.test/student/jobs");
+  hook.tree.go();
+  assert.deepEqual([...log].slice(1), ["let go of what was typed", "opened /student/jobs"], "a link still goes on");
+});
+
+test("a place on this page and a file to download are not leaving it", async () => {
+  const { click } = guarding(true, {}, "hooks/");
+  assert.equal(await click("https://site.test/student/interview/s1#answers"), false);
+  assert.equal(await click("https://site.test/resume.pdf", { link: { download: "resume.pdf" } }), false);
 });
 
 test("the dialog says what is lost only when something is", () => {

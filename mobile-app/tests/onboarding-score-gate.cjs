@@ -1,45 +1,23 @@
 /* global __dirname */
+// One check stands in front of every page (2026-12-28). It used to be Home's
+// alone; `onboarding-flow.cjs` runs it.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-console.log('Testing Onboarding Score Gate & Unscored User Recovery...');
+const read = (relative) => fs.readFileSync(path.resolve(__dirname, '..', relative), 'utf8');
+const index = read('app/index.tsx');
 
-// 1. Inspect app/index.tsx
-const indexSource = fs.readFileSync(path.resolve(__dirname, '../app/index.tsx'), 'utf8');
+assert.match(index, /if \(!splashDone \|\| authLoading \|\| step !== 'splash'\) return;[\s\S]*await openAccount\(activeSession\.email\)/,
+  'the opening logo waits for the session, then the server says where to go');
+assert.match(read('app/_layout.tsx'), /<AuthProvider>[\s\S]*<OnboardingGate \/>[\s\S]*<Stack /, 'the check stands in front of every page');
 
-// Splash waits for auth restoration before deciding whether to resume onboarding.
-assert.match(
-  indexSource,
-  /if \(!splashDone \|\| authLoading \|\| step !== 'splash'\) return;[\s\S]*await restoreOnboarding\(activeSession.email\)/,
-  'Splash must wait for the session and restore onboarding before routing',
-);
-
-// Verify that if score is not ready or throws, it resets intake state and routes to step=review
-assert.match(
-  indexSource,
-  /setStep\('review'\);/,
-  'Unscored users who close the app must be returned to review to complete profile and score',
-);
-
-// The current resume must be confirmed and have a score computed after confirmation.
-assert.match(
-  indexSource,
-  /score\?\.status === 'READY' && scoredAt >= Date.parse\(details.confirmed_at\)/,
-  'A previous resume score must not complete the pending resume',
-);
-assert.match(
-  indexSource,
-  /if \(!score \|\| score.status !== 'READY' \|\| score.value == null\)[\s\S]*if \(details.confirmed_at\)[\s\S]*setStep\('scoring'\)[\s\S]*setStep\(subscription\?\.has_access \? 'paid-scoring' : 'subscribe'\)[\s\S]*setStep\('review'\)/,
-  'Unscored candidates must resume the correct profile, payment, or scoring stage',
-);
-
-// 2. Inspect app/home.tsx
-const homeSource = fs.readFileSync(path.resolve(__dirname, '../app/home.tsx'), 'utf8');
-assert.match(
-  homeSource,
-  /getMyScore\(\)[\s\S]*router\.replace\('\/\?step=review'\)/,
-  'HomeRoute must enforce score gate and redirect unscored candidates to /?step=review',
-);
-
-console.log('✓ All onboarding score gate and resume review tests passed successfully!');
+// Nothing works the answer out by itself again.
+for (const file of ['app/index.tsx', 'app/home.tsx', 'services/profile/onboarding.ts', 'services/profile/signUpProgress.ts']) {
+  assert.doesNotMatch(read(file), /nextAfterProfile|opensHome|onboardingDestination|finishedSignUp|\.completed\b/, file);
+}
+assert.doesNotMatch(index, /, true, /, 'signing up never says the profile is complete');
+for (const file of ['services/api/onboarding.ts', 'hooks/useOnboarding.ts']) {
+  assert.equal(fs.existsSync(path.resolve(__dirname, '..', file)), false, file);
+}
+console.log('Sign-up gate checks passed.');

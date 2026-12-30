@@ -1,12 +1,13 @@
 "use client";
 
+import { searchBoxClass, searchInputClass } from "@/features/student/components";
+import { EmployerSafety } from "@/features/student/support/employer-safety";
 import { useRef, useState } from "react";
 import { ArrowUpDown, Search, Mail, CheckCircle, CircleX } from "lucide-react";
 import Link from "next/link";
 import { SelectDropdown } from "@/components/ui/select-dropdown";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Skeleton } from "@/components/common/loading";
-import { InterviewInvitations } from "@/features/student/ai-interviews/ways-in";
 import { StudentPage } from "@/features/student/shell";
 import { StudentErrorState } from "@/features/student/components/student-error-state";
 import {
@@ -167,8 +168,8 @@ export function InvitesPage() {
           </nav>
           {items.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <label className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-[#E6DECF] bg-white px-3 text-sm focus-within:ring-2 focus-within:ring-[#9A8CD4] sm:max-w-lg sm:flex-1">
-                <Search size={17} className="text-slate-500" />
+              <label className={searchBoxClass + " w-full sm:max-w-lg sm:flex-1"}>
+                <Search size={16} className="text-[#5F6B80]" />
                 <input
                   type="search"
                   aria-label="Search invitations"
@@ -178,7 +179,7 @@ export function InvitesPage() {
                     setSearch(e.target.value);
                     setLimit(20);
                   }}
-                  className="h-10 w-full min-w-0 outline-none"
+                  className={searchInputClass}
                 />
               </label>
               <SelectDropdown
@@ -214,7 +215,6 @@ export function InvitesPage() {
             </div>
           )}
         </div>
-        <InterviewInvitations />
         {result ? (
           <div
             role="status"
@@ -326,6 +326,12 @@ export function InvitesPage() {
                           <p className="mt-1 truncate text-[13px] text-slate-600">
                             {i.employer_name ?? "Employer"}
                           </p>
+                          <EmployerSafety
+                            jobId={i.job_id}
+                            name={i.employer_name ?? "Employer"}
+                            content={"Invitation " + i.id + " · " + (i.job_title ?? "Job invitation")}
+                            onChange={() => void inbox.refetch()}
+                          />
                         </div>
                       </div>
                       <p className="text-[13px] text-slate-600">
@@ -406,40 +412,36 @@ export function InvitesPage() {
             </>
           )
         )}
-        {pendingAction &&
-          selected?.status === "INVITED" &&
-          (!accept || selected.job_title) && (
-            <ConfirmModal
-              open
-              variant="student"
-              title={accept ? "Accept invitation?" : "Decline invitation?"}
-              icon={accept ? <CheckCircle size={20} /> : <CircleX size={20} />}
-              tone={accept ? "default" : "danger"}
-              confirmLabel={accept ? "Accept" : "Decline"}
-              confirmLoading={actionState.isLoading}
-              description={
-                (selected.job_title ?? "Unavailable role") +
-                " · " +
-                (selected.employer_name ?? "Employer") +
-                ". " +
-                (accept
-                  ? "Your application will appear under Shortlisted on your board."
-                  : "This is final. The employer cannot invite you to this job again.")
-              }
-              onClose={close}
-              onConfirm={() =>
-                void respond(pendingAction.id, pendingAction.action)
-              }
-            >
-              {actionState.error && (
-                <StudentErrorState
-                  variant="inline"
-                  error={actionState.error}
-                  fallback="Could not respond. Please try again."
-                />
-              )}
-            </ConfirmModal>
+        <ConfirmModal
+          open={!!pendingAction && selected?.status === "INVITED" && (!accept || !!selected.job_title)}
+          variant="student"
+          title={accept ? "Accept invitation?" : "Decline invitation?"}
+          icon={accept ? <CheckCircle size={20} /> : <CircleX size={20} />}
+          tone={accept ? "default" : "danger"}
+          confirmLabel={accept ? "Accept" : "Decline"}
+          confirmLoading={actionState.isLoading}
+          description={
+            (selected?.job_title ?? "Unavailable role") +
+            " · " +
+            (selected?.employer_name ?? "Employer") +
+            ". " +
+            (accept
+              ? "Your application will appear under Shortlisted on your board."
+              : "This is final. The employer cannot invite you to this job again.")
+          }
+          onClose={close}
+          onConfirm={() => {
+            if (pendingAction) void respond(pendingAction.id, pendingAction.action);
+          }}
+        >
+          {actionState.error && (
+            <StudentErrorState
+              variant="inline"
+              error={actionState.error}
+              fallback="Could not respond. Please try again."
+            />
           )}
+        </ConfirmModal>
       </div>
     </StudentPage>
   );

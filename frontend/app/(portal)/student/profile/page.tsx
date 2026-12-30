@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { StudentProfile } from "@/features/student/profile";
 
 export default function StudentProfilePage() {
@@ -19,5 +19,13 @@ export default function StudentProfilePage() {
     return () => window.removeEventListener("hashchange", redirectReferralLink);
   }, [router]);
 
-  return <StudentProfile />;
+  return <Suspense><ProfileAtField /></Suspense>;
+}
+
+/** `?field=` opens the form at that answer, once: coming back or refreshing shows the profile. */
+function ProfileAtField() {
+  const router = useRouter();
+  const field = useSearchParams().get("field");
+  const onOpened = useCallback(() => router.replace("/student/profile", { scroll: false }), [router]);
+  return <StudentProfile openAt={field} onOpened={onOpened} />;
 }

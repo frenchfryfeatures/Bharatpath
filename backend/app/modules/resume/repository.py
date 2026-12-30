@@ -155,6 +155,7 @@ async def create_version(
     parsed: dict[str, Any],
     resume_file_id: uuid.UUID | None = None,
     supersedes_id: uuid.UUID | None = None,
+    read_just_now: bool = False,
 ) -> ResumeVersion:
     """Versions are append-only. There is deliberately no update function.
 
@@ -162,6 +163,10 @@ async def create_version(
     that could change underneath it would make every historical score
     unreproducible -- invariant 1. Edits create a new row and chain through
     `supersedes_id`.
+
+    `read_just_now`: reading the file kept this transaction open for a while,
+    so the default time would be when it began. Onboarding offers a file that
+    is newer than the draft, and what they typed while waiting is not newer.
     """
     row = ResumeVersion(
         user_id=user_id,
@@ -169,6 +174,7 @@ async def create_version(
         parsed=parsed,
         resume_file_id=resume_file_id,
         supersedes_id=supersedes_id,
+        **({"created_at": func.clock_timestamp()} if read_just_now else {}),
     )
     session.add(row)
     await session.flush()

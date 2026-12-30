@@ -27,7 +27,7 @@ from app.core.deps import (
     require_active_subscription,
     require_role,
 )
-from app.modules.ai_interviews import copy, packages, recordings, service, taking
+from app.modules.ai_interviews import packages, recordings, reviews, service, taking
 from app.modules.ai_interviews.domain import (
     ANSWER_SECONDS,
     FINISH_HOURS,
@@ -43,6 +43,7 @@ from app.modules.ai_interviews.schemas import (
     ConfirmRecordingRequest,
     ConsentSchema,
     EmployerQuestion,
+    InterviewFeedbackResponse,
     InterviewSummary,
     InvitationResponse,
     InviteRequest,
@@ -109,7 +110,7 @@ def _offer(product: Any) -> PackageOffer:
         seats=product.seats,
         price_minor=product.price_minor,
         tax_inclusive=False,
-        terms=list(copy.package_terms(kind=product.kind, seats=product.seats)),
+        terms=list(packages.terms_of(product)),
     )
 
 
@@ -221,6 +222,7 @@ async def applicant_interview(
         ),
         can_invite=view.cannot_invite_reason is None,
         cannot_invite_reason=view.cannot_invite_reason,
+        feedback_status=await reviews.status_for(session, view.interview),
         **_seats(view.seats),
     )
 
@@ -279,6 +281,32 @@ async def interview_recordings(
     """
     return RecordingsResponse.of(
         await recordings.for_employer(
+            session,
+            ctx=user,
+            application_id=application_id,
+            request_id=get_request_id(request),
+        )
+    )
+
+
+@router.get(
+    "/applications/{application_id}/feedback",
+    response_model=InterviewFeedbackResponse,
+    dependencies=Movers,
+    summary="Read the AI feedback on an applicant's answers (audited)",
+)
+async def interview_feedback(
+    application_id: uuid.UUID, request: Request, user: CurrentUser, session: DbSession
+) -> InterviewFeedbackResponse:
+    """Owners and recruiters only. `status` says whether there is any: `READY`,
+    `PENDING` (being written), `FAILED` with a `failure_reason`, `NOT_AGREED` (the
+    applicant started before we wrote feedback, and was not told of it) or `OFF`.
+
+    409 `ai_interview_feedback_unavailable`, `params.reason` as for the
+    recordings. It is deleted with them.
+    """
+    return InterviewFeedbackResponse.of(
+        await reviews.for_employer(
             session,
             ctx=user,
             application_id=application_id,

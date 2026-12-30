@@ -57,6 +57,8 @@ const historyApi = baseApi.injectEndpoints({
         "RESUME_VERSIONS",
         "RESUME_FILES",
         "BUILDER_DRAFT",
+        "CAREER_LISTS",
+        "ONBOARDING",
       ].map((id) => ({ type: "Student" as const, id })),
     }),
   }),

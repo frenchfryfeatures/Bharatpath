@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, screen, reactNative } = require('./support/screen.cjs');
+const { NO_LISTS } = require('./support/profile-page.cjs');
 
 /** A server file without its spaces, so that a rule can be found however it is laid out. */
 const server = (file) => fs.readFileSync(path.join(__dirname, '../../backend/app/modules', file), 'utf8').replace(/\s/g, '');
@@ -69,22 +70,25 @@ const PROFILE = {
   annual_salary_currency: 'INR', preferred_salary_currency: 'INR',
 };
 
-/** The saved profile, opened for editing at one of its four sections, or just open. */
-async function openProfile(title, details = {}, professional = null) {
+/** The saved profile, opened for editing at one of its four sections or one answer, or just open. */
+async function openProfile(title, details = {}, professional = null, field = undefined) {
   const sent = [];
   const opened = [];
   const names = [];
   const profile = { details: { ...PROFILE, ...details }, details_revision: 'r1', resume_version_id: 'v1', resume_file_id: 'f1', completed: true, professional };
-  const page = screen(() => view.CareerDetailsScreen({ onBack() {}, onDone() {} }));
+  const page = screen(() => view.CareerDetailsScreen({ onBack() {}, onDone() {}, field }));
   const career = load('services/api/career.ts', { './client': { apiRequest: async (url, options) => {
     if (url.endsWith('/form')) return FORM;
     if (options?.method === 'PUT') { sent.push(options.body.details); Object.assign(profile, { details: options.body.details }); }
     return { ...profile };
   } } });
   const questions = load('screens/onboarding/conversationQuestions.ts');
+  const parts = { ...shared(page), '@/services/api/career': career };
+  parts['@/services/profile/profileProgress'] = load('services/profile/profileProgress.ts', { '@/services/api/career': career, '@/services/api/educationState': load('services/api/educationState.ts') });
+  for (const part of ['components/ui/MissingChips', 'components/ui/SlidingTabs', 'screens/profile/ProfileOverview']) parts[`@/${part}`] = load(`${part}.tsx`, parts);
   const signedIn = { candidateFullName: 'Meena Kulkarni', session: { userId: 'u1', email: 'meena@example.test' }, rememberCandidate() {} };
-  const view = load('screens/profile/CareerDetailsScreen.tsx', {
-    ...shared(page),
+  const view = load('screens/profile/CareerDetailsScreen.tsx', { '@/screens/profile/useCareerLists': NO_LISTS,
+    ...parts,
     'expo-router': { router: { push: (path) => opened.push(path) }, useRouter: () => ({ push: (path) => opened.push(path) }) },
     '@/context/AuthContext': { useAuthContext: () => signedIn },
     '@/services/api/client': { ApiError: class extends Error {} },
@@ -125,12 +129,26 @@ test('the profile form refuses a name the server would, beside the box, and keep
   assert.deepEqual(names, ['Meena D’Souza']);
 });
 
+test('"Finish profile" on Home opens the form at the answer that is missing, ready to type', async () => {
+  for (const [field, open, elsewhere] of [['passing_year', 'Passing year', 'Preferred work locations'], ['headline', 'Profile headline', 'Passing year'], ['full_name', 'Full name', 'Passing year']]) {
+    const { page } = await openProfile(null, {}, null, field);
+    assert.ok(page.shows('Save'), page.text());
+    assert.ok(page.shows(open) || page.all().some((node) => node.props.accessibilityLabel === open), `${field}: ${page.text()}`);
+    assert.ok(!page.shows(elsewhere), `${field} opened another section`);
+  }
+  // Told nothing, or something this form does not have, it opens as it always did.
+  for (const field of [undefined, 'shoe_size']) {
+    const { page } = await openProfile(null, {}, null, field);
+    assert.ok(page.all().some((node) => node.props.accessibilityLabel === 'Edit Education details'));
+  }
+});
+
 test('words longer than the server keeps are said beside the box, not cut', async () => {
   const career = server('candidate/career.py');
   assert.match(career, /Text=Annotated\[str,[^\]]*max_length=300/);
   assert.ok(career.includes('key_skills:Annotated[list[Annotated[str,Field(min_length=1,max_length=80)]],Field(max_length=100)]'));
   for (const [title, label, typed, why] of [
-    ['Headline and preferences', 'Profile headline', 'a'.repeat(301), 'up to 300 characters'],
+    ['About you', 'Profile headline', 'a'.repeat(301), 'up to 300 characters'],
     ['Employment details', 'Key skills', `Tally, ${'a'.repeat(81)}`, 'each with 1–80 characters'],
     ['Employment details', 'Key skills', Array.from({ length: 101 }, (_, i) => `skill ${i}`).join(', '), 'up to 100'],
   ]) {
@@ -144,7 +162,7 @@ test('words longer than the server keeps are said beside the box, not cut', asyn
 });
 
 test('an answer the server already took does not stop an edit beside it', async () => {
-  const { sent, type, save } = await openProfile('Headline and preferences', { headline: '---' });
+  const { sent, type, save } = await openProfile('About you', { headline: '---' });
   await type('Preferred Annual Salary', '500000');
   await save();
   assert.deepEqual([sent[0].headline, sent[0].preferred_salary], ['---', 500_000]);
@@ -152,7 +170,7 @@ test('an answer the server already took does not stop an edit beside it', async 
 
 for (const [typed, amount, shown] of [['7.5 LPA', 750_000, '₹7,50,000 / year'], ['600000.50', 600_001, '₹6,00,001 / year'], ['50k/month', 600_000, '₹6,00,000 / year']]) {
   test(`a salary typed in the profile form as "${typed}" is ${shown}`, async () => {
-    const { page, sent, box, type, save } = await openProfile('Headline and preferences');
+    const { page, sent, box, type, save } = await openProfile('About you');
     const label = 'Preferred Annual Salary';
     for (let end = 1; end <= typed.length; end++) await type(label, typed.slice(0, end));
     assert.ok(!page.shows('/ year'), 'half of an amount is a different amount');
@@ -165,7 +183,7 @@ for (const [typed, amount, shown] of [['7.5 LPA', 750_000, '₹7,50,000 / year']
 }
 
 test('a salary that cannot be read is said beside the box, and follows the currency', async () => {
-  const { page, sent, box, type, edit, save } = await openProfile('Headline and preferences', { preferred_salary: 500_000 });
+  const { page, sent, box, type, edit, save } = await openProfile('About you', { preferred_salary: 500_000 });
   await type('Preferred Annual Salary', '$75,000');
   await save();
   assert.ok(page.shows('Select USD'), page.text());
@@ -185,7 +203,7 @@ test('years and places stop where the server stops', async () => {
   const education = await openProfile('Education details', { starting_year: null, passing_year: null });
   const years = education.page.all().filter((node) => node.type === 'YearDropdownPicker');
   assert.deepEqual(years.map((node) => node.props.minYear), [1950, 1950]);
-  const { find } = await openProfile('Headline and preferences');
+  const { find } = await openProfile('About you');
   assert.equal(find((node) => node.type === 'IndianCityDropdown').props.maxSelections, 5);
 
   const { parseConversationAnswer } = load('screens/onboarding/conversationValidation.ts');
@@ -366,6 +384,7 @@ test('the job filters stop at what one search can carry, and keep what was typed
   const page = screen(() => view.JobFiltersSheet({ visible: true, currentFilters, onApply: (filters) => applied.push(filters.skill), onClose() {}, onReset() {} }));
   const view = load('screens/jobs/JobFiltersSheet.tsx', {
     ...shared(page),
+    '@/components/filters/FilterPanel': load('components/filters/FilterPanel.tsx', shared(page)),
     '@/types/job': load('types/job.ts'),
     '@/hooks/useJobCount': { useJobCount: () => ({ count: null, loading: false, error: true }) },
     '@/services/api/jobs': { getBoardSkills: async () => ['Tally'] },

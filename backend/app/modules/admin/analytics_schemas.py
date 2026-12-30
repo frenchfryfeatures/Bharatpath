@@ -332,6 +332,7 @@ class PulseStrip(_Base):
     hires_7_days: int
     hires_previous_7_days: int
     payments_today: int | None
+    lifetime_revenue_minor: int | None
     revenue_today_minor: int | None
     failed_payments_today: int | None
     outbox_pending: int
@@ -411,6 +412,8 @@ class LeadCohort(_Base):
     signed_up: int
     profile_complete: int
     resume_downloaded: int
+    #: Approved their resume and has not paid (2026-12-28).
+    resume_ready: int
     college_seat: int
     paid: int
 

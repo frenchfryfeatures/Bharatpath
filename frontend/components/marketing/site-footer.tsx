@@ -3,6 +3,7 @@ import Link from "@/components/marketing/marketing-link";
 import { AppBadges } from "@/components/marketing/app-badges";
 import { FooterBulletin } from "@/components/marketing/footer-bulletin";
 import { Logo } from "@/components/marketing/logo";
+import { LEGAL_VISIBLE } from "@/lib/legal/company";
 import { CONTACT_EMAIL } from "@/lib/site";
 
 const groups = [
@@ -40,6 +41,13 @@ const groups = [
       { href: "/contact/", label: "Contact" },
       { href: "/privacy/", label: "Privacy" },
       { href: "/terms/", label: "Terms" },
+      ...(LEGAL_VISIBLE
+        ? [
+            { href: "/pricing/", label: "Pricing" },
+            { href: "/refunds/", label: "Refunds" },
+            { href: "/delete-account/", label: "Delete account" },
+          ]
+        : []),
     ],
   },
 ];

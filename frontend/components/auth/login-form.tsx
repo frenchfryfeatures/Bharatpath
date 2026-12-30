@@ -24,8 +24,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { ErrorState } from "@/components/ui";
-import { Modal } from "@/components/ui/modal";
 import { AccountDestinationLoading } from "@/components/common/account-destination-loading";
+import { EmailedCode } from "@/components/auth/emailed-code";
 import { PORTAL_TYPES, PortalType } from "@/config/portal";
 import { ApiError } from "@/lib/api/errors";
 import {
@@ -33,6 +33,7 @@ import {
   loginSchema,
 } from "@/features/auth/schemas/login.schema";
 import { authService } from "@/features/auth/services/auth.service";
+import { useResendWait } from "@/features/auth/hooks/use-resend-wait";
 import { minPasswordLength, passwordError } from "@/features/auth/hooks/use-signup-flow";
 import {
   CognitoPoolType,
@@ -50,6 +51,7 @@ import {
 import { backendBaseUrl } from "@/lib/auth/backend-auth";
 import { signOutAfterPasswordReset } from "@/lib/auth/password";
 import { organisationSignUp } from "@/lib/auth/route-access";
+import { takeSignInEmail } from "@/lib/auth/sign-in-email";
 import { setStoredToken } from "@/lib/auth/token";
 import { CONTACT_EMAIL } from "@/lib/site";
 import { baseApi } from "@/store/api/base-api";
@@ -142,8 +144,8 @@ export function LoginForm() {
   const [totpSecret, setTotpSecret] = useState("");
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
   const [codeCopied, setCodeCopied] = useState(false);
-  const [resendSuccess, setResendSuccess] = useState(false);
-  const [emailConfirmedOpen, setEmailConfirmedOpen] = useState(false);
+  /** Before another code may be asked for, on both pages that ask for one. */
+  const resendWait = useResendWait();
 
   // Forgot-password states
   const [forgotEmail, setForgotEmail] = useState("");
@@ -152,12 +154,12 @@ export function LoginForm() {
   const [resetConfirmValue, setResetConfirmValue] = useState("");
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [resetCodeSent, setResetCodeSent] = useState(false);
   const passwordNotice = PASSWORD_NOTICES.get(searchParams.get("password") ?? "");
   const [notice, setNotice] = useState(passwordNotice ?? "");
 
   const sessionTimedOut = searchParams.get("session") === "timeout";
   const [showSessionExpiredToast, setShowSessionExpiredToast] = useState(false);
+  const [givenEmail] = useState(() => takeSignInEmail() || (searchParams.get("email") ?? ""));
 
   useEffect(() => {
     if (!sessionTimedOut && !passwordNotice) {
@@ -184,13 +186,14 @@ export function LoginForm() {
   const {
     register,
     handleSubmit,
+    getValues,
     setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: searchParams.get("email") ?? "",
+      email: givenEmail,
       password: "",
       pool: poolForAccountType(initialAccountType),
     },
@@ -335,7 +338,10 @@ export function LoginForm() {
       }
 
       if (result.status === "CONFIRM_SIGN_UP_REQUIRED") {
+        setConfirmationCode("");
         setAuthStep("CONFIRM_SIGN_UP");
+        // The one from sign-up has often expired by now.
+        await sendConfirmationCode(values.email);
         return;
       }
     } catch (error) {
@@ -424,34 +430,30 @@ export function LoginForm() {
     }
   };
 
-  const handleConfirmSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!confirmationCode || confirmationCode.trim().length < 4) {
-      setServerError("Please enter the confirmation code sent to your email.");
-      return;
+  const sendConfirmationCode = async (email: string) => {
+    setServerError("");
+    try {
+      await resendSignUpCodeCognito(email);
+      resendWait.start();
+    } catch (err) {
+      setServerError(formatCognitoError(err));
     }
+  };
 
+  const handleConfirmSignUp = async () => {
     setSubmittingChallenge(true);
     setServerError("");
     try {
       await confirmSignUpCognito(enteredEmail, confirmationCode);
-      setAuthStep("CREDENTIALS");
-      setServerError("");
-      setEmailConfirmedOpen(true);
+      // The password they typed is still in the form, so they are signed in with
+      // it. It goes the ordinary way: there may be an authenticator step.
+      await onSubmit(getValues());
+      setNotice("Email confirmed. Sign in to continue.");
+      setAuthStep((step) => (step === "CONFIRM_SIGN_UP" ? "CREDENTIALS" : step));
     } catch (err) {
       setServerError(formatCognitoError(err));
     } finally {
       setSubmittingChallenge(false);
-    }
-  };
-
-  const handleResendCode = async () => {
-    try {
-      await resendSignUpCodeCognito(enteredEmail);
-      setResendSuccess(true);
-      setTimeout(() => setResendSuccess(false), 4000);
-    } catch (err) {
-      setServerError(formatCognitoError(err));
     }
   };
 
@@ -477,7 +479,7 @@ export function LoginForm() {
       setForgotEmail(address);
       setResetCode("");
       setResetPasswordValue("");
-      setResetCodeSent(false);
+      resendWait.start();
       setAuthStep("FORGOT_RESET");
     } catch (err) {
       setServerError(formatPasswordError(err, "reset"));
@@ -488,12 +490,7 @@ export function LoginForm() {
 
   // Cognito checks the code and the new password in one call, so the code is
   // held here and sent with the password on the next step.
-  const handleVerifyResetCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (resetCode.trim().length < 4) {
-      setServerError("Enter the verification code sent to your email.");
-      return;
-    }
+  const handleVerifyResetCode = () => {
     setServerError("");
     setResetPasswordValue("");
     setResetConfirmValue("");
@@ -540,8 +537,7 @@ export function LoginForm() {
     setServerError("");
     try {
       await requestPasswordResetCognito(forgotEmail, pool);
-      setResetCodeSent(true);
-      setTimeout(() => setResetCodeSent(false), 4000);
+      resendWait.start();
     } catch (err) {
       setServerError(formatPasswordError(err, "reset"));
     }
@@ -1051,56 +1047,18 @@ export function LoginForm() {
 
       {/* Challenge Step 4: Confirm Sign-up Code */}
       {authStep === "CONFIRM_SIGN_UP" && (
-        <form onSubmit={handleConfirmSignUp} className="space-y-4">
-          <div className="rounded-lg border border-[#fef3c7] bg-[#fffbeb] p-3 text-sm text-[#92400e]">
-            <p className="font-semibold">Confirm Your Email Address</p>
-            <p className="mt-1 text-xs">
-              We sent a confirmation code to {enteredEmail}. Enter it below
-              to activate your account.
-            </p>
-          </div>
-
-          <div>
-            <label
-              htmlFor="confirmationCode"
-              className="mb-1.5 block text-sm font-medium text-[#303747]"
-            >
-              Email Confirmation Code
-            </label>
-            <input
-              id="confirmationCode"
-              type="text"
-              placeholder="Verification code"
-              value={confirmationCode}
-              onChange={(e) => setConfirmationCode(e.target.value)}
-              className="h-11 w-full rounded-lg border border-[#dfe2e8] bg-white px-3 font-mono text-sm text-[#17233a] outline-none transition focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
-            />
-          </div>
-
-          {resendSuccess && (
-            <p className="text-xs text-green-600">
-              A new verification code was sent to your email.
-            </p>
-          )}
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleResendCode}
-              className="h-11 flex-1 rounded-lg border border-[#dfe2e8] bg-white text-xs font-semibold text-[#4b5563] hover:bg-[#f9fafb]"
-            >
-              Resend Code
-            </button>
-            <button
-              type="submit"
-              disabled={submittingChallenge}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#17233a] text-sm font-semibold text-white hover:bg-[#223453] disabled:opacity-60"
-            >
-              {submittingChallenge && <Loader2 className="h-4 w-4 animate-spin" />}
-              Confirm Account
-            </button>
-          </div>
-        </form>
+        <EmailedCode
+          title="Confirm your email address"
+          code={confirmationCode}
+          onCode={setConfirmationCode}
+          onSubmit={() => void handleConfirmSignUp()}
+          submitLabel="Confirm and sign in"
+          busy={submittingChallenge}
+          wait={resendWait.left}
+          onResend={() => void sendConfirmationCode(enteredEmail)}
+        >
+          We sent a 6-digit code to {enteredEmail}. Enter it below to activate your account.
+        </EmailedCode>
       )}
 
       {/* Forgot password, step 1: ask for the email */}
@@ -1163,57 +1121,17 @@ export function LoginForm() {
 
       {/* Forgot password, step 2: verify the emailed code */}
       {authStep === "FORGOT_RESET" && (
-        <form onSubmit={handleVerifyResetCode} noValidate className="space-y-4">
-          <div className="rounded-lg border border-[#e0e7ff] bg-[#eef2ff] p-3 text-sm text-[#3730a3]">
-            <p className="font-semibold">Check your email</p>
-            <p className="mt-1 text-xs">
-              We sent a verification code to {forgotEmail}. Enter it below to
-              continue.
-            </p>
-          </div>
-
-          <div>
-            <label
-              htmlFor="resetCode"
-              className="mb-1.5 block text-sm font-medium text-[#303747]"
-            >
-              Verification code
-            </label>
-            <input
-              id="resetCode"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              placeholder="Verification code"
-              value={resetCode}
-              onChange={(e) => setResetCode(e.target.value)}
-              className="h-11 w-full rounded-lg border border-[#dfe2e8] bg-white px-3 font-mono text-sm text-[#17233a] outline-none transition focus:border-[#3566b8] focus:ring-2 focus:ring-[#3566b8]/10"
-            />
-          </div>
-
-          {resetCodeSent && (
-            <p className="text-xs text-green-600">
-              A new verification code was sent to your email.
-            </p>
-          )}
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleResendResetCode}
-              className="h-11 flex-1 rounded-lg border border-[#dfe2e8] bg-white text-xs font-semibold text-[#4b5563] hover:bg-[#f9fafb]"
-            >
-              Resend code
-            </button>
-            <button
-              type="submit"
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#17233a] text-sm font-semibold text-white hover:bg-[#223453] disabled:opacity-60"
-            >
-              Verify code
-            </button>
-          </div>
-        </form>
+        <EmailedCode
+          title="Check your email"
+          code={resetCode}
+          onCode={setResetCode}
+          onSubmit={handleVerifyResetCode}
+          submitLabel="Verify code"
+          wait={resendWait.left}
+          onResend={() => void handleResendResetCode()}
+        >
+          We sent a 6-digit reset code to {forgotEmail}. Enter it below to continue.
+        </EmailedCode>
       )}
 
       {/* Forgot password, step 3: new password and its confirmation */}
@@ -1328,22 +1246,6 @@ export function LoginForm() {
       )}
 
       {/* Session Expired Toast */}
-      <Modal
-        open={emailConfirmedOpen}
-        title="Email confirmed"
-        description="Your email is verified. Sign in with your password to continue."
-        onClose={() => setEmailConfirmedOpen(false)}
-        panelClassName="max-w-[420px]"
-      >
-        <button
-          type="button"
-          onClick={() => setEmailConfirmedOpen(false)}
-          className="w-full rounded-lg bg-[#17233a] px-4 py-3 text-sm font-semibold text-white hover:bg-[#223453]"
-        >
-          Continue to sign in
-        </button>
-      </Modal>
-
       {showSessionExpiredToast ? (
         <div
           className="fixed right-5 top-5 z-110 flex w-[min(26rem,calc(100vw-2.5rem))] items-start gap-3 rounded-2xl border border-[#f2d3a0] bg-white p-4 text-[#613b08] shadow-[0_18px_50px_rgba(23,35,58,0.2)]"

@@ -105,7 +105,7 @@ test('nobody is offered a made-up resume as their own', () => {
   const source = fs.readFileSync(path.join(ROOT, 'screens/onboarding/PasteTextModal.tsx'), 'utf8');
   assert.match(source, /showSampleAction = __DEV__,/);
   assert.match(source, /\{showSampleAction \? \(/);
-  for (const caller of ['app/resume-details.tsx', 'screens/onboarding/ResumeIntakeScreen.tsx']) {
+  for (const caller of ['app/resume-details.tsx', 'screens/onboarding/ResumeUploadRequiredScreen.tsx']) {
     assert.doesNotMatch(fs.readFileSync(path.join(ROOT, caller), 'utf8'), /showSampleAction/);
   }
 });

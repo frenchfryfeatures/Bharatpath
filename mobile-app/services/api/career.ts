@@ -1,7 +1,7 @@
 import { apiRequest } from './client';
 import { Platform } from 'react-native';
 import { File as ExpoFile } from 'expo-file-system';
-import type { UploadedFileMeta } from '@/screens/onboarding/ResumeIntakeScreen';
+import type { UploadedFileMeta } from '@/services/profile/resumeIntake';
 import { logger } from '@/utils/logger';
 
 export type CareerDetails = Record<string, string | number | string[] | Record<string, string> | null>;
@@ -249,7 +249,7 @@ export function cleanCareerDetailsForApi(raw: CareerDetails): CareerDetails {
     cleaned.job_role = '';
   }
 
-  if (cleaned.employment_start && cleaned.employment_end && cleaned.employment_end <= cleaned.employment_start) {
+  if (cleaned.employment_start && cleaned.employment_end && cleaned.employment_end < cleaned.employment_start) {
     cleaned.employment_end = '';
   }
 
@@ -529,8 +529,6 @@ export interface JobPreferences {
 
 export interface JobPreferencesResponse extends JobPreferences {
   notice_period: string;
-  /** False until onboarding is finished; saving then answers 409. */
-  profile_completed: boolean;
   updated_at: string | null;
 }
 

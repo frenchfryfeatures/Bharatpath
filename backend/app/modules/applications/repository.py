@@ -73,7 +73,9 @@ async def submission_for(
             'resume_version_id', COALESCE(p.primary_resume_id, d.resume_version_id),
             'assessed_version_id', d.resume_version_id, 'score_id', d.score_id,
             'full_name', p.full_name, 'city', p.city, 'state_code', p.state_code,
-            'email', u.email, 'phone', u.phone, 'band', d.band,
+            'email', u.email,
+            'phone', COALESCE(NULLIF(p.career->'details'->>'phone', ''), u.phone),
+            'band', d.band,
             'skills', COALESCE(p.career->'details'->'key_skills', to_jsonb(d.skills), '[]'::jsonb),
             'badges', COALESCE(to_jsonb(d.badges), '[]'::jsonb),
             'experience_months', COALESCE(
@@ -248,7 +250,10 @@ async def candidate_board(
         "CLOSED": a.stage.in_(("WITHDRAWN", "EXPIRED", "REJECTED")),
         "ALL": a.id.is_not(None),
     }
-    owner = a.candidate_id == candidate_id
+    owner = and_(
+        a.candidate_id == candidate_id,
+        ~func.employer_contact_blocked(candidate_id, a.tenant_id),
+    )
     company = employers.c.legal_name
     # Tab totals and company choices describe the whole board, even when
     # a narrow search has no results.
@@ -306,7 +311,10 @@ async def list_for_candidate(
 ) -> list[Application]:
     """Newest first, keyset-paginated on `(created_at, id)`; `ix_applications_candidate`.
     `stages` narrows to one tab of the board; None is every stage."""
-    stmt = select(Application).where(Application.candidate_id == candidate_id)
+    stmt = select(Application).where(
+        Application.candidate_id == candidate_id,
+        ~func.employer_contact_blocked(candidate_id, Application.tenant_id),
+    )
     if stages is not None:
         stmt = stmt.where(Application.stage.in_(stages))
     if after is not None:
@@ -898,6 +906,14 @@ async def shortlists_of_candidate_in_tenant(
     return list(result.scalars().all())
 
 
+async def blocked_tenants(session: AsyncSession, *, candidate_id: uuid.UUID) -> set[uuid.UUID]:
+    rows = await session.scalars(
+        text("SELECT tenant_id FROM candidate_employer_blocks WHERE candidate_id=:uid"),
+        {"uid": candidate_id},
+    )
+    return set(rows)
+
+
 async def invitations_for_candidate(
     session: AsyncSession,
     *,
@@ -908,7 +924,9 @@ async def invitations_for_candidate(
 ) -> list[EmployerShortlist]:
     """Newest first. The candidate policy hides SAVED rows; so does this."""
     stmt = select(EmployerShortlist).where(
-        EmployerShortlist.candidate_id == candidate_id, EmployerShortlist.status != "SAVED"
+        EmployerShortlist.candidate_id == candidate_id,
+        EmployerShortlist.status != "SAVED",
+        ~func.employer_contact_blocked(candidate_id, EmployerShortlist.tenant_id),
     )
     if status is not None:
         stmt = stmt.where(EmployerShortlist.status == status)
@@ -939,6 +957,7 @@ async def invitation_for_candidate(
             EmployerShortlist.id == shortlist_id,
             EmployerShortlist.candidate_id == candidate_id,
             EmployerShortlist.status != "SAVED",
+            ~func.employer_contact_blocked(candidate_id, EmployerShortlist.tenant_id),
         )
         .execution_options(populate_existing=True)
     )
@@ -954,6 +973,12 @@ async def accept_invitation(session: AsyncSession, *, shortlist_id: uuid.UUID) -
         text("SELECT accept_shortlist_invitation(CAST(:s AS uuid))"), {"s": str(shortlist_id)}
     )
     return result.scalar_one_or_none()
+
+
+async def applications_sent_on(session: AsyncSession, *, day: date) -> int:
+    """Everybody's, on one Indian day (migration 0059). A number and no row."""
+    result = await session.execute(select(func.applications_sent_on(day)))
+    return int(result.scalar_one())
 
 
 async def ids_at_stages(

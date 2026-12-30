@@ -11,13 +11,23 @@ from pydantic import Field, model_validator
 
 from app.core.schemas import ApiSchema
 from app.modules.candidate.domain import normalise_city
-from app.modules.candidate.onboarding_policy import EDUCATION_MAX_YEARS, field_rules, matches
+from app.modules.candidate.onboarding_policy import field_rules, longest_study, matches
 from app.modules.candidate.preferences import JobPreferences
 from app.modules.jobs.availability import availability_days
 from app.modules.jobs.domain import MatchTerms
 from app.modules.jobs.domain import education_level_of as education_level_of
 
 Text = Annotated[str, Field(max_length=300)]
+NoticePeriod = Literal[
+    "",
+    "IMMEDIATE",
+    "15_DAYS",
+    "30_DAYS",
+    "60_DAYS",
+    "90_DAYS",
+    "MORE_THAN_90_DAYS",
+    "NOT_WORKING",
+]
 
 INACTIVE_EMPLOYMENT_DEFAULTS = {
     "company_name": "",
@@ -44,16 +54,7 @@ class CareerDetails(ApiSchema):
     annual_salary_currency: Literal["INR", "USD"] = "INR"
     preferred_salary_currency: Literal["INR", "USD"] = "INR"
     annual_salary: Annotated[int | None, Field(default=None, ge=0, le=1_000_000_000)] = None
-    notice_period: Literal[
-        "",
-        "IMMEDIATE",
-        "15_DAYS",
-        "30_DAYS",
-        "60_DAYS",
-        "90_DAYS",
-        "MORE_THAN_90_DAYS",
-        "NOT_WORKING",
-    ] = ""
+    notice_period: NoticePeriod = ""
     key_skills: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=80)]], Field(max_length=100)
     ] = Field(default_factory=list)
@@ -160,6 +161,41 @@ class CareerSaveRequest(ApiSchema):
     resume_version_id: uuid.UUID | None = None
     resume_filename: Annotated[str | None, Field(default=None, max_length=255)] = None
     complete: bool = False
+
+
+def stored_details(career: dict[str, Any], city: str | None) -> CareerDetails:
+    details = CareerDetails.model_validate(career.get("details", {}))
+    if not details.current_city:
+        details.current_city = city or ""
+    return details
+
+
+def required_keys(details: CareerDetails) -> list[str]:
+    """Use the published form conditions, including one check for total experience."""
+    from app.modules.education_taxonomy.domain import PROFILE_KEYS
+
+    required = ["full_name"]
+    for field in form_fields():
+        if matches(field["rules"]["required_when"], details):
+            required.append(field["key"])
+    if details.work_status == "EXPERIENCED":
+        required.append("experience_years")
+    custom = False
+    for key in PROFILE_KEYS.values():
+        custom = custom or key in details.education_others
+        if custom and key not in required:
+            required.append(key)
+    return required
+
+
+def progress(details: CareerDetails, full_name: str | None) -> tuple[int, list[str]]:
+    from app.modules.education_taxonomy.domain import missing_custom_fields
+
+    missing = list(dict.fromkeys([*missing_required(details), *missing_custom_fields(details)]))
+    if not full_name or not full_name.strip():
+        missing.append("full_name")
+    total = len(required_keys(details))
+    return 100 * (total - len(missing)) // total, missing
 
 
 def missing_required(details: CareerDetails) -> list[str]:
@@ -345,18 +381,20 @@ def form_fields() -> list[dict[str, Any]]:
 
 
 def employment_dates_ordered(details: CareerDetails) -> bool:
-    """Apply strict ordering on save without invalidating historical profile reads."""
+    """On save only: a profile saved before the rule still reads. A job may end
+    in the month it began."""
     return (
         not (details.employment_start and details.employment_end)
-        or details.employment_end > details.employment_start
+        or details.employment_end >= details.employment_start
     )
 
 
 def education_years_fit(details: CareerDetails) -> bool:
-    """No course is longer than `EDUCATION_MAX_YEARS`. On save only, as above."""
-    return (
-        not (details.starting_year and details.passing_year)
-        or details.passing_year <= details.starting_year + EDUCATION_MAX_YEARS
+    """No course is longer than `longest_study` says. On save only, as above."""
+    return not (
+        details.starting_year and details.passing_year
+    ) or details.passing_year <= details.starting_year + longest_study(
+        details.highest_qualification
     )
 
 
@@ -372,7 +410,7 @@ def future_dates(details: CareerDetails, today: date) -> list[str]:
         "employment_start": month,
         "employment_end": month,
         "starting_year": today.year,
-        "passing_year": today.year + EDUCATION_MAX_YEARS,
+        "passing_year": today.year + longest_study(details.highest_qualification),
     }
     return [key for key, last in latest.items() if (getattr(details, key) or last) > last]
 

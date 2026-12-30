@@ -85,6 +85,10 @@ INDIVIDUAL_CONSENT_TEXT: Final = (
 #: two equal.
 INDIVIDUAL_DETAILS_VERSIONS: Final = frozenset({INDIVIDUAL_CONSENT_VERSION})
 
+#: Questionnaire answers a college is not sent (2026-12-29). How soon somebody
+#: could leave their job is for them and our own team, as it is beside each job.
+ANSWERS_NOT_SHOWN: Final = frozenset({"NOTICE_PERIOD"})
+
 ROSTER: Final = "ROSTER"
 INDIVIDUAL: Final = "INDIVIDUAL"
 SCOPES: Final = (ROSTER, INDIVIDUAL)

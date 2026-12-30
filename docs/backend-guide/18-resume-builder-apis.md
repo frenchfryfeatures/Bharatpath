@@ -60,11 +60,13 @@ All require a **candidate** token. Others get 403, no token 401.
 |---|---|
 | `GET /candidate/resume-builder/templates` | The thirteen layouts (`key`, `name`, `description`, `columns`, `supports_photo`, `font`, `accent`), plus `fonts` and `accents` to choose from (§3a) |
 | `GET /candidate/resume-builder/draft` | The saved draft, or a first draft from the CV and the onboarding answers (`saved: false`) |
-| `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content`, optional `style` (§3a; omitted keeps the saved one) |
-| `POST /candidate/resume-builder/draft/reset` | Start again from the CV and the onboarding answers, keeping the template |
+| `PUT /candidate/resume-builder/draft` | Save (autosave). Body: `template_key`, `content`, optional `style` (§3a) and `records` (below); omitted keeps the saved one |
+| `POST /candidate/resume-builder/draft/from-resume` | Send `resume_version_id` to open that specific version. Returns `{readable, draft}`. If unreadable the draft is null and saved work stays intact. On `409 draft_has_answers`, offer Keep (POST draft/keep) or repeat with `replace: true` after consent. A version belonging to someone else returns 404. |
+| `POST /candidate/resume-builder/draft/reset` | Start again from the CV and the onboarding answers, keeping the template. `?source=PROFILE` never reads the uploaded CV: it takes the published profile, or before that the profile's answers over the lists its own pages show |
 | `POST /candidate/resume-builder/draft/keep` | Keep the draft as it is although a newer CV exists: clears `out_of_date` without changing the content. `404 resume_builder_draft_missing` if nothing is saved |
 | `POST /candidate/resume-builder/preview` | Draw a draft without saving it. Body: `template_key`, `content`, optional `style`. PNG only since 2026-12-03 (`format: "svg"` is 422) |
 | `POST /candidate/resume-builder/download` | The **saved** draft as `application/pdf`. Counted |
+| `POST /candidate/resume-builder/points` | Three ways to improve the saved draft (below) |
 | `POST /candidate/resume-builder/push` | Use the saved draft as my resume: an unconfirmed `BUILDER` version with the PDF as its file |
 | `GET /candidate/resume-builder/skills?q=` | Suggestions for the skills box (§3, below), `{"items": ["FastAPI", …]}`, at most 8 |
 
@@ -245,7 +247,7 @@ from fields, and a correction would then lower a score.
 | `resume_builder_personal_detail` | `other_sections` or `interests` **states** a date of birth, age, gender, marital status, religion, caste, nationality or family member. The platform never records these, so they are refused rather than silently dropped. A line that only uses one of the words ("Taught at an old age home") is kept | `fields`: paths such as `other_sections[0].items[1]` |
 | `resume_builder_invalid_date` | A date that is not `YYYY`, `YYYY-MM` or empty, or an end before its start | `fields` |
 | `resume_builder_too_long` | The draft is over 40,000 characters as JSON (a dense two-page CV is under 10,000) | `max_chars` |
-| `resume_builder_incomplete` | (push only) No name, or no job, qualification or skill to score | `fields` |
+| `resume_builder_incomplete` | (push only) No name, or none of a job, an internship, a project, a qualification or a skill | `fields` |
 
 The review screen's edit (`POST /candidate/resume/versions/{id}/edit`) answers
 with the same codes, and reading a CV drops such a line by the same rule.
@@ -277,6 +279,64 @@ resume_builder_draft_missing` means nothing is saved yet.
 **Every download is recorded** (`download_count`, `first_downloaded_at`,
 `last_downloaded_at` on the draft). That is what the console's follow-up
 list reads (§5).
+
+### Points and better lines (2026-12-28)
+
+Both work on the **saved** draft, so save first. Both answer
+`status: "READY"` or `"UNAVAILABLE"`: no AI, no answer, or past the hourly
+limit (10 and 20 per person). `UNAVAILABLE` is never an error and must never
+stop the student.
+
+**`POST /candidate/resume-builder/points`** gives up to three points on how the
+resume is written:
+
+```json
+{ "status": "READY",
+  "points": [ { "section": "experience", "entry": 0, "advice": "Say what changed after your work." } ] }
+```
+
+An uploaded resume has its points already, and points are asked for again only
+after an edit. The draft carries them as `points`, with `points_current: false`
+once the resume changed: mark them as older and offer "Get new points". They are
+the student's alone, and never mention the score.
+
+**What each job and course holds beside the resume** travels with the draft as
+`records` (2026-12-28), on `GET` and on `PUT`:
+
+```json
+{ "experience_years": 7, "experience_months": 0,
+  "jobs": [ { "company_name": "HDFC Bank", "job_title": "Teller", "employment_start": "2023-02",
+              "annual_salary_currency": "INR", "annual_salary": 600000,
+              "notice_period": "30_DAYS", "industry": "Banking", "industry_id": "…",
+              "department": "…", "role_category": "…", "job_role": "…", "taxonomy_others": {} } ],
+  "education": [ { "qualification": "M.Tech", "institution": "IIT Bombay", "starting_year": 2018,
+                   "highest_qualification": "Post Graduation (Masters)", "highest_qualification_id": "…",
+                   "course": "M.Tech", "course_id": "…", "specialization": "…",
+                   "education_others": {}, "course_type": "FULL_TIME" } ] }
+```
+
+- **It is the student's own, and never part of the resume.** `content` goes to
+  employers, so it has no place for a salary. `records` is kept on their profile.
+- `jobs` is in the order of the jobs in `content.experience`, internships left
+  out; `education` is in the order of `content.education`. A record names its
+  entry, so send `company_name`, `job_title` and `employment_start` (or `qualification`,
+  `institution` and `starting_year`) exactly as the entry has them. The title only tells
+  apart two jobs that began together at one company.
+- An internship is an entry in `experience` with `employment_type: "Internship"`;
+  a project is an entry in `projects`. Neither has anything private.
+- **An entry with nothing typed in it may stay in the draft** (2026-12-28), so a
+  screen can keep one the student opened and closed. It counts as nothing:
+  not printed, not scored, not on the profile, and an uploaded file beside it is
+  still their own. `employment_type` and `is_current` alone are not an answer.
+- `experience_years` null means count it from the dates. A number is theirs and wins.
+- `content.education[0]` is read as the highest study. A resume we read that lists
+  school first is put latest first, when every entry has a year.
+- Leave `records` out of a `PUT` and nothing in it changes.
+- Approving gives the profile the answers of the latest job and of the first
+  entry in `education`, and drops the record of an entry that is gone.
+- **The student writes their own description.** One line for each thing they
+  did goes into `highlights`; a project has `description`, one line each. No
+  model rewrites it.
 
 ### `push` response
 
@@ -323,7 +383,8 @@ the candidate page. A test keeps the two equal.
 |---|---|
 | `PAID` | Has a candidate subscription (lapsed included: they paid) |
 | `COLLEGE_SEAT` | Has access through a college seat |
-| `RESUME_DOWNLOADED` | Downloaded a built resume, has not paid. **The main sales list** |
+| `RESUME_DOWNLOADED` | Downloaded a built resume, has not paid |
+| `RESUME_READY` | Approved their resume and reached Payment, has not paid (2026-12-28). **The main sales list**: sign-up no longer offers a download |
 | `PROFILE_COMPLETE` | Finished the onboarding questions, no download |
 | `SIGNED_UP` | An account and nothing else |
 

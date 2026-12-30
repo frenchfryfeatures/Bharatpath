@@ -14,10 +14,7 @@ const loaded = new Module(filename, module);
 loaded._compile(compiled, filename);
 const {
   passwordRequirements,
-  onboardingDestination,
-  membershipResumeVersion,
   profileResumeVersion,
-  nextAfterProfile,
   conversationStartStep,
   conversationFieldsForSection,
 } = loaded.exports;
@@ -40,11 +37,6 @@ assert.deepEqual(
   ).map((field) => field.key),
   ['phone', 'current_city', 'work_status'],
 );
-
-assert.equal(nextAfterProfile({ completed: false, resume_file_id: null, resume_version_id: null }, false), 'review');
-assert.equal(nextAfterProfile({ completed: true, resume_file_id: null, resume_version_id: 'manual-version' }, false), 'resume-required');
-assert.equal(nextAfterProfile({ completed: true, resume_file_id: 'file-1', resume_version_id: 'version-1' }, false), 'subscribe');
-assert.equal(nextAfterProfile({ completed: true, resume_file_id: 'file-1', resume_version_id: 'version-1' }, true), 'paid-scoring');
 
 const careerFilename = path.resolve(__dirname, '../services/api/career.ts');
 const careerSource = fs
@@ -83,19 +75,6 @@ assert.match(
   'native multipart resume uploads must use Expo fetch',
 );
 
-const completed = { completed: true, resume_version_id: 'current' };
-const latest = { resume_version_id: 'current', confirmed: false };
-assert.equal(onboardingDestination(completed, latest), 'subscribe', 'completed profiles resume at membership');
-assert.equal(onboardingDestination({ ...completed, completed: false }, latest), 'review');
-assert.equal(onboardingDestination(completed, { ...latest, resume_version_id: 'replacement' }), 'review');
-assert.equal(onboardingDestination(completed, { ...latest, confirmed: true }), 'home');
-assert.equal(onboardingDestination(completed), 'review', 'resume-less accounts begin with Basic details');
-assert.equal(membershipResumeVersion(completed), 'current');
-assert.equal(
-  membershipResumeVersion({ completed: false, resume_version_id: 'current' }),
-  undefined,
-  'payment is blocked until resume-linked profile review is complete',
-);
 assert.equal(
   profileResumeVersion(
     { resume_version_id: 'profile-linked' },

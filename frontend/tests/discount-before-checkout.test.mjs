@@ -142,27 +142,54 @@ for (const [where, setup] of Object.entries(pages)) {
   });
 }
 
-test("sign-up: the code box is on the plan step itself", async () => {
+test("sign-up: the code is asked for on the plans page itself, before any payment", async () => {
   const calls = [];
-  const page = component("features/student/onboarding/components/subscription-step.tsx", { ...shared, "@/store/student": {
-    useGetCandidateSubscriptionQuery: query({ has_access: false }), useGetCandidatePlansQuery: query([PLAN, { ...PLAN, code: "M1", months: 1, price_minor: 40000 }]),
-    usePreviewCandidateDiscountMutation: mutation([], HALF), useCheckoutCandidateSubscriptionMutation: mutation(calls, STUB),
-  } });
-  const show = () => page.render(() => page.exports.SubscriptionStep({ onContinue() {} }));
+  const priced = [];
+  let waiting = false;
+  const page = component("features/student/onboarding/components/plans-step.tsx", { ...shared,
+    "next/navigation": { useRouter: () => ({ replace() {} }) },
+    "@/components/billing/checkout-dialog": { APPLY_CODE_FIRST: "Press Apply first" },
+    "../use-student-access": { useStudentHasAccess: () => ({ subscription: query({ has_access: false })(), hasAccess: false }) },
+    "./plan-codes": { CodeRow: "CodeRow", PlanCodes: "PlanCodes", usePlanCodes: () => ({ held: () => waiting }) },
+    "@/store/student/onboarding.api": { useFinishOnboardingMutation: mutation([], {}) },
+    "@/store/student": {
+      useGetStudentProfileQuery: query({ fullName: "Asha Rao" }),
+      useGetCandidatePlansQuery: query([PLAN, { ...PLAN, code: "M1", months: 1, price_minor: 40000 }]),
+      usePreviewCandidateDiscountMutation: () => [(args) => { priced.push(args.planCode); return { unwrap: async () => args.planCode === "M3" ? HALF : { list_amount_minor: 40000, discount_minor: 20000, amount_minor: 20000 } }; }],
+      useCheckoutCandidateSubscriptionMutation: mutation(calls, STUB),
+    } });
+  const show = () => page.render(() => page.exports.PlansStep({ onSubscribed() {}, onAccess() {}, onBack() {} }));
   const pay = () => nodes(show()).find((node) => node.type === "PillButton");
-  find(show(), "DiscountCodeField").props.onTyping("SAVE50");
+  const code = () => find(show(), "CodeRow").props;
+  const choose = (value) => nodes(show()).find((node) => node.type === "input" && node.props.value === value).props.onChange();
+
+  assert.deepEqual(nodes(show()).filter((node) => node.type === "input").map((node) => node.props.value), ["M1", "M3"], "the shortest first");
+  assert.match(words(pay()), /₹400/);
+  choose("M3");
+  code().onChange("save50");
   await pay().props.onClick();
   assert.deepEqual(calls, [], "a code waiting to be applied stops the payment");
-  find(show(), "DiscountCodeField").props.onTyping("");
-  find(show(), "DiscountCodeField").props.onChange("SAVE50", HALF);
+  assert.equal(code().error, "Press Apply first");
+  code().onPress();
+  await tick();
   assert.match(words(pay()), /₹450/);
-  // Another plan has another price, so the code is asked for again.
-  nodes(show()).find((node) => node.type === "button" && /Monthly/.test(words(node))).props.onClick();
-  assert.match(words(pay()), /₹400/);
-  nodes(show()).find((node) => node.type === "button" && /3 months/.test(words(node))).props.onClick();
-  find(show(), "DiscountCodeField").props.onChange("SAVE50", HALF);
+  assert.match(code().ok, /₹450 off · you pay ₹450/);
+  // Another plan has another price, so the kept code is priced again.
+  choose("M1");
+  await tick();
+  assert.match(words(pay()), /₹200/);
+  choose("M3");
+  await tick();
+  assert.deepEqual(priced, ["M3", "M1", "M3"]);
+  // A friend's or a college code still waiting stops the payment too.
+  waiting = true;
   await pay().props.onClick();
+  assert.deepEqual(calls, []);
+  waiting = false;
+  await pay().props.onClick();
+  await tick();
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ planCode: "M3", discountCode: "SAVE50" }]);
+  assert.ok(find(show(), "SimulatedPaymentDialog"));
 });
 
 test("UPI AutoPay is offered until it was started, and not again after it", async () => {

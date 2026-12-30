@@ -4,7 +4,7 @@ Resume creation, review, missing-section entry and profile resume editing use th
 
 The shared fields cover name, headline, location, summary, all contact links (including custom links), experience, education, skills, projects, certifications, languages, achievements, interests and additional sections. Nested metadata includes employment type, skills used, education description, project dates, credential IDs and credential URLs. Career-profile-only fields remain in the career profile.
 
-Web creation and manual entry share `ResumeContentFields`. Web review creates its field tree from the complete document and generated record defaults. Mobile creation and review share `BuilderField`, `BuilderRepeater` and the field descriptors in `resume-builder/model.ts`; the manual-entry compatibility wrapper also opens this full editor.
+Web creation and manual entry share `ResumeContentFields`. Web review creates its field tree from the complete document and generated record defaults. Mobile creation and review share `BuilderField`, `BuilderRepeater` and the field descriptors in `resume-builder/model.ts`. Jobs, internships, projects and studies are not in those descriptors: their boxes, words and order are one list, `mobile-app/utils/entryFields.ts` and `entryView.ts` (2026-12-29).
 
 ## API
 

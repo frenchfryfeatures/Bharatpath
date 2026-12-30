@@ -110,36 +110,28 @@ test("search keeps results and rejects stale first-page and load-more responses"
   assert.deepEqual(plain(view.items), []); assert.equal(view.isRefreshing, false); assert.equal(view.error, null);
 });
 
-test("signup protects typed identity, locks fields, ignores old files and retries without storing passwords", async () => {
-  const requests = []; let draft;
-  const modules = {
+test("signup keeps what was typed for a second look, and never the password", () => {
+  let draft = { fullName: "", email: "", phone: "" }; const written = [];
+  const load = () => harness("../features/student/onboarding/components/account-steps.tsx", {
     "./ui": { Field: "Field", ErrorNote: "ErrorNote", PillButton: "PillButton", StepHeader: "StepHeader", fieldBorder: () => "", fieldClass: "" },
-    "@/features/student/profile/career-api": { usePreviewSignupResumeMutation: () => [() => ({ unwrap() { const d = deferred(); requests.push(d); return d.promise; } })] },
-    "@/store/student": { useUpdateStudentNameMutation: () => [() => {}, {}] },
-    "@/features/auth/hooks/use-signup-flow": { MIN_CANDIDATE_PASSWORD_LENGTH: 8, useSignupFlow: () => ({ phase: "DETAILS" }) },
-    "@/lib/api/error-message": { getApiErrorMessage: () => "Read failed" },
-  };
-  const h = harness("../features/student/onboarding/components/account-steps.tsx", modules);
-  const props = { onSignedUp() {}, onResumeSelected() {}, onDraftChange(value) { draft = value; } };
-  const render = () => h.render(() => h.exports.AccountStep(props));
-  let view = render();
-  control(view, "signup-full-name").props.onChange({ target: { value: "Typed Person" } });
-  control(view, "signup-password").props.onChange({ target: { value: "NeverPersist123" } });
-  view = render(); control(view, "signup-resume").props.onChange({ target: { files: [{ name: "old.pdf" }] } }); await tick(); view = render();
-  assert.equal(control(view, "signup-full-name").props.disabled, true);
-  assert.ok(nodes(view).some((n) => n.props.id === "signup-full-name" && n.props.loading));
-  control(view, "signup-resume").props.onChange({ target: { files: [{ name: "new.pdf" }] } }); await tick();
-  requests[1].resolve({ full_name: "Other Person", email: "new@example.test", details: { current_city: "Pune" } }); await tick();
-  requests[0].resolve({ full_name: "Old Person", email: "old@example.test", details: {} }); await tick(); view = render();
+    "./account-draft": { readAccountDraft: () => draft, writeAccountDraft: (next) => { draft = next; written.push(next); }, clearAccountDraft() {} },
+    "../sign-up-rules": { PASSWORD_RULES: [], signUpProblem: () => null },
+    "@/lib/auth/referral": { initialInvite: () => "" },
+    "@/features/auth/hooks/use-resend-wait": { useResendWait: () => ({ left: 0, start() {} }) },
+    "@/features/auth/hooks/use-signup-flow": { useSignupFlow: () => ({ phase: "DETAILS" }) },
+  });
+  const h = load();
+  const render = () => h.render(() => h.exports.AccountStep({ onBack() {}, onSignedUp() {} }));
+  control(render(), "signup-full-name").props.onChange({ target: { value: "Typed Person" } });
+  nodes(render()).find((n) => n.props.field === "password").props.onChange("NeverPersist123");
+  const view = render();
   assert.equal(control(view, "signup-full-name").props.value, "Typed Person");
-  assert.equal(control(view, "signup-email").props.value, "new@example.test"); assert.match(words(view), /differs from the name you entered/);
-  control(view, "signup-resume").props.onChange({ target: { files: [{ name: "broken.pdf" }] } }); await tick(); requests[2].reject(new Error("failed")); await tick(); view = render();
-  nodes(view).find((n) => n.props.action && words(n).includes("Read failed")).props.action.props.onClick(); await tick();
-  requests[3].resolve({ full_name: "Typed Person", email: null, details: {} }); await tick(); view = render();
-  assert.equal(control(view, "signup-email").props.value, ""); assert.ok(!JSON.stringify(draft).includes("NeverPersist"));
-  const restored = harness("../features/student/onboarding/components/account-steps.tsx", modules);
-  const again = restored.render(() => restored.exports.AccountStep({ ...props, initialDraft: draft }));
-  assert.equal(control(again, "signup-full-name").props.value, "Typed Person"); assert.equal(control(again, "signup-password").props.value, "");
+  assert.equal(nodes(view).find((n) => n.props.field === "password").props.value, "NeverPersist123");
+  assert.ok(!JSON.stringify(written).includes("NeverPersist"));
+  const again = load();
+  const restored = again.render(() => again.exports.AccountStep({ onBack() {}, onSignedUp() {} }));
+  assert.equal(control(restored, "signup-full-name").props.value, "Typed Person");
+  assert.equal(nodes(restored).find((n) => n.props.field === "password").props.value, "");
 });
 
 test("existing cursor callers still retry a failed next page without replacing their list", async () => {
@@ -196,24 +188,27 @@ test("the course banner disappears as soon as any course is purchased", () => {
   let data = [];
   const h = harness("../app/(portal)/student/courses/page.tsx", {
     "@/store/student": { useGetStudentCoursesQuery: () => ({ data }) },
+    "@/lib/api/error-message": { givesWay: () => false },
+    "@/features/student/courses/course-filters": harness("../features/student/courses/course-filters.ts").exports,
   });
   assert.match(words(h.render(() => h.exports.default())), /Learn a new skill/);
   data = [{ id: "owned", title: "Owned", currency: "INR", priceMinor: 0, purchased: true }];
   assert.doesNotMatch(words(h.render(() => h.exports.default())), /Learn a new skill/);
 });
 
-test("signup drafts survive a route remount without persisting files or passwords and clear on logout", () => {
+test("signup drafts survive a route remount without persisting passwords and clear on logout", () => {
   const values = new Map();
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
-  const load = () => harness("../features/student/onboarding/components/account-draft.ts", {}, { sessionStorage: storage }).exports;
+  const load = () => harness("../features/student/onboarding/components/account-draft.ts", {}, { sessionStorage: storage, window: { sessionStorage: storage } }).exports;
   const draft = load();
-  draft.writeAccountDraft({ fullName: "Typed Person", phone: "+919876543210", touched: ["fullName"], file: { name: "cv.pdf" }, password: "never-persist" });
-  assert.equal(draft.readAccountDraft().file.name, "cv.pdf");
+  draft.writeAccountDraft({ fullName: "Typed Person", email: "k@example.test", phone: "+919876543210", password: "never-persist" });
   assert.equal(draft.readAccountDraft().password, undefined);
   assert.ok(![...values.values()].join("").includes("never-persist"));
   const remounted = load();
-  assert.equal(remounted.readAccountDraft().fullName, "Typed Person"); assert.equal(remounted.readAccountDraft().file, undefined);
-  remounted.clearAccountDraft(); assert.deepEqual(plain(remounted.readAccountDraft()), {}); assert.equal(values.size, 0);
+  assert.equal(remounted.readAccountDraft().fullName, "Typed Person");
+  remounted.clearAccountDraft();
+  assert.deepEqual(plain(remounted.readAccountDraft()), { fullName: "", email: "", phone: "" });
+  assert.equal(values.size, 0);
 });
 
 test("resume signature refresh keeps the visible PDF alive; a different CV resets the viewer", async () => {

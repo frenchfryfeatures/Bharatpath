@@ -22,10 +22,10 @@ export const AUDIENCE_COPY: Record<Audience, AudienceCopy> = {
     signInTitle: "Sign in to find your next role",
     signInLead: "Pick up where you left off: your applications, your resume and the roles open to you.",
     signUpTitle: "Create your candidate account",
-    signUpLead: "Sign up with your email. Upload a CV or build one with us, check what we read, and apply to roles across India.",
+    signUpLead: "Create your account, add a CV or build one with us, and check what we read. Then choose a plan, or let your college pay, and get your Bharatpath Score.",
     points: [
-      "Upload a CV or build one from thirteen templates",
-      "Confirm what we read before your readiness profile is scored",
+      "Upload a CV, or build one in five quick screens",
+      "Check what we read before anything is scored",
       "Practise spoken interviews and search roles with your assistant",
       "See which organisations opened your profile in the last 90 days",
     ],

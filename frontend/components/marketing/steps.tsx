@@ -3,12 +3,12 @@ import { AccentTitle } from "@/components/marketing/accent-title";
 
 function UploadPreview() {
   return (
-    <div inert className="bp-step-preview bp-step-upload" role="img" aria-label="Resume upload preview with an option to build a CV from templates">
+    <div inert className="bp-step-preview bp-step-upload" role="img" aria-label="Resume upload preview with an option to type your details">
       <CloudUpload className="h-12 w-12 text-purple" strokeWidth={1.8} aria-hidden="true" />
       <p className="mt-3 text-[18px] font-semibold tracking-tight">Upload your resume</p>
       <p className="mt-1 text-[13px] text-muted">PDF or DOCX · Up to 10 pages</p>
       <div className="bp-step-divider"><span />or<span /></div>
-      <span className="bp-step-template"><FileText className="h-5 w-5 text-purple" aria-hidden="true" />Build with templates<ChevronRight className="ml-auto h-5 w-5 text-purple" aria-hidden="true" /></span>
+      <span className="bp-step-template"><FileText className="h-5 w-5 text-purple" aria-hidden="true" />Type your details<ChevronRight className="ml-auto h-5 w-5 text-purple" aria-hidden="true" /></span>
     </div>
   );
 }
@@ -48,7 +48,7 @@ function ProgressPreview() {
 }
 
 const STEPS = [
-  { title: "Start with your CV", body: "Upload the one you have, or build one from thirteen templates in minutes. Free.", preview: <UploadPreview /> },
+  { title: "Start with your CV", body: "Upload the one you have, or type your details in minutes. Free.", preview: <UploadPreview /> },
   { title: "Check what we read", body: "See every line we took from your CV and fix it if something looks off.", preview: <DetailsPreview /> },
   { title: "Apply and follow it", body: "Each application shows its stage, from viewed to hired. You can track your progress.", preview: <ProgressPreview /> },
 ];

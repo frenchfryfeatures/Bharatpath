@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from app.core import ratelimit
 from app.core.deps import (
     CANDIDATE,
     EMPLOYER_OWNER,
@@ -26,7 +27,13 @@ from app.core.deps import (
     require_role,
 )
 from app.core.pagination import MAX_PAGE_SIZE, Page
-from app.modules.candidate import career_service, referrals, service
+from app.modules.candidate import (
+    career_lists,
+    career_service,
+    onboarding_service,
+    referrals,
+    service,
+)
 from app.modules.candidate.career import CareerResponse, CareerSaveRequest, form_fields
 from app.modules.candidate.preferences import (
     PreferenceOptions,
@@ -34,9 +41,11 @@ from app.modules.candidate.preferences import (
     PreferencesResponse,
 )
 from app.modules.candidate.schemas import (
+    ApproveRequest,
     CandidateProfileResponse,
     LocationRequest,
     NameRequest,
+    OnboardingState,
     RevealedCandidate,
 )
 from app.modules.discovery.schemas import ProfileView
@@ -50,11 +59,50 @@ employer_router = APIRouter()
 CandidateOnly = Depends(require_role(CANDIDATE))
 
 
+@router.get("/onboarding", dependencies=[CandidateOnly], summary="The next student onboarding step")
+async def onboarding(user: CurrentUser, session: DbSession, check: bool = False) -> OnboardingState:
+    """`check` is for Check your details: what is still missing from what is on
+    that page, not from the profile as saved."""
+    return await onboarding_service.state(session, user, checking=check)
+
+
+@router.post(
+    "/onboarding/approve",
+    dependencies=[CandidateOnly],
+    summary="Approve the checked details as my resume",
+)
+async def approve_onboarding(
+    payload: ApproveRequest, user: CurrentUser, session: DbSession
+) -> OnboardingState:
+    """Not paywalled: it comes before payment. An upload nobody changed keeps
+    its own file, and anything else becomes a new PDF. Missing profile answers
+    never refuse it. 422
+    `resume_details_missing` without a name or any content."""
+    return await onboarding_service.approve(session, user, payload)
+
+
+@router.post(
+    "/onboarding/finish",
+    dependencies=[CandidateOnly, Depends(require_active_subscription)],
+    summary="Send my approved resume for its first score",
+)
+async def finish_onboarding(user: CurrentUser, session: DbSession) -> OnboardingState:
+    """Called when payment or a college seat opens access, and safe to repeat."""
+    return await onboarding_service.finish(session, user)
+
+
 @router.get("/referrals", dependencies=[CandidateOnly])
 async def my_referrals(
     user: CurrentUser, session: DbSession, offset: int = Query(0, ge=0, le=10000000)
 ) -> referrals.Summary:
     return await referrals.summary(session, user.user_id, offset)
+
+
+@router.post("/referrals/claim", status_code=204, dependencies=[CandidateOnly])
+async def claim_referral(payload: referrals.Claim, user: CurrentUser, session: DbSession) -> None:
+    """A friend's code, typed on the plans page rather than at sign-up."""
+    await ratelimit.enforce("referrals.claim", subject=str(user.user_id))
+    await referrals.claim(session, user.user_id, payload.code)
 
 
 @router.get("/profile/form", dependencies=[CandidateOnly])
@@ -74,12 +122,27 @@ async def save_career_details(
     return await career_service.save_details(session, ctx=user, payload=payload)
 
 
+@router.get("/profile/career", dependencies=[CandidateOnly])
+async def career_entries(user: CurrentUser, session: DbSession) -> career_lists.CareerListsResponse:
+    """Every job, internship, project and study, in the order they are printed,
+    with what each holds beside the resume. Only the student's own."""
+    return await career_lists.read(session, ctx=user)
+
+
+@router.put("/profile/career", dependencies=[CandidateOnly])
+async def save_career_entries(
+    payload: career_lists.CareerListsRequest, user: CurrentUser, session: DbSession
+) -> career_lists.CareerListsSaved:
+    """Replace the three lists. A resume we built is drawn again. With a file or
+    a text of their own, 409 `resume_choice_needed` asks whether to keep it."""
+    return await career_lists.save(session, ctx=user, payload=payload)
+
+
 @router.get(
     "/profile/preferences", response_model=PreferencesResponse, dependencies=[CandidateOnly]
 )
 async def job_preferences(user: CurrentUser, session: DbSession) -> PreferencesResponse:
-    """The profile's Preferences tab: what the candidate wants from a job.
-    `profile_completed: false` until onboarding is finished."""
+    """The profile's Preferences tab: what the candidate wants from a job."""
     return await career_service.get_preferences(session, ctx=user)
 
 
@@ -89,8 +152,7 @@ async def job_preferences(user: CurrentUser, session: DbSession) -> PreferencesR
 async def save_job_preferences(
     payload: PreferencesPayload, user: CurrentUser, session: DbSession
 ) -> PreferencesResponse:
-    """Replace the preferences the job engine ranks by. 409
-    `profile_incomplete` before the profile is finished."""
+    """Replace the preferences the job engine ranks by, finished profile or not."""
     return await career_service.save_preferences(session, ctx=user, payload=payload)
 
 

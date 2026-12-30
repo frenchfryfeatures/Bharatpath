@@ -325,6 +325,11 @@ class ResumeVersionDetailResponse(_Base):
         "rest -- for display and review. **Never scored**: `parsed.raw_text` is "
         "what is scored. Null unless `structured_status` is READY.",
     )
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `structured_resume.education`, "
+        "in its order. Empty for a level we do not know.",
+    )
     structured_status: StructuredStatus = Field(
         default="UNAVAILABLE",
         description="READY; FAILED (the model could not read it -- show "
@@ -488,6 +493,11 @@ class SharedResumeView(_Base):
         default="UNAVAILABLE",
         description="READY; FAILED (the model could not read it); or UNAVAILABLE "
         "(not configured, or a CV from before 2026-10-06, which is not back-filled).",
+    )
+    study_levels: list[str] = Field(
+        default_factory=list,
+        description="One heading for each entry of `structured_resume.education`, "
+        "in its order. Empty for a level we do not know.",
     )
     file_url: str | None = Field(
         description="Presigned GET of the uploaded PDF or DOCX. Null for a pasted or "

@@ -1,0 +1,215 @@
+/**
+ * "Check your details" (2026-12-28): everything a resume says, open to edit,
+ * for an upload and a quick build alike. Pressing the button is the student
+ * approving it; nothing is scored before that. What is missing is marked and
+ * never stops them: only a resume with no name does.
+ */
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowLeft } from 'phosphor-react-native';
+import { BuilderField, BuilderScroll } from '@/components/resume-builder/BuilderFields';
+import { ResumeNameNotice } from '@/components/resume-details/ResumeNameNotice';
+import { PrimaryButton } from '@/components/buttons/PrimaryButton';
+import { AppToast } from '@/components/feedback/AppToast';
+import { DropdownSelect } from '@/components/inputs/DropdownSelect';
+import { IndianCityDropdown } from '@/components/inputs/IndianCityDropdown';
+import { PhoneNumberInput } from '@/components/inputs/PhoneNumberInput';
+import { getCareerFields, type CareerDetails, type CareerField } from '@/services/api/career';
+import { approveResume, getOnboardingState, type MissingField, type OnboardingState } from '@/services/api/onboardingState';
+import type { ResumeBuilderContent } from '@/services/api/resumeBuilder';
+import { contacts, type Row } from '@/screens/onboarding/resume-builder/model';
+import { builderProblem, type useResumeBuilderDraft } from '@/screens/onboarding/resume-builder/useResumeBuilderDraft';
+import { nameProblem } from '@/utils/fullName';
+import type { CareerRecords } from '@/utils/careerRecords';
+import type { EntryKind } from '@/utils/quickResume';
+import { Colors } from '@/theme/tokens';
+import { FieldError, Labelled, TextBox } from './quick/QuickParts';
+import { ListSection, WrittenSection } from './quick/MoreSections';
+import { StudySection, useStudies } from './quick/StudySections';
+import { WorkSection, useWork, type OpenEntry } from './quick/WorkSections';
+
+/** Where the draft came from, for the line that says what employers will get. */
+export type ResumeSource = 'file' | 'typed' | 'unknown';
+
+type Part = 'about' | 'jobs' | 'internships' | 'projects' | 'education' | 'skills' | 'certifications' | 'languages' | 'more';
+/** The section that holds each answer the profile still lacks. */
+const HOLDS: Record<string, Part> = {
+  company_name: 'jobs', job_title: 'jobs', employment_start: 'jobs', employment_end: 'jobs', currently_employed: 'jobs', experience_years: 'jobs',
+  annual_salary: 'jobs', annual_salary_currency: 'jobs', notice_period: 'jobs', industry: 'jobs', department: 'jobs', role_category: 'jobs', job_role: 'jobs',
+  highest_qualification: 'education', course: 'education', specialization: 'education', course_type: 'education', institution: 'education', starting_year: 'education', passing_year: 'education',
+};
+const LINKS = contacts.filter((field) => field.kind === 'url');
+const USUAL_LINKS = 3;
+
+export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack, onApproved }: {
+  builder: ReturnType<typeof useResumeBuilderDraft>;
+  state: OnboardingState | null;
+  source: ResumeSource;
+  nameNotice: string | null;
+  onBack: () => void;
+  onApproved: (state: OnboardingState) => void;
+}) {
+  const { draft, getLatest, update, flush, server } = builder;
+  const content = draft?.content ?? {};
+  const [missing, setMissing] = useState<MissingField[]>(state?.missing_fields ?? []);
+  const [fields, setFields] = useState<CareerField[]>([]);
+  const [details, setDetails] = useState<CareerDetails>({});
+  const [allLinks, setAllLinks] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [jump, setJump] = useState<{ y: number } | null>(null);
+  // One entry open on the whole page: a job, or a course.
+  const [entry, setEntry] = useState<OpenEntry>(null);
+  const [study, setStudy] = useState<number | null>(null);
+  const openWork = (next: OpenEntry) => { setStudy(null); setEntry(next); };
+  const openStudy = (next: number | null) => { setEntry(null); setStudy(next); };
+  const places = useRef<Partial<Record<Part, number>>>({});
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+
+  const patch = (values: Partial<ResumeBuilderContent>, records?: CareerRecords) => {
+    const latest = getLatest();
+    if (latest) update({ ...latest, content: { ...latest.content, ...values }, ...(records ? { records } : {}) });
+  };
+  const work = useWork({ content, records: draft?.records, patch });
+  const studies = useStudies({ content, records: draft?.records, patch });
+
+  useEffect(() => { void getCareerFields().then((all) => { if (here.current) setFields(all); }, () => undefined); }, []);
+  // What is still missing changes with every save.
+  const savedAt = server?.updated_at;
+  useEffect(() => {
+    void getOnboardingState(true).then((next) => { if (here.current) setMissing(next.missing_fields); }, () => undefined);
+  }, [savedAt]);
+
+  const show = (part: Part) => setJump({ y: places.current[part] ?? 0 });
+  const name = content.full_name ?? '';
+  const problem = name.trim() ? nameProblem(name) : 'Enter your full name.';
+  const answered = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== '' && value !== null)) as CareerDetails;
+  const approve = async () => {
+    if (problem) { setTried(true); show('about'); return; }
+    // Typed, and never sent as another number.
+    const unread = work.rows('job').findIndex((_, i) => work.typedPay(i));
+    if (unread >= 0) { openWork({ kind: 'job', index: unread }); show('jobs'); return; }
+    setBusy(true);
+    try {
+      await flush();
+      onApproved(await approveResume({ expected_updated_at: builder.revision.current, ...(Object.keys(answered).length ? { details: answered } : {}) }));
+    } catch (error) {
+      if ((error as { code?: string }).code === 'draft_changed') builder.setChangedElsewhere(true);
+      else AppToast.error(builderProblem(error, 'Your resume could not be sent. Check your connection and try again. Nothing you typed is lost.'));
+    } finally {
+      if (here.current) setBusy(false);
+    }
+  };
+
+  const contactValue = (key: string) => String((content.contacts as Row | null | undefined)?.[key] ?? '');
+  const setContact = (key: string, value: unknown) => patch({ contacts: { ...content.contacts, [key]: value } as ResumeBuilderContent['contacts'] });
+  // A salary or a course type has its box with its own job or course; the rest is asked at the end.
+  const inSections = missing.filter((field) => field.key in HOLDS || (field.held_by === 'RESUME' && field.key !== 'full_name'));
+  // Once asked for, a detail stays on the page while they answer it.
+  const asked = fields.filter((field) => field.key in details || missing.some((each) => !inSections.includes(each) && each.held_by === 'DETAILS' && each.key === field.key));
+  const needed = (part: Part) => {
+    const labels = inSections.filter((field) => (HOLDS[field.key] ?? 'about') === part).map((field) => field.label).join(', ');
+    return labels ? <Text style={styles.needed}>Still needed: {labels}</Text> : null;
+  };
+
+  const part = (key: Part, title: string | null, children: React.ReactNode) => (
+    <View key={key} onLayout={(event) => { places.current[key] = event.nativeEvent.layout.y; }} style={styles.part}>
+      {title && <><Text accessibilityRole="header" style={styles.heading}>{title}</Text>{needed(key)}</>}
+      {children}
+    </View>
+  );
+  const workPart = (kind: EntryKind, key: Part) => part(key, null, <WorkSection kind={kind} work={work} open={entry} setOpen={openWork} needed={needed(key)} />);
+  const list = (key: Part, section: 'certifications' | 'languages') => part(key, null, (
+    <ListSection section={section} items={(content[section] ?? []) as unknown as Row[]}  onChange={(next) => patch({ [section]: next } as unknown as Partial<ResumeBuilderContent>)} />
+  ));
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <View style={styles.top}>
+        <Pressable onPress={() => { void flush().catch(() => undefined); onBack(); }} disabled={busy} accessibilityRole="button" accessibilityLabel="Go back" style={styles.back}>
+          <ArrowLeft size={20} color={Colors.navy} />
+        </Pressable>
+        <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.title}>Check your details</Text>
+      </View>
+      <BuilderScroll jump={jump}>
+        <Text style={styles.body}>This is what your resume says. Change anything that is not right.</Text>
+        <ResumeNameNotice message={nameNotice} />
+
+        {part('about', 'About you', <>
+          <TextBox label="Full name" value={name} onChangeText={(full_name) => patch({ full_name })} error={tried && problem ? problem : undefined} autoCapitalize="words" autoCorrect={false} maxLength={200} />
+          <TextBox label="Headline" optional value={content.headline ?? ''} onChangeText={(headline) => patch({ headline })} placeholder="e.g. Sales executive with 2 years in retail" />
+          <Labelled label="City">
+            <IndianCityDropdown allowCustom value={content.location ?? ''} placeholder="Search a city" modalTitle="Your city" onChange={(location) => patch({ location })} />
+          </Labelled>
+          <TextBox label="About you in a few lines" optional multiline value={content.summary ?? ''} onChangeText={(summary) => patch({ summary })} />
+          <TextBox label="Email" value={contactValue('email')} onChangeText={(email) => setContact('email', email)} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+          <PhoneNumberInput label="Phone number" value={contactValue('phone')} onChange={(phone) => setContact('phone', phone)} />
+          {LINKS.filter((field, index) => allLinks || index < USUAL_LINKS || contactValue(field.key)).map((field) => (
+            <BuilderField key={field.key} field={field} value={contactValue(field.key)} onChange={(value) => setContact(field.key, value)} />
+          ))}
+          {!allLinks && <Pressable accessibilityRole="button" onPress={() => setAllLinks(true)} hitSlop={8} style={styles.edit}><Text style={styles.link}>More links</Text></Pressable>}
+          {(allLinks || Boolean(content.contacts?.others?.length)) && <ListSection section="contact_links" items={(content.contacts?.others ?? []) as unknown as Row[]} onChange={(others) => setContact('others', others)} />}
+        </>)}
+        {workPart('job', 'jobs')}
+        {workPart('internship', 'internships')}
+        {workPart('project', 'projects')}
+        {part('education', null, <StudySection title="Education" more studies={studies} open={study} setOpen={openStudy} needed={needed('education')} />)}
+        {part('skills', 'Skills', <BuilderField field={{ key: 'skills', label: 'Your skills, separated by commas', kind: 'list', suggestSkills: true }} value={content.skills ?? []} onChange={(skills) => patch({ skills: skills as string[] })} />)}
+        {list('certifications', 'certifications')}
+        {list('languages', 'languages')}
+        {part('more', null, <>
+          <WrittenSection what="achievements" content={content} patch={patch} />
+          <WrittenSection what="interests" content={content} patch={patch} />
+          <ListSection section="other_sections" items={(content.other_sections ?? []) as unknown as Row[]} onChange={(rows) => patch({ other_sections: rows } as unknown as Partial<ResumeBuilderContent>)} />
+        </>)}
+
+        {asked.length > 0 && (
+          <View style={styles.part}>
+            <Text accessibilityRole="header" style={styles.heading}>A few more details</Text>
+            <Text style={styles.hint}>These are for your profile, not your resume. You can finish these later.</Text>
+            {asked.map((field) => {
+              const value = String(details[field.key] ?? '');
+              const set = (next: string) => setDetails((before) => ({ ...before, [field.key]: field.type === 'number' ? (next ? Number(next) : '') : next, ...(field.key === 'annual_salary' ? { annual_salary_currency: next ? 'INR' : '' } : {}) }));
+              if (field.options.length) return (
+                <Labelled key={field.key} label={field.label}>
+                  <DropdownSelect value={value} options={field.options} placeholder="Choose one" modalTitle={field.label} onChange={set} />
+                </Labelled>
+              );
+              return <TextBox key={field.key} label={field.key === 'annual_salary' ? 'Yearly salary in rupees' : field.label} value={value} keyboardType={field.type === 'number' ? 'number-pad' : 'default'}
+                maxLength={field.type === 'number' ? 9 : 200} onChangeText={(text) => set(field.type === 'number' ? text.replace(/\D/g, '') : text)} />;
+            })}
+          </View>
+        )}
+      </BuilderScroll>
+      <View style={styles.footer}>
+        {tried && problem && <FieldError>{problem}</FieldError>}
+        {builder.status === 'error' && <Text accessibilityLiveRegion="polite" style={styles.hint}>Not saved yet. Your changes are kept on this phone.</Text>}
+        <Text style={styles.hint}>
+          {source === 'typed' ? 'Employers get a resume made from these details, in our layout.'
+            : builder.hasChanges() ? 'You changed something, so employers get a new resume made from these details, in our layout, and not your file.'
+              : source === 'file' ? 'Your file stays your resume, exactly as it is.'
+                : 'What you change here goes into a new resume in our layout. A file you leave unchanged stays as it is.'}
+        </Text>
+        <PrimaryButton slim label="This is right, continue" loading={busy} onPress={() => void approve()} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: Colors.offWhite },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.surface.hairline },
+  back: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: Colors.surface.border, backgroundColor: Colors.surface.card, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, minWidth: 0, fontFamily: 'GeneralSans-Semibold', fontSize: 24, lineHeight: 30, letterSpacing: -0.3, color: Colors.navy },
+  body: { fontFamily: 'GeneralSans-Regular', fontSize: 15, lineHeight: 22, color: Colors.text.primary },
+  heading: { fontFamily: 'GeneralSans-Semibold', fontSize: 18, lineHeight: 25, color: Colors.navy },
+  // A line between sections and no box, so every answer has the page's whole width.
+  part: { gap: 14, paddingTop: 20, borderTopWidth: 1, borderTopColor: Colors.surface.border },
+  needed: { fontFamily: 'GeneralSans-Medium', fontSize: 13, lineHeight: 19, color: Colors.amber.fg, backgroundColor: Colors.amber.bg, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, overflow: 'hidden' },
+  edit: { minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { fontFamily: 'GeneralSans-Semibold', fontSize: 14, lineHeight: 20, color: Colors.brandAccent },
+  hint: { fontFamily: 'GeneralSans-Regular', fontSize: 13, lineHeight: 19, color: Colors.text.muted },
+  footer: { gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: 1, borderTopColor: Colors.surface.hairline, backgroundColor: Colors.offWhite },
+});

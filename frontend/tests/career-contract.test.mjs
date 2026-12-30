@@ -17,6 +17,7 @@ const web = load("../features/student/profile/career-api.ts", {
 const mobile = load("../../mobile-app/services/api/career.ts");
 const salary = load("../features/student/salary.ts");
 const mobileSalary = load("../../mobile-app/screens/onboarding/conversationValidation.ts");
+const mobileMoney = load("../../mobile-app/utils/salaryInput.ts");
 
 for (const [client, api, visible, required] of [
   ["web", web, "visibleCareerField", "careerFieldRequired"],
@@ -40,7 +41,6 @@ for (const [client, api, visible, required] of [
   });
 }
 
-const webChat = load("../features/student/profile/conversation-validation.ts", { "../salary": salary });
 let sent;
 const mobileSave = load("../../mobile-app/services/api/career.ts", {
   "./client": { apiRequest: async (_path, options) => { sent = options.body.details; return {}; } },
@@ -55,26 +55,24 @@ test("neither client writes a skill the candidate never gave", () => {
   assert.equal(web.careerDetailsForSave({ work_status: "FRESHER", key_skills: ["SQL"] }).key_skills[0], "SQL");
 });
 
-for (const [client, chat] of [["web", webChat], ["mobile", mobileSalary]]) {
-  test(`${client} chat asks how long an experienced person has worked`, () => {
-    // The server starts everybody at 0 years and 0 months, so that pair is a question not asked yet.
-    const start = { work_status: "EXPERIENCED", experience_years: 0, experience_months: 0 };
-    const years = { key: "experience_years", answer: "0" };
-    const months = { key: "experience_months", answer: "0" };
-    const open = (key, details, history = []) => chat.experienceNotAsked(key, details, history);
-    assert.equal(open("experience_years", start), true);
-    assert.equal(open("experience_years", start, [years]), false, "a typed 0 is an answer");
-    assert.equal(open("experience_months", start, [years]), true);
-    assert.equal(open("experience_months", { ...start, experience_years: 3 }, [years]), true, "years were typed, months were not");
-    assert.equal(open("experience_months", { ...start, experience_years: 3 }, [years, months]), false);
-    // Read from a resume: 3 years, or 6 months, is a full answer already.
-    assert.equal(open("experience_years", { ...start, experience_years: 3 }), false);
-    assert.equal(open("experience_months", { ...start, experience_years: 3 }), false);
-    assert.equal(open("experience_years", { ...start, experience_months: 6 }), false);
-    assert.equal(open("experience_years", { ...start, work_status: "FRESHER" }), false);
-    assert.equal(open("company_name", start), false);
-  });
-}
+test("the app's chat asks how long an experienced person has worked", () => {
+  // The server starts everybody at 0 years and 0 months, so that pair is a question not asked yet.
+  const start = { work_status: "EXPERIENCED", experience_years: 0, experience_months: 0 };
+  const years = { key: "experience_years", answer: "0" };
+  const months = { key: "experience_months", answer: "0" };
+  const open = (key, details, history = []) => mobileSalary.experienceNotAsked(key, details, history);
+  assert.equal(open("experience_years", start), true);
+  assert.equal(open("experience_years", start, [years]), false, "a typed 0 is an answer");
+  assert.equal(open("experience_months", start, [years]), true);
+  assert.equal(open("experience_months", { ...start, experience_years: 3 }, [years]), true, "years were typed, months were not");
+  assert.equal(open("experience_months", { ...start, experience_years: 3 }, [years, months]), false);
+  // Read from a resume: 3 years, or 6 months, is a full answer already.
+  assert.equal(open("experience_years", { ...start, experience_years: 3 }), false);
+  assert.equal(open("experience_months", { ...start, experience_years: 3 }), false);
+  assert.equal(open("experience_years", { ...start, experience_months: 6 }), false);
+  assert.equal(open("experience_years", { ...start, work_status: "FRESHER" }), false);
+  assert.equal(open("company_name", start), false);
+});
 
 test("salary amounts have the same explicit units in both clients", () => {
   for (const parse of [salary.parseSalaryLpa, mobileSalary.parseSalaryInput]) {
@@ -84,7 +82,7 @@ test("salary amounts have the same explicit units in both clients", () => {
     assert.ok(parse("₹75000", "USD").error);
   }
   assert.ok(salary.formatSalaryLpaFromRupees(75000, "USD").startsWith("$"));
-  assert.ok(mobileSalary.formatSalaryDisplay(75000, "USD").startsWith("$"));
+  assert.ok(mobileMoney.formatSalaryDisplay(75000, "USD").startsWith("$"));
 });
 
 test("current and previous labels follow the employment context", () => {
@@ -102,9 +100,11 @@ for (const [name, api, fn] of [["web", web, "careerFieldRequired"], ["mobile", m
   });
 }
 for (const [name, api] of [["web", webValidation], ["mobile", mobileSalary]]) {
-  test(`${name}: employment ending month must be strictly later`, () => {
+  // A job may end in the month it began (2026-12-29).
+  test(`${name}: employment ending month must not come before the starting one`, () => {
     const field = {key: "employment_end", type: "month", options: []};
-    for (const value of ["2020-01", "2020-02"]) assert.ok(api.parseConversationAnswer(field, value, true, {employment_start: "2020-02"}).error);
+    assert.equal(api.parseConversationAnswer(field, "2020-02", true, {employment_start: "2020-02"}).value, "2020-02");
+    assert.ok(api.parseConversationAnswer(field, "2020-01", true, {employment_start: "2020-02"}).error);
     assert.equal(api.parseConversationAnswer(field, "2020-03", true, {employment_start: "2020-02"}).value, "2020-03");
     assert.ok(api.parseConversationAnswer({...field, key: "employment_start"}, "2020-03", true, {employment_end: "2020-02"}).error);
   });

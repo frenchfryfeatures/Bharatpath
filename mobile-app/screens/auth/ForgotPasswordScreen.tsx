@@ -5,11 +5,11 @@ import {
   StyleSheet,
   Pressable,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { KeyboardFrame } from '@/components/layout/KeyboardFrame';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -23,7 +23,7 @@ import {
   EnvelopeSimple,
   ShieldCheck,
 } from 'phosphor-react-native';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Colors, FormBox, FormText, Radii, Spacing } from '@/theme/tokens';
 import { forgotPassword, confirmForgotPassword } from '@/services/api/auth';
 import { ApiError } from '@/services/api/client';
 import { SupportLink } from './SupportLink';
@@ -186,9 +186,8 @@ export function ForgotPasswordScreen({
     <View style={styles.root}>
       <StatusBar style="dark" animated />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        <KeyboardAvoidingView
+        <KeyboardFrame
           style={styles.keyboardAvoid}
-          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           {/* Top Navigation Bar */}
@@ -543,7 +542,7 @@ export function ForgotPasswordScreen({
               </View>
             )}
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </View>
   );
@@ -645,11 +644,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface.card,
-    borderRadius: Radii.input,
+    borderRadius: FormBox.borderRadius,
     borderWidth: 1.5,
     borderColor: Colors.surface.border,
     paddingHorizontal: Spacing.md,
-    minHeight: 52,
+    minHeight: FormBox.minHeight,
     gap: Spacing.sm,
   },
   inputWrapperFocused: {
@@ -664,7 +663,7 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     fontFamily: 'GeneralSans-Regular',
-    fontSize: 15,
+    fontSize: FormText,
     color: Colors.navy,
     paddingVertical: Platform.OS === 'ios' ? 0 : 8,
   },
@@ -791,7 +790,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     width: '100%',
     backgroundColor: Colors.brandAccent,
-    height: 54,
+    height: 48,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

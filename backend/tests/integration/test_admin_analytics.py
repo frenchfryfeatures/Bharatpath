@@ -148,7 +148,9 @@ async def test_payments_on_home_are_the_admins_alone(client: Any, mint_token: An
     agent = await _staff(mint_token, role="SUPPORT_AGENT")
     mine = (await client.get(f"{ADMIN}/analytics/strips/pulse", headers=admin["headers"])).json()
     theirs = (await client.get(f"{ADMIN}/analytics/strips/pulse", headers=agent["headers"])).json()
+    assert mine["lifetime_revenue_minor"] >= mine["revenue_today_minor"]
     assert mine["revenue_today_minor"] is not None
+    assert theirs["lifetime_revenue_minor"] is None
     assert theirs["revenue_today_minor"] is None
     assert theirs["payments_today"] is None
     assert theirs["failed_payments_today"] is None

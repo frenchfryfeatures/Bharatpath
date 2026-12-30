@@ -42,7 +42,7 @@ test("the assistant rests above that bar", () => {
 });
 
 test("no page pins a bar the assistant does not know about", () => {
-  const BEFORE_SIGN_IN = ["computing-step.tsx", "primitives.tsx"]; // no assistant there; not used
+  const BEFORE_SIGN_IN = ["plans-step.tsx", "primitives.tsx"]; // no assistant there; not used
   const unknown = [];
   const walk = (folder) => fs.readdirSync(folder, { withFileTypes: true }).forEach((entry) => {
     const file = path.join(folder, entry.name);

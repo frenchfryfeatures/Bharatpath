@@ -25,8 +25,8 @@ const PUBLIC = [
   ...walk("app/(marketing)"), ...walk("components/marketing"), ...walk("app/(portal)/signup"),
   ...walk("app/(c2)"), ...walk("app/(t2)"), ...walk("app/test01"), ...walk("app/test02"),
   ...walk("app/colorsheet02"), ...walk("components/test02"),
-  "content/audiences.ts", "content/faq.ts", "features/student/onboarding/components/intro-steps.tsx",
-  "features/student/onboarding/components/subscription-step.tsx",
+  "content/audiences.ts", "content/faq.ts", "features/student/onboarding/components/welcome-words.ts",
+  "features/student/onboarding/components/plans-step.tsx",
 ];
 const saying = (pattern) => PUBLIC.filter((file) => pattern.test(read(file)));
 
@@ -56,6 +56,15 @@ test("the number of resume templates is the number there are", () => {
   const built = (backend("modules/resume_builder/domain.py").match(/^ {4}Template\($/gm) ?? []).length;
   assert.equal(built, 13);
   assert.deepEqual(saying(/\b(four|five|six|ten|twelve) (professional |clean )?templates\b/i), []);
+});
+
+test("the templates and the PDF are not promised for free: they come with the membership", () => {
+  assert.deepEqual(saying(/free (PDF|templates?)\b|templates[^."]*\b(completely )?free\b/i), []);
+  const students = read("app/(marketing)/students/page.tsx");
+  const list = (name) => students.match(new RegExp(`const ${name} = \\[([^]*?)\\];`))[1];
+  assert.doesNotMatch(list("FREE_ITEMS"), /template|PDF download|download/i);
+  assert.match(list("UNLOCKED_ITEMS"), /13 professional resume templates and download the PDF/);
+  assert.match(read("content/faq.ts"), /The thirteen templates, the PDF, your Bharatpath Score, applying and the job-search assistant need a membership/);
 });
 
 test("how often a CV can be scored is what the plan gives", () => {
@@ -113,10 +122,17 @@ test("everyone who signs up is shown the terms and the privacy page", () => {
     assert.match(read(form), /<SignUpTerms/, form);
 });
 
+test("a resume is not read before the box is ticked: reading it sends it to an AI company", () => {
+  // It is asked for only once there is an account, and there is none without the box.
+  const form = read("features/student/onboarding/components/account-steps.tsx");
+  assert.doesNotMatch(form, /type="file"|resume/i);
+  assert.match(read("features/student/onboarding/sign-up-rules.ts"), /if \(!form\.agreed\) return \{ field: "terms"/);
+});
+
 test("search engines are given no invented jobs", () => {
   const EXAMPLE_JOBS = [{ id: "store-supervisor-kolkata" }];
   const pages = Array.from(load("app/sitemap.ts", {
-    "@/content/jobs": { EXAMPLE_JOBS }, "@/lib/site": { AUDIENCES: ["student"], SITE_URL: "https://site.test" },
+    "@/content/jobs": { EXAMPLE_JOBS }, "@/lib/site": { AUDIENCES: ["student"], SITE_URL: "https://site.test" }, "@/lib/legal/company": { LEGAL_PUBLISHED: false },
   }).default(), (entry) => entry.url);
   assert.ok(pages.includes("https://site.test/jobs"));
   assert.deepEqual(pages.filter((url) => /\/jobs\/./.test(url)), []);

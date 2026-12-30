@@ -26,7 +26,7 @@ from app.modules.assistant import service as assistant_service
 from app.modules.candidate import career_service
 from app.modules.discovery import ai_search
 from app.modules.interview import service as interview_service
-from app.modules.resume import apart, comparison, history
+from app.modules.resume import apart, comparison, history, points
 from app.modules.resume import service as resume_service
 from app.modules.resume_builder import rendering
 from tests.fake_interview import FakeQuestionWriter, FakeSpeaker, FakeTranscriber
@@ -364,3 +364,17 @@ async def test_a_background_task_keeps_its_transaction_whole() -> None:
         async with db.connection_given_back(session):
             pass
         assert await session.scalar(text("SELECT txid_current()")) == before
+
+
+async def test_points_wait_without_one(
+    client: Any, mint_token: Any, held: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def suggest(_: Any) -> list[Any]:
+        return [{"section": "skills", "entry": None, "advice": "Group your skills."}]
+
+    monkeypatch.setattr(points, "suggest", _watched(held, suggest))
+    me = await _onboarded(client, mint_token, answers=False)
+    await _fill(client, me, experience=[{"company": "Shop", "description": "did billing"}])
+    answer = await client.post(f"{API}/candidate/resume-builder/points", headers=me["headers"])
+    assert answer.json()["status"] == "READY", answer.text
+    assert held == [0]

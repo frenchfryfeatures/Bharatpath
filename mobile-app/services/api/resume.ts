@@ -13,7 +13,7 @@ import { uploadAsync, FileSystemUploadType } from 'expo-file-system/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
 import { describeDownload, resumeDownloadName, saveFileToDevice, type SaveOutcome } from '@/services/files/saveToDevice';
 import { apiRequest, getBaseUrl, storageTransfer } from './client';
-import { ManualResumeData } from '@/screens/onboarding/ManualResumeModal';
+import { ManualResumeData } from '@/services/profile/resumeIntake';
 import { logger } from '@/utils/logger';
 
 export interface UploadTicketResponse {
@@ -174,6 +174,8 @@ export interface ResumeVersionDetailResponse {
   };
   structured_resume?: ParsedStructuredResume | null;
   structured_status?: StructuredResumeStatus;
+  /** A heading for each study of `structured_resume`. A server from before 2026-12-29 sends none. */
+  study_levels?: string[];
   sections?: ResumeSection[] | null;
   confirmed: boolean;
   confirmed_at: string | null;

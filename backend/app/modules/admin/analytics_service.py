@@ -522,7 +522,7 @@ async def pulse(
     today_start = datetime.combine(now.astimezone(IST).date(), time.min, IST)
     money = ctx.can("analytics.view")
     async with _read(session, ctx, "pulse", request_id) as reader:
-        row = await repo.pulse(reader, now=now, today_start=today_start)
+        row = await repo.pulse(reader, now=now, today_start=today_start, money=money)
         health = await repo.health(reader)
     return PulseStrip(
         signups_7_days=row["signups_7"],
@@ -532,6 +532,7 @@ async def pulse(
         hires_7_days=row["hires_7"],
         hires_previous_7_days=row["hires_prev_7"],
         payments_today=row["payments_today"] if money else None,
+        lifetime_revenue_minor=row["lifetime_revenue_minor"] if money else None,
         revenue_today_minor=int(row["revenue_today"]) if money else None,
         failed_payments_today=row["failed_today"] if money else None,
         outbox_pending=health["outbox_pending"],

@@ -3,9 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Check } from 'phosphor-react-native';
 import { apiRequest } from '@/services/api/client';
-import { OnboardingProgress } from './OnboardingProgress';
 
-export function CollegeReferralConsentScreen({ code, onDone }: { code: string; onDone: () => void }) {
+export function CollegeReferralConsentScreen({ code, onDone }: { code: string; onDone: (linked?: boolean) => void }) {
   const [terms, setTerms] = useState<{ consent_version: string; text: string } | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -24,13 +23,12 @@ export function CollegeReferralConsentScreen({ code, onDone }: { code: string; o
     setError('');
     try {
       await apiRequest('/candidate/colleges/link', { method: 'POST', body: { code, consent_version: terms.consent_version } });
-      onDone();
+      onDone(true);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Your college could not be linked.'); }
     finally { setBusy(false); }
   };
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#FFFCF7' }}>
     <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }} keyboardShouldPersistTaps="handled">
-      <OnboardingProgress step={0} />
       <Text style={{ fontFamily: 'GeneralSans-Bold', fontSize: 26, color: '#0A1931' }}>Link your college</Text>
       <Text style={{ fontFamily: 'GeneralSans-Regular', fontSize: 14, lineHeight: 22, color: '#5F6B80' }}>Referral code: {code}</Text>
       {busy && <ActivityIndicator color="#5F4DB2" />}
@@ -44,8 +42,8 @@ export function CollegeReferralConsentScreen({ code, onDone }: { code: string; o
       </>}
       {!terms && !busy && <Pressable onPress={() => void loadTerms()}><Text style={{ fontFamily: 'GeneralSans-Medium', color: '#5F4DB2' }}>Try again</Text></Pressable>}
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Pressable disabled={busy} onPress={onDone} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, borderRadius: 28, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DDD6C7' }}><ArrowLeft size={18} /><Text style={{ fontFamily: 'GeneralSans-Medium' }}>Skip</Text></Pressable>
-        <Pressable disabled={busy || !agreed || !terms} onPress={() => void link()} style={{ flex: 1, padding: 16, borderRadius: 28, backgroundColor: '#5F4DB2', opacity: busy || !agreed || !terms ? 0.5 : 1, alignItems: 'center' }}><Text style={{ fontFamily: 'GeneralSans-Semibold', color: '#fff' }}>Link and continue</Text></Pressable>
+        <Pressable disabled={busy} accessibilityRole="button" onPress={() => onDone()} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, borderRadius: 28, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DDD6C7' }}><ArrowLeft size={18} /><Text style={{ fontFamily: 'GeneralSans-Medium' }}>Back</Text></Pressable>
+        <Pressable disabled={busy || !agreed || !terms} onPress={() => void link()} style={{ flex: 1, padding: 16, borderRadius: 28, backgroundColor: '#5F4DB2', opacity: busy || !agreed || !terms ? 0.5 : 1, alignItems: 'center' }}><Text style={{ fontFamily: 'GeneralSans-Semibold', color: '#fff' }}>Link college</Text></Pressable>
       </View>
     </ScrollView>
   </SafeAreaView>;

@@ -133,6 +133,7 @@ from app.modules.admin.schemas import (
     OrganisationCounts,
     OrganisationStatusCounts,
     PlatformTotals,
+    PrivateAnswers,
     ProvisionCandidateRequest,
     ProvisionCollegeRequest,
     ProvisionedAccountResponse,
@@ -168,6 +169,7 @@ from app.modules.ai_interviews.domain import state_now as ai_interview_state
 from app.modules.applications.domain import stage_summary
 from app.modules.billing import service as billing_service
 from app.modules.billing.domain import DISCOUNT_POLICY_VERSION, DiscountStatus
+from app.modules.candidate import career_service, professional
 from app.modules.candidate import service as candidate_service
 from app.modules.candidate.career import CareerResponse
 from app.modules.candidate.schemas import LocationRequest, NameRequest
@@ -195,7 +197,6 @@ from app.modules.kyb.schemas import KybReviewFlag, KybSubmissionResponse
 from app.modules.profile_images import service as profile_images_service
 from app.modules.questionnaire.domain import answers_in_words
 from app.modules.resume import service as resume_service
-from app.modules.resume.structuring import structured_view
 from app.modules.resume_builder import domain as builder_domain
 from app.modules.scoring.domain import band_for, display_value
 from app.settings import Settings, get_settings
@@ -954,6 +955,7 @@ async def list_leads(
                 signed_up_at=r["created_at"],
                 stage=r["stage"],
                 profile_completed=r["profile_completed"],
+                profile_percent=r["profile_percent"],
                 has_uploaded_resume=r["has_uploaded_resume"],
                 resume_builder=LeadResumeBuilder(
                     template_key=r["template_key"],
@@ -991,6 +993,7 @@ async def lead_summary(
         signed_up=counts.get("SIGNED_UP", 0),
         profile_complete=counts.get("PROFILE_COMPLETE", 0),
         resume_downloaded=counts.get("RESUME_DOWNLOADED", 0),
+        resume_ready=counts.get("RESUME_READY", 0),
         college_seat=counts.get("COLLEGE_SEAT", 0),
         paid=counts.get("PAID", 0),
     )
@@ -2347,7 +2350,8 @@ async def candidate_onboarding(
     career = (
         CareerResponse.model_validate(
             {
-                **saved_career,
+                # Preferences and the name check are kept beside the answers.
+                **{k: v for k, v in saved_career.items() if k in CareerResponse.model_fields},
                 "updated_at": row["profile_updated_at"].isoformat()
                 if row["profile_updated_at"]
                 else None,
@@ -2356,7 +2360,19 @@ async def candidate_onboarding(
         if saved_career
         else None
     )
+    study_levels: list[str] = []
+    private: PrivateAnswers | None = None
+    if career and career.professional:
+        shown = await resume_service.printed(session, professional.checked(career.professional))
+        study_levels = await resume_service.study_headings(session, shown["education"])
+        career = career.model_copy(update={"professional": shown})
+        beside, about_job, about_study = await career_service.for_staff(
+            session, saved_career.get("records"), career.details, shown
+        )
+        private = PrivateAnswers(records=beside, about_job=about_job, about_study=about_study)
     return CandidateOnboarding(
+        private_answers=private,
+        study_levels=study_levels,
         id=row["id"],
         status=row["status"],
         locale=row["locale"],
@@ -2368,6 +2384,7 @@ async def candidate_onboarding(
         city=row["city"],
         state_code=row["state_code"],
         career=career,
+        profile_percent=row["profile_percent"],
         questionnaire_submitted_at=row["questionnaire_submitted_at"],
         questionnaire=onboarding_answers(row["questionnaire_answers"] or {}),
         college_links=colleges,
@@ -2396,10 +2413,14 @@ def onboarding_answers(answers: dict[str, Any]) -> list[OnboardingAnswer]:
     ]
 
 
-async def resume_version_view(row: Any, *, bucket: str, ttl: int) -> ResumeVersionView:
+async def resume_version_view(
+    session: AsyncSession, row: Any, *, bucket: str, ttl: int
+) -> ResumeVersionView:
     parsed = row["parsed"] if isinstance(row["parsed"], dict) else {}
     body = parsed.get("raw_text")
-    structured, structured_status = structured_view(parsed)
+    structured, structured_status, study_levels = await resume_service.read_in_order(
+        session, parsed
+    )
     return ResumeVersionView(
         id=row["id"],
         source=row["source"],
@@ -2409,6 +2430,7 @@ async def resume_version_view(row: Any, *, bucket: str, ttl: int) -> ResumeVersi
         fields=resume_service.shared_fields(parsed),
         structured_resume=structured,
         structured_status=structured_status,
+        study_levels=study_levels,
         file_url=(
             await storage.presign_get(
                 bucket=bucket,
@@ -2447,9 +2469,11 @@ async def candidate_resume(
     latest, confirmed = found["latest"], found["confirmed"]
     bucket, ttl = settings.s3_bucket_resumes, settings.presigned_url_ttl_seconds
     return CandidateResumeView(
-        latest=await resume_version_view(latest, bucket=bucket, ttl=ttl) if latest else None,
+        latest=await resume_version_view(session, latest, bucket=bucket, ttl=ttl)
+        if latest
+        else None,
         confirmed=(
-            await resume_version_view(confirmed, bucket=bucket, ttl=ttl)
+            await resume_version_view(session, confirmed, bucket=bucket, ttl=ttl)
             if confirmed and (latest is None or confirmed["id"] != latest["id"])
             else None
         ),

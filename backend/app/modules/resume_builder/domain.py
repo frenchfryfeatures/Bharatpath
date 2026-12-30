@@ -29,6 +29,8 @@ Three things leave this module:
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
 from calendar import monthrange
 from collections.abc import Mapping, Sequence
@@ -36,6 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.core.forms import INDIAN_MOBILE_PATTERN
+from app.modules.candidate.domain import internship_label
 from app.modules.discovery.domain import option_key
 
 
@@ -294,12 +297,12 @@ def engine_template(template_key: str) -> str:
 #: Bump it whenever the catalogue, a mapping, or the vendored renderer
 #: changes: it is stored on every pushed version, so the PDF an employer saw
 #: can be traced to what drew it. Choosing the designs is a client decision.
-TEMPLATES_VERSION: Final = "placeholder-2026-12-22"
+TEMPLATES_VERSION: Final = "placeholder-2026-12-29"
 
 #: Stored as the version's `extractor`, like every other source records its
 #: parser: a different builder produces a different document.
 PARSER: Final = "builder"
-PARSER_VERSION: Final = "1"
+PARSER_VERSION: Final = "2"
 
 #: The longest draft, as stored JSON. A dense two-page CV is under 10,000
 #: characters; this leaves room and keeps the scored text under the 30,000
@@ -474,15 +477,103 @@ def malformed_date_fields(doc: Mapping[str, Any]) -> list[str]:
     return found
 
 
+#: The lists a student adds entries to, one by one.
+ENTRIES: Final = ("experience", "education", "projects", "certifications", "languages")
+
+
+def says_something(row: Mapping[str, Any]) -> bool:
+    """Whether anything was typed in this entry. A press on "Internship" or on
+    "I work here now" describes a job nobody has named yet."""
+    return any(
+        _text(value).strip() or _nonblank(value)
+        for key, value in row.items()
+        if key not in ("employment_type", "is_current")
+    )
+
+
+def filled(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The document without the entries left empty (the user, 2026-12-28).
+
+    The draft keeps them until the student removes them. Whatever is made from
+    the draft -- the PDF, the scored text, the profile -- is made from this."""
+    result = {
+        **doc,
+        **{
+            key: [row for row in _dicts(doc[key]) if says_something(row)]
+            for key in (*ENTRIES, "other_sections")
+            if doc.get(key)
+        },
+    }
+    contacts = doc.get("contacts")
+    if isinstance(contacts, Mapping) and contacts.get("others"):
+        links = [link for link in _dicts(contacts["others"]) if says_something(link)]
+        result["contacts"] = {**contacts, "others": links}
+    return result
+
+
+def content_hash(doc: Mapping[str, Any]) -> str:
+    """Stable across a JSONB round trip, including the order of entries. An
+    empty entry changes nothing: beside it, a file they kept is still theirs."""
+    canonical = json.dumps(filled(doc), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def points_hash(doc: Mapping[str, Any]) -> str:
+    return content_hash({k: v for k, v in doc.items() if k != "contacts"})
+
+
+def latest_study_first(
+    doc: dict[str, Any], points: list[dict[str, Any]] | None
+) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+    """The profile speaks of the first course, and some resumes start with
+    school. Left as it is while a year is missing. A point keeps its course."""
+    ends = [_text(e.get("end_date") or e.get("start_date"))[:4] for e in doc["education"]]
+    if not all(ends):
+        return doc, points
+    order = sorted(range(len(ends)), key=lambda i: ends[i], reverse=True)
+    moved = [
+        {**point, "entry": order.index(point["entry"])}
+        if point.get("section") == "education" and point.get("entry") in order
+        else point
+        for point in points or []
+    ]
+    return {**doc, "education": [doc["education"][i] for i in order]}, moved or points
+
+
 def missing_for_push(doc: Mapping[str, Any]) -> list[str]:
     """What a draft must have before it can become the candidate's resume: a
     name (employers see it) and something to score."""
+    doc = filled(doc)
     missing = []
     if not _text(doc.get("full_name")).strip():
         missing.append("full_name")
     if not (
-        _dicts(doc.get("experience")) or _dicts(doc.get("education")) or _strings(doc.get("skills"))
+        _dicts(doc.get("experience"))
+        or _dicts(doc.get("projects"))
+        or _dicts(doc.get("education"))
+        or _strings(doc.get("skills"))
     ):
+        missing.append("experience")
+    return missing
+
+
+def missing_for_approval(doc: Mapping[str, Any]) -> list[str]:
+    """The onboarding minimum for a new PDF (the client, 2026-12-28): a name,
+    and one of experience, internship, project, education or skills. A project
+    counts on its own here. A row counts once it says what it is: a date, a
+    link or a grade alone would be paid for and leave nothing to score."""
+    said = {
+        "experience": ("company", "job_title", "description"),
+        "projects": ("name", "description"),
+        "education": ("institution", "qualification", "field_of_study"),
+    }
+    filled = any(
+        any(_text(row.get(key)).strip() for key in keys) or _nonblank(row.get("highlights"))
+        for section, keys in said.items()
+        for row in _dicts(doc.get(section))
+    )
+    missing = [] if _text(doc.get("full_name")).strip() else ["full_name"]
+    if not filled and not _nonblank(doc.get("skills")):
         missing.append("experience")
     return missing
 
@@ -512,6 +603,22 @@ def prefill(
     if not resume:
         return answers
     return printable(_merged(resume=resume, answers=answers))
+
+
+def from_profile(kept: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, Any]:
+    """A draft that says what the profile says, before anything is published.
+
+    `kept` is the draft: the profile's own pages keep their jobs, studies and
+    the rest of the lists in it until then. `answers` is `prefill` without a
+    resume, and wins wherever it says something."""
+    doc = copy.deepcopy(dict(kept))
+    for key in ("full_name", "headline", "location", "skills"):
+        doc[key] = answers.get(key) or doc.get(key) or ([] if key == "skills" else "")
+    given = {key: value for key, value in (answers.get("contacts") or {}).items() if value}
+    doc["contacts"] = {**(doc.get("contacts") or {}), **given}
+    for key in ("experience", "education"):
+        doc[key] = doc.get(key) or answers.get(key) or []
+    return printable(doc)
 
 
 def with_languages(doc: dict[str, Any], names: Sequence[str]) -> dict[str, Any]:
@@ -657,6 +764,7 @@ def _from_answers(*, full_name: str, email: str, details: Mapping[str, Any]) -> 
 HEADINGS: Final[Mapping[str, str]] = {
     "summary": "Summary",
     "experience": "Experience",
+    "internships": "Internships",
     "education": "Education",
     "skills": "Skills",
     "projects": "Projects",
@@ -747,6 +855,41 @@ def date_range(start: str, end: str, *, current: bool = False) -> str:
     return first or last
 
 
+def _is_internship(job: Mapping[str, Any]) -> bool:
+    return internship_label(_text(job.get("job_title"))) or internship_label(
+        _text(job.get("employment_type"))
+    )
+
+
+def _job_view(job: Mapping[str, Any]) -> dict[str, Any]:
+    kind = _text(job.get("employment_type")).strip()
+    return {
+        "title": _text(job.get("job_title")).strip(),
+        "company": _text(job.get("company")).strip(),
+        "location": _text(job.get("location")).strip(),
+        # Under "Internships" the plain word would only repeat the heading.
+        "kind": "" if kind.casefold() in {"internship", "intern"} else kind,
+        "dates": date_range(
+            _text(job.get("start_date")),
+            _text(job.get("end_date")),
+            current=job.get("is_current") is True,
+        ),
+        "description": _text(job.get("description")).strip(),
+        "highlights": _nonblank(job.get("highlights")),
+        "skills": ", ".join(_nonblank(job.get("skills_used"))),
+    }
+
+
+def _lines(text: str) -> dict[str, Any]:
+    """Several lines are bullets, without the mark typed before each. One stays as it is."""
+    lines = [
+        re.sub(r"^[-*\u2022]\s+", "", line.strip()) for line in text.splitlines() if line.strip()
+    ]
+    if len(lines) > 1:
+        return {"description": "", "highlights": lines}
+    return {"description": text.strip(), "highlights": []}
+
+
 def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
     """The draft as every template reads it.
 
@@ -780,29 +923,15 @@ def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
             _link_item(_text(other.get("label")).strip() or "Link", _text(other.get("url")))
         )
 
+    jobs = list(_dicts(doc.get("experience")))
     return {
         "name": _text(doc.get("full_name")).strip(),
         "headline": _text(doc.get("headline")).strip(),
         "location": location,
         "summary": _text(doc.get("summary")).strip(),
         "contacts": contact_items,
-        "experience": [
-            {
-                "title": _text(e.get("job_title")).strip(),
-                "company": _text(e.get("company")).strip(),
-                "location": _text(e.get("location")).strip(),
-                "kind": _text(e.get("employment_type")).strip(),
-                "dates": date_range(
-                    _text(e.get("start_date")),
-                    _text(e.get("end_date")),
-                    current=e.get("is_current") is True,
-                ),
-                "description": _text(e.get("description")).strip(),
-                "highlights": _nonblank(e.get("highlights")),
-                "skills": ", ".join(_nonblank(e.get("skills_used"))),
-            }
-            for e in _dicts(doc.get("experience"))
-        ],
+        "experience": [_job_view(e) for e in jobs if not _is_internship(e)],
+        "internships": [_job_view(e) for e in jobs if _is_internship(e)],
         "education": [
             {
                 "qualification": _text(e.get("qualification")).strip(),
@@ -821,7 +950,7 @@ def template_view(doc: Mapping[str, Any]) -> dict[str, Any]:
                 "name": _text(p.get("name")).strip(),
                 "role": _text(p.get("role")).strip(),
                 "dates": date_range(_text(p.get("start_date")), _text(p.get("end_date"))),
-                "description": _text(p.get("description")).strip(),
+                **_lines(_text(p.get("description"))),
                 "technologies": ", ".join(_nonblank(p.get("technologies"))),
                 **_url_fields(_text(p.get("url"))),
             }
@@ -888,10 +1017,13 @@ def scoring_fields(doc: Mapping[str, Any]) -> dict[str, Any]:
         used = _nonblank(e.get("skills_used"))
         if used:
             lines.append("Skills used: " + ", ".join(used))
+        title = _text(e.get("job_title")).strip()
+        if internship_label(_text(e.get("employment_type"))) and not internship_label(title):
+            title = f"{title} (Internship)" if title else "Internship"
         experience.append(
             {
                 "employer": _text(e.get("company")).strip(),
-                "title": _text(e.get("job_title")).strip(),
+                "title": title,
                 "start_year": _year_of(_text(e.get("start_date"))),
                 "end_year": None
                 if e.get("is_current") is True

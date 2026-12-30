@@ -53,6 +53,8 @@ async function signIn(as, result) {
   const went = [];
   const signedOut = [];
   const page = component("components/auth/login-form.tsx", {
+    "@/features/auth/hooks/use-resend-wait": { useResendWait: () => ({ left: 0, start() {} }) },
+    "@/lib/auth/sign-in-email": { takeSignInEmail: () => "" },
     ...store,
     "next/navigation": { useRouter: () => ({ replace: (to) => went.push(to) }), useSearchParams: () => new URLSearchParams(as === "admin" ? "" : `as=${as}`) },
     "react-hook-form": { useForm: () => ({

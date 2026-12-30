@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 
 import { AnswerPlayer } from "./answer-player";
-import { recordingsRefusal } from "./rules";
+import { deletionDay, recordingsRefusal } from "./rules";
 import type { InterviewRecordings } from "./types";
 
 const length = (ms: number) => {
@@ -112,8 +112,4 @@ export function RecordingsWindow({
       ) : null}
     </Modal>
   );
-}
-
-function deletionDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }

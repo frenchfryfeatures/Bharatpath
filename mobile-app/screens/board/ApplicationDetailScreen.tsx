@@ -27,6 +27,8 @@
  * "This application has changed" + reload.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { EmployerSafety } from '@/components/support/EmployerSafety';
+import { ReportMessage } from '@/components/support/ReportMessage';
 import { AppAlert } from '@/components/feedback/AppAlert';
 import { ApplicationInterview } from '@/components/ai-interview/WaysIn';
 import { AppToast } from '@/components/feedback/AppToast';
@@ -359,6 +361,8 @@ export function ApplicationDetailScreen({
             <DetailBody
               app={app}
               messages={messages}
+              // Blocking hides this application too, so there is nothing to stay for.
+              onBlocked={() => onBack?.()}
               actionInFlight={actionInFlight}
               onWithdraw={onWithdraw}
               onConfirm={onConfirm}
@@ -396,6 +400,7 @@ export function ApplicationDetailScreen({
 // ---------------------------------------------------------------------------
 
 function DetailBody({
+  onBlocked,
   app,
   messages,
   actionInFlight,
@@ -403,6 +408,7 @@ function DetailBody({
   onConfirm,
   onDispute,
 }: {
+  onBlocked: () => void;
   app: ApplicationDetailResponse;
   messages: CandidateApplicationMessage[];
   actionInFlight: boolean;
@@ -457,6 +463,12 @@ function DetailBody({
           isActiveStage(app.stage) &&
           !status.join && <Text style={styles.companySub}>{status.hint}</Text>}
       </View>
+      <EmployerSafety
+        jobId={app.job_id}
+        name={name}
+        content={app.job_title ?? name}
+        onChange={(blocked) => { if (blocked) onBlocked(); }}
+      />
       {status.join && app.interview?.meeting_url && <InterviewCard app={app} />}
       <ApplicationInterview jobId={app.job_id} />
 
@@ -529,6 +541,8 @@ function DetailBody({
       {/* Employer messages */}
       {messages.length > 0 && (
         <EmployerMessagesCard
+          applicationId={app.id}
+          employer={name}
           messages={messages.map((m) =>
             m.kind === 'INTERVIEW' &&
             (app.stage !== 'INTERVIEW' ||
@@ -862,8 +876,12 @@ async function handleOpenMessageLink(rawUrl: string | null | undefined) {
 }
 
 function EmployerMessagesCard({
+  applicationId,
+  employer,
   messages,
 }: {
+  applicationId: string;
+  employer: string;
   messages: CandidateApplicationMessage[];
 }) {
   if (!messages || messages.length === 0) return null;
@@ -950,6 +968,13 @@ function EmployerMessagesCard({
                   <ArrowSquareOut size={14} color="#5F4DB2" weight="bold" />
                 </Pressable>
               ) : null}
+              <ReportMessage source={{
+                type: 'employer',
+                applicationId,
+                messageId: message.id,
+                employer: message.employer_name || employer,
+                body: message.body,
+              }} />
             </View>
           );
         })}

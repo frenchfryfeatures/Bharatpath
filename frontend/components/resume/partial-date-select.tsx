@@ -1,7 +1,7 @@
 "use client";
 
 import { AppSelect } from "@/components/ui/app-select";
-import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from "@/lib/resume/resume-date";
+import { formatResumeDate, parseResumeDate, resumeDateDays, resumeDateMonths, resumeDateYears } from "@/lib/career/resumeDate";
 
 const years = [{ value: "", label: "Year" }, ...resumeDateYears.map(year => ({ value: year, label: year }))];
 const months = [{ value: "", label: "Month" }, ...resumeDateMonths.map(month => ({ ...month, label: month.label.slice(0, 3) }))];
@@ -27,7 +27,7 @@ export function PartialDateSelect({
     variant,
     menuPlacement: "auto" as const,
     portal: true,
-    className: "min-w-0 [&>button]:h-[42px] [&>button]:min-w-0 [&>button]:px-2 [&>button>span]:text-[13px]",
+    className: "min-w-0 [&>button]:h-11 [&>button]:min-w-0 [&>button]:px-2 [&>button>span]:text-[13px]",
   };
 
   return (

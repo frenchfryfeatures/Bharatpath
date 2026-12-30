@@ -1,3 +1,4 @@
+import { ReportMessage } from '@/components/support/ReportMessage';
 import { RankedItem } from '@/components/jobs/RankedItem';
 import { BrandWordmark } from "@/components/BrandWordmark";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -505,6 +506,8 @@ export function CareerAssistantModal({ visible, onClose }: AssistantModalProps) 
                       speed={16}
                     />
                   </View>
+
+                  <ReportMessage source={{ type: 'ai', body: res.reply }} />
 
                   {/* Render Recommended Jobs */}
                   {res.jobs?.length > 0 && (

@@ -194,6 +194,8 @@
   "in_app.ai_interview_expired": "Your invitation to an AI Interview with {employer} has ended because it was not taken in time.",
   "email.ai_interview_ready": "An AI Interview you asked for is ready. Open the application in BharatPath to go through the applicant's answers.\n\nRecordings are kept only for a limited time, so please review them soon.",
   "in_app.ai_interview_ready": "An AI Interview is ready. Open the application to go through the applicant's answers.",
+  "email.ai_interview_feedback": "AI feedback on an interview you asked for is ready. Open the application in BharatPath to read it.\n\nIt describes what the applicant said, and it can be wrong. Please go through the answers yourself before you decide.",
+  "in_app.ai_interview_feedback": "AI feedback on an interview is ready. Open the application to read it.",
   "in_app.ai_interview_not_taken": "An applicant did not take the AI Interview you invited them to. The seat is free again.",
   "in_app.ai_interview_unanswered": "An applicant opened the AI Interview but recorded no answers. The seat has been used.",
   "in_app.stage_shortlisted": "{employer} shortlisted your application.",

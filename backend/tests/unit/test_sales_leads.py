@@ -51,6 +51,12 @@ def test_the_first_stage_that_holds_wins(
     )
 
 
+def test_an_approved_resume_comes_after_a_download_and_before_the_questions() -> None:
+    facts = {"paid": False, "seated": False, "profile_completed": True, "approved": True}
+    assert lead_stage(downloaded=False, **facts) == "RESUME_READY"
+    assert lead_stage(downloaded=True, **facts) == "RESUME_DOWNLOADED"
+
+
 def test_every_combination_has_exactly_one_stage() -> None:
     for facts in itertools.product((False, True), repeat=4):
         paid, seated, downloaded, completed = facts

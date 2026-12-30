@@ -1,4 +1,5 @@
 import { DropdownSelect, type SelectOption } from './DropdownSelect';
+import { FormBox, FormText } from '@/theme/tokens';
 export { DropdownSelect } from './DropdownSelect';
 import { monthYearOptions } from '@/utils/monthYearOptions';
 import React, { useMemo, useState } from 'react';
@@ -171,10 +172,7 @@ export function MonthYearPicker({
 
 const styles = StyleSheet.create({
   trigger: {
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 14,
+    ...FormBox,
     borderWidth: 1,
     borderColor: '#DDD6C7',
     backgroundColor: '#FFFFFF',
@@ -196,7 +194,7 @@ const styles = StyleSheet.create({
   triggerText: {
     flex: 1,
     fontFamily: 'GeneralSans-Medium',
-    fontSize: 16,
+    fontSize: FormText,
     color: '#0A1931',
   },
   triggerPlaceholder: {

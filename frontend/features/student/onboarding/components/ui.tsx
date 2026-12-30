@@ -7,14 +7,13 @@ import { BrandIcon } from "@/components/common/brand-icon";
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import {
   AlertCircle,
-  BriefcaseBusiness,
   CheckCircle2,
+  ClipboardCheck,
+  CreditCard,
   FileUp,
-  GraduationCap,
   Loader2,
-  Lock,
   LogOut,
-  Sparkles,
+  UserRound,
 } from "lucide-react";
 
 import { COUNTED_STEPS, type CountedStep } from "../constants";
@@ -28,75 +27,64 @@ import { COUNTED_STEPS, type CountedStep } from "../constants";
 /* -------------------------------------------------------------------------
  * Page frame
  * ---------------------------------------------------------------------- */
-export type SignupPhase =
-  | "start"
-  | "subscription"
-  | "resume"
-  | "review"
-  | "score"
-  | "employment"
-  | "education"
-  | "preferences"
-  /** Every step is done; the aside shows them all as complete. */
-  | "finish";
-
 interface SignupFrameProps {
   children: ReactNode;
-  /** Which of the three journey phases the aside highlights. */
-  phase?: SignupPhase;
-  /** Replace the default aside (the welcome screen shows its hero there). */
+  /** The step "Your path" shows. Without one there is no path: those pages come after the steps. */
+  step?: CountedStep;
+  /** "Step 2 of 4" over the page. Not where a page counts screens of its own. */
+  counted?: boolean;
+  /** Nobody is signed in yet: the way to sign in, in place of Log out. */
+  signIn?: boolean;
+  /** All the room there is, for a page that is laid out in columns of its own. */
+  wide?: boolean;
+  /** Under the path. */
   aside?: ReactNode;
-  signedIn?: boolean;
+  /** Not for a member who came from Home to add a resume: they have Back instead. */
   onSignOut?: () => void;
-  conversationMode?: boolean;
 }
 
-export function SignupFrame({
-  children,
-  phase = "start",
-  aside,
-  signedIn = false,
-  onSignOut,
-  conversationMode = false,
-}: Readonly<SignupFrameProps>) {
+/** Around every page of sign-up: "Your path" on the left of a wide screen, the page on the right. */
+export function SignupFrame({ children, step, counted = true, signIn = false, wide = false, aside, onSignOut }: Readonly<SignupFrameProps>) {
   return (
-    <div className={`${conversationMode ? "h-dvh overflow-hidden" : "min-h-screen"} bg-[#FFFCF7] text-[#0A1931]`}>
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[#F0EBDF] bg-[#FFFCF7]/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-          <div className="flex min-w-0 items-center gap-4"><div className={signedIn ? "hidden sm:block" : ""}><Wordmark /></div>{signedIn && <span className="text-[16px] font-semibold text-[#0A1931]">Complete your Profile</span>}</div>
-          {signedIn ? (
-            onSignOut ? (
-              <button
-                type="button"
-                onClick={onSignOut}
-                aria-label="Sign out"
-                title="Sign out"
-                className="cursor-pointer rounded-full border border-[#DDD6C7] bg-white px-4 py-2 text-[13px] font-semibold text-[#0A1931] transition hover:bg-[#F7F4EC]"
-              >
-                <LogOut size={20} aria-hidden="true" />
-              </button>
-            ) : null
-          ) : (
-            <p className="text-[13px] text-[#5F6B80]">
+    <div className="min-h-dvh bg-[#FFFCF7] text-[#0A1931]">
+      <header className={`sticky top-0 z-30 border-b border-[#F0EBDF] bg-[#FFFCF7]/90 backdrop-blur ${signIn ? "max-lg:hidden" : ""}`}>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+          <div className="flex min-w-0 items-center gap-4">
+            <Wordmark />
+            {!signIn && <span className="truncate text-[15px] font-semibold text-[#3A4761] max-sm:hidden">Create your profile</span>}
+          </div>
+          {signIn && (
+            <p className="shrink-0 text-[14px] text-[#5F6B80]">
               Have an account?{" "}
-              <Link
-                href="/login"
-                className="font-semibold text-[#5F4DB2] hover:text-[#4A3E8F]"
-              >
-                Sign in
-              </Link>
+              <Link href="/login?as=student" className="font-semibold text-[#5F4DB2] hover:text-[#4A3E8F]">Sign in</Link>
             </p>
+          )}
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="Log out"
+              title="Log out"
+              className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-[#DDD6C7] bg-white text-[#0A1931] transition hover:bg-[#F7F4EC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5F4DB2]"
+            >
+              <LogOut size={18} aria-hidden="true" />
+            </button>
           )}
         </div>
       </header>
 
-      <main className={`mx-auto grid w-full max-w-6xl gap-10 px-5 sm:px-8 lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-14 ${conversationMode ? "h-[calc(100dvh-4rem)] min-h-0 overflow-hidden" : ""}`}>
-        <aside className={`hidden lg:block ${conversationMode ? "min-h-0 overflow-y-auto py-6" : "sticky top-16 self-start py-8"}`}>
-          {aside ?? <JourneyAside phase={phase} />}
-        </aside>
-        <section aria-label="Student signup form" className={`min-w-0 ${conversationMode ? "flex min-h-0 flex-col overflow-hidden py-6" : "py-8"}`}>
-          <div className={`mx-auto w-full ${phase === "start" ? "max-w-[660px]" : "max-w-[600px]"} lg:mx-0 ${conversationMode ? "flex h-full min-h-0 flex-col" : ""}`}>{children}</div>
-        </section>
+      <main className={`mx-auto w-full max-w-6xl px-4 sm:px-8 ${step ? "lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-14" : ""}`}>
+        {step && (
+          <aside className="sticky top-16 hidden max-h-[calc(100dvh-4rem)] flex-col gap-4 self-start overflow-y-auto no-scrollbar py-8 lg:flex">
+            <JourneyAside step={step} />
+            {aside}
+          </aside>
+        )}
+        {/* On a phone the form has a bar of its own on top, with the way back in it. */}
+        <div className={`min-w-0 ${signIn ? "max-lg:pb-10 lg:py-8" : "py-6 sm:py-8"} ${wide ? "" : `mx-auto w-full ${signIn ? "max-w-[520px]" : "max-w-[640px]"}`} ${step ? "lg:mx-0 lg:max-w-none" : ""}`}>
+          {step && counted && <StepBar step={step} className="mb-3 max-lg:hidden" />}
+          {children}
+        </div>
       </main>
     </div>
   );
@@ -106,7 +94,7 @@ export function Wordmark() {
   return (
     <Link
       href="/signup/student"
-      className="flex items-center gap-2"
+      className="flex shrink-0 items-center gap-2"
       aria-label="BharatPath"
     >
       <BrandIcon className="h-8 w-8" />
@@ -117,103 +105,57 @@ export function Wordmark() {
   );
 }
 
-const JOURNEY: ReadonlyArray<{
-  phase: SignupPhase;
-  title: string;
-  body: string;
-  icon: ReactNode;
-}> = [
-  {
-    phase: "start",
-    title: "Basic details",
-    body: "Start with your resume. Review your contact details and verify your account.",
+const JOURNEY: Readonly<Record<CountedStep, { title: string; body: string; icon: ReactNode }>> = {
+  account: {
+    title: "Account",
+    body: "Your name, email and mobile number.",
+    icon: <UserRound className="h-4 w-4" aria-hidden="true" />,
+  },
+  resume: {
+    title: "Resume",
+    body: "Upload the one you have, or build one here.",
     icon: <FileUp className="h-4 w-4" aria-hidden="true" />,
   },
-  {
-    phase: "employment",
-    title: "Employment details",
-    body: "Review your experience and current role. Freshers can skip employment history.",
-    icon: <BriefcaseBusiness className="h-4 w-4" aria-hidden="true" />,
+  check: {
+    title: "Check",
+    body: "See what we read, and correct it.",
+    icon: <ClipboardCheck className="h-4 w-4" aria-hidden="true" />,
   },
-  {
-    phase: "education",
-    title: "Education details",
-    body: "Confirm your qualification, course, institution and study years.",
-    icon: <GraduationCap className="h-4 w-4" aria-hidden="true" />,
+  payment: {
+    title: "Payment",
+    body: "Choose a plan, or use your college’s code.",
+    icon: <CreditCard className="h-4 w-4" aria-hidden="true" />,
   },
-  {
-    phase: "preferences",
-    title: "Headline and preferences",
-    body: "Add your career headline, preferred locations, salary and gender.",
-    icon: <Sparkles className="h-4 w-4" aria-hidden="true" />,
-  },
-];
+};
 
-const PHASE_ORDER: SignupPhase[] = [
-  "start",
-  "employment",
-  "education",
-  "preferences",
-  "subscription",
-  "score",
-];
-
-function JourneyAside({ phase }: { phase: SignupPhase }) {
-  const current =
-    phase === "finish"
-      ? PHASE_ORDER.length
-      : PHASE_ORDER.indexOf(phase === "resume" || phase === "review" ? "start" : phase);
-
+function JourneyAside({ step }: Readonly<{ step: CountedStep }>) {
+  const current = COUNTED_STEPS.indexOf(step);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-[24px] bg-[#5E4DB2] p-6 text-white">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0DBF4]">
-          Your path
-        </p>
-        <p className="mt-2 text-[22px] font-bold leading-[28px] tracking-[-0.02em]">
-          From your resume to your career profile.
-        </p>
-        <ol className="mt-5 flex flex-col gap-3">
-          {JOURNEY.map((item) => {
-            const index = PHASE_ORDER.indexOf(item.phase);
-            const done = index < current;
-            const active = index === current;
-
-            return (
-              <li
-                key={item.phase}
-                className={`flex gap-3 rounded-[16px] p-3 transition ${
-                  active ? "bg-white/15" : ""
+    <div className="rounded-[24px] bg-[#5E4DB2] p-6 text-white">
+      <p className="text-[11px] font-bold uppercase leading-4 tracking-[0.14em] text-[#E0DBF4]">Your path</p>
+      <p className="mt-2 text-[22px] font-bold leading-[28px] tracking-[-0.02em]">From your resume to your career profile.</p>
+      <ol className="mt-5 flex list-none flex-col gap-3 p-0">
+        {COUNTED_STEPS.map((key, index) => {
+          const { title, body, icon } = JOURNEY[key];
+          const done = index < current;
+          const active = index === current;
+          return (
+            <li key={key} aria-current={active ? "step" : undefined} className={`flex gap-3 rounded-[16px] p-3 ${active ? "bg-white/15" : ""}`}>
+              <span
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                  done ? "bg-[#E6F1EA] text-[#1F6B45]" : active ? "bg-[#FFFCF7] text-[#5F4DB2]" : "bg-white/15 text-[#E0DBF4]"
                 }`}
               >
-                <span
-                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                    done
-                      ? "bg-[#E6F1EA] text-[#1F6B45]"
-                      : active
-                        ? "bg-[#FFFCF7] text-[#5F4DB2]"
-                        : "bg-white/15 text-[#E0DBF4]"
-                  }`}
-                >
-                  {done ? (
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    item.icon
-                  )}
-                </span>
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[15px] font-semibold leading-5">
-                    {item.title}
-                  </span>
-                  <span className="text-[13px] leading-[18px] text-[#E0DBF4]">
-                    {item.body}
-                  </span>
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+                {done ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : icon}
+              </span>
+              <span className="flex flex-col gap-0.5">
+                <span className="text-[15px] font-semibold leading-5">{title}{done && <span className="sr-only">, done</span>}</span>
+                <span className="text-[13px] leading-[18px] text-[#E0DBF4]">{body}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
@@ -230,13 +172,13 @@ const PROMISES = [
 export function TrustAside() {
   return (
     <div className="flex flex-col gap-4 rounded-[24px] border border-[#E7E0D4] bg-white p-6">
-      <p className="m-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#5F6B80]">
+      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5F6B80]">
         Our promise
       </p>
-      <p className="m-0 text-[20px] font-bold leading-[26px] tracking-[-0.02em] text-[#0A1931]">
+      <p className="text-[20px] font-bold leading-[26px] tracking-[-0.02em] text-[#0A1931]">
         Your resume stays yours.
       </p>
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ul className="flex list-none flex-col gap-3 p-0">
         {PROMISES.map((promise) => (
           <li
             key={promise}
@@ -253,11 +195,29 @@ export function TrustAside() {
   );
 }
 
+/** Where they are in the four steps. */
+function StepBar({ step, className = "" }: Readonly<{ step: CountedStep; className?: string }>) {
+  const index = COUNTED_STEPS.indexOf(step);
+  return (
+    <div className={`flex flex-col gap-2 ${className}`}>
+      <span className="text-[11px] font-bold uppercase leading-3 tracking-[0.12em] text-[#5F6B80]">
+        Step {index + 1} of {COUNTED_STEPS.length}
+      </span>
+      <div className="flex gap-1.5" aria-hidden="true">
+        {COUNTED_STEPS.map((item, position) => (
+          <div key={item} className={`h-1 flex-1 rounded-full ${position <= index ? "bg-[#5F4DB2]" : "bg-[#E7E0D4]"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------
- * Step header - "STEP n OF N", segmented bar, title
+ * Step header - title, and on a phone the step bar, which the frame draws on a
+ * wide screen
  * ---------------------------------------------------------------------- */
 interface StepHeaderProps {
-  step?: CountedStep | "location" | "subscription" | "intake";
+  step?: CountedStep;
   title: ReactNode;
   subtitle?: ReactNode;
   badge?: ReactNode;
@@ -269,42 +229,18 @@ export function StepHeader({
   subtitle,
   badge,
 }: Readonly<StepHeaderProps>) {
-  const countedStep =
-    step === "intake" || step === "location"
-      ? "account"
-      : step === "subscription"
-        ? undefined
-        : step;
-  const index = countedStep ? COUNTED_STEPS.indexOf(countedStep) : -1;
-
   return (
     <div className="flex flex-col gap-2">
-      {index >= 0 && (
-        <>
-          <span className="text-[11px] font-bold uppercase leading-3 tracking-[0.12em] text-[#5F6B80]">
-            Step {index + 1} of {COUNTED_STEPS.length}
-          </span>
-          <div className="flex gap-1.5" aria-hidden="true">
-            {COUNTED_STEPS.map((item, position) => (
-              <div
-                key={item}
-                className={`h-1 flex-1 rounded-full ${
-                  position <= index ? "bg-[#5F4DB2]" : "bg-[#E7E0D4]"
-                }`}
-              />
-            ))}
-          </div>
-        </>
-      )}
-      <div className={`flex flex-col ${index >= 0 ? "mt-1" : ""}`}>
+      {step && <StepBar step={step} className="mb-1 lg:hidden" />}
+      <div className="flex flex-col">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="m-0 text-[28px] font-semibold leading-8 tracking-[-0.025em] text-[#0A1931] sm:text-[30px] sm:leading-[34px]">
+          <h1 className="text-[28px] font-semibold leading-8 tracking-[-0.025em] text-[#0A1931] sm:text-[30px] sm:leading-[34px]">
             {title}
           </h1>
           {badge}
         </div>
         {subtitle && (
-          <p className="m-0 mt-1 text-[15px] leading-[22px] text-[#3A4761]">
+          <p className="mt-1 text-[15px] leading-[22px] text-[#3A4761]">
             {subtitle}
           </p>
         )}
@@ -320,6 +256,8 @@ type PillVariant = "primary" | "secondary" | "outline" | "ghost";
 
 interface PillButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: PillVariant;
+  /** `compact` is 48px tall: the one under a form. */
+  size?: "regular" | "compact";
   isLoading?: boolean;
 }
 
@@ -340,6 +278,7 @@ export const PillButton = forwardRef<HTMLButtonElement, PillButtonProps>(
   (
     {
       variant = "primary",
+      size = "regular",
       isLoading = false,
       disabled,
       className = "",
@@ -354,7 +293,7 @@ export const PillButton = forwardRef<HTMLButtonElement, PillButtonProps>(
       type={type}
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
-      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-4 text-[16px] font-semibold leading-5 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 ${size === "compact" ? "min-h-12 py-3" : "py-4"} text-[16px] font-semibold leading-5 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
         variant === "ghost" ? "py-2.5 text-[14px] font-medium" : ""
       } ${PILL_VARIANTS[variant]} ${className}`}
       {...props}
@@ -372,8 +311,17 @@ PillButton.displayName = "PillButton";
 /* -------------------------------------------------------------------------
  * Form fields
  * ---------------------------------------------------------------------- */
+/**
+ * The one box every student form is filled in with: 44px tall. Its words stay 16px on
+ * a phone, because an iPhone zooms the page into any box with smaller ones.
+ * A box for a long answer adds `min-h-24`.
+ */
 export const fieldClass =
-  "w-full rounded-[16px] border-[1.5px] bg-white px-4 py-3.5 text-[16px] font-medium leading-6 text-[#0A1931] outline-none transition placeholder:font-normal placeholder:text-[#9AA1AE] focus:border-[#0A1931] disabled:bg-[#F7F4EC]";
+  "w-full min-h-11 rounded-[10px] border-[1.5px] bg-white px-3.5 py-2 text-[16px] sm:text-[15px] font-medium leading-6 text-[#0A1931] outline-none transition placeholder:font-normal placeholder:text-[#9AA1AE] focus:border-[#0A1931] disabled:bg-[#F7F4EC]";
+
+/** The same box for an `AppSelect`, given as its `className`. */
+export const selectFieldClass =
+  "[&>button]:h-11 [&>button]:rounded-[10px] [&>button]:border-[1.5px] [&>button]:px-3.5 [&>button>span]:text-[16px] sm:[&>button>span]:text-[15px] [&>button>span]:font-medium";
 
 export function fieldBorder(invalid: boolean): string {
   return invalid ? "border-[#993A22]" : "border-[#E7E0D4]";
@@ -387,6 +335,8 @@ interface FieldProps {
   optional?: boolean;
   loading?: boolean;
   labelMode?: "visible" | "hidden" | "group";
+  /** The app's own label: 14px. */
+  size?: "regular" | "compact";
   children: ReactNode;
 }
 
@@ -397,30 +347,32 @@ export function Field({
   error,
   loading = false,
   labelMode = "visible",
+  size = "regular",
   children,
 }: Readonly<FieldProps>) {
+  const labelClass = size === "compact" ? "text-[14px] font-medium leading-5 text-[#0A1931]" : "text-[13px] font-semibold text-[#0A1931]";
   return (
     <div className="flex flex-col gap-1.5" data-field-invalid={Boolean(error) || undefined}>
       {labelMode === "group" ? (
-        <span id={`${id}-label`} className="text-[13px] font-semibold text-[#0A1931]">{label}</span>
+        <span id={`${id}-label`} className={labelClass}>{label}</span>
       ) : (
-        <label htmlFor={id} className={labelMode === "hidden" ? "sr-only" : "text-[13px] font-semibold text-[#0A1931]"}>
+        <label htmlFor={id} className={labelMode === "hidden" ? "sr-only" : labelClass}>
           {label}
         </label>
       )}
       <div className="relative" aria-busy={loading || undefined}>
         <div className={loading ? "invisible" : undefined} inert={loading || undefined}>{children}</div>
-        {loading && <div role="status" aria-label={`Reading ${label} from resume`} className="absolute inset-0 min-h-[54px] animate-pulse rounded-[16px] bg-[#EDE8E1]" />}
+        {loading && <div role="status" aria-label={`Reading ${label} from resume`} className="absolute inset-0 min-h-11 animate-pulse rounded-[10px] bg-[#EDE8E1]" />}
       </div>
       {error ? (
         <p
           id={`${id}-error`}
-          className="m-0 text-[12px] font-medium text-[#993A22]"
+          className="text-[12px] font-medium text-[#993A22]"
         >
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="m-0 text-[12px] text-[#5F6B80]">
+        <p id={`${id}-hint`} className="text-[12px] text-[#5F6B80]">
           {hint}
         </p>
       ) : null}
@@ -431,15 +383,6 @@ export function Field({
 /* -------------------------------------------------------------------------
  * Notes
  * ---------------------------------------------------------------------- */
-export function LockNote({ children }: { children: ReactNode }) {
-  return (
-    <p className="m-0 flex items-center justify-center gap-1.5 text-center text-[12px] leading-4 text-[#5F6B80]">
-      <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      {children}
-    </p>
-  );
-}
-
 export function ErrorNote({
   children,
   action,
@@ -474,21 +417,6 @@ export function Card({
     >
       {children}
     </div>
-  );
-}
-
-export function Eyebrow({
-  children,
-  icon,
-}: {
-  children: ReactNode;
-  icon?: ReactNode;
-}) {
-  return (
-    <span className="flex items-center gap-2 text-[11px] font-bold uppercase leading-3 tracking-[0.1em] text-[#5F6B80]">
-      {icon}
-      {children}
-    </span>
   );
 }
 

@@ -1,5 +1,36 @@
 @import "tailwindcss";
 
+@layer base {
+  :is(
+    a[href],
+    button,
+    select,
+    summary,
+    input:is([type="button"], [type="submit"], [type="reset"], [type="image"]),
+    input:is([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]),
+    label[for]:not(:has(:disabled)),
+    label:has(input:enabled, select:enabled, textarea:enabled),
+    [role="button"],
+    [role="option"],
+    [role="tab"],
+    [role="switch"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="link"],
+    [role="menuitem"]
+  ):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  input:enabled::file-selector-button {
+    cursor: pointer;
+  }
+
+  input:enabled::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+}
+
 /* A laptop with the browser's own bars: wide, but little height to share. */
 @custom-variant short-wide (@media (min-width: 1024px) and (max-height: 820px));
 
@@ -416,6 +447,130 @@ svg[role="img"],
   .bp-drawer-right,
   .bp-drawer-backdrop {
     animation: none;
+  }
+}
+
+/*
+ * Popups move in, and out again before they go. `usePresence` keeps each on the page
+ * for its way out, so nothing here may take longer to leave than the time given there.
+ * Transitions and not keyframes: one opened again on its way out turns back from where it is.
+ */
+[data-popup="window"],
+[data-popup="dialog"],
+[data-popup="dialog"]::backdrop,
+[data-popup="panel"] > [data-popup-scrim] {
+  transition: opacity 240ms ease-out;
+}
+
+[data-popup="window"] > *,
+[data-popup="dialog"] {
+  outline: none;
+  transition: opacity 240ms ease-out, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-popup="panel"] > [data-popup-scrim],
+[data-popup="panel"] > [role="dialog"] {
+  transition: opacity 320ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-popup="menu"] {
+  transition: opacity 140ms ease-out, transform 140ms ease-out;
+}
+
+[data-popup][data-state="closing"],
+[data-popup][data-state="closing"] > *,
+[data-popup][data-state="closing"]::backdrop {
+  transition-duration: 220ms;
+  transition-timing-function: ease-in;
+}
+
+[data-popup="dialog"][data-state="closing"],
+[data-popup="menu"][data-state="closing"] {
+  pointer-events: none;
+}
+
+[data-popup="menu"][data-state="closing"] {
+  transition-duration: 90ms;
+}
+
+[data-popup="window"][data-state="closing"],
+[data-popup="dialog"][data-state="closing"],
+[data-popup="dialog"][data-state="closing"]::backdrop,
+[data-popup="menu"][data-state="closing"],
+[data-popup="panel"][data-state="closing"] > [data-popup-scrim] {
+  opacity: 0;
+}
+
+[data-popup="window"][data-state="closing"] > *,
+[data-popup="dialog"][data-state="closing"] {
+  transform: translateY(var(--popup-rise));
+}
+
+[data-popup="panel"][data-state="closing"] > [role="dialog"] {
+  transform: var(--panel-away);
+}
+
+[data-popup="menu"][data-state="closing"] {
+  transform: translateY(var(--menu-rise));
+}
+
+@starting-style {
+  [data-popup="window"],
+  [data-popup="dialog"],
+  [data-popup="dialog"]::backdrop,
+  [data-popup="menu"],
+  [data-popup="panel"] > [data-popup-scrim] {
+    opacity: 0;
+  }
+
+  [data-popup="window"] > *,
+  [data-popup="dialog"] {
+    transform: translateY(var(--popup-rise));
+  }
+
+  [data-popup="panel"] > [role="dialog"] {
+    transform: var(--panel-away);
+  }
+
+  [data-popup="menu"] {
+    transform: translateY(var(--menu-rise));
+  }
+}
+
+/* On a phone a window comes from below the screen, and a panel is a sheet. */
+[data-popup] {
+  --popup-rise: calc(50dvh + 50%);
+  --panel-away: translateY(100%);
+  --menu-rise: -5px;
+}
+
+[data-popup="menu"][data-side="top"] {
+  --menu-rise: 5px;
+}
+
+@media (min-width: 640px) {
+  [data-popup] {
+    --popup-rise: 16px;
+    --panel-away: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-popup],
+  [data-popup="menu"][data-side="top"] {
+    --popup-rise: 0px;
+    --panel-away: translateX(0);
+    --menu-rise: 0px;
+  }
+
+  [data-popup="panel"][data-state="closing"] > [role="dialog"] {
+    opacity: 0;
+  }
+
+  @starting-style {
+    [data-popup="panel"] > [role="dialog"] {
+      opacity: 0;
+    }
   }
 }
 

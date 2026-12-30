@@ -87,6 +87,7 @@ const HEADINGS: Record<string, string> = {
   IN_APP_AI_INTERVIEW_CANCELLED: "AI Interview cancelled",
   IN_APP_AI_INTERVIEW_EXPIRED: "AI Interview closed",
   IN_APP_AI_INTERVIEW_READY: "AI Interview ready to play",
+  IN_APP_AI_INTERVIEW_FEEDBACK: "AI Interview feedback ready",
   IN_APP_AI_INTERVIEW_NOT_TAKEN: "AI Interview not taken",
   IN_APP_AI_INTERVIEW_UNANSWERED: "AI Interview not answered",
   IN_APP_INTERVIEW_FEEDBACK_READY: "Interview feedback ready",

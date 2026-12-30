@@ -97,10 +97,11 @@ const ATTEMPT = { attempt_id: "t1", number: 1, questions: [{ key: "q1", type: "N
 const own = (file) => component(`features/student/courses/${file}`, {}).exports;
 function panel({ start = accepted(ATTEMPT), submit = accepted({}) }) {
   const answers = own("assessment-answers.ts");
-  const questions = component("features/student/courses/assessment-runner.tsx", { ...MODULES, "./assessment-answers": answers });
+  const questions = component("features/student/courses/assessment-runner.tsx", { ...MODULES, "@/features/student/onboarding/components/ui": { fieldBorder: String }, "./assessment-answers": answers });
   return view("features/student/courses/assessment-panel.tsx", {
     "@/store/student/learning.api": { useStartAssessmentAttemptMutation: start, useSubmitAssessmentAttemptMutation: submit },
     "./assessment-answers": answers,
+    "@/hooks/use-presence": { usePresence: (open) => ({ mounted: open }), useHeld: (value) => value },
     "./assessment-runner": { AssessmentRunner: (props) => questions.render(() => questions.exports.AssessmentRunner(props)) },
     "./submit-guard": own("submit-guard.ts"),
   }, (page) => page.AssessmentPanel({ courseId: "c1", assessment: ASSESSMENT, onChanged() {}, onOpen() {} }));
@@ -125,19 +126,31 @@ test("an assessment refused for any other reason still says the reason", async (
 });
 
 const LISTED = [{ id: "c1", code: "C1", title: "Speaking well", priceMinor: 31920, currency: "INR", purchased: false, locked: true, completed: false, percentComplete: 0, lessonsCompleted: 0, lessonsTotal: 1 }];
-const catalogue = (query) => view("features/student/courses/course-catalogue.tsx", {
-  "@/store/student": { useGetStudentCoursesQuery: () => query, useCheckoutCourseMutation: accepted({}) },
-}, (page) => page.CourseCatalogue()).show();
+const catalogue = (query) => view("app/(portal)/student/courses/page.tsx", {
+  "@/features/student/courses/course-filters": component("features/student/courses/course-filters.ts", {}).exports,
+  "@/store/student": { useGetStudentCoursesQuery: () => query },
+}, (page) => page.default()).show();
 
-test("the catalogue stays when a refresh is lost, and gives way when the plan has ended", () => {
+test("the course list stays when a refresh is lost, and gives way when the plan has ended", () => {
   assert.match(catalogue(answered(LISTED, LOST)).text, /Speaking well/);
   assert.ok(catalogue(answered(LISTED, ENDED)).plans);
   assert.ok(catalogue(answered(undefined, LOST)).button("Try again"));
 });
 
 test("a course price has both paise digits or none, wherever it is shown", () => {
-  const list = view("app/(portal)/student/courses/page.tsx", { "@/store/student": { useGetStudentCoursesQuery: () => answered(LISTED) } }, (page) => page.default()).show();
-  for (const page of [list, catalogue(answered(LISTED)), course(answered({ ...COURSE, locked: true })).show()]) {
+  for (const page of [catalogue(answered(LISTED)), course(answered({ ...COURSE, locked: true })).show()]) {
     assert.match(page.text, /₹319\.20/);
   }
+});
+
+test("the course list opens on its counts and search, with no titles over them", () => {
+  const page = catalogue(answered(LISTED));
+  assert.doesNotMatch(page.text, /Skill Courses|Your progress/);
+  for (const label of ["Completed", "In progress", "Lessons done"]) assert.ok(page.text.includes(label), label);
+});
+
+test("an empty course list can be asked for again", () => {
+  const page = catalogue(answered([]));
+  const action = page.all("EmptyState")[0].props.action;
+  assert.match(words(action), /Refresh/);
 });

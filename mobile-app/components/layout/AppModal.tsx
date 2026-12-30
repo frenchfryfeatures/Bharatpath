@@ -14,7 +14,11 @@ const modalNavigationBar = Platform.OS === 'android'
   : null;
 
 /** A modal owns another native window; it cannot rely on the root's inset. */
-export function AppModal({ children, onShow, systemBarTone = 'light', ...props }: ModalProps & { systemBarTone?: SystemBarTone }) {
+export function AppModal({ children, onShow, systemBarTone = 'light', underBar, ...props }: ModalProps & {
+  systemBarTone?: SystemBarTone;
+  /** It goes on behind the phone's own bar, and makes room for it itself. */
+  underBar?: boolean;
+}) {
   const metrics = useSystemWindowMetrics();
   const modalRef = useRef<Modal>(null);
 
@@ -36,7 +40,7 @@ export function AppModal({ children, onShow, systemBarTone = 'light', ...props }
     navigationBarTranslucent={Platform.OS === 'android' ? true : props.navigationBarTranslucent}
   >
     <SafeAreaProvider initialMetrics={metrics}>
-      <SystemNavigationFrame tone={systemBarTone} transparent={props.transparent}>
+      <SystemNavigationFrame tone={systemBarTone} transparent={props.transparent} underBar={underBar}>
         {children}
         {props.visible ? <AppToastRoot /> : null}
       </SystemNavigationFrame>

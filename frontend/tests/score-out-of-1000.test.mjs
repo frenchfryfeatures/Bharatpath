@@ -2,7 +2,7 @@
 // scale stops at 990, and the score page used to print both.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { component, drawn, nodes, words } from "./support/component.mjs";
+import { component, drawn, words } from "./support/component.mjs";
 
 const formatters = component("features/student/formatters.ts", {}).exports;
 /** What `GET /candidate/score/scale` answers. */
@@ -20,21 +20,21 @@ test("the last band ends at 1000, and the others where the server ends them", ()
   assert.match(text, /Entry700–769Developing770–819Solid820–864Strong865–1000$/);
 });
 
-test("the score page has one top score on it, and it is 1000", () => {
+test("a ready score opens the card directly with the candidate's score", () => {
   const page = component("features/student/score/score-reveal.tsx", {
-    "next/navigation": { useRouter: () => ({ push() {} }) },
-    "@/lib/api/error-message": { givesWay: () => false, getApiErrorMessage: () => "" },
-    "@/features/student/formatters": formatters,
-    "@/features/student/components": new Proxy({ ScoreBandBar }, { get: (known, key) => known[key] ?? String(key) }),
-    "@/features/student/components/score-ring": { ScoreRing: "ScoreRing" },
+    "next/navigation": { useRouter: () => ({ push() { assert.fail("unexpected navigation"); } }) },
+    "@/lib/api/error-message": { givesWay: () => false },
+    "./share-card": { ShareCard: "ShareCard" },
     "@/store/student": {
-      useGetStudentScoreQuery: () => ({ data: { status: "READY", value: 830, band: "SOLID", computedAt: null } }),
-      useGetStudentScoreScaleQuery: () => ({ data: SCALE }),
+      useGetStudentScoreQuery: () => ({ data: { status: "READY", value: 830, band: "SOLID" } }),
     },
     "./missing-score": { missingScore: () => ({}) },
+    "./use-pending-score": { usePendingScore() {} },
   });
-  const tree = page.render(() => drawn(page.exports.ScoreReveal()));
-  assert.equal(nodes(tree).find((node) => node.type === "ScoreRing").props.max, 1000);
-  assert.match(words(tree), /1000/);
-  assert.doesNotMatch(words(tree), /990/);
+  // Sign-up opens the card in a tab of its own, which has no page behind it.
+  const tree = page.render(() => page.exports.ScoreReveal({ backHref: "/student" }));
+  assert.equal(tree.type, "ShareCard");
+  assert.equal(tree.props.backHref, "/student");
+  assert.equal(tree.props.score.value, 830);
+  assert.equal(tree.props.score.band, "SOLID");
 });

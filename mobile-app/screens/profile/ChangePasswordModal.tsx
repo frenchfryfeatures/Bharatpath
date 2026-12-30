@@ -11,8 +11,8 @@
  * Calls AWS Cognito `ChangePassword` API via `changePassword()`, which also
  * signs every other device out.
  */
-import React, { useState, useCallback } from 'react';
-import { AppModal as Modal } from '@/components/layout/AppModal';
+import React, { useState, useCallback, useRef } from 'react';
+import { BottomSheet } from '@/components/layout/BottomSheet';
 import {
   View,
   Text,
@@ -20,8 +20,6 @@ import {
   StyleSheet,
   Pressable,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -86,9 +84,19 @@ export function ChangePasswordModal({
 
   const handleClose = useCallback(() => {
     if (submitting) return;
-    resetForm();
     onClose();
-  }, [submitting, resetForm, onClose]);
+  }, [submitting, onClose]);
+
+  /** What to say once the sheet has gone: said over it, the message would go with it. */
+  const changed = useRef<PasswordChange | null>(null);
+  const handleClosed = useCallback(() => {
+    const outcome = changed.current;
+    changed.current = null;
+    resetForm();
+    if (!outcome) return;
+    if (outcome === 'sign-in-again') void logout();
+    AppAlert.alert('Password Updated', CHANGED[outcome], [{ text: 'OK' }]);
+  }, [logout, resetForm]);
 
   const handleSubmit = useCallback(async () => {
     setError(null);
@@ -116,12 +124,9 @@ export function ChangePasswordModal({
 
     setSubmitting(true);
     try {
-      const outcome = await changePassword(currentPassword, newPassword);
-      resetForm();
+      changed.current = await changePassword(currentPassword, newPassword);
       onClose();
       onSuccess?.();
-      if (outcome === 'sign-in-again') void logout();
-      AppAlert.alert('Password Updated', CHANGED[outcome], [{ text: 'OK' }]);
     } catch (err: any) {
       setError(err?.message || 'Could not update password. Please try again.');
     } finally {
@@ -132,241 +137,205 @@ export function ChangePasswordModal({
     newPassword,
     confirmPassword,
     allRequirementsMet,
-    resetForm,
     onClose,
     onSuccess,
-    logout,
   ]);
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={handleClose}
-    >
-      <View style={styles.overlay}>
-        <KeyboardAvoidingView
-          behavior="padding"
-          style={styles.keyboardView}
+    <BottomSheet visible={visible} typing maxHeight="90%" onClose={handleClose} onClosed={handleClosed}>
+      <View style={styles.modalCard}>
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <View style={styles.headerTitleGroup}>
+            <View style={styles.iconBadge}>
+              <LockKey size={20} color={Colors.purple} weight="duotone" />
+            </View>
+            <View style={styles.headerTextGroup}>
+              <Text style={styles.modalTitle}>Change password</Text>
+              <Text style={styles.modalSubtitle}>
+                Enter your current password, then choose a new one.
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.closeBtn,
+              pressed && styles.pressed,
+            ]}
+            onPress={handleClose}
+            disabled={submitting}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
+            <X size={18} color={Colors.navy} weight="bold" />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.formScroll}
+          keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.modalCard}>
-            {/* Header */}
-            <View style={styles.headerRow}>
-              <View style={styles.headerTitleGroup}>
-                <View style={styles.iconBadge}>
-                  <LockKey size={20} color={Colors.purple} weight="duotone" />
-                </View>
-                <View style={styles.headerTextGroup}>
-                  <Text style={styles.modalTitle}>Change password</Text>
-                  <Text style={styles.modalSubtitle}>
-                    Enter your current password, then choose a new one.
-                  </Text>
-                </View>
-              </View>
+          {error ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          {/* Current Password */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Current password</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                placeholder="Enter current password"
+                placeholderTextColor="#9AA1AE"
+                secureTextEntry={!showCurrent}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
               <Pressable
-                style={({ pressed }) => [
-                  styles.closeBtn,
-                  pressed && styles.pressed,
-                ]}
-                onPress={handleClose}
-                disabled={submitting}
                 accessibilityRole="button"
-                accessibilityLabel="Close"
+                accessibilityLabel={showCurrent ? 'Hide current password' : 'Show current password'}
+                style={styles.eyeBtn}
+                onPress={() => setShowCurrent((v) => !v)}
               >
-                <X size={18} color={Colors.navy} weight="bold" />
+                {showCurrent ? (
+                  <EyeSlash size={18} color="#718096" />
+                ) : (
+                  <Eye size={18} color="#718096" />
+                )}
+              </Pressable>
+            </View>
+          </View>
+
+          {/* New Password */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>New password</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                value={newPassword}
+                onChangeText={setNewPassword}
+                placeholder="Enter new password"
+                placeholderTextColor="#9AA1AE"
+                secureTextEntry={!showNew}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showNew ? 'Hide new password' : 'Show new password'}
+                style={styles.eyeBtn}
+                onPress={() => setShowNew((v) => !v)}
+              >
+                {showNew ? (
+                  <EyeSlash size={18} color="#718096" />
+                ) : (
+                  <Eye size={18} color="#718096" />
+                )}
               </Pressable>
             </View>
 
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.formScroll}
-              keyboardShouldPersistTaps="handled"
-            >
-              {error ? (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorText}>{error}</Text>
-                </View>
-              ) : null}
-
-              {/* Current Password */}
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Current password</Text>
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    style={styles.textInput}
-                    value={currentPassword}
-                    onChangeText={setCurrentPassword}
-                    placeholder="Enter current password"
-                    placeholderTextColor="#9AA1AE"
-                    secureTextEntry={!showCurrent}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={showCurrent ? 'Hide current password' : 'Show current password'}
-                    style={styles.eyeBtn}
-                    onPress={() => setShowCurrent((v) => !v)}
-                  >
-                    {showCurrent ? (
-                      <EyeSlash size={18} color="#718096" />
-                    ) : (
-                      <Eye size={18} color="#718096" />
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* New Password */}
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>New password</Text>
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    style={styles.textInput}
-                    value={newPassword}
-                    onChangeText={setNewPassword}
-                    placeholder="Enter new password"
-                    placeholderTextColor="#9AA1AE"
-                    secureTextEntry={!showNew}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={showNew ? 'Hide new password' : 'Show new password'}
-                    style={styles.eyeBtn}
-                    onPress={() => setShowNew((v) => !v)}
-                  >
-                    {showNew ? (
-                      <EyeSlash size={18} color="#718096" />
-                    ) : (
-                      <Eye size={18} color="#718096" />
-                    )}
-                  </Pressable>
-                </View>
-
-                {/* Password Requirements Checklist */}
-                <View style={styles.checklistCard}>
-                  {requirements.map((req, idx) => (
-                    <View key={idx} style={styles.checkItem}>
-                      {req.met ? (
-                        <CheckCircle
-                          size={15}
-                          color={Colors.green.fg}
-                          weight="fill"
-                        />
-                      ) : (
-                        <View style={styles.pendingDot} />
-                      )}
-                      <Text
-                        style={[
-                          styles.checkLabel,
-                          req.met && styles.checkLabelMet,
-                        ]}
-                      >
-                        {req.label}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-
-              {/* Confirm New Password */}
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Confirm new password</Text>
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    style={styles.textInput}
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    placeholder="Re-enter new password"
-                    placeholderTextColor="#9AA1AE"
-                    secureTextEntry={!showConfirm}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
-                    style={styles.eyeBtn}
-                    onPress={() => setShowConfirm((v) => !v)}
-                  >
-                    {showConfirm ? (
-                      <EyeSlash size={18} color="#718096" />
-                    ) : (
-                      <Eye size={18} color="#718096" />
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* Actions Row */}
-              <View style={styles.actionsRow}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.cancelBtn,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={handleClose}
-                  disabled={submitting}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
-                </Pressable>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.submitBtn,
-                    pressed && styles.pressed,
-                    submitting && styles.btnDisabled,
-                  ]}
-                  onPress={handleSubmit}
-                  disabled={submitting}
-                  accessibilityRole="button"
-                >
-                  {submitting ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+            {/* Password Requirements Checklist */}
+            <View style={styles.checklistCard}>
+              {requirements.map((req, idx) => (
+                <View key={idx} style={styles.checkItem}>
+                  {req.met ? (
+                    <CheckCircle
+                      size={15}
+                      color={Colors.green.fg}
+                      weight="fill"
+                    />
                   ) : (
-                    <>
-                      <ShieldCheck size={16} color="#FFFFFF" weight="bold" />
-                      <Text style={styles.submitBtnText}>Update password</Text>
-                    </>
+                    <View style={styles.pendingDot} />
                   )}
-                </Pressable>
-              </View>
-            </ScrollView>
+                  <Text
+                    style={[
+                      styles.checkLabel,
+                      req.met && styles.checkLabelMet,
+                    ]}
+                  >
+                    {req.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
-        </KeyboardAvoidingView>
+
+          {/* Confirm New Password */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Confirm new password</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                placeholder="Re-enter new password"
+                placeholderTextColor="#9AA1AE"
+                secureTextEntry={!showConfirm}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                style={styles.eyeBtn}
+                onPress={() => setShowConfirm((v) => !v)}
+              >
+                {showConfirm ? (
+                  <EyeSlash size={18} color="#718096" />
+                ) : (
+                  <Eye size={18} color="#718096" />
+                )}
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Actions Row */}
+          <View style={styles.actionsRow}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.cancelBtn,
+                pressed && styles.pressed,
+              ]}
+              onPress={handleClose}
+              disabled={submitting}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelBtnText}>Cancel</Text>
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.submitBtn,
+                pressed && styles.pressed,
+                submitting && styles.btnDisabled,
+              ]}
+              onPress={handleSubmit}
+              disabled={submitting}
+              accessibilityRole="button"
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <ShieldCheck size={16} color="#FFFFFF" weight="bold" />
+                  <Text style={styles.submitBtnText}>Update password</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </ScrollView>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(10, 25, 49, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  keyboardView: {
-    width: '100%',
-    maxHeight: '90%',
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.xl,
-    paddingBottom: Platform.OS === 'ios' ? 38 : Spacing.xl,
-    gap: Spacing.base,
-    shadowColor: '#0A1931',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
-  },
+  modalCard: { flexShrink: 1, gap: Spacing.base, paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

@@ -140,6 +140,7 @@ class AuditAction(StrEnum):
     # An employer playing an applicant's AI Interview, and staff playing the
     # same (2026-12-24). A face and a voice, so every opening is a row.
     AI_INTERVIEW_RECORDINGS_OPENED = "ai_interview_recordings_opened"
+    AI_INTERVIEW_FEEDBACK_OPENED = "ai_interview_feedback_opened"
     ADMIN_AI_INTERVIEW_RECORDINGS_OPENED = "admin_ai_interview_recordings_opened"
 
     # A college opening a student's CV under INDIVIDUAL consent (2026-09-29).
@@ -185,6 +186,9 @@ class AuditAction(StrEnum):
     NOTIFICATIONS_SUPPRESSED = "notifications_suppressed"
 
     # Privacy
+    #: The box ticked at sign-up: the Terms, the Privacy Policy and the use of
+    #: AI companies (2026-12-29). Metadata holds the version of the words.
+    SIGN_UP_AGREEMENT_ACCEPTED = "signup_agreement_accepted"
     DSR_EXPORT_REQUESTED = "dsr_export_requested"
     DSR_DELETION_REQUESTED = "dsr_deletion_requested"
     #: A download link to an export was minted. The link is a bearer

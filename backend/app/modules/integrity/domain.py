@@ -582,7 +582,7 @@ RULE_TEXT: Final[dict[str, tuple[str, str]]] = {
         "founders and small companies; context, not a finding.",
     ),
     "UNEVIDENCED_SKILL_LIST": (
-        "Long skill list with little evidence",
+        "Skills listed without clear examples",
         "Many skills are listed, and few of them appear in any described role or project.",
     ),
     "FABRICATED_PLATFORM_SCORE": (
@@ -652,8 +652,8 @@ RULE_GUIDANCE: Final[dict[str, tuple[str, ...]]] = {
         _RECORD_OUTCOME,
     ),
     "UNEVIDENCED_SKILL_LIST": (
-        "Context, not a finding: CV templates tell people to list every skill, and the "
-        "score already discounts an unevidenced list.",
+        "Check whether the candidate describes using these skills at work or in projects. "
+        "The score already accounts for missing examples.",
         "Clear, unless other signals on this candidate point the same way.",
         _RECORD_OUTCOME,
     ),

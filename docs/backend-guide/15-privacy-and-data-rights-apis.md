@@ -198,6 +198,12 @@ them, never which recruiter — 2026-09-29), `questionnaire`, `streaks`,
 `colleges`, `notifications`, `requests`. Erasure deletes the three new ones
 too (`erase_candidate`, replaced in migration 0005).
 
+Added since: `blocked_employers` (the company and when) and `photo` (type, size and
+date, not the picture) — 2026-12-30. The whole list is `EXPORT_SECTIONS` in
+`privacy/domain.py`. **Before 2026-12-30 every section under row security came out
+empty** (`applications`, `messages`, `shortlists`, `saved_jobs`, `colleges` and more);
+somebody who downloaded theirs earlier has to ask again to get them.
+
 ## 7. What actually happens between "requested" and "ready" — and why nothing lingers
 
 **The export archive is not kept indefinitely.** Once built, it sits in

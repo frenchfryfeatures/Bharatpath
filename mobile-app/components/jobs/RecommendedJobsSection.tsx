@@ -12,9 +12,10 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ArrowRight } from 'phosphor-react-native';
-import { JobCard } from '@/components/jobs/JobCard';
+import { ExternalJobCard, JobCard } from '@/components/jobs/JobCard';
 import { RankedItem } from './RankedItem';
-import { rankingEvent,getRelatedJobs,getRecommendedJobs, type RecommendationKind } from '@/services/api/jobs';
+import { rankingEvent,getRelatedJobs,getRecommendedJobs,searchJobs, type RecommendationKind } from '@/services/api/jobs';
+import type { JobFeedPage } from '@/types/job';
 import { isSubscriptionRequiredError } from '@/services/api/courses';
 import { readScreenCache, writeScreenCache } from '@/services/cache/screenCache';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
@@ -22,11 +23,15 @@ import { JOB_CAROUSEL_GAP, jobCarouselLayout } from '@/utils/jobCarouselLayout';
 import { matchReasonText } from '@/utils/matchReasons';
 
 const ACCENT = '#4B2AC4';
+/** Shown in place of an empty "Recommended Jobs" (2026-12-29). */
+const TOP_JOBS = 10;
 interface RecommendedJobsSectionProps {
   kind: RecommendationKind;
   variant?: 'home' | 'detail';
   onJobPress?: (id: string, exposure?: string) => void;
   onBrowseJobs?: () => void;
+  /** A company's own listing, pressed among the top jobs. */
+  onExternalJobPress?: (id: string, exposure?: string) => void;
   limit?: number;
   excludeJobId?: string;
   heading?: string;
@@ -41,6 +46,7 @@ export function RecommendedJobsSection({
   variant = 'detail',
   onJobPress,
   onBrowseJobs,
+  onExternalJobPress,
   limit = 12,
   excludeJobId,
   heading,
@@ -58,6 +64,11 @@ export function RecommendedJobsSection({
     : 'Jobs relevant to your profile';
   const title = heading ?? (onHome ? homeTitle : defaultTitle);
   const subtitle = similar ? 'Based on jobs you’ve applied for' : 'Based on your profile';
+  /** What these jobs are, which is not their profile's match when they are the top ones. */
+  const describe = (found?: RecommendationResponse) => {
+    if (!found?.top) return subtitle;
+    return found.has_basis ? 'Top jobs to get you started' : 'Top jobs for now. Add skills to your profile for better matches';
+  };
   const cacheKey = `recommended:${kind}:${limit}:${excludeJobId ?? ''}`;
 
   return (
@@ -65,7 +76,7 @@ export function RecommendedJobsSection({
       key={cacheKey}
       cacheKey={cacheKey}
       kind={kind}
-      title={onHome ? `${title}. ${subtitle}` : title}
+      title={(found) => onHome ? `${title}. ${describe(found)}` : title}
       availableWidth={availableWidth}
       cardHeight={cardHeight}
       onCardHeightChange={onCardHeightChange}
@@ -73,10 +84,11 @@ export function RecommendedJobsSection({
       excludeJobId={excludeJobId}
       refreshKey={refreshKey}
       onJobPress={onJobPress}
+      onExternalJobPress={onExternalJobPress}
       onlyWithJobs={similar || excludeJobId !== undefined}
       style={[styles.section, onHome && styles.homeSection]}
     >
-      <View style={styles.intro} onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}>
+      {(found) => <View style={styles.intro} onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, onHome && styles.homeTitle]}>
             {title}
@@ -94,18 +106,31 @@ export function RecommendedJobsSection({
             </Pressable>
           )}
         </View>
-        {onHome && <Text style={styles.subtitle}>{subtitle}</Text>}
-      </View>
+        {onHome && <Text style={styles.subtitle}>{describe(found)}</Text>}
+      </View>}
     </RecommendationResults>
   );
 }
 
-type RecommendationResponse = Awaited<ReturnType<typeof getRecommendedJobs>>;
+type Matched = Awaited<ReturnType<typeof getRecommendedJobs>>;
+/** `top`: nothing was matched, so these are the Jobs tab's own first ones. */
+type RecommendationResponse = { items: (Matched['items'][number] | JobFeedPage['items'][number])[]; has_basis: boolean; top?: boolean };
+
+/**
+ * Home never stands empty: with nothing matched, the best of what is open. A
+ * failure is a failure like any other, so jobs already on the page stay.
+ */
+async function orTopJobs(found: Matched): Promise<RecommendationResponse> {
+  if (found.items.length) return found;
+  const { items } = await searchJobs({ limit: TOP_JOBS, exclude_applied: true });
+  return items.length ? { items, has_basis: found.has_basis, top: true } : found;
+}
 
 interface RecommendationResultsProps {
   cacheKey: string;
   kind: RecommendationKind;
-  title: string;
+  /** What a screen reader calls the list. */
+  title: (found?: RecommendationResponse) => string;
   availableWidth: number;
   cardHeight?: number;
   onCardHeightChange?: (kind: RecommendationKind, height: number) => void;
@@ -113,11 +138,12 @@ interface RecommendationResultsProps {
   excludeJobId?: string;
   refreshKey: number;
   onJobPress?: (id: string, exposure?: string) => void;
+  onExternalJobPress?: (id: string, exposure?: string) => void;
   /** Draw nothing, heading included, until there are jobs to show. */
   onlyWithJobs: boolean;
   style: StyleProp<ViewStyle>;
-  /** The section's heading. */
-  children: React.ReactNode;
+  /** The section's heading, told what is under it. */
+  children: (found?: RecommendationResponse) => React.ReactNode;
 }
 
 function RecommendationResults({
@@ -131,6 +157,7 @@ function RecommendationResults({
   excludeJobId,
   refreshKey,
   onJobPress,
+  onExternalJobPress,
   onlyWithJobs,
   style,
   children,
@@ -157,8 +184,9 @@ function RecommendationResults({
     let active = true;
     setLoading(true);
     setError(false);
-    void (excludeJobId ? getRelatedJobs(excludeJobId,limit) : getRecommendedJobs(kind,limit))
-      .then((data) => {
+    const matched = excludeJobId ? getRelatedJobs(excludeJobId,limit) : getRecommendedJobs(kind,limit);
+    void (onlyWithJobs ? matched : matched.then(orTopJobs))
+      .then((data: RecommendationResponse) => {
         if (!active) return;
         const next = { ...data, items: data.items.filter((job) => job.id !== excludeJobId).slice(0, limit) };
         setResult(next);
@@ -171,14 +199,14 @@ function RecommendationResults({
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [cacheKey, excludeJobId, kind, limit, refreshKey, revision]));
+  }, [cacheKey, excludeJobId, kind, limit, onlyWithJobs, refreshKey, revision]));
 
   // Similar jobs are an extra. A page without any does not mention them.
   if (onlyWithJobs && (error === 'membership' || !result?.items.length)) return null;
 
-  const section = (content: React.ReactNode) => <View style={style}>{children}{content}</View>;
+  const section = (content: React.ReactNode) => <View style={style}>{children(result)}{content}</View>;
   if (loading && !result) {
-    return section(<ActivityIndicator color={ACCENT} accessibilityLabel={`Loading ${title}`} />);
+    return section(<ActivityIndicator color={ACCENT} accessibilityLabel={`Loading ${title(result)}`} />);
   }
   if (error === 'membership') {
     return section(<View style={styles.empty}><Text style={styles.body}>You’ll see jobs here when your membership is active.</Text></View>);
@@ -212,9 +240,17 @@ function RecommendationResults({
       automaticallyAdjustContentInsets={false}
       snapToInterval={layout.width + JOB_CAROUSEL_GAP}
       decelerationRate="fast"
-      accessibilityLabel={title}
+      accessibilityLabel={title(result)}
     >
-      {result.items.map((job) => (
+      {result.items.map((job) => ('provider' in job ? (
+        <RankedItem key={`external:${job.id}`} id={job.exposure_id}><ExternalJobCard
+          style={[styles.carouselCard, cardHeight !== undefined && { minHeight: cardHeight }]}
+          carouselLayout={layout}
+          onContentHeightChange={onCardHeightChange ? (height) => measureCard(job.id, height) : undefined}
+          job={job}
+          onPress={() => {if(job.exposure_id) void rankingEvent('open',[job.exposure_id]);onExternalJobPress?.(job.id, job.exposure_id)}}
+        /></RankedItem>
+      ) : (
         <RankedItem key={job.id} id={job.exposure_id}><JobCard
           style={[styles.carouselCard, cardHeight !== undefined && { minHeight: cardHeight }]}
           carouselLayout={layout}
@@ -222,9 +258,9 @@ function RecommendationResults({
           job={job}
           applicationStage={job.application_stage}
           onPress={() => {if(job.exposure_id) void rankingEvent('open',[job.exposure_id]);onJobPress?.(job.id, job.exposure_id)}}
-          matchReason={matchReasonText(job.match_reasons)}
+          matchReason={matchReasonText('match_reasons' in job ? job.match_reasons : job.fit_reasons)}
         /></RankedItem>
-      ))}
+      )))}
     </ScrollView>,
   );
 }
