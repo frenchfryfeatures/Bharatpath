@@ -1,32 +1,19 @@
-/**
- * BharatPath - Your Bharatpath Score (2026-12-15)
- *
- * Shows the score, band and band strip, with a shareable Bharatpath Card.
- *
- * The strip is flat, never a red-to-green gauge (design-system §1), and shows
- * where the candidate stands and nothing about the next band: a distance to
- * it would be an explanation of the score.
- */
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ShieldCheck } from 'phosphor-react-native';
+import { CandidateCard } from './CandidateCard';
 import { TopBar } from '@/components/navigation/TopBar';
 import {
   bandLabel,
   getMyScore,
-  getScoreScale,
   scoringErrorMessage,
-  UI_SCORE_MAX,
   type CandidateScoreResponse,
-  type ScoreScaleResponse,
 } from '@/services/api/scoring';
 import { isTemporaryFailure } from '@/services/profile/signUpProgress';
 import {
-  bandSegments,
   missingScore,
   SCORE_PAGE_TITLE,
   scoreRoute,
@@ -35,8 +22,6 @@ import {
 
 export interface ScoreScreenProps {
   onBack: () => void;
-  /** Opens the shareable card for this score. */
-  onShare: (score: CandidateScoreResponse) => void;
   /** Where to ask for a score, or for a membership. */
   onOpen: (route: string) => void;
 }
@@ -44,18 +29,17 @@ export interface ScoreScreenProps {
 type Load =
   | { kind: 'loading' }
   | { kind: 'error'; error: unknown; message: string }
-  | { kind: 'ready'; score: CandidateScoreResponse; scale: ScoreScaleResponse | null };
+  | { kind: 'ready'; score: CandidateScoreResponse };
 
-export function ScoreScreen({ onBack, onShare, onOpen }: ScoreScreenProps) {
+export function ScoreScreen({ onBack, onOpen }: ScoreScreenProps) {
   const [state, setState] = useState<Load>({ kind: 'loading' });
   const request = useRef(0);
 
   const load = useCallback(async () => {
     const id = ++request.current;
     try {
-      // The scale only draws the strip; the page is still the score without it.
-      const [score, scale] = await Promise.all([getMyScore(), getScoreScale().catch(() => null)]);
-      if (request.current === id) setState({ kind: 'ready', score, scale });
+      const score = await getMyScore();
+      if (request.current === id) setState({ kind: 'ready', score });
     } catch (error) {
       if (request.current === id) {
         const message = scoringErrorMessage(error, 'Could not load your Bharatpath Score.');
@@ -73,6 +57,16 @@ export function ScoreScreen({ onBack, onShare, onOpen }: ScoreScreenProps) {
     }, [load]),
   );
 
+  if (state.kind === 'ready' && state.score.status === 'READY' && state.score.value != null) {
+    return (
+      <CandidateCard
+        scoreNum={state.score.value}
+        band={bandLabel(state.score.band) || 'Emerging'}
+        onBack={onBack}
+      />
+    );
+  }
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" animated />
@@ -83,13 +77,6 @@ export function ScoreScreen({ onBack, onShare, onOpen }: ScoreScreenProps) {
             <View accessibilityLabel="Loading Bharatpath Score" style={styles.center}>
               <ActivityIndicator color="#5F4DB2" />
             </View>
-          ) : state.kind === 'ready' && state.score.status === 'READY' && state.score.value != null ? (
-            <ReadyScore
-              score={state.score}
-              value={state.score.value}
-              scale={state.scale}
-              onShare={() => onShare(state.score)}
-            />
           ) : (
             <NoScore
               missing={state.kind === 'error' ? missingScore(null, state.error) : missingScore(state.score.status)}
@@ -134,76 +121,10 @@ function NoScore({ missing, reason, onAction }: {
   );
 }
 
-function ReadyScore({
-  score,
-  value,
-  scale,
-  onShare,
-}: {
-  score: CandidateScoreResponse;
-  value: number;
-  scale: ScoreScaleResponse | null;
-  onShare: () => void;
-}) {
-  const segments = scale ? bandSegments(scale, score.band, value) : [];
-  return (
-    <>
-      <View style={styles.hero} accessibilityLabel={`Bharatpath Score ${value} of ${UI_SCORE_MAX}`}>
-        <View style={styles.valueRow}>
-          <Text style={styles.value}>{value}</Text>
-          <Text style={styles.valueMax}>/ {UI_SCORE_MAX}</Text>
-        </View>
-        <View style={styles.bandRow}>
-          <ShieldCheck size={15} color="#F4D685" weight="bold" />
-          <Text style={styles.bandText}>{bandLabel(score.band)} band</Text>
-        </View>
-        {segments.length ? (
-          <View style={{ width: '100%', gap: 8 }}>
-            <View style={styles.strip}>
-              {segments.map((segment) => (
-                <View
-                  key={segment.band}
-                  style={[styles.segment, { backgroundColor: segment.reached ? '#F4D685' : 'rgba(255,252,247,0.18)' }]}
-                />
-              ))}
-            </View>
-            <View style={styles.strip}>
-              {segments.map((segment) => (
-                <Text key={segment.band} style={styles.segmentLabel} numberOfLines={1}>
-                  {bandLabel(segment.band)}
-                </Text>
-              ))}
-            </View>
-          </View>
-        ) : null}
-      </View>
-
-      <Pressable accessibilityRole="button" onPress={onShare} style={styles.primaryButton}>
-        <Text style={styles.primaryButtonText}>Share your Bharatpath Card</Text>
-      </Pressable>
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFCF7' },
   content: { padding: 20, gap: 14, paddingBottom: 40 },
   center: { paddingVertical: 60, alignItems: 'center' },
-  hero: {
-    alignItems: 'center',
-    gap: 14,
-    padding: 24,
-    borderRadius: 24,
-    backgroundColor: '#5F4DB2',
-  },
-  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  value: { fontSize: 64, lineHeight: 70, fontWeight: '800', letterSpacing: -2, color: 'white' },
-  valueMax: { fontSize: 18, fontWeight: '500', color: '#E0DBF4' },
-  bandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bandText: { fontSize: 13, color: '#E0DBF4' },
-  strip: { flexDirection: 'row', gap: 6 },
-  segment: { flex: 1, height: 6, borderRadius: 3 },
-  segmentLabel: { flex: 1, fontSize: 11, color: '#E0DBF4', textAlign: 'center' },
   body: { fontSize: 14, lineHeight: 21, color: '#5F6B80' },
   card: {
     gap: 10,

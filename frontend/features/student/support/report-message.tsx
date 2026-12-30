@@ -6,7 +6,13 @@ import { getApiErrorMessage } from "@/lib/api/error-message";
 import { useReportMessageMutation } from "@/store/student/support.api";
 import { messageReport, reportReasons, type ReportSource } from "./message-report";
 
-export function ReportMessage({ source }: { source: ReportSource }) {
+export function ReportMessage({
+  source,
+  onCancel,
+}: {
+  source: ReportSource;
+  onCancel?: () => void;
+}) {
   const [submit, { isLoading }] = useReportMessageMutation();
   const ai = source.type === "ai";
   const job = source.type === "job";
@@ -24,6 +30,7 @@ export function ReportMessage({ source }: { source: ReportSource }) {
   const confirmation = "Report sent. Check Support → Your disputes for the reply.";
   const ready = !!reason && (reason !== "Other" || !!note.trim());
   function cancel() {
+    onCancel?.();
     setOpen(false);
     choose("");
     setNote("");
@@ -49,20 +56,26 @@ export function ReportMessage({ source }: { source: ReportSource }) {
     );
   return (
     <div className="mt-1 text-xs">
-      <button
-        type="button"
-        aria-expanded={open}
-        disabled={isLoading}
-        onClick={() => (open ? cancel() : setOpen(true))}
-        className="inline-flex min-h-8 items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-800"
-      >
-        <Flag size={13} aria-hidden />
-        {label}
-      </button>
-      {open && (
+      {!onCancel && (
+        <button
+          type="button"
+          aria-expanded={open}
+          disabled={isLoading}
+          onClick={() => (open ? cancel() : setOpen(true))}
+          className="inline-flex min-h-8 items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-800"
+        >
+          <Flag size={13} aria-hidden />
+          {label}
+        </button>
+      )}
+      {(onCancel || open) && (
         <fieldset
           disabled={isLoading}
-          className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-slate-800"
+          className={
+            onCancel
+              ? "min-w-0 space-y-4 text-sm text-[#18181b]"
+              : "min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-slate-800"
+          }
         >
           <label className="block font-semibold">
             What’s wrong?

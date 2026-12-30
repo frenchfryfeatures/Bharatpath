@@ -361,7 +361,8 @@ export function ApplicationDetailScreen({
             <DetailBody
               app={app}
               messages={messages}
-              onBlockChange={() => void load(true)}
+              // Blocking hides this application too, so there is nothing to stay for.
+              onBlocked={() => onBack?.()}
               actionInFlight={actionInFlight}
               onWithdraw={onWithdraw}
               onConfirm={onConfirm}
@@ -399,7 +400,7 @@ export function ApplicationDetailScreen({
 // ---------------------------------------------------------------------------
 
 function DetailBody({
-  onBlockChange,
+  onBlocked,
   app,
   messages,
   actionInFlight,
@@ -407,7 +408,7 @@ function DetailBody({
   onConfirm,
   onDispute,
 }: {
-  onBlockChange: () => void;
+  onBlocked: () => void;
   app: ApplicationDetailResponse;
   messages: CandidateApplicationMessage[];
   actionInFlight: boolean;
@@ -415,7 +416,6 @@ function DetailBody({
   onConfirm: () => void;
   onDispute: () => void;
 }) {
-  const [blocked, setBlocked] = useState(false);
   const name = app.employer_name || 'Unknown employer';
   const initials = getInitials(name);
   const bg = pickFromString(name, [...MONOGRAM_BG]);
@@ -467,13 +467,10 @@ function DetailBody({
         jobId={app.job_id}
         name={name}
         content={app.job_title ?? name}
-        onChange={(value) => {
-          setBlocked(value);
-          onBlockChange();
-        }}
+        onChange={(blocked) => { if (blocked) onBlocked(); }}
       />
-      {!blocked && status.join && app.interview?.meeting_url && <InterviewCard app={app} />}
-      {!blocked && <ApplicationInterview jobId={app.job_id} />}
+      {status.join && app.interview?.meeting_url && <InterviewCard app={app} />}
+      <ApplicationInterview jobId={app.job_id} />
 
       {/* Hire confirmation panel (PENDING or DISPUTED) */}
       {app.hire_confirmation === 'PENDING' && (
@@ -542,7 +539,7 @@ function DetailBody({
       <TimelineCard history={app.history} currentStage={app.stage} />
 
       {/* Employer messages */}
-      {!blocked && messages.length > 0 && (
+      {messages.length > 0 && (
         <EmployerMessagesCard
           applicationId={app.id}
           employer={name}

@@ -53,7 +53,7 @@ function sectionFor(pathname: string): Section {
     return { title: "Board", subtitle: "Where your applications stand" };
   }
   if (pathname.startsWith("/student/score")) {
-    return { title: "Your Bharatpath Score", subtitle: "How your resume reads to employers" };
+    return { title: "Bharatpath Card", subtitle: "Preview, download or share your card" };
   }
   if (pathname.startsWith("/student/rewards")) {
     return { title: "Rewards", subtitle: "Your referral points" };

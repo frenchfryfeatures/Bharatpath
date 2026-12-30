@@ -4,6 +4,7 @@
 // mobile-app/tests/{plan-page,home-setup,missing-score,offers-consent}.cjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { component, drawn, nodes, tick, words } from "./support/component.mjs";
 
 const own = (file, modules = {}, globals) => component(file, modules, globals).exports;
@@ -318,38 +319,53 @@ test("a yes that could not be saved is said, and holds nothing else up", async (
 
 // --- the card to share --------------------------------------------------------------
 const picture = own("features/student/score/share-picture.ts", { "@/features/student/formatters": formatters });
-function draw(cardWords) {
-  const texts = [];
+/** Everything the card draws, in order: the words with where they stand, and the pictures. */
+function drawing(cardWords, logo = null, art = null) {
+  const texts = new Map(), images = [];
   picture.drawCard({
-    clearRect() {}, fillRect() {}, drawImage() {}, fillText: (text) => texts.push(text), measureText: (text) => ({ width: text.length * 20 }),
-  }, cardWords, null);
-  return texts.join(" ");
+    clearRect() {}, fillRect() {}, beginPath() {}, roundRect() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, createLinearGradient: () => ({ addColorStop() {} }),
+    drawImage: (image, ...where) => images.push([image, ...where]), fillText: (text, x, y) => texts.set(text, y), measureText: (text) => ({ width: text.length * 20 }),
+  }, cardWords, logo, art);
+  return { texts, images };
 }
+const draw = (cardWords) => [...drawing(cardWords).texts.keys()].join(" ");
 
-test("the exact score is on the card and in the words only when they ask for it", () => {
-  const card = { exact: null, band: "Solid", details: "Asha Rao · Machinist · Pune", date: "DEC 2026" };
+test("the image, caption and accessible description always include the score and band", () => {
+  const card = { exact: 830, band: "Solid", details: "Asha Rao · Machinist · Pune", date: "DEC 2026" };
   for (const text of [draw(card), picture.cardCaption(card), picture.cardInWords(card)]) {
+    assert.match(text, /830.*1000|1000.*830/);
     assert.match(text, /Solid/);
-    assert.doesNotMatch(text, /830|1000/);
   }
   assert.match(draw(card), /SCORED FROM MY RESUME · DEC 2026/);
-  const exact = { ...card, exact: 830 };
-  for (const text of [draw(exact), picture.cardCaption(exact), picture.cardInWords(exact)]) assert.match(text, /830.*1000|1000.*830/);
 });
 
 test("a long name is shortened on the card, not drawn past its edge", () => {
   const long = Array(40).fill("Venkatanarasimha").join(" ");
-  assert.match(draw({ exact: null, band: "Solid", details: long, date: "DEC 2026" }), /…/);
+  assert.match(draw({ exact: 830, band: "Solid", details: long, date: "DEC 2026" }), /…/);
+});
+
+test("the score and band stand at the foot of the card, over a picture that fills it", () => {
+  const card = { exact: 830, band: "Solid", details: "Asha Rao · Machinist · Pune", date: "DEC 2026" };
+  const { texts: at, images } = drawing(card, "logo", "art");
+  const { width, height } = picture.CARD;
+  assert.ok(at.get("830") > height * 0.6, `the number is at ${at.get("830")}`);
+  assert.ok(at.get("Solid") > at.get("830") && at.get("Solid") < at.get(card.details));
+  assert.deepEqual(images[0], ["art", 0, 0, width, height]);
+  assert.equal(images[1][0], "logo", "the picture is behind the logo");
+  // Without its picture it is still a card.
+  assert.equal(drawing(card).images.length, 0);
+  const art = fs.readFileSync(new URL(`../public${picture.CARD_ART}`, import.meta.url), "utf8");
+  assert.match(art, new RegExp(`width="${width}" height="${height}"`), "a browser will not draw a picture with no size of its own");
 });
 
 function sharePage({ score = { status: "READY", value: 830, band: "SOLID" }, files = true } = {}) {
   const went = [];
-  const show = page("features/student/score/share-card.tsx", "ShareCard", {}, {
+  const show = page("features/student/score/share-card.tsx", "ShareCard", {score}, {
     "next/navigation": { useRouter: () => ({ replace: (to) => went.push(to) }) },
     "@/features/student/formatters": formatters,
     "./share-picture": { ...picture, loadCardFonts: async () => {} },
     "@/store/student": {
-      useGetStudentScoreQuery: () => answered(score), useGetStudentProfileQuery: () => answered({ fullName: "Asha Rao", city: "Pune" }),
+      useGetStudentProfileQuery: () => answered({ fullName: "Asha Rao", city: "Pune" }),
       useGetResumeVersionsQuery: () => answered([{ resumeVersionId: "v1", current: true, confirmedAt: "2026-12-20T00:00:00Z" }]),
       useGetResumeVersionQuery: () => answered({ structuredResume: { education: [{ field_of_study: "Machinist" }], location: "" } }),
     },
@@ -357,11 +373,10 @@ function sharePage({ score = { status: "READY", value: 830, band: "SOLID" }, fil
   return { show, went };
 }
 
-test("the card page: only the band until the switch is on, and a way to share on every browser", () => {
+test("the card page: the exact score on first render, and a way to share on every browser", () => {
   const { show } = sharePage();
   assert.match(find(show(), "canvas").props["aria-label"], /Solid\. Asha Rao · Machinist · Pune\. Scored from my resume, DEC 2026/);
-  assert.doesNotMatch(find(show(), "canvas").props["aria-label"], /830/);
-  nodes(show()).find((node) => node.props?.role === "switch").props.onClick();
+  assert.equal(nodes(show()).some((node) => node.props?.role === "switch"), false);
   assert.match(find(show(), "canvas").props["aria-label"], /830 \/ 1000/);
   assert.ok(pressable(show(), "Share"));
   const without = sharePage({ files: false }).show();
@@ -372,7 +387,7 @@ test("the card page: only the band until the switch is on, and a way to share on
 test("with no score there is no card", () => {
   const { show, went } = sharePage({ score: { status: "PENDING", value: null } });
   assert.equal(find(show(), "canvas"), undefined);
-  assert.deepEqual(went, ["/student/score"]);
+  assert.deepEqual(went, [], "a pending score stays on the current route");
 });
 
 // --- Home ----------------------------------------------------------------------------

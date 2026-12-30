@@ -15,7 +15,7 @@ import {
   JobDescriptionView,
 } from "@/features/jobs";
 import { useGetStudentJobQuery } from "@/store/student";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { EmployerSafety } from "@/features/student/support/employer-safety";
 import { ReportMessage } from "@/features/student/support/report-message";
 import { useGetApplicationMessagesQuery } from "@/store/student/learning.api";
@@ -68,7 +68,7 @@ export function ApplicationDetail() {
   const params = useParams<{ id: string }>();
   const application = useGetStudentApplicationQuery(params.id);
   const messages = useGetApplicationMessagesQuery(params.id);
-  const [blockedJob, setBlockedJob] = useState("");
+  const router = useRouter();
   const [withdraw, withdrawState] = useWithdrawStudentApplicationMutation();
   const [confirmHire, confirmState] = useConfirmStudentHireMutation();
   const [disputeHire, disputeState] = useDisputeStudentHireMutation();
@@ -212,20 +212,17 @@ export function ApplicationDetail() {
               jobId={item.jobId}
               name={employer}
               content={item.jobTitle ?? employer}
-              onChange={(blocked) => {
-                setBlockedJob(blocked ? item.jobId : "");
-                void messages.refetch();
-                void application.refetch();
-              }}
+              // Blocking hides this application too, so there is nothing to stay for.
+              onChange={(blocked) => { if (blocked) router.replace("/student/board"); }}
             />
           </section>
 
           <div className="flex flex-col gap-3">
-            {blockedJob !== item.jobId && <ApplicationInterview jobId={item.jobId} />}
+            <ApplicationInterview jobId={item.jobId} />
             {!status.join && (
               <p className="text-sm text-slate-700">{status.hint}</p>
             )}
-            {blockedJob !== item.jobId && status.join && item.interview ? (
+            {status.join && item.interview ? (
               <StudentCard>
                 <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#4A3E8F]">
                   Interview scheduled
@@ -318,7 +315,7 @@ export function ApplicationDetail() {
               </PillButton>
             </StudentCard>
           )}
-          {blockedJob === item.jobId ? null : messages.data && messages.data.length > 0 ? (
+          {messages.data && messages.data.length > 0 ? (
             <StudentCard>
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">

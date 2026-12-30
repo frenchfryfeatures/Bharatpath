@@ -79,10 +79,11 @@ test("a plan and its prices stay on the page when a refresh is lost", () => {
 
 const READY = { status: "READY", value: 812, band: "STRONG", computedAt: null };
 const scorePage = (score) => view("features/student/score/score-reveal.tsx", "ScoreReveal", {}, {
+  "./share-card": { ShareCard: ({ score }) => String(score.value) },
   "next/navigation": { useRouter: () => ({ push() {} }) },
   "@/features/student/formatters": { bandLabel: String },
   "./use-pending-score": { usePendingScore() {} },
-  "@/store/student": { useGetStudentScoreQuery: () => score, useGetStudentScoreScaleQuery: () => answered(undefined) },
+  "@/store/student": { useGetStudentScoreQuery: () => score },
   "./missing-score": own("features/student/score/missing-score.ts"),
 })();
 

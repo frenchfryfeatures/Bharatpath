@@ -530,6 +530,14 @@ def _employer_active() -> Any:
     return func.job_accepts_applications(Job.id)
 
 
+def _visible_employer() -> Any:
+    """Use the bound viewer for both search results and direct links."""
+    return ~func.employer_contact_blocked(
+        func.nullif(func.current_setting("app.user_id", True), "").cast(PGUUID(as_uuid=True)),
+        Job.tenant_id,
+    )
+
+
 def _listed() -> Any:
     """Only PUBLIC jobs of an active organisation are searchable. PRIVATE
     and INVITE_ONLY jobs are published but unlisted: reachable by id (a
@@ -539,10 +547,7 @@ def _listed() -> Any:
     return and_(
         func.coalesce(Job.details["settings"]["visibility"].astext, "PUBLIC") == "PUBLIC",
         _employer_active(),
-        ~func.employer_contact_blocked(
-            func.nullif(func.current_setting("app.user_id", True), "").cast(PGUUID(as_uuid=True)),
-            Job.tenant_id,
-        ),
+        _visible_employer(),
     )
 
 
@@ -699,12 +704,16 @@ async def board_skills(session: AsyncSession, *, query: str | None, limit: int) 
 async def get_board_job(session: AsyncSession, *, job_id: uuid.UUID) -> Job | None:
     """One published job, or None -- a draft, paused or closed job reads as absent."""
     result = await session.execute(
-        select(Job).where(Job.id == job_id, Job.status == "PUBLISHED", _employer_active())
+        select(Job).where(
+            Job.id == job_id, Job.status == "PUBLISHED", _employer_active(), _visible_employer()
+        )
     )
     return result.scalar_one_or_none()
 
 
-async def jobs_by_id(session: AsyncSession, *, job_ids: list[uuid.UUID]) -> list[Job]:
+async def jobs_by_id(
+    session: AsyncSession, *, job_ids: list[uuid.UUID], visible_only: bool = False
+) -> list[Job]:
     """Jobs by id, **whatever their status**, as far as the policy allows.
 
     For the candidate's Application Board, which must still name a job that
@@ -713,7 +722,10 @@ async def jobs_by_id(session: AsyncSession, *, job_ids: list[uuid.UUID]) -> list
     """
     if not job_ids:
         return []
-    result = await session.execute(select(Job).where(Job.id.in_(job_ids)))
+    stmt = select(Job).where(Job.id.in_(job_ids))
+    if visible_only:
+        stmt = stmt.where(_visible_employer())
+    result = await session.execute(stmt)
     return list(result.scalars().all())
 
 

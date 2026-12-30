@@ -2,8 +2,7 @@ import { UI_SCORE_MAX } from "@/features/student/formatters";
 
 /** What the Bharatpath Card says. */
 export interface CardWords {
-  /** Null while the switch is off: then the number is nowhere on the card. */
-  exact: number | null;
+  exact: number;
   band: string;
   /** Name, field of study and city. */
   details: string;
@@ -12,18 +11,24 @@ export interface CardWords {
 }
 
 export const CARD = { width: 1080, height: 1350 } as const;
-const EDGE = 84;
+const EDGE = 81;
 const FONT = '"General Sans", sans-serif';
+
+/** The picture's own purple, from the bottom left to the top right, for when it did not load. */
+const PURPLES = ["#2A1A7E", "#3D2AA4", "#5F48D6"];
+const LILAC = "#C9BCFB";
+/** The picture behind the words. The app draws the same one (`components/cards/cardArtXml.ts`). */
+export const CARD_ART = "/images/bharatpath-card.svg";
 
 /** The words beside the picture: they say no more than the card. */
 export function cardCaption({ exact, band }: Pick<CardWords, "exact" | "band">): string {
-  const reached = exact === null ? `${band} band` : `${exact}/${UI_SCORE_MAX} (${band})`;
+  const reached = `${exact}/${UI_SCORE_MAX} (${band})`;
   return `I reached ${reached} on BharatPath! Verify your Bharatpath Score and get discovered by top employers.`;
 }
 
 /** The same card in words, for somebody who cannot see the picture. */
 export function cardInWords({ exact, band, details, date }: CardWords): string {
-  return [`BharatPath. ${exact === null ? band : `${exact} / ${UI_SCORE_MAX}, ${band}`}`, details, ["Scored from my resume", date].filter(Boolean).join(", ")].filter(Boolean).join(". ");
+  return [`BharatPath. ${exact} / ${UI_SCORE_MAX}, ${band}`, details, ["Scored from my resume", date].filter(Boolean).join(", ")].filter(Boolean).join(". ");
 }
 
 /** The first drawing would be in another font without this: a canvas does not wait for ours. */
@@ -48,10 +53,11 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number, mo
   return shown;
 }
 
-/** Draws the card. What is on screen is this same picture, so sharing it says no more than they saw. */
-export function drawCard(context: CanvasRenderingContext2D, words: CardWords, logo: CanvasImageSource | null): void {
+/** Draws the card, over the purple alone when the picture did not load. What is on screen is this same picture, so sharing it says no more than they saw. */
+export function drawCard(context: CanvasRenderingContext2D, words: CardWords, logo: CanvasImageSource | null, art: CanvasImageSource | null): void {
   const { width, height } = CARD;
   const inside = width - EDGE * 2;
+  const logoSize = 96;
   const write = (text: string, x: number, y: number, weight: number, size: number, colour: string) => {
     context.font = `${weight} ${size}px ${FONT}`;
     context.fillStyle = colour;
@@ -59,23 +65,45 @@ export function drawCard(context: CanvasRenderingContext2D, words: CardWords, lo
     return context.measureText(text).width;
   };
   /** The largest size up to `size` at which it fits on one line. */
-  const writeOne = (text: string, y: number, size: number, colour: string) => {
+  const writeOne = (text: string, y: number, size: number, colour: string, available = inside) => {
     context.font = `700 ${size}px ${FONT}`;
-    const fitted = Math.min(size, Math.floor((size * inside) / Math.max(1, context.measureText(text).width)));
+    const fitted = Math.min(size, Math.floor((size * available) / Math.max(1, context.measureText(text).width)));
     return write(text, EDGE, y, 700, fitted, colour);
   };
 
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "#5F4DB2";
+  const purple = context.createLinearGradient(0, height, width, 0);
+  PURPLES.forEach((colour, at) => purple.addColorStop(at / 2, colour));
+  context.fillStyle = purple;
   context.fillRect(0, 0, width, height);
+  if (art) context.drawImage(art, 0, 0, width, height);
   context.textBaseline = "alphabetic";
 
-  if (logo) context.drawImage(logo, EDGE, EDGE, 80, 80);
-  const brand = EDGE + (logo ? 104 : 0);
-  const first = write("Bharat", brand, EDGE + 58, 700, 52, "#FFFFFF");
-  write("Path", brand + first, EDGE + 58, 700, 52, "#FF8A26");
+  if (logo) {
+    // The logo's navy is lost on purple.
+    context.fillStyle = "#FFFFFF";
+    context.beginPath();
+    context.roundRect(EDGE, EDGE, logoSize, logoSize, 24);
+    context.fill();
+    context.drawImage(logo, EDGE + 14, EDGE + 14, logoSize - 28, logoSize - 28);
+  }
+  const brand = EDGE + (logo ? logoSize + 24 : 0);
+  const first = write("Bharat", brand, EDGE + 68, 700, 57, "#FFFFFF");
+  write("Path", brand + first, EDGE + 68, 700, 57, "#FF8A26");
 
-  write(["SCORED FROM MY RESUME", words.date].filter(Boolean).join(" · "), EDGE, height - EDGE, 500, 34, "rgba(255,255,255,0.72)");
+  // A calendar, as an outline, before the date.
+  const foot = height - EDGE;
+  context.strokeStyle = LILAC;
+  context.lineWidth = 4;
+  context.lineCap = "round";
+  context.beginPath();
+  context.roundRect(EDGE + 2, foot - 27, 34, 30, 6);
+  for (const [x1, y1, x2, y2] of [[2, -16, 36, -16], [11, -33, 11, -23], [27, -33, 27, -23]]) {
+    context.moveTo(EDGE + x1, foot + y1);
+    context.lineTo(EDGE + x2, foot + y2);
+  }
+  context.stroke();
+  write(["SCORED FROM MY RESUME", words.date].filter(Boolean).join(" · "), EDGE + 56, foot, 500, 34, LILAC);
   context.font = `500 44px ${FONT}`;
   const lines = words.details ? wrap(context, words.details, inside, 2) : [];
   let y = height - EDGE - 62;
@@ -83,15 +111,17 @@ export function drawCard(context: CanvasRenderingContext2D, words: CardWords, lo
     write(line, EDGE, y, 500, 44, "rgba(255,255,255,0.92)");
     y -= 58;
   }
+  const divider = y - 12;
   context.fillStyle = "rgba(255,255,255,0.25)";
-  context.fillRect(EDGE, y - 12, inside, 3);
-  y -= 66;
+  context.fillRect(EDGE, divider, inside, 3);
 
-  if (words.exact === null) {
-    writeOne(words.band, y, 140, "#FFFFFF");
-    return;
-  }
-  writeOne(words.band, y, 76, "#FFFFFF");
-  const number = write(String(words.exact), EDGE, y - 108, 700, 248, "#FFFFFF");
-  write(`/ ${UI_SCORE_MAX}`, EDGE + number + 28, y - 108, 500, 52, "rgba(255,255,255,0.75)");
+  // The band, and the number above it, stand on the divider at the foot.
+  const bandLine = divider - 56;
+  const baseline = bandLine - 112;
+  const maximum = `/ ${UI_SCORE_MAX}`;
+  context.font = `500 48px ${FONT}`;
+  const available = inside - context.measureText(maximum).width - 28;
+  const number = writeOne(String(words.exact), baseline, 270, "#FFFFFF", available);
+  write(maximum, EDGE + number + 28, baseline, 500, 48, LILAC);
+  writeOne(words.band, bandLine, 80, "#FFD95A");
 }

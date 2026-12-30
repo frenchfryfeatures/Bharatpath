@@ -64,6 +64,7 @@ async function open([file, name, props = {}], answers = {}) {
   const shared = {
     react: page.react,
     'react/jsx-runtime': page.jsx,
+    './CandidateCard': { CandidateCard: 'CandidateCard' },
     'react-native': reactNative,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@/hooks/useLogout': { useLogout: () => async () => { went.push('log out'); } },
@@ -80,7 +81,7 @@ async function open([file, name, props = {}], answers = {}) {
     '@/services/api/client': client,
   };
   shared['@/services/api/subscription'] = load('services/api/subscription.ts', shared);
-  shared['@/services/api/scoring'] = { ...load('services/api/scoring.ts', shared), getScoreScale: async () => null };
+  shared['@/services/api/scoring'] = { ...load('services/api/scoring.ts', shared) };
   if (props.signUp) shared['./SignUpLinks'] = load('screens/subscription/SignUpLinks.tsx', shared);
   shared['@/services/api/referrals'] = load('services/api/referrals.ts', shared);
   shared['@/screens/onboarding/CollegeReferralConsentScreen'] = load('screens/onboarding/CollegeReferralConsentScreen.tsx', shared);
@@ -347,19 +348,23 @@ test('without a plan of their own, nothing is said to extend', async () => {
   }
 });
 
-test('a ready score keeps card sharing without the extra score information and links', async () => {
+const preview = (page) => page.all().find((node) => node.type === 'CandidateCard')?.props;
+
+test('a ready score opens the card without an extra sharing step', async () => {
   const { page } = await open(SCORE_PAGE);
-  assert.ok(page.shows('812') && page.shows('Share your Bharatpath Card'), page.text());
+  assert.equal(preview(page)?.scoreNum, 812);
+  assert.ok(preview(page)?.band);
+  assert.equal(page.all().filter((node) => node.type === 'Pressable').length, 0);
   assert.doesNotMatch(page.text(), /point-by-point|Last computed|Continue to home|Bharatpath Score details|Update your resume/i);
 });
 
 test('the score stays when coming back to it cannot reach the server', async () => {
   const { page, server, comeBack } = await open(SCORE_PAGE);
-  assert.ok(page.shows('812'), page.text());
+  assert.ok((preview(page)?.scoreNum === 812), page.text());
   for (const failure of [LOST, new ApiError(503, 'unavailable', 'The server is busy')]) {
     server['GET /candidate/score/me'] = refuses(failure);
     await comeBack();
-    assert.ok(page.shows('812'), page.text());
+    assert.ok((preview(page)?.scoreNum === 812), page.text());
   }
 });
 
@@ -367,12 +372,12 @@ test('the score gives way when the plan has ended', async () => {
   const { page, server, comeBack } = await open(SCORE_PAGE);
   server['GET /candidate/score/me'] = refuses(PLAN_ENDED);
   await comeBack();
-  assert.ok(page.shows('See membership plans') && !page.shows('812'), page.text());
+  assert.ok(page.shows('See membership plans') && !(preview(page)?.scoreNum === 812), page.text());
 });
 
 test('a first visit to the score that cannot reach the server can be tried again', async () => {
   const { page, server } = await open(SCORE_PAGE, { 'GET /candidate/score/me': refuses(LOST) });
   server['GET /candidate/score/me'] = () => ({ status: 'READY', value: 812, band: 'STRONG', computed_at: null });
   await page.press('Try again');
-  assert.ok(page.shows('812'), page.text());
+  assert.ok((preview(page)?.scoreNum === 812), page.text());
 });

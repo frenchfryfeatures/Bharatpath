@@ -2,11 +2,13 @@
 
 import { givesWay } from "@/lib/api/error-message";
 import { useState } from "react";
-import { Ban } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import { Ban, Flag } from "lucide-react";
 import {
   useChangeEmployerBlockMutation,
   useLazyEmployerBlocksQuery,
 } from "@/store/student/support.api";
+import { showSuccessFeedback } from "@/lib/feedback/success-feedback";
 import { ReportMessage } from "./report-message";
 
 export function EmployerSafety({
@@ -14,12 +16,15 @@ export function EmployerSafety({
   name,
   content,
   onChange,
+  flagOnly = false,
 }: {
+  flagOnly?: boolean;
   jobId: string;
   name: string;
   content?: string;
   onChange?: (blocked: boolean) => void;
 }) {
+  const [open, show] = useState(false);
   const [check, query] = useLazyEmployerBlocksQuery();
   const [change, saving] = useChangeEmployerBlockMutation();
   const [confirm, ask] = useState(false);
@@ -40,17 +45,18 @@ export function EmployerSafety({
     try {
       await change({ job: current?.job_id ?? jobId, block }).unwrap();
       ask(false);
-      setNotice(
-        block ? "Employer blocked. Manage blocked employers in Support." : "Employer unblocked.",
-      );
+      // Over the next page too: what they were looking at may be hidden now.
+      showSuccessFeedback(block ? "Employer blocked. Unblock it any time in Support." : "Employer unblocked.");
       onChange?.(block);
     } catch {
       setNotice("Could not update this employer. Please try again.");
     }
   }
-  return (
+  const controls = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 text-xs text-slate-600">
-      <ReportMessage source={{ type: "job", jobId, employer: name, body: content || name }} />
+      {!flagOnly && (
+        <ReportMessage source={{ type: "job", jobId, employer: name, body: content || name }} />
+      )}
       {!confirm ? (
         <button
           type="button"
@@ -68,8 +74,8 @@ export function EmployerSafety({
           </strong>
           <p className="mt-1">
             {current
-              ? "Messages and invitations from this company will be visible again."
-              : "This hides messages, invitations and job recommendations from the entire company. Your existing applications stay on your board."}
+              ? "Messages, invitations, jobs and your applications with this company will be visible again."
+              : "This hides messages, invitations, jobs and your applications from the entire company, until you unblock it in Support."}
           </p>
           <div className="mt-2 flex gap-4">
             <button
@@ -92,6 +98,42 @@ export function EmployerSafety({
         </p>
       )}
     </div>
+  );
+
+  if (!flagOnly) return controls;
+
+  const close = () => {
+    setNotice("");
+    ask(false);
+    show(false);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Report employer or job"
+        title="Report employer or job"
+        aria-haspopup="dialog"
+        onClick={() => show(true)}
+        className="grid size-12 shrink-0 place-items-center rounded-full bg-white text-[#0A1931] shadow-[0_4px_12px_rgba(95,77,178,0.12)] transition hover:scale-[1.03] active:scale-[.97] focus-visible:outline-2 focus-visible:outline-[#5F4DB2]"
+      >
+        <Flag size={20} strokeWidth={2.2} aria-hidden />
+      </button>
+      <Modal
+        open={open}
+        onClose={close}
+        title="Report employer or job"
+        description={name}
+        variant="student"
+        panelClassName="max-w-[468px]"
+      >
+        <ReportMessage
+          source={{ type: "job", jobId, employer: name, body: content || name }}
+          onCancel={close}
+        />
+        <div className="mt-4 border-t border-slate-200 pt-2">{controls}</div>
+      </Modal>
+    </>
   );
 }
 

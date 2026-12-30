@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Prohibit } from 'phosphor-react-native';
+import React, { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/AppText';
+import { BottomSheet } from '@/components/layout/BottomSheet';
+import { Flag, Prohibit, X } from 'phosphor-react-native';
 import { AppAlert } from '@/components/feedback/AppAlert';
+import { AppToast } from '@/components/feedback/AppToast';
 import { changeEmployerBlock, employerBlocks, type EmployerBlock } from '@/services/api/support';
 import { ReportMessage } from './ReportMessage';
 
@@ -10,27 +13,30 @@ export function EmployerSafety({
   name,
   content,
   onChange,
+  flagOnly = false,
 }: {
+  flagOnly?: boolean;
   jobId: string;
   name: string;
   content?: string;
   onChange?: (blocked: boolean) => void;
 }) {
+  const [open, show] = useState(false);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [notice, notify] = useState('');
+  // Asked once the sheet has gone: an iPhone shows no popup over another one.
+  const askAfter = useRef(false);
 
   async function update(existing?: EmployerBlock) {
     setBusy(true);
     try {
       await changeEmployerBlock(existing?.job_id ?? jobId, !existing);
       setBlocked(!existing);
-      notify(
-        existing ? 'Employer unblocked.' : 'Employer blocked. Manage blocked employers in Support.',
-      );
+      // Over the next screen too: what they were looking at may be hidden now.
+      AppToast.success(existing ? 'Employer unblocked.' : 'Employer blocked. Unblock it any time in Support.');
       onChange?.(!existing);
     } catch {
-      notify('Could not update this employer. Please try again.');
+      AppToast.error('Could not update this employer. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -38,7 +44,6 @@ export function EmployerSafety({
 
   async function confirmBlock() {
     setBusy(true);
-    notify('');
     try {
       const [existing] = await employerBlocks(jobId);
       setBlocked(!!existing);
@@ -46,8 +51,8 @@ export function EmployerSafety({
       AppAlert.alert(
         action + ' ' + name + '?',
         existing
-          ? 'Messages and invitations from this company will be visible again.'
-          : 'This hides messages, invitations and job recommendations from the entire company. Your existing applications stay on your board.',
+          ? 'Messages, invitations, jobs and your applications with this company will be visible again.'
+          : 'This hides messages, invitations, jobs and your applications from the entire company, until you unblock it in Support.',
         [
           { text: 'Cancel', style: 'cancel' },
           {
@@ -58,20 +63,31 @@ export function EmployerSafety({
         ],
       );
     } catch {
-      notify('Could not check this employer. Try again.');
+      AppToast.error('Could not check this employer. Try again.');
     } finally {
       setBusy(false);
     }
   }
-  return (
+  function askOnceClosed() {
+    askAfter.current = true;
+    show(false);
+  }
+  function closed() {
+    if (!askAfter.current) return;
+    askAfter.current = false;
+    void confirmBlock();
+  }
+  const controls = (
     <View style={styles.container}>
       <View style={styles.row}>
-        <ReportMessage source={{ type: 'job', jobId, employer: name, body: content || name }} />
+        {!flagOnly && (
+          <ReportMessage source={{ type: 'job', jobId, employer: name, body: content || name }} />
+        )}
         <Pressable
           accessibilityRole="button"
           style={styles.action}
           disabled={busy}
-          onPress={confirmBlock}
+          onPress={flagOnly ? askOnceClosed : () => void confirmBlock()}
         >
           <Prohibit size={15} color="#992C24" />
           <Text style={styles.label}>
@@ -79,12 +95,55 @@ export function EmployerSafety({
           </Text>
         </Pressable>
       </View>
-      {notice ? (
-        <Text accessibilityLiveRegion="polite" style={styles.note}>
-          {notice}
-        </Text>
-      ) : null}
     </View>
+  );
+
+  if (!flagOnly) return controls;
+
+  const close = () => show(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Report employer or job"
+        accessibilityHint="Opens reporting and blocking options"
+        style={({ pressed }) => [styles.flag, pressed && { opacity: 0.75 }]}
+        onPress={() => show(true)}
+      >
+        <Flag size={21} weight="bold" color="#0A1931" />
+      </Pressable>
+      <BottomSheet visible={open} onClose={close} onClosed={closed} typing>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text accessibilityRole="header" style={styles.title}>
+              Report employer or job
+            </Text>
+            <Text style={styles.note} numberOfLines={2}>
+              {name}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close report"
+            onPress={close}
+            style={styles.close}
+          >
+            <X size={19} color="#0A1931" />
+          </Pressable>
+        </View>
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.sheetContent}
+        >
+          <ReportMessage
+            source={{ type: 'job', jobId, employer: name, body: content || name }}
+            onCancel={close}
+          />
+          <View style={styles.blockRow}>{controls}</View>
+        </ScrollView>
+      </BottomSheet>
+    </>
   );
 }
 
@@ -152,6 +211,37 @@ export function BlockedEmployers() {
 }
 
 const styles = StyleSheet.create({
+  flag: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'white',
+    shadowColor: '#5F4DB2',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  title: { fontWeight: '700', fontSize: 18, color: '#0A1931', marginBottom: 4 },
+  close: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
+    backgroundColor: '#F4F1FA',
+  },
+  sheetContent: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20, gap: 18 },
+  blockRow: { borderTopWidth: 1, borderTopColor: '#E6E1F0', paddingTop: 6 },
   container: { alignSelf: 'stretch' },
   row: {
     flexDirection: 'row',

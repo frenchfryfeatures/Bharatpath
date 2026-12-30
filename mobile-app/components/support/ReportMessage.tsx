@@ -5,7 +5,13 @@ import { ApiError } from '@/services/api/client';
 import { reportMessage } from '@/services/api/support';
 import { messageReport, reportReasons, type ReportSource } from '@/services/api/messageReport';
 
-export function ReportMessage({ source }: { source: ReportSource }) {
+export function ReportMessage({
+  source,
+  onCancel,
+}: {
+  source: ReportSource;
+  onCancel?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const ai = source.type === 'ai';
   const job = source.type === 'job';
@@ -23,6 +29,7 @@ export function ReportMessage({ source }: { source: ReportSource }) {
   const confirmation = 'Report sent. Check Support → Your disputes for the reply.';
   const ready = !!reason && (reason !== 'Other' || !!note.trim());
   function cancel() {
+    onCancel?.();
     setOpen(false);
     choose('');
     setNote('');
@@ -55,18 +62,20 @@ export function ReportMessage({ source }: { source: ReportSource }) {
     );
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open, disabled: busy }}
-        style={styles.toggle}
-        disabled={busy}
-        onPress={() => (open ? cancel() : setOpen(true))}
-      >
-        <Flag size={15} color="#52617A" />
-        <Text style={styles.note}>{label}</Text>
-      </Pressable>
-      {open && (
-        <View style={styles.panel}>
+      {!onCancel && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open, disabled: busy }}
+          style={styles.toggle}
+          disabled={busy}
+          onPress={() => (open ? cancel() : setOpen(true))}
+        >
+          <Flag size={15} color="#52617A" />
+          <Text style={styles.note}>{label}</Text>
+        </Pressable>
+      )}
+      {(onCancel || open) && (
+        <View style={onCancel ? styles.sheetPanel : styles.panel}>
           <Text style={styles.heading}>What’s wrong?</Text>
           {reportReasons.map((option) => (
             <Pressable
@@ -132,6 +141,7 @@ const styles = StyleSheet.create({
   },
   note: { color: '#52617A', fontSize: 13, lineHeight: 19 },
   heading: { color: '#0A1931', fontSize: 14, fontWeight: '600' },
+  sheetPanel: { gap: 10 },
   panel: {
     gap: 8,
     backgroundColor: 'white',

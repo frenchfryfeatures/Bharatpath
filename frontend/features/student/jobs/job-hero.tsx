@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The top of the student job page (2026-12-01 mockup): back and bookmark,
+ * The top of the student job page (2026-12-01 mockup): back, report and bookmark,
  * the employer's logo, title and company, the job's kind as chips, whether
  * the candidate can apply, the "Job details" card and the deadline. The
  * mobile app's `JobDetailScreen` draws the same page; change both together.
@@ -60,7 +60,7 @@ export function JobHero({
   savePending,
   onBack,
   onToggleSaved,
-  onApply,
+  safetyAction,
   onViewApplication,
 }: {
   listing: JobListing;
@@ -73,8 +73,7 @@ export function JobHero({
   savePending: boolean;
   onBack: () => void;
   onToggleSaved: () => void;
-  /** Absent when the banner should not open the apply flow. */
-  onApply?: () => void;
+  safetyAction: ReactNode;
   onViewApplication: () => void;
 }) {
   const jobType = labelOf(JOB_TYPE_LABELS, details.basics.job_type);
@@ -87,19 +86,22 @@ export function JobHero({
       listing={listing}
       onBack={onBack}
       action={
-        <RoundButton
-          label={saved ? "Remove from saved jobs" : "Save this job"}
-          pressed={saved}
-          disabled={savePending}
-          onClick={onToggleSaved}
-          active={saved}
-        >
-          <Bookmark
-            size={21}
-            strokeWidth={2.4}
-            className={saved ? "fill-[#5F4DB2] text-[#5F4DB2]" : undefined}
-          />
-        </RoundButton>
+        <div className="flex items-center gap-2.5">
+          {safetyAction}
+          <RoundButton
+            label={saved ? "Remove from saved jobs" : "Save this job"}
+            pressed={saved}
+            disabled={savePending}
+            onClick={onToggleSaved}
+            active={saved}
+          >
+            <Bookmark
+              size={21}
+              strokeWidth={2.4}
+              className={saved ? "fill-[#5F4DB2] text-[#5F4DB2]" : undefined}
+            />
+          </RoundButton>
+        </div>
       }
     >
       {jobType || employmentType || department || urgent ? (
@@ -115,14 +117,13 @@ export function JobHero({
         </div>
       ) : null}
 
-      <div className="mt-5">
+      <div className="mt-5 empty:hidden">
         <EligibilityBanner
           eligibility={listing.eligibility}
           noScore={noScore}
           experienceMet={listing.experienceMet}
           applied={applied}
           stage={applicationStage ?? null}
-          onApply={onApply}
           onViewApplication={onViewApplication}
         />
       </div>
@@ -266,7 +267,6 @@ function EligibilityBanner({
   experienceMet,
   applied,
   stage,
-  onApply,
   onViewApplication,
 }: {
   eligibility: JobListing["eligibility"];
@@ -274,7 +274,6 @@ function EligibilityBanner({
   experienceMet?: boolean;
   applied: boolean;
   stage: ApplicationStatus | null;
-  onApply?: () => void;
   onViewApplication: () => void;
 }) {
   const base = "flex w-full items-center gap-3 rounded-[20px] px-[18px] py-4 text-left";
@@ -309,27 +308,7 @@ function EligibilityBanner({
       </div>
     );
   }
-  if (eligibility === "ELIGIBLE") {
-    const inner = (
-      <>
-        <CheckCircle2 size={28} className="shrink-0 fill-[#1F6B45] text-white" aria-hidden="true" />
-        <span className="flex-1 text-[17px] font-semibold leading-6 text-[#1F6B45]">
-          You can apply to this job
-        </span>
-        {onApply ? (
-          <ChevronRight size={20} strokeWidth={2.6} className="shrink-0 text-[#0A1931]" aria-hidden="true" />
-        ) : null}
-      </>
-    );
-    const look = `${base} border border-[rgba(31,107,69,0.08)] bg-[#EAF5EE]`;
-    return onApply ? (
-      <button type="button" onClick={onApply} className={`${look} transition hover:bg-[#E0F0E6] active:scale-[.99]`}>
-        {inner}
-      </button>
-    ) : (
-      <div className={look}>{inner}</div>
-    );
-  }
+  if (eligibility === "ELIGIBLE") return null;
   // Neutral, not red (R11 - never shame the score).
   const pending = eligibility === "SCORE_PENDING";
   return (

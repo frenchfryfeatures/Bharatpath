@@ -149,12 +149,14 @@ async def test_config_is_admin_only_versioned_and_switches_off_metrics(
     staff = await _staff(mint_token)
     candidate = await _candidate(mint_token)
     old = (await client.get("/api/v1/admin/insights/config", headers=staff["headers"])).json()
-    changed = {**old, "metrics": {**old["metrics"], "views": False}}
+    changed = {"version": old["version"], "metrics": {**old["metrics"], "views": False}}
     try:
         saved = await client.put(
             "/api/v1/admin/insights/config", headers=staff["headers"], json=changed
         )
         assert saved.status_code == 200, saved.text
+        assert saved.json()["rollout_percent"] == 100
+        assert saved.json()["rules"] == old["rules"]
         stale = await client.put(
             "/api/v1/admin/insights/config", headers=staff["headers"], json=changed
         )
@@ -162,6 +164,18 @@ async def test_config_is_admin_only_versioned_and_switches_off_metrics(
         overview = (await client.get(BASE, headers=candidate["headers"])).json()
         assert "views" not in overview
         assert "views" not in overview["daily"]
+        # An older client sending a partial rollout cannot restrict the audience.
+        legacy = await client.put(
+            "/api/v1/admin/insights/config",
+            headers=staff["headers"],
+            json={**saved.json(), "rollout_percent": 0},
+        )
+        assert legacy.status_code == 200
+        assert legacy.json()["rollout_percent"] == 100
+        current_view = (await client.get(BASE, headers=candidate["headers"])).json()
+        assert current_view["enabled"]
+        assert "applications" in current_view
+        assert "views" not in current_view
     finally:
         current = (
             await client.get("/api/v1/admin/insights/config", headers=staff["headers"])

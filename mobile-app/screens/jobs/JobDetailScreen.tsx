@@ -11,7 +11,7 @@ import {postingRows} from '@/utils/postingRows';
  * Key rules enforced here (R11 / invariants):
  *  - NO score benchmark slider, NO "+26"/"−14" delta pills, NO "ONE FIX
  *    CLOSES THE GAP" card. The score is never explained.
- *  - ELIGIBLE → "You can apply to this job" + "Apply with my profile" CTA.
+ *  - ELIGIBLE → the apply action in the footer.
  *  - BELOW_THRESHOLD → "Not eligible for this job yet" (neutral, not red) +
  *    "Keep looking" CTA (no apply).
  *  - SCORE_PENDING → there is no score: `scoreForJob` says why, and what to do.
@@ -72,7 +72,6 @@ import {
 } from 'phosphor-react-native';
 import { Colors, Radii } from '@/theme/tokens';
 import { JobBriefcaseArt, JobFooterWave, JobHeroBackdrop } from '@/components/jobs/JobHeroArt';
-import { JobFeedback } from '@/components/jobs/JobFeedback';
 import { getMyScore } from '@/services/api/scoring';
 import { scoreForJob } from '@/screens/score/score-view';
 import { uniqueLocations } from '@/utils/jobLocations';
@@ -209,7 +208,6 @@ function experienceLabel(job: JobDisplay): string | null {
 const TXT_APPLIED_TITLE = "You've applied to this job";
 const TXT_APPLIED_SUB =
   "The employer will see your profile. You'll hear back under Track, Applications.";
-const TXT_ELIGIBLE_TITLE = 'You can apply to this job';
 const TXT_BELOW_TITLE = 'Not eligible for this job yet';
 const TXT_BELOW_SUB =
   'Keep building your profile and check back. You can still see the details.';
@@ -487,7 +485,6 @@ export function JobDetailScreen({
             experienceMet={job.experience_met !== false}
             applied={applied}
             stage={applicationStage ?? null}
-            onApply={isExternalApply || eligibility !== 'ELIGIBLE' ? undefined : () => { setApplyState({ kind: 'idle' }); setPreviewOpen(true); }}
             onViewApplication={onViewApplication}
           />
           {pastApplication ? (
@@ -620,12 +617,6 @@ export function JobDetailLayout({
           </View>
           <Text accessibilityRole="header" style={styles.title}>{job.title}</Text>
           <Text style={styles.company}>{employerName}</Text>
-          <EmployerSafety
-            jobId={job.id}
-            name={employerName}
-            content={job.title + '\n' + (job.description ?? '')}
-            onChange={(blocked) => { if (blocked) onBack?.(); }}
-          />
 
           {jobTypeLabel || employmentTypeLabel || department || urgent ? (
             <View style={styles.chipRow}>
@@ -668,11 +659,10 @@ export function JobDetailLayout({
           {!source && (
             <RecommendedJobsSection kind="matching-profile" limit={5} excludeJobId={job.id} heading="Recommended jobs" onJobPress={(id, exposure) => router.push({ pathname: '/job-detail', params: { id, exposure } } as any)} onBrowseJobs={() => router.push('/jobs' as any)} />
           )}
-          <JobFeedback />
         </View>
       </ScrollView>
 
-      {/* Back and bookmark float over the backdrop and stay put */}
+      {/* Back, report and bookmark float over the backdrop and stay put */}
       <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
         <Pressable
           style={({ pressed }) => [styles.roundBtn, pressed && styles.buttonPressed]}
@@ -683,7 +673,16 @@ export function JobDetailLayout({
         >
           <ArrowLeft size={20} color={Colors.navy} weight="bold" />
         </Pressable>
-        {bookmark}
+        <View style={styles.headerActions}>
+          <EmployerSafety
+            flagOnly
+            jobId={job.id}
+            name={employerName}
+            content={job.title + '\n' + (job.description ?? '')}
+            onChange={(blocked) => { if (blocked) onBack?.(); }}
+          />
+          {bookmark}
+        </View>
       </View>
 
       <View style={styles.stickyFooter}>
@@ -1042,7 +1041,6 @@ function EligibilityBanner({
   experienceMet = true,
   applied,
   stage,
-  onApply,
   onViewApplication,
 }: {
   eligibility: EligibilityStatus;
@@ -1050,7 +1048,6 @@ function EligibilityBanner({
   experienceMet?: boolean;
   applied: boolean;
   stage: ApplicationStage | null;
-  onApply?: () => void;
   onViewApplication?: () => void;
 }) {
   if (applied) {
@@ -1086,19 +1083,7 @@ function EligibilityBanner({
 
   switch (eligibility) {
     case 'ELIGIBLE':
-      return (
-        <Pressable
-          onPress={onApply}
-          disabled={!onApply}
-          accessibilityRole={onApply ? 'button' : undefined}
-          accessibilityLabel={onApply ? `${TXT_ELIGIBLE_TITLE}. Review resume and apply` : TXT_ELIGIBLE_TITLE}
-          style={({ pressed }) => [styles.banner, styles.bannerEligible, pressed && onApply && styles.buttonPressed]}
-        >
-          <CheckCircle size={22} color={Colors.green.fg} weight="fill" />
-          <Text style={[styles.bannerTitle, styles.bannerBody, { color: Colors.green.fg }]}>{TXT_ELIGIBLE_TITLE}</Text>
-          {onApply ? <CaretRight size={18} color={NAVY} weight="bold" /> : null}
-        </Pressable>
-      );
+      return null;
     case 'BELOW_THRESHOLD':
       // Neutral, not red (R11 - never shame the score).
       return (
@@ -1245,7 +1230,7 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, paddingBottom: 28 },
   briefcase: { position: 'absolute', right: 10 },
 
-  // Back and bookmark
+  // Back, report and bookmark
   topBar: {
     position: 'absolute',
     left: 0,
@@ -1254,6 +1239,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   roundBtn: {
     width: 42,
     height: 42,
@@ -1311,7 +1297,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 16,
   },
-  bannerEligible: { backgroundColor: '#EAF5EE', borderWidth: 1, borderColor: 'rgba(31, 107, 69, 0.08)' },
   bannerApplied: { backgroundColor: LAVENDER },
   bannerNeutral: { backgroundColor: Colors.surface.tint, borderWidth: 1, borderColor: Colors.surface.hairline, alignItems: 'flex-start' },
   bannerBody: { flex: 1, gap: 2 },

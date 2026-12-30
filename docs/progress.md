@@ -17,9 +17,22 @@ states. Newest entries first.
 - Website courses page: no "Skill Courses" or "Your progress" titles, and three tiles with icons. Refresh is on the empty
   list only.
 - One search box on Jobs, Courses, Board and Invites, website and app: the Jobs one.
-- Share card, app and website: the number and band stand at the foot, over faint study icons (the same places on both).
-  Not saved yet: it sits on another tool's unsaved rewrite of the same files.
-- Website: 1,233 tests pass, types and lint clean. The app's full run waits for the last change.
+- Share card, app and website: one plain picture behind it, after the reference the user sent (a cap on an open book, four
+  sparkles, a faint college), with the number and band at the foot. `frontend/public/images/bharatpath-card.svg` and the app's
+  `components/cards/cardArtXml.ts` are the same drawing, and a test holds them equal. Drawn here, without a designer.
+  It always says the exact score; the switch that hid the number is gone. The score page opens the card at once.
+- Blocking an employer now hides its jobs, its invitations and the student's applications to it, by list and by link, until
+  it is unblocked in Support. An employer still sees the application. The question says so, and the application page is left
+  afterwards. On an iPhone the question could not open over the job page's new report sheet, and no later popup could
+  either: it now waits for the sheet to close.
+- Job pages, website and app: reporting and blocking are behind a flag beside the bookmark. "You can apply to this job",
+  "Not interested" and "Hide employer" are gone. `JobFeedback` is left in both clients with nothing using it.
+- Insights: the rollout percentage no longer does anything. Every student has the sections staff leave on, so a live
+  percentage under 100 stops holding anybody back at the next deploy. Staff switch sections only; stored rules are kept.
+- **Still open, from the blocking feature of 29 December:** `candidate_employer_blocks` has no place in the erasure plan, so
+  an erased student's blocks stay, and the two block routes are not in `test_another_persons_rows.py`. Both tests fail
+  until that is done. The rest of the server suite passes.
+- Types and lint are clean. The app's full run waits for the last change; its new screens were not tried on a phone.
 
 ## 2026-12-29 — The website branch and the rest put together, and "Your path" on the left of sign-up
 

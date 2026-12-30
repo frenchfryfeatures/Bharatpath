@@ -54,7 +54,6 @@ import {
 } from "@/features/student/support/links";
 import { classifyApplyError, ScreeningForm } from "./screening-controls";
 import { JobFooter, ctaClass, primaryCta } from "./job-footer";
-import { JobFeedback } from "./job-feedback";
 import { JobFacts, JobHero } from "./job-hero";
 
 export function JobDetail() {
@@ -365,16 +364,18 @@ export function JobDetail() {
               savePending={saveState.isLoading}
               onBack={() => router.push("/student/jobs")}
               onToggleSaved={() => void toggleSaved()}
-              onApply={canSubmitApplication && !external ? () => void submitApplication() : undefined}
+              safetyAction={
+                <EmployerSafety
+                  flagOnly
+                  jobId={listing.id}
+                  name={listing.employerName || "Employer"}
+                  content={listing.title + "\n" + (listing.description ?? "")}
+                  onChange={(blocked) => { if (blocked) router.push("/student/jobs"); }}
+                />
+              }
               onViewApplication={() => router.push("/student/board")}
             />
             {listing.aiInterview ? <AiInterviewNotice kind={listing.aiInterview} /> : null}
-            <EmployerSafety
-              jobId={listing.id}
-              name={listing.employerName || "Employer"}
-              content={listing.title + "\n" + (listing.description ?? "")}
-              onChange={(blocked) => { if (blocked) router.push("/student/jobs"); }}
-            />
             <JobFacts listing={listing} details={details} />
           </>
         }
@@ -402,7 +403,6 @@ export function JobDetail() {
         ) : undefined}
       />
 
-      <JobFeedback />
       <JobFooter>
         {applyButton}
         {applied || listing.eligibility !== "ELIGIBLE" || external ? (

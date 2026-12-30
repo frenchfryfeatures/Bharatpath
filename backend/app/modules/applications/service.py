@@ -721,6 +721,8 @@ async def get_mine(
     party. The employer's notes and which recruiter acted stay with the
     employer."""
     row = await _mine(session, ctx, application_id, for_update=False)
+    if await employer_blocks.blocked(session, row.candidate_id, row.tenant_id):
+        raise ApplicationNotFoundError()
     summary = (await _respond(session, ctx, [row]))[0]
     events = await repository.events_for(session, application_id=row.id)
     return ApplicationDetailResponse(

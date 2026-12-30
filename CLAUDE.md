@@ -1995,16 +1995,22 @@ server, app and student website are built; the portals (P1, P2) are on their own
 
 ## The sign-up order, app and website — 2026-12-29
 
-- **Home and the profile page count the same thing** (2026-12-30). `GET /candidate/onboarding`
-  previews what approving the sign-up draft would keep only for a check page ahead; somebody
-  who has joined and has a saved resume is counted on what their profile holds. The check
-  screens send `?check=true` to be answered about the page instead.
 Your resume → Check your details → AI comments → the plans → the score being worked out →
 the score → notifications → Home (`mobile-app/app/index.tsx`, and the website's
 `features/student/onboarding`). The server still names the next step; comments and scoring
 are each client's own pages between two of its answers. **Release the server before the
 website**: it asks for `/candidate/onboarding`, `/profile/career` and `/referrals/claim`.
 
+- **A blocked employer is hidden from the student** (2026-12-30): its jobs, invitations, messages and their own
+  applications to it, by list and by id (404). A new student route that names an employer needs
+  `employer_contact_blocked`. Support is where a block is undone.
+- **The share card has one picture, kept twice** (2026-12-30): `frontend/public/images/bharatpath-card.svg` and the app's
+  `components/cards/cardArtXml.ts`. Change both; a test holds them equal.
+- **Insights has no rollout percentage** (2026-12-30). An old console may send one; it is stored as 100.
+- **Home and the profile page count the same thing** (2026-12-30). `GET /candidate/onboarding`
+  previews what approving the sign-up draft would keep only for a check page ahead; somebody
+  who has joined and has a saved resume is counted on what their profile holds. The check
+  screens send `?check=true` to be answered about the page instead.
 - **Comments are only to read** (`ResumeCommentsScreen.tsx`, `comments-step.tsx`): no edit link, no new ones on a
   press, no download, and the layout is not named. Nothing on that page may stop anyone.
 - **Never remove the notifications page without asking for the yes somewhere else**: it is

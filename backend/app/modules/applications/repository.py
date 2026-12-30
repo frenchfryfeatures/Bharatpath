@@ -250,7 +250,10 @@ async def candidate_board(
         "CLOSED": a.stage.in_(("WITHDRAWN", "EXPIRED", "REJECTED")),
         "ALL": a.id.is_not(None),
     }
-    owner = a.candidate_id == candidate_id
+    owner = and_(
+        a.candidate_id == candidate_id,
+        ~func.employer_contact_blocked(candidate_id, a.tenant_id),
+    )
     company = employers.c.legal_name
     # Tab totals and company choices describe the whole board, even when
     # a narrow search has no results.
@@ -308,7 +311,10 @@ async def list_for_candidate(
 ) -> list[Application]:
     """Newest first, keyset-paginated on `(created_at, id)`; `ix_applications_candidate`.
     `stages` narrows to one tab of the board; None is every stage."""
-    stmt = select(Application).where(Application.candidate_id == candidate_id)
+    stmt = select(Application).where(
+        Application.candidate_id == candidate_id,
+        ~func.employer_contact_blocked(candidate_id, Application.tenant_id),
+    )
     if stages is not None:
         stmt = stmt.where(Application.stage.in_(stages))
     if after is not None:
@@ -951,6 +957,7 @@ async def invitation_for_candidate(
             EmployerShortlist.id == shortlist_id,
             EmployerShortlist.candidate_id == candidate_id,
             EmployerShortlist.status != "SAVED",
+            ~func.employer_contact_blocked(candidate_id, EmployerShortlist.tenant_id),
         )
         .execution_options(populate_existing=True)
     )

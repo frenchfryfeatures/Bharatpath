@@ -13,11 +13,22 @@ const number = (rule, name) => Number(rule.match(new RegExp(`${name}[:=]\\s?\\{?
 // needs 7/6 of its size.
 test('the band on the shared card keeps its tails', () => {
   const source = read('screens/onboarding/ShareResultScreen.tsx');
-  for (const style of ['hugeBandText', 'revealedBandText']) {
+  for (const style of ['bigScoreText', 'revealedBandText']) {
     const rule = source.split(`  ${style}: {`)[1].split('}')[0];
     const [size, line] = [number(rule, 'fontSize'), number(rule, 'lineHeight')];
     assert.ok(line >= (size * 7) / 6, `${style}: ${line} for ${size}`);
   }
+});
+
+// The number and band stand at the foot of the card, over the picture the website has.
+test('the shared card keeps its number at the bottom, over the same picture as the website', () => {
+  const source = read('screens/onboarding/ShareResultScreen.tsx');
+  const rule = source.split('  exactScoreContainer: {')[1].split('}')[0];
+  assert.match(rule, /justifyContent: 'flex-end'/);
+  assert.match(source, /<CardArt \/>/);
+  const app = read('components/cards/cardArtXml.ts').match(/`(<svg[\s\S]+<\/svg>)`/)[1];
+  const website = read('../frontend/public/images/bharatpath-card.svg');
+  assert.equal(app, website.replace(/\r\n/g, '\n').trim());
 });
 
 // The home banner shrinks to fit. "Your next opportunity" is 196 wide at full

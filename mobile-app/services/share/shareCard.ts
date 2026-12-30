@@ -3,8 +3,7 @@
  *
  * The card is captured on screen (`ShareResultScreen`, react-native-view-shot)
  * as a JPEG and handed to the phone's share sheet. It used to be one line of
- * text. The image is what was on screen, so it says no more than the card:
- * the band, or the exact score only when the candidate turned that on.
+ * text. Both the image and the caption include the score and band.
  *
  * iOS takes the image and the caption together. Android's sheet takes a file
  * or text through these modules, not both, so there the image goes alone --
@@ -18,15 +17,14 @@ import { UI_SCORE_MAX } from '@/services/api/scoring';
 
 export interface ShareCardInput {
   imageUri: string | null;
-  showExact: boolean;
   score?: number;
   band?: string;
 }
 
 /** The caption: says no more than the card. */
-export function cardCaption({ showExact, score, band }: Omit<ShareCardInput, 'imageUri'>): string {
+export function cardCaption({ score, band }: Omit<ShareCardInput, 'imageUri'>): string {
   const bandStr = band ? `${band} band` : 'a verified Bharatpath Score';
-  const scoreStr = showExact && score ? `${score}/${UI_SCORE_MAX} (${band ?? 'verified'})` : bandStr;
+  const scoreStr = score != null ? `${score}/${UI_SCORE_MAX} (${band ?? 'verified'})` : bandStr;
   return `I reached ${scoreStr} on BharatPath! Verify your Bharatpath Score and get discovered by top employers.`;
 }
 

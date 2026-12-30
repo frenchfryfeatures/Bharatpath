@@ -23,7 +23,7 @@ from .schemas import ConfigRequest, RecruiterAction
 
 async def configuration(session: AsyncSession) -> dict[str, Any]:
     value, version = await repo.config(session)
-    return {**(value or default_config()), "version": version}
+    return {**(value or default_config()), "rollout_percent": 100, "version": version}
 
 
 async def configure(
@@ -31,7 +31,14 @@ async def configure(
 ) -> dict[str, Any]:
     if not ctx.can("insights.configure"):
         raise PermissionDeniedError()
-    value = payload.model_dump(exclude={"version"})
+    value = payload.model_dump(exclude={"version"}, exclude_none=True)
+    value["rollout_percent"] = 100
+    if payload.rules is None:
+        # Section-only edits keep the existing wording and order.
+        rules = (await configuration(session))["rules"]
+        if payload.metrics["strength"] and not any(rule["enabled"] for rule in rules):
+            rules = default_config()["rules"]
+        value["rules"] = rules
     version = await repo.append_config(session, value, payload.version)
     if version is None:
         raise ConflictError(
@@ -169,7 +176,7 @@ async def overview(session: AsyncSession, ctx: TenantContext, days: int) -> dict
         raise PermissionDeniedError()
     await set_transaction_user(session, ctx.user_id)
     config = await configuration(session)
-    enabled = ctx.user_id.int % 100 < config["rollout_percent"] and any(config["metrics"].values())
+    enabled = any(config["metrics"].values())
     if not enabled:
         return {"enabled": False, "metrics": config["metrics"], "days": days}
     # The admin connection joins only the requesting candidate's aggregates to
@@ -279,7 +286,7 @@ async def application_page(
     if ctx.role != "CANDIDATE":
         raise PermissionDeniedError()
     config = await configuration(session)
-    if not config["metrics"]["applications"] or ctx.user_id.int % 100 >= config["rollout_percent"]:
+    if not config["metrics"]["applications"]:
         return {"items": [], "next_offset": None}
     await audit_event(
         session,

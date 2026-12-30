@@ -1562,7 +1562,7 @@ async def board_jobs(
     user_id = await bind_candidate(session, ctx)
     found = {
         job.id: job
-        for job in await repository.jobs_by_id(session, job_ids=job_ids)
+        for job in await repository.jobs_by_id(session, job_ids=job_ids, visible_only=True)
         if job.status == "PUBLISHED"
     }
     jobs = [found[job_id] for job_id in dict.fromkeys(job_ids) if job_id in found]

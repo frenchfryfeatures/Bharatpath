@@ -239,9 +239,10 @@ test("the applications page counts nothing until the list has arrived", () => {
 test("an application whose messages cannot be read says so, and one that never came can be tried again", () => {
   const lost = { data: undefined, currentData: undefined, isError: true, error: { status: "FETCH_ERROR" }, refetch: "again" };
   const item = { id: "a1", stage: "VIEWED", hireConfirmation: "NONE", jobTitle: "Billing Executive", employerName: "Sharma Traders", history: [] };
-  const drawn = (application, messages) => {
+  const went = [];
+  const all = (application, messages) => {
     const page = component("features/student/board/application-detail.tsx", {
-      "next/navigation": { useParams: () => ({ id: "a1" }) },
+      "next/navigation": { useParams: () => ({ id: "a1" }), useRouter: () => ({ replace: (to) => went.push(to) }) },
       "@/features/student/formatters": { employerMonogram: () => "ST", formatDateTime: () => "", formatSalary: () => "" },
       "./board-filters": { statusFor: () => ({ key: "VIEWED" }), boardDate: () => "", eventTitle: () => "", meetingAvailable: () => false },
       "@/lib/api/error-message": component("lib/api/error-message.ts", { "./errors": { ApiError: Error } }).exports,
@@ -251,14 +252,21 @@ test("an application whose messages cannot be read says so, and one that never c
       },
       "@/store/student/learning.api": { useGetApplicationMessagesQuery: () => messages },
     }, { setInterval() {}, clearInterval() {} });
-    return nodes(page.render(() => page.exports.ApplicationDetail())).find((node) => node.type === "StudentErrorState");
+    return nodes(page.render(() => page.exports.ApplicationDetail()));
   };
+  const drawn = (...given) => all(...given).find((node) => node.type === "StudentErrorState");
   const answered = (data) => ({ data, currentData: data });
   const note = drawn(answered(item), lost);
   assert.match(note?.props.message ?? "", /messages from the employer could not be loaded/i);
   assert.equal(note.props.onRetry, "again");
   assert.equal(drawn(answered(item), answered([])), undefined, "no messages is not a fault");
   assert.equal(drawn(lost, answered([]))?.props.onRetry, "again");
+  // Blocking the employer hides this application too, so the page is left.
+  const safety = all(answered(item), answered([])).find((node) => node.type === "EmployerSafety");
+  safety.props.onChange(false);
+  assert.deepEqual(went, []);
+  safety.props.onChange(true);
+  assert.deepEqual(went, ["/student/board"]);
 });
 
 test("a job form that is locked says why before the locked fields, not after them", () => {

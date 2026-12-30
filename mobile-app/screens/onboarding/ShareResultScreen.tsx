@@ -1,4 +1,5 @@
 import { BrandWordmark } from "@/components/BrandWordmark";
+import { CardArt } from '@/components/cards/CardArt';
 import React, { useRef, useState } from 'react';
 import {
   View,
@@ -7,13 +8,13 @@ import {
   Pressable,
   ScrollView,
   Image,
-  Switch,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowLeft, ShareNetwork } from 'phosphor-react-native';
+import { ArrowLeft, CalendarBlank, ShareNetwork } from 'phosphor-react-native';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 
 /**
@@ -34,13 +35,8 @@ export interface ShareResultScreenProps {
   candidateCity?: string;
   scoreDate?: string;
   onBack?: () => void;
-  /**
-   * Receives the toggle (the exact Bharatpath Score only when it is on) and
-   * the card captured as a JPEG file, or `null` if the capture failed -- an
-   * older build without the view-shot module, say -- so the caller can fall
-   * back to sharing text.
-   */
-  onShare?: (showExact: boolean, imageUri: string | null) => void | Promise<void>;
+  /** Share the card image, or use the score caption if image capture failed. */
+  onShare?: (imageUri: string | null) => void | Promise<void>;
 }
 
 export function ShareResultScreen({
@@ -54,12 +50,13 @@ export function ShareResultScreen({
   onBack,
   onShare,
 }: ShareResultScreenProps) {
-  const [showExact, setShowExact] = useState(false);
   const [sharing, setSharing] = useState(false);
   const cardRef = useRef<View>(null);
+  // The number and band keep their share of the card, so on a narrow phone they stay under the picture.
+  const scale = Math.min(1, (Math.min(useWindowDimensions().width, 420) - Spacing.lg * 2) / 335);
+  const sized = (style: { fontSize: number; lineHeight: number }) => ({ fontSize: style.fontSize * scale, lineHeight: style.lineHeight * scale });
 
-  // The image is exactly what is on screen, so it says no more than the card:
-  // the band, or the exact score only when the toggle is on.
+  // Capture the preview with the exact score and band.
   const handleShare = async () => {
     if (sharing) return;
     setSharing(true);
@@ -75,7 +72,7 @@ export function ShareResultScreen({
       } catch {
         imageUri = null;
       }
-      await onShare?.(showExact, imageUri);
+      await onShare?.(imageUri);
     } finally {
       setSharing(false);
     }
@@ -128,51 +125,45 @@ export function ShareResultScreen({
               paints the canvas colour so the JPEG's rounded corners are not
               black (JPEG has no transparency). */}
           <View ref={cardRef} collapsable={false} style={styles.captureFrame}>
-          <View style={styles.shareCard}>
-            {/* Top Brand Logo Row */}
-            <View style={styles.brandRow}>
-              <Image
-                source={require('../../assets/icons/bharatpath-icon.png')}
-                style={styles.logoMark}
-                resizeMode="contain"
-              />
-              <BrandWordmark style={styles.brandName} light />
-            </View>
+            <View style={styles.shareCard}>
+              <CardArt />
 
-            {/* Main Result Content: Reveals score when toggled */}
-            <View style={styles.cardContent}>
-              {showExact ? (
-                <View style={styles.exactScoreContainer}>
-                  <View style={styles.scoreRow}>
-                    <Text
-                      style={styles.bigScoreText}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.7}
-                    >
-                      {score ?? '-'}
-                    </Text>
-                    <Text style={styles.maxScoreText} numberOfLines={1}>/ {maxScore}</Text>
-                  </View>
+              {/* Top Brand Logo Row */}
+              <View style={styles.brandRow}>
+                {/* The logo's navy is lost on purple. */}
+                <View style={styles.logoTile}>
+                  <Image
+                    source={require('../../assets/icons/bharatpath-icon.png')}
+                    style={styles.logoMark}
+                    resizeMode="contain"
+                  />
+                </View>
+                <BrandWordmark style={styles.brandName} light />
+              </View>
+
+              <View style={styles.exactScoreContainer}>
+                <View style={styles.scoreRow}>
                   <Text
-                    style={styles.revealedBandText}
+                    style={[styles.bigScoreText, sized(styles.bigScoreText)]}
+                    maxFontSizeMultiplier={1}
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.8}
+                    minimumFontScale={0.7}
                   >
-                    {bandName || 'Not scored yet'}
+                    {score ?? '-'}
                   </Text>
+                  <Text style={styles.maxScoreText} numberOfLines={1}>/ {maxScore}</Text>
                 </View>
-              ) : (
                 <Text
-                  style={styles.hugeBandText}
+                  style={[styles.revealedBandText, sized(styles.revealedBandText)]}
+                  maxFontSizeMultiplier={1}
                   numberOfLines={1}
                   adjustsFontSizeToFit
-                  minimumFontScale={0.65}
+                  minimumFontScale={0.8}
                 >
                   {bandName || 'Not scored yet'}
                 </Text>
-              )}
+              </View>
 
               {/* Candidate Info Footer */}
               <View style={styles.metaContainer}>
@@ -185,33 +176,15 @@ export function ShareResultScreen({
                     {detailsLine}
                   </Text>
                 ) : null}
-                <Text style={styles.dateMeta} numberOfLines={1}>
-                  SCORED FROM MY RESUME · {formattedDate}
-                </Text>
+                <View style={styles.dateRow}>
+                  <CalendarBlank size={15} color="#C9BCFB" />
+                  <Text style={styles.dateMeta} numberOfLines={1}>
+                    SCORED FROM MY RESUME · {formattedDate}
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
-          </View>
-
-          {/* Show Exact Number Toggle Section */}
-          <Pressable
-            style={styles.toggleCard}
-            onPress={() => setShowExact((prev) => !prev)}
-          >
-            <View style={styles.toggleTextContainer}>
-              <Text style={styles.toggleTitle}>Show my exact Bharatpath Score</Text>
-              <Text style={styles.toggleSubtitle}>
-                Off by default - only your band is shared
-              </Text>
-            </View>
-            <Switch
-              value={showExact}
-              onValueChange={setShowExact}
-              trackColor={{ false: '#E2DDEB', true: '#5F4DB2' }}
-              thumbColor="#FFFFFF"
-              ios_backgroundColor="#E2DDEB"
-            />
-          </Pressable>
 
           {/* Bottom Action: Share */}
           <View style={styles.actionButtonsRow}>
@@ -284,17 +257,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   captureFrame: {
-    // Square, so the corners outside the card's radius are cream, not
-    // transparent (a JPEG draws transparency as black).
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
+    // Fill the rounded corners with the page colour when capturing the JPEG.
     backgroundColor: '#FFFCF7',
   },
   shareCard: {
-    backgroundColor: '#5F4DB2', // Updated to match HTML
+    width: '100%',
+    backgroundColor: '#3D2AA4',
     borderRadius: 26,
     padding: 24,
     aspectRatio: 4 / 5,
-    minHeight: 380,
-    justifyContent: 'space-between',
+    minHeight: 350,
+    gap: 12,
     shadowColor: 'rgba(10, 25, 49, 0.4)',
     shadowOffset: { width: 0, height: 26 },
     shadowOpacity: 1,
@@ -307,29 +283,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  logoTile: {
+    padding: 5,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+  },
   logoMark: {
-    width: 22,
-    height: 22,
+    width: 20,
+    height: 20,
   },
   brandName: {
     fontFamily: 'GeneralSans-Bold',
-    fontSize: 15,
-    lineHeight: 18,
+    fontSize: 17,
+    lineHeight: 21,
     letterSpacing: -0.2,
     color: '#FFFFFF',
   },
-  cardContent: {
-    gap: 12,
-  },
-  hugeBandText: {
-    fontFamily: 'GeneralSans-Bold',
-    fontSize: 42,
-    lineHeight: 50,
-    letterSpacing: -1,
-    color: '#FFFFFF',
-  },
   exactScoreContainer: {
-    gap: 4,
+    flex: 1,
+    justifyContent: 'flex-end',
   },
   scoreRow: {
     flexDirection: 'row',
@@ -338,8 +310,9 @@ const styles = StyleSheet.create({
   },
   bigScoreText: {
     fontFamily: 'GeneralSans-Bold',
-    fontSize: 74,
-    lineHeight: 74,
+    flexShrink: 1,
+    fontSize: 72,
+    lineHeight: 84,
     letterSpacing: -2.5,
     color: '#FFFFFF',
   },
@@ -347,21 +320,20 @@ const styles = StyleSheet.create({
     fontFamily: 'SpaceMono-Regular',
     fontSize: 14,
     lineHeight: 20,
-    color: 'rgba(255, 255, 255, 0.65)',
-    paddingBottom: 8,
+    color: '#C9BCFB',
+    paddingBottom: 13,
   },
   revealedBandText: {
     fontFamily: 'GeneralSans-Bold',
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 24,
+    lineHeight: 28,
     letterSpacing: -0.5,
-    color: 'rgba(255, 255, 255, 0.95)',
+    color: '#FFD95A',
   },
   metaContainer: {
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.2)',
     paddingTop: 12,
-    marginTop: 4,
     gap: 4,
   },
   candidateDetails: {
@@ -370,46 +342,26 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: 'rgba(255, 255, 255, 0.9)',
   },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   dateMeta: {
+    flexShrink: 1,
     fontFamily: 'SpaceMono-Regular',
     fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.6,
-    color: 'rgba(255, 255, 255, 0.62)',
-  },
-  toggleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DDD6C7',
-    borderRadius: 16,
-    padding: 16,
-    gap: 16,
-  },
-  toggleTextContainer: {
-    flex: 1,
-    gap: 2,
-  },
-  toggleTitle: {
-    fontFamily: 'GeneralSans-Semibold',
-    fontSize: 15,
-    lineHeight: 20,
-    color: Colors.navy, // #0A1931
-  },
-  toggleSubtitle: {
-    fontFamily: 'GeneralSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#5F6B80',
+    color: '#C9BCFB',
   },
   actionButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md, // 12px
-    marginTop: 'auto',
-    paddingTop: Spacing.sm,
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
   },
   shareButton: {
     flex: 1,
