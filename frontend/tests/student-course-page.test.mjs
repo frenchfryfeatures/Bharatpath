@@ -142,3 +142,15 @@ test("a course price has both paise digits or none, wherever it is shown", () =>
     assert.match(page.text, /₹319\.20/);
   }
 });
+
+test("the course list opens on its counts and search, with no titles over them", () => {
+  const page = catalogue(answered(LISTED));
+  assert.doesNotMatch(page.text, /Skill Courses|Your progress/);
+  for (const label of ["Completed", "In progress", "Lessons done"]) assert.ok(page.text.includes(label), label);
+});
+
+test("an empty course list can be asked for again", () => {
+  const page = catalogue(answered([]));
+  const action = page.all("EmptyState")[0].props.action;
+  assert.match(words(action), /Refresh/);
+});

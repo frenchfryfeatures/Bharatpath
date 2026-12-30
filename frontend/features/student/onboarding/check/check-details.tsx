@@ -92,7 +92,7 @@ export function CheckDetails({ builder, state, source, nameNotice, busy, setBusy
   const savedAt = draft?.updated_at;
   useEffect(() => {
     let here = true;
-    readState().unwrap().then((next) => { if (here) setMissing(next.missing_fields); }, () => undefined);
+    readState(true).unwrap().then((next) => { if (here) setMissing(next.missing_fields); }, () => undefined);
     return () => { here = false; };
   }, [savedAt, readState]);
   useEffect(() => { window.scrollTo(0, 0); }, []);

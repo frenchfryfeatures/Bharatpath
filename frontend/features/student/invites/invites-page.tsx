@@ -1,5 +1,6 @@
 "use client";
 
+import { searchBoxClass, searchInputClass } from "@/features/student/components";
 import { EmployerSafety } from "@/features/student/support/employer-safety";
 import { useRef, useState } from "react";
 import { ArrowUpDown, Search, Mail, CheckCircle, CircleX } from "lucide-react";
@@ -167,8 +168,8 @@ export function InvitesPage() {
           </nav>
           {items.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <label className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-[#E6DECF] bg-white px-3 text-sm focus-within:ring-2 focus-within:ring-[#9A8CD4] sm:max-w-lg sm:flex-1">
-                <Search size={17} className="text-slate-500" />
+              <label className={searchBoxClass + " w-full sm:max-w-lg sm:flex-1"}>
+                <Search size={16} className="text-[#5F6B80]" />
                 <input
                   type="search"
                   aria-label="Search invitations"
@@ -178,7 +179,7 @@ export function InvitesPage() {
                     setSearch(e.target.value);
                     setLimit(20);
                   }}
-                  className="h-10 w-full min-w-0 outline-none"
+                  className={searchInputClass}
                 />
               </label>
               <SelectDropdown

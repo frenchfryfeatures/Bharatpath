@@ -34,6 +34,7 @@ import {
   type Invitation,
 } from '@/services/api/invitations';
 import { getInitials } from '@/utils/helpers';
+import { Colors } from '@/theme/tokens';
 import { boardDate } from './board-filters';
 import {
   answeredInviteText,
@@ -302,9 +303,9 @@ export function InvitesScreen({
           {all.length > 0 && (
             <>
               <View style={[s.row, s.search]}>
-                <MagnifyingGlass size={18} color="#52657B" />
+                <MagnifyingGlass size={16} color="#5F6B80" />
                 <TextInput
-                  style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular' }}
+                  style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular', fontSize: 15 }}
                   maxLength={120}
                   accessibilityLabel="Search invitations"
                   placeholder="Search by role or company"
@@ -457,10 +458,10 @@ const s = StyleSheet.create({
   search: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#E6DECF',
-    borderRadius: 13,
-    minHeight: 44,
-    paddingHorizontal: 11,
+    borderColor: Colors.surface.border,
+    borderRadius: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
   },
   card: {
     gap: 12,

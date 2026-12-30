@@ -12,7 +12,7 @@ from tests.integration.test_admin_console import _find, _staff
 from tests.integration.test_candidate_marketplace import _candidate
 from tests.integration.test_career_profile_versions import _details
 from tests.integration.test_education_taxonomy import add
-from tests.integration.test_resume_builder import ANSWERS, DETAILS, LEADS
+from tests.integration.test_resume_builder import ANSWERS, DETAILS, DRAFT, LEADS
 from tests.integration.test_student_onboarding import STATE
 
 pytestmark = pytest.mark.integration
@@ -119,3 +119,34 @@ async def test_insights_and_onboarding_agree_after_a_location_save(
         field["key"] for field in state["missing_fields"]
     ]
     assert all(s["gain"] == 0 for s in report["next_steps"])
+
+
+async def test_a_member_is_asked_nothing_their_saved_profile_holds(
+    client: Any, mint_token: Any
+) -> None:
+    """A draft left unfinished at sign-up is not their profile: Home counts what
+    is saved, as the profile and insights pages do."""
+    me = await _candidate(mint_token)
+    headers = me["headers"]
+    named = await client.put(f"{PROFILE}/name", headers=headers, json={"full_name": "Priya Sharma"})
+    assert named.status_code == 200, named.text
+    saved = await client.put(DETAILS, headers=headers, json={"details": ANSWERS})
+    assert saved.status_code == 200, saved.text
+    first = (await client.get(DRAFT, headers=headers)).json()["content"]
+    other = {"institution": "Another College", "qualification": "Post Graduation (Masters)"}
+    drafted = await client.put(
+        DRAFT,
+        headers=headers,
+        json={"template_key": "modern", "content": {**first, "education": [other]}},
+    )
+    assert drafted.status_code == 200, drafted.text
+
+    state = (await client.get(STATE, headers=headers)).json()
+    report = (await client.get("/api/v1/candidate/insights", headers=headers)).json()["strength"]
+    assert state["next_step"] == "HOME"
+    assert state["profile_percent"] == report["score"] == 100
+    assert state["missing_fields"] == []
+    # A check page asks about what is on the page, not what was saved before.
+    checking = (await client.get(f"{STATE}?check=true", headers=headers)).json()
+    assert checking["profile_percent"] < 100
+    assert checking["missing_fields"] != []

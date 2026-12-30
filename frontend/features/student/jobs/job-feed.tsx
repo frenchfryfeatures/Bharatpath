@@ -24,7 +24,7 @@ import {
 } from "@/store/student";
 import { useDebouncedSearch } from "@/lib/hooks/use-debounced-value";
 import { useCursorLoadMore } from "@/lib/pagination/use-cursor-load-more";
-import { EmptyState, JobCard, StudentErrorState } from "@/features/student/components";
+import { EmptyState, JobCard, StudentErrorState, searchBoxClass, searchInputClass } from "@/features/student/components";
 import { StudentPage } from "@/features/student/shell";
 import type { JobSort } from "@/features/student/types";
 import { ExternalJobCard } from "./external-job-card";
@@ -142,9 +142,9 @@ export function JobFeed() {
       <div className="flex flex-1 flex-col gap-5">
         <div className="flex flex-col gap-3.5">
           <div className="flex gap-2">
-            <label className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-[#E7E0D4] bg-white px-4 py-3">
+            <label className={`${searchBoxClass} flex-1`}>
               {jobs.isRefreshing ? <Loader2 size={16} aria-label="Updating jobs" className="animate-spin text-[#5F4DB2]" /> : <Search size={16} className="text-[#5F6B80]" />}
-              <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} placeholder="Role, company or skill" aria-label="Search jobs" className="min-w-0 flex-1 bg-transparent text-[16px] leading-5 text-[#0A1931] outline-none placeholder:text-[#8891a0] sm:text-[15px]" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} placeholder="Role, company or skill" aria-label="Search jobs" className={searchInputClass} />
               {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="-my-1.5 -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-[#5F6B80] transition-colors hover:text-[#0A1931] focus-visible:outline-2 focus-visible:outline-[#5F4DB2]"><X size={16} aria-hidden="true" /></button>}
             </label>
             <button type="button" onClick={() => setFiltersOpen(true)} aria-label="Open job filters" aria-haspopup="dialog" className="relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full border border-[#E7E0D4] bg-white text-[#0A1931] transition hover:border-[#C9BEEB] hover:bg-[#F7F4EC]">

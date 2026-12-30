@@ -60,8 +60,10 @@ CandidateOnly = Depends(require_role(CANDIDATE))
 
 
 @router.get("/onboarding", dependencies=[CandidateOnly], summary="The next student onboarding step")
-async def onboarding(user: CurrentUser, session: DbSession) -> OnboardingState:
-    return await onboarding_service.state(session, user)
+async def onboarding(user: CurrentUser, session: DbSession, check: bool = False) -> OnboardingState:
+    """`check` is for Check your details: what is still missing from what is on
+    that page, not from the profile as saved."""
+    return await onboarding_service.state(session, user, checking=check)
 
 
 @router.post(

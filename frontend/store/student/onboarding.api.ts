@@ -47,8 +47,9 @@ export interface ApproveResumeRequest {
 
 export const studentOnboardingApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getOnboardingState: builder.query<OnboardingState, void>({
-      query: () => "/candidate/onboarding",
+    getOnboardingState: builder.query<OnboardingState, boolean | void>({
+      // True on Check your details: what is missing from the page, not from the saved profile.
+      query: (check) => check ? "/candidate/onboarding?check=true" : "/candidate/onboarding",
       // Billing too: whatever settles a payment, on any page, opens the next step.
       providesTags: [{ type: "Student", id: "ONBOARDING" }, { type: "Billing", id: "CANDIDATE_SUBSCRIPTION" }],
     }),

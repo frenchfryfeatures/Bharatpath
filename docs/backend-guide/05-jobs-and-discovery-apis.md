@@ -853,6 +853,9 @@ show the draft.
 `score_due` requires access, approval and no earlier confirmation.
 `profile_percent` and `missing_fields` (key, label and editor `held_by`,
 either `RESUME` or `DETAILS`) include the pending review without saving it.
+For somebody already in, with a saved resume, they count the saved profile, as
+the profile and insights pages do. "Check your details" sends `?check=true` to
+have them count what is on the page instead.
 
 `applications_yesterday` is how many applications everybody sent yesterday, in
 Indian time, for the strip on "Your resume". It is counted once a day and is

@@ -79,7 +79,7 @@ export function CheckDetailsScreen({ builder, state, source, nameNotice, onBack,
   // What is still missing changes with every save.
   const savedAt = server?.updated_at;
   useEffect(() => {
-    void getOnboardingState().then((next) => { if (here.current) setMissing(next.missing_fields); }, () => undefined);
+    void getOnboardingState(true).then((next) => { if (here.current) setMissing(next.missing_fields); }, () => undefined);
   }, [savedAt]);
 
   const show = (part: Part) => setJump({ y: places.current[part] ?? 0 });

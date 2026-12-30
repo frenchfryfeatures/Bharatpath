@@ -9,6 +9,18 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-30 — Home's profile card, the courses page and the share card
+
+- Home said a profile was 94% while the profile page said it was complete. For a student already in, with a sign-up draft
+  never approved, Home counted what approving that draft would keep. It now counts the saved profile, as the profile and
+  insights pages do. It reaches the live app and website only when the server is deployed.
+- Website courses page: no "Skill Courses" or "Your progress" titles, and three tiles with icons. Refresh is on the empty
+  list only.
+- One search box on Jobs, Courses, Board and Invites, website and app: the Jobs one.
+- Share card, app and website: the number and band stand at the foot, over faint study icons (the same places on both).
+  Not saved yet: it sits on another tool's unsaved rewrite of the same files.
+- Website: 1,233 tests pass, types and lint clean. The app's full run waits for the last change.
+
 ## 2026-12-29 — The website branch and the rest put together, and "Your path" on the left of sign-up
 
 - `Rishabh/onboardingflow-website` and `Rishabh/onboardingflow` are one now, locally. A review found nothing lost from either.

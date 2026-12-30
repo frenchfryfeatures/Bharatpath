@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { StudentPage } from "@/features/student/shell";
-import { MonogramTile } from "@/features/student/components";
+import { MonogramTile, searchBoxClass, searchInputClass } from "@/features/student/components";
 import { employerMonogram } from "@/features/student/formatters";
 import type { JobApplication } from "@/features/student/types";
 import { BoardTabs } from "./board-tabs";
@@ -208,8 +208,8 @@ export function ApplicationBoard({ initialTab }: { initialTab?: string | string[
             onChange={(key) => apply({ ...changeTab(filters, key), q: search })}
           />
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <label className={control + " w-full sm:max-w-lg sm:flex-1"}>
-              <Search size={17} className="text-slate-500" />
+            <label className={searchBoxClass + " w-full sm:max-w-lg sm:flex-1"}>
+              <Search size={16} className="text-[#5F6B80]" />
               <input
                 aria-label="Search jobs or companies"
                 type="search"
@@ -217,7 +217,7 @@ export function ApplicationBoard({ initialTab }: { initialTab?: string | string[
                 value={search}
                 onChange={(e) => type(e.target.value)}
                 placeholder="Search by job title or company"
-                className="h-10 w-full min-w-0 text-[16px] outline-none sm:text-sm"
+                className={searchInputClass}
               />
             </label>
             <button

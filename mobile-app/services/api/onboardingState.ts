@@ -33,7 +33,9 @@ export interface OnboardingState {
   applications_yesterday: number | null;
 }
 
-export const getOnboardingState = () => apiRequest<OnboardingState>('/candidate/onboarding');
+/** `check` is Check your details: what is missing from the page, not from the saved profile. */
+export const getOnboardingState = (check = false) =>
+  apiRequest<OnboardingState>(check ? '/candidate/onboarding?check=true' : '/candidate/onboarding');
 
 export interface ApproveResumeRequest {
   /** The draft the student is looking at: 409 when another device changed it. */

@@ -311,8 +311,8 @@ export function CoursesListScreen({ onBack }: Props) {
             <ArrowLeft size={18} color={Colors.navy} weight="bold" />
           </Pressable>
 
-          <View style={[styles.searchBar, styles.topSearchBarActive]}>
-            <MagnifyingGlass size={16} color={Colors.brandAccent} weight="bold" />
+          <View style={styles.searchBar}>
+            <MagnifyingGlass size={16} color="#5F6B80" weight="bold" />
             <TextInput
               ref={searchInputRef}
               style={styles.searchInput}
@@ -442,7 +442,7 @@ export function CoursesListScreen({ onBack }: Props) {
                       accessibilityRole="search"
                       accessibilityLabel="Search skill courses"
                     >
-                      <MagnifyingGlass size={16} color={Colors.text.muted} weight="bold" />
+                      <MagnifyingGlass size={16} color="#5F6B80" weight="bold" />
                       <Text style={styles.searchPlaceholderText} numberOfLines={1}>
                         Search skill courses…
                       </Text>
@@ -724,9 +724,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topSearchBarActive: {
-    borderColor: Colors.brandAccent,
-  },
   backBtn: {
     width: 40,
     height: 40,
@@ -848,13 +845,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.opt10,
-    minHeight: 46,
-    paddingHorizontal: Spacing.opt14,
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 16,
     backgroundColor: Colors.surface.card,
     borderWidth: 1,
     borderColor: Colors.surface.border,
-    borderRadius: Radii.card,
+    borderRadius: 14,
   },
   searchBarPressed: {
     backgroundColor: Colors.indigoSemantic.bg,
@@ -871,7 +868,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 44,
     fontFamily: 'GeneralSans-Regular',
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.navy,
     paddingVertical: 0,
     textAlignVertical: 'center',

@@ -48,8 +48,8 @@ export function listCourses(courses: readonly Course[], search: string, { status
   return list;
 }
 
-export const courseProgress = (courses: readonly Course[]) => [
+export const courseProgress = (courses: readonly Course[]) => ([
   { label: "Completed", value: courses.filter((course) => course.completed).length },
   { label: "In progress", value: courses.filter(isInProgress).length },
   { label: "Lessons done", value: courses.reduce((total, course) => total + course.lessonsCompleted, 0) },
-];
+] as const);

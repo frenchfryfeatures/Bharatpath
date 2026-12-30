@@ -51,7 +51,9 @@ async def _preview(
     return details, name or doc["full_name"]
 
 
-async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
+async def state(
+    session: AsyncSession, ctx: TenantContext, *, checking: bool = False
+) -> OnboardingState:
     from app.modules.resume_builder import domain
     from app.modules.resume_builder import service as builder
 
@@ -116,7 +118,9 @@ async def state(session: AsyncSession, ctx: TenantContext) -> OnboardingState:
         result.resume_state = "WAITING"
 
     details, name = await _preview(session, ctx, career, account, None)
-    if review or pending:
+    # Somebody already in is counted on what their profile holds, as the profile
+    # and insights pages do. A preview of approving is for a check page ahead.
+    if (review or pending) and (checking or not (joined and result.resume_state == "SAVED")):
         content = draft.content if draft else None
         if review:
             version = await resumes.get_version_for_profile(

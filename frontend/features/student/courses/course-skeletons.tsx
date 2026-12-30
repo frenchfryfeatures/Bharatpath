@@ -5,8 +5,8 @@ export function CourseListSkeleton() {
   return (
     <StudentPage>
       <div className="flex flex-col gap-5">
-        <div className="flex h-10 items-center gap-3"><Skeleton circle width={40} height={40} /><Skeleton width={135} height={20} radius={7} /></div>
-        <Skeleton width="62%" height={15} radius={6} />
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} width="100%" height={90} radius={20} />)}</div>
+        <Skeleton width="100%" height={48} radius={999} />
         <CourseGridSkeleton />
       </div>
     </StudentPage>

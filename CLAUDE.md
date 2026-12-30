@@ -1291,6 +1291,8 @@ reminders_) and `13` (_Who looked and who bought_), plan
   **A new code fails `frontend/tests/error-words.test.mjs` until it has words**, or a reason there
   for having none. Say what happened and what to do next. App screens show `problem.title`, which
   is already that sentence, and keep no list of codes of their own.
+- **One search box on the student lists** (2026-12-30), Jobs, Courses, Board, Invites: `searchBoxClass`
+  and `searchInputClass` on the website, the same numbers in the app. `search-boxes` tests hold both.
 - **The number a failure asks people to tell Support** is the first 8 characters of the request
   number in our logs (for the app's, the 8 after `req_`).
 - **A website page gives way to an error only through `givesWay(query)`**: nothing to
@@ -1993,6 +1995,10 @@ server, app and student website are built; the portals (P1, P2) are on their own
 
 ## The sign-up order, app and website — 2026-12-29
 
+- **Home and the profile page count the same thing** (2026-12-30). `GET /candidate/onboarding`
+  previews what approving the sign-up draft would keep only for a check page ahead; somebody
+  who has joined and has a saved resume is counted on what their profile holds. The check
+  screens send `?check=true` to be answered about the page instead.
 Your resume → Check your details → AI comments → the plans → the score being worked out →
 the score → notifications → Home (`mobile-app/app/index.tsx`, and the website's
 `features/student/onboarding`). The server still names the next step; comments and scoring

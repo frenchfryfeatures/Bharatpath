@@ -19,6 +19,10 @@ import { useState, type ReactNode } from "react";
  * surface (job, application and add-on cards, stat tiles, settings rows).
  * Pair it with a surface's own border and background.
  * ---------------------------------------------------------------------- */
+/** The one search box of the student pages: the label, then the input inside it. */
+export const searchBoxClass = "flex min-w-0 items-center gap-3 rounded-2xl border border-[#E7E0D4] bg-white px-4 py-3 focus-within:ring-2 focus-within:ring-[#9A8CD4]";
+export const searchInputClass = "min-w-0 flex-1 bg-transparent text-[16px] leading-5 text-[#0A1931] outline-none placeholder:text-[#8891a0] sm:text-[15px]";
+
 export const interactiveCardClass =
   "cursor-pointer transition-all duration-150 hover:-translate-y-0.5 hover:border-[#CFC6B4] hover:shadow-[0_10px_24px_rgba(10,25,49,0.07)] active:translate-y-0 active:scale-[.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5F4DB2]/30";
 

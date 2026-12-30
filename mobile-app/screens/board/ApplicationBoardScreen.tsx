@@ -28,6 +28,7 @@ import { BottomSheet } from '@/components/layout/BottomSheet';
 import { FilterChips, FilterPanel, FilterSection, FilterBox } from '@/components/filters/FilterPanel';
 import { apiRequest } from '@/services/api/client';
 import { getInitials } from '@/utils/helpers';
+import { Colors } from '@/theme/tokens';
 import type { ApplicationResponse } from '@/types/application';
 import {
   tabs,
@@ -359,9 +360,9 @@ export function ApplicationBoardScreen({
           </ScrollView>
           <View style={s.row}>
             <View style={[s.row, s.search, { flex: 1 }]}>
-              <MagnifyingGlass size={18} color="#52657B" />
+              <MagnifyingGlass size={16} color="#5F6B80" />
               <TextInput
-                style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular' }}
+                style={{ flex: 1, minHeight: 42, color: '#0A1931', fontFamily: 'GeneralSans-Regular', fontSize: 15 }}
                 maxLength={120}
                 accessibilityLabel="Search jobs or companies"
                 placeholder="Search jobs or companies"
@@ -517,10 +518,10 @@ const s = StyleSheet.create({
   search: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#E6DECF',
-    borderRadius: 13,
-    minHeight: 44,
-    paddingHorizontal: 11,
+    borderColor: Colors.surface.border,
+    borderRadius: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
   },
   card: {
     gap: 12,
